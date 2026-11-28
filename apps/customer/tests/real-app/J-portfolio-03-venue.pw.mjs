@@ -7,22 +7,24 @@ import { api, journeyState } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { CHAIN_ID, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
-import { setPartner } from './partner.mjs';
+import { fundAtPartner, holdAtPartner, setPartner, withPartner } from './partner.mjs';
 import { ownSpotMarket } from './own-market.mjs';
 import { otherTraderKey, otherTraderRun, testVenue, venueAccount, venueForThisFile, venueInfo, venueRecord } from './venue.mjs';
 
-// J-portfolio-03 #1, #3, #4 and #5 on the launch model (OWNER 226; docs/roadmap/journeys.json; project-state
+// J-portfolio-03 #1, #3, #4, #5 and #8 on the launch model (OWNER 226; docs/roadmap/journeys.json; project-state
 // operation-zero/modules/portfolio/acceptance/journeys.md). #1: "Opens /money/activity" / "Every movement from the wallet,
 // venues and partner in one list (trade, deposit, withdrawal, convert, transfer, other), each labelled with its source, in
 // plain words with signed amounts and local time". #3: "Reads a traded order" / "The lines of one order share one row; a
 // cancelled order is one row; a resting order shows as 'Set aside'". #4: "Opens an entry" / "Both legs of a venue fill,
 // and any hold and release, as one linked group by the venue's reference; from a purchase, a link to /coin/:asset". #5:
 // "Opens Trades" / "One row per trade with price, total and fee; partial fills grouped by order and order type shown".
+// #8: "Opens activity when it is empty, fails or is refused" / "A way forward, Try again, or words with a reference; a
+// failed Load more keeps the rows", on a new TEST account of its own whose money is only at the TEST partner bank.
 // Earn in #1's list is Later (the custodial branch, row d119). INTAFACED holds none of this person's money: with
 // svc-trade's user-venue door on for this file (venueForThisFile), the list is what each place holding it reports, and
 // every expected line is read from that place's own record, never from the page: the TEST chain's indexer for the wallet,
 // the stack's TEST venue simulator for the venue account, and the TEST partner bank's record (svc-bank `activity.list`,
-// the lines carrying the partner's name). The other steps (#2, #6, #7, #8), and #1, #3, #4, #5 on our own ledger's feed
+// the lines carrying the partner's name). The other steps (#2, #6, #7), and #1, #3, #4, #5, #8 on our own ledger's feed
 // (the custodial branch, "Later" in the journey's Money line), are J-portfolio-03.pw.mjs's.
 //
 // TEST setup (beforeAll, not a step), so every source has moved money:
@@ -860,6 +862,96 @@ test(`${J} #5 opens Trades on the launch model: one row per trade with price, to
   expect(under.map((r) => r.fill).sort()).toEqual(ofMulti.map((f) => f.fillId).sort());
 
   await stepPicture();
+});
+
+/** The bank's activity read for `who`: every line it has, all pages (svc-bank `activity.list`). */
+async function bankLines(who) {
+  const session = await api(who);
+  const lines = [];
+  let cursor;
+  for (let i = 0; i < 20; i++) {
+    const input = encodeURIComponent(JSON.stringify({ limit: 50, ...(cursor ? { cursor } : {}) }));
+    const res = await session.get(`/api/bank/trpc/activity.list?input=${input}`);
+    expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
+    lines.push(...res.body.result.data.items);
+    if (!res.body.result.data.nextCursor) return lines;
+    cursor = res.body.result.data.nextCursor;
+  }
+  throw new Error('activity.list did not end in 20 pages');
+}
+
+test(`${J} #8 opens activity on the launch model when it is empty, fails or is refused: a way forward, Try again, or words with a reference; a failed Load more keeps the rows`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(480_000);
+  const list = page.getByTestId('activity-by-source');
+  const block = (kind) => list.locator(`[data-slot="state-block"][data-kind="${kind}"]`);
+  const rows = list.locator('tbody tr[data-testid="money-act"]');
+
+  // Refused: a new TEST account that is not verified yet. The partner bank's record refuses to answer for it, and the list
+  // says so in words, with a reference and the way through, instead of reading as empty.
+  const fresh = await signUp(page, 'pf3e');
+  const session = await api(fresh);
+  const asked = await session.get(`/api/bank/trpc/activity.list?input=${encodeURIComponent(JSON.stringify({ limit: 10 }))}`);
+  expect(asked.status, 'the bank refuses an unverified person their record').toBe(403);
+  await page.goto('/money/activity');
+  await expect(list).toBeVisible({ timeout: 30_000 });
+  await expect(block('refused')).toContainText('Verify your identity first', { timeout: 30_000 });
+  await expect(block('refused')).toContainText('Ref VER-1');
+  await expect(block('refused').getByRole('link', { name: 'Verify now', exact: true })).toHaveAttribute('href', '/verification');
+  await expect(block('empty')).toHaveCount(0);
+  await expect(rows).toHaveCount(0);
+
+  // Empty: once verified, with their bank money at the TEST partner and nothing moved yet anywhere, a way forward.
+  await verify(page, fresh);
+  await holdAtPartner(fresh);
+  expect(await bankLines(fresh), 'nothing has moved for the new person').toEqual([]);
+  await signIn(page, fresh);
+  await page.goto('/money/activity');
+  await expect(block('empty')).toContainText('Nothing has moved yet', { timeout: 30_000 });
+  // The way forward is the Buy crypto link to the simple buy screen (Simple is a new account's view).
+  const forward = block('empty').getByRole('link', { name: 'Buy crypto', exact: true });
+  await expect(forward).toHaveAttribute('href', '/trade/buy?side=buy');
+  await forward.click();
+  await expect(page).toHaveURL((url) => url.pathname === '/trade/buy');
+
+  // More lines than one page (50): TEST money paid in at the partner, 0.01 USDT at a time, one line each.
+  const tag = `${process.env.JOURNEY_RUN_ID ?? 'local'}${session.userId}`.replace(/[^A-Za-z0-9-]/g, '').slice(-30);
+  for (let i = 0; i <= 50; i += 1) await fundAtPartner(fresh, `pf3e-${tag}-${i}`, 'USDT', '0.01');
+  const lines = await bankLines(fresh);
+  expect(lines.length, 'the partner holds more than a page of lines').toBeGreaterThan(50);
+  for (const line of lines) expect(line.heldAt?.label).toBe(PARTNER_BANK);
+
+  // Failed: with the TEST partner bank down for this person (its `down` switch), its record of their moves can't be read:
+  // the list says so and offers Try again, and does not read as empty. Once the partner is back, Try again shows its lines.
+  // The bank isn't restarted: a restart replays the TEST partner's record under new move ids (svc-bank partner/mod.rs).
+  await withPartner(fresh, { down: true }, async () => {
+    await page.goto('/money/activity');
+    await expect(block('error')).toContainText('Couldn’t load your activity', { timeout: 60_000 });
+    await expect(block('error').getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
+    await expect(block('empty')).toHaveCount(0);
+  });
+  await block('error').getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(rows).toHaveCount(50, { timeout: 30_000 });
+  for (const source of await rows.evaluateAll((trs) => trs.map((tr) => tr.getAttribute('data-source')))) expect(source).toBe('partner');
+
+  // A failed Load more keeps the rows already on screen, every one as it was; Try again then loads the next page under them.
+  const more = list.getByTestId('money-more');
+  await expect(more.getByRole('button', { name: 'Load more from your partner account', exact: true })).toBeVisible();
+  const shownBefore = await rows.allInnerTexts();
+  await withPartner(fresh, { down: true }, async () => {
+    await more.getByRole('button', { name: 'Load more from your partner account', exact: true }).click();
+    await expect(more.getByTestId('money-more__note')).toHaveText('Couldn’t load more.', { timeout: 60_000 });
+    await expect(rows).toHaveCount(50);
+    await expect.poll(async () => rows.allInnerTexts()).toEqual(shownBefore);
+    await expect(block('error')).toHaveCount(0);
+    await more.scrollIntoViewIfNeeded();
+    await stepPicture();
+  });
+  await more.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(rows).toHaveCount(lines.length, { timeout: 30_000 });
+  await expect.poll(async () => (await rows.allInnerTexts()).slice(0, 50)).toEqual(shownBefore);
 });
 
 test.afterAll(async () => {

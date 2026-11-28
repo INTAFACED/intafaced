@@ -80,6 +80,12 @@ impl PartnerBook for DoorPartner<'_> {
             .map(|held| held.moves(user_id, q))
             .unwrap_or_default())
     }
+
+    fn down(&self, user_id: &str) -> bool {
+        self.0
+            .bank_for(user_id)
+            .is_some_and(|held| held.down(user_id))
+    }
 }
 
 /// The feed as `compose.ts` builds it: the ledger's pages, the cursor secret, the records, the send facts, the

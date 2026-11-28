@@ -173,6 +173,10 @@ pub fn page(
     limit: usize,
 ) -> Result<Page, FeedError> {
     assert_supported(q)?;
+    // A partner that is down can't give its record now: the page fails rather than ending short.
+    if book.down(user_id) {
+        return Err(FeedError::Unavailable);
+    }
     let from = q.from.as_deref().filter(|f| !f.is_empty()).map(at);
     if let (Some(Some(f)), Some(Some(t))) =
         (from, q.to.as_deref().filter(|t| !t.is_empty()).map(at))
