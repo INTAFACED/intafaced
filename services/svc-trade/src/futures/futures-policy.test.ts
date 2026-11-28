@@ -16,12 +16,8 @@ import {
   presentInsuranceListingPolicy,
 } from './futures-policy.js';
 import { publicTradeCaller } from './testing/doors.js';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const here = dirname(fileURLToPath(import.meta.url));
+import { createTradeRouter } from '../router.js';
+import type { TradeService } from '../spot/trade-service.js';
 
 describe('describeFuturesPolicy — trade.futures honesty door', () => {
   it('combines jobs capability, insurance listing, and ADL disclosure constants', () => {
@@ -55,15 +51,20 @@ describe('futures.policy route (trade.futures honesty door)', () => {
   it('router mounts describeFuturesPolicy on futures.policy', async () => {
     // An anonymous caller reads the door; it answers exactly the policy summary with no flags set.
     expect(await publicTradeCaller().futures.policy()).toEqual(describeFuturesPolicy({}));
-  });
-});
-
-// Kept source pins: what these read is wired where no test can call it yet, or on paths a behaviour test does not drive.
-// Each pin stays until a behaviour test holds the same property on every path.
-describe('kept source pins', () => {
-  const routerSource = readFileSync(join(here, '..', 'router.ts'), 'utf8');
-
-  it('router mounts describeFuturesPolicy on futures.policy (kept source pin)', () => {
-    expect(routerSource).toMatch(/policy:\s*publicProcedure\.query\(\(\)\s*=>\s*describeFuturesPolicy\(\{\}\)\)/);
+    // It is a public query, and it answers the no-flags summary whatever the service holds: a trade service that
+    // refuses every read is never asked, so no flag of the service's reaches it.
+    const procedure = (createTradeRouter({} as TradeService)._def.procedures as unknown as Record<string, { _def: { type: string } }>)[
+      'futures.policy'
+    ];
+    expect(procedure?._def.type).toBe('query');
+    const asked: string[] = [];
+    const refusing = new Proxy({} as TradeService, {
+      get(_target, key) {
+        asked.push(String(key));
+        throw new Error(`futures.policy read the trade service (${String(key)})`);
+      },
+    });
+    expect(await publicTradeCaller(refusing).futures.policy()).toEqual(describeFuturesPolicy({}));
+    expect(asked.filter((key) => key !== 'then')).toEqual([]);
   });
 });

@@ -5,14 +5,11 @@
 
 import { parseAmount as amt, formatAmount } from '@intafaced/ledger-client';
 import { describe, expect, it } from 'vitest';
-import { DOOR_USER_ID, positionsOver, storedPositionRow } from './testing/doors.js';
+import { DOOR_MARKET_ID, DOOR_NOW, DOOR_USER_ID, positionsOver, storedPositionRow } from './testing/doors.js';
 import { planLadderRung, type FuturesLadderPolicy } from './maintenance-ladder.js';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const here = dirname(fileURLToPath(import.meta.url));
+import { presentPosition } from './position-service.js';
+import { loadsRefusing } from './module-fence.harness.js';
+import { positionsWithFills } from './position-reads.harness.js';
 
 /** An owner policy for the test: one band, so the maintenance figure is easy to check by hand. */
 const POLICY: FuturesLadderPolicy = {
@@ -85,32 +82,56 @@ describe('position present uses the liquidation ladder for maintenance', () => {
   });
 });
 
-// Kept source pins: what these read is wired where no test can call it yet, or on paths a behaviour test does not drive.
-// Each pin stays until a behaviour test holds the same property on every path.
-describe('kept source pins', () => {
-  const src = readFileSync(join(here, 'position-service.ts'), 'utf8');
-  const present = src.slice(src.indexOf('function presentPosition'), src.indexOf('export function storedEntryAfterFill'));
-  const listed = src.slice(src.indexOf('private async presentListed'), src.indexOf('private async maintenanceAt'));
-
-  it('does not import DEFAULT_FUTURES_LADDER_POLICY (kept source pin)', () => {
-    expect(src).not.toMatch(/DEFAULT_FUTURES_LADDER_POLICY/);
+describe('no placeholder ladder and no maintenance figure the read paths did not compute', () => {
+  it('position-service.ts loads with the test ladder (DEFAULT_FUTURES_LADDER_POLICY) refused, so no path of it can reach one', async () => {
+    const fence = await loadsRefusing('futures/position-service.ts', ['futures/ladder-policy.test-harness.ts']);
+    expect(fence.reached).toEqual([]);
+    expect(fence.error).toBeNull();
+    expect(fence.notInForce).toEqual([]);
   });
 
-  it('maintenanceAt calls planLadderRung and presentPosition does not hard-null maintenance (kept source pin)', () => {
-    const maintenance = src.slice(src.indexOf('private async maintenanceAt'), src.indexOf('type ReduceOnlyOutcome'));
-    expect(maintenance).toMatch(/planLadderRung\(/);
-    expect(maintenance).toMatch(/maintenanceRequired/);
-    expect(present).not.toMatch(/maintenanceMargin:\s*null/);
-    expect(present).not.toMatch(/nextFundingTimestamp/);
-    expect(listed).toMatch(/tryMarkForMarking\(/);
+  it('presentPosition carries the maintenance it is handed, never a hard null, and names no funding time', () => {
+    const open = storedPositionRow();
+    const given = presentPosition(open, { markPrice: '51000', maintenanceMargin: '2550' });
+    expect(given.maintenanceMargin).toBe('2550');
+    expect(given.fieldReasons).not.toHaveProperty('maintenanceMargin');
+    // Not handed one: null with the reason it was not, never a bare null.
+    const unread = presentPosition(open);
+    expect(unread.maintenanceMargin).toBeNull();
+    expect(unread.fieldReasons?.maintenanceMargin).toBe('mark_not_read');
+    const reasoned = presentPosition(open, { markPrice: '51000', maintenanceMargin: null, maintenanceReason: 'depth_unknown' });
+    expect(reasoned.fieldReasons?.maintenanceMargin).toBe('depth_unknown');
+    for (const row of [given, unread, reasoned, presentPosition(storedPositionRow({ status: 'closed', closed_at: DOOR_NOW }))]) {
+      expect(row).not.toHaveProperty('nextFundingTimestamp');
+    }
   });
 
-  it('listOpen presents through presentListed (kept source pin)', () => {
-    const listOpen = src.slice(src.indexOf('async listOpen'), src.indexOf('async listClosed'));
-    // The only extras listOpen passes are the fill figures (fees), which carry no mark and no maintenance figure.
-    expect(listOpen).toMatch(/this\.presentListed\(row, figures\.get\(row\.id\)\)/);
-    expect(listOpen).not.toMatch(/presentPosition\(row,\s*\{/);
-    const figures = src.slice(src.indexOf('private async matchedFigures'), src.indexOf('async get('));
-    expect(figures).not.toMatch(/markPrice|maintenanceMargin|liquidationPrice/);
+  it('every read path takes its mark from the mark gate and its maintenance from the ladder, never from the fill figures', async () => {
+    const stored = storedPositionRow();
+    const fills = [{ position_id: stored.id, realized: null, closed: null, opened: '1', fees: '3' }];
+    const { service, feed, marks } = positionsWithFills([stored], fills, { ladder: ladder(POLICY) });
+    const reads = {
+      listOpen: async () => (await service.listOpen(DOOR_USER_ID))[0]!,
+      get: () => service.get(DOOR_USER_ID, stored.id),
+    };
+    for (const [path, read] of Object.entries(reads)) {
+      // Dark: the fills are there (their fees show), yet no mark and no maintenance: the figures carry neither.
+      marks.clear(DOOR_MARKET_ID);
+      const dark = await read();
+      expect(dark.fees, path).toBe('3');
+      expect(dark.markPrice, path).toBeNull();
+      expect(dark.maintenanceMargin, path).toBeNull();
+      expect(dark.liquidationPrice, path).toBeNull();
+      expect(dark.fieldReasons, path).toMatchObject({ markPrice: 'mark_missing', maintenanceMargin: 'mark_missing' });
+      // A quote too old to mark with is the gate's mark_unusable, not a figure.
+      marks.set({ marketId: DOOR_MARKET_ID, price: '51000', quality: 'mid', asOfMs: DOOR_NOW.getTime() - 24 * 3_600_000 });
+      expect((await read())?.fieldReasons?.markPrice, path).toBe('mark_unusable');
+      // Fed: the gate's price, and the ladder's maintenance at it.
+      feed('51000');
+      const lit = await read();
+      expect(lit.markPrice, path).toBe('51000');
+      expect(lit.maintenanceMargin, path).toBe('2550');
+      expect(lit.fees, path).toBe('3');
+    }
   });
 });

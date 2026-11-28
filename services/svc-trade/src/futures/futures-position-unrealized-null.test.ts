@@ -4,13 +4,10 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { formatAmount, parseAmount as amt } from '@intafaced/ledger-client';
 import { DOOR_USER_ID, positionsOver, storedPositionRow } from './testing/doors.js';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const here = dirname(fileURLToPath(import.meta.url));
+import { positionPercentage, presentPosition } from './position-service.js';
+import { unrealizedPnl } from './liquidation-planner.js';
 
 describe('position present values unrealised PnL from the mark', () => {
   it('uses the close planner helper and does not hard-null or invent 0', async () => {
@@ -33,19 +30,27 @@ describe('position present values unrealised PnL from the mark', () => {
   });
 });
 
-// Kept source pins: what these read is wired where no test can call it yet, or on paths a behaviour test does not drive.
-// Each pin stays until a behaviour test holds the same property on every path.
-describe('kept source pins', () => {
-  const src = readFileSync(join(here, 'position-service.ts'), 'utf8');
-
-  const present = src.slice(src.indexOf('function presentPosition'), src.indexOf('export function storedEntryAfterFill'));
-
-  it('uses the close planner helper and does not hard-null or invent 0 (kept source pin)', () => {
-    expect(present).toMatch(/unrealizedPnl\(/);
-    expect(present).toMatch(/positionPercentage\(/);
-    expect(present).not.toMatch(/unrealizedPnl:\s*null/);
-    expect(present).not.toMatch(/unrealizedPnl:\s*['"]0['"]/);
-    expect(present).not.toMatch(/percentage:\s*null/);
-    expect(present).not.toMatch(/contractSize:\s*null/);
+describe('presentPosition values every open row from the mark it is handed', () => {
+  it('unrealised PnL and percentage are the planner helpers at that mark, contract size is the recorded one', () => {
+    for (const side of ['long', 'short'] as const) {
+      for (const mark of ['51000', '50000', '49000.5']) {
+        const row = storedPositionRow({ side, contract_size: '0.01' });
+        const wire = presentPosition(row, { markPrice: mark });
+        const expected = unrealizedPnl(side, amt(row.size), amt(row.entry_price), amt(mark));
+        expect(wire.unrealizedPnl, `${side}@${mark}`).toBe(formatAmount(expected));
+        expect(wire.percentage, `${side}@${mark}`).toBe(formatAmount(positionPercentage(expected, amt(row.margin_initial))));
+        expect(wire.contractSize).toBe('0.01');
+        expect(wire.fieldReasons).not.toHaveProperty('unrealizedPnl');
+        expect(wire.fieldReasons).not.toHaveProperty('percentage');
+        expect(wire.fieldReasons).not.toHaveProperty('contractSize');
+      }
+    }
+    // A mark at the entry is a computed zero, not an invented one: off the entry it moves.
+    expect(presentPosition(storedPositionRow(), { markPrice: '50000' }).unrealizedPnl).toBe('0');
+    expect(presentPosition(storedPositionRow(), { markPrice: '50001' }).unrealizedPnl).toBe('1');
+    // No mark handed: null with its reason, never '0'.
+    const unread = presentPosition(storedPositionRow());
+    expect(unread).toMatchObject({ unrealizedPnl: null, percentage: null });
+    expect(unread.fieldReasons).toMatchObject({ unrealizedPnl: 'mark_not_read', percentage: 'mark_not_read' });
   });
 });

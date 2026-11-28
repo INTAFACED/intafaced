@@ -12,12 +12,7 @@
 import { describe, expect, it } from 'vitest';
 import { tradeEnvWith } from './testing/doors.js';
 import { presentVenueLatencyHealth } from './venue-latency-health.js';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const here = dirname(fileURLToPath(import.meta.url));
+import { bootTrade } from '../__tests__/entry.js';
 
 describe('venue mark stream env passthrough into /health', () => {
   it('live host passes TRADE_VENUE_MARK_STREAM into presentVenueLatencyHealth', () => {
@@ -31,12 +26,28 @@ describe('venue mark stream env passthrough into /health', () => {
   });
 });
 
-// Kept source pins: what these read is wired where no test can call it yet, or on paths a behaviour test does not drive.
-// Each pin stays until a behaviour test holds the same property on every path.
-describe('kept source pins', () => {
-  const indexSource = readFileSync(join(here, '..', 'index.ts'), 'utf8');
-
-  it('live host passes TRADE_VENUE_MARK_STREAM into presentVenueLatencyHealth (kept source pin)', () => {
-    expect(indexSource).toMatch(/presentVenueLatencyHealth\([\s\S]*streamEnabled:\s*env\.TRADE_VENUE_MARK_STREAM/);
-  });
+describe('the booted service passes TRADE_VENUE_MARK_STREAM into /health', () => {
+  it('unset, false and true each reach presentVenueLatencyHealth and the /health line as the env says', async () => {
+    for (const [value, expected] of [
+      [undefined, false],
+      ['false', false],
+      ['true', true],
+    ] as const) {
+      const booted = await bootTrade(
+        { TRADE_VENUE_MARK_STREAM: value },
+        { spy: { 'futures/venue-latency-health.js': ['presentVenueLatencyHealth'] } },
+      );
+      try {
+        const health = (await (await booted.request('/health')).json()) as { venueLatency: { streamEnabled: unknown } };
+        expect(health.venueLatency.streamEnabled, String(value)).toBe(expected);
+        const calls = booted.calls.presentVenueLatencyHealth ?? [];
+        expect(calls.length, String(value)).toBeGreaterThan(0);
+        // Every call the entry makes hands the env's flag, on the line /health serves.
+        for (const args of calls) expect((args[2] as { streamEnabled?: boolean } | undefined)?.streamEnabled, String(value)).toBe(expected);
+        expect(booted.results.presentVenueLatencyHealth!.at(-1)).toEqual(health.venueLatency);
+      } finally {
+        await booted.close();
+      }
+    }
+  }, 120_000);
 });

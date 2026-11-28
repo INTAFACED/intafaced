@@ -19,7 +19,33 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { describe, expect, it, beforeAll, afterAll } from 'vitest';
+import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest';
+import { bootTrade } from '../__tests__/entry.js';
+import { loadsRefusing } from './module-fence.harness.js';
+
+// The insurance bound and the ADL gate keep their real code; the order they are asked in is recorded.
+const order = vi.hoisted(() => [] as string[]);
+vi.mock('./insurance-bound.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./insurance-bound.js')>();
+  return {
+    ...real,
+    checkInsuranceBound: async (...args: Parameters<typeof real.checkInsuranceBound>) => {
+      const answer = await real.checkInsuranceBound(...args);
+      order.push(answer.ok ? 'bound:ok' : 'bound:refused');
+      return answer;
+    },
+  };
+});
+vi.mock('./liquidation-adl-gate.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./liquidation-adl-gate.js')>();
+  return {
+    ...real,
+    parkUnderfundedWithAdl: async (...args: Parameters<typeof real.parkUnderfundedWithAdl>) => {
+      order.push('park');
+      return real.parkUnderfundedWithAdl(...args);
+    },
+  };
+});
 import { parseAmount as amt, type AccountRef, type Amount, type Balance, type PostRequest } from '@intafaced/ledger-client';
 import { memoryAcceptedMarkStore } from './accepted-mark.js';
 import {
@@ -398,49 +424,70 @@ describe('liquidation waterfall B8 money', () => {
   });
 });
 
-// Kept source pins: index.ts boots at import, so what it wires cannot be called from a test yet.
-// Each pin below stays until an importable host assembly holds the same property by behaviour.
-describe('kept source pins', () => {
-  it('live jobs omit ADL policy and do not copy test ladder bps (kept source pin)', () => {
-    const jobs = readFileSync(join(here, 'futures-jobs.ts'), 'utf8');
-    const index = readFileSync(join(here, '..', 'index.ts'), 'utf8');
-    expect(jobs).not.toMatch(/WIDE_POLICY/);
-    expect(jobs).not.toMatch(/maxReduceBps\s*:/);
-    expect(jobs).not.toMatch(/startFuturesJobs[\s\S]{0,400}adl:/);
-    expect(index).not.toMatch(/WIDE_POLICY/);
-    expect(index).not.toMatch(/maxReduceBps/);
-    expect(index).not.toMatch(/startFuturesJobs\([\s\S]{0,1500}adl:/);
-  });
+describe('the waterfall on every live path', () => {
+  it('the live boot hands the futures jobs no ADL policy, no reduce bps and no ladder of its own', async () => {
+    // What the jobs then hand the tick (no adl, the passed ladder or none): futures-jobs-tick-wiring.test.ts.
+    const boot = await bootTrade({ TRADE_FUTURES_LADDER_POLICY: undefined }, { spy: { 'futures/futures-jobs.js': ['startFuturesJobs'] } });
+    try {
+      const calls = boot.calls.startFuturesJobs ?? [];
+      expect(calls).toHaveLength(1);
+      const deps = calls[0]![0] as Record<string, unknown> & { config: Record<string, unknown> };
+      expect(deps).not.toHaveProperty('adl');
+      expect(deps).not.toHaveProperty('maxReduceBps');
+      expect(deps.config).not.toHaveProperty('adl');
+      expect(deps.config).not.toHaveProperty('maxReduceBps');
+      expect(deps.ladderPolicy).toBeUndefined();
+    } finally {
+      await boot.close();
+    }
+  }, 120_000);
 
-  it('adl-last-resort.ts does not default maxReduceBps (kept source pin)', () => {
-    const src = readFileSync(join(here, 'adl-last-resort.ts'), 'utf8');
-    expect(src).not.toMatch(/maxReduceBps\s*=/);
-  });
+  it('router.ts has no liquidation recut: it loads with the tick, the planner and the ADL mill refused', async () => {
+    // Stood in: the modules that use them on their own paths (the futures services, close planning, ADL pairing and
+    // gate, desk quantity, the pre-trade limits); the router itself reaches none.
+    const fence = await loadsRefusing(
+      'router.ts',
+      ['futures/liquidation-tick.ts', 'futures/liquidation-planner.ts', 'futures/adl-last-resort.ts'],
+      [
+        'futures/position-service.ts',
+        'futures/matched-orders.ts',
+        'futures/close-planner.ts',
+        'futures/adl-pairing.ts',
+        'futures/desk-quantity.ts',
+        'futures/pretrade-limits.ts',
+        'futures/liquidation-adl-gate.ts',
+      ],
+    );
+    expect(fence.reached).toEqual([]);
+    expect(fence.error).toBeNull();
+    expect(fence.notInForce).toEqual([]);
+  }, 60_000);
 
-  it('router.ts has no liquidation recut (kept source pin)', () => {
-    const routerSrc = readFileSync(join(here, '..', 'router.ts'), 'utf8');
-    expect(routerSrc).not.toMatch(/runLiquidationTick/);
-    expect(routerSrc).not.toMatch(/liquidation-tick/);
-    expect(routerSrc).not.toMatch(/liquidation-planner/);
-    expect(routerSrc).not.toMatch(/adl-last-resort/);
-  });
-
-  it('tick insurance-underfunded path calls the ADL gate (ladder only — no flatten fallback) (kept source pin)', () => {
-    const tick = readFileSync(join(here, 'liquidation-tick.ts'), 'utf8');
-    expect(tick).toMatch(/parkUnderfundedWithAdl/);
-    const first = tick.indexOf('parkUnderfundedWithAdl');
-    const second = tick.indexOf('parkUnderfundedWithAdl', first + 1);
-    const third = tick.indexOf('parkUnderfundedWithAdl', second + 1);
-    const fourth = tick.indexOf('parkUnderfundedWithAdl', third + 1);
-    expect(first).toBeGreaterThan(-1);
-    expect(second).toBeGreaterThan(first);
-    // import + the decision-time park + the replay park (a stored rung whose insurance leg the ledger refuses).
-    expect(third).toBeGreaterThan(second);
-    expect(fourth).toBe(-1);
-    expect(tick).toMatch(/checkInsuranceBound/);
-    const bound = tick.indexOf('checkInsuranceBound({');
-    const park = tick.indexOf('parkUnderfundedWithAdl({');
-    expect(bound).toBeGreaterThan(-1);
-    expect(park).toBeGreaterThan(bound);
+  it('an underfunded rung asks the insurance bound first, then the ADL gate; a covered one never reaches the gate', async () => {
+    const run = async (insuranceAvailable: Amount) => {
+      order.length = 0;
+      const { ledger } = recordingLedger({ insuranceAvailable });
+      await runLiquidationTick({
+        marks: quotedAt('80'),
+        positions: { listOpen: async () => [underwaterLong()] },
+        closer: { async markLiquidated() {} },
+        attempts: memoryLiquidationAttemptStore(),
+        acceptedMarks: memoryAcceptedMarkStore(),
+        ledger,
+        now: () => AT,
+        adl: {
+          policy: null,
+          reducer: {
+            reduce: async () => {
+              throw new Error('reducer must stay idle');
+            },
+          },
+        },
+        ladder: deepFullCloseLadder(),
+      });
+      return [...order];
+    };
+    expect(await run(amt('9'))).toEqual(['bound:refused', 'park']);
+    expect(await run(amt('1000000'))).toEqual(['bound:ok']);
   });
 });

@@ -4,12 +4,8 @@
 
 import { describe, expect, it } from 'vitest';
 import { DOOR_MARKET_ID, DOOR_NOW, DOOR_USER_ID, positionsOver, storedPositionRow } from './testing/doors.js';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const here = dirname(fileURLToPath(import.meta.url));
+import { PositionService } from './position-service.js';
+import { positionsWithFills } from './position-reads.harness.js';
 
 describe('listOpen does not invent marks', () => {
   it('reads tryMarkForMarking and never writes a zero mark', async () => {
@@ -31,21 +27,46 @@ describe('listOpen does not invent marks', () => {
   });
 });
 
-// Kept source pins: what these read is wired where no test can call it yet, or on paths a behaviour test does not drive.
-// Each pin stays until a behaviour test holds the same property on every path.
-describe('kept source pins', () => {
-  const src = readFileSync(join(here, 'position-service.ts'), 'utf8');
+describe('listOpen marks only from a labelled quote, whatever else it holds', () => {
+  it('the fill figures it reads carry no mark: with fills and no quote the row is still dark', async () => {
+    const stored = storedPositionRow();
+    const { service, feed } = positionsWithFills(
+      [stored],
+      [{ position_id: stored.id, realized: null, closed: null, opened: '1', fees: '2' }],
+    );
+    const [dark] = await service.listOpen(DOOR_USER_ID);
+    expect(dark).toMatchObject({ fees: '2', markPrice: null, unrealizedPnl: null });
+    expect(dark!.fieldReasons?.markPrice).toBe('mark_missing');
+    feed('51000');
+    expect((await service.listOpen(DOOR_USER_ID))[0]).toMatchObject({ fees: '2', markPrice: '51000' });
+  });
 
-  it('reads tryMarkForMarking and never writes a zero mark (kept source pin)', () => {
-    const listOpen = src.slice(src.indexOf('async listOpen'), src.indexOf('async listClosed'));
-    const listed = src.slice(src.indexOf('private async presentListed'), src.indexOf('private async maintenanceAt'));
-    // The fill figures it passes (fees) carry no mark, so presentListed still reads one itself.
-    expect(listOpen).toMatch(/this\.presentListed\(row, figures\.get\(row\.id\)\)/);
-    const figures = src.slice(src.indexOf('private async matchedFigures'), src.indexOf('async get('));
-    expect(figures).not.toMatch(/markPrice/);
-    expect(listOpen).not.toMatch(/markPrice\s*\(/);
-    expect(listed).toMatch(/tryMarkForMarking\(/);
-    expect(listed).not.toMatch(/markPrice:\s*['"]0['"]/);
-    expect(listed).not.toMatch(/formatAmount\(0n\)/);
+  it('a bare markPrice without a labelled quote is never used: dark, never that price and never 0', async () => {
+    let bare = 0;
+    const sql = Object.assign(
+      (strings: TemplateStringsArray | readonly string[]) => {
+        if (!Array.isArray(strings) || !('raw' in strings)) return strings;
+        const text = (strings as TemplateStringsArray).join('?');
+        if (/FROM trade\.positions p/.test(text)) return Promise.resolve([storedPositionRow()]);
+        if (/FROM trade\.futures_order_fills/.test(text)) return Promise.resolve([]);
+        return Promise.reject(new Error(`unexpected query ${text.slice(0, 80)}`));
+      },
+      { begin: () => Promise.reject(new Error('no transactions')) },
+    );
+    const service = new PositionService(sql as never, {} as never, {
+      marks: {
+        async markPrice() {
+          bare += 1;
+          return '51000';
+        },
+      },
+      profitSource: null,
+      now: () => DOOR_NOW,
+    });
+    const [row] = await service.listOpen(DOOR_USER_ID);
+    expect(row!.markPrice).toBeNull();
+    expect(row!.fieldReasons?.markPrice).toBe('mark_missing');
+    expect(row!.unrealizedPnl).toBeNull();
+    expect(bare).toBe(0);
   });
 });
