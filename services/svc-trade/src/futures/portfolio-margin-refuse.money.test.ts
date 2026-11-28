@@ -30,7 +30,9 @@ import {
 import { memoryMarkBook } from './mark-source.js';
 import { FuturesError, type OpenPositionInput } from './position-service.js';
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
+import { refuseArmById } from '../ccxt-capability-matrix.js';
 import { doorHeaders, privateRestDoor, tradeRouterPaths } from './testing/doors.js';
+import { codeOf, driveTradeRouter, privateRestWithMarginModeArm, watchModules } from './testing/reach.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -74,24 +76,63 @@ const MARKET = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const PROFIT_SOURCE = formatAccountRef(recipeProfitFundingAccount('USDT'));
 
 describe('portfolio-margin refuse hitch (source)', () => {
-  it('router.ts has no margin-mode recut', () => {
+  it('router.ts has no margin-mode recut', async () => {
     // No tRPC procedure switches, previews or aggregates a margin mode, or offers portfolio margin.
     expect(
       tradeRouterPaths().filter((path) => /marginMode|MarginMode|margin_mode|portfolio_?[mM]argin|PortfolioMargin|2x2/.test(path)),
     ).toEqual([]);
+    // Every procedure, signed in with every scope it checks, is called with the margin-mode mill's exports recorded:
+    // none runs the open check or any other margin-mode export, none refuses with its codes, and none answers the
+    // 2×2 margin products.
+    const watch = watchModules(['./margin-mode.js']);
+    try {
+      const drive = await driveTradeRouter();
+      expect(drive.paths.length).toBeGreaterThan(100);
+      expect(drive.services.length).toBeGreaterThan(0);
+      expect(watch.called).toEqual([]);
+      expect(drive.codes.filter((c) => /margin_mode|cross_margin|portfolio_margin|cash_margin/.test(c))).toEqual([]);
+      const answered = JSON.stringify(drive.answers ?? null);
+      for (const product of MARGIN_PRODUCTS_2X2) expect(answered).not.toContain(product.id);
+    } finally {
+      watch.release();
+    }
   });
 
   it('POST /positions/margin-mode stays 501 — isolated-at-open only', async () => {
     const app = await privateRestDoor();
-    const res = await app.inject({
+    const answers = [];
+    for (const marginMode of ['portfolio', 'cross', 'isolated', 'cash', undefined]) {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/positions/margin-mode',
+        headers: doorHeaders(),
+        payload: { symbol: 'BTC/USDT-PERP', ...(marginMode === undefined ? {} : { marginMode }) },
+      });
+      answers.push([marginMode, res.statusCode, res.json()]);
+    }
+    await app.close();
+    for (const [mode, status, body] of answers) {
+      expect(status, String(mode)).toBe(501);
+      expect(body, String(mode)).toMatchObject({ code: 'NotSupported', intafacedCode: 'trade.margin_mode_unsupported' });
+    }
+    // The door answers from the published refuse arm, and will not start unless that arm is a 501.
+    const probeArm = { ...refuseArmById('setMarginMode'), intafacedCode: 'trade.probe_arm' };
+    const door = (await privateRestWithMarginModeArm(probeArm)) as Awaited<ReturnType<typeof privateRestDoor>>;
+    const res = await door.inject({
       method: 'POST',
       url: '/api/v1/positions/margin-mode',
       headers: doorHeaders(),
-      payload: { symbol: 'BTC/USDT-PERP', marginMode: 'portfolio' },
+      payload: { marginMode: 'portfolio' },
     });
-    await app.close();
-    expect(res.statusCode).toBe(501);
-    expect(res.json()).toMatchObject({ code: 'NotSupported', intafacedCode: 'trade.margin_mode_unsupported' });
+    await door.close();
+    expect([res.statusCode, res.json().intafacedCode]).toEqual([501, 'trade.probe_arm']);
+    for (const arm of [undefined, { ...probeArm, httpStatus: 200 }, { ...probeArm, httpStatus: 422 }]) {
+      const refused = await privateRestWithMarginModeArm(arm);
+      if (!(refused instanceof Error)) await (refused as Awaited<ReturnType<typeof privateRestDoor>>).close();
+      expect(refused instanceof Error ? refused.message : 'the door started', JSON.stringify(arm ?? null)).toMatch(
+        /setMarginMode must stay 501/,
+      );
+    }
   });
 
   it('names all four segregation × calculation combinations', () => {
@@ -271,6 +312,68 @@ describe('svc-trade portfolio-margin-refuse (H8a PG-hard)', () => {
       expect(checkMarginModeForFuturesOpen('isolated')).toEqual({ ok: true });
       await open('isolated', 'f1-order-isolated');
       expect(lockPosts()).toHaveLength(1);
+      // The open asks the margin-mode check itself, with the open's own marginMode, before it posts anything: a fresh
+      // position service is built with the check's calls and the ledger's posts recorded in one sequence.
+      const watch = watchModules(['./margin-mode.js']);
+      try {
+        const { PositionService: Fresh } = await import('../controls/test-admission.js');
+        for (const [mode, clientOpenId] of [
+          ['isolated', 'f1-seq-isolated'],
+          [undefined, 'f1-seq-omit'],
+          ['cross', 'f1-seq-cross'],
+          ['portfolio', 'f1-seq-portfolio'],
+        ] as const) {
+          await sql`TRUNCATE trade.positions RESTART IDENTITY CASCADE`;
+          watch.called.length = 0;
+          watch.args = {};
+          const recorded = new Proxy(ledger, {
+            get: (target, key) => {
+              const value = Reflect.get(target, key) as unknown;
+              if (key !== 'post' || typeof value !== 'function') return typeof value === 'function' ? value.bind(target) : value;
+              return (tx: { reason: string }) => {
+                watch.called.push(`ledger.post:${tx.reason}`);
+                return value.call(target, tx);
+              };
+            },
+          });
+          const fresh = new Fresh(sql, recorded, {
+            marks: marks.source(),
+            profitSource: profitSourceFromConfig(PROFIT_SOURCE),
+            maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
+            bus,
+            now: () => NOW,
+          });
+          const input = {
+            clientOpenId,
+            userId: ALICE,
+            symbol: 'BTC/USDT-PERP',
+            side: 'long' as const,
+            size: amt('1'),
+            leverage: amt('10'),
+            ...(mode ? { marginMode: mode } : {}),
+          };
+          const check = checkMarginModeForFuturesOpen(mode);
+          const answer = await codeOf(() => fresh.open(input as OpenPositionInput));
+          expect(answer, String(mode)).toBe(check.ok ? 'admitted' : check.code);
+          const asked = watch.called.indexOf('./margin-mode.js#checkMarginModeForFuturesOpen');
+          expect(asked, String(mode)).toBeGreaterThan(-1);
+          expect(watch.args['./margin-mode.js#checkMarginModeForFuturesOpen']?.[0], String(mode)).toEqual([mode]);
+          const lock = watch.called.indexOf('ledger.post:futures.margin.lock');
+          if (check.ok) {
+            expect(lock, String(mode)).toBeGreaterThan(asked);
+          } else {
+            expect(
+              watch.called.filter((c) => c.startsWith('ledger.post:')),
+              String(mode),
+            ).toEqual([]);
+          }
+          // Every post the open made came after the check.
+          const firstPost = watch.called.findIndex((c) => c.startsWith('ledger.post:'));
+          if (firstPost > -1) expect(firstPost, String(mode)).toBeGreaterThan(asked);
+        }
+      } finally {
+        watch.release();
+      }
     });
 
     it('FuturesError carries mill string codes — no TradeErrorCode add', () => {
@@ -278,35 +381,5 @@ describe('svc-trade portfolio-margin-refuse (H8a PG-hard)', () => {
       expect(err.code).toBe('trade.portfolio_margin_unset');
       expect(err).toBeInstanceOf(Error);
     });
-  });
-});
-
-// Kept source pins: index.ts boots at import, so what it wires cannot be called from a test yet.
-// Each pin below stays until an importable host assembly holds the same property by behaviour.
-describe('kept source pins', () => {
-  it('open path calls checkMarginModeForFuturesOpen before futuresMarginLock (kept source pin)', () => {
-    const src = readFileSync(join(here, 'position-service.ts'), 'utf8');
-    const openStart = src.indexOf('async open(input: OpenPositionInput, principal?: Principal');
-    expect(openStart).toBeGreaterThan(-1);
-    const open = src.slice(openStart);
-    const hitch = open.indexOf('checkMarginModeForFuturesOpen(input.marginMode)');
-    const lock = open.indexOf('recipes.futuresMarginLock({');
-    expect(hitch).toBeGreaterThan(-1);
-    expect(lock).toBeGreaterThan(-1);
-    expect(hitch).toBeLessThan(lock);
-  });
-
-  it('router.ts has no margin-mode recut (kept source pin)', () => {
-    const routerSrc = readFileSync(join(here, '..', 'router.ts'), 'utf8');
-    expect(routerSrc).not.toMatch(/margin-mode/);
-    expect(routerSrc).not.toMatch(/checkMarginModeForFuturesOpen/);
-    expect(routerSrc).not.toMatch(/portfolio_margin/);
-    expect(routerSrc).not.toMatch(/MARGIN_PRODUCTS_2X2/);
-  });
-
-  it('POST /positions/margin-mode stays 501 — isolated-at-open only (kept source pin)', () => {
-    const privateRest = readFileSync(join(here, '..', 'private-rest.ts'), 'utf8');
-    expect(privateRest).toMatch(/app\.post\('\/api\/v1\/positions\/margin-mode'/);
-    expect(privateRest).toMatch(/setMarginModeArm\.httpStatus !== 501/);
   });
 });

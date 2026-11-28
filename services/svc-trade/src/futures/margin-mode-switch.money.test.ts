@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryLedger } from '@intafaced/ledger-client';
-import { describe, expect, it, beforeAll, beforeEach, afterAll } from 'vitest';
+import { describe, expect, it, beforeAll, beforeEach, afterAll, vi } from 'vitest';
 import {
   CROSS_MARGIN_UNSUPPORTED,
   MARGIN_MODE_INELIGIBLE,
@@ -33,6 +33,51 @@ import { refuseArmById } from '../ccxt-capability-matrix.js';
 import { presentOpenPositions } from '../private-rest.js';
 import { DOOR_USER_ID, doorHeaders, positionsOver, privateRestDoor, storedPositionRow, tradeRouterPaths } from './testing/doors.js';
 import type { FuturesJobsDeps } from './futures-jobs.js';
+import { HAIRCUT_UNSET } from './haircut-credit.js';
+import {
+  bootLive,
+  codeOf,
+  driveTradeRouter,
+  envReads,
+  liveOpenInput,
+  privateRestWithMarginModeArm,
+  runFuturesJobsOnce,
+  watchModules,
+} from './testing/reach.js';
+
+const BOOT_MS = 180_000;
+/** Every refusal the margin-mode mill can give. */
+const MARGIN_MODE_CODES = /margin_mode|cross_margin|portfolio_margin|cash_margin|unsupported_collateral_class/;
+
+/** Call every function a module exports with a spread of inputs; a refusal is an answer. */
+async function driveEveryExport(mod: Record<string, unknown>): Promise<unknown[]> {
+  const audit = memoryMarginModeSwitchAudit();
+  const fakeSql = Object.assign(() => Promise.resolve([]), { unsafe: () => Promise.resolve([]) });
+  const inputs: unknown[] = [
+    undefined,
+    'isolated',
+    'cross',
+    'portfolio',
+    'cash',
+    'staked',
+    {},
+    { from: 'isolated', to: 'cross', hasOpenRisk: true, eligible: true },
+    [{ id: 'p', marginMode: 'isolated', initialMargin: '1' }],
+    fakeSql,
+  ];
+  const out: unknown[] = [];
+  for (const [name, value] of Object.entries(mod)) {
+    if (typeof value !== 'function') continue;
+    for (const input of inputs) {
+      try {
+        out.push([name, await (value as (...a: unknown[]) => unknown)(input, audit)]);
+      } catch (err) {
+        out.push([name, String(err)]);
+      }
+    }
+  }
+  return out;
+}
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -83,24 +128,72 @@ describe('margin-mode switch refuse hitch', () => {
     expect(src).not.toMatch(/\bit\.skip\s*\(/);
   });
 
-  it('router.ts has no margin-mode recut', () => {
+  it('router.ts has no margin-mode recut', async () => {
     // No tRPC procedure switches, previews or aggregates a margin mode: isolated-at-open is the only path.
     expect(tradeRouterPaths().filter((p) => /marginMode|MarginMode|margin_mode|isolatedMargin|crossMargin/.test(p))).toEqual([]);
+    // Every procedure, signed in with every scope it checks, is called with the margin-mode mill's exports recorded:
+    // none calls the switch check, the attempt or the aggregation, and none answers with a margin-mode refusal.
+    const watch = watchModules(['./margin-mode.js']);
+    try {
+      const drive = await driveTradeRouter();
+      expect(drive.paths.length).toBeGreaterThan(100);
+      expect(drive.services.length).toBeGreaterThan(0);
+      expect(watch.called).toEqual([]);
+      expect(drive.codes.filter((c) => MARGIN_MODE_CODES.test(c))).toEqual([]);
+      expect(JSON.stringify(drive.answers ?? null)).not.toMatch(/sharedInitialMargin|crossBook|segregated_portfolio/);
+    } finally {
+      watch.release();
+    }
   });
 
   it('POST /positions/margin-mode stays 501 — no live switch product', async () => {
-    const app = await privateRestDoor();
-    const res = await app.inject({
+    const audit = memoryMarginModeSwitchAudit();
+    const app = await privateRestDoor({ marginModeAudit: audit });
+    // Every destination, named or not, answers the same 501: no mode is switched, isolated included.
+    const answers = [];
+    for (const marginMode of ['cross', 'portfolio', 'cash', 'isolated', '', undefined]) {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/positions/margin-mode',
+        headers: doorHeaders(),
+        payload: { symbol: 'BTC/USDT-PERP', ...(marginMode === undefined ? {} : { marginMode }) },
+      });
+      answers.push([marginMode, res.statusCode, res.json()]);
+    }
+    await app.close();
+    for (const [mode, status, body] of answers) {
+      expect(status, String(mode)).toBe(501);
+      expect(body, String(mode)).toMatchObject({ code: 'NotSupported', intafacedCode: 'trade.margin_mode_unsupported' });
+    }
+    // The door only audits the attempt (from isolated, the mill's own answer): it writes nothing else.
+    expect((await audit.list()).map((r) => r.toMode)).toEqual(['cross', 'portfolio', 'cash', 'isolated', null, null]);
+    // The published refuse arm says the same.
+    expect(refuseArmById('setMarginMode')).toMatchObject({ httpStatus: 501 });
+    // The door answers from that arm, and will not start unless the arm is a 501 NotSupported.
+    const probeArm = { ...refuseArmById('setMarginMode'), intafacedCode: 'trade.probe_arm' };
+    const probed = await privateRestWithMarginModeArm(probeArm);
+    expect(probed).not.toBeInstanceOf(Error);
+    const door = probed as Awaited<ReturnType<typeof privateRestDoor>>;
+    const res = await door.inject({
       method: 'POST',
       url: '/api/v1/positions/margin-mode',
       headers: doorHeaders(),
-      payload: { symbol: 'BTC/USDT-PERP', marginMode: 'cross' },
+      payload: { marginMode: 'cross' },
     });
-    await app.close();
-    expect(res.statusCode).toBe(501);
-    expect(res.json()).toMatchObject({ code: 'NotSupported', intafacedCode: 'trade.margin_mode_unsupported' });
-    // The published refuse arm says the same.
-    expect(refuseArmById('setMarginMode')).toMatchObject({ httpStatus: 501 });
+    await door.close();
+    expect([res.statusCode, res.json().intafacedCode]).toEqual([501, 'trade.probe_arm']);
+    for (const arm of [
+      undefined,
+      { ...probeArm, httpStatus: 200 },
+      { ...probeArm, httpStatus: 400 },
+      { ...probeArm, ccxtCode: 'BadRequest' },
+    ]) {
+      const refused = await privateRestWithMarginModeArm(arm);
+      if (!(refused instanceof Error)) await (refused as Awaited<ReturnType<typeof privateRestDoor>>).close();
+      expect(refused instanceof Error ? refused.message : 'the door started', JSON.stringify(arm ?? null)).toMatch(
+        /setMarginMode must stay 501 NotSupported/,
+      );
+    }
   });
 
   it('mill attempt is check-then-audit — no ledger post, no margin_mode rewrite', async () => {
@@ -120,6 +213,67 @@ describe('margin-mode switch refuse hitch', () => {
       { outcome: 'refused', code: CROSS_MARGIN_UNSUPPORTED, fromMode: 'isolated', toMode: 'cross' },
     ]);
     expect(ledger.journal()).toHaveLength(0);
+    // On every input, the attempt answers exactly what the check answers, and the one row it audits carries that answer.
+    const modes = ['isolated', 'cross', 'portfolio', 'cash', 'bogus', '', undefined];
+    let attempts = 0;
+    const grid = memoryMarginModeSwitchAudit();
+    for (const from of modes)
+      for (const to of modes)
+        for (const hasOpenRisk of [true, false])
+          for (const eligible of [true, false, undefined])
+            for (const migrationPreviewId of [null, 'preview-1']) {
+              const input = { from, to, hasOpenRisk, eligible, migrationPreviewId };
+              const check = checkMarginModeSwitch(input);
+              expect(await attemptMarginModeSwitch({ ...input, now: NOW }, grid), JSON.stringify(input)).toEqual(check);
+              attempts += 1;
+              const rows = await grid.list();
+              expect(rows, JSON.stringify(input)).toHaveLength(attempts);
+              expect(rows.at(-1), JSON.stringify(input)).toMatchObject({
+                outcome: check.ok ? 'admitted' : 'refused',
+                code: check.ok ? null : check.code,
+                reason: check.ok ? null : check.reason,
+              });
+            }
+    // An audit that fails fails the attempt: a refusal is never silent.
+    const broken = { record: async () => Promise.reject(new Error('audit down')), list: async () => [] };
+    await expect(attemptMarginModeSwitch({ from: 'isolated', to: 'cross', hasOpenRisk: false, now: NOW }, broken)).rejects.toThrow(
+      'audit down',
+    );
+    // The SQL audit touches only its own table: no statement reads or writes trade.positions or margin_mode.
+    const statements: string[] = [];
+    const recordingSql = Object.assign(
+      (strings: TemplateStringsArray) => {
+        statements.push(strings.join('?'));
+        return Promise.resolve([]);
+      },
+      { unsafe: (text: string) => (statements.push(text), Promise.resolve([])) },
+    );
+    const sqlAudit = sqlMarginModeSwitchAudit(recordingSql as never);
+    await attemptMarginModeSwitch(
+      { from: 'isolated', to: 'cross', hasOpenRisk: true, eligible: true, now: NOW, positionId: 'p1' },
+      sqlAudit,
+    );
+    await sqlAudit.list();
+    expect(statements.length).toBeGreaterThan(0);
+    for (const text of statements) {
+      expect(text).toMatch(/margin_mode_switch_audit/);
+      expect(text).not.toMatch(/trade\.positions|UPDATE|SET\s+margin_mode/i);
+    }
+    // The mill cannot post at all: loading it, and running every export it has, never loads the ledger client.
+    const ledgerLoads: string[] = [];
+    vi.resetModules();
+    vi.doMock('@intafaced/ledger-client', async (importOriginal) => {
+      ledgerLoads.push('@intafaced/ledger-client');
+      return importOriginal();
+    });
+    try {
+      const mill = await import('./margin-mode.js');
+      await driveEveryExport(mill);
+      expect(ledgerLoads).toEqual([]);
+    } finally {
+      vi.doUnmock('@intafaced/ledger-client');
+      vi.resetModules();
+    }
   });
 
   it('listOpen / presentOpenPositions do not net isolated IM as a cross book', async () => {
@@ -137,9 +291,29 @@ describe('margin-mode switch refuse hitch', () => {
     const wire = presentOpenPositions(listed);
     expect(wire).toEqual(listed.map((p) => ({ ...p, markSource: null })));
     expect(JSON.stringify(wire)).not.toMatch(/35000|sharedInitialMargin/);
+    // Each row is listed exactly as it is listed alone, on both reads (all markets, one symbol): no row's answer
+    // depends on another's, so no total, netting or shared margin can be in any of them.
+    const c = storedPositionRow({ id: 'aaaaaaaa-aaaa-4aaa-8aaa-000000000003', margin_initial: '7', margin_current: '7', side: 'short' });
+    const alone = async (row: typeof a, symbol?: string) => {
+      const one = positionsOver([row]);
+      one.feed('50000');
+      return one.service.listOpen(DOOR_USER_ID, symbol);
+    };
+    for (const symbol of [undefined, 'BTC/USDT-PERP']) {
+      const many = positionsOver([a, b, c]);
+      many.feed('50000');
+      const together = await many.service.listOpen(DOOR_USER_ID, symbol);
+      expect(together, String(symbol)).toEqual([...(await alone(a, symbol)), ...(await alone(b, symbol)), ...(await alone(c, symbol))]);
+      expect(presentOpenPositions(together)).toEqual([
+        ...presentOpenPositions(await alone(a, symbol)),
+        ...presentOpenPositions(await alone(b, symbol)),
+        ...presentOpenPositions(await alone(c, symbol)),
+      ]);
+    }
+    expect(presentOpenPositions([])).toEqual([]);
   });
 
-  it('owner numbers not invented — no new bps/haircut constants copied into jobs/index', () => {
+  it('owner numbers not invented — no new bps/haircut constants copied into jobs/index', async () => {
     // Every refusal the mill can give names its reason without a bps or haircut figure of its own.
     const answers = [
       checkMarginModeSwitch({ from: 'isolated', to: 'cross', hasOpenRisk: false, eligible: true }),
@@ -152,6 +326,18 @@ describe('margin-mode switch refuse hitch', () => {
       expect(answer.ok).toBe(false);
       expect(JSON.stringify(answer)).not.toMatch(/\d+\s*bps|haircut\s*[:=]\s*\d/i);
     }
+    // The mill holds no number: no export is a number, no exported value names a bps figure or a haircut, and running
+    // every export reads no env at all from margin-mode.ts (it has no owner value of its own to read).
+    const mill = await import('./margin-mode.js');
+    for (const [name, value] of Object.entries(mill)) {
+      expect(typeof value, name).not.toBe('number');
+      if (typeof value !== 'function')
+        expect(JSON.stringify(value), name).not.toMatch(/\d+\s*bps|haircut\s*[:=]?\s*\d|"\w*(?:bps|haircut)\w*"\s*:\s*\d/i);
+    }
+    const { answer: outputs, readers } = await envReads(() => driveEveryExport(mill));
+    expect(outputs.length).toBeGreaterThan(5);
+    expect(JSON.stringify(outputs)).not.toMatch(/\d+\s*bps|haircut\w*"?\s*[:=]\s*\d/i);
+    expect([...readers].filter(([, files]) => files.has('futures/margin-mode.ts'))).toEqual([]);
     // The live jobs are assembled from FuturesJobsDeps, which has no margin-mode or haircut slot.
     const base: FuturesJobsDeps = {
       sql: {} as never,
@@ -165,6 +351,45 @@ describe('margin-mode switch refuse hitch', () => {
     // @ts-expect-error FuturesJobsDeps has no haircut
     const withHaircut: FuturesJobsDeps = { ...base, haircutBps: 1000 };
     expect([withSwitch, withHaircut]).toHaveLength(2);
+    // The jobs, run once with every job on, never load the margin-mode mill, so they cannot switch or aggregate.
+    const watch = watchModules(['./margin-mode.js', './funding-tick.js']);
+    try {
+      const run = await runFuturesJobsOnce();
+      expect(run.jobs.length).toBeGreaterThan(1);
+      expect(run.queries.length).toBeGreaterThan(0);
+      // The recorder does see what the jobs load (the funding tick is theirs).
+      expect(watch.loaded).toContain('./funding-tick.js');
+      expect(watch.loaded).not.toContain('./margin-mode.js');
+    } finally {
+      watch.release();
+    }
+  });
+
+  it('the live entry runs no margin-mode switch and holds no haircut of its own', { timeout: BOOT_MS }, async () => {
+    // Booted with the owner's haircut unset and set: the entry never calls the switch, the attempt or the aggregation,
+    // and a new open with no haircut named is refused for want of the owner's haircut, never given one by the entry.
+    for (const haircut of [undefined, '1000']) {
+      const live = await bootLive(
+        { TRADE_COLLATERAL_HAIRCUT_BPS: haircut },
+        { './futures/margin-mode.js': ['checkMarginModeSwitch', 'attemptMarginModeSwitch', 'readIsolatedMarginAggregation'] },
+      );
+      try {
+        expect(live.booted.calls.checkMarginModeSwitch ?? []).toEqual([]);
+        expect(live.booted.calls.attemptMarginModeSwitch ?? []).toEqual([]);
+        expect(live.booted.calls.readIsolatedMarginAggregation ?? []).toEqual([]);
+        delete process.env.TRADE_COLLATERAL_HAIRCUT_BPS;
+        expect(await codeOf(() => live.positions.open(liveOpenInput({ haircutBps: undefined })))).toBe(HAIRCUT_UNSET);
+        expect(live.ledgerCalls).toEqual([]);
+        // The owner's haircut is read when the open is asked, from the env, whatever the boot saw.
+        process.env.TRADE_COLLATERAL_HAIRCUT_BPS = '1000';
+        expect(await codeOf(() => live.positions.open(liveOpenInput({ haircutBps: undefined })))).not.toBe(HAIRCUT_UNSET);
+        delete process.env.TRADE_COLLATERAL_HAIRCUT_BPS;
+        expect(live.booted.calls.checkMarginModeSwitch ?? []).toEqual([]);
+        expect(live.booted.calls.attemptMarginModeSwitch ?? []).toEqual([]);
+      } finally {
+        await live.close();
+      }
+    }
   });
 });
 
@@ -355,68 +580,5 @@ describe('svc-trade margin-mode switch F2 money', () => {
     expect(agg.positions).toHaveLength(2);
     expect(agg.positions.every((p) => p.marginMode === 'isolated')).toBe(true);
     expect(JSON.stringify(agg)).not.toMatch(/35000/);
-  });
-});
-
-// Kept source pins: index.ts boots at import, so what it wires cannot be called from a test yet.
-// Each pin below stays until an importable host assembly holds the same property by behaviour.
-describe('kept source pins', () => {
-  it('owner numbers not invented — no new bps/haircut constants copied into jobs/index (kept source pin)', () => {
-    const mill = readFileSync(join(here, 'margin-mode.ts'), 'utf8');
-    expect(mill).not.toMatch(/haircut\s*[:=]/i);
-    expect(mill).not.toMatch(/\b\d+\s*bps\b/i);
-    const jobs = readFileSync(join(here, 'futures-jobs.ts'), 'utf8');
-    expect(jobs).not.toMatch(/checkMarginModeSwitch|attemptMarginModeSwitch|readIsolatedMarginAggregation/);
-    const index = readFileSync(join(here, '..', 'index.ts'), 'utf8');
-    expect(index).not.toMatch(/checkMarginModeSwitch|attemptMarginModeSwitch|MARGIN_HAIRCUT|haircutBps/);
-  });
-
-  it('router.ts has no margin-mode recut (kept source pin)', () => {
-    const routerSrc = readFileSync(join(here, '..', 'router.ts'), 'utf8');
-    expect(routerSrc).not.toMatch(/margin-mode/);
-    expect(routerSrc).not.toMatch(/checkMarginModeSwitch/);
-    expect(routerSrc).not.toMatch(/attemptMarginModeSwitch/);
-    expect(routerSrc).not.toMatch(/readIsolatedMarginAggregation/);
-  });
-
-  it('POST /positions/margin-mode stays 501 — no live switch product (kept source pin)', () => {
-    const privateRest = readFileSync(join(here, '..', 'private-rest.ts'), 'utf8');
-    expect(privateRest).toMatch(/app\.post\('\/api\/v1\/positions\/margin-mode'/);
-    expect(privateRest).toMatch(/setMarginModeArm\.httpStatus !== 501/);
-    const arm = privateRest.slice(privateRest.indexOf('const setMarginModeArm'));
-    const post = privateRest.indexOf("app.post('/api/v1/positions/margin-mode'");
-    expect(privateRest.indexOf('const setMarginModeArm')).toBeGreaterThan(-1);
-    expect(post).toBeGreaterThan(-1);
-    expect(arm.indexOf('derivativesNotSupported')).toBeGreaterThan(-1);
-    expect(privateRest.slice(post, post + 180)).toMatch(/derivativesNotSupported\('setMarginMode'/);
-  });
-
-  it('mill attempt is check-then-audit — no ledger post, no margin_mode rewrite (kept source pin)', () => {
-    const mill = readFileSync(join(here, 'margin-mode.ts'), 'utf8');
-    expect(mill).toMatch(/export async function attemptMarginModeSwitch/);
-    expect(mill).toMatch(/export async function auditSwitchAttempt/);
-    expect(mill).toMatch(/export function readIsolatedMarginAggregation/);
-    const attemptStart = mill.indexOf('export async function attemptMarginModeSwitch');
-    const attempt = mill.slice(attemptStart, mill.indexOf('export interface IsolatedPositionMarginRow'));
-    expect(attempt).toMatch(/checkMarginModeSwitch\(input\)/);
-    expect(attempt).toMatch(/auditSwitchAttempt\(audit/);
-    expect(attempt.indexOf('checkMarginModeSwitch')).toBeLessThan(attempt.indexOf('auditSwitchAttempt'));
-    expect(mill).not.toMatch(/recipes\./);
-    expect(mill).not.toMatch(/futuresMarginLock/);
-    expect(mill).not.toMatch(/UPDATE\s+trade\.positions/i);
-    expect(mill).not.toMatch(/SET\s+margin_mode/i);
-  });
-
-  it('listOpen / presentOpenPositions do not net isolated IM as a cross book (kept source pin)', () => {
-    const src = readFileSync(join(here, 'position-service.ts'), 'utf8');
-    const listOpen = src.slice(src.indexOf('async listOpen'), src.indexOf('async listClosed'));
-    expect(listOpen).toMatch(/rows\.map\(\(row\) => this\.presentListed\(row, figures\.get\(row\.id\)\)\)/);
-    expect(listOpen).not.toMatch(/reduce\s*\(/);
-    expect(listOpen).not.toMatch(/sharedInitialMargin/);
-    const rest = readFileSync(join(here, '..', 'private-rest.ts'), 'utf8');
-    const present = rest.slice(rest.indexOf('export function presentOpenPositions'), rest.indexOf('export function suppliedPriceFields'));
-    expect(present).toMatch(/rows\.map\(\(row\) => \(\{ \.\.\.row, markSource: null \}\)/);
-    expect(present).not.toMatch(/reduce\s*\(/);
-    expect(present).not.toMatch(/sharedInitialMargin/);
   });
 });

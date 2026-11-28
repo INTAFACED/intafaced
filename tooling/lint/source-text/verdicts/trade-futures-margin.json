@@ -1,0 +1,244 @@
+[
+  {
+    "file": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts",
+    "target": "margin-mode.ts",
+    "verdict": "rewrite",
+    "asserts": "The margin-mode mill holds no haircut or bps number of its own, and an attempt is check-then-audit: it never posts to the ledger and never rewrites a position's margin_mode.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts#mill attempt is check-then-audit — no ledger post, no margin_mode rewrite"
+    },
+    "why": "Over every from/to/risk/eligible/preview combination the attempt answers exactly checkMarginModeSwitch's answer and audits one row carrying it; a failing audit fails the attempt; the SQL audit only touches margin_mode_switch_audit (never trade.positions, UPDATE or SET margin_mode); loading margin-mode.ts and running every export never loads @intafaced/ledger-client, so no recipe or futuresMarginLock is reachable. The no-number half is held by 'owner numbers not invented': no export is a number, no exported value or answer names a bps or haircut figure, and margin-mode.ts reads no env."
+  },
+  {
+    "file": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts",
+    "target": "futures-jobs.ts",
+    "verdict": "rewrite",
+    "asserts": "The futures jobs never run the margin-mode switch, attempt or aggregation.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts#owner numbers not invented — no new bps/haircut constants copied into jobs/index"
+    },
+    "why": "Starts the jobs with every job on, runs each scheduled job once, and asserts margin-mode.ts is never loaded (the same recorder sees funding-tick.js loaded); @ts-expect-error holds that FuturesJobsDeps has no switch or haircut slot."
+  },
+  {
+    "file": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts",
+    "target": "../index.ts",
+    "verdict": "rewrite",
+    "asserts": "The live entry runs no margin-mode switch and holds no haircut constant of its own.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts#the live entry runs no margin-mode switch and holds no haircut of its own"
+    },
+    "why": "Boots index.ts with the owner haircut unset and set, recording checkMarginModeSwitch / attemptMarginModeSwitch / readIsolatedMarginAggregation: none is called; the live position service refuses an open with no haircut as haircut_unset until the env names one at call time, with zero ledger calls."
+  },
+  {
+    "file": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts",
+    "target": "../router.ts",
+    "verdict": "rewrite",
+    "asserts": "No tRPC procedure switches, previews or aggregates a margin mode.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts#router.ts has no margin-mode recut"
+    },
+    "why": "Calls every mounted procedure, signed in with every scope, over recording services with every margin-mode export recorded: no export is called, no margin-mode refusal code is raised, and no answer carries a cross book or shared margin; no procedure path names a margin mode."
+  },
+  {
+    "file": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts",
+    "target": "../private-rest.ts",
+    "verdict": "rewrite",
+    "asserts": "POST /positions/margin-mode is always 501 NotSupported from the published arm, the door will not start unless that arm is 501, and the REST positions list never nets isolated margin.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts#POST /positions/margin-mode stays 501 — no live switch product"
+    },
+    "why": "POSTs every destination (cross, portfolio, cash, isolated, blank, missing) and gets 501 trade.margin_mode_unsupported with only an audit row each; a probe arm's code is what the door answers; an unpublished, 200, 400 or non-NotSupported arm stops the door's start-up. The presentOpenPositions half is held by 'listOpen / presentOpenPositions do not net isolated IM as a cross book', which shows presenting many rows equals presenting each alone."
+  },
+  {
+    "file": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts",
+    "target": "position-service.ts",
+    "verdict": "rewrite",
+    "asserts": "listOpen presents each open row on its own: no total, netting or shared initial margin across rows.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts#listOpen / presentOpenPositions do not net isolated IM as a cross book"
+    },
+    "why": "On both listOpen reads (all markets, one symbol) the listing of three rows equals the concatenated listings of each row alone, and presentOpenPositions likewise, so no row's answer depends on another's."
+  },
+  {
+    "file": "services/svc-trade/src/futures/pretrade-credit.money.test.ts",
+    "target": "pretrade-credit.ts",
+    "verdict": "rewrite",
+    "asserts": "The credit layers check the three published limits before the base place/open, invent no default (0 is published), exempt only reducing orders, and never flatten.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/pretrade-credit.money.test.ts#pretrade-credit.ts has no default numbers and does not flatten"
+    },
+    "why": "Grids every dimension through unset/blank/non-integer (refuses by its own code and 'KEY is unset' reason) and published values incl. 0 (passed through); drives both layers over a recording base: a refusal never reaches the base, reduce-only/close orders reach it unchanged, a pass hands it the same principal and input, no other base method (close, cancel, flatten) is called, and the env is read at each call."
+  },
+  {
+    "file": "services/svc-trade/src/futures/pretrade-credit.money.test.ts",
+    "target": "pretrade-limits.ts",
+    "verdict": "rewrite",
+    "asserts": "The published-integer check has no default number and refuses only unset, blank or non-integer values.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/pretrade-credit.money.test.ts#pretrade-credit.ts has no default numbers and does not flatten"
+    },
+    "why": "Same test: checkPreTradeCreditDimensions and readOwnerPreTradeCredit are called directly over the full grid, and neither module exports a flatten, close or cancel."
+  },
+  {
+    "file": "services/svc-trade/src/futures/pretrade-credit.money.test.ts",
+    "target": "../router.ts",
+    "verdict": "rewrite",
+    "asserts": "The router does not run the credit check, read a limit or refuse with a credit code.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/pretrade-credit.money.test.ts#index.ts applies the layers and holds no limit"
+    },
+    "why": "Drives every procedure with pretrade-credit/pretrade-limits recorded and env reads attributed: pretrade-credit is never loaded, no limits export is called, no TRADE_MAX_* is read, no max_*_unset raised."
+  },
+  {
+    "file": "services/svc-trade/src/futures/pretrade-credit.money.test.ts",
+    "target": "position-service.ts",
+    "verdict": "rewrite",
+    "asserts": "The position service holds no limit of its own: it never loads the credit mill and reads no limit itself.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/pretrade-credit.money.test.ts#index.ts applies the layers and holds no limit"
+    },
+    "why": "Fresh-importing position-service.ts loads pretrade-limits but never pretrade-credit; on the live open, every TRADE_MAX_* read is attributed to futures/pretrade-limits.ts alone (spot trade-service.ts the same, replacing the old source.testkit read)."
+  },
+  {
+    "file": "services/svc-trade/src/futures/pretrade-credit.money.test.ts",
+    "target": "../index.ts",
+    "verdict": "rewrite",
+    "asserts": "The live entry applies both credit layers, holds no limit and copies no fixture; the limits are read when an order comes, by the limits mill alone.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/pretrade-credit.money.test.ts#index.ts applies the layers and holds no limit"
+    },
+    "why": "Boots index.ts with limits published and unset: both live services carry PreTradeCreditPlace/Open; at call time unset refuses max_order_unset on place and open with zero ledger calls and no order/position insert, published passes the credit check, whatever the boot saw; every TRADE_MAX_* read is from futures/pretrade-limits.ts. 'live boot loads mill' adds: one installPreTradeCredit call at boot, and each fixture dimension published alone still refuses the next."
+  },
+  {
+    "file": "services/svc-trade/src/futures/pretrade-credit.money.test.ts",
+    "target": "../ledger-client.ts",
+    "verdict": "rewrite",
+    "asserts": "The live boot installs the credit mill through the ledger client.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/pretrade-credit.money.test.ts#live boot loads mill; jobs/index do not copy owner fixtures"
+    },
+    "why": "Boots index.ts with installPreTradeCredit recorded: it is called exactly once at boot, by ledger-client.ts (the only caller through the module's exports)."
+  },
+  {
+    "file": "services/svc-trade/src/futures/pretrade-credit.money.test.ts",
+    "target": "futures-jobs.ts",
+    "verdict": "rewrite",
+    "asserts": "The futures jobs never hold a close, liquidation or funding payment to the credit limits or any fixture of them.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/pretrade-credit.money.test.ts#live boot loads mill; jobs/index do not copy owner fixtures"
+    },
+    "why": "Runs every job once with every job on: pretrade-credit and pretrade-limits are never loaded (funding-tick.js is, by the same recorder) and no TRADE_MAX_* is read; @ts-expect-error holds that FuturesJobsDeps and its config have no limit slot."
+  },
+  {
+    "file": "services/svc-trade/src/futures/position-mode.money.test.ts",
+    "target": "position-mode.ts",
+    "verdict": "rewrite",
+    "asserts": "The position-mode layers refuse an unset or unknown mode before the base, never flatten, close or cancel, and a blocked migration says it will not invent a flatten.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/position-mode.money.test.ts#position-mode.ts has no flatten and refuses unset"
+    },
+    "why": "Drives withPositionModeOpen / withPositionModePlace over a recording base whose every other method is recorded: refusals never reach the base open/place, admitted inputs do, the only base calls are the mode read/write, the market read and the open/place; checkPositionModeMigration with open orders or positions refuses with the 'will not invent a flatten' reason; the mill exports no flatten/close/cancel."
+  },
+  {
+    "file": "services/svc-trade/src/futures/position-mode.money.test.ts",
+    "target": "../router.ts",
+    "verdict": "rewrite",
+    "asserts": "The router does not run the position-mode rule.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/position-mode.money.test.ts#index.ts applies the layers"
+    },
+    "why": "Loading and driving every procedure never loads position-mode.ts (account-mode.js is loaded, by the same recorder) and no procedure raises a position_mode/position_side code."
+  },
+  {
+    "file": "services/svc-trade/src/futures/position-mode.money.test.ts",
+    "target": "position-service.ts",
+    "verdict": "rewrite",
+    "asserts": "The position service and trade service do not hold the mode rule; it is only the layer's.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/position-mode.money.test.ts#index.ts applies the layers"
+    },
+    "why": "Fresh-importing position-service.ts or spot/trade-service.ts loads margin-mode.ts but never position-mode.ts."
+  },
+  {
+    "file": "services/svc-trade/src/futures/position-mode.money.test.ts",
+    "target": "../index.ts",
+    "verdict": "rewrite",
+    "asserts": "The live entry applies both mode layers, inside-out after the credit layers, with no mode rule of its own.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/position-mode.money.test.ts#index.ts applies the layers"
+    },
+    "why": "Boots index.ts: the live services carry PositionModeOpen/Place, and their refusals for each bad mode equal checkPositionMode's code. 'live boot applies it next to F5' adds the order: PreTradeCredit sits under PositionMode in both chains, so a bad mode answers before an unset credit and a good mode then answers max_order_unset."
+  },
+  {
+    "file": "services/svc-trade/src/futures/position-mode.money.test.ts",
+    "target": "../ledger-client.ts",
+    "verdict": "rewrite",
+    "asserts": "The live boot installs the credit mill next to the mode layers.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/position-mode.money.test.ts#live boot applies it next to F5; F5 mill not recut"
+    },
+    "why": "Boots index.ts with installPreTradeCredit recorded: one call at boot."
+  },
+  {
+    "file": "services/svc-trade/src/futures/position-mode.money.test.ts",
+    "target": "pretrade-credit.ts",
+    "verdict": "rewrite",
+    "asserts": "The credit mill knows nothing of position modes.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/position-mode.money.test.ts#live boot applies it next to F5; F5 mill not recut"
+    },
+    "why": "Fresh-importing pretrade-credit.ts never loads position-mode.ts, and its layers hand a published order or open naming any mode to the base unchanged."
+  },
+  {
+    "file": "services/svc-trade/src/futures/portfolio-margin-refuse.money.test.ts",
+    "target": "position-service.ts",
+    "verdict": "rewrite",
+    "asserts": "A futures open asks checkMarginModeForFuturesOpen with its own marginMode before any ledger post, and a refused mode posts nothing.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/portfolio-margin-refuse.money.test.ts#open path calls checkMarginModeForFuturesOpen before futuresMarginLock"
+    },
+    "why": "Against Postgres, a fresh position service records the check's calls and the ledger's posts in one sequence: the check is called with input.marginMode, before futures.margin.lock and every other post when admitted, and with zero posts when refused; refused modes answer the check's own code with no lock or row."
+  },
+  {
+    "file": "services/svc-trade/src/futures/portfolio-margin-refuse.money.test.ts",
+    "target": "../router.ts",
+    "verdict": "rewrite",
+    "asserts": "The router runs no margin-mode check and offers no portfolio or 2x2 margin product.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/portfolio-margin-refuse.money.test.ts#router.ts has no margin-mode recut"
+    },
+    "why": "Drives every procedure with margin-mode exports recorded: none is called, no margin-mode code is raised, and no answer carries a MARGIN_PRODUCTS_2X2 id; no path names a margin mode or portfolio margin."
+  },
+  {
+    "file": "services/svc-trade/src/futures/portfolio-margin-refuse.money.test.ts",
+    "target": "../private-rest.ts",
+    "verdict": "rewrite",
+    "asserts": "POST /positions/margin-mode is always 501 from the published arm, and the door will not start unless that arm is 501.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/portfolio-margin-refuse.money.test.ts#POST /positions/margin-mode stays 501 — isolated-at-open only"
+    },
+    "why": "POSTs every destination and gets 501 trade.margin_mode_unsupported; a probe arm's code is what the door answers; an unpublished, 200 or 422 arm stops start-up. Planted break: dropping the httpStatus !== 501 guard fails it."
+  }
+]

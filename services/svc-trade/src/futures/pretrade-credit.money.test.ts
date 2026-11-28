@@ -21,6 +21,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { TEST_MAX_LEVERAGE_AMOUNT } from './initial-margin.test-harness.js';
 import { memoryMarkBook } from './mark-source.js';
 import { FuturesError, type OpenPositionInput } from './position-service.js';
+import type { TradeService as TradeServiceType } from '../spot/trade-service.js';
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
 import {
   MAX_LOSS_UNSET,
@@ -35,7 +36,49 @@ import {
 
 import { TradeError } from '../spot/types.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from '../spot/testing.js';
-import { tradeServiceSource } from '../spot/trade-service/source.testkit.js';
+import type { FuturesJobsDeps } from './futures-jobs.js';
+import {
+  bootLive,
+  classChain,
+  codeOf,
+  driveTradeRouter,
+  envReads,
+  liveOpenInput,
+  livePlaceInput,
+  readersOf,
+  runFuturesJobsOnce,
+  watchModules,
+} from './testing/reach.js';
+
+const BOOT_MS = 180_000;
+/** Every refusal the credit mill gives. */
+const CREDIT_CODES = /max_(order|position|loss)_unset/;
+
+/** A base class for one layer: `placeOrder` and `open` record their input and answer; any other method is recorded. */
+function recordingBase() {
+  const calls: string[] = [];
+  const seen: Record<string, unknown> = {};
+  const record: { calls: string[]; seen: Record<string, unknown>; principal: unknown } = { calls, seen, principal: undefined };
+  class Base {
+    async placeOrder(principal: unknown, input: unknown) {
+      calls.push('placeOrder');
+      seen.placeOrder = input;
+      record.principal = principal;
+      return { placed: true };
+    }
+    async open(input: unknown, principal?: unknown) {
+      calls.push('open');
+      seen.open = input;
+      if (principal !== undefined) record.principal = principal;
+      return { opened: true };
+    }
+  }
+  Object.setPrototypeOf(
+    Base.prototype,
+    new Proxy({}, { get: (_t, key) => (typeof key === 'string' ? async () => void calls.push(`other:${key}`) : undefined) }),
+  );
+  return Object.assign(record, { Base });
+}
 
 // The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withPreTradeCreditPlace);
@@ -85,7 +128,7 @@ const CREDIT_KEYS = ['TRADE_MAX_ORDER', 'TRADE_MAX_POSITION', 'TRADE_MAX_LOSS'] 
 
 /** Owner-published F5 fixtures — test labels only, never product law. Never copy into jobs/index. */
 const OWNER_PUBLISHED_F5 = { maxOrder: '3', maxPosition: '5', maxLoss: '8' } as const;
-/** Whole quote units (#4725 compares them): roomy enough for a 1 BTC open at 50,000. */
+/** Whole quote units (the limits compare them): roomy enough for a 1 BTC open at 50,000. */
 const ROOMY_F5 = { maxOrder: '1000000', maxPosition: '5000000', maxLoss: '100000' } as const;
 
 function clearCreditEnv(): void {
@@ -102,71 +145,212 @@ function setCreditEnv(dims: { maxOrder?: string; maxPosition?: string; maxLoss?:
 installPreTradeCredit();
 
 describe('pre-trade credit hitch (source) — no invented caps, no flatten', () => {
-  it('pretrade-credit.ts has no default numbers and does not flatten', () => {
-    const wrappers = readFileSync(join(here, 'pretrade-credit.ts'), 'utf8');
-    // The published-integer check moved to pretrade-limits.ts (#4725); the wrappers stay here.
-    const mill = wrappers + readFileSync(join(here, 'pretrade-limits.ts'), 'utf8');
-    expect(mill).toMatch(/checkPreTradeCreditDimensions/);
-    expect(mill).toMatch(/super\.placeOrder\(/);
-    expect(mill).toMatch(/super\.open\(/);
-    expect(mill).toMatch(/TRADE_MAX_ORDER is unset/);
-    expect(mill).toMatch(/0 is published, not a default/);
-    expect(mill).not.toMatch(/flatten/i);
-    expect(mill).not.toMatch(/planClose/);
-    expect(mill).not.toMatch(/closeAll/);
-    expect(mill).not.toMatch(/maxOrder\s*=\s*\d/);
-    expect(mill).not.toMatch(/maxPosition\s*=\s*\d/);
-    expect(mill).not.toMatch(/maxLoss\s*=\s*\d/);
-    expect(mill).not.toMatch(/\?\?\s*0/);
-    expect(mill).not.toMatch(/n\s*<=\s*0/);
-    expect(mill).not.toMatch(/TRADE_MAX_ORDER.{0,80}default/i);
-    const placeStart = wrappers.indexOf('export function withPreTradeCreditPlace');
-    const openStart = wrappers.indexOf('export function withPreTradeCreditOpen');
-    expect(placeStart).toBeGreaterThan(-1);
-    expect(openStart).toBeGreaterThan(placeStart);
-    const placeFn = wrappers.slice(placeStart, openStart);
-    expect(placeFn.indexOf('checkPreTradeCreditDimensions')).toBeGreaterThan(-1);
-    expect(placeFn.indexOf('checkPreTradeCreditDimensions')).toBeLessThan(placeFn.indexOf('super.placeOrder('));
-    const openFn = wrappers.slice(openStart);
-    expect(openFn.indexOf('checkPreTradeCreditDimensions')).toBeGreaterThan(-1);
-    expect(openFn.indexOf('checkPreTradeCreditDimensions')).toBeLessThan(openFn.indexOf('super.open('));
+  it('pretrade-credit.ts has no default numbers and does not flatten', async () => {
+    // Each dimension, unset, blank or not an integer, refuses by its own name, whatever the others say; the reason
+    // names the variable. No value is a default: a published 0 or a negative is passed through as published.
+    const DIMS = [
+      ['maxOrder', MAX_ORDER_UNSET, 'TRADE_MAX_ORDER'],
+      ['maxPosition', MAX_POSITION_UNSET, 'TRADE_MAX_POSITION'],
+      ['maxLoss', MAX_LOSS_UNSET, 'TRADE_MAX_LOSS'],
+    ] as const;
+    for (const [index, [dim, code, key]] of DIMS.entries()) {
+      for (const bad of [undefined, null, '', '  ', 'abc', '10.5', '1e3', '9007199254740993']) {
+        const dims = { maxOrder: '7', maxPosition: '11', maxLoss: '13', [dim]: bad };
+        const check = checkPreTradeCreditDimensions(dims);
+        expect(check, `${dim}=${String(bad)}`).toMatchObject({ ok: false, code });
+        expect((check as { reason: string }).reason).toMatch(new RegExp(`^${key} is unset`));
+        // An earlier dimension unset answers first.
+        if (index > 0) expect(checkPreTradeCreditDimensions({ ...dims, maxOrder: bad })).toMatchObject({ code: MAX_ORDER_UNSET });
+      }
+      for (const published of ['0', ' 42 ', 42]) {
+        const check = checkPreTradeCreditDimensions({ maxOrder: '7', maxPosition: '11', maxLoss: '13', [dim]: published });
+        expect(check, `${dim}=${String(published)}`).toEqual({
+          ok: true,
+          maxOrder: 7,
+          maxPosition: 11,
+          maxLoss: 13,
+          [dim]: Number(String(published).trim()),
+        });
+      }
+    }
+    expect(checkPreTradeCreditDimensions({ maxOrder: '0', maxPosition: '0', maxLoss: '0' })).toEqual({
+      ok: true,
+      maxOrder: 0,
+      maxPosition: 0,
+      maxLoss: 0,
+    });
+    // The reader is the env, key for key, with nothing filled in.
+    expect(readOwnerPreTradeCredit({})).toEqual({ maxOrder: undefined, maxPosition: undefined, maxLoss: undefined });
+    expect(readOwnerPreTradeCredit({ TRADE_MAX_ORDER: '1', TRADE_MAX_POSITION: '2', TRADE_MAX_LOSS: '3' })).toEqual({
+      maxOrder: '1',
+      maxPosition: '2',
+      maxLoss: '3',
+    });
+    // The mill offers no flatten, close or cancel.
+    for (const mod of [await import('./pretrade-credit.js'), await import('./pretrade-limits.js')]) {
+      expect(Object.keys(mod).filter((name) => /flatten|close|cancel/i.test(name))).toEqual([]);
+    }
+
+    // The layers: the check runs before the base place or open, a refusal stops there, and a pass hands the base the
+    // same principal and input and returns its answer. The base is asked nothing else: no close, no cancel, no flatten.
+    const layers = () => {
+      const base = recordingBase();
+      return {
+        base,
+        place: Reflect.construct(withPreTradeCreditPlace(base.Base as never), []) as TradeServiceType,
+        open: Reflect.construct(withPreTradeCreditOpen(base.Base as never), []) as PositionService,
+      };
+    };
+    const order = { marketId: MARKET, side: 'buy', type: 'limit', qty: amt('1'), price: amt('1'), clientOrderId: 'f5-layer' };
+    const opening = { clientOpenId: 'f5-layer', userId: ALICE };
+    const principal = principalFor(ALICE);
+    for (const [dims, code] of [
+      [{}, MAX_ORDER_UNSET],
+      [{ maxOrder: '3' }, MAX_POSITION_UNSET],
+      [{ maxOrder: '3', maxPosition: '5' }, MAX_LOSS_UNSET],
+      [{ maxOrder: '3', maxPosition: '5', maxLoss: ' ' }, MAX_LOSS_UNSET],
+    ] as const) {
+      setCreditEnv(dims);
+      const { base, place, open } = layers();
+      await expect(place.placeOrder(principal, order as never)).rejects.toMatchObject({ name: 'TradeError', code });
+      await expect(open.open(opening as never)).rejects.toMatchObject({ name: 'FuturesError', code, status: 400 });
+      expect(base.calls, JSON.stringify(dims)).toEqual([]);
+      // Reducing is never refused because a cap is unset: a reduce-only or close order reaches the base as sent.
+      for (const tag of [{ reduceOnly: true }, { closePosition: true }]) {
+        const reduce = layers();
+        await expect(reduce.place.placeOrder(principal, { ...order, ...tag } as never)).resolves.toEqual({ placed: true });
+        expect(reduce.base.calls).toEqual(['placeOrder']);
+        expect(reduce.base.seen.placeOrder).toEqual({ ...order, ...tag });
+        expect(reduce.base.principal).toBe(principal);
+      }
+    }
+    for (const dims of [OWNER_PUBLISHED_F5, { maxOrder: '0', maxPosition: '0', maxLoss: '0' }]) {
+      setCreditEnv(dims);
+      const { base, place, open } = layers();
+      await expect(place.placeOrder(principal, order as never)).resolves.toEqual({ placed: true });
+      await expect(open.open(opening as never, principal)).resolves.toEqual({ opened: true });
+      expect(base.calls).toEqual(['placeOrder', 'open']);
+      expect(base.seen).toEqual({ placeOrder: order, open: opening });
+      expect(base.principal).toBe(principal);
+    }
+    // Read when asked, never kept: published then unset refuses again.
+    clearCreditEnv();
+    const later = layers();
+    await expect(later.open.open(opening as never)).rejects.toMatchObject({ code: MAX_ORDER_UNSET });
   });
 
-  it('router.ts / trade-service.ts / position-service.ts not recut; index.ts applies the layers and holds no limit', () => {
-    const routerSrc = readFileSync(join(here, '..', 'router.ts'), 'utf8');
-    const tradeSrc = tradeServiceSource();
-    const posSrc = readFileSync(join(here, 'position-service.ts'), 'utf8');
-    const indexSrc = readFileSync(join(here, '..', 'index.ts'), 'utf8');
-    expect(routerSrc).not.toMatch(/pretrade-credit/);
-    expect(routerSrc).not.toMatch(/max_order_unset/);
-    expect(routerSrc).not.toMatch(/TRADE_MAX_ORDER/);
-    expect(tradeSrc).not.toMatch(/pretrade-credit/);
-    expect(tradeSrc).not.toMatch(/max_order_unset/);
-    expect(tradeSrc).not.toMatch(/TRADE_MAX_ORDER/);
-    expect(posSrc).not.toMatch(/pretrade-credit/);
-    expect(posSrc).not.toMatch(/max_order_unset/);
-    expect(posSrc).not.toMatch(/TRADE_MAX_ORDER/);
-    // index.ts is where the service is put together (garden/no-runtime-swap): it applies the two layers, and the
-    // limits themselves stay in the mill.
-    expect(indexSrc).toMatch(/withPreTradeCreditPlace/);
-    expect(indexSrc).toMatch(/withPreTradeCreditOpen/);
-    expect(indexSrc).not.toMatch(/max_order_unset/);
-    expect(indexSrc).not.toMatch(/TRADE_MAX_ORDER/);
-  });
+  it(
+    'router.ts / trade-service.ts / position-service.ts not recut; index.ts applies the layers and holds no limit',
+    { timeout: BOOT_MS },
+    async () => {
+      // The router: loading it never loads the credit mill; no procedure, signed in with every scope it checks, calls
+      // a limits export, reads a limit from the env, or refuses with a credit code.
+      const watch = watchModules(['./pretrade-credit.js', './pretrade-limits.js']);
+      try {
+        const { answer: drive, readers } = await envReads(() => driveTradeRouter());
+        expect(drive.services.length).toBeGreaterThan(0);
+        expect(watch.loaded).toContain('./pretrade-limits.js');
+        expect(watch.loaded).not.toContain('./pretrade-credit.js');
+        expect(watch.called).toEqual([]);
+        expect(readersOf(readers, CREDIT_KEYS)).toEqual([]);
+        expect(drive.codes.filter((c) => CREDIT_CODES.test(c))).toEqual([]);
+      } finally {
+        watch.release();
+      }
+      // The trade service and the position service never load the credit mill (it builds on them, not they on it).
+      for (const module of ['../spot/trade-service.js', './position-service.js']) {
+        const services = watchModules(['./pretrade-credit.js', './pretrade-limits.js']);
+        try {
+          await import(module);
+          expect(services.loaded, module).toContain('./pretrade-limits.js');
+          expect(services.loaded, module).not.toContain('./pretrade-credit.js');
+        } finally {
+          services.release();
+        }
+      }
+      // The live entry, booted with the limits published and with them unset: both build the services with the credit
+      // layers, and what decides is the env when the order comes, read by the limits mill alone, never a value the
+      // entry kept or holds.
+      for (const bootEnv of [{ TRADE_MAX_ORDER: '1000000', TRADE_MAX_POSITION: '5000000', TRADE_MAX_LOSS: '100000' }, {}]) {
+        const live = await bootLive(bootEnv);
+        try {
+          expect(classChain(live.trade)).toContain('PreTradeCreditPlace');
+          expect(classChain(live.positions)).toContain('PreTradeCreditOpen');
+          process.env.TRADE_COLLATERAL_HAIRCUT_BPS = '1000';
+          clearCreditEnv();
+          const unset = await envReads(async () => [
+            await codeOf(() => live.trade.placeOrder(principalFor(ALICE), livePlaceInput())),
+            await codeOf(() => live.positions.open(liveOpenInput())),
+          ]);
+          expect(unset.answer, JSON.stringify(bootEnv)).toEqual([MAX_ORDER_UNSET, MAX_ORDER_UNSET]);
+          expect(readersOf(unset.readers, CREDIT_KEYS)).toEqual(['futures/pretrade-limits.ts']);
+          expect(live.ledgerCalls).toEqual([]);
+          expect(live.booted.queries.filter((q) => /INSERT INTO trade\.(orders|positions)/.test(q))).toEqual([]);
+          setCreditEnv(ROOMY_F5);
+          const published = await envReads(async () => [
+            await codeOf(() => live.trade.placeOrder(principalFor(ALICE), livePlaceInput())),
+            await codeOf(() => live.positions.open(liveOpenInput())),
+          ]);
+          for (const answer of published.answer) expect(answer, JSON.stringify(bootEnv)).not.toMatch(CREDIT_CODES);
+          expect(readersOf(published.readers, CREDIT_KEYS)).toEqual(['futures/pretrade-limits.ts']);
+        } finally {
+          clearCreditEnv();
+          delete process.env.TRADE_COLLATERAL_HAIRCUT_BPS;
+          await live.close();
+        }
+      }
+    },
+  );
 
-  it('live boot loads mill; jobs/index do not copy owner fixtures', () => {
-    const indexSrc = readFileSync(join(here, '..', 'index.ts'), 'utf8');
-    const boot = readFileSync(join(here, '..', 'ledger-client.ts'), 'utf8');
-    const jobs = readFileSync(join(here, 'futures-jobs.ts'), 'utf8');
-    expect(indexSrc).toMatch(/ledger-client/);
-    expect(indexSrc).not.toMatch(/OWNER_PUBLISHED_F5/);
-    expect(boot).toMatch(/installPreTradeCredit/);
-    expect(boot).toMatch(/pretrade-credit/);
-    expect(jobs).not.toMatch(/TRADE_MAX_ORDER/);
-    expect(jobs).not.toMatch(/TRADE_MAX_POSITION/);
-    expect(jobs).not.toMatch(/TRADE_MAX_LOSS/);
-    expect(jobs).not.toMatch(/OWNER_PUBLISHED_F5/);
-    expect(jobs).not.toMatch(/pretrade-credit/);
+  it('live boot loads mill; jobs/index do not copy owner fixtures', { timeout: BOOT_MS }, async () => {
+    // The boot installs the mill once, through the ledger client it loads.
+    const live = await bootLive({}, { './futures/pretrade-credit.js': ['installPreTradeCredit'] });
+    try {
+      expect(live.booted.calls.installPreTradeCredit).toEqual([[]]);
+      // With nothing published the entry admits nothing: no fixture or other number stands in for a limit.
+      clearCreditEnv();
+      process.env.TRADE_COLLATERAL_HAIRCUT_BPS = '1000';
+      expect(await codeOf(() => live.positions.open(liveOpenInput()))).toBe(MAX_ORDER_UNSET);
+      for (const fixture of [OWNER_PUBLISHED_F5, ROOMY_F5]) {
+        // Each fixture dimension published alone still refuses the next one: the entry fills in none of them.
+        setCreditEnv({ maxOrder: fixture.maxOrder });
+        expect(await codeOf(() => live.positions.open(liveOpenInput()))).toBe(MAX_POSITION_UNSET);
+        setCreditEnv({ maxOrder: fixture.maxOrder, maxPosition: fixture.maxPosition });
+        expect(await codeOf(() => live.trade.placeOrder(principalFor(ALICE), livePlaceInput()))).toBe(MAX_LOSS_UNSET);
+      }
+      expect(live.ledgerCalls).toEqual([]);
+    } finally {
+      clearCreditEnv();
+      delete process.env.TRADE_COLLATERAL_HAIRCUT_BPS;
+      await live.close();
+    }
+    // The futures jobs, run once with every job on, never load the credit or limits mill and read no limit: a close,
+    // a liquidation or a funding payment is never held to a limit, fixture or otherwise.
+    const watch = watchModules(['./pretrade-credit.js', './pretrade-limits.js', './funding-tick.js']);
+    try {
+      const { answer: run, readers } = await envReads(() => runFuturesJobsOnce());
+      expect(run.jobs.length).toBeGreaterThan(1);
+      expect(run.queries.length).toBeGreaterThan(0);
+      expect(watch.loaded).toContain('./funding-tick.js');
+      expect(watch.loaded).not.toContain('./pretrade-credit.js');
+      expect(watch.loaded).not.toContain('./pretrade-limits.js');
+      expect(readersOf(readers, CREDIT_KEYS)).toEqual([]);
+    } finally {
+      watch.release();
+    }
+    // The jobs' deps have no slot a limit could be handed through.
+    const base: FuturesJobsDeps = {
+      sql: {} as never,
+      ledger: {} as never,
+      matching: {} as never,
+      bus: null,
+      config: { enabled: false, liqIntervalMs: 1000, fundingIntervalMs: null, fundingMarketIds: [], fundingMaxAbsRate: null },
+    };
+    // @ts-expect-error FuturesJobsDeps has no pre-trade credit limits
+    const withLimits: FuturesJobsDeps = { ...base, preTradeCredit: OWNER_PUBLISHED_F5 };
+    // @ts-expect-error FuturesJobsConfig has no max-order
+    const withMaxOrder: FuturesJobsDeps = { ...base, config: { ...base.config, maxOrder: 3 } };
+    expect([withLimits, withMaxOrder]).toHaveLength(2);
   });
 });
 

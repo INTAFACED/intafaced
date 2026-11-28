@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, formatAmount, parseAmount as amt, recipes, userAvailable } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { TEST_MAX_LEVERAGE_AMOUNT } from './initial-margin.test-harness.js';
 import { memoryMarkBook } from './mark-source.js';
@@ -27,8 +27,69 @@ import {
   checkPositionMode,
   checkPositionModeMigration,
   withPositionModeOpen,
+  withPositionModePlace,
 } from './position-mode.js';
-import { tradeServiceSource } from '../spot/trade-service/source.testkit.js';
+import type { TradeService } from '../spot/trade-service.js';
+import {
+  bootLive,
+  classChain,
+  codeOf,
+  driveTradeRouter,
+  liveOpenInput,
+  livePlaceInput,
+  REACH_PRINCIPAL as PRINCIPAL,
+  watchModules,
+} from './testing/reach.js';
+
+const BOOT_MS = 180_000;
+/** Every refusal the position-mode mill can give. */
+const POSITION_MODE_CODES = /position_mode|position_side/;
+
+/** Remove what a live test set in the env. */
+function clearLiveEnv(): void {
+  for (const key of ['TRADE_MAX_ORDER', 'TRADE_MAX_POSITION', 'TRADE_MAX_LOSS', 'TRADE_COLLATERAL_HAIRCUT_BPS']) delete process.env[key];
+}
+
+/**
+ * A base class for one layer: each method it has records its name (and the input `open` / `placeOrder` got) and
+ * answers; any other method a layer calls (a close, a cancel, a flatten) is recorded as `other:<name>`.
+ */
+function recordingBase(over: { stored?: 'one_way' | 'hedge' | null; market?: { kind: string } | null } = {}) {
+  const calls: string[] = [];
+  const seen: Record<string, unknown> = {};
+  class Base {
+    async open(input: unknown) {
+      calls.push('open');
+      seen.open = input;
+      return { opened: true };
+    }
+    async placeOrder(_principal: unknown, input: unknown) {
+      calls.push('placeOrder');
+      seen.placeOrder = input;
+      return { placed: true };
+    }
+    async readAccountMode() {
+      calls.push('readAccountMode');
+      return { mode: over.stored ?? null, source: over.stored ? 'stored' : 'none' };
+    }
+    async writeAccountMode() {
+      calls.push('writeAccountMode');
+    }
+    async marketById() {
+      calls.push('marketById');
+      return over.market ?? null;
+    }
+    async marketBySymbol() {
+      calls.push('marketBySymbol');
+      return over.market ?? null;
+    }
+  }
+  Object.setPrototypeOf(
+    Base.prototype,
+    new Proxy({}, { get: (_t, key) => (typeof key === 'string' ? async () => void calls.push(`other:${key}`) : undefined) }),
+  );
+  return { Base, calls, seen };
+}
 
 // The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredPositionService = layeredPositionService(withPositionModeOpen);
@@ -75,7 +136,7 @@ const ALICE = '11111111-1111-4111-8111-111111111111';
 const NOW = new Date('2026-09-03T00:00:00.000Z');
 const MARKET = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const PROFIT_SOURCE = formatAccountRef(recipeProfitFundingAccount('USDT'));
-// Whole quote units (#4725 compares them): roomy enough for a 1 BTC open at 50,000.
+// Whole quote units (the limits compare them): roomy enough for a 1 BTC open at 50,000.
 const OWNER_PUBLISHED_F5 = { maxOrder: '1000000', maxPosition: '5000000', maxLoss: '100000' } as const;
 
 function setCreditEnv(): void {
@@ -85,56 +146,188 @@ function setCreditEnv(): void {
 }
 
 describe('position-mode hitch (source) — no flatten, matching not recut', () => {
-  it('position-mode.ts has no flatten and refuses unset', () => {
-    const mill = readFileSync(join(here, 'position-mode.ts'), 'utf8');
-    expect(mill).toMatch(/checkPositionMode/);
-    expect(mill).toMatch(/checkPositionModeMigration/);
-    expect(mill).toMatch(/checkOrderSideForPositionMode/);
-    expect(mill).toMatch(/super\.open\(/);
-    expect(mill).toMatch(/super\.placeOrder\(/);
-    expect(mill).toMatch(/will not invent a flatten/);
-    expect(mill).not.toMatch(/planClose/);
-    expect(mill).not.toMatch(/closeAll/);
-    expect(mill).not.toMatch(/cancelAll/);
-    const openStart = mill.indexOf('export function withPositionModeOpen');
-    const placeStart = mill.indexOf('export function withPositionModePlace');
-    expect(openStart).toBeGreaterThan(-1);
-    expect(placeStart).toBeGreaterThan(openStart);
-    const openFn = mill.slice(openStart, placeStart);
-    expect(openFn.indexOf('parsePositionMode')).toBeGreaterThan(-1);
-    expect(openFn.indexOf('parsePositionMode')).toBeLessThan(openFn.indexOf('super.open('));
+  it('position-mode.ts has no flatten and refuses unset', async () => {
+    // A migration with anything open refuses by name; nothing is cancelled or closed to make room.
+    for (const [openOrderCount, openPositionCount] of [
+      [1, 0],
+      [0, 1],
+      [3, 2],
+    ] as const) {
+      const blocked = checkPositionModeMigration({ from: 'one_way', to: 'hedge', openOrderCount, openPositionCount });
+      expect(blocked).toMatchObject({ ok: false, code: POSITION_MODE_MIGRATION_BLOCKED });
+      expect((blocked as { reason: string }).reason).toMatch(/will not invent a flatten/);
+    }
+    // The mill offers no flatten, close or cancel of its own.
+    const mill = await import('./position-mode.js');
+    expect(Object.keys(mill).filter((name) => /flatten|close|cancel|planClose/i.test(name))).toEqual([]);
+
+    // The open layer: each refusal comes before the base open, and the only base calls are the mode read, the open
+    // and the mode write: never a close, a cancel or anything else (every other method is recorded).
+    const opened = async (input: Record<string, unknown>, stored: 'one_way' | 'hedge' | null = null) => {
+      const base = recordingBase({ stored });
+      const layer = Reflect.construct(withPositionModeOpen(base.Base as never), []) as PositionService;
+      const answer = await codeOf(() => layer.open({ userId: ALICE, side: 'long', clientOpenId: 'f6-layer', ...input } as never));
+      return { answer, calls: base.calls, seen: base.seen };
+    };
+    for (const positionMode of ['bogus', 'dual', '  ', 7]) {
+      expect(await opened({ positionMode }), String(positionMode)).toMatchObject({
+        answer: POSITION_MODE_UNSUPPORTED,
+        calls: ['readAccountMode'],
+      });
+      // A reduce-only open with a mode named checks that mode before the base open.
+      expect(await opened({ positionMode, reduceOnly: true }), String(positionMode)).toMatchObject({
+        answer: checkPositionMode(positionMode).ok ? 'admitted' : (checkPositionMode(positionMode) as { code: string }).code,
+        calls: [],
+      });
+    }
+    expect(await opened({ positionMode: 'one_way', positionSide: 'short' })).toMatchObject({
+      answer: POSITION_SIDE_UNSUPPORTED,
+      calls: ['readAccountMode'],
+    });
+    expect(await opened({ reduceOnly: true })).toMatchObject({ answer: 'admitted', calls: ['open'] });
+    expect(await opened({ positionMode: 'one_way' })).toMatchObject({ answer: 'admitted', calls: ['readAccountMode', 'open'] });
+    // No mode named and none stored: one_way, opened as one_way, and remembered.
+    const plain = await opened({});
+    expect(plain).toMatchObject({ answer: 'admitted', calls: ['readAccountMode', 'open', 'writeAccountMode'] });
+    expect(plain.seen.open).toMatchObject({ positionMode: 'one_way' });
+    expect(await opened({}, 'one_way')).toMatchObject({ answer: 'admitted', calls: ['readAccountMode', 'open'] });
+
+    // The place layer: a futures order with no mode refuses unset before the base place; a spot order with none passes.
+    const placed = async (input: Record<string, unknown>, kind: 'futures' | 'spot') => {
+      const base = recordingBase({ market: { kind } });
+      const layer = Reflect.construct(withPositionModePlace(base.Base as never), []) as TradeService;
+      const answer = await codeOf(() => layer.placeOrder(PRINCIPAL, { marketId: MARKET, side: 'buy', ...input } as never));
+      return { answer, calls: base.calls };
+    };
+    delete process.env.TRADE_FUTURES_MATCHING_ENABLED;
+    for (const positionMode of [undefined, null, '', '  ']) {
+      expect(await placed({ positionMode }, 'futures'), String(positionMode)).toEqual({
+        answer: POSITION_MODE_UNSET,
+        calls: ['marketById'],
+      });
+    }
+    expect(await placed({ positionMode: 'bogus' }, 'futures')).toEqual({ answer: POSITION_MODE_UNSUPPORTED, calls: ['marketById'] });
+    expect(await placed({ positionMode: 'hedge' }, 'futures')).toEqual({ answer: POSITION_SIDE_UNSUPPORTED, calls: ['marketById'] });
+    expect(await placed({ positionMode: 'hedge', positionSide: 'long' }, 'futures')).toEqual({
+      answer: 'admitted',
+      calls: ['marketById', 'placeOrder'],
+    });
+    expect(await placed({ positionMode: 'one_way' }, 'futures')).toEqual({ answer: 'admitted', calls: ['marketById', 'placeOrder'] });
+    expect(await placed({}, 'spot')).toEqual({ answer: 'admitted', calls: ['marketById', 'placeOrder'] });
+    expect(await placed({ positionMode: 'bogus' }, 'spot')).toEqual({ answer: POSITION_MODE_UNSUPPORTED, calls: ['marketById'] });
   });
 
-  it('router.ts / matching / position-service.ts / trade-service.ts not recut; index.ts applies the layers', () => {
-    const routerSrc = readFileSync(join(here, '..', 'router.ts'), 'utf8');
-    const posSrc = readFileSync(join(here, 'position-service.ts'), 'utf8');
-    const tradeSrc = tradeServiceSource();
-    const indexSrc = readFileSync(join(here, '..', 'index.ts'), 'utf8');
-    expect(routerSrc).not.toMatch(/position-mode/);
-    expect(routerSrc).not.toMatch(/position_mode_unset/);
-    expect(posSrc).not.toMatch(/position-mode/);
-    expect(posSrc).not.toMatch(/position_mode_unset/);
-    expect(tradeSrc).not.toMatch(/position-mode/);
-    expect(tradeSrc).not.toMatch(/position_mode_unset/);
-    // index.ts is where the service is put together (garden/no-runtime-swap): it applies both layers, and the mode
-    // rules stay in the mill.
-    expect(indexSrc).toMatch(/withPositionModeOpen/);
-    expect(indexSrc).toMatch(/withPositionModePlace/);
-    expect(indexSrc).not.toMatch(/position_mode_unset/);
+  it(
+    'router.ts / matching / position-service.ts / trade-service.ts not recut; index.ts applies the layers',
+    { timeout: BOOT_MS },
+    async () => {
+      // The router: loading it never loads the position-mode mill, and no procedure, signed in with every scope it
+      // checks, refuses with a position-mode code.
+      const routerWatch = watchModules(['./position-mode.js', './account-mode.js']);
+      try {
+        const drive = await driveTradeRouter();
+        expect(drive.services.length).toBeGreaterThan(0);
+        expect(routerWatch.loaded).toContain('./account-mode.js');
+        expect(routerWatch.loaded).not.toContain('./position-mode.js');
+        expect(drive.codes.filter((c) => POSITION_MODE_CODES.test(c))).toEqual([]);
+      } finally {
+        routerWatch.release();
+      }
+      // The position service and the trade service: loading either never loads the mill; the rule is only the layer's.
+      for (const module of ['./position-service.js', '../spot/trade-service.js']) {
+        const watch = watchModules(['./position-mode.js', './margin-mode.js']);
+        try {
+          await import(module);
+          expect(watch.loaded, module).toContain('./margin-mode.js');
+          expect(watch.loaded, module).not.toContain('./position-mode.js');
+        } finally {
+          watch.release();
+        }
+      }
+      // The live entry builds both services with the mode layers, and their answers are the mill's own, value by value.
+      const live = await bootLive();
+      try {
+        expect(classChain(live.positions)).toContain('PositionModeOpen');
+        expect(classChain(live.trade)).toContain('PositionModePlace');
+        setCreditEnv();
+        process.env.TRADE_COLLATERAL_HAIRCUT_BPS = '1000';
+        for (const positionMode of ['bogus', 'dual', ' ']) {
+          const check = checkPositionMode(positionMode);
+          expect(check.ok).toBe(false);
+          expect(await codeOf(() => live.positions.open(liveOpenInput({ positionMode })))).toBe(POSITION_MODE_UNSUPPORTED);
+          expect(await codeOf(() => live.trade.placeOrder(PRINCIPAL, livePlaceInput({ positionMode })))).toBe(
+            (check as { code: string }).code,
+          );
+        }
+        expect(await codeOf(() => live.positions.open(liveOpenInput({ positionMode: 'one_way', positionSide: 'short' })))).toBe(
+          POSITION_SIDE_UNSUPPORTED,
+        );
+        expect(await codeOf(() => live.trade.placeOrder(PRINCIPAL, livePlaceInput({ positionMode: 'hedge' })))).toBe(
+          POSITION_SIDE_UNSUPPORTED,
+        );
+        // An admitted mode is not refused by the entry for its mode: it goes on to the open itself.
+        expect(await codeOf(() => live.positions.open(liveOpenInput({ positionMode: 'one_way' })))).not.toMatch(POSITION_MODE_CODES);
+        expect(live.ledgerCalls).toEqual([]);
+      } finally {
+        clearLiveEnv();
+        await live.close();
+      }
+    },
+  );
+
+  it('matching is not recut: the engine has no position-mode module', () => {
     const matchingSrc = join(matchingRoot, 'src');
     const matchingFiles = readdirSync(matchingSrc, { recursive: true, encoding: 'utf8' }) as string[];
     expect(matchingFiles.length).toBeGreaterThan(0);
     expect(matchingFiles.some((f) => f.includes('position-mode') || f.includes('position_mode'))).toBe(false);
   });
 
-  it('live boot applies it next to F5; F5 mill not recut', () => {
-    const indexSrc = readFileSync(join(here, '..', 'index.ts'), 'utf8');
-    const boot = readFileSync(join(here, '..', 'ledger-client.ts'), 'utf8');
-    const f5 = readFileSync(join(here, 'pretrade-credit.ts'), 'utf8');
-    expect(indexSrc).toMatch(/ledger-client/);
-    expect(boot).toMatch(/installPreTradeCredit/);
-    expect(indexSrc.indexOf('withPreTradeCreditPlace')).toBeLessThan(indexSrc.indexOf('withPositionModePlace'));
-    expect(f5).not.toMatch(/position-mode/);
+  it('live boot applies it next to F5; F5 mill not recut', { timeout: BOOT_MS }, async () => {
+    // The boot loads the credit mill (ledger-client.ts installs it) and applies the credit layer inside the mode layer,
+    // on both services: the mode is checked first, then the credit.
+    const live = await bootLive({}, { './futures/pretrade-credit.js': ['installPreTradeCredit'] });
+    try {
+      expect(live.booted.calls.installPreTradeCredit).toEqual([[]]);
+      const trade = classChain(live.trade);
+      const positions = classChain(live.positions);
+      expect(trade.indexOf('PositionModePlace')).toBeGreaterThan(-1);
+      expect(trade.indexOf('PreTradeCreditPlace')).toBeGreaterThan(trade.indexOf('PositionModePlace'));
+      expect(positions.indexOf('PositionModeOpen')).toBeGreaterThan(-1);
+      expect(positions.indexOf('PreTradeCreditOpen')).toBeGreaterThan(positions.indexOf('PositionModeOpen'));
+      clearLiveEnv();
+      process.env.TRADE_COLLATERAL_HAIRCUT_BPS = '1000';
+      // Credit unset and a bad mode: the mode answers first. Credit unset and a good mode: the credit answers.
+      expect(await codeOf(() => live.trade.placeOrder(PRINCIPAL, livePlaceInput({ positionMode: 'bogus' })))).toBe(
+        POSITION_MODE_UNSUPPORTED,
+      );
+      expect(await codeOf(() => live.trade.placeOrder(PRINCIPAL, livePlaceInput()))).toBe('trade.max_order_unset');
+      expect(await codeOf(() => live.positions.open(liveOpenInput({ positionMode: 'bogus' })))).toBe(POSITION_MODE_UNSUPPORTED);
+      expect(await codeOf(() => live.positions.open(liveOpenInput({ positionMode: 'one_way' })))).toBe('trade.max_order_unset');
+      expect(live.ledgerCalls).toEqual([]);
+    } finally {
+      clearLiveEnv();
+      await live.close();
+    }
+    // The credit mill knows nothing of modes: it never loads the position-mode mill, and its layers hand a published
+    // order or open, whatever mode it names, to the base unchanged.
+    const watch = watchModules(['./position-mode.js']);
+    try {
+      const credit = await import('./pretrade-credit.js');
+      expect(watch.loaded).toEqual([]);
+      setCreditEnv();
+      for (const positionMode of ['bogus', 'hedge', undefined]) {
+        const base = recordingBase();
+        const open = Reflect.construct(credit.withPreTradeCreditOpen(base.Base as never), []) as PositionService;
+        expect(await codeOf(() => open.open({ positionMode } as never))).toBe('admitted');
+        const place = Reflect.construct(credit.withPreTradeCreditPlace(base.Base as never), []) as TradeService;
+        expect(await codeOf(() => place.placeOrder(PRINCIPAL, { positionMode } as never))).toBe('admitted');
+        expect(base.calls).toEqual(['open', 'placeOrder']);
+        expect(base.seen).toEqual({ open: { positionMode }, placeOrder: { positionMode } });
+      }
+    } finally {
+      clearLiveEnv();
+      watch.release();
+    }
   });
 });
 
@@ -245,7 +438,6 @@ describe('svc-trade position-mode (H8a PG-hard)', () => {
     let marks: ReturnType<typeof memoryMarkBook>;
 
     const lockPosts = () => ledger.journal().filter((tx) => tx.reason === 'futures.margin.lock');
-    const avail = async () => formatAmount((await ledger.balance(userAvailable(ALICE, 'USDT'))).amount);
 
     async function open(extra: Record<string, unknown> = {}) {
       const input = {
