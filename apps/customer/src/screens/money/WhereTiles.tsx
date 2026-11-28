@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Figure, TileRow } from '@intafaced/ui/lit';
 import { Shares } from '@intafaced/ui/lit/templates';
+import type { PartnerWithdrawable } from '../../features/money';
 import { displayAmount } from '../../shared/money';
 import { fmtPct } from './deps';
 import { Shown, usdParts } from './money-parts';
@@ -38,6 +39,7 @@ export function WhereTiles({
   standing,
   venue,
   wallet,
+  partner,
   deposits,
   hidden,
   t,
@@ -45,6 +47,8 @@ export function WhereTiles({
   standing: Standing;
   venue: Polled<VenueRead>;
   wallet: Polled<WalletRead>;
+  /** What the partner says can be withdrawn now: the figure its Withdraw shows. */
+  partner: PartnerWithdrawable;
   deposits: DepositsRead;
   hidden: boolean;
   t: T;
@@ -55,16 +59,17 @@ export function WhereTiles({
     return tilesOf({
       venue: venue.data?.rows ?? null,
       wallet: wallet.data?.ok ? wallet.data.rows.map((row) => ({ asset: row.symbol, amount: row.amount })) : null,
+      partner: partner.state === 'none' ? 'none' : partner.state === 'read' ? partner.rows : null,
       moving:
         deposits.status === 'ready'
           ? deposits.data.value.filter((d) => d.status === 'confirming').map((d) => ({ asset: d.asset, amount: d.amount }))
           : null,
       priceOf: (asset) => prices.get(asset) ?? null,
     });
-  }, [standing, venue.data, wallet.data, deposits]);
+  }, [standing, venue.data, wallet.data, partner, deposits]);
 
   const reading = {
-    withdrawable: (!venue.data && !venue.failure) || (!wallet.data && !wallet.failure),
+    withdrawable: (!venue.data && !venue.failure) || (!wallet.data && !wallet.failure) || partner.state === 'reading',
     locked: !venue.data && !venue.failure,
     moving: deposits.status === 'loading',
   };
@@ -72,13 +77,23 @@ export function WhereTiles({
     ...new Set([
       ...(wallet.data?.ok ? wallet.data.rows.filter((r) => /[1-9]/.test(r.amount)).map((r) => r.symbol) : []),
       ...(venue.data?.rows ?? []).filter((r) => /[1-9]/.test(r.withdrawable)).map((r) => r.asset),
+      ...(partner.state === 'read' ? partner.rows.filter((r) => r.amount !== null && /[1-9]/.test(r.amount)).map((r) => r.asset) : []),
     ]),
   ];
   const moving = deposits.status === 'ready' ? deposits.data.value.filter((d) => d.status === 'confirming') : [];
   const sentence = {
     withdrawable: [
-      tiles.withdrawable.any ? t('Tile withdrawable sentence', { assets: joined(free, t) }) : t('Tile withdrawable none'),
-      ...(tiles.withdrawable.missing ?? []).map((source) => t(source === 'wallet' ? 'Tile missing wallet' : 'Tile missing venue')),
+      tiles.withdrawable.any
+        ? t('Tile withdrawable sentence', { assets: joined(free, t) })
+        : // With a source not known, nothing found in the rest is never said to be nothing at all.
+          t((tiles.withdrawable.missing ?? []).length > 0 ? 'Tile withdrawable none answered' : 'Tile withdrawable none'),
+      ...(tiles.withdrawable.missing ?? []).map((source) =>
+        source === 'partner'
+          ? partner.state === 'read'
+            ? t('Tile missing partner', { partner: partner.label })
+            : t('Tile missing partner unnamed')
+          : t(source === 'wallet' ? 'Tile missing wallet' : 'Tile missing venue'),
+      ),
     ].join(' '),
     locked:
       tiles.lockedParts.length > 0
