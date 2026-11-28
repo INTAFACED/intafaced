@@ -428,6 +428,8 @@ export const CANARY = [
   // J-cex-spot-01 #10 on Hyperliquid's test network: on the simulator until its recording lands, then replayed.
   'J-cex-spot-01-hl-venue.pw.mjs',
   'J-cex-spot-01.pw.mjs',
+  // J-home-ia-01's tests of Home on our own ledger, custody on (CUSTODIAL_PART, tooling/scripts/launch-custody.mjs).
+  'J-home-ia-01-custodial.pw.mjs',
   'J-home-ia-01-venue.pw.mjs',
   'J-home-ia-01.pw.mjs',
   'J-identity-01.pw.mjs',

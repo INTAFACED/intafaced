@@ -83,13 +83,16 @@ export const LAUNCH_ORDER = 1;
  * J-agents-08 left it once its start stopped funding the person with 100 TEST USDT through our ledger, which no step used:
  * its person is verified and holds TEST USDT only at the TEST partner bank (agents.mjs launchAgentsRun), and the venue's
  * TEST USDC its agent trades is on their own venue account.
+ * J-home-ia-01 left it once #4, #5, #6, #8 and #9 moved to a person whose bank money is at the TEST partner bank: Recent
+ * activity is the partner's own record (and svc-bank's TEST activity fault fails that read too), and Get started counts a
+ * fill the venue reports on the person's trading account as their first trade. Its tests of Home on our own ledger moved
+ * to J-home-ia-01-custodial.pw.mjs (CUSTODIAL_PART).
  */
 export const NOT_YET_OFF = new Set([
   'J-cex-spot-10',
   'J-cex-spot-15-algo',
   'J-cex-spot-15-api',
   'J-derivatives-06',
-  'J-home-ia-01',
   'J-p2p-21',
   'J-portfolio-03',
   'J-support-public-20',
