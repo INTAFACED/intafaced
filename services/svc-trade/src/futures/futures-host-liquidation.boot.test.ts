@@ -53,11 +53,18 @@ type TickInput = Record<string, unknown> & {
 let published: BootedTrade;
 let blank: BootedTrade;
 
-/** Boot, wait for the first liquidation tick the running service makes, and stop the futures jobs. */
+/**
+ * Boot, wait for a liquidation tick the running service makes once its start-up has finished (it listens only after
+ * binding every port the tick reads), and stop the futures jobs.
+ */
 async function bootAndTick(env: Record<string, string | undefined>): Promise<BootedTrade> {
   const boot = await bootTrade(env, { spy: SPY });
+  const ticksAtListen = boot.calls.runLiquidationTick?.length ?? 0;
   try {
-    await vi.waitFor(() => expect(boot.calls.runLiquidationTick?.length ?? 0).toBeGreaterThan(0), { timeout: 15_000, interval: 100 });
+    await vi.waitFor(() => expect(boot.calls.runLiquidationTick?.length ?? 0).toBeGreaterThan(ticksAtListen), {
+      timeout: 15_000,
+      interval: 100,
+    });
   } finally {
     for (const handle of (boot.results.startFuturesJobs ?? []) as Array<{ stop(): void }>) handle.stop();
   }
@@ -74,7 +81,7 @@ afterAll(async () => {
   await blank?.close();
 });
 
-const tickInput = (boot: BootedTrade) => boot.calls.runLiquidationTick![0]![0] as TickInput;
+const tickInput = (boot: BootedTrade) => boot.calls.runLiquidationTick!.at(-1)![0] as TickInput;
 const jobsDeps = (boot: BootedTrade) => boot.calls.startFuturesJobs![0]![0] as Record<string, unknown>;
 
 /** Every key of every plain object or array reachable from `root` (class instances, functions and pools are not walked). */
