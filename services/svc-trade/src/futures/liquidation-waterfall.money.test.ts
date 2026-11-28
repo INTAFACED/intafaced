@@ -567,3 +567,15 @@ describe('liquidation waterfall B8 money', () => {
     expect(reduced).toEqual([]);
   });
 });
+
+// Kept source pin: this money test keeps it until a behaviour test drives every mounted procedure with the
+// liquidation tick, planner and ADL recorded.
+describe('kept source pins', () => {
+  it('router.ts has no liquidation recut (kept source pin)', () => {
+    const routerSrc = readFileSync(join(here, '..', 'router.ts'), 'utf8');
+    expect(routerSrc).not.toMatch(/runLiquidationTick/);
+    expect(routerSrc).not.toMatch(/liquidation-tick/);
+    expect(routerSrc).not.toMatch(/liquidation-planner/);
+    expect(routerSrc).not.toMatch(/adl-last-resort/);
+  });
+});

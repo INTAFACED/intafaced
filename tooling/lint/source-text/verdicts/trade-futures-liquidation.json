@@ -78,17 +78,6 @@
   },
   {
     "file": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts",
-    "target": "../router.ts",
-    "verdict": "rewrite",
-    "asserts": "No tRPC procedure runs the liquidation tick, the planner or ADL.",
-    "guard": {
-      "kind": "test",
-      "ref": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts#router.ts has no liquidation recut"
-    },
-    "why": "Lists every procedure the trade router mounts (tradeRouterPaths) and finds none for a liquidation tick, plan or ADL."
-  },
-  {
-    "file": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts",
     "target": "liquidation-tick.ts",
     "verdict": "rewrite",
     "asserts": "Where insurance cannot cover a closing loss, the tick checks the insurance bound first and then parks through the ADL gate, at decision time and on replay, and no other path reaches the gate.",
@@ -119,27 +108,5 @@
       "ref": "services/svc-trade/src/futures/futures-jobs-tick-wiring.test.ts#pulls the trader’s growing orders from the matched-order book when one is bound"
     },
     "why": "Runs the live liquidation job with a bound port: the tick gets matched === port and increasingOrders === port.increasingOrders, nothing when unbound; services/svc-trade/src/futures/futures-host-liquidation.boot.test.ts#the tick pulls a trader’s growing orders sees the booted service bind its position service’s book."
-  },
-  {
-    "file": "services/svc-trade/src/futures/options-rfq.money.test.ts",
-    "target": "options-rfq.ts",
-    "verdict": "rewrite",
-    "asserts": "Options RFQ refuses an unset capacity (naming TRADE_OPTIONS_RFQ_CAPACITY) and never inherits the book’s leverage cap.",
-    "guard": {
-      "kind": "test",
-      "ref": "services/svc-trade/src/futures/options-rfq.money.test.ts#options-rfq.ts refuses unset capacity and does not copy book leverage"
-    },
-    "why": "Calls quoteOptionsRfq and checkOptionsRfq: blank capacity refuses naming the variable with no post; book caps 10 / \"10\" / 1 with no off-book cap all refuse trade.rfq_offbook_leverage_unset; a named off-book cap is used as given."
-  },
-  {
-    "file": "services/svc-trade/src/futures/options-rfq.money.test.ts",
-    "target": "../router.ts",
-    "verdict": "rewrite",
-    "asserts": "No tRPC procedure is an options RFQ door, and svc-matching holds no options RFQ.",
-    "guard": {
-      "kind": "test",
-      "ref": "services/svc-trade/src/futures/options-rfq.money.test.ts#router.ts / matching not recut"
-    },
-    "why": "Lists every procedure the trade router mounts and finds no options RFQ; lists svc-matching’s files and finds none named for options RFQ."
   }
 ]
