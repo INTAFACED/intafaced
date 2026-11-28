@@ -15,9 +15,6 @@ import type { TradeService } from '../../spot/trade-service.js';
 const HARNESS_EDGE_SECRET = 'dev-only-futures-router-harness-edge-secret';
 const USER = '11111111-1111-4111-8111-111111111111';
 
-// The router's procedures as a test calls them; their own types are the router's, which this harness does not repeat.
-type AnyCaller = Record<string, Record<string, (input?: unknown) => Promise<unknown>>>;
-
 /** Signed edge headers for one trading user, signed with `secret`. */
 export function signedEdgeHeaders(secret: string, userId = USER): Record<string, string> {
   const principal = {
@@ -44,9 +41,9 @@ export function bootHeaders(userId = USER): Record<string, string> {
   return signedEdgeHeaders(secret, userId);
 }
 
-export function signedTradeCaller(trade: TradeService, userId = USER): AnyCaller {
+export function signedTradeCaller(trade: TradeService, userId = USER) {
   const context = createEdgeContext({ secret: HARNESS_EDGE_SECRET, serviceName: 'svc-trade' });
   return createTradeRouter(trade).createCaller(
     context({ headers: signedEdgeHeaders(HARNESS_EDGE_SECRET, userId), id: 'req-futures-router-harness' }),
-  ) as unknown as AnyCaller;
+  );
 }

@@ -24,10 +24,7 @@ async function published(row: PositionRow, extras?: { markPrice?: string | null;
     now: () => DOOR_NOW,
     bus,
   });
-  await (service as unknown as { publishPositionUpdated(r: PositionRow, e?: typeof extras): Promise<void> }).publishPositionUpdated(
-    row,
-    extras,
-  );
+  await Reflect.apply(Reflect.get(service, 'publishPositionUpdated'), service, [row, extras]);
   return bus.emitted('positionUpdated') as Array<Record<string, unknown>>;
 }
 

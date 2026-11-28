@@ -134,7 +134,7 @@ describe('pre-trade credit layers — no invented caps, no flatten', () => {
       [withPreTradeCreditOpen, 'open', FuturesError],
     ] as const) {
       const { Base, touched } = recordingBase(method);
-      const Layered = (layer as unknown as (b: unknown) => LayerDoor)(Base);
+      const Layered: LayerDoor = layer(Base as never) as never;
       expect(Object.getOwnPropertyNames(Layered.prototype).sort(), method).toEqual(['constructor', method].sort());
       const door = new Layered();
       for (const [dims, code] of DIMENSION_UNSET) {
@@ -160,7 +160,7 @@ describe('pre-trade credit layers — no invented caps, no flatten', () => {
     // A reducing place is never refused only because a cap is unset; it goes straight to the base.
     clearCreditEnv();
     const { Base, touched } = recordingBase('placeOrder');
-    const Place = (withPreTradeCreditPlace as unknown as (b: unknown) => LayerDoor)(Base);
+    const Place: LayerDoor = withPreTradeCreditPlace(Base as never) as never;
     for (const tag of [{ reduceOnly: true }, { closePosition: true }]) {
       touched.length = 0;
       expect(await new Place().placeOrder!(principalFor(ALICE), { qty: amt('1'), ...tag })).toBe('base-answer');
@@ -230,17 +230,19 @@ describe('pre-trade credit layers — no invented caps, no flatten', () => {
               : undefined,
         });
         const caller = signedTradeCaller(trade as never);
-        return caller.orders!.create!({
-          symbol: 'BTC/USDT',
-          side: 'buy',
-          type: 'limit',
-          qty: '1',
-          price: '100',
-          clientOrderId: 'router-no-limit',
-        }).then(
-          (answer: unknown) => ({ answer }),
-          (err: unknown) => ({ err: String(err) }),
-        );
+        return caller.orders
+          .create({
+            symbol: 'BTC/USDT',
+            side: 'buy',
+            type: 'limit',
+            qty: '1',
+            price: '100',
+            clientOrderId: 'router-no-limit',
+          })
+          .then(
+            (answer: unknown) => ({ answer }),
+            (err: unknown) => ({ err: String(err) }),
+          );
       },
       NO_LIMITS,
     );

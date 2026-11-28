@@ -100,7 +100,7 @@ function openLayer(stored: 'one_way' | 'hedge' | null) {
     readAccountMode: async () => ({ mode: stored }),
     writeAccountMode: async () => ({ mode: 'one_way' }),
   });
-  const Layered = (withPositionModeOpen as unknown as (b: unknown) => LayerDoor)(base.Base);
+  const Layered: LayerDoor = withPositionModeOpen(base.Base as never) as never;
   return { door: new Layered(), touched: base.touched, Layered };
 }
 
@@ -111,7 +111,7 @@ function placeLayer(kind: 'futures' | 'spot') {
     marketById: async () => ({ id: MARKET, kind }),
     marketBySymbol: async () => ({ id: MARKET, kind }),
   });
-  const Layered = (withPositionModePlace as unknown as (b: unknown) => LayerDoor)(base.Base);
+  const Layered: LayerDoor = withPositionModePlace(base.Base as never) as never;
   return { door: new Layered(), touched: base.touched, Layered };
 }
 

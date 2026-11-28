@@ -29,6 +29,7 @@ interface FuturesTestSeed {
     fixtureText?: string | null;
     cli?: Record<string, string | undefined>;
   }): { listing: { displayName: string; leverageCap: string; markFeed: string; liquidationPolicy: string } };
+  insertFuturesTestListing(sql: unknown, listing: unknown): Promise<unknown>;
 }
 
 async function loadFuturesTestSeed(): Promise<FuturesTestSeed> {
@@ -207,10 +208,7 @@ describe('the TEST seed never turns futures on or sets the cap, on any of its pa
         vi.resetModules();
         const seed = await loadFuturesTestSeed();
         const decision = seed.evaluateSeedRequest({ env: process.env, fixturePath, fixtureText });
-        await (seed as unknown as { insertFuturesTestListing(sql: unknown, listing: unknown): Promise<unknown> }).insertFuturesTestListing(
-          sql,
-          decision.listing,
-        );
+        await seed.insertFuturesTestListing(sql, decision.listing);
         return decision;
       },
       {

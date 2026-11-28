@@ -53,10 +53,8 @@ describe('futures.policy route (trade.futures honesty door)', () => {
     expect(await publicTradeCaller().futures.policy()).toEqual(describeFuturesPolicy({}));
     // It is a public query, and it answers the no-flags summary whatever the service holds: a trade service that
     // refuses every read is never asked, so no flag of the service's reaches it.
-    const procedure = (createTradeRouter({} as TradeService)._def.procedures as unknown as Record<string, { _def: { type: string } }>)[
-      'futures.policy'
-    ];
-    expect(procedure?._def.type).toBe('query');
+    const procedures: Record<string, unknown> = createTradeRouter({} as TradeService)._def.procedures;
+    expect(procedures['futures.policy']).toMatchObject({ _def: { type: 'query' } });
     const asked: string[] = [];
     const refusing = new Proxy({} as TradeService, {
       get(_target, key) {

@@ -49,13 +49,15 @@ describe('futures jobs read the matched-order book at tick time', () => {
     };
     try {
       expect(await runAll()).not.toHaveProperty('increasingOrders');
-      const increasingOrders = vi.fn();
-      const port = { increasingOrders } as unknown as NonNullable<typeof holder.current>;
+      const increasingOrders = partial<NonNullable<NonNullable<typeof holder.current>['increasingOrders']>>({});
+      const port = partial<NonNullable<typeof holder.current>>({ increasingOrders });
       holder.current = port;
       const bound = await runAll();
       expect(bound.matched).toBe(port);
       expect(bound.increasingOrders).toBe(increasingOrders);
-      const other = { increasingOrders: vi.fn() } as unknown as NonNullable<typeof holder.current>;
+      const other = partial<NonNullable<typeof holder.current>>({
+        increasingOrders: partial<NonNullable<NonNullable<typeof holder.current>['increasingOrders']>>({}),
+      });
       holder.current = other;
       expect((await runAll()).matched).toBe(other);
       holder.current = null;
