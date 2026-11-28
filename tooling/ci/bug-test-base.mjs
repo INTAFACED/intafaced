@@ -256,13 +256,21 @@ const readJson = (file) => {
   }
 };
 
+/**
+ * The turbo filter that builds what a package's tests import from the base: an app's dependencies (`X^...`; its own
+ * tests run from source), a package's dependencies and itself (`X...`). Never `...X`, which selects X's dependents.
+ */
+export function buildFilter(name, isApp) {
+  return `${name}${isApp ? '^' : ''}...`;
+}
+
 function runVitestPackage(pkg, files, out) {
   const results = [];
   const isApp = relative(ROOT, pkg.dir).startsWith('apps/');
   const name = pkg.json.name;
   if (name && pkg.dir !== ROOT) {
     // What its tests import: its dependencies' dist (an app's tests run from source), built from the base.
-    const build = run('pnpm', ['turbo', 'run', 'build', `--filter=...${isApp ? '^' : ''}${name}`], ROOT);
+    const build = run('pnpm', ['turbo', 'run', 'build', `--filter=${buildFilter(name, isApp)}`], ROOT);
     if (build.status !== 0) return files.map((file) => ({ file, state: 'not-loaded', why: 'the base does not build' }));
   }
   const tsconfig = ['tsconfig.test.json', 'tsconfig.json'].find((c) => existsSync(join(pkg.dir, c)));
