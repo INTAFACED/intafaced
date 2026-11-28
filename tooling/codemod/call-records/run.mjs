@@ -335,10 +335,13 @@ export function run(argv) {
   // Step 8: the apps are typechecked against what they were before the run. A new error in a file a moved caller is in,
   // or in a file that imports one, leaves that call's path by name (the screen reads its answer, or sends its input, other
   // than the router's types say), and the run starts again without it; an error no moved call can own fails the run.
-  // The workspace packages contracts and the service depend on (auth, config, ledger-client, ...) are built once first: a
-  // fresh checkout has none of their dist, and without them every contracts build fails and the run moves nothing, and the
-  // service's tests (--refusals) can't load them.
-  const deps = ['--filter', '@intafaced/contracts^...', ...(service ? ['--filter', `@intafaced/${service}^...`] : [])];
+  // The workspace packages contracts, the service and the apps depend on (auth, config, ledger-client, ui, ...) are built
+  // once first: a fresh checkout has none of their dist, and without them every contracts build fails and the run moves
+  // nothing, the service's tests (--refusals) can't load them, and an app's missing module reads as any in step 8.
+  const deps = ['@intafaced/contracts', `@intafaced/${service}`, '@intafaced/customer', '@intafaced/admin'].flatMap((p) => [
+    '--filter',
+    `${p}^...`,
+  ]);
   sh('pnpm', [...deps, 'build'], { stdio: ['ignore', 'ignore', 'inherit'] });
   build();
   const before = new Set(appTypeErrors(REPO, service).map((e) => e.key));

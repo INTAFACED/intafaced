@@ -331,6 +331,10 @@ function fix(target, construct) {
  * The `.refine(..., message)` a refined schema carries where it is written: its words, and a name for the check (the
  * schema's own name when it has one, else the key it sits under). A `.superRefine` says what its issues' messages say.
  */
+/** A refine's or an issue's own words: zod 4 writes them as `error`, zod 3 (and older code here) as `message`. */
+const messageOf = (obj) =>
+  literal(obj.properties.find((pr) => pr.type === 'Property' && (keyOf(pr) === 'message' || keyOf(pr) === 'error'))?.value);
+
 function refinementOf(target, doorNames) {
   let found = follow(target.q, target.n);
   let named = unwrap(target.n)?.type === 'Identifier' ? unwrap(target.n).name : undefined;
@@ -381,11 +385,7 @@ function refinementOf(target, doorNames) {
     }
     if (m.name !== 'refine') continue;
     const msg = m.call.arguments[1];
-    const words =
-      literal(msg) ??
-      (msg?.type === 'ObjectExpression'
-        ? literal(msg.properties.find((pr) => pr.type === 'Property' && keyOf(pr) === 'message')?.value)
-        : undefined);
+    const words = literal(msg) ?? (msg?.type === 'ObjectExpression' ? messageOf(msg) : undefined);
     if (!words) {
       const fn = m.call.arguments[0];
       const doorName = fn && msg === undefined ? doorNames?.get(squash(text(found.q, fn))) : undefined;
@@ -438,10 +438,7 @@ function superRefineWords(q, fn) {
     if (prop === 'push' && n.callee.object.type === 'MemberExpression' && n.callee.object.property?.name === 'issues') unnamed = true;
     if (prop !== 'addIssue') return;
     const arg = unwrap(n.arguments[0]);
-    const words =
-      arg?.type === 'ObjectExpression'
-        ? literal(arg.properties.find((pr) => pr.type === 'Property' && keyOf(pr) === 'message')?.value)
-        : literal(arg);
+    const words = arg?.type === 'ObjectExpression' ? messageOf(arg) : literal(arg);
     if (words === undefined) unnamed = true;
     else if (!says.includes(words)) says.push(words);
   });

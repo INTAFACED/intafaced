@@ -48,7 +48,7 @@ export function listed<T>(result: ApiResult<{ items: T[] }>): ApiResult<T[]> {
 // Authorities: svc-bank/router.ts, svc-p2p/router.ts, svc-pay/{router,subscription-router,submerchant-router}.ts.
 export const id = z.string().guid();
 export const asset = z.string().min(1).max(16);
-export const amount = decimalSchema.refine((v) => /^\d+(\.\d{1,18})?$/.test(v));
+export const amount = decimalSchema.regex(/^\d+(\.\d{1,18})?$/);
 export const positiveAmount = amount.refine((v) => /[1-9]/.test(v), 'Enter an amount greater than zero');
 export const sendInput = z.object({
   transferId: z.string().min(8).max(64),
