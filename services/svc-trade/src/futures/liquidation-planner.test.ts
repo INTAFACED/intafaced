@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatAmount, parseAmount as amt } from '@intafaced/ledger-client';
 import { planLiquidation, summarizeLiquidation, unrealizedPnl } from './liquidation-planner.js';
-import { readFileSync } from 'node:fs';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 
@@ -181,11 +180,26 @@ describe('liquidation-planner', () => {
   });
 });
 
-// Kept source pins: what these read is wired where no test can call it yet, or on paths a behaviour test does not drive.
-// Each pin stays until a behaviour test holds the same property on every path.
-describe('kept source pins', () => {
-  it('does not invent a 50% maintenance table (kept source pin)', () => {
-    const src = readFileSync(new URL('./liquidation-planner.ts', import.meta.url), 'utf8');
-    expect(src).not.toMatch(/maintenanceBps\s*\?\?\s*5000/);
+describe('omitted maintenance invents no table, at any equity', () => {
+  it('long and short: with maintenanceBps omitted, only equity at or below zero liquidates', () => {
+    // Margin 5000 on one contract at 50000: equity is zero exactly 5000 against the side.
+    for (const side of ['long', 'short'] as const) {
+      for (let step = -24; step <= 24; step += 1) {
+        const move = step * 250;
+        const mark = side === 'long' ? 50_000 + move : 50_000 - move;
+        const equity = 5000 + move;
+        for (const input of [{}, { maintenanceBps: undefined }]) {
+          const d = planLiquidation({
+            liquidationId: `liq-sweep-${side}-${step}`,
+            position: { ...base, side },
+            markPrice: String(mark),
+            ...input,
+          });
+          expect(d.liquidate, `${side} mark ${mark} equity ${equity}`).toBe(equity <= 0);
+          if (d.liquidate) expect(d.reason).toBe('equity_non_positive');
+          else expect(d.reason).toBe('maintenance_bps_unset');
+        }
+      }
+    }
   });
 });

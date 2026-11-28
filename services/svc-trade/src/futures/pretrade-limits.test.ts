@@ -5,9 +5,6 @@
  * the limit is allowed; one unit (1e-18) over is refused. The env values used
  * here are test fixtures only, never product law.
  */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseAmount as amt } from '@intafaced/ledger-client';
 import { describe, expect, it } from 'vitest';
 import { CCXT_ERROR_MAPPING, toCcxtError } from '../ccxt-errors.js';
@@ -26,9 +23,7 @@ import {
   signedSize,
   type AdmissionLimits,
 } from './pretrade-limits.js';
-import { tradeServiceSource } from '../spot/trade-service/source.testkit.js';
-
-const here = dirname(fileURLToPath(import.meta.url));
+import { loadsRefusing } from './testing/module-fence.js';
 
 const UNIT = 1n; // one scaled unit = 1e-18
 const limits = (over: Partial<AdmissionLimits> = {}): AdmissionLimits => ({
@@ -160,28 +155,22 @@ describe('wire mapping and exempt doors', () => {
   });
 });
 
-// Kept source pins: index.ts boots at import, so what it wires cannot be called from a test yet.
-// Each pin below stays until an importable host assembly holds the same property by behaviour.
-describe('kept source pins', () => {
-  it('closes, liquidation, ADL and reconcile never call the limits (reducing risk is never blocked) (kept source pin)', () => {
-    for (const file of [
-      'close-planner.ts',
-      'liquidation-tick.ts',
-      'liquidation-planner.ts',
-      'adl-last-resort.ts',
-      'tick-stores.ts',
-      'dated-futures-settlement.ts',
-    ]) {
-      expect(readFileSync(join(here, file), 'utf8'), file).not.toMatch(/pretrade-limits|pretrade-credit/);
-    }
-    const ps = readFileSync(join(here, 'position-service.ts'), 'utf8');
-    // checkOpenAdmission is called from open() only.
-    expect(ps.match(/checkOpenAdmission\(/g)).toHaveLength(1);
-    const closeStart = ps.indexOf('async close(');
-    expect(ps.indexOf('checkOpenAdmission(')).toBeLessThan(closeStart);
-    const trade = tradeServiceSource();
-    expect(trade).toMatch(
-      /if \(!seeded && \(input as \{ reduceOnly\?: boolean \}\)\.reduceOnly !== true\) \{\s+await (?:this|svc)\.assertOwnerOrderLimit/,
-    );
-  });
+describe('reducing risk is never blocked: the risk-reducing jobs cannot reach the limits', () => {
+  // A close is never refused and never asks the limits (pretrade-limits-exempt.money.test.ts: the admission check runs
+  // on an open only; a reduce-only or seeded spot order is not sized against TRADE_MAX_ORDER).
+  for (const file of [
+    'close-planner.ts',
+    'liquidation-tick.ts',
+    'liquidation-planner.ts',
+    'adl-last-resort.ts',
+    'tick-stores.ts',
+    'dated-futures-settlement.ts',
+  ]) {
+    it(`${file} loads with pretrade-limits.ts and pretrade-credit.ts refused`, async () => {
+      const fence = await loadsRefusing(`futures/${file}`, ['futures/pretrade-limits.ts', 'futures/pretrade-credit.ts']);
+      expect(fence.reached).toEqual([]);
+      expect(fence.error).toBeNull();
+      expect(fence.notInForce).toEqual([]);
+    }, 60_000);
+  }
 });

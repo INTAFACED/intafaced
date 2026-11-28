@@ -14,7 +14,7 @@ import { memoryAcceptedMarkStore } from './accepted-mark.js';
 import { ADL_UNCONFIGURED } from './adl-last-resort.js';
 import { type FuturesLadderPolicy } from './maintenance-ladder.js';
 import { deepFullCloseLadder } from './ladder-policy.test-harness.js';
-import { readFileSync } from 'node:fs';
+import { loadsRefusing } from './testing/module-fence.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 
@@ -840,11 +840,13 @@ describe('runLiquidationTick — C15 margin-call transport + grace non-start', (
   });
 });
 
-// Kept source pins: what these read is wired where no test can call it yet, or on paths a behaviour test does not drive.
-// Each pin stays until a behaviour test holds the same property on every path.
-describe('kept source pins', () => {
-  it('does not fall back to DEFAULT placeholder rungs when policy is omitted (kept source pin)', () => {
-    const src = readFileSync(new URL('./liquidation-tick.ts', import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\?\?\s*DEFAULT_FUTURES_LADDER_POLICY/);
-  });
+describe('the tick has no placeholder ladder to fall back to', () => {
+  it('liquidation-tick.ts loads with the test-only ladder numbers refused, so no omitted policy can become them', async () => {
+    // The only DEFAULT_FUTURES_LADDER_POLICY lives in the test harness; the tick cannot reach it. With a ladder whose
+    // policy is omitted the tick skips (test "ladder without owner D3 policy skips — never seizes on DEFAULT placeholders").
+    const fence = await loadsRefusing('futures/liquidation-tick.ts', ['futures/ladder-policy.test-harness.ts']);
+    expect(fence.reached).toEqual([]);
+    expect(fence.error).toBeNull();
+    expect(fence.notInForce).toEqual([]);
+  }, 60_000);
 });

@@ -29,6 +29,10 @@ describe('shipped config does not invent a funding abs-rate ceiling', () => {
   it('env.ts defaults the ceiling to empty, not a decimal', () => {
     const raw = tradeEnvWith({}, ['TRADE_FUTURES_FUNDING_MAX_ABS_RATE']).TRADE_FUTURES_FUNDING_MAX_ABS_RATE;
     expect(raw).toBe('');
+    // The schema is a plain string with that one default: a published value reaches the boot exactly as set, and a
+    // blank one stays blank, never a number of the schema's own.
+    expect(tradeEnvWith({ TRADE_FUTURES_FUNDING_MAX_ABS_RATE: '0.0075' }).TRADE_FUTURES_FUNDING_MAX_ABS_RATE).toBe('0.0075');
+    expect(tradeEnvWith({ TRADE_FUTURES_FUNDING_MAX_ABS_RATE: '' }).TRADE_FUTURES_FUNDING_MAX_ABS_RATE).toBe('');
     // Unset is no bound: a rate is refused, and a funding market list without one stops boot.
     expect(parseFundingMaxAbsRate(raw)).toBeNull();
     expect(() => assertFundingRateWithinBound('0.0001', parseFundingMaxAbsRate(raw))).toThrow(FundingRateBoundError);
@@ -43,15 +47,5 @@ describe('shipped config does not invent a funding abs-rate ceiling', () => {
   it('.env.example documents the key without assigning a ceiling', () => {
     expect(envExample).toMatch(/# TRADE_FUTURES_FUNDING_MAX_ABS_RATE=/);
     expect(envExample).not.toMatch(/^TRADE_FUTURES_FUNDING_MAX_ABS_RATE=/m);
-  });
-});
-
-// Kept source pins: what these read is wired where no test can call it yet, or on paths a behaviour test does not drive.
-// Each pin stays until a behaviour test holds the same property on every path.
-describe('kept source pins', () => {
-  const envSrc = readFileSync(join(root, 'services/svc-trade/src/env.ts'), 'utf8');
-
-  it('env.ts defaults the ceiling to empty, not a decimal (kept source pin)', () => {
-    expect(envSrc).toMatch(/TRADE_FUTURES_FUNDING_MAX_ABS_RATE:\s*z\.string\(\)\.default\(''\)/);
   });
 });
