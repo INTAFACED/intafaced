@@ -1095,9 +1095,11 @@ export class UserVenueDoor {
     const fresh = this.marketList && now - this.marketList.at < MARKET_KINDS_TTL_MS ? this.marketList : null;
     let market = fresh?.markets.get(symbol);
     // A miss re-reads the list, so a market listed since the last read is found within seconds, but not more often than
-    // once per MARKET_MISS_REREAD_MS: inside that, an unlisted symbol is refused from the list just read.
+    // once per MARKET_MISS_REREAD_MS: inside that, an unlisted symbol is refused from the list just read. A symbol with
+    // our approved listing re-reads inside that window too (once per symbol per window), so a market listed on the venue
+    // and approved by us just after another order's read is found at once, never refused unknown_market.
     const justRead = fresh !== null && now - fresh.at < MARKET_MISS_REREAD_MS;
-    if (!market && !justRead) {
+    if (!market && (!justRead || (await this.listedMissMayReread(venue, symbol, now)))) {
       const markets = new Map((await venue.markets(null)).value.map((m) => [m.symbol, m] as const));
       this.marketList = { at: now, markets };
       market = markets.get(symbol);
@@ -1106,6 +1108,18 @@ export class UserVenueDoor {
       throw new VenueRefusalError({ venueId: venue.venue.id, code: 'unknown_market', detail: `${symbol} is not listed on this venue` });
     }
     return market;
+  }
+
+  /** When each approved-listing symbol last re-read the list inside the miss window; bounded by our listings. */
+  private listedMissReread = new Map<string, number>();
+
+  /** True when `symbol` has our approved listing and has not re-read the list in the last MARKET_MISS_REREAD_MS. */
+  private async listedMissMayReread(venue: UserVenue, symbol: string, now: number): Promise<boolean> {
+    const last = this.listedMissReread.get(symbol);
+    if (last !== undefined && now - last < MARKET_MISS_REREAD_MS) return false;
+    if (!(await this.deps.listings.shown(venue.venue.id, new Date(now))).has(symbol)) return false;
+    this.listedMissReread.set(symbol, now);
+    return true;
   }
 
   private async marketKind(venue: UserVenue, symbol: string): Promise<'spot' | 'perpetual'> {
