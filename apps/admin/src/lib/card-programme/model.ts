@@ -11,6 +11,7 @@ import {
   BANK_OPS_CARD_PROGRAMME_BULK_VALIDATE,
   BANK_OPS_CARD_PROGRAMME_CARDHOLDER_CREATE,
   BANK_OPS_CARD_PROGRAMME_CLEAR_THREE_DS,
+  BANK_OPS_CARD_PROGRAMME_CONFIGURE,
   BANK_OPS_CARD_PROGRAMME_EXPORT,
   BANK_OPS_CARD_PROGRAMME_REASSIGN,
   BANK_OPS_CARD_PROGRAMME_RULE_CREATE,
@@ -80,11 +81,9 @@ export function refusalCode(code: string | null, message: string): string | null
   return /\((bank\.[a-z0-9_]+)\)\s*$/.exec(message)?.[1] ?? code;
 }
 
-/**
- * Every step the desk may post, and the svc-bank record each one calls. `configure` alone is sent by its name: svc-bank's
- * door takes its `value` as any value at all, which no record can name (`CONFIGURE`).
- */
+/** Every step the desk may post, and the svc-bank record each one calls. */
 export const ACTIONS = {
+  configure: BANK_OPS_CARD_PROGRAMME_CONFIGURE,
   clearThreeDs: BANK_OPS_CARD_PROGRAMME_CLEAR_THREE_DS,
   ruleCreate: BANK_OPS_CARD_PROGRAMME_RULE_CREATE,
   rulePromote: BANK_OPS_CARD_PROGRAMME_RULE_PROMOTE,
@@ -97,12 +96,11 @@ export const ACTIONS = {
   simulate: BANK_OPS_CARD_PROGRAMME_SIMULATE,
   export: BANK_OPS_CARD_PROGRAMME_EXPORT,
 } as const;
-export const CONFIGURE = 'configure';
-export type ActionName = keyof typeof ACTIONS | typeof CONFIGURE;
+export type ActionName = keyof typeof ACTIONS;
 
 /** The posted step and its body for svc-bank, or null for anything not on the list. svc-bank checks every field. */
 export function readAction(raw: unknown): { action: ActionName; body: Record<string, unknown> | undefined } | null {
-  if (!obj(raw) || !str(raw.action) || (raw.action !== CONFIGURE && !Object.hasOwn(ACTIONS, raw.action))) return null;
+  if (!obj(raw) || !str(raw.action) || !Object.hasOwn(ACTIONS, raw.action)) return null;
   const action = raw.action as ActionName;
   const body = obj(raw.body) ? raw.body : undefined;
   const takesNoBody = action === 'clearThreeDs' || action === 'export';

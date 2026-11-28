@@ -846,6 +846,26 @@ export const BANK_OPS_CARD_PROGRAMME_CLEAR_THREE_DS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
+/**
+ * One card programme setting. The door takes `value` as any value and its handler checks it against that key's own
+ * schema; a JSON body's any value is exactly `jsonValueSchema`, which door-check holds equal to the door's `unknown`.
+ */
+export const BANK_OPS_CARD_PROGRAMME_CONFIGURE = defineProcedure({
+  ...base,
+  name: 'bank.ops.cardProgrammeConfigure',
+  kind: 'mutation',
+  path: 'ops.cardProgrammeConfigure',
+  access: { caller: 'scope', scope: 'support:ops' },
+  refusals: {},
+  input: z.object({ key: z.enum(['programme', 'product', 'bin', 'fees', 'threeds']), value: jsonValueSchema }).strict(),
+  output: settings,
+  samples: [
+    { verdict: 'accept', input: { key: 'fees', value: {} } },
+    { verdict: 'refuse', input: { key: 'nope', value: null } },
+    { verdict: 'refuse', input: { key: 'fees' } },
+  ],
+});
+
 export const BANK_OPS_CARD_PROGRAMME_RULE_CREATE = defineProcedure({
   ...base,
   name: 'bank.ops.cardProgrammeRuleCreate',

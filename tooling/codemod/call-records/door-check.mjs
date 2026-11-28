@@ -87,6 +87,11 @@ function checkOf(c) {
   }
 }
 
+/** `z.json()` as `treeOf` writes it: a lazy union of the four JSON scalars, an array of itself and a string-keyed record. */
+const JSON_VALUE =
+  '{"in":{"options":[{"t":"string"},{"t":"number"},{"t":"boolean"},{"t":"?null"},{"el":{"again":3},"t":"array"},' +
+  '{"key":{"t":"string"},"t":"record","value":{"again":3}}],"t":"union"},"t":"lazy"}';
+
 /** A zod schema as the door's nested tree (a part met again on its own path is `{ again: depth }`). */
 export function treeOf(s, path = []) {
   const at = path.indexOf(s);
@@ -127,8 +132,12 @@ export function treeOf(s, path = []) {
         : node({ t: 'union', options: d.options.map(sub) });
     case 'record':
       return node({ t: 'record', key: sub(d.keyType), value: sub(d.valueType) });
-    case 'lazy':
-      return node({ t: 'lazy', in: sub(s._zod.innerType) });
+    case 'lazy': {
+      // zod's `z.json()` (contracts' `jsonValueSchema`) is every value a JSON body can hold, so on the door's JSON wire it
+      // takes exactly what the door's `unknown` takes: it is the record's form of that `unknown`, which the export refuses.
+      const tree = node({ t: 'lazy', in: sub(s._zod.innerType) });
+      return canon(tree) === JSON_VALUE ? { t: 'unknown' } : tree;
+    }
     case 'pipe': {
       // As the door's recorder writes one (record-door.mjs `pipe`): a string's trim is the string with `trim` as its one
       // check; any other transform has no door form; any other pipe is its two parts.

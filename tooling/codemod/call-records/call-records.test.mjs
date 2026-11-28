@@ -2314,6 +2314,27 @@ test("a record's input is held to the door's tree: the same zod parts match, one
   assert.notEqual(canon(treeOf(z.strictObject({ slug: z.string().min(2) }))), canon(doorTree(nodes, 0)));
 });
 
+test("a door's unknown is held by a record's z.json(), the any value a JSON body holds, and by nothing narrower", async () => {
+  const { z } = await contractsZod();
+  const nodes = [
+    {
+      t: 'object',
+      shape: [
+        ['key', 1],
+        ['value', 2],
+      ],
+      catchall: 'strict',
+    },
+    { t: 'enum', values: ['fees'] },
+    { t: 'unknown' },
+  ];
+  const door = canon(doorTree(nodes, 0));
+  assert.equal(canon(treeOf(z.strictObject({ key: z.enum(['fees']), value: z.json() }))), door);
+  assert.notEqual(canon(treeOf(z.strictObject({ key: z.enum(['fees']), value: z.json().optional() }))), door);
+  assert.notEqual(canon(treeOf(z.strictObject({ key: z.enum(['fees']), value: z.union([z.string(), z.number()]) }))), door);
+  assert.notEqual(canon(treeOf(z.strictObject({ key: z.enum(['fees']), value: z.lazy(() => z.string()) }))), door);
+});
+
 test("a door record is held as the door names it: a refine whatever its arrow's parentheses, a fixed length, and each record the run wrote", async () => {
   const { z } = await contractsZod();
   // svc-bank's recorder names `value=>/[1-9]/.test(value)`; prettier writes the record's `(value) => /[1-9]/.test(value)`.
