@@ -14,7 +14,7 @@ import { memoryAcceptedMarkStore } from './accepted-mark.js';
 import { ADL_UNCONFIGURED } from './adl-last-resort.js';
 import { type FuturesLadderPolicy } from './maintenance-ladder.js';
 import { deepFullCloseLadder } from './ladder-policy.test-harness.js';
-import { loadsRefusing } from './module-fence.harness.js';
+import { loadsRefusing } from './testing/module-fence.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 

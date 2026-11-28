@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { DOOR_MARKET_ID, DOOR_NOW, DOOR_USER_ID, positionsOver, storedPositionRow } from './testing/doors.js';
 import { PositionService } from './position-service.js';
-import { positionsWithFills } from './position-reads.harness.js';
+import { positionsWithFills } from './testing/position-reads.js';
 
 describe('listOpen does not invent marks', () => {
   it('reads tryMarkForMarking and never writes a zero mark', async () => {

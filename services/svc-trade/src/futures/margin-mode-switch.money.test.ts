@@ -31,8 +31,8 @@ import {
   sqlMarginModeSwitchAudit,
 } from './margin-mode.js';
 import { bootTrade } from '../__tests__/entry.js';
-import { LEDGER_CLIENT_ENTRIES, envReadsDuring, loadsRefusing } from './module-fence.harness.js';
-import { bootHeaders } from './router-caller.harness.js';
+import { LEDGER_CLIENT_ENTRIES, envReadsDuring, loadsRefusing } from './testing/module-fence.js';
+import { bootHeaders } from './testing/router-caller.js';
 import { refuseArmById } from '../ccxt-capability-matrix.js';
 import { presentOpenPositions } from '../private-rest.js';
 import { DOOR_USER_ID, doorHeaders, positionsOver, privateRestDoor, storedPositionRow, tradeRouterPaths } from './testing/doors.js';

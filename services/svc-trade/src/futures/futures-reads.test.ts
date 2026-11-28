@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
-import { envReadsDuring } from './module-fence.harness.js';
+import { envReadsDuring } from './testing/module-fence.js';
 import { MemoryLedger, userAvailable } from '@intafaced/ledger-client';
 import { parseAmount } from '@intafaced/ledger-client';
 import { registerPublicRest, fakeMarket, type PublicRestDeps } from '../public-rest.js';

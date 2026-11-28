@@ -5,7 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as transport from './margin-call-transport.js';
 import * as tick from './liquidation-tick.js';
-import { runEveryFuturesJobOnce } from './futures-jobs-run.harness.js';
+import { runEveryFuturesJobOnce } from './testing/futures-jobs-run.js';
 
 vi.mock('./margin-call-transport.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('./margin-call-transport.js')>();

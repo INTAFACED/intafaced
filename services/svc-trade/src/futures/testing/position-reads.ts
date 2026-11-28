@@ -7,9 +7,9 @@
  *
  * Imported by tests only.
  */
-import { PositionService, type PositionRow, type PositionServiceDeps } from './position-service.js';
-import { memoryMarkBook } from './mark-source.js';
-import { DOOR_MARKET_ID, DOOR_NOW } from './testing/doors.js';
+import { PositionService, type PositionRow, type PositionServiceDeps } from '../position-service.js';
+import { memoryMarkBook } from '../mark-source.js';
+import { DOOR_MARKET_ID, DOOR_NOW } from './doors.js';
 
 export interface FillSums {
   position_id: string;

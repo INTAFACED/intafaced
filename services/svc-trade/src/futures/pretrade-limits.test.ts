@@ -23,7 +23,7 @@ import {
   signedSize,
   type AdmissionLimits,
 } from './pretrade-limits.js';
-import { loadsRefusing } from './module-fence.harness.js';
+import { loadsRefusing } from './testing/module-fence.js';
 
 const UNIT = 1n; // one scaled unit = 1e-18
 const limits = (over: Partial<AdmissionLimits> = {}): AdmissionLimits => ({

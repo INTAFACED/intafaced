@@ -8,8 +8,8 @@ import { describe, expect, it } from 'vitest';
 import { DOOR_MARKET_ID, DOOR_NOW, DOOR_USER_ID, positionsOver, storedPositionRow } from './testing/doors.js';
 import { planLadderRung, type FuturesLadderPolicy } from './maintenance-ladder.js';
 import { presentPosition } from './position-service.js';
-import { loadsRefusing } from './module-fence.harness.js';
-import { positionsWithFills } from './position-reads.harness.js';
+import { loadsRefusing } from './testing/module-fence.js';
+import { positionsWithFills } from './testing/position-reads.js';
 
 /** An owner policy for the test: one band, so the maintenance figure is easy to check by hand. */
 const POLICY: FuturesLadderPolicy = {

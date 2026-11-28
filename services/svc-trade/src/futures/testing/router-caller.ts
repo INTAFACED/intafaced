@@ -9,8 +9,8 @@
  */
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts/edge';
-import { createTradeRouter } from '../router.js';
-import type { TradeService } from '../spot/trade-service.js';
+import { createTradeRouter } from '../../router.js';
+import type { TradeService } from '../../spot/trade-service.js';
 
 const HARNESS_EDGE_SECRET = 'dev-only-futures-router-harness-edge-secret';
 const USER = '11111111-1111-4111-8111-111111111111';

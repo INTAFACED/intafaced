@@ -20,7 +20,7 @@ import { MemoryEventBus } from '@intafaced/events';
 import { MemoryLedger, formatAmount, parseAmount as amt, recipes, userAvailable } from '@intafaced/ledger-client';
 import Fastify from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadsRefusing, srcFile } from './module-fence.harness.js';
+import { loadsRefusing, srcFile } from './testing/module-fence.js';
 import { TEST_MAX_LEVERAGE_AMOUNT } from './initial-margin.test-harness.js';
 import {
   CROSS_MARGIN_UNSUPPORTED,

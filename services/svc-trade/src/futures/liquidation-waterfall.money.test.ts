@@ -21,7 +21,7 @@ import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest';
 import { bootTrade } from '../__tests__/entry.js';
-import { loadsRefusing } from './module-fence.harness.js';
+import { loadsRefusing } from './testing/module-fence.js';
 
 // The insurance bound and the ADL gate keep their real code; the order they are asked in is recorded.
 const order = vi.hoisted(() => [] as string[]);

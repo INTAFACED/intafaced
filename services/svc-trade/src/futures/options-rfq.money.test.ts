@@ -19,7 +19,7 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryLedger, recipes } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { tradeRouterPaths } from './testing/doors.js';
-import { loadsRefusing } from './module-fence.harness.js';
+import { loadsRefusing } from './testing/module-fence.js';
 import {
   RFQ_CAPACITY_UNSET,
   RFQ_CAPACITY_UNSUPPORTED,

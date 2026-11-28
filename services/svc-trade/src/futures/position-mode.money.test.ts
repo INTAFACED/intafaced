@@ -31,7 +31,7 @@ import {
 } from './position-mode.js';
 import { principalFor } from '../spot/testing.js';
 import { bootTrade } from '../__tests__/entry.js';
-import { loadsRefusing, recordingBase } from './module-fence.harness.js';
+import { loadsRefusing, recordingBase } from './testing/module-fence.js';
 import { tradeRouterPaths } from './testing/doors.js';
 
 // The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).

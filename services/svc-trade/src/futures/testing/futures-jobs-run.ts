@@ -8,7 +8,7 @@
  */
 import { vi } from 'vitest';
 import { partial } from '@intafaced/service-kit/testing';
-import type { FuturesJobsDeps, FuturesJobsHandle } from './futures-jobs.js';
+import type { FuturesJobsDeps, FuturesJobsHandle } from '../futures-jobs.js';
 
 export interface JobsRun {
   /** The jobs the host scheduled, by name. */
@@ -21,7 +21,7 @@ export interface JobsRun {
 }
 
 export async function runEveryFuturesJobOnce(extra: Partial<FuturesJobsDeps> = {}): Promise<JobsRun> {
-  const { startFuturesJobs } = await import('./futures-jobs.js');
+  const { startFuturesJobs } = await import('../futures-jobs.js');
   const queries: string[] = [];
   const answer = (text: string) => {
     queries.push(text);
