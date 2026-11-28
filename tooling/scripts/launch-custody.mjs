@@ -73,9 +73,15 @@ export const LAUNCH_ORDER = 1;
  * (ops.customerPartnerBalances) and the venue's orders on the trade tab (admin.venueAccounts.orders).
  * J-derivatives-02 left it once J-derivatives-02.pw.mjs, four custodial Later tests on our own futures book with a trader
  * funded through our ledger, became J-derivatives-02-custodial.pw.mjs; all eight steps are proven in J-derivatives-02-venue.pw.mjs.
+ * J-portfolio-01 left it once its custodial branch's tests, on our own ledger with a trader funded through it, became
+ * J-portfolio-01-custodial.pw.mjs, and #8 moved to J-portfolio-01-venue.pw.mjs: with the published prices unreadable
+ * (svc-ops stopped), Assets refuses in words with its reference and values nothing.
+ * J-agents-01 left it once its start stopped funding the person with 100 TEST USDT through our ledger, which no step used:
+ * its person is verified and holds TEST USDT only at the TEST partner bank (agents.mjs launchAgentsRun), and #5's
+ * research read the market its question names from the launch desk's venue, where our own book has no trade (svc-agents
+ * navigator/ports.rs TradeHttp::quote).
  */
 export const NOT_YET_OFF = new Set([
-  'J-agents-01',
   'J-agents-02',
   'J-agents-08',
   'J-cex-spot-10',
@@ -84,7 +90,6 @@ export const NOT_YET_OFF = new Set([
   'J-derivatives-06',
   'J-home-ia-01',
   'J-p2p-21',
-  'J-portfolio-01',
   'J-portfolio-03',
   'J-support-public-20',
 ]);

@@ -484,7 +484,7 @@ import { BANK_ACCOUNT_DETAILS_LIST } from './bank-account-details-procedures.js'
 
 import { BANK_ACCOUNTS_FEATURES, BANK_ACCOUNTS_PROFILE } from './bank-accounts-procedures.js';
 
-import { BANK_ACTIVITY_LIST, BANK_ACTIVITY_TAX_EFFECTS } from './bank-activity-procedures.js';
+import { BANK_ACTIVITY_LIST, BANK_ACTIVITY_TAX_EFFECTS, BANK_ACTIVITY_NOTE_SET } from './bank-activity-procedures.js';
 
 import { BANK_ADD_MONEY_START } from './bank-add-money-2-procedures.js';
 
@@ -516,12 +516,18 @@ import {
   BANK_AUTO_INVEST_POLICY,
 } from './bank-auto-invest-procedures.js';
 
+import { BANK_BANK_ACCOUNT_CLOSURE } from './bank-bank-account-2-procedures.js';
+
 import {
   BANK_BANK_ACCOUNT_ANSWER_REQUEST,
   BANK_BANK_ACCOUNT_ANSWER_REVIEW,
   BANK_BANK_ACCOUNT_REQUEST_CLOSURE,
   BANK_BANK_ACCOUNT_REOPEN,
   BANK_BANK_ACCOUNT_REQUEST_DATA,
+  BANK_BANK_ACCOUNT_ONBOARDING,
+  BANK_BANK_ACCOUNT_REQUESTS,
+  BANK_BANK_ACCOUNT_REVIEWS,
+  BANK_BANK_ACCOUNT_DATA_REQUESTS,
 } from './bank-bank-account-procedures.js';
 
 import {
@@ -536,14 +542,65 @@ import {
 import { BANK_BUSINESS_PROPOSE_TRANSFER, BANK_BUSINESS_CREATE, BANK_BUSINESS_RUN_PAYROLL } from './bank-business-2-procedures.js';
 
 import {
+  BANK_BUSINESS_BILLS_LIST,
+  BANK_BUSINESS_BILLS_SETTINGS,
+  BANK_BUSINESS_BILLS_GET,
+  BANK_BUSINESS_BILLS_SET_VENDOR,
+  BANK_BUSINESS_BILLS_SET_LIMITS,
+  BANK_BUSINESS_BILLS_CLEAR_DUPLICATE,
+  BANK_BUSINESS_BILLS_REVIEW,
+  BANK_BUSINESS_BILLS_SUBMIT,
+  BANK_BUSINESS_BILLS_APPROVE,
+  BANK_BUSINESS_BILLS_PAY,
+  BANK_BUSINESS_BILLS_CANCEL,
+  BANK_BUSINESS_BILLS_RESEND,
+  BANK_BUSINESS_BILLS_UPLOAD,
+} from './bank-business-bills-procedures.js';
+
+import {
   BANK_BUSINESS_BOOKS_CONNECT_ACCOUNTING,
   BANK_BUSINESS_BOOKS_EXPORT_STATEMENT,
   BANK_BUSINESS_BOOKS_SAVE_RULE,
   BANK_BUSINESS_BOOKS_TEST_RULE,
   BANK_BUSINESS_BOOKS_CODE_LINES,
+  BANK_BUSINESS_BOOKS_OVERVIEW,
+  BANK_BUSINESS_BOOKS_LINES,
 } from './bank-business-books-procedures.js';
 
-import { BANK_BUSINESS_CARDS_RECEIPTS_ZIP } from './bank-business-cards-procedures.js';
+import {
+  BANK_BUSINESS_CARDS_RECEIPTS_ZIP,
+  BANK_BUSINESS_CARDS_OVERVIEW,
+  BANK_BUSINESS_CARDS_ISSUE_CARD,
+  BANK_BUSINESS_CARDS_TEST_PURCHASE,
+  BANK_BUSINESS_CARDS_DECIDE_LIMIT_REQUEST,
+  BANK_BUSINESS_CARDS_SET_POLICY,
+  BANK_BUSINESS_CARDS_APPROVE_AND_PAY,
+  BANK_BUSINESS_CARDS_ATTACH_RECEIPT,
+  BANK_BUSINESS_CARDS_SUBMIT_CLAIM,
+} from './bank-business-cards-procedures.js';
+
+import {
+  BANK_BUSINESS_PAYOUTS_RUNS,
+  BANK_BUSINESS_PAYOUTS_CONTRACTORS,
+  BANK_BUSINESS_PAYOUTS_BATCHES,
+  BANK_BUSINESS_PAYOUTS_WALLET,
+  BANK_BUSINESS_PAYOUTS_PAYROLLS,
+  BANK_BUSINESS_PAYOUTS_INVITE_INFO,
+  BANK_BUSINESS_PAYOUTS_IMPORT_RUN,
+  BANK_BUSINESS_PAYOUTS_CONFIRM_RUN,
+  BANK_BUSINESS_PAYOUTS_APPROVE_RUN,
+  BANK_BUSINESS_PAYOUTS_ADD_INVOICE,
+  BANK_BUSINESS_PAYOUTS_ADD_CONTRACTOR,
+  BANK_BUSINESS_PAYOUTS_PAY_BATCH,
+  BANK_BUSINESS_PAYOUTS_APPROVE_BATCH,
+  BANK_BUSINESS_PAYOUTS_CREATE_INVITE,
+  BANK_BUSINESS_PAYOUTS_WALLET_OFFER,
+  BANK_BUSINESS_PAYOUTS_CREATE_PAYROLL,
+  BANK_BUSINESS_PAYOUTS_JOIN_AS_CONTRACTOR,
+  BANK_BUSINESS_PAYOUTS_CONNECT_WALLET,
+  BANK_BUSINESS_PAYOUTS_PREPARE_RUN,
+  BANK_BUSINESS_PAYOUTS_SIGN_RUN,
+} from './bank-business-payouts-procedures.js';
 
 import {
   BANK_BUSINESS_PENDING,
@@ -557,7 +614,35 @@ import {
   BANK_BUSINESS_APPROVE,
   BANK_BUSINESS_REJECT,
   BANK_BUSINESS_CANCEL,
+  BANK_BUSINESS_POLICY,
 } from './bank-business-procedures.js';
+
+import {
+  BANK_BUSINESS_TEAM_OVERVIEW,
+  BANK_BUSINESS_TEAM_MEMBERS,
+  BANK_BUSINESS_TEAM_ROLES,
+  BANK_BUSINESS_TEAM_ADVISORS,
+  BANK_BUSINESS_TEAM_INVITES,
+  BANK_BUSINESS_TEAM_RULES,
+  BANK_BUSINESS_TEAM_PAYMENTS,
+  BANK_BUSINESS_TEAM_SPEND,
+  BANK_BUSINESS_TEAM_PAYMENT,
+  BANK_BUSINESS_TEAM_CREATE_ROLE,
+  BANK_BUSINESS_TEAM_ASSIGN_ROLE,
+  BANK_BUSINESS_TEAM_APPROVE_ADVISOR,
+  BANK_BUSINESS_TEAM_ADD_ADVISOR,
+  BANK_BUSINESS_TEAM_INVITE,
+  BANK_BUSINESS_TEAM_RESEND_INVITE,
+  BANK_BUSINESS_TEAM_REVOKE_INVITE,
+  BANK_BUSINESS_TEAM_ADD_RULE,
+  BANK_BUSINESS_TEAM_PROPOSE,
+  BANK_BUSINESS_TEAM_ADD_DEPARTMENT,
+  BANK_BUSINESS_TEAM_SET_DEPARTMENT,
+  BANK_BUSINESS_TEAM_APPROVE,
+  BANK_BUSINESS_TEAM_REJECT,
+  BANK_BUSINESS_TEAM_RESEND,
+  BANK_BUSINESS_TEAM_ACCEPT_INVITE,
+} from './bank-business-team-procedures.js';
 
 import { BANK_CALENDAR_WINDOW } from './bank-calendar-procedures.js';
 
@@ -684,6 +769,10 @@ import {
   BANK_GLOBAL_OPS_SUMMARY,
   BANK_GLOBAL_OPS_FAILED,
   BANK_GLOBAL_OPS_RECALLS,
+  BANK_GLOBAL_OPS_HOLD,
+  BANK_GLOBAL_OPS_REQUEST_INFO,
+  BANK_GLOBAL_OPS_RELEASE,
+  BANK_GLOBAL_OPS_LINK_REFERENCE,
 } from './bank-global-records.js';
 
 import { BANK_HEALTH } from './bank-health-procedures.js';
@@ -726,6 +815,12 @@ import {
   BANK_OPS_BUSINESS_APPROVALS,
   BANK_OPS_FAILED_TRANSFERS,
   BANK_OPS_TRANSFER_DETAIL,
+  BANK_OPS_CARD_DISPUTE_EVIDENCE,
+  BANK_OPS_CARD_DISPUTE_REPRESENTMENT,
+  BANK_OPS_CARD_DISPUTE_ARBITRATION,
+  BANK_OPS_CARD_DISPUTE_CREDIT,
+  BANK_OPS_CARD_DISPUTE_DECIDE,
+  BANK_OPS_CARD_PROGRAMME_DESK,
 } from './bank-ops-2-procedures.js';
 
 import {
@@ -757,6 +852,17 @@ import {
   BANK_OPS_RUN_DUE_TRANSFERS,
   BANK_OPS_RESUME_PENDING_LOANS,
   BANK_OPS_LOAN_BOOK,
+  BANK_OPS_CARD_PROGRAMME_CLEAR_THREE_DS,
+  BANK_OPS_CARD_PROGRAMME_RULE_CREATE,
+  BANK_OPS_CARD_PROGRAMME_RULE_PROMOTE,
+  BANK_OPS_CARD_PROGRAMME_RULE_ROLLBACK,
+  BANK_OPS_CARD_PROGRAMME_STAFF_ASSIGN,
+  BANK_OPS_CARD_PROGRAMME_BULK_VALIDATE,
+  BANK_OPS_CARD_PROGRAMME_REASSIGN,
+  BANK_OPS_CARD_PROGRAMME_SIMULATE,
+  BANK_OPS_CARD_PROGRAMME_EXPORT,
+  BANK_OPS_CARD_PROGRAMME_CARDHOLDER_CREATE,
+  BANK_OPS_CARD_PROGRAMME_BULK_ISSUE,
 } from './bank-ops-procedures.js';
 
 import { BANK_OWN_MOVES_TO_WALLET } from './bank-own-moves-2-procedures.js';
@@ -790,6 +896,8 @@ import {
   BANK_PORTFOLIO_BALANCE_BREAKDOWN,
 } from './bank-portfolio-procedures.js';
 
+import { BANK_RAIL_SENDS_SEND } from './bank-rail-sends-2-procedures.js';
+
 import {
   BANK_RAIL_SENDS_READ_PAYEE_WARNING,
   BANK_RAIL_SENDS_REQUIREMENTS,
@@ -797,6 +905,9 @@ import {
   BANK_RAIL_SENDS_PAYEES,
   BANK_RAIL_SENDS_INVITE_PAYEE,
   BANK_RAIL_SENDS_REMOVE_PAYEE,
+  BANK_RAIL_SENDS_CHECK,
+  BANK_RAIL_SENDS_CHECK_PAYEE,
+  BANK_RAIL_SENDS_ADD_PAYEE,
 } from './bank-rail-sends-procedures.js';
 
 import { BANK_RAMPS_DESTINATIONS_RENAME } from './bank-ramps-destinations-procedures.js';
@@ -820,7 +931,7 @@ import {
   BANK_RAMPS_OFFRAMPS,
 } from './bank-ramps-procedures.js';
 
-import { BANK_RECOVERY_CLAIMS_OPEN, BANK_RECOVERY_ESTATES } from './bank-recovery-procedures.js';
+import { BANK_RECOVERY_CLAIMS_OPEN, BANK_RECOVERY_ESTATES, BANK_RECOVERY_CLAIMS_EXECUTE } from './bank-recovery-procedures.js';
 
 import { BANK_RULES_SET_REMINDER, BANK_RULES_CREATE_MONEY_RULE, BANK_RULES_GET } from './bank-rules-procedures.js';
 
@@ -2451,6 +2562,9 @@ import {
   TRADE_BOTS_GRID_TOP_UP,
   TRADE_BOTS_GRID_MODIFY,
   TRADE_BOTS_GRID_WITHDRAW_PROFIT,
+  TRADE_BOTS_GRID_CREATE,
+  TRADE_BOTS_GRID_GET,
+  TRADE_BOTS_GRID_LIST,
 } from './trade-bots-procedures.js';
 
 import { TRADE_BUILDER_ACCOUNT_MODE } from './trade-builder-mode-procedures.js';
@@ -2487,6 +2601,17 @@ import {
   TRADE_COPY_LEAD_TRADES,
   TRADE_COPY_LEAD_COPIERS,
   TRADE_COPY_PLATFORM_PAUSES,
+  TRADE_COPY_DESK_STATUS,
+  TRADE_COPY_LIST_MY_FOLLOWS,
+  TRADE_COPY_PAUSE,
+  TRADE_COPY_STOP,
+  TRADE_COPY_DETACH,
+  TRADE_COPY_RESUME,
+  TRADE_COPY_LIST_LEADERS,
+  TRADE_COPY_LEADER_PROFILE,
+  TRADE_COPY_FOLLOW_POSITIONS,
+  TRADE_COPY_COPIED_POSITIONS,
+  TRADE_COPY_FLATTEN,
 } from './trade-copy-records.js';
 
 import { DAILY_LOSS_GET, DAILY_LOSS_SET, DAILY_LOSS_OFF } from './trade-daily-loss-procedures.js';
@@ -2497,12 +2622,15 @@ import { GRID_SUBMIT_PERMISSION, GRID_SET_EXITS, GRID_SET_IDLE_YIELD } from './t
 
 import { TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY } from './trade-journal-procedures.js';
 
+import { TRADE_OPTIONS_POLICY } from './trade-options-procedures.js';
+
 import {
   TRADE_OTC_MAKERS_LIST,
   TRADE_OTC_ACCEPT,
   TRADE_OTC_SETTLE,
   TRADE_OTC_CONVERT_BOUNDS,
   TRADE_OTC_CONVERT_QUOTE,
+  TRADE_OTC_DESK_STATUS,
 } from './trade-otc-procedures.js';
 
 import { PROFIT_LOCK_GET, PROFIT_LOCK_SET, PROFIT_LOCK_DECLINE } from './trade-profit-lock-procedures.js';
@@ -2516,11 +2644,13 @@ import {
   RECURRING_TERMINATE,
 } from './trade-recurring-procedures.js';
 
-import { TRADE_RFQ_GET, TRADE_RFQ_ACCEPT, TRADE_RFQ_EXPIRE } from './trade-rfq-procedures.js';
+import { TRADE_RFQ_GET, TRADE_RFQ_ACCEPT, TRADE_RFQ_EXPIRE, TRADE_RFQ_QUOTE, TRADE_RFQ_BOARD } from './trade-rfq-procedures.js';
 
 import { RISK_ALERTS_GET, RISK_ALERTS_SET, RISK_ALERTS_OFF, RISK_ALERTS_LIST } from './trade-risk-alerts-procedures.js';
 
-import { TRADE_SIGNALS_WEBHOOKS_CREATE } from './trade-signals-procedures.js';
+import { TRADE_SIGNALS_WEBHOOKS_CREATE, TRADE_SIGNALS_WEBHOOKS_LIST } from './trade-signals-procedures.js';
+
+import { TRADE_VENUE_DEMO } from './trade-venue-demo-procedures.js';
 
 import { VENUE_ORDER_LABELS_LIST } from './trade-venue-order-labels-procedures.js';
 
@@ -3017,7 +3147,7 @@ const part_bank_account_details_procedures: readonly ProcedureRecord[] = [BANK_A
 
 const part_bank_accounts_procedures: readonly ProcedureRecord[] = [BANK_ACCOUNTS_FEATURES, BANK_ACCOUNTS_PROFILE];
 
-const part_bank_activity_procedures: readonly ProcedureRecord[] = [BANK_ACTIVITY_LIST, BANK_ACTIVITY_TAX_EFFECTS];
+const part_bank_activity_procedures: readonly ProcedureRecord[] = [BANK_ACTIVITY_LIST, BANK_ACTIVITY_TAX_EFFECTS, BANK_ACTIVITY_NOTE_SET];
 
 const part_bank_add_money_2_procedures: readonly ProcedureRecord[] = [BANK_ADD_MONEY_START];
 
@@ -3053,12 +3183,18 @@ const part_bank_auto_invest_procedures: readonly ProcedureRecord[] = [
   BANK_AUTO_INVEST_POLICY,
 ];
 
+const part_bank_bank_account_2_procedures: readonly ProcedureRecord[] = [BANK_BANK_ACCOUNT_CLOSURE];
+
 const part_bank_bank_account_procedures: readonly ProcedureRecord[] = [
   BANK_BANK_ACCOUNT_ANSWER_REQUEST,
   BANK_BANK_ACCOUNT_ANSWER_REVIEW,
   BANK_BANK_ACCOUNT_REQUEST_CLOSURE,
   BANK_BANK_ACCOUNT_REOPEN,
   BANK_BANK_ACCOUNT_REQUEST_DATA,
+  BANK_BANK_ACCOUNT_ONBOARDING,
+  BANK_BANK_ACCOUNT_REQUESTS,
+  BANK_BANK_ACCOUNT_REVIEWS,
+  BANK_BANK_ACCOUNT_DATA_REQUESTS,
 ];
 
 const part_bank_bills_procedures: readonly ProcedureRecord[] = [
@@ -3076,15 +3212,66 @@ const part_bank_business_2_procedures: readonly ProcedureRecord[] = [
   BANK_BUSINESS_RUN_PAYROLL,
 ];
 
+const part_bank_business_bills_procedures: readonly ProcedureRecord[] = [
+  BANK_BUSINESS_BILLS_LIST,
+  BANK_BUSINESS_BILLS_SETTINGS,
+  BANK_BUSINESS_BILLS_GET,
+  BANK_BUSINESS_BILLS_SET_VENDOR,
+  BANK_BUSINESS_BILLS_SET_LIMITS,
+  BANK_BUSINESS_BILLS_CLEAR_DUPLICATE,
+  BANK_BUSINESS_BILLS_REVIEW,
+  BANK_BUSINESS_BILLS_SUBMIT,
+  BANK_BUSINESS_BILLS_APPROVE,
+  BANK_BUSINESS_BILLS_PAY,
+  BANK_BUSINESS_BILLS_CANCEL,
+  BANK_BUSINESS_BILLS_RESEND,
+  BANK_BUSINESS_BILLS_UPLOAD,
+];
+
 const part_bank_business_books_procedures: readonly ProcedureRecord[] = [
   BANK_BUSINESS_BOOKS_CONNECT_ACCOUNTING,
   BANK_BUSINESS_BOOKS_EXPORT_STATEMENT,
   BANK_BUSINESS_BOOKS_SAVE_RULE,
   BANK_BUSINESS_BOOKS_TEST_RULE,
   BANK_BUSINESS_BOOKS_CODE_LINES,
+  BANK_BUSINESS_BOOKS_OVERVIEW,
+  BANK_BUSINESS_BOOKS_LINES,
 ];
 
-const part_bank_business_cards_procedures: readonly ProcedureRecord[] = [BANK_BUSINESS_CARDS_RECEIPTS_ZIP];
+const part_bank_business_cards_procedures: readonly ProcedureRecord[] = [
+  BANK_BUSINESS_CARDS_RECEIPTS_ZIP,
+  BANK_BUSINESS_CARDS_OVERVIEW,
+  BANK_BUSINESS_CARDS_ISSUE_CARD,
+  BANK_BUSINESS_CARDS_TEST_PURCHASE,
+  BANK_BUSINESS_CARDS_DECIDE_LIMIT_REQUEST,
+  BANK_BUSINESS_CARDS_SET_POLICY,
+  BANK_BUSINESS_CARDS_APPROVE_AND_PAY,
+  BANK_BUSINESS_CARDS_ATTACH_RECEIPT,
+  BANK_BUSINESS_CARDS_SUBMIT_CLAIM,
+];
+
+const part_bank_business_payouts_procedures: readonly ProcedureRecord[] = [
+  BANK_BUSINESS_PAYOUTS_RUNS,
+  BANK_BUSINESS_PAYOUTS_CONTRACTORS,
+  BANK_BUSINESS_PAYOUTS_BATCHES,
+  BANK_BUSINESS_PAYOUTS_WALLET,
+  BANK_BUSINESS_PAYOUTS_PAYROLLS,
+  BANK_BUSINESS_PAYOUTS_INVITE_INFO,
+  BANK_BUSINESS_PAYOUTS_IMPORT_RUN,
+  BANK_BUSINESS_PAYOUTS_CONFIRM_RUN,
+  BANK_BUSINESS_PAYOUTS_APPROVE_RUN,
+  BANK_BUSINESS_PAYOUTS_ADD_INVOICE,
+  BANK_BUSINESS_PAYOUTS_ADD_CONTRACTOR,
+  BANK_BUSINESS_PAYOUTS_PAY_BATCH,
+  BANK_BUSINESS_PAYOUTS_APPROVE_BATCH,
+  BANK_BUSINESS_PAYOUTS_CREATE_INVITE,
+  BANK_BUSINESS_PAYOUTS_WALLET_OFFER,
+  BANK_BUSINESS_PAYOUTS_CREATE_PAYROLL,
+  BANK_BUSINESS_PAYOUTS_JOIN_AS_CONTRACTOR,
+  BANK_BUSINESS_PAYOUTS_CONNECT_WALLET,
+  BANK_BUSINESS_PAYOUTS_PREPARE_RUN,
+  BANK_BUSINESS_PAYOUTS_SIGN_RUN,
+];
 
 const part_bank_business_procedures: readonly ProcedureRecord[] = [
   BANK_BUSINESS_PENDING,
@@ -3098,6 +3285,34 @@ const part_bank_business_procedures: readonly ProcedureRecord[] = [
   BANK_BUSINESS_APPROVE,
   BANK_BUSINESS_REJECT,
   BANK_BUSINESS_CANCEL,
+  BANK_BUSINESS_POLICY,
+];
+
+const part_bank_business_team_procedures: readonly ProcedureRecord[] = [
+  BANK_BUSINESS_TEAM_OVERVIEW,
+  BANK_BUSINESS_TEAM_MEMBERS,
+  BANK_BUSINESS_TEAM_ROLES,
+  BANK_BUSINESS_TEAM_ADVISORS,
+  BANK_BUSINESS_TEAM_INVITES,
+  BANK_BUSINESS_TEAM_RULES,
+  BANK_BUSINESS_TEAM_PAYMENTS,
+  BANK_BUSINESS_TEAM_SPEND,
+  BANK_BUSINESS_TEAM_PAYMENT,
+  BANK_BUSINESS_TEAM_CREATE_ROLE,
+  BANK_BUSINESS_TEAM_ASSIGN_ROLE,
+  BANK_BUSINESS_TEAM_APPROVE_ADVISOR,
+  BANK_BUSINESS_TEAM_ADD_ADVISOR,
+  BANK_BUSINESS_TEAM_INVITE,
+  BANK_BUSINESS_TEAM_RESEND_INVITE,
+  BANK_BUSINESS_TEAM_REVOKE_INVITE,
+  BANK_BUSINESS_TEAM_ADD_RULE,
+  BANK_BUSINESS_TEAM_PROPOSE,
+  BANK_BUSINESS_TEAM_ADD_DEPARTMENT,
+  BANK_BUSINESS_TEAM_SET_DEPARTMENT,
+  BANK_BUSINESS_TEAM_APPROVE,
+  BANK_BUSINESS_TEAM_REJECT,
+  BANK_BUSINESS_TEAM_RESEND,
+  BANK_BUSINESS_TEAM_ACCEPT_INVITE,
 ];
 
 const part_bank_calendar_procedures: readonly ProcedureRecord[] = [BANK_CALENDAR_WINDOW];
@@ -3230,6 +3445,10 @@ const part_bank_global_records: readonly ProcedureRecord[] = [
   BANK_GLOBAL_OPS_SUMMARY,
   BANK_GLOBAL_OPS_FAILED,
   BANK_GLOBAL_OPS_RECALLS,
+  BANK_GLOBAL_OPS_HOLD,
+  BANK_GLOBAL_OPS_REQUEST_INFO,
+  BANK_GLOBAL_OPS_RELEASE,
+  BANK_GLOBAL_OPS_LINK_REFERENCE,
 ];
 
 const part_bank_health_procedures: readonly ProcedureRecord[] = [BANK_HEALTH];
@@ -3282,6 +3501,12 @@ const part_bank_ops_2_procedures: readonly ProcedureRecord[] = [
   BANK_OPS_BUSINESS_APPROVALS,
   BANK_OPS_FAILED_TRANSFERS,
   BANK_OPS_TRANSFER_DETAIL,
+  BANK_OPS_CARD_DISPUTE_EVIDENCE,
+  BANK_OPS_CARD_DISPUTE_REPRESENTMENT,
+  BANK_OPS_CARD_DISPUTE_ARBITRATION,
+  BANK_OPS_CARD_DISPUTE_CREDIT,
+  BANK_OPS_CARD_DISPUTE_DECIDE,
+  BANK_OPS_CARD_PROGRAMME_DESK,
 ];
 
 const part_bank_ops_3_procedures: readonly ProcedureRecord[] = [
@@ -3313,6 +3538,17 @@ const part_bank_ops_procedures: readonly ProcedureRecord[] = [
   BANK_OPS_RUN_DUE_TRANSFERS,
   BANK_OPS_RESUME_PENDING_LOANS,
   BANK_OPS_LOAN_BOOK,
+  BANK_OPS_CARD_PROGRAMME_CLEAR_THREE_DS,
+  BANK_OPS_CARD_PROGRAMME_RULE_CREATE,
+  BANK_OPS_CARD_PROGRAMME_RULE_PROMOTE,
+  BANK_OPS_CARD_PROGRAMME_RULE_ROLLBACK,
+  BANK_OPS_CARD_PROGRAMME_STAFF_ASSIGN,
+  BANK_OPS_CARD_PROGRAMME_BULK_VALIDATE,
+  BANK_OPS_CARD_PROGRAMME_REASSIGN,
+  BANK_OPS_CARD_PROGRAMME_SIMULATE,
+  BANK_OPS_CARD_PROGRAMME_EXPORT,
+  BANK_OPS_CARD_PROGRAMME_CARDHOLDER_CREATE,
+  BANK_OPS_CARD_PROGRAMME_BULK_ISSUE,
 ];
 
 const part_bank_own_moves_2_procedures: readonly ProcedureRecord[] = [BANK_OWN_MOVES_TO_WALLET];
@@ -3354,6 +3590,8 @@ const part_bank_portfolio_procedures: readonly ProcedureRecord[] = [
   BANK_PORTFOLIO_BALANCE_BREAKDOWN,
 ];
 
+const part_bank_rail_sends_2_procedures: readonly ProcedureRecord[] = [BANK_RAIL_SENDS_SEND];
+
 const part_bank_rail_sends_procedures: readonly ProcedureRecord[] = [
   BANK_RAIL_SENDS_READ_PAYEE_WARNING,
   BANK_RAIL_SENDS_REQUIREMENTS,
@@ -3361,6 +3599,9 @@ const part_bank_rail_sends_procedures: readonly ProcedureRecord[] = [
   BANK_RAIL_SENDS_PAYEES,
   BANK_RAIL_SENDS_INVITE_PAYEE,
   BANK_RAIL_SENDS_REMOVE_PAYEE,
+  BANK_RAIL_SENDS_CHECK,
+  BANK_RAIL_SENDS_CHECK_PAYEE,
+  BANK_RAIL_SENDS_ADD_PAYEE,
 ];
 
 const part_bank_ramps_destinations_procedures: readonly ProcedureRecord[] = [BANK_RAMPS_DESTINATIONS_RENAME];
@@ -3384,7 +3625,11 @@ const part_bank_ramps_procedures: readonly ProcedureRecord[] = [
   BANK_RAMPS_OFFRAMPS,
 ];
 
-const part_bank_recovery_procedures: readonly ProcedureRecord[] = [BANK_RECOVERY_CLAIMS_OPEN, BANK_RECOVERY_ESTATES];
+const part_bank_recovery_procedures: readonly ProcedureRecord[] = [
+  BANK_RECOVERY_CLAIMS_OPEN,
+  BANK_RECOVERY_ESTATES,
+  BANK_RECOVERY_CLAIMS_EXECUTE,
+];
 
 const part_bank_rules_procedures: readonly ProcedureRecord[] = [BANK_RULES_SET_REMINDER, BANK_RULES_CREATE_MONEY_RULE, BANK_RULES_GET];
 
@@ -5093,6 +5338,9 @@ const part_trade_bots_procedures: readonly ProcedureRecord[] = [
   TRADE_BOTS_GRID_TOP_UP,
   TRADE_BOTS_GRID_MODIFY,
   TRADE_BOTS_GRID_WITHDRAW_PROFIT,
+  TRADE_BOTS_GRID_CREATE,
+  TRADE_BOTS_GRID_GET,
+  TRADE_BOTS_GRID_LIST,
 ];
 
 const part_trade_builder_mode_procedures: readonly ProcedureRecord[] = [TRADE_BUILDER_ACCOUNT_MODE];
@@ -5129,6 +5377,17 @@ const part_trade_copy_records: readonly ProcedureRecord[] = [
   TRADE_COPY_LEAD_TRADES,
   TRADE_COPY_LEAD_COPIERS,
   TRADE_COPY_PLATFORM_PAUSES,
+  TRADE_COPY_DESK_STATUS,
+  TRADE_COPY_LIST_MY_FOLLOWS,
+  TRADE_COPY_PAUSE,
+  TRADE_COPY_STOP,
+  TRADE_COPY_DETACH,
+  TRADE_COPY_RESUME,
+  TRADE_COPY_LIST_LEADERS,
+  TRADE_COPY_LEADER_PROFILE,
+  TRADE_COPY_FOLLOW_POSITIONS,
+  TRADE_COPY_COPIED_POSITIONS,
+  TRADE_COPY_FLATTEN,
 ];
 
 const part_trade_daily_loss_procedures: readonly ProcedureRecord[] = [DAILY_LOSS_GET, DAILY_LOSS_SET, DAILY_LOSS_OFF];
@@ -5139,12 +5398,15 @@ const part_trade_grid_procedures: readonly ProcedureRecord[] = [GRID_SUBMIT_PERM
 
 const part_trade_journal_procedures: readonly ProcedureRecord[] = [TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY];
 
+const part_trade_options_procedures: readonly ProcedureRecord[] = [TRADE_OPTIONS_POLICY];
+
 const part_trade_otc_procedures: readonly ProcedureRecord[] = [
   TRADE_OTC_MAKERS_LIST,
   TRADE_OTC_ACCEPT,
   TRADE_OTC_SETTLE,
   TRADE_OTC_CONVERT_BOUNDS,
   TRADE_OTC_CONVERT_QUOTE,
+  TRADE_OTC_DESK_STATUS,
 ];
 
 const part_trade_profit_lock_procedures: readonly ProcedureRecord[] = [PROFIT_LOCK_GET, PROFIT_LOCK_SET, PROFIT_LOCK_DECLINE];
@@ -5158,11 +5420,19 @@ const part_trade_recurring_procedures: readonly ProcedureRecord[] = [
   RECURRING_TERMINATE,
 ];
 
-const part_trade_rfq_procedures: readonly ProcedureRecord[] = [TRADE_RFQ_GET, TRADE_RFQ_ACCEPT, TRADE_RFQ_EXPIRE];
+const part_trade_rfq_procedures: readonly ProcedureRecord[] = [
+  TRADE_RFQ_GET,
+  TRADE_RFQ_ACCEPT,
+  TRADE_RFQ_EXPIRE,
+  TRADE_RFQ_QUOTE,
+  TRADE_RFQ_BOARD,
+];
 
 const part_trade_risk_alerts_procedures: readonly ProcedureRecord[] = [RISK_ALERTS_GET, RISK_ALERTS_SET, RISK_ALERTS_OFF, RISK_ALERTS_LIST];
 
-const part_trade_signals_procedures: readonly ProcedureRecord[] = [TRADE_SIGNALS_WEBHOOKS_CREATE];
+const part_trade_signals_procedures: readonly ProcedureRecord[] = [TRADE_SIGNALS_WEBHOOKS_CREATE, TRADE_SIGNALS_WEBHOOKS_LIST];
+
+const part_trade_venue_demo_procedures: readonly ProcedureRecord[] = [TRADE_VENUE_DEMO];
 
 const part_trade_venue_order_labels_procedures: readonly ProcedureRecord[] = [VENUE_ORDER_LABELS_LIST];
 
@@ -5273,12 +5543,16 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_bank_assets_procedures,
   ...part_bank_auto_invest_2_procedures,
   ...part_bank_auto_invest_procedures,
+  ...part_bank_bank_account_2_procedures,
   ...part_bank_bank_account_procedures,
   ...part_bank_bills_procedures,
   ...part_bank_business_2_procedures,
+  ...part_bank_business_bills_procedures,
   ...part_bank_business_books_procedures,
   ...part_bank_business_cards_procedures,
+  ...part_bank_business_payouts_procedures,
   ...part_bank_business_procedures,
+  ...part_bank_business_team_procedures,
   ...part_bank_calendar_procedures,
   ...part_bank_cards_2_procedures,
   ...part_bank_cards_disputes_procedures,
@@ -5313,6 +5587,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_bank_personal_request_procedures,
   ...part_bank_plans_procedures,
   ...part_bank_portfolio_procedures,
+  ...part_bank_rail_sends_2_procedures,
   ...part_bank_rail_sends_procedures,
   ...part_bank_ramps_destinations_procedures,
   ...part_bank_ramps_procedures,
@@ -5526,12 +5801,14 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_desk_snapshot,
   ...part_trade_grid_procedures,
   ...part_trade_journal_procedures,
+  ...part_trade_options_procedures,
   ...part_trade_otc_procedures,
   ...part_trade_profit_lock_procedures,
   ...part_trade_recurring_procedures,
   ...part_trade_rfq_procedures,
   ...part_trade_risk_alerts_procedures,
   ...part_trade_signals_procedures,
+  ...part_trade_venue_demo_procedures,
   ...part_trade_venue_order_labels_procedures,
   ...part_ws_procedures,
 ];
