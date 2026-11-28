@@ -90,8 +90,11 @@ export const LAUNCH_ORDER = 1;
  * activity is the partner's own record (and svc-bank's TEST activity fault fails that read too), and Get started counts a
  * fill the venue reports on the person's trading account as their first trade. Its tests of Home on our own ledger moved
  * to J-home-ia-01-custodial.pw.mjs (CUSTODIAL_PART).
+ * J-p2p-21 left it once its seller held nothing in our ledger and svc-p2p followed the custody switch: custody off, a
+ * sell ad's total is not checked against a ledger balance (there is none), and the ledger escrow is refused by name
+ * (`p2p.ledger_escrow_off`), so the contract is the escrow.
  */
-export const NOT_YET_OFF = new Set(['J-cex-spot-15-algo', 'J-cex-spot-15-api', 'J-p2p-21', 'J-portfolio-03', 'J-support-public-20']);
+export const NOT_YET_OFF = new Set(['J-cex-spot-15-algo', 'J-cex-spot-15-api', 'J-portfolio-03', 'J-support-public-20']);
 
 /** A launch-desk part file of custodial checks (custody on by design): `<journey>-custodial.pw.mjs` keeps today's switch. */
 export const CUSTODIAL_PART = /-custodial\.pw\.mjs$/;
