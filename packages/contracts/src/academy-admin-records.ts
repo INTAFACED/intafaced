@@ -41,7 +41,12 @@ import {
   academyMediaIntentInputSchema,
   academyMediaIntentSchema,
 } from './academy-courses.js';
-import { academyCourseGradebookInputSchema, academyCourseGradebookSchema } from './academy-course-gradebook.js';
+import {
+  academyCourseGradebookInputSchema,
+  academyCourseGradebookSchema,
+  academySaveGradingPolicyInputSchema,
+  academySaveLatePolicyInputSchema,
+} from './academy-course-gradebook.js';
 import {
   academyGradeReportFileInputSchema,
   academyGradeReportFileSchema,
@@ -76,6 +81,7 @@ import {
   academyCourseQuizReviewsSchema,
   academyScoreCourseQuizEssaysInputSchema,
   academySetCourseQuizStateInputSchema,
+  academySaveCourseQuizInputSchema,
 } from './academy-course-quizzes.js';
 import {
   academyCourseReleaseInputSchema,
@@ -817,6 +823,65 @@ export const ACADEMY_ADMIN_SET_COURSE_QUIZ_STATE = defineProcedure({
   ],
 });
 
+const QUIZ_DRAFT = {
+  itemId: '33333333-3333-4333-8333-333333333333',
+  revision: 0,
+  passMark: null,
+  attemptLimit: null,
+  scoringPolicy: null,
+  timeLimitSeconds: null,
+  reviewMode: 'answers',
+  ipAllow: null,
+  kind: 'survey',
+  anonymous: false,
+  resultsVisibility: 'always',
+  questions: [],
+} as const;
+
+/** AC-quizzes-01: staff save a quiz's draft, its rules and questions, over the revision they read. */
+export const ACADEMY_ADMIN_SAVE_COURSE_QUIZ = defineProcedure({
+  ...base,
+  name: 'academy.admin.saveCourseQuiz',
+  kind: 'mutation',
+  path: 'admin.saveCourseQuiz',
+  access: { caller: 'scope', scope: 'admin:write', module: 'academy' },
+  refusals: {
+    'academy.assessment_invalid': 'BAD_REQUEST',
+    'academy.item_has_attempts': 'CONFLICT',
+    'academy.outline_item_unknown': 'CONFLICT',
+    'academy.quiz_no_questions': 'PRECONDITION_FAILED',
+    'academy.revision_stale': 'CONFLICT',
+  },
+  input: academySaveCourseQuizInputSchema,
+  output: academyAdminCourseQuizSchema,
+  outputChecks: {
+    academy_course_quiz_question_holds: {
+      at: 'output.questions[]',
+      says: 'with partial credit the points split into a whole share per correct choice; every key is one of the choices, once; the key is one of the choices; choice ids are unique; a tolerance is not negative',
+    },
+  },
+  checks: {
+    quiz_rules: {
+      at: 'input',
+      says: 'unique question ids; a graded quiz has the key to every question; only a survey is anonymous; results after the last attempt need an attempt limit',
+    },
+    question_rules: {
+      at: 'input.questions[]',
+      says: 'a tolerance is not negative; unique choice ids; keys among the choices, once; partial credit that splits into whole shares',
+    },
+  },
+  samples: [
+    { verdict: 'accept', input: QUIZ_DRAFT },
+    { verdict: 'refuse', input: 42 },
+    { verdict: 'refuse', by: 'quiz_rules', input: { ...QUIZ_DRAFT, kind: 'quiz', anonymous: true } },
+    {
+      verdict: 'refuse',
+      by: 'question_rules',
+      input: { ...QUIZ_DRAFT, questions: [{ kind: 'numeric', id: 'q1', prompt: 'How far?', points: 1, answer: '1', tolerance: '-1' }] },
+    },
+  ],
+});
+
 /** AC-quizzes-02: score an attempt's essays and grade it; answers the quiz's remaining queue. */
 export const ACADEMY_ADMIN_SCORE_COURSE_QUIZ_ESSAYS = defineProcedure({
   ...base,
@@ -1265,6 +1330,68 @@ export const ACADEMY_ADMIN_COURSE_GRADEBOOK = defineProcedure({
   samples: [
     { verdict: 'accept', input: { courseId: '33333333-3333-4333-8333-333333333333' } },
     { verdict: 'refuse', input: 42 },
+  ],
+});
+
+const GRADEBOOK_WRITE = {
+  'academy.course_not_found': 'NOT_FOUND',
+  'academy.revision_stale': 'CONFLICT',
+} as const;
+const COURSE_ID = '33333333-3333-4333-8333-333333333333';
+const ITEM_ID = '44444444-4444-4444-8444-444444444444';
+
+/** GR-1: staff set the course's grade types, their weights (adding up to exactly 1) and lowest scores dropped. */
+export const ACADEMY_ADMIN_SAVE_GRADING_POLICY = defineProcedure({
+  ...base,
+  name: 'academy.admin.saveGradingPolicy',
+  kind: 'mutation',
+  path: 'admin.saveGradingPolicy',
+  access: { caller: 'scope', scope: 'admin:write', module: 'academy' },
+  refusals: { ...GRADEBOOK_WRITE, 'academy.weights_invalid': 'BAD_REQUEST', 'academy.grading_policy_invalid': 'BAD_REQUEST' },
+  input: academySaveGradingPolicyInputSchema,
+  output: academyCourseGradebookSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        courseId: COURSE_ID,
+        revision: 0,
+        types: [{ name: 'TEST quizzes', weight: '1', dropLowest: 0, itemIds: [ITEM_ID] }],
+        reason: 'TEST',
+      },
+    },
+    {
+      verdict: 'refuse',
+      input: {
+        courseId: COURSE_ID,
+        revision: 0,
+        types: [{ name: 'TEST quizzes', weight: '0.0000', dropLowest: 0, itemIds: [ITEM_ID] }],
+        reason: 'TEST',
+      },
+    },
+  ],
+});
+
+/** GR-5: staff set or clear the course's late policy. */
+export const ACADEMY_ADMIN_SAVE_LATE_POLICY = defineProcedure({
+  ...base,
+  name: 'academy.admin.saveLatePolicy',
+  kind: 'mutation',
+  path: 'admin.saveLatePolicy',
+  access: { caller: 'scope', scope: 'admin:write', module: 'academy' },
+  refusals: GRADEBOOK_WRITE,
+  input: academySaveLatePolicyInputSchema,
+  output: academyCourseGradebookSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: { courseId: COURSE_ID, revision: 0, policy: { graceHours: '24', deductionPerDay: '0.1' }, reason: 'TEST' },
+    },
+    { verdict: 'accept', input: { courseId: COURSE_ID, revision: 1, policy: null, reason: 'TEST' } },
+    {
+      verdict: 'refuse',
+      input: { courseId: COURSE_ID, revision: 0, policy: { graceHours: '24', deductionPerDay: '0.00' }, reason: 'TEST' },
+    },
   ],
 });
 

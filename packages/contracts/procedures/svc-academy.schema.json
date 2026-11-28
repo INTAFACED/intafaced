@@ -17727,6 +17727,825 @@
         }
       ]
     },
+    "academy.admin.saveCourseQuiz": {
+      "service": "svc-academy",
+      "module": "academy",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "admin.saveCourseQuiz",
+      "access": {
+        "caller": "scope",
+        "scope": "admin:write",
+        "module": "academy"
+      },
+      "refusals": {
+        "academy.assessment_invalid": "BAD_REQUEST",
+        "academy.item_has_attempts": "CONFLICT",
+        "academy.outline_item_unknown": "CONFLICT",
+        "academy.quiz_no_questions": "PRECONDITION_FAILED",
+        "academy.revision_stale": "CONFLICT"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "passMark": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attemptLimit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scoringPolicy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["highest", "latest", "first", "average"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timeLimitSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 86400
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reviewMode": {
+            "type": "string",
+            "enum": ["answers", "score_only"]
+          },
+          "ipAllow": {
+            "anyOf": [
+              {
+                "minItems": 1,
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 64,
+                  "pattern": "^(?:[0-9]{1,3}(?:\\.[0-9]{1,3}){3}|[0-9a-fA-F:]*:[0-9a-fA-F:.]*)(?:\\/[0-9]{1,3})?$"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["quiz", "survey"]
+          },
+          "anonymous": {
+            "type": "boolean"
+          },
+          "resultsVisibility": {
+            "type": "string",
+            "enum": ["always", "after_last_attempt", "never"]
+          },
+          "accessCode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 4,
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "questions": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "single"
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "prompt": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    },
+                    "points": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000
+                    },
+                    "choices": {
+                      "minItems": 2,
+                      "maxItems": 20,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                          },
+                          "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500
+                          }
+                        },
+                        "required": ["id", "text"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "correctChoiceId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["kind", "id", "prompt", "points", "choices", "correctChoiceId"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "multi"
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "prompt": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    },
+                    "points": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000
+                    },
+                    "choices": {
+                      "minItems": 2,
+                      "maxItems": 20,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                          },
+                          "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500
+                          }
+                        },
+                        "required": ["id", "text"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "correctChoiceIds": {
+                      "anyOf": [
+                        {
+                          "minItems": 1,
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "partialCredit": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["kind", "id", "prompt", "points", "choices", "correctChoiceIds", "partialCredit"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "numeric"
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "prompt": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    },
+                    "points": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000
+                    },
+                    "answer": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^-?(?:0|[1-9]\\d{0,17})(?:\\.\\d{1,18})?$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "tolerance": {
+                      "type": "string",
+                      "pattern": "^-?(?:0|[1-9]\\d{0,17})(?:\\.\\d{1,18})?$"
+                    }
+                  },
+                  "required": ["kind", "id", "prompt", "points", "answer", "tolerance"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "essay"
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "prompt": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    },
+                    "points": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000
+                    }
+                  },
+                  "required": ["kind", "id", "prompt", "points"],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "itemId",
+          "revision",
+          "passMark",
+          "attemptLimit",
+          "scoringPolicy",
+          "timeLimitSeconds",
+          "reviewMode",
+          "ipAllow",
+          "kind",
+          "anonymous",
+          "resultsVisibility",
+          "questions"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "courseId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "state": {
+            "type": "string",
+            "enum": ["draft", "published"]
+          },
+          "passMark": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attemptLimit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scoringPolicy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["highest", "latest", "first", "average"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timeLimitSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 86400
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reviewMode": {
+            "type": "string",
+            "enum": ["answers", "score_only"]
+          },
+          "ipAllow": {
+            "anyOf": [
+              {
+                "minItems": 1,
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 64,
+                  "pattern": "^(?:[0-9]{1,3}(?:\\.[0-9]{1,3}){3}|[0-9a-fA-F:]*:[0-9a-fA-F:.]*)(?:\\/[0-9]{1,3})?$"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["quiz", "survey"]
+          },
+          "anonymous": {
+            "type": "boolean"
+          },
+          "resultsVisibility": {
+            "type": "string",
+            "enum": ["always", "after_last_attempt", "never"]
+          },
+          "accessCodeSet": {
+            "type": "boolean"
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "single"
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "prompt": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    },
+                    "points": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000
+                    },
+                    "choices": {
+                      "minItems": 2,
+                      "maxItems": 20,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                          },
+                          "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500
+                          }
+                        },
+                        "required": ["id", "text"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "correctChoiceId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["kind", "id", "prompt", "points", "choices", "correctChoiceId"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "multi"
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "prompt": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    },
+                    "points": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000
+                    },
+                    "choices": {
+                      "minItems": 2,
+                      "maxItems": 20,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                          },
+                          "text": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500
+                          }
+                        },
+                        "required": ["id", "text"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "correctChoiceIds": {
+                      "anyOf": [
+                        {
+                          "minItems": 1,
+                          "maxItems": 20,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{1,40}$"
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "partialCredit": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["kind", "id", "prompt", "points", "choices", "correctChoiceIds", "partialCredit"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "numeric"
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "prompt": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    },
+                    "points": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000
+                    },
+                    "answer": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^-?(?:0|[1-9]\\d{0,17})(?:\\.\\d{1,18})?$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "tolerance": {
+                      "type": "string",
+                      "pattern": "^-?(?:0|[1-9]\\d{0,17})(?:\\.\\d{1,18})?$"
+                    }
+                  },
+                  "required": ["kind", "id", "prompt", "points", "answer", "tolerance"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "essay"
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "prompt": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    },
+                    "points": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000
+                    }
+                  },
+                  "required": ["kind", "id", "prompt", "points"],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "savedBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "savedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "pendingReview": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "responses": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["academy.quiz_no_questions", "academy.pass_mark_unset", "academy.scoring_policy_unset"]
+            }
+          }
+        },
+        "required": [
+          "itemId",
+          "courseId",
+          "title",
+          "revision",
+          "state",
+          "passMark",
+          "attemptLimit",
+          "scoringPolicy",
+          "timeLimitSeconds",
+          "reviewMode",
+          "ipAllow",
+          "kind",
+          "anonymous",
+          "resultsVisibility",
+          "accessCodeSet",
+          "questions",
+          "savedBy",
+          "savedAt",
+          "publishedAt",
+          "attempts",
+          "pendingReview",
+          "responses",
+          "blockers"
+        ],
+        "additionalProperties": false
+      },
+      "checks": {
+        "quiz_rules": {
+          "at": "input",
+          "says": "unique question ids; a graded quiz has the key to every question; only a survey is anonymous; results after the last attempt need an attempt limit"
+        },
+        "question_rules": {
+          "at": "input.questions[]",
+          "says": "a tolerance is not negative; unique choice ids; keys among the choices, once; partial credit that splits into whole shares"
+        }
+      },
+      "outputChecks": {
+        "academy_course_quiz_question_holds": {
+          "at": "output.questions[]",
+          "says": "with partial credit the points split into a whole share per correct choice; every key is one of the choices, once; the key is one of the choices; choice ids are unique; a tolerance is not negative"
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "itemId": "33333333-3333-4333-8333-333333333333",
+            "revision": 0,
+            "passMark": null,
+            "attemptLimit": null,
+            "scoringPolicy": null,
+            "timeLimitSeconds": null,
+            "reviewMode": "answers",
+            "ipAllow": null,
+            "kind": "survey",
+            "anonymous": false,
+            "resultsVisibility": "always",
+            "questions": []
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        },
+        {
+          "verdict": "refuse",
+          "by": "quiz_rules",
+          "input": {
+            "itemId": "33333333-3333-4333-8333-333333333333",
+            "revision": 0,
+            "passMark": null,
+            "attemptLimit": null,
+            "scoringPolicy": null,
+            "timeLimitSeconds": null,
+            "reviewMode": "answers",
+            "ipAllow": null,
+            "kind": "quiz",
+            "anonymous": true,
+            "resultsVisibility": "always",
+            "questions": []
+          }
+        },
+        {
+          "verdict": "refuse",
+          "by": "question_rules",
+          "input": {
+            "itemId": "33333333-3333-4333-8333-333333333333",
+            "revision": 0,
+            "passMark": null,
+            "attemptLimit": null,
+            "scoringPolicy": null,
+            "timeLimitSeconds": null,
+            "reviewMode": "answers",
+            "ipAllow": null,
+            "kind": "survey",
+            "anonymous": false,
+            "resultsVisibility": "always",
+            "questions": [
+              {
+                "kind": "numeric",
+                "id": "q1",
+                "prompt": "How far?",
+                "points": 1,
+                "answer": "1",
+                "tolerance": "-1"
+              }
+            ]
+          }
+        }
+      ]
+    },
     "academy.admin.saveCustomRole": {
       "service": "svc-academy",
       "module": "academy",
@@ -17871,6 +18690,739 @@
             "permissions": ["content.edit"],
             "reason": "sample",
             "requestId": "sample"
+          }
+        }
+      ]
+    },
+    "academy.admin.saveGradingPolicy": {
+      "service": "svc-academy",
+      "module": "academy",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "admin.saveGradingPolicy",
+      "access": {
+        "caller": "scope",
+        "scope": "admin:write",
+        "module": "academy"
+      },
+      "refusals": {
+        "academy.course_not_found": "NOT_FOUND",
+        "academy.revision_stale": "CONFLICT",
+        "academy.weights_invalid": "BAD_REQUEST",
+        "academy.grading_policy_invalid": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "courseId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "types": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "weight": {
+                  "type": "string",
+                  "pattern": "^(?:0\\.(?:[1-9]\\d{0,3}|0[1-9]\\d{0,2}|00[1-9]\\d?|000[1-9])|1(?:\\.0{1,4})?)$"
+                },
+                "dropLowest": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 20
+                },
+                "itemIds": {
+                  "minItems": 1,
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                  }
+                }
+              },
+              "required": ["name", "weight", "dropLowest", "itemIds"],
+              "additionalProperties": false
+            }
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": ["courseId", "revision", "types", "reason"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "courseId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "policy": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "types": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 60
+                        },
+                        "weight": {
+                          "type": "string",
+                          "pattern": "^(?:0\\.(?:[1-9]\\d{0,3}|0[1-9]\\d{0,2}|00[1-9]\\d?|000[1-9])|1(?:\\.0{1,4})?)$"
+                        },
+                        "dropLowest": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 20
+                        },
+                        "itemIds": {
+                          "minItems": 1,
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                          }
+                        }
+                      },
+                      "required": ["name", "weight", "dropLowest", "itemIds"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "setBy": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                  },
+                  "setAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": ["revision", "types", "setBy", "setAt", "reason"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latePolicy": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "policy": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "graceHours": {
+                            "type": "string",
+                            "pattern": "^(?:0|[1-9]\\d{0,3})(?:\\.\\d{1,2})?$"
+                          },
+                          "deductionPerDay": {
+                            "type": "string",
+                            "pattern": "^(?:0\\.(?:[1-9]\\d{0,3}|0[1-9]\\d{0,2}|00[1-9]\\d?|000[1-9])|1(?:\\.0{1,4})?)$"
+                          }
+                        },
+                        "required": ["graceHours", "deductionPerDay"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "setBy": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                  },
+                  "setAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": ["revision", "policy", "setBy", "setAt", "reason"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "itemId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": ["assignment", "quiz"]
+                }
+              },
+              "required": ["itemId", "title", "kind"],
+              "additionalProperties": false
+            }
+          },
+          "learners": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "itemId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": ["graded", "pending", "not_attempted"]
+                      },
+                      "score": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^(?:0|1|0\\.\\d{1,18}|1\\.0{1,18})$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "entered": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^(?:0|1|0\\.\\d{1,18}|1\\.0{1,18})$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": ["itemId", "state", "score", "entered"],
+                    "additionalProperties": false
+                  }
+                },
+                "types": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "average": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^(?:0|1|0\\.\\d{1,18}|1\\.0{1,18})$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "counted": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                        }
+                      },
+                      "dropped": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                        }
+                      }
+                    },
+                    "required": ["name", "average", "counted", "dropped"],
+                    "additionalProperties": false
+                  }
+                },
+                "total": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^(?:0|1|0\\.\\d{1,18}|1\\.0{1,18})$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": ["userId", "items", "types", "total"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["courseId", "policy", "latePolicy", "items", "learners"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "courseId": "33333333-3333-4333-8333-333333333333",
+            "revision": 0,
+            "types": [
+              {
+                "name": "TEST quizzes",
+                "weight": "1",
+                "dropLowest": 0,
+                "itemIds": ["44444444-4444-4444-8444-444444444444"]
+              }
+            ],
+            "reason": "TEST"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "courseId": "33333333-3333-4333-8333-333333333333",
+            "revision": 0,
+            "types": [
+              {
+                "name": "TEST quizzes",
+                "weight": "0.0000",
+                "dropLowest": 0,
+                "itemIds": ["44444444-4444-4444-8444-444444444444"]
+              }
+            ],
+            "reason": "TEST"
+          }
+        }
+      ]
+    },
+    "academy.admin.saveLatePolicy": {
+      "service": "svc-academy",
+      "module": "academy",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "admin.saveLatePolicy",
+      "access": {
+        "caller": "scope",
+        "scope": "admin:write",
+        "module": "academy"
+      },
+      "refusals": {
+        "academy.course_not_found": "NOT_FOUND",
+        "academy.revision_stale": "CONFLICT"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "courseId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "policy": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "graceHours": {
+                    "type": "string",
+                    "pattern": "^(?:0|[1-9]\\d{0,3})(?:\\.\\d{1,2})?$"
+                  },
+                  "deductionPerDay": {
+                    "type": "string",
+                    "pattern": "^(?:0\\.(?:[1-9]\\d{0,3}|0[1-9]\\d{0,2}|00[1-9]\\d?|000[1-9])|1(?:\\.0{1,4})?)$"
+                  }
+                },
+                "required": ["graceHours", "deductionPerDay"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": ["courseId", "revision", "policy", "reason"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "courseId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "policy": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "types": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 60
+                        },
+                        "weight": {
+                          "type": "string",
+                          "pattern": "^(?:0\\.(?:[1-9]\\d{0,3}|0[1-9]\\d{0,2}|00[1-9]\\d?|000[1-9])|1(?:\\.0{1,4})?)$"
+                        },
+                        "dropLowest": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 20
+                        },
+                        "itemIds": {
+                          "minItems": 1,
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                          }
+                        }
+                      },
+                      "required": ["name", "weight", "dropLowest", "itemIds"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "setBy": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                  },
+                  "setAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": ["revision", "types", "setBy", "setAt", "reason"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latePolicy": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "policy": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "graceHours": {
+                            "type": "string",
+                            "pattern": "^(?:0|[1-9]\\d{0,3})(?:\\.\\d{1,2})?$"
+                          },
+                          "deductionPerDay": {
+                            "type": "string",
+                            "pattern": "^(?:0\\.(?:[1-9]\\d{0,3}|0[1-9]\\d{0,2}|00[1-9]\\d?|000[1-9])|1(?:\\.0{1,4})?)$"
+                          }
+                        },
+                        "required": ["graceHours", "deductionPerDay"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "setBy": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                  },
+                  "setAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": ["revision", "policy", "setBy", "setAt", "reason"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "itemId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": ["assignment", "quiz"]
+                }
+              },
+              "required": ["itemId", "title", "kind"],
+              "additionalProperties": false
+            }
+          },
+          "learners": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "itemId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": ["graded", "pending", "not_attempted"]
+                      },
+                      "score": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^(?:0|1|0\\.\\d{1,18}|1\\.0{1,18})$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "entered": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^(?:0|1|0\\.\\d{1,18}|1\\.0{1,18})$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": ["itemId", "state", "score", "entered"],
+                    "additionalProperties": false
+                  }
+                },
+                "types": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "average": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^(?:0|1|0\\.\\d{1,18}|1\\.0{1,18})$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "counted": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                        }
+                      },
+                      "dropped": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                        }
+                      }
+                    },
+                    "required": ["name", "average", "counted", "dropped"],
+                    "additionalProperties": false
+                  }
+                },
+                "total": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^(?:0|1|0\\.\\d{1,18}|1\\.0{1,18})$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": ["userId", "items", "types", "total"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["courseId", "policy", "latePolicy", "items", "learners"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "courseId": "33333333-3333-4333-8333-333333333333",
+            "revision": 0,
+            "policy": {
+              "graceHours": "24",
+              "deductionPerDay": "0.1"
+            },
+            "reason": "TEST"
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "courseId": "33333333-3333-4333-8333-333333333333",
+            "revision": 1,
+            "policy": null,
+            "reason": "TEST"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "courseId": "33333333-3333-4333-8333-333333333333",
+            "revision": 0,
+            "policy": {
+              "graceHours": "24",
+              "deductionPerDay": "0.00"
+            },
+            "reason": "TEST"
           }
         }
       ]
@@ -29438,6 +30990,88 @@
         }
       ]
     },
+    "academy.invite": {
+      "service": "svc-academy",
+      "module": "academy",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "invite",
+      "access": {
+        "caller": "scope",
+        "scope": "academy:write",
+        "module": "academy"
+      },
+      "refusals": {
+        "academy.room_not_found": "NOT_FOUND",
+        "academy.not_host": "FORBIDDEN"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "expiresAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["roomId", "userId"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": ["ok"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "roomId": "22222222-2222-4222-8222-222222222222",
+            "userId": "22222222-2222-4222-8222-222222222222",
+            "expiresAt": "2026-01-01T00:00:00.000Z"
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "roomId": "22222222-2222-4222-8222-222222222222",
+            "userId": "22222222-2222-4222-8222-222222222222"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "roomId": "22222222-2222-4222-8222-222222222222",
+            "userId": "22222222-2222-4222-8222-222222222222",
+            "expiresAt": 1.5
+          }
+        }
+      ]
+    },
     "academy.itemVideo": {
       "service": "svc-academy",
       "module": "academy",
@@ -31513,6 +33147,332 @@
         {
           "verdict": "refuse",
           "input": 42
+        }
+      ]
+    },
+    "academy.paperDrillResult": {
+      "service": "svc-academy",
+      "module": "academy",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "paperDrillResult",
+      "access": {
+        "caller": "scope",
+        "scope": "academy:read",
+        "module": "academy"
+      },
+      "refusals": {
+        "academy.curriculum_not_found": "NOT_FOUND",
+        "academy.paper_flag_mismatch": "FORBIDDEN",
+        "academy.paper_flag_unverified": "PRECONDITION_FAILED",
+        "academy.paper_market_unlisted": "FORBIDDEN",
+        "academy.paper_trading_disabled": "FORBIDDEN"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "minLength": 1
+          },
+          "market": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "marketId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "paper": {
+                    "type": "boolean"
+                  },
+                  "symbol": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": ["marketId", "paper", "symbol"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "completedStepIds": {
+            "default": [],
+            "maxItems": 64,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "fills": {
+            "default": [],
+            "maxItems": 256,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "fillId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "marketId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "side": {
+                  "type": "string",
+                  "enum": ["buy", "sell"]
+                },
+                "price": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "size": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": ["fillId", "marketId", "side", "price", "size"],
+              "additionalProperties": false
+            }
+          },
+          "markPrice": {
+            "default": null,
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["slug"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "const": true
+              },
+              "simulated": {
+                "type": "boolean",
+                "const": true
+              },
+              "venue": {
+                "type": "string",
+                "const": "paper"
+              },
+              "realLedger": {
+                "type": "boolean",
+                "const": false
+              },
+              "withdrawable": {
+                "type": "boolean",
+                "const": false
+              },
+              "realMoney": {
+                "type": "boolean",
+                "const": false
+              },
+              "disclaimer": {
+                "type": "string",
+                "minLength": 1
+              },
+              "result": {
+                "type": "object",
+                "properties": {
+                  "workbookSlug": {
+                    "type": "string"
+                  },
+                  "marketId": {
+                    "type": "string"
+                  },
+                  "symbol": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": ["active", "complete", "refused"]
+                  },
+                  "stepCount": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "completedCount": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "remainingStepIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "ratio": {
+                    "type": "string"
+                  },
+                  "complete": {
+                    "type": "boolean"
+                  },
+                  "valuation": {
+                    "type": "object",
+                    "properties": {
+                      "simulated": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "venue": {
+                        "type": "string",
+                        "const": "paper"
+                      },
+                      "realLedger": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "withdrawable": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "realMoney": {
+                        "type": "boolean",
+                        "const": false
+                      },
+                      "disclaimer": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "fillCount": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "boughtSize": {
+                        "type": "string"
+                      },
+                      "soldSize": {
+                        "type": "string"
+                      },
+                      "openSize": {
+                        "type": "string"
+                      },
+                      "averageBuyPrice": {
+                        "type": ["string", "null"]
+                      },
+                      "averageSellPrice": {
+                        "type": ["string", "null"]
+                      },
+                      "realisedPnl": {
+                        "type": "string"
+                      },
+                      "unrealisedPnl": {
+                        "type": ["string", "null"]
+                      },
+                      "totalPnl": {
+                        "type": ["string", "null"]
+                      },
+                      "markUnavailable": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "simulated",
+                      "venue",
+                      "realLedger",
+                      "withdrawable",
+                      "realMoney",
+                      "disclaimer",
+                      "fillCount",
+                      "boughtSize",
+                      "soldSize",
+                      "openSize",
+                      "averageBuyPrice",
+                      "averageSellPrice",
+                      "realisedPnl",
+                      "unrealisedPnl",
+                      "totalPnl",
+                      "markUnavailable"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "workbookSlug",
+                  "marketId",
+                  "symbol",
+                  "status",
+                  "stepCount",
+                  "completedCount",
+                  "remainingStepIds",
+                  "ratio",
+                  "complete",
+                  "valuation"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": ["ok", "simulated", "venue", "realLedger", "withdrawable", "realMoney", "disclaimer", "result"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean",
+                "const": false
+              },
+              "reason": {
+                "type": "string",
+                "enum": ["not_paper", "no_market", "unknown_step", "bad_fill"]
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": ["ok", "reason", "message"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "slug": "placeholder"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "slug": "placeholder",
+            "fills": [
+              {
+                "fillId": "f",
+                "marketId": "m",
+                "side": "buy",
+                "price": "1",
+                "size": "1",
+                "recordedAt": "2026-01-01T00:00:00.000Z"
+              }
+            ]
+          }
         }
       ]
     },
@@ -34284,6 +36244,105 @@
         }
       ]
     },
+    "academy.scheduleSession": {
+      "service": "svc-academy",
+      "module": "academy",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "scheduleSession",
+      "access": {
+        "caller": "scope",
+        "scope": "academy:write",
+        "module": "academy"
+      },
+      "refusals": {
+        "academy.room_not_found": "NOT_FOUND",
+        "academy.not_host": "FORBIDDEN"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": ["roomId", "title", "startsAt"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "roomId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "hostId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["scheduled", "live", "ended", "cancelled"]
+          },
+          "startsAt": {
+            "type": "string"
+          },
+          "endsAt": {
+            "type": ["string", "null"]
+          },
+          "streamProvider": {
+            "type": ["string", "null"]
+          },
+          "sceneFingerprint": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["id", "roomId", "title", "hostId", "status", "startsAt", "endsAt", "streamProvider", "sceneFingerprint"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "roomId": "22222222-2222-4222-8222-222222222222",
+            "title": "TEST session",
+            "startsAt": "2026-01-01T00:00:00.000Z"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "roomId": "22222222-2222-4222-8222-222222222222",
+            "title": "TEST session",
+            "startsAt": "5 January 2026"
+          }
+        }
+      ]
+    },
     "academy.seasons": {
       "service": "svc-academy",
       "module": "academy",
@@ -36111,6 +38170,146 @@
         {
           "verdict": "refuse",
           "input": 42
+        }
+      ]
+    },
+    "academy.updateScene": {
+      "service": "svc-academy",
+      "module": "academy",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "updateScene",
+      "access": {
+        "caller": "scope",
+        "scope": "academy:write",
+        "module": "academy"
+      },
+      "refusals": {
+        "academy.session_not_found": "NOT_FOUND",
+        "academy.not_host": "FORBIDDEN",
+        "academy.scene_invalid": "BAD_REQUEST",
+        "academy.scene_conflict": "BAD_REQUEST",
+        "academy.scene_presence_collision": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "scene": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#/$defs/__schema0"
+            }
+          },
+          "expectedFingerprint": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": ["sessionId", "scene"],
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "roomId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "hostId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["scheduled", "live", "ended", "cancelled"]
+          },
+          "startsAt": {
+            "type": "string"
+          },
+          "endsAt": {
+            "type": ["string", "null"]
+          },
+          "streamProvider": {
+            "type": ["string", "null"]
+          },
+          "sceneFingerprint": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["id", "roomId", "title", "hostId", "status", "startsAt", "endsAt", "streamProvider", "sceneFingerprint"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "sessionId": "22222222-2222-4222-8222-222222222222",
+            "scene": {
+              "props": []
+            },
+            "expectedFingerprint": "abc"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "sessionId": "22222222-2222-4222-8222-222222222222",
+            "scene": []
+          }
         }
       ]
     },

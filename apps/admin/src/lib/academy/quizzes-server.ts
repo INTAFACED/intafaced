@@ -5,10 +5,10 @@ import {
   academySaveCourseQuizInputSchema,
   academyScoreCourseQuizEssaysInputSchema,
   academySetCourseQuizStateInputSchema,
+  type AcademySaveCourseQuizInput,
   type AcademySetCourseQuizStateInput,
 } from '@intafaced/contracts/academy-course-quizzes';
 import {
-  founderCall,
   parseWith,
   type FounderCallContext,
   type FounderCallResult,
@@ -20,6 +20,7 @@ import {
 import type { AcademyAdminCourseQuiz, QuizDeskReply, QuizView } from './quizzes-model';
 import {
   ACADEMY_ADMIN_COURSE_QUIZ_REVIEWS,
+  ACADEMY_ADMIN_SAVE_COURSE_QUIZ,
   ACADEMY_ADMIN_SCORE_COURSE_QUIZ_ESSAYS,
   ACADEMY_ADMIN_SET_COURSE_QUIZ_STATE,
 } from '@intafaced/contracts/academy-admin-records';
@@ -73,9 +74,7 @@ function reply(result: FounderCallResult<AcademyAdminCourseQuiz | null>, what: s
 }
 
 /**
- * What the founder sent, checked as svc-academy checks it, so a form mistake is named before anything is sent. Save is
- * still sent by name: the door checks a numeric question's tolerance on the field and contracts on the question, so the
- * two inputs differ and no record can be held to the door yet.
+ * What the founder sent, checked as svc-academy checks it, so a form mistake is named before anything is sent.
  */
 const OPS = {
   save: {
@@ -120,5 +119,8 @@ export async function changeQuiz(
     const what = data.state === 'published' ? 'quiz published' : 'quiz back to draft';
     return reply(await founderRecordRead(ctx, ACADEMY_ADMIN_SET_COURSE_QUIZ_STATE, data, readQuiz), what);
   }
-  return reply(await founderCall(ctx, 'academy', 'admin.saveCourseQuiz', 'POST', parsed.data, readQuiz), spec.what);
+  return reply(
+    await founderRecordRead(ctx, ACADEMY_ADMIN_SAVE_COURSE_QUIZ, parsed.data as AcademySaveCourseQuizInput, readQuiz),
+    spec.what,
+  );
 }
