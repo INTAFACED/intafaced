@@ -592,6 +592,12 @@ export const venueAccountSummarySchema = z.object({
     })
     .nullable()
     .optional(),
+  /** The account's margin mode as the venue reports it (J-derivatives-25 #5); absent: it reports none. */
+  marginMode: z.enum(['isolated', 'cross']).optional(),
+  /** The venue's cross maintenance tiers (J-derivatives-25 #5 #6); known false: not published; absent: it reports none. */
+  crossTiers: maybeKnown(
+    z.array(z.object({ fromNotional: decimalSchema, maxLeverageBps: z.number().int().positive(), maintenanceRate: decimalSchema })),
+  ).optional(),
 });
 export type VenueAccountSummary = z.infer<typeof venueAccountSummarySchema>;
 

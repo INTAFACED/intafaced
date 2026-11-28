@@ -3,7 +3,7 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import { type PreparedVenueAction, type UserVenueAccount, type VenueIntent } from '@intafaced/venue-contracts';
-import { CROSS_RULE, TEST_INSURANCE_FUND_START, TestVenueSimulator } from './simulator.js';
+import { CROSS_RULE, TEST_CROSS_TIERS, TEST_INSURANCE_FUND_START, TestVenueSimulator } from './simulator.js';
 import { TEST_VENUE_MARKETS } from './http-server.js';
 import type { TestVenueTypedData } from './signing.js';
 
@@ -189,5 +189,21 @@ describe('TEST venue cross margin (J-derivatives-26)', () => {
     expect(await withdraw(formatAmount(summary + 1n))).toMatchObject({ accepted: false, refusal: { code: 'insufficient_balance' } });
     expect(await withdraw(formatAmount(summary))).toMatchObject({ accepted: true });
     expect(formatAmount((await p.summary()).withdrawable!)).toBe('0');
+  });
+
+  it('reports the account isolated until a market is set to cross, and its cross tiers unless the TEST switch withholds them (J-derivatives-25 #5)', async () => {
+    const w = await world();
+    const who = testWallet('jd25-five');
+    const account: UserVenueAccount = { venueId: w.sim.venue.id, owner: who.address, subAccount: null };
+    w.sim.deposit(account, 'USDC', a('100'), 'chain:jd25-five');
+    expect((await w.sim.accountSummary(account)).value).toMatchObject({
+      marginMode: 'isolated',
+      crossTiers: { known: true, value: TEST_CROSS_TIERS },
+    });
+    w.sim.switches.crossTiersUnpublished = true;
+    expect((await w.sim.accountSummary(account)).value).toMatchObject({ marginMode: 'isolated', crossTiers: { known: false } });
+    w.sim.switches.crossTiersUnpublished = false;
+    await w.run(who, account, { kind: 'update_leverage', symbol: 'XCRS-PERP', leverageBps: 200_000, marginMode: 'cross' });
+    expect((await w.sim.accountSummary(account)).value.marginMode).toBe('cross');
   });
 });

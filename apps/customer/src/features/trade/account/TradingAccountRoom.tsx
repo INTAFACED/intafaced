@@ -30,6 +30,7 @@ import { useOwner, useVenueApi } from '../venue/VenueKit';
 import { TestMark, VenueFrame, WalletBar } from '../venue/volt/VoltVenue';
 import { tradingAccountCopy } from './trading-account-copy';
 import { AccountModePanel } from './AccountMode';
+import { MarginModePanel } from './MarginMode';
 import { TradingStatement } from './TradingStatement';
 import { MoveOut } from './MoveOut';
 import { depositRoute, routeOf } from './move-route';
@@ -231,6 +232,7 @@ function VenueAccount({
         </ScrollTable>
       )}
       <AccountModePanel owner={owner} venue={venue} balances={rows} onChanged={balances.reload} />
+      <MarginModePanel summary={summary.data} venue={venue} />
       <FreeMargin summary={summary} venue={venue} />
       <CrossMargin summary={summary} venue={venue} onMoveIn={onMoveIn} />
       <Liquidations owner={owner} venue={venue} revision={revision} />
