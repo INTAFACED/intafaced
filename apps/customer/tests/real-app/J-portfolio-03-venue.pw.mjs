@@ -11,13 +11,15 @@ import { fundAtPartner, holdAtPartner, setPartner, withPartner } from './partner
 import { ownSpotMarket } from './own-market.mjs';
 import { otherTraderKey, otherTraderRun, testVenue, venueAccount, venueForThisFile, venueInfo, venueRecord } from './venue.mjs';
 
-// J-portfolio-03 #1, #3, #4, #5, #7 and #8 on the launch model (OWNER 226; docs/roadmap/journeys.json; project-state
+// J-portfolio-03 #1, #3, #4, #5, #6, #7 and #8 on the launch model (OWNER 226; docs/roadmap/journeys.json; project-state
 // operation-zero/modules/portfolio/acceptance/journeys.md). #1: "Opens /money/activity" / "Every movement from the wallet,
 // venues and partner in one list (trade, deposit, withdrawal, convert, transfer, other), each labelled with its source, in
 // plain words with signed amounts and local time". #3: "Reads a traded order" / "The lines of one order share one row; a
 // cancelled order is one row; a resting order shows as 'Set aside'". #4: "Opens an entry" / "Both legs of a venue fill,
 // and any hold and release, as one linked group by the venue's reference; from a purchase, a link to /coin/:asset". #5:
 // "Opens Trades" / "One row per trade with price, total and fee; partial fills grouped by order and order type shown".
+// #6: "Adds a note to an entry and presses save twice" / "One note saved; it shows on reload and in the notes filter;
+// whitespace alone cannot be sent", on the TEST pay-in at the partner bank, whose line the bank keeps the note against.
 // #7: "Groups activity by tax effect" / "Types grouped by whether they are income, disposal or neutral", on the launch
 // model's own list. #8: "Opens activity when it is empty, fails or is refused" / "A way forward, Try again, or words with a reference; a
 // failed Load more keeps the rows", on a new TEST account of its own whose money is only at the TEST partner bank.
@@ -25,7 +27,7 @@ import { otherTraderKey, otherTraderRun, testVenue, venueAccount, venueForThisFi
 // svc-trade's user-venue door on for this file (venueForThisFile), the list is what each place holding it reports, and
 // every expected line is read from that place's own record, never from the page: the TEST chain's indexer for the wallet,
 // the stack's TEST venue simulator for the venue account, and the TEST partner bank's record (svc-bank `activity.list`,
-// the lines carrying the partner's name). The other steps (#2, #6), and #1, #3, #4, #5, #7, #8 on our own ledger's feed
+// the lines carrying the partner's name). The other step (#2), and #1, #3, #4, #5, #6, #7, #8 on our own ledger's feed
 // (the custodial branch, "Later" in the journey's Money line), are J-portfolio-03.pw.mjs's.
 //
 // TEST setup (beforeAll, not a step), so every source has moved money:
@@ -862,6 +864,69 @@ test(`${J} #5 opens Trades on the launch model: one row per trade with price, to
   expect(under.every((r) => r.part === 'fill' && r.of === multiOrder)).toBe(true);
   expect(under.map((r) => r.fill).sort()).toEqual(ofMulti.map((f) => f.fillId).sort());
 
+  await stepPicture();
+});
+
+test(`${J} #6 adds a note to an entry on the launch model and presses save twice: one note saved, shown on reload and in the notes filter; whitespace alone cannot be sent`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(240_000);
+  const { account: who, walletKey } = state();
+  // The entry: the TEST USDT paid in at the TEST partner bank, as the partner's own record has it.
+  const payIn = (await partnerRecord(who)).filter((line) => line.kind === 'deposit' && units(line.amount) === units(PARTNER_IN));
+  expect(payIn, 'the partner records the one TEST pay-in').toHaveLength(1);
+  const entry = payIn[0];
+  // Unique to this attempt, so a retry on the same person saves a new note rather than leaving one unchanged.
+  const words = `TEST note: partner pay-in ${randomBytes(3).toString('hex')}`;
+
+  await installTestWallet(page, { chainId: CHAIN_ID, privateKey: walletKey, rpcUrl: testChain().gateUrl });
+  await signIn(page, who);
+  await page.goto('/money/activity');
+  const list = page.getByTestId('activity-by-source');
+  await expect(list).toBeVisible({ timeout: 30_000 });
+  await connectWhenAsked(page, page.getByTestId('venue-wallet-address'));
+  await expect(list.locator('[data-testid="money-source-note"][data-state="read"]')).toHaveCount(3, { timeout: 30_000 });
+  const rows = list.locator('tbody tr[data-testid="money-act"]');
+  const row = list.locator(`[data-testid="money-act"][data-source="partner"][data-ref="${entry.txId}"]`);
+  await expect(row).toHaveCount(1);
+
+  // Open the entry: its own page, where the person's note is kept.
+  await row.getByRole('link', { name: 'Deposit', exact: true }).click();
+  await expect(page).toHaveURL((url) => url.pathname === `/money/activity/${encodeURIComponent(entry.id)}`);
+  const note = page.getByLabel('Your note', { exact: true });
+  const save = page.locator('form[data-testid="money-note-form"]').first().getByRole('button');
+  await expect(note).toBeVisible({ timeout: 30_000 });
+  // Whitespace alone cannot be sent.
+  await note.fill('   ');
+  await expect(save).toBeDisabled();
+  const sent = [];
+  page.on('request', (r) => {
+    if (r.url().includes('activity.note.set')) sent.push(r.postData());
+  });
+  await note.fill(words);
+  await save.dblclick();
+  await expect(page.getByText('Note saved.', { exact: true })).toBeVisible();
+  expect(sent.length, 'save pressed twice sends one note').toBe(1);
+  // One note, kept by the bank against the partner's line.
+  const kept = (await partnerRecord(who)).filter((line) => line.privateNote !== undefined);
+  expect(kept.map((line) => [line.id, line.privateNote])).toEqual([[entry.id, words]]);
+
+  await page.reload();
+  await expect(page.getByLabel('Your note', { exact: true })).toHaveValue(words, { timeout: 30_000 });
+
+  // The notes filter on the launch model's list: only the noted entry, of every source's lines.
+  await page.goto('/money/activity');
+  await expect(list).toBeVisible({ timeout: 30_000 });
+  await expect(list.locator('[data-testid="money-source-note"][data-state="read"]')).toHaveCount(3, { timeout: 30_000 });
+  await expect.poll(async () => rows.count(), { timeout: 30_000 }).toBeGreaterThan(1);
+  const bar = page.getByRole('search', { name: 'Search activity', exact: true });
+  await bar.getByText('Only lines with a note', { exact: true }).click();
+  await expect(bar.getByLabel('Only lines with a note', { exact: true })).toBeChecked();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toHaveAttribute('data-source', 'partner');
+  await expect(rows.first()).toHaveAttribute('data-ref', entry.txId);
+  await expect(list.getByTestId('money-state')).toHaveCount(0);
   await stepPicture();
 });
 
