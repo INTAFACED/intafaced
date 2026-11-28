@@ -585,6 +585,9 @@ test(`${J} #9 closes the long at a TEST profit: the venue credits the realised p
     await signedOnVenue(venue, other, order('sell', '100', 'ask'));
     // A market listed a moment ago may not be in the door's list yet: the same action, under the same key, until it takes it.
     // Its last refusal is named if it never takes it (toPass alone reports only its timeout).
+    // The door is opened first, outside that budget: the person's sign-in waits for an unused authenticator step, up to
+    // 30 s when the last step's sign-in spent the one ahead, which inside the budget leaves no try at all.
+    await door();
     let lastTry = null;
     await expect(async () => {
       try {

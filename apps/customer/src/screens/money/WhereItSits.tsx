@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowLeftRight, ArrowUp, Eye, EyeOff, Info, TrendingUp } from 'lucide-react';
 import { AssetIcon, Button, ButtonLink, Fold, PanelHead, RefusalBox, Tag } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
-import { PartnerHolds, PartnerSend } from '../../features/money';
+import { PartnerHolds, PartnerSend, usePartnerWithdrawable } from '../../features/money';
 import { displayAmount, formatAmount, parseAmount } from '../../shared/money';
 import { mul } from '@intafaced/money-math';
 import { useSession } from '../../features/session';
@@ -180,6 +180,8 @@ function Read({
   const { api } = useSession();
   const account = useMemo(() => createVenueAccountApi(api), [api]);
   const { resource: deposits } = useResource((signal) => account.deposits(owner, signal), `where-moving:${owner}`);
+  // What the partner says can be withdrawn now: the tile shows the one figure its Withdraw shows.
+  const partnerWithdrawable = usePartnerWithdrawable();
   const part = (id: ValuedPart['id']) => standing.parts.find((p) => p.id === id);
   const valuation = standing.prices && standing.valuation && standing.valuation.rows.length > 0 ? standing.valuation : null;
   const sinceLabel =
@@ -248,7 +250,15 @@ function Read({
             <QuickActions t={t} />
           </div>
           {pricesFailed ? <PricesRefused /> : null}
-          <WhereTiles standing={standing} venue={venue} wallet={wallet} deposits={deposits} hidden={hideBalances} t={t} />
+          <WhereTiles
+            standing={standing}
+            venue={venue}
+            wallet={wallet}
+            partner={partnerWithdrawable}
+            deposits={deposits}
+            hidden={hideBalances}
+            t={t}
+          />
           {standing.totalUsd !== null ? (
             <Fold title={t('Allocation fold')} data-testid="assets-allocation-fold">
               <WhereAllocation standing={standing} venueRows={venue.data?.rows ?? []} />
