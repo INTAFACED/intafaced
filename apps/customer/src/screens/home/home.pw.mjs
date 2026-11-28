@@ -86,6 +86,8 @@ const defaults = {
   alerts: () => alertList(),
   activity: () => establishedActivity(),
   venueWallets: () => venueWallets(),
+  // svc-protocol's record of the person's own INTAFACED wallet: none made, so their trading accounts are the connected ones.
+  ownWallet: () => ({ provider: null, wallet: null, gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' } }),
   'venue/balances': () => venueBalances('25'),
   'venue/fills': () => venueFills(),
   // Needs you: Home's owner values (svc-ops) and each owner's items, empty for an account with nothing owed.
@@ -102,6 +104,7 @@ const procedures = {
   'activity.list': 'activity',
   'home.config': 'homeConfig',
   'venueWallet.status': 'venueWallets',
+  'embeddedWallet.status': 'ownWallet',
 };
 /** An item identity answers for a person who has not verified yet. */
 const verifyItem = {

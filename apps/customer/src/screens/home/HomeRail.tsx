@@ -2,13 +2,13 @@ import type { ReactNode } from 'react';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { AGENTS_OWN_LIST } from '@intafaced/contracts/agents-own-procedures';
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
-import { PROTOCOL_VENUE_WALLET_STATUS } from '@intafaced/contracts/protocol-wallet-procedures';
 import type { VenueFeeTier, VenueOrder, VenuePosition } from '@intafaced/contracts/trade-venue-door';
 import { useSession } from '../../features/session/session';
 import { venueApi } from '../../features/trade';
 import { authoredRefusal, isServiceNotConnected, type ApiResult } from '../../shared/api';
 import { useResource, type Resource } from '../../shared/resource';
 import { commandCopy } from './command-copy';
+import { tradingAccounts } from './trading-accounts';
 import { dec, fmtAmount, fmtUsd, isHiddenPath, str } from './deps';
 import { Amount, Ghost, StatusTag } from './volt-parts';
 
@@ -47,34 +47,21 @@ function Section({
 
 const loading = <T,>(resource: Resource<T>) => resource.status === 'loading';
 
-/** The venue accounts the person's connected wallets own (svc-protocol's record), blocked ones left out. */
-async function venueOwners(api: ReturnType<typeof useSession>['api'], signal: AbortSignal): Promise<ApiResult<string[]>> {
-  const wallets = await api.call(PROTOCOL_VENUE_WALLET_STATUS, undefined, { signal });
-  if (!wallets.ok) return wallets;
-  return {
-    ok: true,
-    data: [
-      ...new Set(
-        wallets.data.connections
-          .filter((connection) => connection.status !== 'blocked')
-          .map((connection) => connection.address.toLowerCase()),
-      ),
-    ],
-  };
-}
-
 type Open = { positions: VenuePosition[]; orders: VenueOrder[]; wallets: number };
 
-/** Open positions and orders on every venue account the person's wallets own; one account the venue doesn't answer fails the read. */
+/** Open positions and orders on each of the person's trading accounts (`tradingAccounts`); one account the venue doesn't answer fails the read. */
 function useOpen(): Resource<Open> {
   const { api, userId } = useSession();
   return useResource(async (signal): Promise<ApiResult<Open>> => {
     if (!userId) return authoredRefusal('aborted', { key: 'beforeDispatch' });
-    const owners = await venueOwners(api, signal);
-    if (!owners.ok) return owners;
+    const accounts = await tradingAccounts(api, signal);
+    if (!accounts.ok) return accounts;
+    const { owners, ownUnread } = accounts.data;
+    // With no connected wallet and the INTAFACED wallet's record unread, there may be an account: not "connect a wallet".
+    if (owners.length === 0 && ownUnread) return authoredRefusal('error', { key: 'loadFailed' });
     const venue = venueApi(api);
     const reads = await Promise.all(
-      owners.data.map(async (owner) => {
+      owners.map(async (owner) => {
         const [positions, orders] = await Promise.all([venue.positions(owner, signal), venue.openOrders(owner, signal)]);
         return positions.ok && orders.ok ? { positions: positions.data.value, orders: orders.data.value } : null;
       }),
@@ -85,7 +72,7 @@ function useOpen(): Resource<Open> {
       data: {
         positions: reads.flatMap((read) => read?.positions ?? []),
         orders: reads.flatMap((read) => read?.orders ?? []),
-        wallets: owners.data.length,
+        wallets: owners.length,
       },
     };
   }, `home-open:${userId}`).resource;
@@ -220,9 +207,9 @@ export function LevelsSection({ hidden }: { hidden: boolean }) {
   const { resource: kyc } = useResource((signal) => api.call(IDENTITY_KYC_STATUS, { limit: 10 }, { signal }), `home-kyc:${userId}`);
   const { resource: fee } = useResource(async (signal): Promise<ApiResult<VenueFeeTier | null>> => {
     if (!userId) return authoredRefusal('aborted', { key: 'beforeDispatch' });
-    const owners = await venueOwners(api, signal);
-    if (!owners.ok) return owners;
-    const owner = owners.data[0];
+    const accounts = await tradingAccounts(api, signal);
+    if (!accounts.ok) return accounts;
+    const owner = accounts.data.owners[0];
     if (!owner) return { ok: true, data: null };
     const read = await venueApi(api).feeTier(owner, signal);
     return read.ok ? { ok: true, data: read.data } : read;
