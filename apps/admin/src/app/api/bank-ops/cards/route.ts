@@ -1,8 +1,8 @@
 import { adminBffSession } from '@/lib/admin-bff-gate';
 import { readAdminJson } from '@/lib/admin-json';
-import { founderAskedCall, founderCall, type FounderCallContext } from '@/lib/desk/founder-call';
+import { founderAskedCall, type FounderCallContext } from '@/lib/desk/founder-call';
 import { AdminSessionError, adminSessionErrorResponse } from '@/lib/founder-session';
-import { ACTIONS, CONFIGURE, readAction, refusalCode, refusalWords } from '@/lib/card-programme/model';
+import { ACTIONS, type ActionName, readAction, refusalCode, refusalWords } from '@/lib/card-programme/model';
 import { moduleDisabledResponse } from '@/lib/modules';
 
 /**
@@ -17,17 +17,8 @@ export const dynamic = 'force-dynamic';
 const NO_STORE = { 'cache-control': 'no-store' } as const;
 const answer = (payload: Record<string, unknown>, status: number): Response => Response.json(payload, { status, headers: NO_STORE });
 
-/**
- * One step: through its record, which checks the body the console sent before it leaves; `configure` by its name, as its
- * record can't name the any-value `value` svc-bank's door takes.
- */
-async function send(
-  session: FounderCallContext,
-  action: keyof typeof ACTIONS | typeof CONFIGURE,
-  body: Record<string, unknown> | undefined,
-) {
-  if (action === CONFIGURE)
-    return founderCall(session, 'bank', 'ops.cardProgrammeConfigure', 'POST', body, (d) => (d === undefined ? null : { data: d }));
+/** One step: through its record, which checks the body the console sent before it leaves. */
+async function send(session: FounderCallContext, action: ActionName, body: Record<string, unknown> | undefined) {
   const result = await founderAskedCall(session, ACTIONS[action], body);
   return result.kind === 'ok' ? { ...result, data: { data: result.data as unknown } } : result;
 }
