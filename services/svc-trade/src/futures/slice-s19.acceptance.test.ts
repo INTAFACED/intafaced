@@ -4,9 +4,6 @@
  * Money moves only through ledger recipes. A blank haircut, cap, or mode
  * stays a refusal. TRADE_FUTURES_ENABLED is not turned on by these tests.
  */
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
@@ -42,7 +39,6 @@ import { bootTrade } from '../__tests__/entry.js';
 import { withPositionModePlace } from './position-mode.js';
 import { withPreTradeCreditPlace } from './pretrade-credit.js';
 
-const here = dirname(fileURLToPath(import.meta.url));
 const SECRET = 's19-futures-slice-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
 const FEE_PAYER = '33333333-3333-4333-8333-333333333333';
@@ -423,10 +419,8 @@ describe('TRD-0289 a sibling sub-account is not the loss pot', () => {
     expect(refused.ok).toBe(false);
     if (!refused.ok) expect(refused.code).toBe('trade.sub_account_loss_isolated');
     expect(await bal(ledger, subAccountAvailable(SIBLING, ASSET))).toBe('7');
-
-    const tick = readFileSync(join(here, 'liquidation-tick.ts'), 'utf8');
-    expect(tick).toMatch(/postGuarded/);
-    expect(tick).not.toMatch(/deps\.ledger\.post/);
+    // The tick posts every recipe through this gate on all five of its posting paths:
+    // liquidation-tick-every-post-gated.money.test.ts.
   });
 });
 

@@ -666,9 +666,9 @@
     "asserts": "Every ledger post in the tick goes through postGuarded (the sub-account loss gate).",
     "guard": {
       "kind": "test",
-      "ref": "services/svc-trade/src/futures/slice-s19.acceptance.test.ts#a posted liquidation leaves the sibling available and hold unchanged, and a sibling leg is refused"
+      "ref": "services/svc-trade/src/futures/liquidation-tick-every-post-gated.money.test.ts#each of the five posting paths posts only recipes the gate passed just before"
     },
-    "why": "LEFT as an in-place source read: the five posting sites (fresh rung, stored-rung replay, amended release, re-split loss, partial under-booking) are driven only in liquidation-rung-machine.test.ts, outside this part; proving each passes the gate needs that file instrumented. A one-path behaviour test was failed by the CI review before (#11291)."
+    "why": "Drives all five posting paths of the tick (claim-based close, stored rung recipes, amended release, re-split closing loss, partial pot-leg re-amend) as liquidation-rung-machine.test.ts reaches them, with the real sub-account loss gate recorded: every recipe the ledger is handed is the one the gate passed just before, the posts come from five distinct call sites, and a gate refusing at a path's own site lets nothing post from it."
   },
   {
     "file": "services/svc-trade/src/futures/slice-s19.acceptance.test.ts",
