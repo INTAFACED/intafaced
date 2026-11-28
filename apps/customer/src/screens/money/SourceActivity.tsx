@@ -460,6 +460,8 @@ function subOf(line: SourceLine, t: T): string | null {
       });
     case 'space':
       return t('In account {name}', { name: detail.name });
+    case 'sent_to':
+      return t('To {address}', { address: detail.address });
     case 'confirming':
       return null;
   }

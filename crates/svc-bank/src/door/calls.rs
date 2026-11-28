@@ -86,7 +86,7 @@ impl Slice {
 }
 
 /// The 532 calls.
-pub static CALLS: [Call; 533] = [
+pub static CALLS: [Call; 535] = [
     Call {
         path: "accountDetails.get",
         kind: Kind::Query,
@@ -7733,6 +7733,42 @@ pub static CALLS: [Call; 533] = [
         kind: Kind::Query,
         access: Access::Scope(Scoped {
             scope: "bank:read",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Ramps,
+        has_input: true,
+    },
+    Call {
+        path: "ramps.partnerSend.quote",
+        kind: Kind::Query,
+        access: Access::Scope(Scoped {
+            scope: "bank:read",
+            tier: None,
+            person: false,
+            region: Some(Region {
+                kyc: Some(Kyc {
+                    module: "bank",
+                    min_tier: "full",
+                }),
+            }),
+            own_session: None,
+        }),
+        slice: Slice::Ramps,
+        has_input: true,
+    },
+    Call {
+        path: "ramps.partnerSend.start",
+        kind: Kind::Mutation,
+        access: Access::Scope(Scoped {
+            scope: "trade:withdraw",
             tier: None,
             person: false,
             region: Some(Region {

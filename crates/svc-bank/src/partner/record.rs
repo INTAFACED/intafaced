@@ -56,6 +56,15 @@ fn move_line(m: &Move) -> Json {
         ("to", r(&m.to)),
         ("amount", Json::str(format_amount(m.amount))),
         ("movedAt", Json::str(m.moved_at.iso())),
+        (
+            "sentTo",
+            m.sent_to.as_ref().map_or(Json::Null, |t| {
+                Json::obj([
+                    ("networkId", Json::str(&t.network_id)),
+                    ("address", Json::str(&t.address)),
+                ])
+            }),
+        ),
     ])
 }
 

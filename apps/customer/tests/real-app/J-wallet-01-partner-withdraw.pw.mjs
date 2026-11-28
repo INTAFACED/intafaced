@@ -3,6 +3,9 @@ import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import { api, journeyState } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
+import { addAuthenticator, nextCode } from './identity-factors.mjs';
+import { signInWithCode } from './merchant.mjs';
+import { totpLib } from './withdraw-addresses.mjs';
 import { fundAtPartner, holdAtPartner, partnerBookMoves, partnerMainBalance, setPartner } from './partner.mjs';
 import { LOCAL_TEST_SANCTIONED_ADDRESS } from '../../../../tooling/scripts/local-test-facts.mjs';
 
@@ -11,8 +14,9 @@ import { LOCAL_TEST_SANCTIONED_ADDRESS } from '../../../../tooling/scripts/local
 // the withdrawal is one the partner carries out for them: they pick a coin and a network, type an outside address and an
 // amount, read the partner's fee before confirming, confirm once, and find the withdrawal in Activity with its status.
 // It is no step of J-wallet-01 (#3 holds the partner's holds on the same view), so it is a part file with its own person.
-// Laptop (1440x900) and phone (390x844) each send once. TEST setup: the person's bank money held at the TEST partner
-// (`testPartner.set({ custody: 'off' })`) and TEST 100 USDT paid in there. Every figure is TEST.
+// Laptop (1440x900) and phone (390x844) each send once, each confirmed with a fresh authenticator code ("Confirm it's
+// you"), as any withdrawal is. TEST setup: the person's bank money held at the TEST partner (`testPartner.set({ custody:
+// 'off' })`), TEST 100 USDT paid in there, then an authenticator app added. Every figure is TEST.
 const J = 'J-wallet-01';
 const run = journeyState(`${J}-partner-withdraw-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 const PARTNER_BANK = 'TEST partner bank';
@@ -23,20 +27,38 @@ const PHONE = { width: 390, height: 844 };
 
 test.describe.configure({ mode: 'default' });
 
-function account() {
+function state() {
   const s = run.read();
-  if (!s.account) throw new Error(`${J}'s partner Withdraw TEST setup made no account, so this check has no one to act as`);
-  return s.account;
+  if (!s.account || !s.secret) throw new Error(`${J}'s partner Withdraw TEST setup made no account, so this check has no one to act as`);
+  return s;
+}
+const account = () => state().account;
+
+/** The next authenticator code; its step is kept in the run's state, so no code is used twice, across tests too. */
+async function freshCode() {
+  const now = state();
+  const { totp } = await totpLib();
+  const next = await nextCode(totp, now.secret, now.step);
+  run.reset({ ...now, step: next.step });
+  return next.code;
 }
 
 test.beforeAll(async ({ browser }) => {
   if (process.env.JOURNEY_RUN_ID && run.read().account) return;
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   const page = await browser.newPage();
   try {
     const who = await signUp(page, 'jwpw');
     await verify(page, who);
-    run.reset({ account: who });
+    // The person's bank money at the TEST partner, with TEST 100 USDT there, before the second factor is added.
+    await holdAtPartner(who);
+    const session = await api(who);
+    const tag = `${process.env.JOURNEY_RUN_ID ?? 'local'}${session.userId}`.replace(/[^A-Za-z0-9-]/g, '').slice(-40);
+    await fundAtPartner(who, `jwpw-${tag}`, 'USDT', '100');
+    await signIn(page, who);
+    const { totp } = await totpLib();
+    const { secret, step } = await addAuthenticator(page, totp);
+    run.reset({ account: who, secret, step });
   } finally {
     await page.close();
   }
@@ -84,9 +106,16 @@ async function sendOnce(page, who, { network, networkLabel, amount, before }) {
   await expect(quote.locator('[data-cell="network"]')).toHaveText(networkLabel);
   await expect(quote.locator('[data-cell="address"]')).toHaveText(address);
   // Reading the fee moves nothing.
-  const userId = (await api(who)).userId;
+  const userId = (await api(who, { totpCode: await freshCode() })).userId;
   expect(sendMoves(await partnerBookMoves(userId))).toHaveLength(before);
   await form.getByRole('button', { name: `Withdraw ${amount} USDT`, exact: true }).click();
+  // Sending money out needs a fresh second factor.
+  const dialog = page.getByRole('dialog', { name: 'Confirm it’s you', exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Sending money out of your account needs a fresh confirmation.');
+  await dialog.getByLabel('Authenticator code or recovery code', { exact: true }).fill(await freshCode());
+  await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
   const done = form.getByTestId('partner-send-done');
   await expect(done).toBeVisible({ timeout: 30_000 });
   await expect(done).toContainText(`Sent by ${PARTNER_BANK}`);
@@ -118,14 +147,17 @@ test('partner Withdraw: an address, a network and an amount, the partner fee bef
 }) => {
   test.setTimeout(300_000);
   const who = account();
-  const session = await api(who);
+  const session = await api(who, { totpCode: await freshCode() });
   const ledgerStart = await session.balances();
-  await holdAtPartner(who);
-  const tag = `${process.env.JOURNEY_RUN_ID ?? 'local'}${session.userId}`.replace(/[^A-Za-z0-9-]/g, '').slice(-40);
-  await fundAtPartner(who, `jwpw-${tag}`, 'USDT', '100');
   const start = Number(await partnerMainBalance(session.userId));
-  expect(start).toBeGreaterThanOrEqual(100);
-  await signIn(page, who);
+  // TEST 100 USDT paid in by the setup; a retry of this test starts from what an earlier try left.
+  expect(start).toBeGreaterThanOrEqual(37);
+  const sentBefore = sendMoves(await partnerBookMoves(session.userId)).length;
+  // Signs in with the next code, the shared form helper keeping its step; the run's state then holds that step.
+  const { totp } = await totpLib();
+  const person = { ...who, totp, secret: state().secret, step: state().step };
+  await signInWithCode(page, person, '/money');
+  run.reset({ ...state(), step: person.step });
 
   // Laptop. Refusals first, each moving nothing: a mistyped address is refused before any call, a sanctioned one by
   // name, an amount past what the partner lets go now names that figure, and while the partner does not say its fee
@@ -147,7 +179,7 @@ test('partner Withdraw: an address, a network and an amount, the partner fee bef
   await expect(over).toHaveAttribute('data-code', 'bank.partner_send_over_withdrawable');
   await expect(over).toContainText(`${start} USDT`);
 
-  await setPartner(who, { fee: 'unknown' });
+  await setPartner(who, { fee: 'unknown' }, { code: freshCode });
   try {
     await fill(form, { network: 'base', address: outsideAddress(), amount: '5' });
     await form.getByRole('button', { name: 'Get the fee', exact: true }).click();
@@ -156,17 +188,17 @@ test('partner Withdraw: an address, a network and an amount, the partner fee bef
     await expect(unknown.locator('[data-cell="fee"]')).toHaveText(`not known: ${PARTNER_BANK} has not said its fee`);
     await expect(form.getByRole('button', { name: 'Withdraw 5 USDT', exact: true })).toBeDisabled();
   } finally {
-    await setPartner(who, { fee: 'known' });
+    await setPartner(who, { fee: 'known' }, { code: freshCode });
   }
-  expect(sendMoves(await partnerBookMoves(session.userId))).toHaveLength(0);
+  expect(sendMoves(await partnerBookMoves(session.userId))).toHaveLength(sentBefore);
   expect(Number(await partnerMainBalance(session.userId))).toBe(start);
 
-  const laptop = await sendOnce(page, who, { network: 'base', networkLabel: 'TEST Base', amount: '25', before: 0 });
+  const laptop = await sendOnce(page, who, { network: 'base', networkLabel: 'TEST Base', amount: '25', before: sentBefore });
   expect(Number(await partnerMainBalance(session.userId))).toBe(start - 25 - Number(PARTNER_FEE));
 
   // Phone: the same form fits and sends once.
   await page.setViewportSize(PHONE);
-  const phone = await sendOnce(page, who, { network: 'ethereum', networkLabel: 'TEST Ethereum', amount: '10', before: 2 });
+  const phone = await sendOnce(page, who, { network: 'ethereum', networkLabel: 'TEST Ethereum', amount: '10', before: sentBefore + 2 });
   expect(phone.moveId).not.toBe(laptop.moveId);
   expect(Number(await partnerMainBalance(session.userId))).toBe(start - 25 - 10 - 2 * Number(PARTNER_FEE));
 

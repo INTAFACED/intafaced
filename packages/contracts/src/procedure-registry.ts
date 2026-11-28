@@ -936,6 +936,8 @@ import {
   BANK_RAMPS_OFFRAMP,
   BANK_RAMPS_ONRAMPS,
   BANK_RAMPS_OFFRAMPS,
+  BANK_RAMPS_PARTNER_SEND_QUOTE,
+  BANK_RAMPS_PARTNER_SEND_START,
 } from './bank-ramps-procedures.js';
 
 import { BANK_RECOVERY_CLAIMS_OPEN, BANK_RECOVERY_ESTATES, BANK_RECOVERY_CLAIMS_EXECUTE } from './bank-recovery-procedures.js';
@@ -3660,6 +3662,8 @@ const part_bank_ramps_procedures: readonly ProcedureRecord[] = [
   BANK_RAMPS_OFFRAMP,
   BANK_RAMPS_ONRAMPS,
   BANK_RAMPS_OFFRAMPS,
+  BANK_RAMPS_PARTNER_SEND_QUOTE,
+  BANK_RAMPS_PARTNER_SEND_START,
 ];
 
 const part_bank_recovery_procedures: readonly ProcedureRecord[] = [

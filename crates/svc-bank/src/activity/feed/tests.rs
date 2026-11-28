@@ -2724,6 +2724,7 @@ fn mv(
         moved_at: Instant(OCT1 + at),
         label: crate::partner::LABEL,
         payees: None,
+        sent_to: None,
     }
 }
 

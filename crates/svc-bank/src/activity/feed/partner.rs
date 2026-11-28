@@ -80,7 +80,7 @@ pub fn lines(user_id: &str, m: &Move, names: &BTreeMap<String, String>) -> Vec<I
         private_note: None,
         report_description: None,
         dispute: None,
-        address: None,
+        address: m.sent_to.as_ref().map(|t| t.address.clone()),
         held_at: Some(m.label.to_owned()),
         fees: None,
     };
