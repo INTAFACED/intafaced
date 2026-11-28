@@ -100,6 +100,10 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'marginRatio',
   // UserVenueAccountSummary.withdrawable (J-derivatives-25 #10 #11)
   'withdrawable',
+  // UserVenueAccountSummary.buyingPower and UserVenueCollateralHolding (J-derivatives-25 #7); its `value` is below
+  'buyingPower',
+  'haircut',
+  'creditValue',
   // UserVenueCrossMargin (J-derivatives-26 #1 #3)
   'liquidationEquity',
   // UserVenueInsuranceFund (J-derivatives-07 #4)
@@ -143,6 +147,8 @@ const AMOUNT_OR_OBJECT_FIELDS: ReadonlySet<string> = new Set([
   'takerFeeBps',
   'maintenanceMargin',
   'marginRatio',
+  // A market's collateral haircut is a MaybeKnown<Amount>; an account summary's collateral haircut is a decimal (J-derivatives-25 #7).
+  'haircut',
   // An agent desk's balance is a known-or-not object on the wire (svc-trade agent-desk.ts), never decoded as money here.
   'balance',
   'volume',

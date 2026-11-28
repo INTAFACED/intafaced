@@ -77,6 +77,7 @@ import {
   type UserVenueLongShort,
   type UserVenueMarginTier,
   type UserVenueCollateral,
+  type UserVenueCollateralHolding,
   type UserVenuePriceBand,
   type UserVenueMarketMargin,
   type UserVenueMarketEvent,
@@ -435,6 +436,17 @@ export const CROSS_RULE =
   'at the mark). The venue calls for margin while equity is below their maintenance requirement, and closes every cross ' +
   'position at its mark once equity falls to half of it; a loss past the account’s equity is paid by the insurance fund, ' +
   'so the account ends at zero and never below.';
+
+/**
+ * TEST: the haircut the TEST venue applies to each asset it counts as cross collateral (J-derivatives-25 #7), a scaled
+ * fraction. An asset held in the account's main balance and listed here counts at its free amount, valued at the best bid
+ * of its spot market in the summary's asset, its credit value that value times (1 minus its haircut); the account's
+ * buying power is the sum. Every figure TEST.
+ */
+export const TEST_CROSS_HAIRCUTS: ReadonlyMap<string, Amount> = new Map([
+  ['USDC', parseAmount('0')],
+  ['BTC', parseAmount('0.1')],
+]);
 
 /** The public liquidation and auto-deleveraging alerts the simulator keeps, newest last. */
 const ALERTS_KEPT = 500;
@@ -3141,7 +3153,31 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       // The TEST venue's rule: an account is isolated until one of its markets is set to cross by its own signed action.
       marginMode: [...state.leverage.values()].some((l) => l.marginMode === 'cross') ? 'cross' : 'isolated',
       crossTiers: this.switches.crossTiersUnpublished ? { known: false } : { known: true, value: TEST_CROSS_TIERS },
+      ...this.collateralOf(state, asset),
     });
+  }
+
+  /** The account's cross collateral and buying power, as the TEST venue counts them (TEST_CROSS_HAIRCUTS). */
+  private collateralOf(state: AccountState, asset: string): Pick<UserVenueAccountSummary, 'collateral' | 'buyingPower'> {
+    const rows: UserVenueCollateralHolding[] = [];
+    for (const [held, haircut] of TEST_CROSS_HAIRCUTS) {
+      const amount = state.balances.get(held)?.free ?? ZERO;
+      if (compare(amount, ZERO) <= 0) continue;
+      let price: Amount | null = held === asset ? parseAmount('1') : null;
+      if (price === null) {
+        const spot = this.marketsBySymbol.get(`${held}-${asset}`);
+        for (const o of spot ? this.bookOf(spot.symbol) : [])
+          if (o.order.side === 'buy' && (price === null || compare(o.order.price, price) > 0)) price = o.order.price;
+      }
+      // An asset with no bid to value it at counts for nothing, and is left out rather than valued by guess.
+      if (price === null) continue;
+      const value = mul(amount, price, 'floor');
+      rows.push({ asset: held, amount, value, haircut, creditValue: mul(value, sub(parseAmount('1'), haircut), 'floor') });
+    }
+    return {
+      collateral: { known: true, value: rows },
+      buyingPower: rows.reduce((sum, r) => add(sum, r.creditValue), ZERO),
+    };
   }
 
   /** The account's cross margin as the venue judges it, or `null` with no cross position open (J-derivatives-26). */

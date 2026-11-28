@@ -37,10 +37,10 @@ import { STACK_PORTS } from '../../../../tooling/scripts/local-test-facts.mjs';
 //
 // #5: the TEST venue's switch `crossTiersUnpublished` withholds its cross maintenance tiers for the step, and is put back
 // after it. #6 switches the account to cross by the person's own signed venue action, once per market the venue offers in
-// cross. #9 to #12 (a gap is named, not filled: #7 and #8, the collateral and the two cross positions, are not built in
-// this room, so they have no test here). #9's TEST setup, not a step: a TEST cross long of 2
-// XCRS-PERP (the TEST venue's cross-only perpetual) at 100, bought from a TEST other trader's ask through our door,
-// signed by the person's own key; the TEST mark and the TEST ladder (`/test/set-mark`, `/test/ladder-mid`) then move to 110,
+// cross. #7 reads the venue's collateral: the USDC left after #4 and its BTC, at the TEST venue's haircuts. #8 opens a
+// TEST cross long of 2 XCRS-PERP (the TEST venue's cross-only perpetual) at 100, bought from a TEST other trader's ask, and
+// a TEST cross short of 1 XCRB-PERP (its second) into the TEST ladder's bids, each through our door, signed by the
+// person's own key. #9 closes that long (and opens it as its TEST setup, the same way, only where #8 left none); the TEST mark and the TEST ladder (`/test/set-mark`, `/test/ladder-mid`) then move to 110,
 // where the close sells into the ladder's bids. Both are put back after the step. The TEST venue pays a withdrawal from its TEST deposit address,
 // so #11 funds that address with TEST USD first; the TEST partner credits the wallet's send to the person's TEST pay-in
 // address after its confirmations, which #11 mines on the TEST chain.
@@ -52,6 +52,8 @@ const PARTNER_RECORD = `http://127.0.0.1:${STACK_PORTS.bank}/test-partner`;
 const SPOT = 'BTC-USDC';
 const SPOT_MID = '20000';
 const XCRS = 'XCRS-PERP';
+const XCRB = 'XCRB-PERP';
+const SHORT = '1';
 const LONG = '2';
 const runId = process.env.JOURNEY_RUN_ID ?? 'local';
 const run = journeyState(`${J}-${runId}`);
@@ -544,6 +546,191 @@ test(`${J} #6 with the TEST tiers back, picks Cross: the precheck lists nothing 
   expect(await ledgerOf()).toEqual(ledger);
 });
 
+// ---- #7 #8: the collateral, and a long and a short in cross ----
+
+/** A limit order of the TEST cross long's size on XCRS-PERP, under this run's key. */
+const xcrsOrder = (tag, side, price, key) => ({
+  kind: 'place_order',
+  symbol: XCRS,
+  side,
+  type: 'limit',
+  amount: LONG,
+  price,
+  timeInForce: 'GTC',
+  reduceOnly: false,
+  clientOrderKey: `order:${J}:${tag}:${key}`,
+  builderFee: null,
+});
+
+/**
+ * The person's TEST cross long of 2 XCRS-PERP at 100, through our door, signed by their own key: a TEST other trader,
+ * cross on XCRS-PERP, rests an ask of 2 at 100; the person's setting is cross at 20x, and our builder fee is approved first.
+ */
+async function openLong(owner, tag) {
+  const venue = await venueNow();
+  const other = otherTraderKey(`${J}-${runId}-${tag}`);
+  await testDeposit(other.address.toLowerCase(), 'USDC', '100000', `${venue.chainId}:0x${randomBytes(32).toString('hex')}:0`);
+  const cross = { kind: 'update_leverage', symbol: XCRS, leverageBps: 200_000, marginMode: 'cross' };
+  await signedOnVenue(venue, other, cross);
+  await signedOnVenue(venue, other, xcrsOrder(tag, 'sell', '100', 'ask'));
+  // A market listed a moment ago may not be in the door's list yet: the same action, under the same key, until it takes it.
+  // Its last refusal is named if it never takes it (toPass alone reports only its timeout).
+  // The door is opened first, outside that budget: the person's sign-in waits for an unused authenticator step, up to
+  // 30 s when the last step's sign-in spent the one ahead, which inside the budget leaves no try at all.
+  await door();
+  let lastTry = null;
+  await expect(async () => {
+    try {
+      await signAndSend(cross, `leverage:${owner}:${XCRS}:cross`);
+    } catch (err) {
+      lastTry = err;
+      throw err;
+    }
+  })
+    .toPass({ timeout: 30_000, intervals: [2_000] })
+    .catch((err) => {
+      throw new Error(`${err.message}; the door's last answer: ${String(lastTry?.message ?? lastTry).slice(0, 600)}`);
+    });
+  const builder = (await (await door()).get('/api/v1/venue/status')).body.builder;
+  if (builder)
+    await signAndSend(
+      { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps },
+      `builder-approval:${owner}:${venue.id}:${builder.address}:${builder.feeBps}`,
+    );
+  const openKey = `order:${owner}:${J}:${tag}:open`;
+  await signAndSend({ ...xcrsOrder(tag, 'buy', '100', 'open'), timeInForce: 'IOC', clientOrderKey: openKey }, openKey);
+}
+
+test(`${J} #7 opens Collateral: USDC and BTC with the venue's haircuts and each one's credit value, as the venue reports them; buying power equals USDC plus BTC value times (1 minus the venue's haircut)`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(300_000);
+  const { owner, ledger } = state();
+  const venueName = (await venueInfo()).displayName;
+  // The venue's own record: USDC and BTC, each with its haircut and credit value; BTC's haircut above zero.
+  const record = (await venueRecord(owner, '/account-summary')).value;
+  expect(record.collateral.known).toBe(true);
+  const rows = record.collateral.value;
+  expect(rows.map((r) => r.asset)).toEqual(['USDC', 'BTC']);
+  const [usdc, btc] = rows;
+  expect(toUnits(btc.haircut) > 0n, `BTC haircut ${btc.haircut}`).toBe(true);
+  // Each credit value is its value times (1 minus its haircut), at the venue's figures; USDC is valued at its amount.
+  const ONE = toUnits('1');
+  for (const r of rows) expect(toUnits(r.creditValue)).toBe((toUnits(r.value) * (ONE - toUnits(r.haircut))) / ONE);
+  expect(toUnits(usdc.value)).toBe(toUnits(usdc.amount));
+  // Buying power: USDC plus BTC value times (1 minus the venue's haircut).
+  expect(toUnits(record.buyingPower)).toBe(toUnits(usdc.amount) + (toUnits(btc.value) * (ONE - toUnits(btc.haircut))) / ONE);
+
+  await openAccount(page);
+  const panel = trading(page).getByTestId('cross-collateral');
+  await panel.getByRole('button', { name: 'Collateral', exact: true }).click();
+  await expect(panel.getByRole('heading', { name: 'Collateral' })).toBeVisible();
+  await expect(panel).toContainText(`What ${venueName} counts as this account’s collateral, at its own haircuts`);
+  // The room's rows equal the venue's, cell by cell, as it reports them now.
+  await expect
+    .poll(
+      async () => {
+        const now = (await venueRecord(owner, '/account-summary')).value;
+        for (const r of now.collateral.value) {
+          const row = panel.locator(`tr[data-asset="${r.asset}"]`);
+          for (const [cell, want] of [
+            ['amount', r.amount],
+            ['value', r.value],
+            ['haircut', r.haircut],
+            ['credit', r.creditValue],
+          ])
+            if ((await row.locator(`[data-cell="${cell}"]`).getAttribute('data-value')) !== want) return `${r.asset} ${cell}`;
+        }
+        const bp = panel.getByTestId('buying-power');
+        if ((await bp.getAttribute('data-value')) !== now.buyingPower) return 'buying power';
+        return (await panel.locator('tr[data-asset]').count()) === now.collateral.value.length ? 'same' : 'rows';
+      },
+      { timeout: 30_000 },
+    )
+    .toBe('same');
+  const shown = (await venueRecord(owner, '/account-summary')).value;
+  await expect(panel.getByTestId('buying-power')).toHaveText(`Buying power: ${shown.buyingPower} USDC, from ${venueName}`);
+  await stepPicture();
+  expect(await ledgerOf()).toEqual(ledger);
+});
+
+test(`${J} #8 opens a TEST long on one perp and a TEST short on another, in cross: both positions show under the venue's one account margin ratio and one account liquidation level; no margin is locked per position`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(300_000);
+  const { owner, ledger } = state();
+  const venueName = (await venueInfo()).displayName;
+  const tag = randomBytes(4).toString('hex');
+  // The person's long: 2 XCRS-PERP at 100, through our door, signed by their own key.
+  await setMark('100');
+  await openLong(owner, tag);
+  // The person's short: 1 XCRB-PERP, cross at 20x, sold into the TEST ladder's bids, signed by their own key.
+  await signAndSend(
+    { kind: 'update_leverage', symbol: XCRB, leverageBps: 200_000, marginMode: 'cross' },
+    `leverage:${owner}:${XCRB}:cross:20`,
+  );
+  const shortKey = `order:${owner}:${J}:${tag}:short`;
+  await signAndSend(
+    {
+      kind: 'place_order',
+      symbol: XCRB,
+      side: 'sell',
+      type: 'limit',
+      amount: SHORT,
+      price: '99',
+      timeInForce: 'IOC',
+      reduceOnly: false,
+      clientOrderKey: shortKey,
+      builderFee: null,
+    },
+    shortKey,
+  );
+
+  // The venue's own record: a cross long and a cross short, neither with a liquidation price of its own; one account
+  // margin ratio and one account liquidation level over both.
+  const positions = (await venueRecord(owner, '/positions')).value.filter((p) => p.marginMode === 'cross');
+  const long = positions.find((p) => p.symbol === XCRS);
+  const short = positions.find((p) => p.symbol === XCRB);
+  expect(long).toMatchObject({ side: 'long', marginMode: 'cross', liquidationPrice: { known: false } });
+  expect(sameDecimal(long.size, LONG)).toBe(true);
+  expect(short).toMatchObject({ side: 'short', marginMode: 'cross', liquidationPrice: { known: false } });
+  expect(sameDecimal(short.size, SHORT)).toBe(true);
+  const summary = (await venueRecord(owner, '/account-summary')).value;
+  expect(summary.cross).not.toBeNull();
+  expect(summary.cross.marginRatio.known).toBe(true);
+  // No margin locked per position: neither holds margin apart from the account. Each one's margin is counted in the
+  // account's one cross equity, its free collateral plus both positions' margin and result, which backs them both.
+  const usdc = await usdcOf(owner);
+  expect(toUnits(summary.cross.equity)).toBe(
+    toUnits(usdc.free) + [long, short].reduce((sum, p) => sum + toUnits(p.margin) + toUnits(p.unrealisedPnl), 0n),
+  );
+
+  await openAccount(page);
+  const crossPanel = trading(page).getByTestId('cross-margin');
+  const now = (await venueRecord(owner, '/account-summary')).value.cross;
+  await expect(crossPanel.locator('[data-line="ratio"]')).toHaveAttribute('data-value', now.marginRatio.value, { timeout: 30_000 });
+  await expect(crossPanel.locator('[data-line="liquidation"] dd')).toHaveText(`${now.liquidationEquity} USDC`);
+  await expect(crossPanel.locator('[data-line="ratio"]')).toHaveCount(1);
+  await expect(crossPanel.locator('[data-line="liquidation"]')).toHaveCount(1);
+  const list = crossPanel.getByTestId('cross-positions');
+  await expect(list).toContainText(
+    `Each one draws on this account’s one equity: ${venueName} locks no margin to any one position apart from the account, and gives none a liquidation price of its own.`,
+  );
+  await expect(list.locator('tr[data-symbol]')).toHaveCount(2, { timeout: 30_000 });
+  for (const p of [long, short]) {
+    const row = list.locator(`tr[data-symbol="${p.symbol}"]`);
+    await expect(row).toHaveAttribute('data-side', p.side);
+    await expect(row.locator('[data-cell="size"]')).toHaveAttribute('data-value', p.size);
+    await expect(row.locator('[data-cell="entry"]')).toHaveAttribute('data-value', p.entryPrice);
+    await expect(row.locator('[data-cell="margin"]')).toHaveText(`${p.margin} USDC, used from the account’s equity`);
+    await expect(row.locator('[data-cell="liquidation"]')).toHaveText('At the account’s level');
+  }
+  await stepPicture();
+  expect(await ledgerOf()).toEqual(ledger);
+});
+
 // ---- #9 to #12: profit, and the move back out to spending ----
 
 const setMark = (price) => venueAt('/test/set-mark', { symbol: XCRS, price });
@@ -562,53 +749,11 @@ test(`${J} #9 closes the long at a TEST profit: the venue credits the realised p
   const tag = randomBytes(4).toString('hex');
   const spendingBefore = await partnerMain(userId);
   let ladderMid = null;
-  // TEST setup, not this step: a TEST other trader, cross on XCRS-PERP, resting an ask of 2 at 100; the person's cross
-  // long of 2 at 100 through our door, our builder fee approved first, each signed by the person's own key.
+  // TEST setup, not this step, where #8 left no long: the person's cross long of 2 XCRS-PERP at 100 (openLong).
   await setMark('100');
   try {
-    const other = otherTraderKey(`${J}-${runId}-${tag}`);
-    await testDeposit(other.address.toLowerCase(), 'USDC', '100000', `${venue.chainId}:0x${randomBytes(32).toString('hex')}:0`);
-    const cross = { kind: 'update_leverage', symbol: XCRS, leverageBps: 200_000, marginMode: 'cross' };
-    await signedOnVenue(venue, other, cross);
-    const order = (side, price, key) => ({
-      kind: 'place_order',
-      symbol: XCRS,
-      side,
-      type: 'limit',
-      amount: LONG,
-      price,
-      timeInForce: 'GTC',
-      reduceOnly: false,
-      clientOrderKey: `order:${J}:${tag}:${key}`,
-      builderFee: null,
-    });
-    await signedOnVenue(venue, other, order('sell', '100', 'ask'));
-    // A market listed a moment ago may not be in the door's list yet: the same action, under the same key, until it takes it.
-    // Its last refusal is named if it never takes it (toPass alone reports only its timeout).
-    // The door is opened first, outside that budget: the person's sign-in waits for an unused authenticator step, up to
-    // 30 s when the last step's sign-in spent the one ahead, which inside the budget leaves no try at all.
-    await door();
-    let lastTry = null;
-    await expect(async () => {
-      try {
-        await signAndSend(cross, `leverage:${owner}:${XCRS}:cross`);
-      } catch (err) {
-        lastTry = err;
-        throw err;
-      }
-    })
-      .toPass({ timeout: 30_000, intervals: [2_000] })
-      .catch((err) => {
-        throw new Error(`${err.message}; the door's last answer: ${String(lastTry?.message ?? lastTry).slice(0, 600)}`);
-      });
-    const builder = (await (await door()).get('/api/v1/venue/status')).body.builder;
-    if (builder)
-      await signAndSend(
-        { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps },
-        `builder-approval:${owner}:${venue.id}:${builder.address}:${builder.feeBps}`,
-      );
-    const openKey = `order:${owner}:${J}:${tag}:open`;
-    await signAndSend({ ...order('buy', '100', 'open'), timeInForce: 'IOC', clientOrderKey: openKey }, openKey);
+    const position0 = (await venueRecord(owner, '/positions')).value.find((p) => p.symbol === XCRS && p.side === 'long');
+    if (!position0) await openLong(owner, tag);
     const position = (await venueRecord(owner, '/positions')).value.find((p) => p.symbol === XCRS);
     expect(position).toMatchObject({ side: 'long', marginMode: 'cross' });
     expect(sameDecimal(position.size, LONG)).toBe(true);
@@ -623,7 +768,10 @@ test(`${J} #9 closes the long at a TEST profit: the venue credits the realised p
 
     // The step: the person closes the long, signed by their own key through our door.
     const closeKey = `order:${owner}:${J}:${tag}:close`;
-    await signAndSend({ ...order('sell', '109', 'close'), timeInForce: 'IOC', reduceOnly: true, clientOrderKey: closeKey }, closeKey);
+    await signAndSend(
+      { ...xcrsOrder(tag, 'sell', '109', 'close'), timeInForce: 'IOC', reduceOnly: true, clientOrderKey: closeKey },
+      closeKey,
+    );
     await expect.poll(async () => (await venueRecord(owner, '/positions')).value.find((p) => p.symbol === XCRS) ?? null).toBeNull();
     // The close's own fills: the ones the venue reports a realised result on (the open's has none).
     const closing = (await venueRecord(owner, '/fills', { since })).value.filter((f) => f.symbol === XCRS && f.realisedPnl !== null);
