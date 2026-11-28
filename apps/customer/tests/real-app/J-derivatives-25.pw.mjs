@@ -489,7 +489,20 @@ test(`${J} #9 closes the long at a TEST profit: the venue credits the realised p
     });
     await signedOnVenue(venue, other, order('sell', '100', 'ask'));
     // A market listed a moment ago may not be in the door's list yet: the same action, under the same key, until it takes it.
-    await expect(() => signAndSend(cross, `leverage:${owner}:${XCRS}:cross`)).toPass({ timeout: 30_000, intervals: [2_000] });
+    // Its last refusal is named if it never takes it (toPass alone reports only its timeout).
+    let lastTry = null;
+    await expect(async () => {
+      try {
+        await signAndSend(cross, `leverage:${owner}:${XCRS}:cross`);
+      } catch (err) {
+        lastTry = err;
+        throw err;
+      }
+    })
+      .toPass({ timeout: 30_000, intervals: [2_000] })
+      .catch((err) => {
+        throw new Error(`${err.message}; the door's last answer: ${String(lastTry?.message ?? lastTry).slice(0, 600)}`);
+      });
     const builder = (await (await door()).get('/api/v1/venue/status')).body.builder;
     if (builder)
       await signAndSend(
