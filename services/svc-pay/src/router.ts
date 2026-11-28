@@ -735,8 +735,10 @@ export function createPayRouter(
                 'trpc.merchant.checkoutSettings.get',
                 'profile.read',
               );
-              const settings = await pay.getCheckoutSettings(input.merchantId);
-              if (settings.status !== 'configured' || seesFullPricing(audience)) return settings;
+              const stored = await pay.getCheckoutSettings(input.merchantId);
+              if (stored.status !== 'configured') return stored;
+              const settings = { ...stored, checkoutConfig: jsonRecordSchema.parse(stored.checkoutConfig) };
+              if (seesFullPricing(audience)) return { ...settings, feeRouting: jsonRecordSchema.parse(stored.feeRouting) };
               return { ...settings, feeRouting: null };
             }),
           ),
