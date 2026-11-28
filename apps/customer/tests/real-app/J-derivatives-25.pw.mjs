@@ -36,8 +36,9 @@ import { STACK_PORTS } from '../../../../tooling/scripts/local-test-facts.mjs';
 // BTC-USDC ladder at a TEST price the trading account can pay for, and puts it back after the step.
 //
 // #5: the TEST venue's switch `crossTiersUnpublished` withholds its cross maintenance tiers for the step, and is put back
-// after it. #9 to #12 (a gap is named, not filled: #6 to #8, switching the account to cross, its collateral and the two
-// positions, are not built in this room yet, so they have no test here). #9's TEST setup, not a step: a TEST cross long of 2
+// after it. #6 switches the account to cross by the person's own signed venue action, once per market the venue offers in
+// cross. #9 to #12 (a gap is named, not filled: #7 and #8, the collateral and the two cross positions, are not built in
+// this room, so they have no test here). #9's TEST setup, not a step: a TEST cross long of 2
 // XCRS-PERP (the TEST venue's cross-only perpetual) at 100, bought from a TEST other trader's ask through our door,
 // signed by the person's own key; the TEST mark and the TEST ladder (`/test/set-mark`, `/test/ladder-mid`) then move to 110,
 // where the close sells into the ladder's bids. Both are put back after the step. The TEST venue pays a withdrawal from its TEST deposit address,
@@ -447,6 +448,100 @@ test(`${J} #5 with the venue's cross tiers unpublished (TEST venue simulator swi
   } finally {
     await testVenue('/test/switches', { crossTiersUnpublished: false });
   }
+});
+
+// ---- #6: the switch to cross, signed by the person once the venue publishes its tiers ----
+
+test(`${J} #6 with the TEST tiers back, picks Cross: the precheck lists nothing blocking; the account reads Cross with equity, maintenance requirement, margin ratio and free margin as exact decimals as the venue reports them, with an as-of time`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(300_000);
+  const { owner, ledger } = state();
+  const venueName = (await venueInfo()).displayName;
+  // The TEST tiers are back (#5 put its switch back): the venue publishes them, and the account is still isolated.
+  expect((await testVenue('/test/switches', { crossTiersUnpublished: false })).body.crossTiersUnpublished).toBe(false);
+  const before = (await venueRecord(owner, '/account-summary')).value;
+  expect(before.marginMode).toBe('isolated');
+  expect(before.crossTiers.known).toBe(true);
+  const tiers = before.crossTiers.value;
+  expect(tiers.length).toBeGreaterThan(0);
+  // The markets the switch sets, from the venue's own record: each perpetual it offers in cross, at the person's own
+  // leverage there, or 1x where the venue holds none for them.
+  const offered = (await venueRecord(owner, '/markets')).value.filter((m) => m.kind === 'perpetual' && m.marginModes.includes('cross'));
+  expect(offered.length).toBeGreaterThan(0);
+  const targets = [];
+  for (const m of offered) {
+    const setting = (await venueRecord(owner, '/leverage', { symbol: m.symbol })).value;
+    if (setting?.marginMode !== 'cross') targets.push({ symbol: m.symbol, leverageBps: setting?.leverageBps ?? 10_000 });
+  }
+  expect(targets.length).toBeGreaterThan(0);
+  const balancesBefore = (await venueRecord(owner, '/balances')).value;
+
+  const wallet = await openAccount(page);
+  const panel = page.getByTestId('margin-mode');
+  await expect(panel.getByTestId('margin-mode-line')).toHaveText('Margin mode: Isolated', { timeout: 20_000 });
+  await panel.getByRole('button', { name: 'Switch margin mode', exact: true }).click();
+  await panel.getByRole('button', { name: 'Cross', exact: true }).click();
+
+  // The precheck: nothing blocking, the venue's own tiers, and each market the switch sets; nothing signed yet.
+  const precheck = panel.getByTestId('margin-mode-precheck');
+  await expect(precheck).toContainText(`Precheck: nothing blocking. ${venueName} publishes its cross maintenance tiers:`);
+  await expect(panel.getByTestId('margin-mode-refused')).toHaveCount(0);
+  const tierRows = precheck.locator('li[data-from]');
+  await expect(tierRows).toHaveCount(tiers.length);
+  for (const [i, tier] of tiers.entries()) {
+    await expect(tierRows.nth(i)).toHaveAttribute('data-from', tier.fromNotional);
+    await expect(tierRows.nth(i)).toHaveAttribute('data-rate', tier.maintenanceRate);
+  }
+  const targetRows = panel.getByTestId('margin-mode-targets').locator('li');
+  await expect(targetRows).toHaveCount(targets.length, { timeout: 20_000 });
+  for (const [i, target] of targets.entries()) {
+    await expect(targetRows.nth(i)).toHaveAttribute('data-symbol', target.symbol);
+    await expect(targetRows.nth(i)).toHaveText(`${target.symbol} to cross at ${target.leverageBps / 10_000}× leverage`);
+  }
+  expect((await venueRecord(owner, '/account-summary')).value.marginMode).toBe('isolated');
+
+  // The person signs: one venue action per market, each in their own wallet.
+  const asked = wallet.requests.length;
+  await panel.getByTestId('margin-mode-sign').click();
+  for (let i = 0; i < targets.length; i += 1) await continueInWallet(page);
+  await expect(panel.getByTestId('margin-mode-result')).toHaveAttribute('data-accepted', 'true', { timeout: 60_000 });
+  await expect(panel.getByTestId('margin-mode-result')).toHaveText(
+    `${venueName} now holds this account in cross (${targets.map((x) => x.symbol).join(', ')}), by your signed action.`,
+  );
+  expect(wallet.requests.length - asked, 'the wallet signs one venue action per market').toBe(targets.length);
+
+  // The venue's own record: the account is cross, each market set at the leverage the precheck named; no money moved.
+  const after = (await venueRecord(owner, '/account-summary')).value;
+  expect(after.marginMode).toBe('cross');
+  for (const target of targets)
+    expect((await venueRecord(owner, '/leverage', { symbol: target.symbol })).value).toMatchObject({
+      symbol: target.symbol,
+      marginMode: 'cross',
+      leverageBps: target.leverageBps,
+    });
+  expect((await venueRecord(owner, '/balances')).value).toEqual(balancesBefore);
+
+  // The room reads Cross, with each figure exactly as the venue reports it, and the venue's time.
+  await expect(panel.getByTestId('margin-mode-line')).toHaveText('Margin mode: Cross', { timeout: 30_000 });
+  await expect(panel.getByTestId('margin-mode-line')).toHaveAttribute('data-value', 'cross');
+  const figures = panel.getByTestId('margin-mode-figures');
+  const now = (await venueRecord(owner, '/account-summary')).value;
+  await expect(figures.locator('[data-line="equity"]')).toHaveAttribute('data-value', now.equity);
+  await expect(figures.locator('[data-line="equity"] dd')).toHaveText(`${now.equity} ${now.asset}`);
+  await expect(figures.locator('[data-line="maintenance"]')).toHaveAttribute('data-value', now.maintenanceMargin);
+  await expect(figures.locator('[data-line="maintenance"] dd')).toHaveText(`${now.maintenanceMargin} ${now.asset}`);
+  // The account holds equity above zero, so the venue reports its ratio.
+  expect(now.marginRatio.known, JSON.stringify(now.marginRatio)).toBe(true);
+  await expect(figures.locator('[data-line="ratio"]')).toHaveAttribute('data-value', now.marginRatio.value);
+  await expect(figures.locator('[data-line="ratio"] dd')).toHaveText(now.marginRatio.value);
+  await expect(figures.locator('[data-line="free"]')).toHaveAttribute('data-value', now.free);
+  await expect(figures.locator('[data-line="free"] dd')).toHaveText(`${now.free} ${now.asset}`);
+  const asOf = await figures.locator('[data-line="as-of"] dd').getAttribute('data-as-of');
+  expect(Number.isNaN(Date.parse(asOf ?? '')), `as-of ${asOf}`).toBe(false);
+  await stepPicture();
+  expect(await ledgerOf()).toEqual(ledger);
 });
 
 // ---- #9 to #12: profit, and the move back out to spending ----

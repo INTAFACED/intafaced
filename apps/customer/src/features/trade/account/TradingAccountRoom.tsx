@@ -232,7 +232,7 @@ function VenueAccount({
         </ScrollTable>
       )}
       <AccountModePanel owner={owner} venue={venue} balances={rows} onChanged={balances.reload} />
-      <MarginModePanel summary={summary.data} venue={venue} />
+      <MarginModePanel owner={owner} summary={summary.data} venue={venue} onChanged={summary.reload} />
       <FreeMargin summary={summary} venue={venue} />
       <CrossMargin summary={summary} venue={venue} onMoveIn={onMoveIn} />
       <Liquidations owner={owner} venue={venue} revision={revision} />
