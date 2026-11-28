@@ -8,13 +8,13 @@ import { guardPostingFreeze, postingFromHealth } from '../../../../tooling/scrip
 import { FAIL_FAST, failFastSteps, failsFast } from '../../../../tooling/scripts/journey-fail-fast.mjs';
 import { REACH_ATTACHMENT, makeCodeReader, makeLogReader, makeRecorder, settleCode } from '../../../../tooling/scripts/journey-reach.mjs';
 import { codeReachDir } from '../../../../tooling/scripts/service-reach.mjs';
-import { makeScreens } from '../../../../tooling/scripts/journey-screens.mjs';
+import { makeFileContexts, makeScreens } from '../../../../tooling/scripts/journey-screens.mjs';
 import { localStackState } from '../../../../tooling/scripts/local-test-state.mjs';
 import { makeMoves } from '../../../../tooling/scripts/journey-moves.mjs';
 import { LEDGER, ROOT, recordSignIn } from './stack.mjs';
 import { enterFile } from './world-restore.mjs';
 import { beforeRequest, noteResponse, partnerFile } from './partner-start.mjs';
-import { fromTop } from './step-picture.mjs';
+import { fromTop, takePicture } from './step-picture.mjs';
 
 // Every journey imports `test` (and `expect`) from here, never from '@playwright/test' directly
 // (tooling/scripts/journey-freeze-guard.test.mjs fails a file that does), and so does every helper that asserts, so a
@@ -85,6 +85,13 @@ const enterReach = (file) => {
   partnerFile(file);
   reachFile = file;
   reach.enter(file);
+  noted(() => screens.enter(file));
+};
+/** A file's first hook or test: the contexts an earlier file left open close first, read while that file still owns
+ *  the records (journey-screens.mjs makeFileContexts), and then the records are this file's. */
+const enterOwnFile = async (file) => {
+  if (file !== reachFile) await fileContexts.enter(file, closeContextQuietly);
+  enterReach(file);
 };
 const readLogs = () => noted(() => reach.served(stackLogs.read(), reachFile));
 const noted = (fn) => {
@@ -193,9 +200,19 @@ function watchApiMaker(apiRequest) {
   apiRequest.newContext = async (...args) => watchApi(await newContext(...args));
 }
 
-// The customer app's screens each test showed, for the hosted beta's check (tooling/scripts/journey-screens.mjs).
+// The customer app's screens each test showed, for the hosted beta's check (tooling/scripts/journey-screens.mjs). Each
+// page belongs to the journey file whose test or hook opened its context, and records only that file's screens.
 const screens = makeScreens((url) => reach.servesCustomer(url));
-const watchScreens = (page) => noted(() => screens.watch(page));
+const fileContexts = makeFileContexts();
+/** The journey file whose test or hook is running now, or null outside any (a worker fixture). */
+const runningFile = () => {
+  try {
+    return base.info().file ?? null;
+  } catch {
+    return null;
+  }
+};
+const watchScreens = (page) => noted(() => screens.watch(page, fileContexts.ownerOf(page.context())));
 
 const creating = new WeakMap(); // context -> pages being made by our own newPage, not opened by the app
 const watched = new WeakSet();
@@ -205,6 +222,7 @@ const watchMoves = (page) => noted(() => moves.watch(page));
 function watchContext(context) {
   if (watched.has(context)) return context;
   watched.add(context);
+  noted(() => fileContexts.opened(context, runningFile()));
   noted(() => watchApi(context.request));
   context.on('request', (req) => {
     recordSignIn(req.url(), req.postData() ?? undefined);
@@ -378,7 +396,7 @@ const extended = base.extend({
   // and its TEST price moves are cleared, before the next file's first step (world-restore.mjs, journey-world.mjs).
   worldBetweenFiles: [
     async ({}, use, testInfo) => {
-      enterReach(testInfo.file);
+      await enterOwnFile(testInfo.file);
       await enterFile(testInfo.file);
       await use();
     },
@@ -456,7 +474,7 @@ const extended = base.extend({
           // What readying did, kept on the test, so a picture read BROKEN says whether the page was left scrolled and why.
           testInfo.annotations.push({ type: 'step picture', description: await fromTop(page) });
           const file = testInfo.outputPath('step-picture.png');
-          await page.screenshot({ path: file, fullPage: true, timeout: 15_000 });
+          await takePicture(page, { path: file, timeout: 15_000 });
           await testInfo.attach(STEP_PICTURE, { path: file, contentType: 'image/png' });
           taken = true;
         } catch {
@@ -511,7 +529,7 @@ extended.beforeAll = (...args) => {
   const entered = async (fixtures, testInfo) => {
     // The restore gets its own time on top of the hook's, as the worldBetweenFiles fixture does.
     if (testInfo.timeout > 0) testInfo.setTimeout(testInfo.timeout + 150_000);
-    enterReach(testInfo.file);
+    await enterOwnFile(testInfo.file);
     await enterFile(testInfo.file);
     return hook(fixtures, testInfo);
   };

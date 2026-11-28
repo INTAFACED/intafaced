@@ -156,10 +156,6 @@ const incomingLineSchema = z.object({
 export type IncomingLine = z.infer<typeof incomingLineSchema>;
 /** The caller's own stricter answer for incoming payments' `activity.list` read: only the kinds it asked for. */
 export const incomingPageSchema = z.object({ items: z.array(incomingLineSchema), nextCursor: z.string().nullable() });
-export const currencyWrites = {
-  add: accountCurrencySchema,
-  remove: z.object({ assetId: z.string(), removed: z.literal(true) }),
-};
 /** A ledger balance of a dead owner's account, as the heir's claim room shows it (RC-identity-08). */
 const recoveryAccountSchema = z.object({
   ownerType: z.enum(['user', 'subaccount']),
@@ -201,17 +197,6 @@ const recoverySweepSchema = z.object({
   refusalCode: z.string().nullable(),
 });
 export type RecoverySweep = z.infer<typeof recoverySweepSchema>;
-export const recoveryWrites = {
-  open: recoveryClaimSchema.extend({
-    ownerUserId: z.string(),
-    handle: z.string(),
-    threshold: z.number().int(),
-    liveKeys: z.number().int(),
-    message: z.string(),
-  }),
-  execute: z.object({ claim: recoveryClaimSchema, round: z.number().int().nullable(), sweeps: z.array(recoverySweepSchema) }),
-};
-
 /** `bank.salary.*` (J-bank-30): the details salary is paid to, the employer form, and the salary credits. */
 const salaryCreditSchema = z.object({
   networkId: z.string(),

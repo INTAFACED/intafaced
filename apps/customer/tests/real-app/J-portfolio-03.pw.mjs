@@ -7,10 +7,10 @@ import { awayBid, confirm, deskPath, fundedTrader, held, openOrders, reviewLimit
 // J-portfolio-03, in the running app (docs/roadmap/journeys.json): "I find any movement of my money, open its detail, and
 // annotate it". One test per step, titled "J-portfolio-03 #<n>", run in order on one TEST account funded with TEST 1000
 // USDT. Every row is checked against the bank's own activity read and the ledger balances, never against fixtures.
-// On the launch model, where INTAFACED holds none of the customer's money, steps #1, #3, #4 and #5 read each place that
-// holds the money, not our ledger: those steps are J-portfolio-03-venue.pw.mjs's. The tests here keep #1's, #3's, #4's
-// and #5's ledger branch (the custodial layer, kept and switched off) as it is, titled for the door off; #2 #6 #7 #8 stay
-// steps of this file.
+// On the launch model, where INTAFACED holds none of the customer's money, steps #1, #3, #4, #5 and #8 read each place
+// that holds the money, not our ledger: those steps are J-portfolio-03-venue.pw.mjs's. The tests here keep #1's, #3's,
+// #4's, #5's and #8's ledger branch (the custodial layer, kept and switched off) as it is, titled for the door off; #2 #6
+// #7 stay steps of this file.
 //
 // The kinds this stack can make: a deposit (the TEST welcome funds), a trade, a conversion (Convert, settled from the
 // house's TEST inventory), an order set aside, a cancelled order and a move to one of the person's own spaces. Earn has no rate configured on the stack (`earn.pools` refuses, a blank setting
@@ -666,7 +666,7 @@ test(`${J} #7 groups activity by tax effect: types grouped by whether they are i
   await expect(rows(page)).not.toHaveCount(0);
 });
 
-test(`${J} #8 opens activity when it is empty, fails or is refused: a way forward, Try again, or words with a reference`, async ({
+test(`${J}, with the user-venue door off, on our own ledger (the custodial branch): opens activity when it is empty, fails or is refused: a way forward, Try again, or words with a reference`, async ({
   page,
 }) => {
   test.setTimeout(180_000);

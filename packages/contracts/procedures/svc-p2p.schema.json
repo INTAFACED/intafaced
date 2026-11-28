@@ -11545,9 +11545,53 @@
           "audited": {
             "type": "boolean",
             "const": false
+          },
+          "ledgerEscrow": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "available": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "blocker": {
+                    "type": "null"
+                  }
+                },
+                "required": ["available", "blocker"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "available": {
+                    "type": "boolean",
+                    "const": false
+                  },
+                  "blocker": {
+                    "type": "string",
+                    "const": "p2p.ledger_escrow_off"
+                  }
+                },
+                "required": ["available", "blocker"],
+                "additionalProperties": false
+              }
+            ]
           }
         },
-        "required": ["available", "blocker", "reason", "network", "token", "disputeWindowSeconds", "timeout", "mainnet", "audited"],
+        "required": [
+          "available",
+          "blocker",
+          "reason",
+          "network",
+          "token",
+          "disputeWindowSeconds",
+          "timeout",
+          "mainnet",
+          "audited",
+          "ledgerEscrow"
+        ],
         "additionalProperties": false
       },
       "samples": [
@@ -14377,6 +14421,7 @@
         "p2p.contact_unverifiable": "PRECONDITION_FAILED",
         "p2p.take_gate_unwired": "PRECONDITION_FAILED",
         "p2p.contract_escrow_unavailable": "PRECONDITION_FAILED",
+        "p2p.ledger_escrow_off": "PRECONDITION_FAILED",
         "p2p.counterparty_unverifiable": "PRECONDITION_FAILED",
         "p2p.counterparty_unavailable": "CONFLICT",
         "p2p.quote_not_found": "NOT_FOUND",

@@ -509,6 +509,10 @@ const isPlaceholder = (value) => PLACEHOLDER_VALUES.some((p) => p.test(value.tri
  *   · a sample input whose field is `token` or `key` and whose value is an EVM ADDRESS (a token contract, a session key's
  *     address): exactly 20 bytes of hex (`0x` + 40). Key material is 32 bytes or more (a private key is `0x` + 64), so a
  *     key pasted there is still a finding, and so is any other key name holding 20 bytes of hex;
+ *   · a sample input whose field is `key` and whose value is a setting's NAME, lowercase letters in words joined by `_`,
+ *     at most 24 characters (`fees`, `jurisdiction_rules`: svc-bank's `ops.cardProgrammeConfigure` takes one): no digit,
+ *     capital or symbol, so no token, hex, base64 or PEM fits it; a passphrase of plain words under that length is what
+ *     it leaves open, only in these files, which `procedures:write` writes from the records' samples;
  *   · a refusal code (`amm.identical_tokens`: a dotted `<area>.<code>` name) mapped to the tRPC status it is sent with,
  *     matched whole against the fixed set tRPC sends, never a prefix or a pattern.
  * Every other file, and every other key, is judged as before.
@@ -517,6 +521,7 @@ const RECORD_SCHEMA = /^packages\/contracts\/procedures\/svc-[a-z0-9-]+\.schema\
 const RECORD_ADDRESS_FIELDS = new Set(['token', 'key']);
 const REFUSAL_CODE_KEY = /^[a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9_]+)+$/;
 const EVM_ADDRESS_VALUE = /^0x[0-9a-fA-F]{40}$/;
+const SETTING_NAME_VALUE = /^(?=.{1,24}$)[a-z]+(?:_[a-z]+)*$/;
 const TRPC_STATUS_WORDS = new Set([
   'BAD_REQUEST',
   'UNAUTHORIZED',
@@ -542,7 +547,11 @@ const isRecordSchemaPublic = (rel, key, value) => {
   if (!RECORD_SCHEMA.test(rel)) return false;
   const name = jsonText(key);
   const v = jsonText(value);
-  return (RECORD_ADDRESS_FIELDS.has(name) && EVM_ADDRESS_VALUE.test(v)) || (REFUSAL_CODE_KEY.test(name) && TRPC_STATUS_WORDS.has(v));
+  return (
+    (RECORD_ADDRESS_FIELDS.has(name) && EVM_ADDRESS_VALUE.test(v)) ||
+    (name === 'key' && SETTING_NAME_VALUE.test(v)) ||
+    (REFUSAL_CODE_KEY.test(name) && TRPC_STATUS_WORDS.has(v))
+  );
 };
 
 /**

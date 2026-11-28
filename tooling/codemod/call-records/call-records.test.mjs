@@ -30,7 +30,7 @@ import { answerFromCallers } from './answer.mjs';
 import { applyEdits, forget, freeNames, load, resolveRelative, text } from './ast.mjs';
 import { findSites } from './sites.mjs';
 import { closureOf } from './closure.mjs';
-import { CALL_METHOD, callMethodFor, doublesIn } from './doubles.mjs';
+import { CALL_METHOD, callMethodFor, callsByRecord, doublesIn } from './doubles.mjs';
 import { accessText, armsOf, callsOf } from './door.mjs';
 import { canon, doorTree, knowRefines, recordsToHold, treeOf } from './door-check.mjs';
 import { bankAccepted, doorAccepts, samplesFor } from './samples.mjs';
@@ -743,6 +743,17 @@ test('a useApi mock with only mutate (or only query) gets a call to it, and the 
   const reads = new Function(`return { query: () => 'q', ${strip(callMethodFor(['query']))} };`)();
   assert.equal(reads.call({ ...record, kind: 'query' }), 'q');
   assert.throws(() => reads.call(record), /no mutate/);
+});
+
+test("a call kept on its caller's own schema (callAs) is a record call, so the doubles reaching it get a call", () => {
+  // svc-identity's run (part 9): language-sync.ts and view-sync.ts were left as `callAs(options.api(), RECORD, ...)`, the
+  // doubles step saw no record caller, and their tests' doubles failed on `api.call is not a function`.
+  assert.ok(callsByRecord('const r = await callAs(options.api(), IDENTITY_PREFERENCES_GET, { namespace }, displaySchema);'));
+  assert.ok(callsByRecord('return callAs(api, IDENTITY_LIST_ORGS, undefined, orgsOut, { signal });'));
+  assert.ok(callsByRecord('return api.call(NOTIFY_ALERTS, { limit: 100 });'));
+  // callAs's own declaration and a call by name are not.
+  assert.ok(!callsByRecord('export async function callAs<R extends AppProcedure, T>(\n  api: Pick<ApiClient, "call">,\n  record: R,'));
+  assert.ok(!callsByRecord("api.query('identity', 'preferences.get', input, schema)"));
 });
 
 test("a schema the caller's own function builds is an answer check, so its call stays", () => {
@@ -2268,6 +2279,38 @@ test("a door's calls.rs rows read as kind, the record's access (or why none) and
     assert.equal(bankCalls[path].access, null, path);
     assert.match(bankCalls[path].why, /which this reader does not map to a record's/, path);
   }
+  // svc-bank's job twins and its reads open to either of two scopes. Before, both were named "Access::Job" and "Access::AnyScope,
+  // which this reader does not map to a record's", and the run stopped on the records already written for them.
+  const other = (path, access) =>
+    `    Call {\n        path: "${path}",\n        kind: Kind::Mutation,\n        access: ${access},\n        slice: Slice::Ops,\n        has_input: true,\n    },`;
+  writeFileSync(
+    join(dir, 'src/door/calls.rs'),
+    [
+      other('ops.runDueTransfers', 'Access::Job'),
+      other(
+        'ops.customerBalances',
+        'Access::AnyScope {\n            scopes: &["admin:read", "admin:treasury"],\n            person: false,\n        }',
+      ),
+      other('ops.personal', 'Access::AnyScope {\n            scopes: &["admin:read"],\n            person: true,\n        }'),
+    ].join('\n'),
+  );
+  assert.match(Object.fromEntries(callsOf(dir, 'bank'))['ops.runDueTransfers'].why, /Access::Job/, 'no mod.rs: the job row stays named');
+  writeFileSync(
+    join(dir, 'src/door/mod.rs'),
+    `            Access::Job => match service {\n                None => Err(unauthenticated_service()),\n                Some("svc-bank") => Ok(()),\n                Some(_) => Err(forbidden("ops job is callable only as svc-bank")),\n            },`,
+  );
+  const jobs = Object.fromEntries(callsOf(dir, 'bank'));
+  assert.deepEqual(jobs['ops.runDueTransfers'].access, {
+    caller: 'service',
+    callers: ['svc-bank'],
+    forbidden: 'ops job is callable only as svc-bank',
+  });
+  assert.equal(
+    accessText(jobs['ops.runDueTransfers'].access),
+    "{ caller: 'service', callers: ['svc-bank'], forbidden: 'ops job is callable only as svc-bank' }",
+  );
+  assert.deepEqual(jobs['ops.customerBalances'].access, { caller: 'anyScope', scopes: ['admin:read', 'admin:treasury'] });
+  assert.equal(jobs['ops.personal'].access, null, 'an anyScope a person alone may call has no record form');
   writeFileSync(join(dir, 'src/door/calls.rs'), 'Call { path: "c", kind: Kind::Query, guarded: true, }');
   assert.throws(() => callsOf(dir, 'x'), /can't read/);
 });
@@ -2280,6 +2323,27 @@ test("a record's input is held to the door's tree: the same zod parts match, one
   ];
   assert.equal(canon(treeOf(z.strictObject({ slug: z.string().min(1) }))), canon(doorTree(nodes, 0)));
   assert.notEqual(canon(treeOf(z.strictObject({ slug: z.string().min(2) }))), canon(doorTree(nodes, 0)));
+});
+
+test("a door's unknown is held by a record's z.json(), the any value a JSON body holds, and by nothing narrower", async () => {
+  const { z } = await contractsZod();
+  const nodes = [
+    {
+      t: 'object',
+      shape: [
+        ['key', 1],
+        ['value', 2],
+      ],
+      catchall: 'strict',
+    },
+    { t: 'enum', values: ['fees'] },
+    { t: 'unknown' },
+  ];
+  const door = canon(doorTree(nodes, 0));
+  assert.equal(canon(treeOf(z.strictObject({ key: z.enum(['fees']), value: z.json() }))), door);
+  assert.notEqual(canon(treeOf(z.strictObject({ key: z.enum(['fees']), value: z.json().optional() }))), door);
+  assert.notEqual(canon(treeOf(z.strictObject({ key: z.enum(['fees']), value: z.union([z.string(), z.number()]) }))), door);
+  assert.notEqual(canon(treeOf(z.strictObject({ key: z.enum(['fees']), value: z.lazy(() => z.string()) }))), door);
 });
 
 test("a door record is held as the door names it: a refine whatever its arrow's parentheses, a fixed length, and each record the run wrote", async () => {
@@ -2325,6 +2389,14 @@ test("svc-bank's replay gives each call the first input its door let through; on
   assert.deepEqual(bank.get('salary.form'), { currency: 'xxx' });
   assert.deepEqual(bank.get('salary.details'), {});
   assert.equal(bank.has('analytics.compare'), false, 'its recorded sample is refused by every caller');
+  // A call the replay never got past the door (weed project-state#3724: a bill file, a wallet's signature) takes the input
+  // written by hand in record-samples.json; before, its record was left and with it every caller of its room's wrapper.
+  assert.deepEqual(bank.get('businessPayouts.prepareRun'), { payrollId: '22222222-2222-4222-8222-222222222222', period: '2026-11' });
+  assert.equal(
+    [...bank.keys()].some((k) => k.startsWith('//')),
+    false,
+    'the file says why in a key no call has',
+  );
 });
 
 test('a type a record reads is imported as a type (contracts builds with verbatimModuleSyntax), beside the value it types', () => {
@@ -3159,6 +3231,9 @@ test('a wrapper that sends the call name it is handed, or a spec whose procedure
     // handed on in what it returns: its callers are not all here
     'handed.ts':
       "export function tools(api: any) { const query = (procedure: string) => api.query('pay', procedure, undefined, s); return { query }; }",
+    // its hook's holder handed on whole, to no component of the file that takes it apart
+    'held-whole.ts':
+      "function useChange() { const run = (procedure: string) => api.mutate('pay', procedure, {}, s); return { busy: false, run }; }\nexport function Room() { const change = useChange(); log(change); return change.run('a.b'); }",
     // a caller names the call by a variable
     'variable.ts':
       "const w = (api: any, procedure: string) => api.mutate('pay', procedure, {}, s);\nexport const c = (api: any, p: string) => w(api, p);",
@@ -3167,6 +3242,31 @@ test('a wrapper that sends the call name it is handed, or a spec whose procedure
       "type S = { procedure: string };\nconst go = (api: any, x: S) => api.mutate('pay', x.procedure, {}, s);\nexport const c = (api: any) => { const x = { procedure: 'a.b' }; log(x.procedure); return go(api, x); };",
   };
   for (const [f, body] of Object.entries(near)) writeFileSync(join(repo, 'apps/customer/src', f), `${body}\n`);
+  // The business rooms' shape (svc-bank, weed project-state#3724): a read whose wrapper also keys its cache by the name,
+  // and a write sender a hook returns, called through what holds it, in the room and in a form handed it as a prop, one
+  // caller choosing between two calls by a `? :`.
+  const hook = join(repo, 'apps/customer/src/hook.tsx');
+  writeFileSync(
+    hook,
+    [
+      'function useBank(procedure: string, input: unknown) {',
+      "  return useResource((signal: any) => api.query('bank', procedure, input, s, { signal }), `bank:${procedure}:x`);",
+      '}',
+      'function useChange() {',
+      "  const run = (procedure: string, body: unknown) => api.mutate('bank', procedure, body, s);",
+      '  return { busy: false, run };',
+      '}',
+      'export function Room({ on }: { on: boolean }) {',
+      "  const list = useBank('a.list', {});",
+      '  const change = useChange();',
+      "  void change.run('a.set', {});",
+      "  void change.run(on ? 'a.on' : 'a.off', {});",
+      '  return <Form change={change} busy={change.busy} />;',
+      '}',
+      "function Form({ change }: { change: any }) { return <b onClick={() => change.run('a.form', {})} />; }",
+      '',
+    ].join('\n'),
+  );
   execFileSync('git', ['init', '-q'], { cwd: repo });
   execFileSync('git', ['add', '.'], { cwd: repo });
   const sites = findSites(repo);
@@ -3178,7 +3278,13 @@ test('a wrapper that sends the call name it is handed, or a spec whose procedure
     'apps/customer/src/contacts.ts wrapper identity contacts.remove 1/2 moves',
     'apps/customer/src/contacts.ts wrapper identity keys.add 0/2 moves',
     'apps/customer/src/contacts.ts wrapper identity keys.revoke 1/2 moves',
-    'apps/customer/src/handed.ts query pay ? - call name passed through a wrapper: its wrapper query takes its call name by a parameter, and apps/customer/src/handed.ts:1 hands query on rather than calling it',
+    'apps/customer/src/handed.ts query pay ? - call name passed through a wrapper: its wrapper query takes its call name by a parameter, and apps/customer/src/handed.ts:1 hands query on rather than calling it: its hook tools is exported, and the codemod follows what it returns only in its file',
+    'apps/customer/src/held-whole.ts mutate pay ? - call name passed through a wrapper: its wrapper run takes its call name by a parameter, and apps/customer/src/held-whole.ts:1 hands run on rather than calling it: apps/customer/src/held-whole.ts:2 hands change, which holds it, on whole',
+    'apps/customer/src/hook.tsx wrapper bank a.form 3/4 moves',
+    'apps/customer/src/hook.tsx wrapper bank a.list 0/1 moves',
+    'apps/customer/src/hook.tsx wrapper bank a.off 2/4 moves',
+    'apps/customer/src/hook.tsx wrapper bank a.on 1/4 moves',
+    'apps/customer/src/hook.tsx wrapper bank a.set 0/4 moves',
     'apps/customer/src/page.ts wrapper identity contacts.list 0/1 moves',
     "apps/customer/src/spec-read.ts mutate pay ? - call name passed through a wrapper: apps/customer/src/spec-read.ts:3 reads a spec's procedure for more than sending it",
     'apps/customer/src/spec-read.ts procedure-prop undefined a.b - `procedure:` names its call by a string',
@@ -3205,6 +3311,14 @@ test('a wrapper that sends the call name it is handed, or a spec whose procedure
   assert.match(out, /=> callAs\(api, change\.procedure, change\.body, s\);$/m);
   assert.match(out, /send\(api, \{ procedure: KEYS_ADD, body: \{\} \}\);$/m);
   assert.deepEqual([...changes.of(file).imports.get('./shared/api')], ['callAs', 'type AppProcedure']);
+  const hooked = applyEdits(load(hook).src, changes.of(hook).edits);
+  assert.match(hooked, /^function useBank\(procedure: AppProcedure, input: unknown\) \{$/m);
+  assert.match(hooked, /callAs\(api, procedure, input, s, \{ signal \}\), `bank:\$\{procedure\.path\}:x`\);$/m, 'the key reads the path');
+  assert.match(hooked, /const run = \(procedure: AppProcedure, body: unknown\) => callAs\(api, procedure, body, s\);$/m);
+  assert.match(hooked, /useBank\(A_LIST, \{\}\);$/m);
+  assert.match(hooked, /change\.run\(A_SET, \{\}\);$/m);
+  assert.match(hooked, /change\.run\(on \? A_ON : A_OFF, \{\}\);$/m);
+  assert.match(hooked, /change\.run\(A_FORM, \{\}\)/);
   const page = applyEdits(load(join(repo, 'apps/customer/src/page.ts')).src, changes.of(join(repo, 'apps/customer/src/page.ts')).edits);
   assert.match(page, /read\(api, CONTACTS_LIST\);$/m);
   assert.equal(typeof callText, 'function');
@@ -3338,6 +3452,28 @@ test('the router reader follows an optional part (`...ext?.merchant`) and a prop
     unread.map((u) => `${u.path}: ${u.why}`),
     ['ops.*: MemberExpression not followed'],
   );
+});
+
+test("a screen's type error keeps its calls on their callers' own schemas before any is left by name (svc-trade, whose run left 21 of 23)", async () => {
+  const { settleErrors } = await import('./run.mjs');
+  const moved = [{ path: 'copy.deskStatus' }, { path: 'copy.listMyFollows' }, { path: 'bots.grid.get' }];
+  // The error sits by copy.deskStatus's caller, but copy.listMyFollows' answer type causes it (CopyRoom.tsx reads both).
+  const owners = new Map([['apps/customer/src/screens/trade/copybots/CopyRoom.tsx', new Map([['copy.deskStatus', 'TS2322']])]]);
+  const keep = {};
+  const skip = {};
+  settleErrors(owners, moved, keep, skip);
+  assert.deepEqual(Object.keys(keep), ['copy.deskStatus']);
+  assert.deepEqual(skip, {}, 'the first round left the call by name, and every call that error named with it');
+  settleErrors(owners, moved, keep, skip);
+  assert.deepEqual(Object.keys(keep).sort(), ['bots.grid.get', 'copy.deskStatus', 'copy.listMyFollows']);
+  assert.deepEqual(skip, {}, 'an error its owners being kept did not clear keeps every moved call before leaving one');
+  settleErrors(owners, moved, keep, skip);
+  assert.deepEqual(Object.keys(skip), ['copy.deskStatus']);
+  assert.match(skip['copy.deskStatus'].why, /even through its callers' own schemas: TS2322/);
+  // The service's own handler that no longer fits its record is left at once: no caller's schema mends it.
+  const svcSkip = {};
+  settleErrors(new Map([['services/svc-trade/src/router.ts', new Map([['bots.grid.get', 'TS2345']])]]), moved, {}, svcSkip);
+  assert.match(svcSkip['bots.grid.get'].why, /handler no longer typechecks/);
 });
 
 test("a run's new type error is owned by the moved call whose caller is in its file, or in a file it reaches by imports; one with neither is owned by none", async () => {

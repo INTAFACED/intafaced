@@ -10,7 +10,8 @@ import { useSession } from '../../session';
 import { StepUpConfirm } from '../../money';
 import type { StepUpBegin } from '../../account';
 import { useWallet } from '../wallet/WalletProvider';
-import { APP_CHAIN_ID, type TypedDataDocument } from '../wallet/eip1193';
+import { APP_CHAIN_ID, type ChainGuard, type TypedDataDocument } from '../wallet/eip1193';
+import { networkLabel } from '../blockers';
 import { transferCalldata } from '../wallet/transfer';
 import { createVenueWalletApi, type VenueConnection } from './venue-wallet-api';
 import {
@@ -27,6 +28,7 @@ import {
   type VenueWithdrawal,
 } from './venue-account-api';
 import { venueWalletCopy, type VenueWalletCopyKey } from './venue-wallet-copy';
+import { ProfitLock, type ProfitLockSign } from './ProfitLock';
 import { sleep as pause } from '@intafaced/contracts/sleep';
 
 /**
@@ -260,6 +262,33 @@ export function readFailedState(failure: Failed, refusal: Refusal | null, t: T):
       action: { label: t('tryAgain'), href: '/wallet/venue' },
     },
   };
+}
+
+/**
+ * The connection is signed on the app's network. A wallet on another one (a venue desk's) gets the switch here, as the
+ * wallet panels and the desk give it, so nobody has to change network inside the wallet and back. Nothing when it is right.
+ */
+export function NetworkSwitch({
+  guard,
+  problem,
+  onSwitch,
+  t,
+}: {
+  guard: ChainGuard | null;
+  problem: string | null;
+  onSwitch: () => void;
+  t: T;
+}) {
+  if (!guard || guard.ok) return null;
+  return (
+    <div role="alert" data-venue-network="chain_mismatch">
+      <p>{t('networkWrong', { name: networkLabel(guard.configured).name })}</p>
+      <Button tone="primary" onClick={onSwitch}>
+        {t('switchNetwork')}
+      </Button>
+      {problem ? <p>{problem}</p> : null}
+    </div>
+  );
 }
 
 export function VenueWalletRoom() {
@@ -582,6 +611,19 @@ export function VenueWalletRoom() {
       setWithdrawAsk({ key: venueWithdrawalKey(owner, Date.now()), amount: asked, destination: destination.toLowerCase() });
     });
 
+  /**
+   * A week's Profit lock offer (J-wallet-26 #4): the same confirm, wallet signature and follow as Withdraw, under the
+   * offer's own key, so a retry or a double press is the same withdrawal; the amount and cold wallet are the offer's.
+   */
+  const signOffer = (ask: ProfitLockSign) =>
+    once(async () => {
+      if (!owner || !(await connectionLive('withdraw'))) return;
+      const closed = doorRefusal();
+      if (closed) return setRefusal(closed);
+      setWithdrawal(null);
+      setWithdrawAsk({ key: ask.key, amount: ask.amount, destination: ask.destination.toLowerCase() });
+    });
+
   /** The step-up names exactly what svc-trade re-hashes: this key, account, asset, amount and destination. */
   const withdrawStepUp = (ask: { key: string; amount: string; destination: string }): StepUpBegin => ({
     scope: 'trade.step_up.venue.withdraw',
@@ -709,7 +751,11 @@ export function VenueWalletRoom() {
                 </Button>
               ))}
             </>
-          ) : connection ? (
+          ) : null}
+          {address ? (
+            <NetworkSwitch guard={wallet.guard} problem={wallet.problem} onSwitch={() => void wallet.switchNetwork()} t={t} />
+          ) : null}
+          {!address ? null : connection ? (
             <>
               <h2>{blocked ? t('sanctionedTitle') : expired ? t('expiredTitle') : t('connectedTitle')}</h2>
               <dl>
@@ -879,6 +925,14 @@ export function VenueWalletRoom() {
                   </div>
                 ) : null}
                 {withdrawal ? <WithdrawalView amount={withdrawal.amount} record={withdrawal.record} t={t} /> : null}
+                {owner && live ? (
+                  <ProfitLock
+                    owner={owner}
+                    busy={busy || withdrawAsk !== null || unsettled}
+                    version={withdrawal?.record ? `${withdrawal.record.nonce}:${withdrawal.record.status}` : 'none'}
+                    onSign={(ask) => void signOffer(ask)}
+                  />
+                ) : null}
               </section>
             ) : null}
           </div>
