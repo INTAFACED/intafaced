@@ -37,11 +37,13 @@ export function BetaDroppedLink(): null {
   return null;
 }
 
-/** React's runtime with every `<a>` to a room the beta hides drawn as nothing. The list is read per link, so tests can set it. */
-export function betaRuntime<R extends JsxRuntime>(real: R): R {
+/**
+ * React's runtime with every `<a>` to a room the beta hides drawn as nothing. The list is read per link, so tests can set it;
+ * a test may draw a dropped link as a marker instead (`dropped`), to see what was left around it.
+ */
+export function betaRuntime<R extends JsxRuntime>(real: R, dropped: unknown = BetaDroppedLink): R {
   const guard = (make: Make | undefined): Make | undefined =>
     make &&
-    ((type, props, ...rest) =>
-      type === 'a' && betaDropsLink(props?.href) ? make(BetaDroppedLink, props, ...rest) : make(type, props, ...rest));
+    ((type, props, ...rest) => (type === 'a' && betaDropsLink(props?.href) ? make(dropped, props, ...rest) : make(type, props, ...rest)));
   return { ...real, jsx: guard(real.jsx), jsxs: guard(real.jsxs), jsxDEV: guard(real.jsxDEV) };
 }
