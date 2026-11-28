@@ -16,7 +16,7 @@ export function crossSwitchRefusal(
 }
 
 /** 1× leverage in basis points of 1x: the setting a market with none of the person's own is switched to cross at. */
-export const ONE_TIMES_BPS = 10_000;
+const ONE_TIMES_BPS = 10_000;
 
 /** One market the switch to cross sets, by one signed `update_leverage` (J-derivatives-25 #6). */
 export interface CrossTarget {
