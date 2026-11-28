@@ -2824,6 +2824,35 @@ fn the_partners_history_is_its_own_record_whole_moves_per_page_and_refuses_what_
 }
 
 #[test]
+fn the_test_fault_fails_a_partner_held_persons_history_as_it_fails_the_ledgers() {
+    // J-home-ia-01 #5 on the launch model: the partner holds the money, so the history is the partner's record, and the
+    // TEST fault fails that read too; with the fault off the same book answers.
+    let book = Book(vec![mv(
+        "move-1",
+        (crate::partner::PAY_INS_OWNER, None),
+        (ALICE, None),
+        "100",
+        1,
+    )]);
+    let spaces = rent();
+    let faulty = Feed {
+        partner: Some(&book),
+        ..feed(&FailingPages, &spaces)
+    };
+    assert_eq!(faulty.list(ALICE, &q()), Err(FeedError::Unavailable));
+    assert_eq!(faulty.get(ALICE, "move-1.in"), Err(FeedError::Unavailable));
+    let healthy = Feed {
+        partner: Some(&book),
+        ..feed(&Down, &spaces)
+    };
+    assert_eq!(healthy.list(ALICE, &q()).unwrap().items.len(), 1);
+    assert_eq!(
+        healthy.get(ALICE, "move-1.in").unwrap().item.id,
+        "move-1.in"
+    );
+}
+
+#[test]
 fn collect_gathers_every_matching_line_in_the_range_newest_first() {
     let ledger = fake(seven(), false);
     let spaces = rent();
