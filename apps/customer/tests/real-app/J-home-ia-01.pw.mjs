@@ -21,8 +21,6 @@ import { grouped, needsYou, startedSteps, statuses, connectsWallet, homeDrawn } 
 // (`testPartner.set({ custody: 'off' })`), with four TEST pay-ins there: USDT 1000, BTC 0.01, EUR 25, then USDT
 // 0.123456789012345678. Recent activity is the partner's own record of those moves. Nothing is funded through our ledger.
 const J = 'J-home-ia-01';
-/** svc-bank's TEST partner bank's own name (`partner/test-partner.ts`), on every line the partner reports. */
-const PARTNER_BANK = 'TEST partner bank';
 /** The four TEST pay-ins at the partner, oldest first: the newest has all 18 decimals, so the list must show every digit. */
 const PAY_INS = [
   ['USDT', '1000'],
@@ -113,11 +111,12 @@ test(`${J} #5 Recent activity lists the three newest movements to the last digit
     await expect(rows.nth(i)).toHaveAttribute('href', hrefs[i]);
     await rows.nth(i).click();
     await expect(page).toHaveURL(hrefs[i]);
-    // The record it opens is that movement's own (its record number is the row's id), in the row's asset, and names
-    // the partner bank whose record it is.
-    await expect(page.locator('main')).toContainText(decodeURIComponent(hrefs[i].slice('/money/activity/'.length)));
+    // The record it opens is that movement's own: its record number is the row's id, which names the partner's own move
+    // (its id in the partner's book), in the row's asset.
+    const id = decodeURIComponent(hrefs[i].slice('/money/activity/'.length));
+    expect(id).toContain(moves[i].id);
+    await expect(page.locator('main')).toContainText(id);
     await expect(page.locator('main')).toContainText(assets[i]);
-    await expect(page.locator('main')).toContainText(PARTNER_BANK);
   }
   await page.goto('/');
   await expect(rows).toHaveCount(3);
