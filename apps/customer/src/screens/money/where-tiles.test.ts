@@ -20,6 +20,7 @@ describe('Assets tiles: withdrawable, locked and moving, only from what the page
     const tiles = tilesOf({
       venue: [row('USDC', '5591.99', '3747.26'), row('BTC', '0.1', '0'), row('NOPRICE', '3', '0')],
       wallet: [{ asset: 'USDC', amount: '1240' }],
+      partner: 'none',
       moving: [{ asset: 'USDC', amount: '500' }],
       priceOf,
     });
@@ -36,6 +37,7 @@ describe('Assets tiles: withdrawable, locked and moving, only from what the page
     const tiles = tilesOf({
       venue: [row('USDC', '0', '3747.26', { inOrders: '950', collateral: '2797.26', stake: '0' })],
       wallet: [],
+      partner: 'none',
       moving: [],
       priceOf,
     });
@@ -47,7 +49,7 @@ describe('Assets tiles: withdrawable, locked and moving, only from what the page
   });
 
   it('says a tile is not known when no source was read, never zero, and leaves it out of the bar', () => {
-    const tiles = tilesOf({ venue: null, wallet: null, moving: null, priceOf });
+    const tiles = tilesOf({ venue: null, wallet: null, partner: 'none', moving: null, priceOf });
     expect(tiles.withdrawable).toEqual({ known: false, valueUsd: null, unpriced: [], any: false, missing: [] });
     expect(tiles.locked.known).toBe(false);
     expect(tiles.moving.known).toBe(false);
@@ -55,13 +57,13 @@ describe('Assets tiles: withdrawable, locked and moving, only from what the page
   });
 
   it('adds the withdrawable of the sources that answered and names the one that did not', () => {
-    const tiles = tilesOf({ venue: [row('USDC', '10', '0')], wallet: null, moving: null, priceOf });
+    const tiles = tilesOf({ venue: [row('USDC', '10', '0')], wallet: null, partner: 'none', moving: null, priceOf });
     expect(tiles.withdrawable).toEqual({ known: true, valueUsd: '10', unpriced: [], any: true, missing: ['wallet'] });
     expect(tiles.shares).toEqual({ withdrawable: '1', locked: '0', moving: null });
   });
 
   it('gives no figure for a tile that holds only unpriced assets', () => {
-    const tiles = tilesOf({ venue: [row('NOPRICE', '0', '4')], wallet: [], moving: [], priceOf });
+    const tiles = tilesOf({ venue: [row('NOPRICE', '0', '4')], wallet: [], partner: 'none', moving: [], priceOf });
     expect(tiles.locked).toEqual({ known: true, valueUsd: null, unpriced: ['NOPRICE'], any: true });
   });
 

@@ -1,8 +1,8 @@
 /**
  * Assets' three tiles (the owner's Money target, 25 Nov): what can be withdrawn now, what is locked, and what is on its
  * way into the venue account. Each is worked out only from what the page already reads: the venue's own rows (its
- * withdrawable and locked figures), the wallet's rows read from the chain, the venue's deposits still confirming, and
- * the published prices the total uses. A source not read yet, or one that failed, makes its tile say so (`known:
+ * withdrawable and locked figures), the wallet's rows read from the chain, what the partner says can be withdrawn now
+ * (the figure its Withdraw shows), the venue's deposits still confirming, and the published prices the total uses. A source not read yet, or one that failed, makes its tile say so (`known:
  * false`), never a zero. An amount with no published price is named in `unpriced` and left out of the figure.
  *
  * Money: decimal strings in, scaled bigints (18 places) inside, decimal strings out.
@@ -20,6 +20,11 @@ export interface TileInput {
   venue: readonly VenueRow[] | null;
   /** The wallet's rows read from the chain; null while not read or after a failed read. */
   wallet: readonly TileAmount[] | null;
+  /**
+   * What the partner says can be withdrawn now, by asset (null: an amount it does not report); null while not read or
+   * after a failed read; `none` when the partner holds nothing for this person.
+   */
+  partner: readonly { asset: string; amount: string | null }[] | null | 'none';
   /** Deposits the venue reports as still confirming; null while not read or after a failed read. */
   moving: readonly TileAmount[] | null;
   /** The published USD price of an asset, or null with none. */
@@ -36,7 +41,7 @@ export interface Tile {
   /** Whether anything at all is in it (an amount above zero). */
   any: boolean;
   /** Withdrawable only: a source that did not answer, left out of a figure made of the ones that did. */
-  missing?: Array<'wallet' | 'venue'>;
+  missing?: Array<'wallet' | 'venue' | 'partner'>;
 }
 
 export interface LockedPart {
@@ -103,20 +108,27 @@ function lockedPartsOf(rows: readonly VenueRow[]): LockedPart[] {
   return parts;
 }
 
-export function tilesOf({ venue, wallet, moving, priceOf }: TileInput): Tiles {
+export function tilesOf({ venue, wallet, partner, moving, priceOf }: TileInput): Tiles {
   // Withdrawable adds the sources that answered; one that did not is named in `missing` and left out, never counted as zero.
-  const withdrawable: Tile = {
-    ...tileOf(
-      venue === null && wallet === null
-        ? null
-        : [...(venue ?? []).map((row) => ({ asset: row.asset, amount: row.withdrawable })), ...(wallet ?? []).map((row) => ({ ...row }))],
-      priceOf,
-    ),
-    missing:
-      venue === null && wallet === null
-        ? []
-        : [...(wallet === null ? ['wallet' as const] : []), ...(venue === null ? ['venue' as const] : [])],
-  };
+  const partnerRows = partner === 'none' ? [] : partner;
+  const answered = venue !== null || wallet !== null || (partnerRows !== null && partner !== 'none');
+  const withdrawable: Tile = answered
+    ? {
+        ...tileOf(
+          [
+            ...(venue ?? []).map((row) => ({ asset: row.asset, amount: row.withdrawable })),
+            ...(wallet ?? []).map((row) => ({ ...row })),
+            ...(partnerRows ?? []).flatMap((row) => (row.amount === null ? [] : [{ asset: row.asset, amount: row.amount }])),
+          ],
+          priceOf,
+        ),
+        missing: [
+          ...(wallet === null ? ['wallet' as const] : []),
+          ...(venue === null ? ['venue' as const] : []),
+          ...(partnerRows === null || partnerRows.some((row) => row.amount === null) ? ['partner' as const] : []),
+        ],
+      }
+    : { ...tileOf(null, priceOf), missing: [] };
   const locked = tileOf(venue === null ? null : venue.map((row) => ({ asset: row.asset, amount: row.locked })), priceOf);
   const movingTile = tileOf(moving, priceOf);
   // The bar draws the tiles whose figure is known; a tile not read is left out of it, never drawn as zero.

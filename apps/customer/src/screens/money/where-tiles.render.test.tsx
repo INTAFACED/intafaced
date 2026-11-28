@@ -7,13 +7,14 @@ vi.mock('../../shared/preferences', async (original) => {
 });
 
 import { standing } from './standing';
+import type { VenueRead } from './standing-data';
 import { whereCopy } from './where-it-sits-copy';
 import { WhereTiles } from './WhereTiles';
 
 // TEST figures: a wallet that did not answer, a venue holding nothing and a partner holding 1,000 USDT.
 const AS_OF = '2026-11-28T12:00:00.000Z';
 const PRICES = { published: true, source: 'TEST prices', asOf: AS_OF, test: true, prices: [{ asset: 'USDT', usd: '1' }] } as never;
-const VENUE = { asOf: AS_OF, rows: [], vaults: { read: false, detail: '' }, staking: { read: false, detail: '' } } as const;
+const VENUE: VenueRead = { asOf: AS_OF, rows: [], vaults: { read: false, detail: '' }, staking: { read: false, detail: '' } };
 
 function Draw({ partner }: { partner: Parameters<typeof WhereTiles>[0]['partner'] }) {
   const { t } = whereCopy.useCopy();
