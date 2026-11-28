@@ -359,11 +359,18 @@ test(`${J} #8 trades in the demo environment: TEST assets only, labelled; no led
     builderFee: null,
     clientOrderKey: clientId,
   };
-  const prepared = await withKey(s.key, {
-    method: 'POST',
-    path: '/api/v1/venue/prepare',
-    body: { owner: s.owner, signer: { role: 'agent', address: s.agentAddress }, intent, venueId: demo.body.venueId },
-  });
+  // The venue door reads its market list again at most once every 5 s (svc-trade user-venue-door.ts, MARKET_MISS_REREAD_MS),
+  // so a market added just now can be refused `unknown_market` until that re-read: the same prepare (it sends nothing) until
+  // the door lists it.
+  let prepared;
+  await expect(async () => {
+    prepared = await withKey(s.key, {
+      method: 'POST',
+      path: '/api/v1/venue/prepare',
+      body: { owner: s.owner, signer: { role: 'agent', address: s.agentAddress }, intent, venueId: demo.body.venueId },
+    });
+    expect(prepared.body?.intafacedCode, JSON.stringify(prepared.body)).not.toBe('trade.venue.unknown_market');
+  }).toPass({ timeout: 20_000, intervals: [2_000] });
   expect(prepared.status, JSON.stringify(prepared.body)).toBe(200);
   // Every answer names the environment it was made in: the demo, TEST.
   expect(prepared.body).toMatchObject({ environment: 'demo', test: true });

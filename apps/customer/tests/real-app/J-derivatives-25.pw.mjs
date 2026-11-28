@@ -35,8 +35,9 @@ import { STACK_PORTS } from '../../../../tooling/scripts/local-test-facts.mjs';
 // TEST chain. #4 rests the TEST
 // BTC-USDC ladder at a TEST price the trading account can pay for, and puts it back after the step.
 //
-// #9 to #12 (a gap is named, not filled: #5 to #8, switching the account to cross, its collateral and the two positions,
-// are not built in this room yet, so they have no test here). #9's TEST setup, not a step: a TEST cross long of 2
+// #5: the TEST venue's switch `crossTiersUnpublished` withholds its cross maintenance tiers for the step, and is put back
+// after it. #9 to #12 (a gap is named, not filled: #6 to #8, switching the account to cross, its collateral and the two
+// positions, are not built in this room yet, so they have no test here). #9's TEST setup, not a step: a TEST cross long of 2
 // XCRS-PERP (the TEST venue's cross-only perpetual) at 100, bought from a TEST other trader's ask through our door,
 // signed by the person's own key; the TEST mark and the TEST ladder (`/test/set-mark`, `/test/ladder-mid`) then move to 110,
 // where the close sells into the ladder's bids. Both are put back after the step. The TEST venue pays a withdrawal from its TEST deposit address,
@@ -397,6 +398,57 @@ test(`${J} #4 buys TEST 0.01 BTC on the venue's spot market (BTC-USDC, on this f
   }
 });
 
+// ---- #5: the switch to cross, refused while the venue publishes no cross tiers ----
+
+test(`${J} #5 with the venue's cross tiers unpublished (TEST venue simulator switch), opens Switch margin mode on the venue account and picks Cross: refused naming the venue and "not published by this venue"; the account stays Isolated`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(300_000);
+  const { owner, ledger } = state();
+  const venueName = (await venueInfo()).displayName;
+  // TEST: the venue withholds its cross maintenance tiers; put back after the step.
+  expect((await testVenue('/test/switches', { crossTiersUnpublished: true })).body.crossTiersUnpublished).toBe(true);
+  try {
+    // The venue's own record: the account is isolated and the venue publishes no cross tiers.
+    const before = (await venueRecord(owner, '/account-summary')).value;
+    expect(before.marginMode).toBe('isolated');
+    expect(before.crossTiers).toEqual({ known: false });
+    const balancesBefore = (await venueRecord(owner, '/balances')).value;
+
+    const wallet = await openAccount(page);
+    const panel = page.getByTestId('margin-mode');
+    await expect(panel.getByTestId('margin-mode-line')).toHaveText('Margin mode: Isolated', { timeout: 20_000 });
+    await expect(panel.getByTestId('margin-mode-line')).toHaveAttribute('data-value', before.marginMode);
+    await expect(panel).toContainText(`From ${venueName}`);
+    await panel.getByRole('button', { name: 'Switch margin mode', exact: true }).click();
+    const asked = wallet.requests.length;
+    const sent = wallet.sends.length;
+    await panel.getByRole('button', { name: 'Cross', exact: true }).click();
+
+    // Refused before anything is signed, naming the venue and "not published by this venue".
+    const refused = panel.getByTestId('margin-mode-refused');
+    await expect(refused).toHaveAttribute('data-code', 'tiers_unpublished');
+    await expect(refused).toHaveText(
+      `Refused: cross maintenance tiers are not published by this venue (${venueName}), so this account can’t be switched to cross. Nothing was signed. The account stays Isolated.`,
+    );
+    await expect(panel.getByTestId('margin-mode-precheck')).toHaveCount(0);
+    // The wallet was asked to sign nothing for the switch.
+    expect(wallet.requests.slice(asked)).toEqual([]);
+    expect(wallet.sends.slice(sent)).toEqual([]);
+
+    // The account stays Isolated, as the venue reports it and as the room shows it; nothing moved at the venue or in our ledger.
+    const after = (await venueRecord(owner, '/account-summary')).value;
+    expect(after.marginMode).toBe('isolated');
+    expect((await venueRecord(owner, '/balances')).value).toEqual(balancesBefore);
+    await expect(panel.getByTestId('margin-mode-line')).toHaveText('Margin mode: Isolated');
+    await stepPicture();
+    expect(await ledgerOf()).toEqual(ledger);
+  } finally {
+    await testVenue('/test/switches', { crossTiersUnpublished: false });
+  }
+});
+
 // ---- #9 to #12: profit, and the move back out to spending ----
 
 const setMark = (price) => venueAt('/test/set-mark', { symbol: XCRS, price });
@@ -437,7 +489,20 @@ test(`${J} #9 closes the long at a TEST profit: the venue credits the realised p
     });
     await signedOnVenue(venue, other, order('sell', '100', 'ask'));
     // A market listed a moment ago may not be in the door's list yet: the same action, under the same key, until it takes it.
-    await expect(() => signAndSend(cross, `leverage:${owner}:${XCRS}:cross`)).toPass({ timeout: 30_000, intervals: [2_000] });
+    // Its last refusal is named if it never takes it (toPass alone reports only its timeout).
+    let lastTry = null;
+    await expect(async () => {
+      try {
+        await signAndSend(cross, `leverage:${owner}:${XCRS}:cross`);
+      } catch (err) {
+        lastTry = err;
+        throw err;
+      }
+    })
+      .toPass({ timeout: 30_000, intervals: [2_000] })
+      .catch((err) => {
+        throw new Error(`${err.message}; the door's last answer: ${String(lastTry?.message ?? lastTry).slice(0, 600)}`);
+      });
     const builder = (await (await door()).get('/api/v1/venue/status')).body.builder;
     if (builder)
       await signAndSend(

@@ -1025,6 +1025,13 @@ export interface UserVenueAccountSummary {
    * venue that reads none). Absent where the venue reports no cross figure at all.
    */
   readonly cross?: UserVenueCrossMargin | null;
+  /** The account's margin mode as the venue reports it (J-derivatives-25 #5). Absent where the venue reports none. */
+  readonly marginMode?: VenueMarginMode;
+  /**
+   * The venue's cross maintenance tiers, lowest notional first (J-derivatives-25 #5 #6), or `known: false` where it
+   * publishes none: a switch to cross is then refused before anything is signed. Absent: the venue reports none.
+   */
+  readonly crossTiers?: MaybeKnown<readonly UserVenueMarginTier[]>;
 }
 
 /**

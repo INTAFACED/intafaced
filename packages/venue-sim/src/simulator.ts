@@ -422,6 +422,14 @@ export const TEST_ADL_RULES: UserVenueAdlRules = {
  * account ends at zero, never below.
  */
 export const CROSS_LIQUIDATION_SHARE = parseAmount('0.5');
+/**
+ * The TEST venue's cross maintenance tiers (J-derivatives-25 #5 #6), lowest notional first: the rate a cross account's
+ * maintenance requirement takes at each size of its cross notional. The first matches XCRS-PERP's own rate. Every figure TEST.
+ */
+export const TEST_CROSS_TIERS: readonly UserVenueMarginTier[] = [
+  { fromNotional: parseAmount('0'), maxLeverageBps: 200_000, maintenanceRate: parseAmount('0.025') },
+  { fromNotional: parseAmount('100000'), maxLeverageBps: 100_000, maintenanceRate: parseAmount('0.05') },
+];
 export const CROSS_RULE =
   'TEST rule: cross positions share the account’s equity (its free collateral plus each cross position’s margin and result ' +
   'at the mark). The venue calls for margin while equity is below their maintenance requirement, and closes every cross ' +
@@ -475,6 +483,8 @@ export interface SimSwitches {
   otherFeesUnpublished: boolean;
   /** The venue publishes no account mode its builder addresses must be in to accrue builder fees (J-ops-console-28). */
   builderModeRequirementUnpublished: boolean;
+  /** The venue publishes no cross maintenance tiers (J-derivatives-25 #5): a switch to cross is refused before it is signed. */
+  crossTiersUnpublished: boolean;
   loseAnswers: number;
 }
 
@@ -884,6 +894,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       unpublishedTakerFeeBps: parseAmount('5'),
       otherFeesUnpublished: false,
       builderModeRequirementUnpublished: false,
+      crossTiersUnpublished: false,
       loseAnswers: 0,
       ...options.switches,
     };
@@ -3127,6 +3138,9 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       maintenanceMargin: maintenance,
       marginRatio: compare(equity, ZERO) > 0 ? { known: true, value: div(maintenance, equity, 'ceil') } : { known: false },
       cross: this.crossMarginOf(state),
+      // The TEST venue's rule: an account is isolated until one of its markets is set to cross by its own signed action.
+      marginMode: [...state.leverage.values()].some((l) => l.marginMode === 'cross') ? 'cross' : 'isolated',
+      crossTiers: this.switches.crossTiersUnpublished ? { known: false } : { known: true, value: TEST_CROSS_TIERS },
     });
   }
 
