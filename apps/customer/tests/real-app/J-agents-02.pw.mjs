@@ -256,6 +256,7 @@ test(`${J} #2 sets a per-call, a per-session and a per-period cap: the lower of 
   expect(await stored()).toMatchObject({ limits: saved.limits, agentCap: '0.01', effectivePerSession: '0.01' });
   const refusedBefore = await ownRuns('refused');
   const before = await ledgerBalances(agents.account());
+  const bookBefore = await partnerBook(agents.account());
   await session(page).getByRole('button', { name: 'Open a session' }).click();
   await expect(session(page).getByText('Session open:')).toBeVisible();
   await session(page)
@@ -275,6 +276,7 @@ test(`${J} #2 sets a per-call, a per-session and a per-period cap: the lower of 
     expect.objectContaining({ cost: '0', assetId: 'USDT' }),
   ]);
   expect(await ledgerBalances(agents.account())).toEqual(before);
+  expect(await partnerBook(agents.account()), 'nothing moved or was held at the partner').toEqual(bookBefore);
   // Raised back to 1, the person's 0.02 is the lower again, and a run whose worst case is within it is admitted.
   await setAgentCap(page, '1');
   await expect(limits(page).getByTestId('effective-per-session')).toHaveText('0.02 USDT applies');
@@ -318,6 +320,7 @@ test(`${J} #3 starts two runs together whose worst cases are each more than half
   await expect(runs.getByRole('row').filter({ hasText: 'Refused' })).toHaveCount(refusedBefore.length);
   await expect(runs.getByRole('row').filter({ hasText: 'Admitted' })).toHaveCount(executedBefore.length);
   const before = await ledgerBalances(agents.account());
+  const bookBefore = await partnerBook(agents.account());
   // With the engine held, the service records the refused run while the admitted one waits at the engine's door, and
   // exactly one run has reached the engine: the refused one was stopped before it. (The page shows both answers once
   // both are back.)
@@ -354,9 +357,11 @@ test(`${J} #3 starts two runs together whose worst cases are each more than half
   expect(ran).toMatchObject({ refusalCode: null, assetId: 'USDT' });
   expect(toUnits(ran.cost)).toBeGreaterThan(0n);
   expect(toUnits(ran.cost)).toBeLessThanOrEqual(toUnits('0.012'));
-  // Nothing is billed and nothing is held in the ledger: every balance, free and used, is as it was before the two
+  // Nothing is billed and nothing is held, in the ledger or at the partner: every balance, free and used, and the
+  // partner's own book are as they were before the two
   // runs (the admitted run is charged only when its window seals).
   expect(await ledgerBalances(agents.account())).toEqual(before);
+  expect(await partnerBook(agents.account()), 'nothing moved or was held at the partner').toEqual(bookBefore);
 });
 
 test(`${J} #4 asks for a run when the payment method's available amount, as the partner or the chain reports it, is below the worst case: a refusal naming the payment method and its figure with its source and as-of time; the engine is never called, nothing is billed; with that figure unreadable the run does not start and says why`, async ({
