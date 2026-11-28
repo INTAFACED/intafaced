@@ -5,7 +5,6 @@ import { IDENTITY_WEBAUTHN_LIST } from '@intafaced/contracts/identity-webauthn-p
 import type { ZodType } from 'zod';
 import { NOTIFY_ALERTS } from '@intafaced/contracts/notify-notify-procedures';
 import type { ProcedureInput, ProcedureOutput } from '@intafaced/contracts/procedure';
-import { PROTOCOL_VENUE_WALLET_STATUS } from '@intafaced/contracts/protocol-wallet-procedures';
 import { useSession } from '../../features/session/session';
 import { venueApi } from '../../features/trade';
 import { authoredRefusal, callAs, isVerifyFirst, type ApiResult, type AppProcedure } from '../../shared/api';
@@ -29,6 +28,7 @@ import {
   type VenueAccounts,
   type VenueTrades,
 } from './started';
+import { tradingAccounts } from './trading-accounts';
 import { BANK_ACTIVITY_LIST, type ACTIVITY_KINDS } from '@intafaced/contracts/bank-activity-procedures';
 
 type ActivityKind = (typeof ACTIVITY_KINDS)[number];
@@ -107,8 +107,8 @@ function useEver(enabled: boolean, name: string, filter: { kind: readonly Activi
 
 /**
  * The venue's balances and fills for each trading account the person has: the venue account every wallet they connected
- * owns (row d115). The wallets are svc-protocol's record of the person (`venueWallet.status`), so the answer is the same
- * on any device and after the browser is cleared; a blocked wallet is not read. Each account is then read from the venue
+ * owns (row d115), and the one their own INTAFACED wallet owns (`tradingAccounts`), so the answer is the same on any
+ * device and after the browser is cleared; a blocked wallet is not read. Each account is then read from the venue
  * through svc-trade's user-venue door, the reads Home's total, Assets and Orders make. An account the venue gives no
  * answer for is null, never an empty one. INTAFACED's ledger is not read here: a deposit into it is no deposit at the
  * venue.
@@ -117,16 +117,11 @@ function useVenueAccounts(enabled: boolean): { accounts: VenueAccounts; trades: 
   const { api, userId } = useSession();
   const { resource } = useResource(async (signal): Promise<ApiResult<{ accounts: VenueAccounts; trades: VenueTrades }>> => {
     if (!enabled || !userId) return authoredRefusal('aborted', { key: 'beforeDispatch' });
-    const wallets = await api.call(PROTOCOL_VENUE_WALLET_STATUS, undefined, { signal });
-    if (!wallets.ok) return wallets;
-    const owners = new Set(
-      wallets.data.connections
-        .filter((connection) => connection.status !== 'blocked')
-        .map((connection) => connection.address.toLowerCase()),
-    );
+    const accounts = await tradingAccounts(api, signal);
+    if (!accounts.ok) return accounts;
     const venue = venueApi(api);
     const read = await Promise.all(
-      [...owners].map(async (owner) => {
+      accounts.data.owners.map(async (owner) => {
         // Every fill since the account began: one is enough for a first trade.
         const [balances, fills] = await Promise.all([venue.balances(owner, signal), venue.fills(owner, EPOCH, signal)]);
         return {
@@ -138,8 +133,9 @@ function useVenueAccounts(enabled: boolean): { accounts: VenueAccounts; trades: 
     return {
       ok: true,
       data: {
-        accounts: { state: 'read', accounts: read.map((account) => account.balances) },
-        trades: { state: 'read', accounts: read.map((account) => account.traded) },
+        // The INTAFACED wallet's record unread: an account that may hold a deposit or a fill, so one with no answer.
+        accounts: { state: 'read', accounts: [...read.map((account) => account.balances), ...(accounts.data.ownUnread ? [null] : [])] },
+        trades: { state: 'read', accounts: [...read.map((account) => account.traded), ...(accounts.data.ownUnread ? [null] : [])] },
       },
     };
   }, `started-venue:${userId}:${enabled}`);
