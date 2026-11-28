@@ -9,11 +9,16 @@
  * 5. Paths: futures/liquidation-tick.ts
  * 6. RED: underwater position without ladder posts a full close
  */
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { parseAmount as amt, type AccountRef, type Amount, type Balance, type PostRequest } from '@intafaced/ledger-client';
 import { memoryLiquidationAttemptStore, runLiquidationTick, type LiquidationPositionRow } from './liquidation-tick.js';
 import { memoryAcceptedMarkStore } from './accepted-mark.js';
 import type { FuturesLadderPolicy } from './maintenance-ladder.js';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
 
 /** Every call the tick makes to the old full-close planner. It must make none, on any path. */
 const planner = vi.hoisted(() => ({ calls: [] as string[] }));
@@ -147,5 +152,17 @@ describe('liquidation tick never falls through to the full-close planner', () =>
     expect(published.items.map((i) => i.outcome)).not.toContain('skipped_d3_unset');
     expect(posts.length).toBeGreaterThan(0);
     expect(planner.calls).toEqual([]);
+  });
+});
+
+// Kept source pins: what these read is wired where no test can call it yet, or on paths a behaviour test does not drive.
+// Each pin stays until a behaviour test holds the same property on every path.
+describe('kept source pins', () => {
+  it('liquidation-tick.ts does not fall through to planLiquidation (kept source pin)', () => {
+    const src = readFileSync(join(HERE, 'liquidation-tick.ts'), 'utf8');
+    expect(src).not.toMatch(/planLiquidation\(/);
+    expect(src).not.toMatch(/summarizeLiquidation/);
+    expect(src).toMatch(/trade\.ladder_unset/);
+    expect(src).toMatch(/if \(!deps\.ladder\)/);
   });
 });

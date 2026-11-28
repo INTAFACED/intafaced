@@ -6,6 +6,9 @@
  * schema, with the ladder setting blank and with each test ladder published. The booted service's tick receives the
  * same (futures-host-liquidation.boot.test.ts, "the tick’s ladder is the owner’s published policy, or none").
  */
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { tradeEnvOf } from '../__tests__/entry.js';
 import { futuresJobsHostDeps } from './futures-jobs-host.js';
@@ -46,5 +49,15 @@ describe('WIDE_POLICY is not claimed as production D3', () => {
       const deps = futuresJobsHostDeps(tradeEnvOf({ TRADE_FUTURES_LADDER_POLICY: JSON.stringify(published) }), PARTS);
       expect(deps.ladderPolicy).toEqual(published);
     }
+  });
+});
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+describe('kept source pins', () => {
+  it('does not tell the next reader that production uses DEFAULT_FUTURES_LADDER_POLICY (kept source pin)', () => {
+    const src = readFileSync(join(here, 'partial-liquidation-real-book.test.ts'), 'utf8');
+    expect(src).not.toMatch(/Production still uses DEFAULT_FUTURES_LADDER_POLICY/);
+    expect(src).toMatch(/Test harness only/);
   });
 });

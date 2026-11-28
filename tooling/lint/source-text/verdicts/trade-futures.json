@@ -770,6 +770,17 @@
     "why": "Imports the tracker's FEATURES list as a module and reads trade.futures' status from it. The original source pin is also kept, verbatim, beside the behaviour test (its file's 'kept source pins' block, or the file itself for a delete): no futures test loses a protection in this part, and each pin goes only when a behaviour test holds the same property on every path."
   },
   {
+    "file": "services/svc-trade/src/futures/futures-wide-policy-not-production.test.ts",
+    "target": "partial-liquidation-real-book.test.ts",
+    "verdict": "rewrite",
+    "asserts": "Production does not use the wide test policy as its ladder.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/futures-jobs-tick-wiring.test.ts#passes the ladder policy through with no fallback"
+    },
+    "why": "The test only read a comment in another test file; that the live tick takes the passed ladder or none is asserted by the wiring test, and futures-ladder-default-not-production.test.ts asserts no placeholder ships. The original source pin is also kept, verbatim, beside the behaviour test (its file's 'kept source pins' block, or the file itself for a delete): no futures test loses a protection in this part, and each pin goes only when a behaviour test holds the same property on every path."
+  },
+  {
     "file": "services/svc-trade/src/futures/futures-ws-open-close-unrealized-null.test.ts",
     "target": "position-service.ts",
     "verdict": "rewrite",
@@ -792,6 +803,94 @@
     "why": "Calls presentInsuranceListingPolicy and the public policy door and asserts both answer the empty-pot block and owner_unset size. The index.ts line that hands this value on is no longer pinned by text: index.ts boots (top-level await, listen) at import, so no test can call it; the class fix is an importable host assembly. The original source pin is also kept, verbatim, beside the behaviour test (its file's 'kept source pins' block, or the file itself for a delete): no futures test loses a protection in this part, and each pin goes only when a behaviour test holds the same property on every path."
   },
   {
+    "file": "services/svc-trade/src/futures/liquidation-planner.test.ts",
+    "target": "./liquidation-planner.ts",
+    "verdict": "rewrite",
+    "asserts": "An omitted maintenanceBps is no 50% table: a positive-equity position below 50% is not liquidated until a line is named.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/liquidation-planner.test.ts#does not invent a 50% maintenance table"
+    },
+    "why": "Plans a long at 40% equity with maintenanceBps omitted (no liquidation) and with 5000 named (below_maintenance). The original source pin is also kept, verbatim, in its file's 'kept source pins' block: this test guards money, and a test of money keeps every protection it has until a behaviour test holds the same property on every path."
+  },
+  {
+    "file": "services/svc-trade/src/futures/liquidation-tick-ladder-required.test.ts",
+    "target": "liquidation-tick.ts",
+    "verdict": "rewrite",
+    "asserts": "Without a published ladder the tick skips an underwater position rather than flattening it.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/liquidation-tick-ladder-required.test.ts#omitted ladder skips an underwater position — no post, no close"
+    },
+    "why": "That test (same file) runs the tick with no ladder on an underwater long and asserts skipped_d3_unset, trade.ladder_unset, 'will not flatten', zero posts and no close. The original source pin is also kept, verbatim, in its file's 'kept source pins' block: this test guards money, and a test of money keeps every protection it has until a behaviour test holds the same property on every path."
+  },
+  {
+    "file": "services/svc-trade/src/futures/liquidation-tick.test.ts",
+    "target": "./liquidation-tick.ts",
+    "verdict": "rewrite",
+    "asserts": "With the policy omitted the tick does not fall back to placeholder rungs.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/liquidation-tick.test.ts#ladder without owner D3 policy skips — never seizes on DEFAULT placeholders"
+    },
+    "why": "That test (same file) runs the tick with no policy and asserts trade.ladder_d3_unset, nothing posted or closed. The original source pin is also kept, verbatim, in its file's 'kept source pins' block: this test guards money, and a test of money keeps every protection it has until a behaviour test holds the same property on every path."
+  },
+  {
+    "file": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts",
+    "target": "../index.ts",
+    "verdict": "rewrite",
+    "asserts": "The live jobs carry no ADL policy and no maxReduceBps, and pass the ladder through with no test bps.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts#live jobs omit ADL policy and do not copy test ladder bps"
+    },
+    "why": "@ts-expect-error proves FuturesJobsDeps has no adl or maxReduceBps slot; futures-jobs-tick-wiring.test.ts asserts the live tick gets no adl and the passed ladder or none. The index.ts line that hands this value on is no longer pinned by text: index.ts boots (top-level await, listen) at import, so no test can call it; the class fix is an importable host assembly. The original source pin is also kept, verbatim, in the file's 'kept source pins' block (CI review on #11291): a money test keeps every protection, and index.ts cannot be called from a test until the host assembly is importable."
+  },
+  {
+    "file": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts",
+    "target": "../router.ts",
+    "verdict": "rewrite",
+    "asserts": "No tRPC procedure runs the liquidation tick, the planner or ADL.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts#router.ts has no liquidation recut"
+    },
+    "why": "Builds the trade router and asserts no procedure path names the tick, the planner or ADL. The original source pin is also kept, verbatim, beside the behaviour test (its file's 'kept source pins' block, or in place in matched-liquidation): a money test keeps every protection it has, and index.ts cannot be called from a test until the host assembly is importable."
+  },
+  {
+    "file": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts",
+    "target": "adl-last-resort.ts",
+    "verdict": "rewrite",
+    "asserts": "ADL has no maxReduceBps default: a policy without one, or with 0, -1 or 10001, refuses trade.adl_unconfigured and reduces nothing.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts#adl-last-resort.ts does not default maxReduceBps"
+    },
+    "why": "Runs runAdlLastResort with each unconfigured policy and asserts the refusal and an idle reducer. The original source pin is also kept, verbatim, beside the behaviour test (its file's 'kept source pins' block, or in place in matched-liquidation): a money test keeps every protection it has, and index.ts cannot be called from a test until the host assembly is importable."
+  },
+  {
+    "file": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts",
+    "target": "futures-jobs.ts",
+    "verdict": "rewrite",
+    "asserts": "The live jobs carry no ADL policy and no maxReduceBps, and pass the ladder through with no test bps.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts#live jobs omit ADL policy and do not copy test ladder bps"
+    },
+    "why": "@ts-expect-error proves FuturesJobsDeps has no adl or maxReduceBps slot; futures-jobs-tick-wiring.test.ts asserts the live tick gets no adl and the passed ladder or none. The index.ts line that hands this value on is no longer pinned by text: index.ts boots (top-level await, listen) at import, so no test can call it; the class fix is an importable host assembly. The original source pin is also kept, verbatim, in the file's 'kept source pins' block (CI review on #11291): a money test keeps every protection, and index.ts cannot be called from a test until the host assembly is importable."
+  },
+  {
+    "file": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts",
+    "target": "liquidation-tick.ts",
+    "verdict": "rewrite",
+    "asserts": "When insurance cannot cover the shortfall the tick checks the bound, then answers through the ADL gate, and never flattens, posts or closes.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts#tick insurance-underfunded path calls the ADL gate (ladder only — no flatten fallback)"
+    },
+    "why": "Runs the live tick with insurance short (skipped_insurance_underfunded with the gate's trade.adl_unconfigured, no posts, no close) and covered (the gate is never reached); the replay park is driven by liquidation-rung-machine.test.ts#M2: when insurance genuinely cannot cover the grown leg. The original source pin is also kept, verbatim, beside the behaviour test (its file's 'kept source pins' block, or in place in matched-liquidation): a money test keeps every protection it has, and index.ts cannot be called from a test until the host assembly is importable."
+  },
+  {
     "file": "services/svc-trade/src/futures/list-open-no-invent-mark.test.ts",
     "target": "position-service.ts",
     "verdict": "rewrite",
@@ -801,6 +900,17 @@
       "ref": "services/svc-trade/src/futures/list-open-no-invent-mark.test.ts#reads tryMarkForMarking and never writes a zero mark"
     },
     "why": "Lists a stored row through a PositionService over a sql stub with no quote (null, mark_missing), a stale quote (null, mark_unusable) and a usable one (its price), and asserts every query was a read. The original source pin is also kept, verbatim, beside the behaviour test (its file's 'kept source pins' block, or the file itself for a delete): no futures test loses a protection in this part, and each pin goes only when a behaviour test holds the same property on every path."
+  },
+  {
+    "file": "services/svc-trade/src/futures/margin-call-transport.test.ts",
+    "target": "futures-jobs.ts",
+    "verdict": "rewrite",
+    "asserts": "The live liquidation tick delivers margin calls into the durable store the REST door reads.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/futures-jobs-tick-wiring.test.ts#delivers margin calls through the durable store the REST door reads"
+    },
+    "why": "That test calls the live tick's notifyMarginCall and asserts it inserts into trade.position_margin_calls on the jobs' own sql. The original source pin is also kept, verbatim, in its file's 'kept source pins' block: this test guards money, and a test of money keeps every protection it has until a behaviour test holds the same property on every path."
   },
   {
     "file": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts",
@@ -889,6 +999,39 @@
       "ref": "services/svc-trade/src/futures/mark-from-venue.test.ts#okx-spot → real public MarketDataAdapter, reached by its id"
     },
     "why": "The test read the wording of a boot log line and an env comment; that okx-spot resolves to a real adapter is asserted by that test and 'the three ids resolve to DIFFERENT adapters'. The original source pin is also kept, verbatim, beside the behaviour test (its file's 'kept source pins' block, or the file itself for a delete): no futures test loses a protection in this part, and each pin goes only when a behaviour test holds the same property on every path."
+  },
+  {
+    "file": "services/svc-trade/src/futures/matched-liquidation.money.test.ts",
+    "target": "futures-jobs.ts",
+    "verdict": "rewrite",
+    "asserts": "The live tick pulls a trader's growing orders from the bound matched-order book before any rung.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/futures-jobs-tick-wiring.test.ts#pulls the trader’s growing orders from the matched-order book"
+    },
+    "why": "The text read is replaced by the wiring test, which runs the live liquidation job with a bound matched port and asserts the tick receives that port and its increasingOrders; this test's behaviour assertions are unchanged. The original source pin is also kept, verbatim, beside the behaviour test (its file's 'kept source pins' block, or in place in matched-liquidation): a money test keeps every protection it has, and index.ts cannot be called from a test until the host assembly is importable."
+  },
+  {
+    "file": "services/svc-trade/src/futures/options-rfq.money.test.ts",
+    "target": "../router.ts",
+    "verdict": "rewrite",
+    "asserts": "No tRPC procedure is an options RFQ door.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/options-rfq.money.test.ts#router.ts / matching not recut"
+    },
+    "why": "Builds the trade router and asserts no procedure path names an options RFQ (the OTC desk's spot rfq.* are left); the svc-matching file-name walk is kept. The original source pin is also kept, verbatim, beside the behaviour test (its file's 'kept source pins' block, or in place in matched-liquidation): a money test keeps every protection it has, and index.ts cannot be called from a test until the host assembly is importable."
+  },
+  {
+    "file": "services/svc-trade/src/futures/options-rfq.money.test.ts",
+    "target": "options-rfq.ts",
+    "verdict": "rewrite",
+    "asserts": "RFQ capacity comes from TRADE_OPTIONS_RFQ_CAPACITY and refuses blank before any post; the book's leverage cap is never inherited.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/options-rfq.money.test.ts#options-rfq.ts refuses unset capacity and does not copy book leverage"
+    },
+    "why": "With the env blank, quoteOptionsRfq refuses naming the env and never posts; with capacity set and no off-book cap, a book cap of 10, '10' or 1 still refuses; a named off-book cap (input or env) is used as given. The original source pin is also kept, verbatim, beside the behaviour test (its file's 'kept source pins' block, or in place in matched-liquidation): a money test keeps every protection it has, and index.ts cannot be called from a test until the host assembly is importable."
   },
   {
     "file": "services/svc-trade/src/futures/portfolio-margin-refuse.money.test.ts",
