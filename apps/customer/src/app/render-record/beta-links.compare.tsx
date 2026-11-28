@@ -13,15 +13,12 @@ import { betaRoomList, type BetaRooms } from '../beta-volt';
 import { betaHidden } from '../feature-registry';
 import { rooms } from '../navigation';
 import betaScreens from '../beta-screens.json';
-import { DROPPED } from './beta-dropped';
+import { looseWords } from './fixtures/beta-dropped-words';
 import { renderPart } from './harness';
 
-// A dropped link is drawn here as an empty marker, so the words left beside it can be read; the beta's build draws nothing.
-vi.mock('react/jsx-runtime', async (original) =>
-  (await import('../beta-links')).betaRuntime(await original<JsxRuntime>(), (await import('./beta-dropped')).DroppedMarker),
-);
+vi.mock('react/jsx-runtime', async (original) => (await import('./fixtures/beta-dropped-words')).markDropped(await original<JsxRuntime>()));
 vi.mock('react/jsx-dev-runtime', async (original) =>
-  (await import('../beta-links')).betaRuntime(await original<JsxRuntime>(), (await import('./beta-dropped')).DroppedMarker),
+  (await import('./fixtures/beta-dropped-words')).markDropped(await original<JsxRuntime>()),
 );
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -55,15 +52,6 @@ describe("the beta's rooms link to no room the beta hides", () => {
       return path !== undefined && betaHidden(path);
     });
     expect(dead, `${route} links to rooms the beta hides`).toEqual([]);
-    const page = new DOMParser().parseFromString(html, 'text/html');
-    const loose = [...page.querySelectorAll(`[${DROPPED}]`)].flatMap((marker) => {
-      const words = [...(marker.parentElement?.childNodes ?? [])]
-        .filter((node) => node.nodeType === 3)
-        .map((node) => node.textContent ?? '')
-        .join('')
-        .trim();
-      return words ? [`${marker.getAttribute(DROPPED)}: ${words}`] : [];
-    });
-    expect(loose, `${route} keeps the words beside a link the beta drops`).toEqual([]);
+    expect(looseWords(html), `${route} keeps the words beside a link the beta drops`).toEqual([]);
   });
 });
