@@ -46,6 +46,7 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
   let ledger!: MemoryLedger;
   let posts: string[];
   let p2p!: P2pService;
+  let build!: (over?: { ledgerEscrow?: boolean }) => P2pService;
 
   beforeAll(async () => {
     db = await createTestDatabase({ service: 'p2p', url: process.env.TEST_DATABASE_URL, migrations });
@@ -68,17 +69,20 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     };
     const counting = ledger;
     const instruments = new InstrumentService(sql);
-    p2p = new P2pService(sql, counting, new MemoryEventBus('svc-p2p'), {
-      instruments,
-      feeBps: 30,
-      deadlines: {
-        escrowSeconds: 120,
-        paymentSeconds: 900,
-        releaseSeconds: 1800,
-        disputeSeconds: 604_800,
-        escalationRecheckSeconds: 3_600,
-      },
-    });
+    build = (over = {}) =>
+      new P2pService(sql, counting, new MemoryEventBus('svc-p2p'), {
+        instruments,
+        feeBps: 30,
+        deadlines: {
+          escrowSeconds: 120,
+          paymentSeconds: 900,
+          releaseSeconds: 1800,
+          disputeSeconds: 604_800,
+          escalationRecheckSeconds: 3_600,
+        },
+        ...over,
+      });
+    p2p = build();
     await instruments.registerMethodSchema({
       methodId: 'sepa',
       country: ANY_COUNTRY,
@@ -163,6 +167,27 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     });
     expect(trade).toMatchObject({ status: 'escrowed', escrowKind: 'ledger', contract: null });
     expect(posts).toEqual([`p2p.escrow.lock:${trade.id}`]);
+  });
+
+  it('custody off, the ledger escrow is refused by name before anything is locked; the contract escrow still takes', async () => {
+    p2p = build({ ledgerEscrow: false });
+    expect(p2p.ledgerEscrowOffered).toBe(false);
+    const { id } = await offer();
+    const tradeId = crypto.randomUUID();
+    const ledgerTake = p2p.takeOffer({ tradeId, offerId: id, takerId: BUYER, amount: parseAmount('20'), method: 'sepa', tier: 'basic' });
+    expect(await refusal(ledgerTake)).toBe('p2p.ledger_escrow_off');
+    // Nothing was posted and no order was made: the offer's remaining amount is untouched.
+    expect(posts).toEqual([]);
+    expect(await sql`SELECT id FROM p2p.p2p_trades WHERE id = ${tradeId}`).toHaveLength(0);
+    expect((await p2p.getOffer(id, BUYER)).remainingAmt).toBe(parseAmount('200'));
+    const trade = await takeContract(id);
+    expect(trade).toMatchObject({ status: 'created', escrowKind: 'contract' });
+    expect(posts).toEqual([]);
+  });
+
+  it('custody on (unset), the ledger escrow is offered', () => {
+    expect(build().ledgerEscrowOffered).toBe(true);
+    expect(build({ ledgerEscrow: true }).ledgerEscrowOffered).toBe(true);
   });
 
   it('the contract escrow is the buyer’s choice on a sell ad; a seller taking a buy ad is refused', async () => {

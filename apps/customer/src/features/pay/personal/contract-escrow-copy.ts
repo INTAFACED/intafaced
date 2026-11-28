@@ -6,6 +6,7 @@ const en = {
   escrowChosenAtOrder: 'Chosen when you place the order, and fixed after.',
   escrowLedger: 'Ledger escrow',
   escrowLedgerHint: 'INTAFACED’s ledger holds the seller’s coins until release.',
+  escrowLedgerOff: 'Not offered: INTAFACED holds no one’s coins in this build, so a contract holds the seller’s.',
   escrowContract: 'Contract escrow (TEST)',
   escrowContractHint:
     'A contract on {network} holds the seller’s coins, and INTAFACED holds none of them. Release pays your own wallet. TEST network; the contract’s audit is external.',

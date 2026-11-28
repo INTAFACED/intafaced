@@ -78,7 +78,7 @@ export function stackCustodyOff(stateDir = localStackState()) {
 /**
  * The custody switch this stack starts its services with (OWNER 226, OWNER 288): `LOCAL_STACK_CUSTODY_LAYER` on a start,
  * `on` when unset, for the journeys marked Later: custody. Every service that carries `LEDGER_CUSTODY_LAYER` (svc-ledger,
- * svc-bank, svc-pay, svc-trade, svc-matching: local-stack-services/) takes this one value, so the stack never runs a
+ * svc-bank, svc-pay, svc-trade, svc-matching, svc-p2p: local-stack-services/) takes this one value, so the stack never runs a
  * ledger and a book on different switches. `off` runs them as the launch build does (the beta, #11019).
  */
 export function startCustodyLayer(env = process.env) {
