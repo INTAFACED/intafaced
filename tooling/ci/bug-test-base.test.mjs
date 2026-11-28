@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import {
   bugCandidates,
   bugOf,
+  buildFilter,
   importProblems,
   isTestPath,
   judgeNode,
@@ -359,4 +360,19 @@ test('a fix whose every changed file is a test passes without a base run; one th
   } finally {
     r.done();
   }
+});
+
+// PR #11330: the app's test imported @intafaced/i18n/t, and `...^@intafaced/customer` built 0 packages.
+test("the base build selects what the tests import: an app's dependencies, a package's dependencies and itself", () => {
+  const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+  const scope = (filter) => {
+    const r = spawnSync('pnpm', ['-s', 'turbo', 'run', 'build', `--filter=${filter}`, '--dry=json'], { cwd: ROOT, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout).packages;
+  };
+  const app = scope(buildFilter('@intafaced/customer', true));
+  assert.ok(app.includes('@intafaced/i18n'), `the app's build leaves out @intafaced/i18n: ${app.join(', ')}`);
+  assert.ok(!app.includes('@intafaced/customer'), 'the app itself is not built: its tests run from source');
+  const pkg = scope(buildFilter('@intafaced/i18n', false));
+  assert.ok(pkg.includes('@intafaced/i18n'), `the package's build leaves out the package: ${pkg.join(', ')}`);
 });
