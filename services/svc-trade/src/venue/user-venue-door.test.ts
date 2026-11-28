@@ -14,7 +14,7 @@ import {
 } from '@intafaced/venue-contracts';
 import { creditDepositLogs, startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { HttpUserVenue, readDepositRoute, readWalletReads } from './http-user-venue.js';
-import { listedTestStore } from './venue-listing-store.js';
+import { listedTestStore, type MemoryVenueListingStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore, type PreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, parseBuilderFee, type BuilderFeeValue } from './user-venue-door.js';
@@ -192,7 +192,14 @@ describe('UserVenueDoor against the TEST simulator over loopback HTTP', () => {
   afterAll(async () => closeServer(server));
 
   function door(
-    opts: { store?: PreparedActionStore; builder?: BuilderFeeValue | null; stepUp?: StepUpCheck; appEnv?: string; now?: () => Date } = {},
+    opts: {
+      store?: PreparedActionStore;
+      builder?: BuilderFeeValue | null;
+      stepUp?: StepUpCheck;
+      appEnv?: string;
+      now?: () => Date;
+      listings?: MemoryVenueListingStore;
+    } = {},
   ) {
     const store = opts.store ?? new InMemoryPreparedActionStore();
     let connects = 0;
@@ -208,7 +215,7 @@ describe('UserVenueDoor against the TEST simulator over loopback HTTP', () => {
       slippageCapBps: null,
       closeSlippageBps: 1000,
       now: opts.now ?? (() => new Date()),
-      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC', 'BTC-PERP'])),
+      listings: new StoreVenueRoutingGate(opts.listings ?? listedTestStore(['BTC-USDC', 'BTC-PERP'])),
     });
     return { d, store, connects: () => connects };
   }
@@ -500,6 +507,56 @@ describe('UserVenueDoor against the TEST simulator over loopback HTTP', () => {
     await expect(d.preview(principal, owner, order(45, { symbol: 'FRESH-USDC', side: 'sell' }))).rejects.toMatchObject({
       refusal: { code: 'builder_fee_not_published' },
     });
+    expect(markets).toHaveBeenCalledTimes(3);
+  });
+
+  it('a market the venue lists and we approved since the last list read is found at once, inside the 5s window (#11322)', async () => {
+    let t = Date.UTC(2026, 10, 9, 12);
+    const venueId = (await door().d.venue()).venue.id;
+    // Our approved listing for FRESH-USDC is written while another order's read of the venue's list is still fresh.
+    const { d } = door({
+      builder: null,
+      now: () => new Date(t),
+      listings: listedTestStore(['BTC-USDC', 'BTC-PERP', 'FRESH-USDC'], venueId),
+    });
+    const venue = await d.venue();
+    const listed = venue.markets.bind(venue);
+    const markets = vi.spyOn(venue, 'markets');
+    // Another caller's order reads the list at t: it does not hold FRESH-USDC yet.
+    await d.preview(principal, owner, order(46, { price: a('50000') }));
+    expect(markets).toHaveBeenCalledTimes(1);
+    // 1s later the venue lists FRESH-USDC; an order on it is found, not refused unknown_market from the list just read.
+    t += 1_000;
+    markets.mockImplementationOnce(async (account) => {
+      const list = await listed(account);
+      return { ...list, value: [...list.value, { ...list.value.find((m) => m.symbol === 'BTC-USDC')!, symbol: 'FRESH-USDC' }] };
+    });
+    const fresh = (n: number) => d.preview(principal, owner, order(n, { symbol: 'FRESH-USDC', side: 'sell' }));
+    await expect(fresh(47)).rejects.toMatchObject({ refusal: { code: 'builder_fee_not_published' } });
+    expect(markets).toHaveBeenCalledTimes(2);
+    // A symbol with no approved listing still refuses from the list just read, with no venue read.
+    await expect(d.preview(principal, owner, order(48, { symbol: 'NOPE-USDC', side: 'sell' }))).rejects.toMatchObject({
+      refusal: { code: 'unknown_market' },
+    });
+    expect(markets).toHaveBeenCalledTimes(2);
+  });
+
+  it('an approved listing the venue does not list re-reads the venue at most once per symbol every 5 seconds', async () => {
+    let t = Date.UTC(2026, 10, 9, 12);
+    const venueId = (await door().d.venue()).venue.id;
+    const { d } = door({ builder: null, now: () => new Date(t), listings: listedTestStore(['BTC-USDC', 'GONE-USDC'], venueId) });
+    const venue = await d.venue();
+    const markets = vi.spyOn(venue, 'markets');
+    await d.preview(principal, owner, order(49, { price: a('50000') }));
+    expect(markets).toHaveBeenCalledTimes(1);
+    const gone = (n: number) => d.preview(principal, owner, order(n, { symbol: 'GONE-USDC', side: 'sell' }));
+    t += 1_000;
+    await expect(gone(50)).rejects.toMatchObject({ refusal: { code: 'unknown_market' } });
+    expect(markets).toHaveBeenCalledTimes(2);
+    for (let n = 51; n < 60; n += 1) await expect(gone(n)).rejects.toMatchObject({ refusal: { code: 'unknown_market' } });
+    expect(markets).toHaveBeenCalledTimes(2);
+    t += 5_000;
+    await expect(gone(60)).rejects.toMatchObject({ refusal: { code: 'unknown_market' } });
     expect(markets).toHaveBeenCalledTimes(3);
   });
 
