@@ -325,6 +325,11 @@ pub trait PartnerBook {
         user_id: &str,
         q: &crate::partner::MovesQuery,
     ) -> Result<Vec<crate::partner::Move>, FeedError>;
+    /// Whether the partner is down for this person, so its record of their moves can't be read now
+    /// (J-portfolio-03 #8: the history list then fails and offers Try again, never reads as empty).
+    fn down(&self, _user_id: &str) -> bool {
+        false
+    }
 }
 
 /// `ActivityServiceOptions` and the space lister: what one read is given.

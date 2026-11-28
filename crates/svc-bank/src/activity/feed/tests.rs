@@ -2852,6 +2852,49 @@ fn the_test_fault_fails_a_partner_held_persons_history_as_it_fails_the_ledgers()
     );
 }
 
+/// The partner's record while the partner is down for the person: `Book`'s moves, and `down` true.
+struct DownBook(Book);
+
+impl PartnerBook for DownBook {
+    fn holds(&self, user_id: &str) -> bool {
+        self.0.holds(user_id)
+    }
+    fn moves(&self, user_id: &str, q: &MovesQuery) -> Result<Vec<Move>, FeedError> {
+        self.0.moves(user_id, q)
+    }
+    fn down(&self, _: &str) -> bool {
+        true
+    }
+}
+
+#[test]
+fn a_partner_down_for_the_person_fails_their_history_rather_than_ending_it_short() {
+    // J-portfolio-03 #8 on the launch model: a partner that can't be read now fails the page (Try again), never an
+    // empty or short list.
+    let one = || {
+        Book(vec![mv(
+            "move-1",
+            (crate::partner::PAY_INS_OWNER, None),
+            (ALICE, None),
+            "100",
+            1,
+        )])
+    };
+    let spaces = rent();
+    let down = DownBook(one());
+    let up = one();
+    let downed = Feed {
+        partner: Some(&down),
+        ..feed(&Down, &spaces)
+    };
+    assert_eq!(downed.list(ALICE, &q()), Err(FeedError::Unavailable));
+    let healthy = Feed {
+        partner: Some(&up),
+        ..feed(&Down, &spaces)
+    };
+    assert_eq!(healthy.list(ALICE, &q()).unwrap().items.len(), 1);
+}
+
 #[test]
 fn collect_gathers_every_matching_line_in_the_range_newest_first() {
     let ledger = fake(seven(), false);

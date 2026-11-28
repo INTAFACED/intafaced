@@ -207,6 +207,11 @@ impl<'a> Custody<'a> {
 }
 
 impl Held<'_> {
+    /// Whether the partner is down for this person (their `down` switch).
+    pub fn down(&self, user_id: &str) -> bool {
+        self.partner.switches(user_id).down
+    }
+
     /// The partner's name on every figure.
     pub fn label(&self) -> &'static str {
         super::LABEL

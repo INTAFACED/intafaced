@@ -3,11 +3,11 @@ import { randomBytes } from 'node:crypto';
 import { createWalletClient, encodeFunctionData, http, parseAbi, parseUnits } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { api, journeyState, startService, stopService } from './stack.mjs';
+import { api, journeyState } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { CHAIN_ID, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
-import { fundAtPartner, holdAtPartner, setPartner } from './partner.mjs';
+import { fundAtPartner, holdAtPartner, setPartner, withPartner } from './partner.mjs';
 import { ownSpotMarket } from './own-market.mjs';
 import { otherTraderKey, otherTraderRun, testVenue, venueAccount, venueForThisFile, venueInfo, venueRecord } from './venue.mjs';
 
@@ -923,17 +923,15 @@ test(`${J} #8 opens activity on the launch model when it is empty, fails or is r
   expect(lines.length, 'the partner holds more than a page of lines').toBeGreaterThan(50);
   for (const line of lines) expect(line.heldAt?.label).toBe(PARTNER_BANK);
 
-  // Failed: with the bank stopped, the partner's record can't be read: the list says so and offers Try again, and does
-  // not read as empty. Once the bank is back, Try again shows the partner's lines.
-  try {
-    await stopService('bank');
+  // Failed: with the TEST partner bank down for this person (its `down` switch), its record of their moves can't be read:
+  // the list says so and offers Try again, and does not read as empty. Once the partner is back, Try again shows its lines.
+  // The bank isn't restarted: a restart replays the TEST partner's record under new move ids (svc-bank partner/mod.rs).
+  await withPartner(fresh, { down: true }, async () => {
     await page.goto('/money/activity');
     await expect(block('error')).toContainText('Couldn’t load your activity', { timeout: 60_000 });
     await expect(block('error').getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
     await expect(block('empty')).toHaveCount(0);
-  } finally {
-    await startService('bank');
-  }
+  });
   await block('error').getByRole('button', { name: 'Try again', exact: true }).click();
   await expect(rows).toHaveCount(50, { timeout: 30_000 });
   for (const source of await rows.evaluateAll((trs) => trs.map((tr) => tr.getAttribute('data-source')))) expect(source).toBe('partner');
@@ -942,8 +940,7 @@ test(`${J} #8 opens activity on the launch model when it is empty, fails or is r
   const more = list.getByTestId('money-more');
   await expect(more.getByRole('button', { name: 'Load more from your partner account', exact: true })).toBeVisible();
   const shownBefore = await rows.allInnerTexts();
-  try {
-    await stopService('bank');
+  await withPartner(fresh, { down: true }, async () => {
     await more.getByRole('button', { name: 'Load more from your partner account', exact: true }).click();
     await expect(more.getByTestId('money-more__note')).toHaveText('Couldn’t load more.', { timeout: 60_000 });
     await expect(rows).toHaveCount(50);
@@ -951,9 +948,7 @@ test(`${J} #8 opens activity on the launch model when it is empty, fails or is r
     await expect(block('error')).toHaveCount(0);
     await more.scrollIntoViewIfNeeded();
     await stepPicture();
-  } finally {
-    await startService('bank');
-  }
+  });
   await more.getByRole('button', { name: 'Try again', exact: true }).click();
   await expect(rows).toHaveCount(lines.length, { timeout: 30_000 });
   await expect.poll(async () => (await rows.allInnerTexts()).slice(0, 50)).toEqual(shownBefore);
