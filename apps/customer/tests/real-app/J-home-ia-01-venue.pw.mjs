@@ -1,5 +1,5 @@
 // World: book, restart
-import { randomBytes } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { EDGE, ORIGIN, api, journeyState, restartWithSetting } from './stack.mjs';
@@ -429,5 +429,53 @@ test(`with no wallet connected, Home and Assets total the partner account and sa
     await expect(page.getByTestId('assets-connect-first')).toHaveText('Connect your wallet to see what it holds and your venue account.');
     await expect(page.locator('main').first()).not.toContainText(/INTAFACED balance/i);
     await testInfo.attach(`no-wallet-assets-${size.name}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
+  }
+});
+
+// Not a step of its own: the person's own INTAFACED wallet (J-wallet-22, svc-protocol's record of it) is one of their
+// trading accounts on Home, as any wallet they connected to their account is. With no other wallet connected and
+// TEST USDC the venue reports in that wallet's account, Get started reads Funded done and Open positions and orders says
+// nothing is open, never "Connect a wallet", on a laptop and a phone. Nothing is kept in the browser for this.
+test(`the person's own INTAFACED wallet is a trading account on Home: a deposit the venue reports in its account turns Funded done, and Open positions and orders does not ask for a wallet`, async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(240_000);
+  const who = await signUp(page, 'hmw');
+  await verify(page, who);
+  const client = await api(who);
+  const { publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+  const made = await client.post('/api/protocol/trpc/embeddedWallet.create', {
+    passkey: {
+      credentialId: randomBytes(16).toString('base64url'),
+      publicKey: publicKey.export({ type: 'spki', format: 'der' }).toString('base64url'),
+      algorithm: -7,
+    },
+  });
+  expect(made.status, JSON.stringify(made.body).slice(0, 300)).toBe(200);
+  const owner = made.body.result.data.wallet.address.toLowerCase();
+  // No wallet is connected to the account through the venue connection: the INTAFACED wallet is the only one.
+  const connections = await client.get('/api/protocol/trpc/venueWallet.status');
+  expect(connections.status).toBe(200);
+  expect(connections.body.result.data.connections).toEqual([]);
+  expect(await testDeposit(owner, 'USDC', '25', `${CHAIN_ID}:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
+  expect((await venueBalance(owner, 'USDC')).total).toMatch(/^25(\.0+)?$/);
+
+  await signIn(page, who);
+  for (const size of [
+    { name: 'laptop', width: 1440, height: 900 },
+    { name: 'phone', width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await page.goto('/');
+    const rows = page.locator('section[aria-labelledby="home-started-title"] [data-step]');
+    await expect(rows).toHaveCount(6);
+    await expect(rows.and(page.locator('[data-step="deposit"]'))).toHaveAttribute('data-status', 'done', { timeout: 30_000 });
+    const open = page.getByTestId('home-open');
+    await expect(open.locator('[data-state="none"]')).toHaveText(
+      'Nothing open yet. Your orders and positions show here the moment you place one.',
+      { timeout: 30_000 },
+    );
+    await expect(open).not.toContainText('Connect a wallet');
+    await testInfo.attach(`own-wallet-home-${size.name}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
   }
 });
