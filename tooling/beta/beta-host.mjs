@@ -270,19 +270,24 @@ function moveBookAside(paths, layer, now = new Date()) {
 }
 
 /**
- * The TEST chain's anvil on the beta: the same pinned foundry image and `docker run` launcher the journeys use
- * (.github/actions/journey-runner, "Get an anvil launcher"). The box has no anvil of its own, and without one the
- * stack starts no TEST chain: svc-indexer is not started and svc-protocol keeps no node, so /dex, /chain, /protocol and
+ * The TEST chain's anvil on the beta: the journeys' `docker run` launcher (.github/actions/journey-runner, "Get an anvil
+ * launcher") on a newer pinned foundry image than theirs. The box has no anvil of its own, and without one the stack
+ * starts no TEST chain: svc-indexer is not started and svc-protocol keeps no node, so /dex, /chain, /protocol and
  * /dex/pools only ever said "didn't answer" or "Checking network…" (#10305). Host network, so anvil binds the loopback
  * port the stack names; the stack's stop signals the client, which passes it to the container (--init, --rm).
+ * v1.9.0, not the journeys' v1.5.1: on v1.5.1 `--prune-history N` still grows without bound when blocks come by interval
+ * mining (the beta mines one a second, svc-protocol's seed): the beta's chain held 4.0 GB of memory and 4.9 GB of swap
+ * after 13 hours with 50 accounts in its state, gaining about 3 GB an hour. On v1.9.0 the same history stays flat at tens
+ * of MB. A journey's stack lives minutes, so the journeys keep v1.5.1.
  */
-export const ANVIL_IMAGE = 'ghcr.io/foundry-rs/foundry:v1.5.1';
+export const ANVIL_IMAGE = 'ghcr.io/foundry-rs/foundry:v1.9.0';
 export const anvilLauncher = (image = ANVIL_IMAGE) => `#!/bin/sh\nexec docker run --rm --init --network host ${image} "anvil $*"\n`;
 
 /**
  * Puts the launcher in place once its image is on the box (pulled when missing), and returns the round.log line and
- * whether the launcher is new (`fresh`): a stack already running with no chain has started svc-protocol, svc-indexer's
- * absence and every other service's chain settings without one, so the round restarts it once onto the chain. With no
+ * whether the launcher is new or changed (`fresh`): a stack already running with no chain has started svc-protocol,
+ * svc-indexer's absence and every other service's chain settings without one, and a running chain keeps the image it was
+ * started on, so the round restarts the stack once onto the launcher. With no
  * docker or a failed pull the launcher is removed, so the stack starts as before, with no TEST chain, rather than failing
  * its launch on a chain that cannot start.
  */
@@ -293,9 +298,9 @@ export function ensureAnvil(paths, sh = (cmd, args) => spawnSync(cmd, args, { en
     fs.rmSync(paths.anvil, { force: true });
     return { line: `anvil: no ${ANVIL_IMAGE} (docker missing or the pull failed); the stack starts with no TEST chain`, fresh: false };
   }
-  const fresh = !fs.existsSync(paths.anvil);
   const text = anvilLauncher();
-  if (fresh || fs.readFileSync(paths.anvil, 'utf8') !== text) fs.writeFileSync(paths.anvil, text);
+  const fresh = !fs.existsSync(paths.anvil) || fs.readFileSync(paths.anvil, 'utf8') !== text;
+  if (fresh) fs.writeFileSync(paths.anvil, text);
   fs.chmodSync(paths.anvil, 0o755);
   return { line: `anvil: ${ANVIL_IMAGE} ${have ? 'on the box' : 'pulled'}; the stack runs its TEST chain with ${paths.anvil}`, fresh };
 }
@@ -1012,7 +1017,7 @@ export async function round(paths = betaPaths(), io = {}) {
     return { state: 'up', ...base, upSince: warm && prev.upSince ? prev.upSince : new Date(now()).toISOString(), check: check.lines };
   };
 
-  if (chain.fresh) log(paths, 'anvil: new, so the stack is stopped and started whole on its TEST chain');
+  if (chain.fresh) log(paths, 'anvil: new or changed, so the stack is stopped and started whole on its TEST chain');
   else if (settingsNew || otherCustody)
     log(paths, `settings: ${settingsLine()} are new, so the stack is stopped and started whole on them`);
   const whole = chain.fresh || settingsNew || Boolean(otherCustody);
