@@ -80,9 +80,11 @@ export const LAUNCH_ORDER = 1;
  * its person is verified and holds TEST USDT only at the TEST partner bank (agents.mjs launchAgentsRun), and #5's
  * research read the market its question names from the launch desk's venue, where our own book has no trade (svc-agents
  * navigator/ports.rs TradeHttp::quote).
+ * J-agents-08 left it once its start stopped funding the person with 100 TEST USDT through our ledger, which no step used:
+ * its person is verified and holds TEST USDT only at the TEST partner bank (agents.mjs launchAgentsRun), and the venue's
+ * TEST USDC its agent trades is on their own venue account.
  */
 export const NOT_YET_OFF = new Set([
-  'J-agents-08',
   'J-cex-spot-10',
   'J-cex-spot-15-algo',
   'J-cex-spot-15-api',
