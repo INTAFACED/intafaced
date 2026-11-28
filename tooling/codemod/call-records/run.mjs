@@ -335,6 +335,9 @@ export function run(argv) {
   // Step 8: the apps are typechecked against what they were before the run. A new error in a file a moved caller is in,
   // or in a file that imports one, leaves that call's path by name (the screen reads its answer, or sends its input, other
   // than the router's types say), and the run starts again without it; an error no moved call can own fails the run.
+  // contracts' own workspace dependencies (auth, config, ...) are built once first: a fresh checkout has none of their
+  // dist, and without them every contracts build fails and the run moves nothing.
+  sh('pnpm', ['--filter', '@intafaced/contracts^...', 'build'], { stdio: ['ignore', 'ignore', 'inherit'] });
   build();
   const before = new Set(appTypeErrors(REPO, service).map((e) => e.key));
   for (let pass = 0; ; pass++) {
