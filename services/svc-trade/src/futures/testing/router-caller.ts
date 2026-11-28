@@ -1,8 +1,8 @@
 /**
  * Test-only: one signed trading user (read and write scopes) at the edge, as svc-trade's doors read it.
  *
- * `signedTradeCaller` calls the tRPC router as that user over the trade service the test hands it. `signedEdgeHeaders`
- * signs the same user's headers with a given edge secret, for a booted service (whose secret is the test env's). The
+ * `signedTradeCaller` calls the tRPC router as that user over the trade service the test hands it. `bootHeaders`
+ * signs the same user's headers for a booted service, with its edge secret (the test env's). The
  * harness's own secret is a dev-only test value, not a credential.
  *
  * Imported by tests only.
@@ -16,7 +16,7 @@ const HARNESS_EDGE_SECRET = 'dev-only-futures-router-harness-edge-secret';
 const USER = '11111111-1111-4111-8111-111111111111';
 
 /** Signed edge headers for one trading user, signed with `secret`. */
-export function signedEdgeHeaders(secret: string, userId = USER): Record<string, string> {
+function signedEdgeHeaders(secret: string, userId = USER): Record<string, string> {
   const principal = {
     sub: userId,
     userId,
