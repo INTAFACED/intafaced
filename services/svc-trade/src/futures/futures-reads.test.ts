@@ -188,27 +188,40 @@ describe('open with a blank leverage cap', () => {
   });
 });
 
-// Kept source pins: what these read is wired where no test can call it yet, or on paths a behaviour test does not drive.
-// Each pin stays until a behaviour test holds the same property on every path.
-describe('kept source pins', () => {
-  it('accepts the TEST fixture without touching the production leverage cap (kept source pin)', async () => {
-    const { evaluateSeedRequest } = await loadFuturesTestSeed();
-    const decision = evaluateSeedRequest({
-      env: { TRADE_DATABASE_URL: 'postgres://127.0.0.1/local_stack_test', NODE_ENV: 'test' },
-      fixturePath,
-      fixtureText,
-    });
+describe('the TEST seed leaves the production futures switches alone', () => {
+  it('accepts the TEST fixture without touching the production leverage cap', async () => {
+    const { evaluateSeedRequest, insertFuturesTestListing } = (await loadFuturesTestSeed()) as FuturesTestSeed & {
+      insertFuturesTestListing(sql: unknown, listing: unknown): Promise<unknown>;
+    };
+    // A frozen env: a seed that set TRADE_FUTURES_ENABLED or TRADE_FUTURES_MAX_LEVERAGE would throw here.
+    const env = Object.freeze({ TRADE_DATABASE_URL: 'postgres://127.0.0.1/local_stack_test', NODE_ENV: 'test' });
+    const decision = evaluateSeedRequest({ env, fixturePath, fixtureText });
+    expect(env).toEqual({ TRADE_DATABASE_URL: 'postgres://127.0.0.1/local_stack_test', NODE_ENV: 'test' });
     expect(decision.listing.displayName).toContain('TEST');
     expect(decision.listing.leverageCap).toBe('5');
     expect(decision.listing.markFeed).toBe('TEST-mark-feed');
     expect(decision.listing.liquidationPolicy).toBe('TEST-liquidation-policy');
-    expect(parseConfiguredMaxLeverage('')).toBeNull();
-    const envSrc = readFileSync(join(here, '..', 'env.ts'), 'utf8');
-    expect(envSrc).toMatch(/TRADE_FUTURES_MAX_LEVERAGE:\s*z\.string\(\)\.default\(''\)/);
-    expect(envSrc).toMatch(/TRADE_FUTURES_TEST_SEED:[\s\S]*?\.default\(false\)/);
-    expect(envSrc).toMatch(/TRADE_FUTURES_ENABLED:[\s\S]*?\.default\(false\)/);
-    const seedSrc = readFileSync(script, 'utf8');
-    expect(seedSrc).not.toMatch(/TRADE_FUTURES_ENABLED\s*=/);
-    expect(seedSrc).not.toMatch(/TRADE_FUTURES_MAX_LEVERAGE\s*=/);
+    // What the seed writes: one TEST market row carrying its own cap in test_fixture, and nothing else.
+    const queries: string[] = [];
+    const values: unknown[][] = [];
+    const sql = Object.assign(
+      (strings: TemplateStringsArray, ...args: unknown[]) => {
+        queries.push(strings.join('?'));
+        values.push(args);
+        return Promise.resolve([{ id: 'm', symbol: 'BTC/USDT-PERP', display_name: 'TEST' }]);
+      },
+      { json: (v: unknown) => v },
+    );
+    await insertFuturesTestListing(sql, decision.listing);
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).toMatch(/^\s*INSERT INTO trade\.markets \(/);
+    expect(queries[0]).toMatch(/WHERE trade\.markets\."test" = true/);
+    expect(values[0]).toContainEqual({ leverageCap: '5', markFeed: 'TEST-mark-feed', liquidationPolicy: 'TEST-liquidation-policy' });
+    // The production cap and switches stay as a deploy that set nothing gets them.
+    const unset = tradeEnvWith({}, ['TRADE_FUTURES_MAX_LEVERAGE', 'TRADE_FUTURES_TEST_SEED', 'TRADE_FUTURES_ENABLED']);
+    expect(unset.TRADE_FUTURES_MAX_LEVERAGE).toBe('');
+    expect(parseConfiguredMaxLeverage(unset.TRADE_FUTURES_MAX_LEVERAGE)).toBeNull();
+    expect(unset.TRADE_FUTURES_TEST_SEED).toBe(false);
+    expect(unset.TRADE_FUTURES_ENABLED).toBe(false);
   });
 });

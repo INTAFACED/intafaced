@@ -2880,41 +2880,12 @@ export class PositionService {
   }
 
   /** Fan-out for private WS — honest nulls for mark/PnL until known. */
-  private async publishPositionUpdated(
-    row: PositionRow,
-    extras?: { markPrice?: string | null; realizedPnl?: string | null },
-  ): Promise<void> {
+  private async publishPositionUpdated(row: PositionRow, extras?: PositionUpdatedExtras): Promise<void> {
     if (!this.bus) return;
-    const size = parseAmount(row.size);
-    const entry = parseAmount(row.entry_price);
-    const SCALE = 10n ** 18n;
-    const notional = (size * entry) / SCALE;
     const ts = new Date().toISOString();
-    await this.bus.publish(
-      'positionUpdated',
-      {
-        positionId: row.id,
-        userId: row.user_id,
-        marketId: row.market_id,
-        symbol: row.symbol,
-        status: row.status,
-        side: row.side,
-        contracts: formatAmount(size),
-        entryPrice: formatAmount(entry),
-        markPrice: extras?.markPrice ?? null,
-        notional: formatAmount(notional),
-        leverage: row.leverage == null ? null : formatAmount(parseAmount(row.leverage)),
-        collateral: formatAmount(parseAmount(row.margin_current ?? row.margin_initial)),
-        unrealizedPnl: null,
-        realizedPnl: extras?.realizedPnl ?? null,
-        liquidationPrice: row.liq_price != null ? formatAmount(parseAmount(row.liq_price)) : null,
-        marginMode: row.margin_mode,
-        fundingPaid: formatAmount(parseAmount(row.funding_paid ?? '0')),
-        closingReason: row.status === 'closing' ? (row.closing_reason ?? null) : null,
-        ts,
-      },
-      { idempotencyKey: `trade.position.updated:${row.id}:${row.status}:${ts}` },
-    );
+    await this.bus.publish('positionUpdated', positionUpdatedPayload(row, ts, extras), {
+      idempotencyKey: `trade.position.updated:${row.id}:${row.status}:${ts}`,
+    });
   }
 
   /**
@@ -3517,6 +3488,44 @@ function isoOf(value: Date | string | null | undefined): string | null {
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return null;
   return date.toISOString();
+}
+
+/** What an open, close or margin change may hand the private positions update: the mark it read and a realised figure. */
+export interface PositionUpdatedExtras {
+  markPrice?: string | null;
+  realizedPnl?: string | null;
+}
+
+/**
+ * The private `positionUpdated` payload for one row. Unrealised PnL is always null here (the update carries no mark it
+ * valued against), and there is no funding timestamp.
+ */
+export function positionUpdatedPayload(row: PositionRow, ts: string, extras?: PositionUpdatedExtras) {
+  const size = parseAmount(row.size);
+  const entry = parseAmount(row.entry_price);
+  const SCALE = 10n ** 18n;
+  const notional = (size * entry) / SCALE;
+  return {
+    positionId: row.id,
+    userId: row.user_id,
+    marketId: row.market_id,
+    symbol: row.symbol,
+    status: row.status,
+    side: row.side,
+    contracts: formatAmount(size),
+    entryPrice: formatAmount(entry),
+    markPrice: extras?.markPrice ?? null,
+    notional: formatAmount(notional),
+    leverage: row.leverage == null ? null : formatAmount(parseAmount(row.leverage)),
+    collateral: formatAmount(parseAmount(row.margin_current ?? row.margin_initial)),
+    unrealizedPnl: null,
+    realizedPnl: extras?.realizedPnl ?? null,
+    liquidationPrice: row.liq_price != null ? formatAmount(parseAmount(row.liq_price)) : null,
+    marginMode: row.margin_mode,
+    fundingPaid: formatAmount(parseAmount(row.funding_paid ?? '0')),
+    closingReason: row.status === 'closing' ? (row.closing_reason ?? null) : null,
+    ts,
+  };
 }
 
 /** The customer position view. Exported so the support summary presents a position exactly as the customer's own list does. */

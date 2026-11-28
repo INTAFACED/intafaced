@@ -1,32 +1,64 @@
 /**
  * Unit card — open/close positionUpdated must not invent unrealized PnL
- * 1. Promise: publishPositionUpdated hard-nulls unrealizedPnl; no nextFundingTimestamp
- * 2. Break: WS copies extras.unrealizedPnl or formatAmount of mark-entry
- * 3. Done bar: source has unrealizedPnl: null in the publish payload
+ * 1. Promise: the private positionUpdated payload hard-nulls unrealizedPnl and carries no nextFundingTimestamp
+ * 2. Break: the update copies an unrealised figure from extras or values mark − entry
+ * 3. Done bar: positionUpdatedPayload (what every open, close and margin publish sends) answers unrealizedPnl null
  * 4. Class N
  * 5. Paths: svc-trade/src/futures/position-service.ts
- * 6. RED: unrealizedPnl: extras?.unrealizedPnl
- * 7. Collision: none — #1931 pins liquidated tick-stores; this pins open/close fan-out
  */
 
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { positionUpdatedPayload } from './position-service.js';
+import { storedPositionRow } from './testing/doors.js';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const src = readFileSync(join(here, 'position-service.ts'), 'utf8');
-const publish = src.match(/private async publishPositionUpdated[\s\S]*?^\s{2}\}/m)?.[0] ?? '';
+const TS = '2026-09-03T00:00:00.000Z';
 
 describe('open/close positionUpdated does not invent unrealized PnL', () => {
-  it('extracts publishPositionUpdated', () => {
-    expect(publish).toMatch(/private async publishPositionUpdated/);
+  it('hard-nulls unrealizedPnl whatever mark the update carries', () => {
+    for (const side of ['long', 'short'] as const) {
+      for (const status of ['open', 'closing', 'closed', 'liquidated'] as const) {
+        const row = storedPositionRow({ side, status });
+        expect(positionUpdatedPayload(row, TS).unrealizedPnl, `${side} ${status}`).toBeNull();
+        // A mark far from entry is passed through as the mark, never valued into an unrealised figure.
+        const marked = positionUpdatedPayload(row, TS, { markPrice: '51000', realizedPnl: '12' });
+        expect(marked).toMatchObject({ markPrice: '51000', realizedPnl: '12', unrealizedPnl: null });
+      }
+    }
   });
 
-  it('hard-nulls unrealizedPnl and does not emit nextFundingTimestamp', () => {
-    expect(publish).toMatch(/unrealizedPnl:\s*null/);
-    expect(publish).not.toMatch(/unrealizedPnl:\s*extras/);
-    expect(publish).not.toMatch(/unrealizedPnl:\s*formatAmount/);
-    expect(publish).not.toMatch(/nextFundingTimestamp/);
+  it('an unrealised figure cannot be handed to the update', () => {
+    const extras = { markPrice: '51000', unrealizedPnl: '1000' };
+    // @ts-expect-error positionUpdatedPayload's extras have no unrealizedPnl slot.
+    const typed: Parameters<typeof positionUpdatedPayload>[2] = { unrealizedPnl: '1000' };
+    expect(positionUpdatedPayload(storedPositionRow(), TS, extras).unrealizedPnl).toBeNull();
+    expect(positionUpdatedPayload(storedPositionRow(), TS, typed).unrealizedPnl).toBeNull();
+  });
+
+  it('does not emit nextFundingTimestamp', () => {
+    const payload = positionUpdatedPayload(storedPositionRow(), TS, { markPrice: '51000' });
+    expect(payload).not.toHaveProperty('nextFundingTimestamp');
+    expect(Object.keys(payload).sort()).toEqual(
+      [
+        'positionId',
+        'userId',
+        'marketId',
+        'symbol',
+        'status',
+        'side',
+        'contracts',
+        'entryPrice',
+        'markPrice',
+        'notional',
+        'leverage',
+        'collateral',
+        'unrealizedPnl',
+        'realizedPnl',
+        'liquidationPrice',
+        'marginMode',
+        'fundingPaid',
+        'closingReason',
+        'ts',
+      ].sort(),
+    );
   });
 });

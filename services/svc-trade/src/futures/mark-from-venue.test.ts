@@ -14,9 +14,7 @@ import {
 } from './mark-from-venue.js';
 import { DEFAULT_MIN_BEST_LEVEL_NOTIONAL, depthRequirement } from './mark-from-depth.js';
 import type { MarkSource } from './liquidation-tick.js';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { bootTrade, tradeEnvOf } from '../__tests__/entry.js';
 
 /** One wei. The smallest order the ledger's 18-decimal scale can express. */
 const DUST = '0.000000000000000001';
@@ -699,14 +697,32 @@ describe('markSourceFromMaintainedVenueBook', () => {
   });
 });
 
-// Kept source pins: what these read is wired where no test can call it yet, or on paths a behaviour test does not drive.
-// Each pin stays until a behaviour test holds the same property on every path.
-describe('kept source pins', () => {
-  it('boot warn and env comments list okx-spot now that the factory knows it (kept source pin)', () => {
-    const root = dirname(fileURLToPath(import.meta.url));
-    const indexSrc = readFileSync(join(root, '../index.ts'), 'utf8');
-    const envSrc = readFileSync(join(root, '../env.ts'), 'utf8');
-    expect(indexSrc).toMatch(/Supported: binance-spot, bybit-spot, okx-spot/);
-    expect(envSrc).toMatch(/`binance-spot`, `bybit-spot`, `okx-spot`/);
+describe('the boot names exactly the venues the factory knows', () => {
+  const SUPPORTED = ['binance-spot', 'bybit-spot', 'okx-spot'] as const;
+
+  it('every venue the boot warning lists is one the factory builds, and the env takes it as given', () => {
+    for (const id of SUPPORTED) {
+      expect(createVenueMarketDataAdapter(id), id).not.toBeNull();
+      expect(tradeEnvOf({ TRADE_VENUE_MARK_VENUE: id }).TRADE_VENUE_MARK_VENUE).toBe(id);
+    }
+    expect(createVenueMarketDataAdapter('kraken-spot')).toBeNull();
   });
+
+  it('an unknown venue boots with the mark off and a warning that lists binance-spot, bybit-spot and okx-spot', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const unknown = await bootTrade({ TRADE_VENUE_MARK_VENUE: 'kraken-spot' });
+      await unknown.close();
+      const said = warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('TRADE_VENUE_MARK_VENUE='));
+      expect(said).toEqual([
+        '[svc-trade] TRADE_VENUE_MARK_VENUE=kraken-spot is not a known public MarketDataAdapter; venue mark off (never invent). Supported: binance-spot, bybit-spot, okx-spot',
+      ]);
+      warn.mockClear();
+      const okx = await bootTrade({ TRADE_VENUE_MARK_VENUE: 'okx-spot' });
+      await okx.close();
+      expect(warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('TRADE_VENUE_MARK_VENUE='))).toEqual([]);
+    } finally {
+      warn.mockRestore();
+    }
+  }, 180_000);
 });

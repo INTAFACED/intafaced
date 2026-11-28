@@ -17,7 +17,6 @@ import { exportMarkHistory } from './mark-history.js';
 import { MemoryApprovalBook, payloadHash } from '../admin/common.js';
 import { registerInternalFundingRate } from './internal-funding-rate.js';
 import type { FundingRateEntry } from './funding-rate-source.js';
-import { readFileSync } from 'node:fs';
 import { futuresJobsHostDeps } from './futures-jobs-host.js';
 
 const NOW = new Date('2026-08-06T12:00:00.000Z');
@@ -453,17 +452,10 @@ describe('MKT-0128 funding publish consumes a four-eyes approval', () => {
   });
 });
 
-// Kept source pins: what these read is wired where no test can call it yet, or on paths a behaviour test does not drive.
-// Each pin stays until a behaviour test holds the same property on every path.
-describe('kept source pins', () => {
-  it('production liquidation jobs pass null published limits until the owner publishes them (kept source pin)', () => {
-    // The jobs pass only the configured publication, and nothing else: no compiled figure stands in for it.
-    const src = readFileSync(new URL('./futures-jobs.ts', import.meta.url), 'utf8');
-    expect(src).toContain('publishedLiquidationLimits: deps.config.liquidationLimits ?? null');
-    expect(src.match(/publishedLiquidationLimits:/g)).toHaveLength(1);
-    // The service reads that publication from its env alone, which is blank by default: blank is null.
-    // index.ts hands startFuturesJobs futuresJobsHostDeps's answer alone (dated-futures-settlement-jobhost.money's kept
-    // pin); that answer carries the env's published limits, blank as none.
+describe('production liquidation jobs pass null published limits until the owner publishes them', () => {
+  it('the env publishes nothing by default, so the host hands the jobs null; the jobs pass that publication alone', () => {
+    // What the jobs hand the tick (null when unset, the publication itself when set) is driven in
+    // futures-jobs-tick-wiring.test.ts ("passes null published limits until the owner publishes them").
     const hostParts = {
       sql: {} as never,
       ledger: {} as never,
@@ -473,9 +465,9 @@ describe('kept source pins', () => {
       fundingMarketIds: [],
       fundingMaxAbsRate: null,
     };
-    expect(futuresJobsHostDeps(tradeEnvWith({}, ['TRADE_FUTURES_LIQUIDATION_LIMITS']), hostParts).config.liquidationLimits).toBeNull();
-    const env = readFileSync(new URL('../env.ts', import.meta.url), 'utf8');
-    expect(env).toContain("TRADE_FUTURES_LIQUIDATION_LIMITS: z.string().default('')");
-    expect(publishedLiquidationLimitsFrom('')).toBeNull();
+    const unset = tradeEnvWith({}, ['TRADE_FUTURES_LIQUIDATION_LIMITS']);
+    expect(unset.TRADE_FUTURES_LIQUIDATION_LIMITS).toBe('');
+    expect(publishedLiquidationLimitsFrom(unset.TRADE_FUTURES_LIQUIDATION_LIMITS)).toBeNull();
+    expect(futuresJobsHostDeps(unset, hostParts).config.liquidationLimits).toBeNull();
   });
 });

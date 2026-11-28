@@ -171,6 +171,31 @@ describe('POST /internal/futures/funding-rate', () => {
     await app.close();
   });
 
+  it('a publish naming no period is refused even with asOfMs set, so the clock never names one', async () => {
+    const published: FundingRateEntry[] = [];
+    const { app } = await build((e) => published.push(e));
+    for (const asOfMs of [1_700_000_000_000, 1_700_000_000_000 - 8 * 60 * 60 * 1000]) {
+      const res = await app.inject({ method: 'POST', url: PATH, ...signed({ marketId: 'm1', rate: '0.0001', asOfMs }) });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({ error: 'trade.funding_rate_publish_invalid' });
+      expect(res.json().message).toMatch(/periodId or periodStartIso is required/);
+    }
+    expect(published).toEqual([]);
+    await app.close();
+  });
+
+  it('a named instant off any 8 h boundary is its own period, never bucketed to one', async () => {
+    const published: FundingRateEntry[] = [];
+    const { app, approvals } = await build((e) => published.push(e));
+    const starts = ['2026-08-08T03:17:11.000Z', '2026-08-08T03:17:12.000Z'];
+    for (const periodStartIso of starts) {
+      const { second } = await withBoundApproval(app, approvals, { marketId: 'm1', rate: '0.0001', periodStartIso });
+      expect(second.statusCode).toBe(200);
+    }
+    expect(published.map((p) => p.periodId)).toEqual(starts.map((iso) => `m1:${iso}`));
+    await app.close();
+  });
+
   it('the same instant in three ISO spellings is ONE period', async () => {
     const published: FundingRateEntry[] = [];
     const { app, approvals } = await build((e) => published.push(e));

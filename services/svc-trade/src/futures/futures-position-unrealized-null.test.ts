@@ -5,12 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { DOOR_USER_ID, positionsOver, storedPositionRow } from './testing/doors.js';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const here = dirname(fileURLToPath(import.meta.url));
+import { presentPosition } from './position-service.js';
 
 describe('position present values unrealised PnL from the mark', () => {
   it('uses the close planner helper and does not hard-null or invent 0', async () => {
@@ -33,19 +28,38 @@ describe('position present values unrealised PnL from the mark', () => {
   });
 });
 
-// Kept source pins: what these read is wired where no test can call it yet, or on paths a behaviour test does not drive.
-// Each pin stays until a behaviour test holds the same property on every path.
-describe('kept source pins', () => {
-  const src = readFileSync(join(here, 'position-service.ts'), 'utf8');
+describe('every presenting path values unrealised PnL from the mark', () => {
+  it('get values it the same way as listOpen', async () => {
+    const stored = storedPositionRow({ contract_size: '0.01' });
+    const lit = positionsOver([stored]);
+    lit.feed('51000');
+    expect(await lit.service.get(DOOR_USER_ID, stored.id)).toMatchObject({
+      markPrice: '51000',
+      unrealizedPnl: '1000',
+      percentage: '20',
+      contractSize: '0.01',
+    });
+    const dark = positionsOver([stored]);
+    const none = await dark.service.get(DOOR_USER_ID, stored.id);
+    expect(none).toMatchObject({ markPrice: null, unrealizedPnl: null, percentage: null });
+    expect(none.fieldReasons).toMatchObject({ unrealizedPnl: 'mark_missing', percentage: 'mark_missing' });
+  });
 
-  const present = src.slice(src.indexOf('function presentPosition'), src.indexOf('export function storedEntryAfterFill'));
-
-  it('uses the close planner helper and does not hard-null or invent 0 (kept source pin)', () => {
-    expect(present).toMatch(/unrealizedPnl\(/);
-    expect(present).toMatch(/positionPercentage\(/);
-    expect(present).not.toMatch(/unrealizedPnl:\s*null/);
-    expect(present).not.toMatch(/unrealizedPnl:\s*['"]0['"]/);
-    expect(present).not.toMatch(/percentage:\s*null/);
-    expect(present).not.toMatch(/contractSize:\s*null/);
+  it('presentPosition values the mark it is handed: profit, loss and a flat zero that is a real zero', () => {
+    const long = storedPositionRow({ contract_size: '0.01' });
+    expect(presentPosition(long, { markPrice: '51000' })).toMatchObject({ unrealizedPnl: '1000', percentage: '20', contractSize: '0.01' });
+    expect(presentPosition(storedPositionRow({ side: 'short' }), { markPrice: '51000' })).toMatchObject({
+      unrealizedPnl: '-1000',
+      percentage: '-20',
+    });
+    // At entry the figure is a computed 0, and the reason is empty: not a placeholder.
+    const flat = presentPosition(long, { markPrice: '50000' });
+    expect(flat.unrealizedPnl).toBe('0');
+    expect(flat.fieldReasons?.unrealizedPnl ?? null).toBeNull();
+    // No mark read: null with the reason, never '0'.
+    const unread = presentPosition(long);
+    expect(unread.unrealizedPnl).toBeNull();
+    expect(unread.fieldReasons?.unrealizedPnl).toBe('mark_not_read');
+    expect(unread.contractSize).toBe('0.01');
   });
 });
