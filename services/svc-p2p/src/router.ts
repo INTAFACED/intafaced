@@ -529,6 +529,7 @@ export function toTrpcError(err: unknown): TRPCError {
       // RC-p2p-02: the contract escrow is not offered here (blocker named), a ledger path was asked of a contract order,
       // or a deal does not match its order.
       case 'p2p.contract_escrow_unavailable':
+      case 'p2p.ledger_escrow_off':
         return new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
       case 'p2p.escrow_contract_held':
       case 'p2p.escrow_deal_mismatch':
@@ -1929,6 +1930,9 @@ export function createP2pRouter(
           const offer = await p2p.getOffer(input.offerId, principal.userId, input.shareToken);
           const terms = await contractTermsFor(contractEscrow, caller, offer.asset);
           contract = { ...terms, buyerWallet: input.buyerWallet };
+        } else {
+          // Before the confirmation is spent: with the custody switch off the ledger escrow is offered nowhere.
+          p2p.assertLedgerEscrowOffered();
         }
         // Then the fresh confirmation, over the strings this take carries.
         await takeStepUp.assertConfirmed(
@@ -1958,7 +1962,12 @@ export function createP2pRouter(
       },
       'p2p.trades.contractEscrow': async ({ ctx, input }) => {
         await merchantApi(ctx);
-        return contractEscrowOffer(contractEscrow, signed(ctx), input.asset);
+        return {
+          ...(await contractEscrowOffer(contractEscrow, signed(ctx), input.asset)),
+          ledgerEscrow: p2p.ledgerEscrowOffered
+            ? { available: true as const, blocker: null }
+            : { available: false, blocker: 'p2p.ledger_escrow_off' as const },
+        };
       },
       /** The deal is read from the chain through svc-protocol, never taken from the caller. No ledger call. */
       'p2p.trades.attachContractDeal': async ({ ctx, input }) => {

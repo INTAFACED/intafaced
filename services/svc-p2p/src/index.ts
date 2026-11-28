@@ -192,12 +192,15 @@ const p2p: P2pService = new P2pService(sql, ledger, bus, {
   shareLinkMaxSeconds: parseActiveOrderCap(env.P2P_SHARE_LINK_MAX_SECONDS),
   mismatchToleranceBps: parseToleranceBps(env.P2P_MISMATCH_TOLERANCE_BPS),
   // P-ads-merchant-01: every new ad needs the published advertiser terms accepted (blank refuses every post), and a
-  // sell ad's total is checked against the maker's free balance. Nothing is reserved at post.
+  // sell ad's total is checked against the maker's free balance while custody is on. Nothing is reserved at post. Custody
+  // off, the maker holds nothing in our ledger to check (the contract escrow holds the coins at take).
   advertiserTerms: createAdvertiserTerms({
     acceptances: new AdvertiserTermsAcceptances(sql),
     version: advertiserTermsVersion(env.P2P_ADVERTISER_TERMS_VERSION),
   }),
-  sellBalanceAtPost: true,
+  sellBalanceAtPost: env.LEDGER_CUSTODY_LAYER === 'on',
+  // Custody off, INTAFACED holds no customer coins: a take with the ledger escrow refuses `p2p.ledger_escrow_off`.
+  ledgerEscrow: env.LEDGER_CUSTODY_LAYER === 'on',
   adContentRules: parseAdContentRules(env.P2P_AD_CONTENT_RULES),
   postingThresholds: parsePostingThresholds(env.P2P_POSTING_THRESHOLDS),
   deadlines: {

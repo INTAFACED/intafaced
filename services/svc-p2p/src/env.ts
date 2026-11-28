@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { edgeEnvSchema, loadEnv, serviceEnvSchema, internalServiceEnvSchema, s2sEnvSchema } from '@intafaced/config';
+import { parseCustodyLayer } from '@intafaced/ledger-client';
 import { parseOwnerIntegerEnv } from './fee-bps-env.js';
 
 const bool = z
@@ -49,6 +50,24 @@ const schema = serviceEnvSchema
        * blank and the contract escrow refuses `p2p.contract_escrow_unavailable`.
        */
       P2P_CONTRACT_ESCROW_DISPUTE_WINDOW_SECONDS: ownerInt,
+
+      /**
+       * The custody switch, the same value svc-ledger reads, with its parser: unset or blank is `off`, any
+       * value but `on` or `off` refuses to start. Off, INTAFACED holds no customer coins: the ledger escrow is offered
+       * nowhere and a take with it refuses `p2p.ledger_escrow_off` (the contract escrow is the escrow), and a sell ad's
+       * total is not checked against a ledger balance, since there is none.
+       */
+      LEDGER_CUSTODY_LAYER: z
+        .string()
+        .optional()
+        .transform((raw, ctx) => {
+          try {
+            return parseCustodyLayer(raw);
+          } catch (err) {
+            ctx.addIssue({ code: z.ZodIssueCode.custom, message: err instanceof Error ? err.message : String(err) });
+            return z.NEVER;
+          }
+        }),
 
       /**
        * KILL-SWITCH (§14 admin controls).
