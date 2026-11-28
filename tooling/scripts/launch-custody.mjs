@@ -47,6 +47,9 @@ export const LAUNCH_ORDER = 1;
  * own line; today's custodial Deposit and Withdraw pickers moved to J-wallet-01-custodial.pw.mjs (CUSTODIAL_PART).
  * J-derivatives-04 left it once its one custody-on file, three custodial Later tests on our own book that fund a trader
  * through our ledger, became J-derivatives-04-custodial.pw.mjs; all seven steps are proven in J-derivatives-04-venue.pw.mjs.
+ * J-derivatives-06 left it the same way: J-derivatives-06.pw.mjs, three custodial Later tests on our own futures engine
+ * with a trader funded through our ledger, became J-derivatives-06-custodial.pw.mjs; all seven steps are proven in
+ * J-derivatives-06-venue.pw.mjs.
  * J-derivatives-01 left it the same way: J-derivatives-01.pw.mjs, every test on our own futures book with a trader funded
  * through our ledger, became J-derivatives-01-custodial.pw.mjs; every live step is proven in J-derivatives-01-venue.pw.mjs.
  * J-charts-desk-01 left it the same way: J-charts-desk-01.pw.mjs, every test on our own engine's chart, which has no TEST
