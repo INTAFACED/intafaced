@@ -699,13 +699,18 @@ impl Feed<'_> {
         Some((self.pages?, self.secret.filter(|s| !s.is_empty())?))
     }
 
-    fn held(&self, user_id: &str) -> Option<&dyn PartnerBook> {
-        self.partner.filter(|p| p.holds(user_id))
+    /// The partner's record when it holds this person's money. With the TEST fault on (`FailingPages`), that read fails
+    /// as the ledger's does, so a partner-held person's failed history (J-home-ia-01 #5) is the same failure.
+    fn held(&self, user_id: &str) -> Result<Option<&dyn PartnerBook>, FeedError> {
+        match self.partner.filter(|p| p.holds(user_id)) {
+            Some(_) if self.pages.is_some_and(|p| p.is_test_fault()) => Err(FeedError::Unavailable),
+            held => Ok(held),
+        }
     }
 
     /// `list`. `user_id` is the verified principal, never input.
     pub fn list(&self, user_id: &str, q: &Query) -> Result<Page, FeedError> {
-        if let Some(book) = self.held(user_id) {
+        if let Some(book) = self.held(user_id)? {
             let limit = clamp_limit(q.limit);
             let page = partner::page(user_id, book, self.spaces, q, limit)?;
             let (items, personal) = self.with_transfer_facts(user_id, page.items);
@@ -735,7 +740,7 @@ impl Feed<'_> {
 
     /// `get`: one line and the other lines of its transaction; `order:<orderId>` is every line of that order.
     pub fn get(&self, user_id: &str, id: &str) -> Result<Found, FeedError> {
-        if let Some(book) = self.held(user_id) {
+        if let Some(book) = self.held(user_id)? {
             let found = partner::item(user_id, book, self.spaces, id)?;
             let (lines, personal) = self.with_transfer_facts(user_id, found.lines);
             let lines =

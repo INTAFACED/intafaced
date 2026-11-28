@@ -14,9 +14,9 @@ import { SCHEDULE, myTier, ops, publish, tiersAt } from './cex-spot-10.mjs';
 // cex-spot-10.mjs), as TEST versions, each taken away again when its test ends. #7 is three tests, one for each clause of
 // its words (the benefits listed, an unsupported file refused, an approval with no trial amount refused): the step
 // passes when all three do. The founder console's review of an application is the operator's side of #7, titled
-// "part of", and counts for no step. With our own book off, as launch runs it, My tier shows the venue's tier and none
-// of our programme's, so the benefits table and a trial's tier are not shown; this file runs on today's switch until
-// they are (NOT_YET_OFF in tooling/scripts/launch-custody.mjs).
+// "part of", and counts for no step. The file runs as launch does, our own book off and custody off: My tier shows the
+// venue's tier for the person's rates, and beside it our VIP programme's own part, the benefits tier the person is on
+// (a VIP trial's, or the regular one) and the benefits table, never a second volume window.
 // Every other step is proven on the person's own venue account, in J-cex-spot-10-venue.pw.mjs; today's custodial
 // desk's checks of them are in J-cex-spot-10-custodial.pw.mjs, custody on.
 
@@ -57,6 +57,9 @@ test(`${J} #7 opens VIP benefits: each tier's published benefits, the person's o
     const label = (tierId) => (tierId === 'regular' ? 'Regular' : tierId);
     await signIn(page, who);
     await page.goto('/fees/my-tier');
+    // The launch model: the venue sets the rates, and no tier of ours counts volume.
+    await expect(page.locator('[data-tier-page=own-book-off]')).toBeVisible();
+    await expect(page.locator('[data-tier-page=volume]')).toHaveCount(0);
     const table = page.locator('[data-tier-page=benefits]');
     await expect(table.getByRole('heading', { level: 2, name: 'VIP benefits' })).toBeVisible();
     await expect(table.locator('tr[aria-current=true]')).toHaveAttribute('data-benefits', mine);
@@ -201,7 +204,7 @@ test(`${J} #7 compliance approves with no trial published: the grant is refused 
     await page.goto('/fees/my-tier');
     const card = page.locator('[data-tier-page=vip-apply]');
     await expect(card.locator('tr[data-vip-application=approved_no_trial] td').last()).toHaveText('Approved, no trial period set');
-    await expect(page.locator('[data-tier-page=tier] h2')).toHaveText('Your tier: Regular');
+    await expect(page.locator('[data-tier-page=programme] h2')).toHaveText('Your VIP benefits: Regular');
     await expect(page.locator('[data-tier-page=trial]')).toHaveCount(0);
     // The step's picture: the approval with no trial amount, and no trial on the person's tier.
     await stepPicture();
@@ -217,7 +220,7 @@ test(`${J} #7 compliance approves with no trial published: the grant is refused 
     expect(tier.tier).toBe('test-vip-1');
     expect(tier.trial).toMatchObject({ applicationId, tierId: 'test-vip-1', endsAt: after.application.trial.endsAt });
     await page.reload();
-    await expect(page.locator('[data-tier-page=tier] h2')).toHaveText('Your tier: test-vip-1');
+    await expect(page.locator('[data-tier-page=programme] h2')).toHaveText('Your VIP benefits: test-vip-1');
     await expect(page.locator('[data-tier-page=trial]')).toContainText('From your VIP trial, until ');
     await expect(card.locator('tr[data-vip-application=approved] td').last()).toHaveText('Approved');
   } finally {
@@ -329,7 +332,7 @@ test(`${J}, part of #7, compliance decides in the founder console: the proof sav
     expect(tier.trial).toMatchObject({ applicationId, tierId: 'test-vip-1' });
     await signIn(page, who);
     await page.goto('/fees/my-tier');
-    await expect(page.locator('[data-tier-page=tier] h2')).toHaveText('Your tier: test-vip-1');
+    await expect(page.locator('[data-tier-page=programme] h2')).toHaveText('Your VIP benefits: test-vip-1');
     await expect(page.locator('[data-tier-page=trial]')).toContainText('From your VIP trial, until ');
   } finally {
     await a.context().close();

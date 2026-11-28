@@ -47,6 +47,9 @@ export const LAUNCH_ORDER = 1;
  * own line; today's custodial Deposit and Withdraw pickers moved to J-wallet-01-custodial.pw.mjs (CUSTODIAL_PART).
  * J-derivatives-04 left it once its one custody-on file, three custodial Later tests on our own book that fund a trader
  * through our ledger, became J-derivatives-04-custodial.pw.mjs; all seven steps are proven in J-derivatives-04-venue.pw.mjs.
+ * J-derivatives-06 left it the same way: J-derivatives-06.pw.mjs, three custodial Later tests on our own futures engine
+ * with a trader funded through our ledger, became J-derivatives-06-custodial.pw.mjs; all seven steps are proven in
+ * J-derivatives-06-venue.pw.mjs.
  * J-derivatives-01 left it the same way: J-derivatives-01.pw.mjs, every test on our own futures book with a trader funded
  * through our ledger, became J-derivatives-01-custodial.pw.mjs; every live step is proven in J-derivatives-01-venue.pw.mjs.
  * J-charts-desk-01 left it the same way: J-charts-desk-01.pw.mjs, every test on our own engine's chart, which has no TEST
@@ -62,9 +65,9 @@ export const LAUNCH_ORDER = 1;
  * funded through our ledger, moved to J-cex-spot-18-custodial.pw.mjs; #1, #2 and #5 read a routed order on the customer's
  * own venue account, and the customer holds nothing on our ledger.
  * J-cex-spot-10's checks of today's custodial desk moved to J-cex-spot-10-custodial.pw.mjs, and #5 and #8 are proven on
- * the person's own venue account in J-cex-spot-10-venue.pw.mjs. J-cex-spot-10.pw.mjs now holds only #7, which stays here:
- * with our own book off, My tier shows the venue's tier and none of our programme's, so the benefits table and a VIP
- * trial's tier are not shown.
+ * the person's own venue account in J-cex-spot-10-venue.pw.mjs. J-cex-spot-10.pw.mjs, which holds only #7, then left it
+ * once My tier showed our VIP programme's part with our own book off: the benefits tier the person is on (a VIP trial's,
+ * or the regular one) and the benefits table, beside the venue's tier.
  * J-charts-desk-14 left it once #8's check of today's engine queue read, whose other person is the TEST market maker's
  * taker account (made only with our own book on), moved to J-charts-desk-14-custodial.pw.mjs; every step reads the
  * person's own venue account.
@@ -83,17 +86,12 @@ export const LAUNCH_ORDER = 1;
  * J-agents-08 left it once its start stopped funding the person with 100 TEST USDT through our ledger, which no step used:
  * its person is verified and holds TEST USDT only at the TEST partner bank (agents.mjs launchAgentsRun), and the venue's
  * TEST USDC its agent trades is on their own venue account.
+ * J-home-ia-01 left it once #4, #5, #6, #8 and #9 moved to a person whose bank money is at the TEST partner bank: Recent
+ * activity is the partner's own record (and svc-bank's TEST activity fault fails that read too), and Get started counts a
+ * fill the venue reports on the person's trading account as their first trade. Its tests of Home on our own ledger moved
+ * to J-home-ia-01-custodial.pw.mjs (CUSTODIAL_PART).
  */
-export const NOT_YET_OFF = new Set([
-  'J-cex-spot-10',
-  'J-cex-spot-15-algo',
-  'J-cex-spot-15-api',
-  'J-derivatives-06',
-  'J-home-ia-01',
-  'J-p2p-21',
-  'J-portfolio-03',
-  'J-support-public-20',
-]);
+export const NOT_YET_OFF = new Set(['J-cex-spot-15-algo', 'J-cex-spot-15-api', 'J-p2p-21', 'J-portfolio-03', 'J-support-public-20']);
 
 /** A launch-desk part file of custodial checks (custody on by design): `<journey>-custodial.pw.mjs` keeps today's switch. */
 export const CUSTODIAL_PART = /-custodial\.pw\.mjs$/;
