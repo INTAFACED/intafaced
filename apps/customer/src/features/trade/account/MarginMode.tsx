@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { draftId, keys, type AsOf, type VenueAccountSummary, type VenueLeverage } from '../venue-api';
+import { draftId, keys, type AsOf, type VenueAccountSummary } from '../venue-api';
 import { useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
-import { crossSwitchRefusal, crossTargets, type CrossTarget } from './margin-mode';
+import { CROSS_READ_DEADLINE_MS, crossSwitchRefusal, readCrossPlan, type CrossPlan, type CrossTarget } from './margin-mode';
 import { marginModeCopy } from './margin-mode-copy';
 
 /**
@@ -18,7 +18,7 @@ import { marginModeCopy } from './margin-mode-copy';
 type T = ReturnType<typeof marginModeCopy.useCopy>['t'];
 type Pick = 'isolated' | 'cross';
 type Venue = { id: string | undefined; name: string };
-type Plan = { at: 'reading' } | { at: 'failed'; detail: string } | { at: 'ready'; targets: CrossTarget[] };
+type Plan = { at: 'reading' } | Exclude<CrossPlan, { at: 'stopped' }>;
 type Signed = { at: 'signing' } | { at: 'done'; results: { symbol: string; result: ActionResult }[] };
 
 const modeWord = (t: T, mode: VenueAccountSummary['marginMode']) => (mode === 'cross' ? t('cross') : t('isolated'));
@@ -45,6 +45,12 @@ export function MarginModePanel({
   const [signed, setSigned] = useState<Signed | null>(null);
   // One draft per market and leverage on this page: a second press of the same switch is the same signed action.
   const drafts = useRef(new Map<string, string>());
+  // The precheck's reads now open: a new pick or Cancel stops them, so a stale answer never lands.
+  const reading = useRef<AbortController | null>(null);
+  const stopReading = () => {
+    reading.current?.abort();
+    reading.current = null;
+  };
   if (!summary) return null;
   const s = summary.value;
   const mode = s.marginMode;
@@ -55,18 +61,24 @@ export function MarginModePanel({
   const pickCross = async () => {
     setPicked('cross');
     setSigned(null);
-    if (crossSwitchRefusal(s) !== null) return setPlan(null);
-    setPlan({ at: 'reading' });
-    const markets = await api.markets(undefined, venue.id);
-    if (!markets.ok) return setPlan({ at: 'failed', detail: markets.message });
-    const offered = markets.data.value.filter((m) => m.kind === 'perpetual' && m.marginModes.includes('cross'));
-    const settings = new Map<string, VenueLeverage | null>();
-    for (const m of offered) {
-      const read = await api.leverage(owner, m.symbol, undefined, venue.id);
-      if (!read.ok) return setPlan({ at: 'failed', detail: read.message });
-      settings.set(m.symbol, read.data.value);
+    if (crossSwitchRefusal(s) !== null) {
+      stopReading();
+      return setPlan(null);
     }
-    setPlan({ at: 'ready', targets: crossTargets(offered, settings) });
+    setPlan({ at: 'reading' });
+    stopReading();
+    const mine = new AbortController();
+    reading.current = mine;
+    const next = await readCrossPlan(api, {
+      owner,
+      venueId: venue.id,
+      deadlineMs: CROSS_READ_DEADLINE_MS,
+      timedOut: t('readTimedOut', { seconds: String(CROSS_READ_DEADLINE_MS / 1000) }),
+      signal: mine.signal,
+    });
+    if (next.at === 'stopped' || reading.current !== mine) return;
+    reading.current = null;
+    setPlan(next);
   };
 
   const sign = async (targets: CrossTarget[]) => {
@@ -105,6 +117,7 @@ export function MarginModePanel({
             <Button
               data-testid="margin-mode-pick-isolated"
               onClick={() => {
+                stopReading();
                 setPicked('isolated');
                 setPlan(null);
               }}
@@ -116,6 +129,7 @@ export function MarginModePanel({
             </Button>
             <Button
               onClick={() => {
+                stopReading();
                 setOpen(false);
                 setPicked(null);
                 setPlan(null);
