@@ -215,6 +215,21 @@ describe('partnerLines', () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ source: 'partner', sourceName: 'TEST partner', kind: 'deposit', ref: 'm1' });
   });
+  it('names the bank line behind each partner line, and whether the person noted it', () => {
+    const held = { heldAt: { label: 'TEST partner' } };
+    const lines = partnerLines([
+      item(held),
+      item({ ...held, id: 'm2.in', privateNote: 'mine' }),
+      item({ ...held, id: 'm3.in', reportDescription: 'for tax' }),
+    ]);
+    expect(lines.map((l) => l.entry)).toEqual([
+      { id: 'm1.in', noted: false },
+      { id: 'm2.in', noted: true },
+      { id: 'm3.in', noted: true },
+    ]);
+    const onlyNoted = { ...NO_FILTERS, hasNote: true };
+    expect(lines.map((l) => keepLine(l, onlyNoted, 'UTC', null, 'Deposit'))).toEqual([false, true, true]);
+  });
 });
 
 describe('oneList and filters', () => {
@@ -259,7 +274,7 @@ describe('oneList and filters', () => {
     expect(keepLine(wallet[0]!, { ...NO_FILTERS, q: 'received' }, 'UTC', null, 'Received in your wallet')).toBe(true);
   });
   it('names the filters no source can answer', () => {
-    expect(unanswerable({ ...NO_FILTERS, hasNote: true, year: '2026' })).toEqual(['note', 'year']);
+    expect(unanswerable({ ...NO_FILTERS, hasNote: true, year: '2026' })).toEqual(['year']);
     expect(unanswerable(NO_FILTERS)).toEqual([]);
   });
   it('multiplies decimals exactly', () => {

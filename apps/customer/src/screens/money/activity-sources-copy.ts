@@ -21,7 +21,6 @@ export const sourcesCopy = defineCopy('money.activity-sources', {
   'Partner unread': 'Your partner account’s movements couldn’t be read right now, so none are listed.',
   'Partner more': 'Load more from your partner account',
   'Filters unanswerable': 'Your wallet, venue and partner records can’t be filtered by {names} here. Remove that filter to see them.',
-  'filter note': 'note',
   'filter account': 'account',
   'filter year': 'year',
   'filter address': 'address',
