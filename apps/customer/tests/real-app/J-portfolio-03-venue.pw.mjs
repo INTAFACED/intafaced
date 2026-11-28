@@ -11,20 +11,21 @@ import { fundAtPartner, holdAtPartner, setPartner, withPartner } from './partner
 import { ownSpotMarket } from './own-market.mjs';
 import { otherTraderKey, otherTraderRun, testVenue, venueAccount, venueForThisFile, venueInfo, venueRecord } from './venue.mjs';
 
-// J-portfolio-03 #1, #3, #4, #5 and #8 on the launch model (OWNER 226; docs/roadmap/journeys.json; project-state
+// J-portfolio-03 #1, #3, #4, #5, #7 and #8 on the launch model (OWNER 226; docs/roadmap/journeys.json; project-state
 // operation-zero/modules/portfolio/acceptance/journeys.md). #1: "Opens /money/activity" / "Every movement from the wallet,
 // venues and partner in one list (trade, deposit, withdrawal, convert, transfer, other), each labelled with its source, in
 // plain words with signed amounts and local time". #3: "Reads a traded order" / "The lines of one order share one row; a
 // cancelled order is one row; a resting order shows as 'Set aside'". #4: "Opens an entry" / "Both legs of a venue fill,
 // and any hold and release, as one linked group by the venue's reference; from a purchase, a link to /coin/:asset". #5:
 // "Opens Trades" / "One row per trade with price, total and fee; partial fills grouped by order and order type shown".
-// #8: "Opens activity when it is empty, fails or is refused" / "A way forward, Try again, or words with a reference; a
+// #7: "Groups activity by tax effect" / "Types grouped by whether they are income, disposal or neutral", on the launch
+// model's own list. #8: "Opens activity when it is empty, fails or is refused" / "A way forward, Try again, or words with a reference; a
 // failed Load more keeps the rows", on a new TEST account of its own whose money is only at the TEST partner bank.
 // Earn in #1's list is Later (the custodial branch, row d119). INTAFACED holds none of this person's money: with
 // svc-trade's user-venue door on for this file (venueForThisFile), the list is what each place holding it reports, and
 // every expected line is read from that place's own record, never from the page: the TEST chain's indexer for the wallet,
 // the stack's TEST venue simulator for the venue account, and the TEST partner bank's record (svc-bank `activity.list`,
-// the lines carrying the partner's name). The other steps (#2, #6, #7), and #1, #3, #4, #5, #8 on our own ledger's feed
+// the lines carrying the partner's name). The other steps (#2, #6), and #1, #3, #4, #5, #7, #8 on our own ledger's feed
 // (the custodial branch, "Later" in the journey's Money line), are J-portfolio-03.pw.mjs's.
 //
 // TEST setup (beforeAll, not a step), so every source has moved money:
@@ -861,6 +862,70 @@ test(`${J} #5 opens Trades on the launch model: one row per trade with price, to
   expect(under.every((r) => r.part === 'fill' && r.of === multiOrder)).toBe(true);
   expect(under.map((r) => r.fill).sort()).toEqual(ofMulti.map((f) => f.fillId).sort());
 
+  await stepPicture();
+});
+
+/** The tax effects #7's panel names, in the words it shows them. */
+const EFFECT_WORD = { income: 'Income', disposal: 'Disposal', neutral: 'Neutral' };
+
+test(`${J} #7 groups activity by tax effect on the launch model: types grouped by whether they are income, disposal or neutral`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(240_000);
+  const { account: who, walletKey } = state();
+  // The bank's map of each kind of movement to its tax effect (the TEST map on a test stack: an owner and counsel value).
+  const session = await api(who);
+  const answer = await session.get(`/api/bank/trpc/activity.taxEffects?input=${encodeURIComponent('{}')}`);
+  expect(answer.status, JSON.stringify(answer.body).slice(0, 300)).toBe(200);
+  const { effects, label } = answer.body.result.data;
+  expect(label, 'a test stack answers with the TEST map').toBe('TEST');
+  for (const [kind, effect] of Object.entries(effects)) expect(Object.keys(EFFECT_WORD), kind).toContain(effect);
+  // Each of the three holds at least one kind, so a map that files everything under one effect does not pass.
+  for (const effect of Object.keys(EFFECT_WORD)) {
+    expect(Object.values(effects).filter((e) => e === effect).length, `${effect} holds a kind`).toBeGreaterThan(0);
+  }
+
+  // The launch model's list: what the wallet, the venue and the partner report, read from their own records.
+  await installTestWallet(page, { chainId: CHAIN_ID, privateKey: walletKey, rpcUrl: testChain().gateUrl });
+  await signIn(page, who);
+  await page.goto('/money/activity');
+  const list = page.getByTestId('activity-by-source');
+  await expect(list).toBeVisible({ timeout: 30_000 });
+  await connectWhenAsked(page, page.getByTestId('venue-wallet-address'));
+  const rows = list.locator('tbody tr[data-testid="money-act"]');
+  await expect(list.locator('[data-testid="money-source-note"][data-state="read"]')).toHaveCount(3, { timeout: 30_000 });
+  await expect(rows).not.toHaveCount(0);
+
+  // Grouped by tax effect, on the launch model's own list: each type under Income, Disposal or Neutral, in exactly the
+  // group the bank's map names, and none left without a group.
+  await list.getByRole('button', { name: 'Group by tax effect', exact: true }).click();
+  const groups = list.locator('[data-label="tax-effects"]');
+  await expect(groups).toBeVisible();
+  await expect(list.locator('[data-label="tax-effects-test"]')).toBeVisible();
+  await expect(groups.locator('[data-effect="unset"]')).toHaveCount(0);
+  for (const [effect, word] of Object.entries(EFFECT_WORD)) {
+    const group = groups.locator(`[data-effect="${effect}"]`);
+    await expect(group).toHaveCount(1);
+    await expect(group.locator('dt')).toHaveText(word);
+  }
+  for (const [kind, effect] of Object.entries(effects)) {
+    await expect(groups.locator(`[data-effect="${effect}"] [data-kind="${kind}"]`), kind).toHaveCount(1);
+    await expect(groups.locator(`[data-kind="${kind}"]`), `${kind} in one group`).toHaveCount(1);
+  }
+  await expect(groups.locator('[data-kind]')).toHaveCount(Object.keys(effects).length);
+
+  // Every type this person's list holds, from each source, is in the group the bank names for it. A cancelled order
+  // moved nothing: on the venue it is the hold the venue returned, the bank's `order_release`.
+  const kinds = [...new Set(await rows.evaluateAll((trs) => trs.map((tr) => tr.getAttribute('data-kind'))))];
+  for (const kind of ['transfer_in', 'transfer_out', 'deposit', 'trade', 'withdrawal']) expect(kinds, kind).toContain(kind);
+  for (const kind of kinds) {
+    const asBank = kind === 'order_cancelled' ? 'order_release' : kind;
+    expect(effects[asBank], `${kind} has an effect in the bank's map`).toBeTruthy();
+    await expect(groups.locator(`[data-effect="${effects[asBank]}"] [data-kind="${asBank}"]`), kind).toHaveCount(1);
+  }
+  // The list stays below the groups, every row still shown.
+  await expect(rows).not.toHaveCount(0);
   await stepPicture();
 });
 
