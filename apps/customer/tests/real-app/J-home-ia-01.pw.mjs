@@ -12,10 +12,11 @@ import { ownSpotMarket } from './own-market.mjs';
 import { otherTraderKey, otherTraderRun, sameDecimal, testDeposit, venueBalance, venueRecord, walletDoorAct } from './venue.mjs';
 import { grouped, needsYou, startedSteps, statuses, connectsWallet, homeDrawn } from './home-steps.mjs';
 
-// J-home-ia-01 #4 #5 #6 #8 #9, in the running app (docs/roadmap/journeys.json): I open the app and see where I stand, on
+// J-home-ia-01 #4 #5 #6 #9, in the running app (docs/roadmap/journeys.json): I open the app and see where I stand, on
 // the launch model, custody off as launch runs it: INTAFACED holds none of the money. Tests titled
 // "J-home-ia-01 #<n>" prove a whole step; #1, #2 and #3, the total, are in J-home-ia-01-venue.pw.mjs. #7 is later
-// (custody). The checks of Home where our own ledger holds the money are J-home-ia-01-custodial.pw.mjs, custody on.
+// (custody). Home where our own ledger holds the money is J-home-ia-01-custodial.pw.mjs, custody on, which also proves #8
+// (a loan exists only on our own ledger) and #6's ledger branch (a ledger deposit leaves Add money open).
 //
 // TEST setup (beforeAll, not a step): one verified TEST person whose bank money is held at the stack's TEST partner bank
 // (`testPartner.set({ custody: 'off' })`), with four TEST pay-ins there: USDT 1000, BTC 0.01, EUR 25, then USDT
@@ -254,7 +255,7 @@ test(`${J} #9 with nothing to do, the list says nothing needs you`, async ({ bro
   await context.close();
 });
 
-test(`${J} #8 with the margin warning level blank, Needs you lists no margin item`, async ({ browser, stepPicture }) => {
+test(`${J}, part of #8, custody off: the bank lends nothing, and Needs you lists no margin item`, async ({ browser }) => {
   test.setTimeout(300_000);
   const { who: fresh, page, context } = await approvedPerson(browser, 'hmm');
   const { work, settled } = needsYou(page);
@@ -275,7 +276,6 @@ test(`${J} #8 with the margin warning level blank, Needs you lists no margin ite
   await settled();
   await expect(work.locator('[data-kind="margin_health"]')).toHaveCount(0);
   await expect(work.getByText(/Nothing needs you right now\./)).toBeVisible();
-  await stepPicture(page);
   await context.close();
 });
 

@@ -10,12 +10,12 @@ import { sameDecimal, testDeposit, venueBalance, venueRecord } from './venue.mjs
 import { grouped, businessUuid, savedToAccount, needsYou, startedSteps, statuses, connectsWallet, homeDrawn } from './home-steps.mjs';
 
 // J-home-ia-01's custodial part (CUSTODIAL_PART in tooling/scripts/launch-custody.mjs): Home where our own ledger holds
-// the person's money, which launch does not run (it runs custody off). It keeps today's switch, custody on. No test here
-// proves a step: every step is proven on the launch model, #1, #2 and #3 in J-home-ia-01-venue.pw.mjs and #4, #5, #6, #8
-// and #9 in J-home-ia-01.pw.mjs. One TEST person holds TEST USDT and BTC through the real ledger, plus a fiat code no
+// the person's money, which launch does not run (it runs custody off). It keeps today's switch, custody on. Two steps
+// are proven here too: #8, since a loan exists only on our own ledger (custody off the bank lends nothing), and #6's
+// ledger branch, a deposit into our own ledger that leaves Add money open, which custody off cannot be made. Every step
+// is also proven on the launch model: #1, #2 and #3 in J-home-ia-01-venue.pw.mjs, #4, #5, #6 and #9 in J-home-ia-01.pw.mjs. One TEST person holds TEST USDT and BTC through the real ledger, plus a fiat code no
 // market prices. The three tests titled "with the user-venue door off" read Home's total where the door is off, the
-// bank's own valuation. "Checked on our own ledger" tests read #5's history, #6's ledger deposit (which leaves Add money
-// open) and first trade on our own book, and #8's loan on our own ledger.
+// bank's own valuation. "Checked on our own ledger" tests read #5's history on our ledger.
 const J = 'J-home-ia-01';
 
 test.describe.configure({ mode: 'serial' });
@@ -302,8 +302,9 @@ async function approvedPerson(browser, prefix) {
   return { who, page, context };
 }
 
-test(`${J}, part of #8, checked on our own ledger: with the margin warning level blank, a loan as close to its margin call as a new loan may go adds no margin item to the list`, async ({
+test(`${J} #8 with the margin warning level blank, a loan as close to its margin call as a new loan may go adds no margin item to the list`, async ({
   browser,
+  stepPicture,
 }) => {
   test.setTimeout(300_000);
   const { who: fresh, page, context } = await approvedPerson(browser, 'hmm');
@@ -356,6 +357,7 @@ test(`${J}, part of #8, checked on our own ledger: with the margin warning level
   await settled();
   await expect(work.locator('[data-kind="margin_health"]')).toHaveCount(0);
   await expect(work.getByText(/Nothing needs you right now\./)).toBeVisible();
+  await stepPicture(page);
   await context.close();
 });
 
@@ -363,8 +365,9 @@ test(`${J}, part of #8, checked on our own ledger: with the margin warning level
 const LEDGER_USDT = '100';
 const VENUE_USDC = '25';
 
-test(`${J}, part of #6, checked on our own ledger: a brand-new account's Get started list has register done and the rest open with links; a deposit the venue reports in the trading account turns Add money done on the next load and a deposit into our own ledger does not; the tile goes when all six are done; a cleared browser changes nothing`, async ({
+test(`${J} #6 on our own ledger: a brand-new account's Get started list has register done and the rest open with links; a deposit the venue reports in the trading account turns Add money done on the next load and a deposit into our own ledger does not; the tile goes when all six are done; a cleared browser changes nothing`, async ({
   browser,
+  stepPicture,
 }) => {
   // Two restarts of svc-trade around the step: the user-venue door on, then off again.
   test.setTimeout(600_000);
@@ -425,6 +428,7 @@ test(`${J}, part of #6, checked on our own ledger: a brand-new account's Get sta
     await page.goto('/');
     expect(statuses(await startedSteps(page))).toEqual(funded);
     await expect(page.getByTestId('home-started__count')).toHaveText('3 of 6 done');
+    await stepPicture(page);
     // The venue's deposit posted nothing to our ledger, which still holds what was put there and no more.
     expect(await ledgerUsdt()).toBe(toUnits(LEDGER_USDT));
     expect((await client.balances()).USDC?.total ?? '0').toMatch(/^0(\.0+)?$/);
