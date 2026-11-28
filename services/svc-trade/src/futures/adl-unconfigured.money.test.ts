@@ -204,7 +204,8 @@ describe('ADL unconfigured hitch — no ranking, no default maxReduceBps', () =>
   it('futures-jobs.ts / index.ts do not set maxReduceBps or rank candidates', () => {
     // The live host assembles its jobs through FuturesJobsDeps, which has no ADL slot: no policy, ranking or
     // maxReduceBps can be handed to the jobs. What the jobs hand the tick (no `adl`) is asserted in
-    // futures-jobs-tick-wiring.test.ts ("omits the ADL policy").
+    // futures-jobs-tick-wiring.test.ts ("omits the ADL policy"), and what the booted service hands its live tick in
+    // futures-host-liquidation.boot.test.ts ("carries no ADL policy, ranking or reduce size from the entry to the tick").
     const base: FuturesJobsDeps = {
       sql: {} as never,
       ledger: {} as never,

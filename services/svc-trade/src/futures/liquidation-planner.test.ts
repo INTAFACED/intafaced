@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formatAmount, parseAmount as amt } from '@intafaced/ledger-client';
 import { planLiquidation, summarizeLiquidation, unrealizedPnl } from './liquidation-planner.js';
-import { readFileSync } from 'node:fs';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 
@@ -173,19 +172,15 @@ describe('liquidation-planner', () => {
     const position = { ...base, entryPrice: amt('100000'), margin: amt('10000') };
     const omitted = planLiquidation({ liquidationId: 'liq-no-table', position, markPrice: '94000' });
     expect(omitted).toMatchObject({ liquidate: false, equity: amt('4000') });
+    // No maintenance line of any size is assumed: equity of one unit on 10000 margin still stands.
+    expect(planLiquidation({ liquidationId: 'liq-no-table', position, markPrice: '90001' })).toMatchObject({
+      liquidate: false,
+      equity: amt('1'),
+    });
     // Only a named maintenance line (a fixture, not product law) liquidates it.
     expect(planLiquidation({ liquidationId: 'liq-no-table', position, markPrice: '94000', maintenanceBps: 5000 })).toMatchObject({
       liquidate: true,
       reason: 'below_maintenance',
     });
-  });
-});
-
-// Kept source pins: what these read is wired where no test can call it yet, or on paths a behaviour test does not drive.
-// Each pin stays until a behaviour test holds the same property on every path.
-describe('kept source pins', () => {
-  it('does not invent a 50% maintenance table (kept source pin)', () => {
-    const src = readFileSync(new URL('./liquidation-planner.ts', import.meta.url), 'utf8');
-    expect(src).not.toMatch(/maintenanceBps\s*\?\?\s*5000/);
   });
 });

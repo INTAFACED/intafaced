@@ -1,0 +1,145 @@
+[
+  {
+    "file": "services/svc-trade/src/futures/futures-wide-policy-not-production.test.ts",
+    "target": "partial-liquidation-real-book.test.ts",
+    "verdict": "rewrite",
+    "asserts": "Production runs no test ladder (WIDE_POLICY or the placeholder DEFAULT): no ladder until the owner publishes one, then exactly the published one.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/futures-wide-policy-not-production.test.ts#does not tell the next reader that production uses DEFAULT_FUTURES_LADDER_POLICY"
+    },
+    "why": "Calls futuresJobsHostDeps (what index.ts hands startFuturesJobs) from the parsed env: blank or whitespace gives no ladder, each published test ladder is passed as published; services/svc-trade/src/futures/futures-host-liquidation.boot.test.ts#the tick’s ladder is the owner’s published policy sees the same at the booted tick. The pinned comment in another test file was wording, not behaviour."
+  },
+  {
+    "file": "services/svc-trade/src/futures/liquidation-planner.test.ts",
+    "target": "./liquidation-planner.ts",
+    "verdict": "rewrite",
+    "asserts": "planLiquidation assumes no maintenance table (no 50% default) when maintenanceBps is omitted.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/liquidation-planner.test.ts#does not invent a 50% maintenance table"
+    },
+    "why": "Calls planLiquidation with maintenanceBps omitted: equity 4000 and equity 1 on 10000 margin both stand (any default line, 5000 or other, would liquidate one), and a named line liquidates."
+  },
+  {
+    "file": "services/svc-trade/src/futures/liquidation-tick-ladder-required.test.ts",
+    "target": "liquidation-tick.ts",
+    "verdict": "rewrite",
+    "asserts": "The tick never falls through to the full-close planner: an omitted ladder refuses trade.ladder_unset and no path calls planLiquidation or summarizeLiquidation.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/liquidation-tick-ladder-required.test.ts#no ladder, a ladder with no policy, and a published ladder: planLiquidation and summarizeLiquidation never run"
+    },
+    "why": "liquidation-planner.js is replaced by recorders around the real functions; the tick is run with no ladder (trade.ladder_unset on bankrupt, partial and margin-call rows), with a ladder and no policy (skipped_d3_unset) and with a published ladder (acts and posts): the recorders see no call."
+  },
+  {
+    "file": "services/svc-trade/src/futures/liquidation-tick.test.ts",
+    "target": "./liquidation-tick.ts",
+    "verdict": "rewrite",
+    "asserts": "With a ladder but no owner policy the tick never falls back to the placeholder rungs.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/liquidation-tick.test.ts#ladder without owner D3 policy skips — never seizes on DEFAULT placeholders"
+    },
+    "why": "That test runs the tick with a ladder and no policy: skipped_d3_unset, no depth read, no post or close; futures-liq-tick-no-default-policy.test.ts makes the placeholder module fail on load and drives every ladder region the same way."
+  },
+  {
+    "file": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts",
+    "target": "../index.ts",
+    "verdict": "rewrite",
+    "asserts": "The live service hands its liquidation tick no ADL policy or reduce size and no test ladder.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/futures-host-liquidation.boot.test.ts#carries no ADL policy, ranking or reduce size from the entry to the tick"
+    },
+    "why": "Boots the real index.ts twice (ladder and limits published and blank) and reads the live tick’s own input: no adl, maxReduceBps or ranking key anywhere from startFuturesJobs’ deps to the tick, the deps are exactly futuresJobsHostDeps’ answer, and the ladder is the published one or none."
+  },
+  {
+    "file": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts",
+    "target": "futures-jobs.ts",
+    "verdict": "rewrite",
+    "asserts": "startFuturesJobs gives the tick no ADL policy, no reduce size and no test ladder.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/futures-jobs-tick-wiring.test.ts#omits the ADL policy, so the tick refuses trade.adl_unconfigured rather than inventing a reduce size"
+    },
+    "why": "Runs the live liquidation job and reads the tick input: no adl key; the ladder test there passes the given policy or none; the @ts-expect-error in liquidation-waterfall.money.test.ts#live jobs omit ADL policy shows FuturesJobsDeps has no adl or maxReduceBps slot; the boot test sees the same end to end."
+  },
+  {
+    "file": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts",
+    "target": "adl-last-resort.ts",
+    "verdict": "rewrite",
+    "asserts": "runAdlLastResort supplies no default maxReduceBps.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts#adl-last-resort.ts does not default maxReduceBps"
+    },
+    "why": "Calls runAdlLastResort with an empty policy and 0 / -1 / 10001: each refuses trade.adl_unconfigured and the reducer is never called."
+  },
+  {
+    "file": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts",
+    "target": "../router.ts",
+    "verdict": "rewrite",
+    "asserts": "No tRPC procedure runs the liquidation tick, the planner or ADL.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts#router.ts has no liquidation recut"
+    },
+    "why": "Lists every procedure the trade router mounts (tradeRouterPaths) and finds none for a liquidation tick, plan or ADL."
+  },
+  {
+    "file": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts",
+    "target": "liquidation-tick.ts",
+    "verdict": "rewrite",
+    "asserts": "Where insurance cannot cover a closing loss, the tick checks the insurance bound first and then parks through the ADL gate, at decision time and on replay, and no other path reaches the gate.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts#the ADL gate is reached only where insurance cannot cover a closing loss"
+    },
+    "why": "checkInsuranceBound and parkUnderfundedWithAdl are wrapped by recorders (the real ones still run): a short fund at decision logs bound:refused then adl; a covered fund never reaches adl; a stored closing rung whose insurance leg is refused logs bound:refused then adl and posts nothing; a partial rung re-amends and never reaches adl."
+  },
+  {
+    "file": "services/svc-trade/src/futures/margin-call-transport.test.ts",
+    "target": "futures-jobs.ts",
+    "verdict": "rewrite",
+    "asserts": "The live jobs give the liquidation tick the durable SQL margin-call notifier.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/futures-jobs-tick-wiring.test.ts#delivers margin calls through the durable store the REST door reads"
+    },
+    "why": "Runs the live liquidation job and calls the tick’s notifier: it inserts into trade.position_margin_calls; services/svc-trade/src/futures/futures-host-liquidation.boot.test.ts#the tick delivers margin calls through the durable store sees the same from the booted entry."
+  },
+  {
+    "file": "services/svc-trade/src/futures/matched-liquidation.money.test.ts",
+    "target": "futures-jobs.ts",
+    "verdict": "rewrite",
+    "asserts": "The live jobs hand the tick the bound matched-order book’s increasingOrders.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/futures-jobs-tick-wiring.test.ts#pulls the trader’s growing orders from the matched-order book when one is bound"
+    },
+    "why": "Runs the live liquidation job with a bound port: the tick gets matched === port and increasingOrders === port.increasingOrders, nothing when unbound; services/svc-trade/src/futures/futures-host-liquidation.boot.test.ts#the tick pulls a trader’s growing orders sees the booted service bind its position service’s book."
+  },
+  {
+    "file": "services/svc-trade/src/futures/options-rfq.money.test.ts",
+    "target": "options-rfq.ts",
+    "verdict": "rewrite",
+    "asserts": "Options RFQ refuses an unset capacity (naming TRADE_OPTIONS_RFQ_CAPACITY) and never inherits the book’s leverage cap.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/options-rfq.money.test.ts#options-rfq.ts refuses unset capacity and does not copy book leverage"
+    },
+    "why": "Calls quoteOptionsRfq and checkOptionsRfq: blank capacity refuses naming the variable with no post; book caps 10 / \"10\" / 1 with no off-book cap all refuse trade.rfq_offbook_leverage_unset; a named off-book cap is used as given."
+  },
+  {
+    "file": "services/svc-trade/src/futures/options-rfq.money.test.ts",
+    "target": "../router.ts",
+    "verdict": "rewrite",
+    "asserts": "No tRPC procedure is an options RFQ door, and svc-matching holds no options RFQ.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/options-rfq.money.test.ts#router.ts / matching not recut"
+    },
+    "why": "Lists every procedure the trade router mounts and finds no options RFQ; lists svc-matching’s files and finds none named for options RFQ."
+  }
+]
