@@ -30,7 +30,7 @@ describe('event handlers honour asked-only out-of-app channels', () => {
       email,
       new UnconfiguredChannel('push', ['NOTIFY_PUSH_GATEWAY_URL', 'NOTIFY_PUSH_GATEWAY_TOKEN']),
       sms,
-    ] as never);
+    ]);
     const targets = new MemoryTargetStore();
     const now = new Date();
     const expires = new Date(now.getTime() + 60_000);
@@ -41,7 +41,7 @@ describe('event handlers honour asked-only out-of-app channels', () => {
       locale: 'en',
       verifyTokenHash: 'e',
       verifyExpiresAt: expires,
-    } as never);
+    });
     await targets.markVerified(USER, 'email', 'e', now);
     await targets.upsert({
       userId: USER,
@@ -50,19 +50,19 @@ describe('event handlers honour asked-only out-of-app channels', () => {
       locale: 'en',
       verifyTokenHash: 's',
       verifyExpiresAt: expires,
-    } as never);
+    });
     await targets.markVerified(USER, 'sms', 's', now);
 
     const deliveries = new MemoryDeliveryStore();
-    const dispatcher = new NotificationDispatcher(registry, targets, deliveries, { maxAttempts: 3, outOfAppEnabled: true } as never);
+    const dispatcher = new NotificationDispatcher(registry, targets, deliveries, { maxAttempts: 3, outOfAppEnabled: true });
     const notify = new NotifyService(
       new MemoryNotifyStore(),
-      { fanoutEnabled: true } as never,
-      { targets, deliveries, channels: registry, dispatcher } as never,
+      { fanoutEnabled: true },
+      { targets, deliveries, channels: registry, dispatcher },
     );
 
     const bus = new MemoryEventBus();
-    await subscribeNotificationEvents(bus as never, notify);
+    await subscribeNotificationEvents(bus, notify);
 
     await bus.publish('agentRunCompleted', {
       runId: '22222222-2222-4222-8222-222222222222',
@@ -71,7 +71,7 @@ describe('event handlers honour asked-only out-of-app channels', () => {
       agentId: 'agent-1',
       notice: 'email',
       finishedAt: '2026-11-23T00:00:00.000Z',
-    } as never);
+    });
     await bus.publish('quantOrderFilled', {
       eventId: 'quant.fill:a1:r1:1',
       userId: USER,
@@ -87,7 +87,7 @@ describe('event handlers honour asked-only out-of-app channels', () => {
       filledAt: '2026-11-23T00:00:00.000Z',
       message: 'Filled 0.5 BTC/USDT at 50000',
       channels: ['email'],
-    } as never);
+    });
     await bus.publish('agentUsageAlertCrossed', {
       alertKey: 'agents.usage_alert:44444444-4444-4444-8444-444444444444:2026-11',
       userId: USER,
@@ -97,7 +97,7 @@ describe('event handlers honour asked-only out-of-app channels', () => {
       spent: '12',
       assetId: 'USDC',
       email: true,
-    } as never);
+    });
 
     expect(email.sent).toHaveLength(3);
     expect(sms.sent).toEqual([]);
