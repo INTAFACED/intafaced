@@ -1890,3 +1890,101 @@ mod slice_s20 {
         assert_eq!(ask_ids(&book), vec![RO.to_owned()]);
     }
 }
+
+#[test]
+fn gtd_expiry_not_dropped_on_fok_refusal() {
+    use service_kit::json::Json;
+    use service_kit::money::parse_amount;
+    use service_kit::time::zod_datetime;
+    use std::sync::atomic::{AtomicI64, Ordering};
+    use std::sync::{Arc, Mutex};
+    use svc_matching::book::types::{CancelReason, EngineOrder, OrderType, Side, Tif};
+    use svc_matching::engine::{EngineParts, EventBus, MatchingEngine, Published};
+    use svc_matching::journal::io::MemoryJournal;
+    use svc_matching::journal::replay::MemorySnapshotSink;
+
+    static NOW: AtomicI64 = AtomicI64::new(0);
+    fn clock() -> i64 {
+        NOW.load(Ordering::SeqCst)
+    }
+    struct SharedBus(Arc<Mutex<Vec<Published>>>);
+    impl EventBus for SharedBus {
+        fn publish(&mut self, name: &str, payload: &Json, key: &str) -> Result<(), String> {
+            self.0.lock().unwrap().push(Published {
+                name: name.to_owned(),
+                payload: payload.clone(),
+                key: key.to_owned(),
+            });
+            Ok(())
+        }
+    }
+
+    let before = zod_datetime("2026-06-01T00:00:00.000Z", false).unwrap().0;
+    let expire = "2026-06-02T00:00:00.000Z";
+    let after = zod_datetime("2026-06-03T00:00:00.000Z", false).unwrap().0;
+    NOW.store(before, Ordering::SeqCst);
+
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let mut engine = MatchingEngine::new(EngineParts {
+        journal: Box::new(MemoryJournal::new()),
+        bus: Box::new(SharedBus(events.clone())),
+        clock,
+        expiry_clock: true,
+        snapshot_every: 0,
+        sink: Box::new(MemorySnapshotSink::default()),
+        enabled: true,
+        spread_fills: true,
+    });
+
+    let gtd_id = "11111111-1111-4111-8111-111111111111";
+    let mut gtd = EngineOrder::new(
+        gtd_id,
+        "maker",
+        OrderType::Limit,
+        Side::Sell,
+        parse_amount("1").unwrap(),
+        Some(parse_amount("100").unwrap()),
+        Tif::Gtd,
+    );
+    gtd.expire_at = Some(expire.to_owned());
+    assert!(
+        engine
+            .submit("BTC/USDT", &gtd, None)
+            .unwrap()
+            .resting
+            .is_some()
+    );
+
+    NOW.store(after, Ordering::SeqCst);
+    let fok = EngineOrder::new(
+        "22222222-2222-4222-8222-222222222222",
+        "taker",
+        OrderType::Limit,
+        Side::Buy,
+        parse_amount("5").unwrap(),
+        Some(parse_amount("100").unwrap()),
+        Tif::Fok,
+    );
+    let res = engine.submit("BTC/USDT", &fok, None).unwrap();
+    assert!(!res.accepted);
+    assert_eq!(
+        res.rejected.as_ref().map(|r| r.code.as_str()),
+        Some("fok_unfillable")
+    );
+    assert!(engine.resting_orders(Some("BTC/USDT")).is_empty());
+    assert!(
+        res.cancellations
+            .iter()
+            .any(|c| c.order_id == gtd_id && c.reason == CancelReason::Expired),
+        "expired GTD order left the book without a CancelledRef"
+    );
+    assert!(
+        events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|e| e.name == "orderCancelled"
+                && e.payload.get("orderId") == Some(&Json::str(gtd_id))),
+        "expired GTD order left the book without an orderCancelled event"
+    );
+}
