@@ -892,6 +892,20 @@ export class TradeService {
     return this.assertLifecycleAction(market, 'PLACE');
   }
 
+  /**
+   * The lifecycle proof for an order placed on matching by another service (svc-fix's FIX gateway), by the symbol it
+   * received: the same gate spot placement passes, so a halt or a limit-only market refuses it the same way.
+   */
+  async lifecycleProofForSymbol(
+    symbol: string,
+    action: 'PLACE' | 'PLACE_POST_ONLY',
+    orderType: string,
+  ): Promise<{ marketId: string; proof: LifecycleAdmissionProof }> {
+    const market = await this.marketBySymbol(symbol);
+    if (!market) throw new TradeError(`market ${symbol} not found`, 'trade.market_not_found');
+    return { marketId: market.id, proof: await this.assertLifecycleAction(market, action, orderType) };
+  }
+
   private async assertLifecycleAction(
     market: Market,
     action: 'PLACE' | 'PLACE_POST_ONLY' | 'AMEND',

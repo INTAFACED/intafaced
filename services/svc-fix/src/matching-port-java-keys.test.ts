@@ -67,6 +67,7 @@ beforeAll(() => {
     'MatchingAck',
     'MatchingOrderCommand',
     'Json',
+    'TradeLifecycleProof',
   ].map((name) => join(javaSrc, `${name}.java`));
   execFileSync(bin('javac'), ['-d', classes, ...files, cliSrc], { stdio: ['ignore', 'pipe', 'pipe'] });
 }, 120_000);
@@ -129,7 +130,7 @@ describe('Java live path signs what the TypeScript contracts verifier accepts', 
   it('dual: key signature plus v2 HMAC, accepted as the keypair caller svc-fix', { timeout: 60_000 }, () => {
     const k = keys();
     const w = javaSigns({ S2S_AUTH_MODE: 'dual', ...k.env });
-    expect(w.url).toBe('http://matching.test/markets/BTC%2FUSDT/orders');
+    expect(w.url).toBe('http://matching.test/markets/BTC-USDT/orders');
     expect(w.headers['x-intafaced-service']).toBe('svc-fix');
     expect(w.headers['x-intafaced-s2s-aud']).toBe('svc-matching');
     expect(judged(w, k.keyring, undefined)).toEqual({ service: 'svc-fix', scheme: 'keypair', rejected: null });

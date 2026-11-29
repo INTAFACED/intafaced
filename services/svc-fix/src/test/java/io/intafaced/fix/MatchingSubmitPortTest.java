@@ -131,7 +131,7 @@ class MatchingSubmitPortTest {
         assertTrue(result.ok, result.errorMessage);
         assertTrue(result.httpSent);
         assertEquals(7L, result.ack.sequence);
-        assertTrue(url.get().endsWith("/markets/BTC%2FUSDT/orders"));
+        assertTrue(url.get().endsWith("/markets/BTC-USDT/orders"));
         assertTrue(json.get().contains("\"qty\":\"1.50\""));
         assertTrue(json.get().contains("\"price\":\"100.25\""));
         assertTrue(json.get().contains("\"accountId\":\"acct-desk\""));
@@ -203,7 +203,7 @@ class MatchingSubmitPortTest {
     }
 
     @Test
-    void theLiveProcessHasNoLifecycleProofSoSendsNothing() {
+    void theLiveProcessWithNoTradeUrlHasNoProofSoSendsNothing() {
         MatchingSubmitPort port = MatchingSubmitPort.fromEnv(Map.of(
                 MatchingSubmitPort.BASE_URL_ENV, "http://127.0.0.1:1",
                 MatchingSubmitPort.COMPID_ACCOUNT_JSON_ENV, OWNER_MAP,

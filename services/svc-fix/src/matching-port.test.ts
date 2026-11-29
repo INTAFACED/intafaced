@@ -30,7 +30,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OWNER_MAP = '{"CLIENT":"acct-desk"}';
 const SECRET = 'a'.repeat(32);
 
-/** A TEST market lifecycle admission proof for BTC/USDT: svc-fix has no real source of one (see `lifecycleProof`). */
+/** A TEST market lifecycle admission proof for BTC/USDT, standing in for svc-trade's (see `lifecycleProof`). */
 const testProof = createMarketLifecycleAdmissionProof(
   {
     marketId: 'BTC/USDT',
@@ -155,7 +155,7 @@ describe('toMatchingSubmitBody — decimal strings, no last price', () => {
     expect(MATCHING_SUBMIT_ORDER.input.safeParse(body).success).toBe(true);
     expect(typeof body.qty).toBe('string');
     expect(typeof body.price).toBe('string');
-    expect(matchingSubmitPath(limitCmd)).toBe('/markets/BTC%2FUSDT/orders');
+    expect(matchingSubmitPath(testProof)).toBe('/markets/BTC%2FUSDT/orders');
   });
 
   it('keeps market price null rather than inventing last', () => {
