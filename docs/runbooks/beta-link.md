@@ -110,7 +110,9 @@ Everything you see is TEST: prices, balances and limits carry the TEST label, an
 
 **Invited testers are approved and funded automatically** (`tooling/beta/beta-invited.mjs`, #10243). The front passes
 each Access-verified viewer's token to the mailbox, and the mailbox records it in `~/.intafaced/beta/invited.json`;
-every invited person opens the mailbox for their sign-up code. Every 15 seconds `serve` runs one pass: an account whose
+every invited person opens the mailbox for their sign-up code. An Access service token (the automated public walk's)
+names no email: the front passes the one walker token `SERVICE_VIEWER` (`tooling/beta/beta-front.mjs`, #11637), so the
+walk signs up at that token, a dot and its handle, and reads only that mail. Every 15 seconds `serve` runs one pass: an account whose
 address is a recorded token, or the token, a dot and more, at `local-test.invalid` has its pending Full (or Basic)
 request approved through the stack's two-person TEST door, and once it holds Full gets 1000 TEST USDT through the real
 ledger, once per account (a fixed ledger reference) and for at most 3 accounts per person
