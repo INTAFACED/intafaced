@@ -265,6 +265,14 @@ describe('status subscriptions', () => {
     ]);
     expect((await h.subs.policy()).email).toBe('vendor.email');
   });
+
+  it('does not count an attempt when the confirmation has no sender (#10011)', async () => {
+    const h = await harness({ mailer: new NoMailer() });
+    await h.subscribe('pending@example.com');
+    expect((await h.subs.find('pending@example.com'))!.deliveries).toEqual([
+      expect.objectContaining({ status: 'pending', refusalCode: 'vendor.email', attempts: 0 }),
+    ]);
+  });
 });
 
 describe('status subscription review fixes', () => {

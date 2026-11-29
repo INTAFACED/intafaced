@@ -473,6 +473,8 @@ export class StatusSubscriptions {
   }
 }
 
+export const attemptsSpent = (settledAs: DeliveryStatus): 0 | 1 => (settledAs === 'pending' ? 0 : 1);
+
 export class MemorySubscriptionStore implements SubscriptionStore {
   private readonly rows = new Map<string, Subscriber>();
   private readonly created = new Map<string, Date>();
@@ -535,7 +537,7 @@ export class MemorySubscriptionStore implements SubscriptionStore {
     if (lease !== undefined && this.leases.get(key) !== lease.getTime()) return;
     this.leases.delete(key);
     if (row.status === 'accepted' || row.status === 'refused') return;
-    this.sent.set(key, { ...row, status, refusalCode, attempts: row.attempts + 1 });
+    this.sent.set(key, { ...row, status, refusalCode, attempts: row.attempts + attemptsSpent(status) });
   }
   async deliveries(subscriberId: string) {
     return [...this.sent.values()].filter((row) => row.subscriberId === subscriberId);
