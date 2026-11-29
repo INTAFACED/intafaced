@@ -128,6 +128,13 @@ const MUTANTS = [
     why: 'the empty-business-key exemption takes one repeated digit only: 32 bytes of real hex behind a prefix is still a finding',
   },
   {
+    id: 'record-schema-key-field-holding-a-passphrase-before-an-empty-business-key',
+    file: 'packages/contracts/procedures/svc-ops.schema.json',
+    content: '{\n  "key": "correct-horse-battery-staple-more-words:00000000"\n}\n',
+    catch: true,
+    why: 'the empty-business-key prefix is at most 24 characters, as a setting name is: a longer run of words may be a passphrase and is still a finding',
+  },
+  {
     id: 'record-schema-secret-field-holding-an-empty-business-key',
     file: 'packages/contracts/procedures/svc-ops.schema.json',
     content: '{\n  "secret": "announcement:0000000000000000"\n}\n',

@@ -3917,6 +3917,7 @@ test('samples: distinct uuids, prefixed regex, multi-nullable object, duplicate 
   for (const [field, pattern] of [
     ['key', /^[0-9a-f]{64}$/],
     ['secret', /^announcement:[0-9a-f]{16,64}$/],
+    ['key', /^correct-horse-battery-staple-more-words:[0-9a-f]{8}$/],
   ])
     assert.throws(
       () =>

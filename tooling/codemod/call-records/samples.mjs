@@ -131,7 +131,7 @@ function candidates(schema, depth = 0, key = '') {
             /^0x[0-9a-f]{40}$/i.test(s) ||
             /^.{1,2}$/.test(s) ||
             /placeholder|sample/i.test(s) ||
-            (key === 'key' && /^[a-z]+(?:[._-][a-z]+)*:([0-9a-f])\1{7,63}$/.test(s)),
+            (key === 'key' && /^(?=[a-z._-]{1,24}:)[a-z]+(?:[._-][a-z]+)*:([0-9a-f])\1{7,63}$/.test(s)),
         );
       }
       return list.slice(0, 6);
