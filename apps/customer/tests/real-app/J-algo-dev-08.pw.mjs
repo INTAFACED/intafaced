@@ -4,6 +4,7 @@ import { test, expect } from './journey.mjs';
 import { api, journeyState } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { userIdOf } from './copy.mjs';
+import { agePast } from './test-age.mjs';
 
 // J-algo-dev-08, in the running app (docs/roadmap/journeys.json): share a strategy with a teammate and keep the source
 // private. One test per step, titled "J-algo-dev-08 #<n>", run in order. A TEST developer (the owner) starts signed in
@@ -306,9 +307,11 @@ test(`${J} #3 opens the strategy while the teammate holds the edit lock: a messa
   await expect(refusal).toHaveText(`The edit lock is held by another person until ${utc(held.expiresAt)} UTC. Try again once it lapses.`);
   expect((await ok(owner, 'team.get', { strategyId })).lock.holderId).toBe(mateId);
 
-  // Once it lapses, the owner takes it.
-  const wait = Date.parse(held.expiresAt) - Date.now() + 1_000;
-  if (wait > 0) await page.waitForTimeout(wait);
+  // Once it lapses, the owner takes it. The teammate's lock is aged past its end through the TEST age door, as waiting
+  // out its TEST length would have: its taken and end times move back together, and nobody else's clock moves.
+  const aged = await agePast('quant', 'edit_lock', strategyId, held.expiresAt);
+  expect(aged).toMatchObject({ holderId: mateId });
+  expect(Date.parse(aged.expiresAt)).toBeLessThan(Date.now());
   await page.reload();
   const lapsed = page.getByTestId('quant-team').getByTestId('quant-edit-lock');
   await expect(lapsed).toHaveAttribute('data-held', 'false');
