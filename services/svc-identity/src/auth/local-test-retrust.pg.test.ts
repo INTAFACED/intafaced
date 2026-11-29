@@ -9,7 +9,6 @@ import { createTestDb } from '../fixture-truncate.testkit.js';
 import { AuthService } from './auth-service.js';
 import { TrustedDeviceError } from './trusted-devices.js';
 import { RankService } from '../rank/rank-service.js';
-import { LOCAL_TEST_DEVICE_KEY } from '../../../../tooling/scripts/local-test-device.mjs';
 
 /**
  * An existing LOCAL TEST state folder after an update (intafaced#6419). Accounts made before the new-device check
@@ -18,6 +17,8 @@ import { LOCAL_TEST_DEVICE_KEY } from '../../../../tooling/scripts/local-test-de
  * would have trusted it ("sign-in"), and for no other account. Every value here is a TEST fixture.
  */
 
+/** The stack's one TEST browser key stands in here as a key of the same shape (TEST fixture). */
+const LOCAL_TEST_DEVICE_KEY = 'LOCAL-TEST-retrust-fixture-browser-device-key';
 const DB_URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@127.0.0.1:15491/intafaced_test';
 const PASSWORD = 'a long enough sign-in passphrase';
 
@@ -43,7 +44,9 @@ const available = await postgresAvailable(DB_URL);
  * its own `expect` (the step is missing), not by an import.
  */
 const RETRUST_MODULE = new URL('../../../../tooling/scripts/local-test-retrust.mjs', import.meta.url).href;
-const stackStep = (await import(RETRUST_MODULE).catch(() => ({}))) as { retrustOldTestAccountsSql?: (schema: string) => string };
+const stackStep = (await import(RETRUST_MODULE).catch(() => ({}))) as {
+  retrustOldTestAccountsSql?: (deviceKey: string, schema: string) => string;
+};
 
 if (!available) {
   describe.skip('local test re-trust (Postgres unavailable)', () => {
@@ -99,7 +102,9 @@ if (!available) {
   };
   const retrust = async () => {
     expect(typeof stackStep.retrustOldTestAccountsSql, 'the stack has a step that re-trusts its TEST browser').toBe('function');
-    return (await db.sql.unsafe<Array<{ user_id: string }>>(stackStep.retrustOldTestAccountsSql!(db.schema))).map((r) => r.user_id);
+    return (await db.sql.unsafe<Array<{ user_id: string }>>(stackStep.retrustOldTestAccountsSql!(LOCAL_TEST_DEVICE_KEY, db.schema))).map(
+      (r) => r.user_id,
+    );
   };
 
   beforeEach(async () => {

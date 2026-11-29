@@ -108,6 +108,7 @@ import {
   stackRecords,
   stackRecordsFile,
   writeStackRecords,
+  LOCAL_TEST_DEVICE_KEY,
 } from './local-test-facts.mjs';
 import { reduceMaps } from './journey-reach.mjs';
 import { agentStart, memoryShort, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
@@ -2246,7 +2247,7 @@ function retireLostAccountFiles() {
  */
 function retrustOldTestAccounts() {
   const secrets = readJson(P.secrets);
-  const trusted = psql(secrets, retrustOldTestAccountsSql(), {
+  const trusted = psql(secrets, retrustOldTestAccountsSql(LOCAL_TEST_DEVICE_KEY), {
     db: DB_NAME,
     user: 'svc_identity',
     password: secrets.pgService,
