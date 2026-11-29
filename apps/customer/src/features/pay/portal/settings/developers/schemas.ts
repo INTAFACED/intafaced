@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { endpointSchema, deliveryStatuses, deliverySchema } from '@intafaced/contracts/pay-merchant-ops-procedures';
+import {
+  endpointSchema,
+  deliveryStatuses,
+  deliverySchema,
+  createdEndpointSchema,
+  rotatedEndpointSchema,
+  retriedSchema,
+  recoveredSchema,
+} from '@intafaced/contracts/pay-merchant-ops-procedures';
 import { healthSchema, attemptsSchema, policySchema, guideSchema } from '@intafaced/contracts/pay-merchant-ops-procedures';
 
 // Authorities on main: services/identity apiKeys.*, setApiKeyRequestSigning, rotateSigningSecret, bind/unbindApiKeyIpAllowlist,
@@ -19,12 +27,8 @@ const keySchema = z.object({
 });
 export type ApiKey = z.infer<typeof keySchema>;
 export type Endpoint = z.infer<typeof endpointSchema>;
-export const createdEndpointSchema = z.object({ endpoint: endpointSchema, secret: z.string() });
-export const rotatedEndpointSchema = z.object({ endpoint: endpointSchema, secret: z.string().nullable(), rotated: z.boolean() });
 
 export type Delivery = z.infer<typeof deliverySchema>;
-export const retriedSchema = z.object({ retried: z.boolean(), delivery: deliverySchema });
-export const recoveredSchema = z.object({ recovered: z.boolean(), queued: z.number().int().min(0) });
 
 export type Attempts = z.infer<typeof attemptsSchema>;
 

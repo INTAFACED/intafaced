@@ -20,7 +20,7 @@ import {
   paymentViewCreateInputSchema,
   paymentViewSchema,
 } from './pay-payment-views.js';
-import { payRefundGetInputSchema, payRefundItemSchema } from './pay-portal-reads.js';
+import { payRefundGetInputSchema, payRefundItemSchema, payRefundListInputSchema } from './pay-portal-reads.js';
 import { limitInput, cursorInput } from './pay-founder-admin-procedures.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
@@ -297,5 +297,20 @@ export const PAY_PAYMENT_VIEWS_CREATE = defineProcedure({
       by: 'view_columns_holds',
       input: { name: 'USDC', visibility: 'private', filters: {}, columns: ['payment', 'payment'] },
     },
+  ],
+});
+
+export const PAY_PAYMENT_REFUNDS_LIST = defineProcedure({
+  ...base,
+  name: 'pay.payment.refunds.list',
+  kind: 'query',
+  path: 'payment.refunds.list',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: { 'pay.list_cursor_invalid': 'BAD_REQUEST', 'pay.refund_list_limit_unset': 'PRECONDITION_FAILED' },
+  input: payRefundListInputSchema,
+  output: payPageSchema(payRefundItemSchema),
+  samples: [
+    { verdict: 'accept', input: { merchantId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: 42 },
   ],
 });
