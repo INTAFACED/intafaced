@@ -108,7 +108,8 @@ export async function findSubscriber(email) {
  */
 export function failingNonce(token, bits) {
   for (let i = 0; ; i += 1) {
-    const nonce = `refused-${i}`;
+    // Lowercase letters and digits only, as the subscribe input allows, so the refusal is the proof of work's.
+    const nonce = `refused${i.toString(36)}`;
     if (!statusChallengeMet(createHash('sha256').update(statusChallengeText(token, nonce)).digest(), bits)) return nonce;
   }
 }
