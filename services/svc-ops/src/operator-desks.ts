@@ -68,6 +68,11 @@ export interface WatermarkStamp {
   readonly recordedAt: string;
   readonly recordedBy: string;
   readonly approverId: string;
+  /**
+   * The service's own `integrity` when svc-ops read the stamped position live as it recorded the stamp; null when the
+   * live position was another one, the read failed, or the service keeps none. The joint check judges a non-null one.
+   */
+  readonly integrity: string | null;
 }
 
 export function restoreWatermarksRead(url: string | null | undefined, rows: readonly WatermarkStamp[], asOf: string) {
