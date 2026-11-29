@@ -311,6 +311,22 @@ describe('status subscription review fixes', () => {
     expect(linkIn(update, '/status/manage')).toBe(manageToken);
     expect(linkIn(update, '/status/unsubscribe')).toBe(manageToken);
   });
+
+  it('a reminder whose email lease is still held by another worker stays undelivered (#10009)', async () => {
+    const mailer = new Outbox();
+    const h = await harness({ mailer });
+    await h.subscribe('wait@example.com');
+    await h.subs.confirm(linkIn(mailer.mail[0]!, '/status/confirm'));
+    const subscriber = (await h.store.active())[0]!;
+    const notice = { id: 'm-lease', title: 'TEST', startsAt: new Date('2026-10-23T13:00:00Z'), components: [] };
+    const event = `${notice.id}:reminder:30`;
+    const key = `${event}:${subscriber.id}:email`;
+    const claimedAt = new Date('2026-10-23T12:30:45Z');
+    await h.store.claimDelivery({ key, event, subscriberId: subscriber.id, channel: 'email' });
+    expect(await h.store.takeDelivery(key, claimedAt, new Date('2026-10-23T12:32:45Z'))).toBe(true);
+    h.at('2026-10-23T12:32:00Z');
+    expect(await h.subs.remind(notice, 30)).toEqual({ undelivered: 1 });
+  });
 });
 
 describe('status mail transport', () => {
