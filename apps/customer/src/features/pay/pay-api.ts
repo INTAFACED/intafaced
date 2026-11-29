@@ -84,6 +84,7 @@ import { parseAmount } from '../../shared/money';
 import { createMoneyClient } from '../money';
 import { createMerchantRefundApi } from './merchant-refund-api';
 import * as s from './schemas';
+import { checkoutOpenInputSchema, webhookDisabledSchema } from '@intafaced/contracts/customer-pay-schemas';
 import { shareCopy } from './personal/p2p-share-copy';
 import {
   isOwnOffer,
@@ -1665,7 +1666,7 @@ export function createBusinessPayApi(
       if (!checked.ok) return checked;
       return action === 'disable'
         ? guard.run(`${userId}:webhook:${endpointId}`, () =>
-            api.scopedRest('pay', `/v1/webhook-endpoints/${encodeURIComponent(endpointId)}`, z.object({ disabled: z.boolean() }), {
+            api.scopedRest('pay', `/v1/webhook-endpoints/${encodeURIComponent(endpointId)}`, webhookDisabledSchema, {
               method: 'DELETE',
               query: { merchantId: authority!.merchantId },
             }),
@@ -1691,21 +1692,13 @@ export function createCheckoutApi(api: ApiClient, guard = payMutationGuard()) {
       token: string,
       input: { geoCountry: string; method: string; amount?: string; assetId?: string },
     ) {
-      const parsed = z
-        .object({
-          token: z.string().min(8).max(200),
-          geoCountry: z.string().length(2),
-          method: z.enum(['card', 'crypto']),
-          amount: s.positiveAmount.optional(),
-          assetId: s.asset.optional(),
-        })
-        .safeParse({
-          token,
-          geoCountry: input.geoCountry,
-          method: input.method,
-          ...(link.amount === null ? { amount: input.amount } : {}),
-          ...(link.currency === null ? { assetId: input.assetId } : {}),
-        });
+      const parsed = checkoutOpenInputSchema.safeParse({
+        token,
+        geoCountry: input.geoCountry,
+        method: input.method,
+        ...(link.amount === null ? { amount: input.amount } : {}),
+        ...(link.currency === null ? { assetId: input.assetId } : {}),
+      });
       if (!parsed.success || (link.amount === null && !parsed.data?.amount) || (link.currency === null && !parsed.data?.assetId))
         return payRefusal('enterTheRequiredCountryPaymentMethodAmount', { code: 'pay.checkout_input_invalid', reason: 'error' });
       return guard.run('checkout:open', () => api.call(PAY_CHECKOUT_OPEN, parsed.data));

@@ -1,11 +1,10 @@
-import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
 import { createMinimalOriginalJournal, type JournalPorts } from '../../shared/minimal-original-journal';
+import { pending } from './more-action-journal-stored';
 
 export type MorePending = { id: string; title: string; reference?: string };
 export type MoreKnown = Readonly<{ raw: string; result: ApiResult<unknown>; source: 'run' | 'recovery' }>;
 export const morePendingKey = (owner: string, room: string) => `intafaced:more:pending:${owner}:${room}`;
-const pending = z.object({ id: z.string().min(1), title: z.string(), reference: z.string().optional() }).strict();
 
 /** Share the existing native lock with older More and Academy writers. */
 export function moreJournalPorts(key: string): JournalPorts {

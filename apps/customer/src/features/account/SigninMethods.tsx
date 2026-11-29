@@ -29,7 +29,6 @@ type Change = {
   saved: string;
 };
 type Off = { code: 'vendor.sms' | 'idp.social'; action: string };
-// hand-declared-ok: svc-identity's sign-in methods and provider link answers have no browser-safe schema in packages/contracts yet
 
 /**
  * Ways to sign in, in Security (I-account-lifecycle-07): the password, a code by email, passkeys, wallets, a phone
