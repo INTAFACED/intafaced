@@ -4,8 +4,8 @@
  * Failure it prevents: a pull request of 40 re-recorded baselines (intafaced #11414) gave 50 images, over the 20 raw
  * images one review was given, so the review was shown none and could only FAIL it: "the diff can't be reviewed whole".
  *
- * The API's limits (platform.claude.com/docs/en/build-with-claude/vision, read 29 Nov 2026): an image costs
- * ceil(w/28) x ceil(h/28) visual tokens; Claude 4.7 and later shrink one past 2,576 px on its long side or past 4,784
+ * The review model's image limits (its provider's vision docs, read 29 Nov 2026): an image costs
+ * ceil(w/28) x ceil(h/28) visual tokens; current models shrink one past 2,576 px on its long side or past 4,784
  * tokens; a request with more than 20 images takes none over 3,000 px on a side. So a sheet stays within all three, and a
  * tall page is cut into several sheets, top to bottom, rather than shrunk past reading.
  */
