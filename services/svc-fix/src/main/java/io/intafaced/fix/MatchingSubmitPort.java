@@ -6,6 +6,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -34,12 +36,21 @@ public final class MatchingSubmitPort {
         record Response(int status, String body) {}
     }
 
+    /**
+     * The market lifecycle admission proof matching requires on every submit, as its JSON object, or null when there is
+     * none for this order. svc-fix never invents one: with no source every order is refused before any POST.
+     */
+    public interface LifecycleProof {
+        String json(MatchingOrderCommand command);
+    }
+
     private final String matchingBaseUrl;
     private final String compIdAccountJson;
     private final String internalServiceSecret;
     private final ServiceKeys.Outbound outbound;
     private final Transport transport;
     private final boolean gatewayEnabled;
+    private LifecycleProof lifecycleProof;
 
     public MatchingSubmitPort(String matchingBaseUrl, String compIdAccountJson, Transport transport) {
         this(matchingBaseUrl, compIdAccountJson, null, transport);
@@ -78,6 +89,12 @@ public final class MatchingSubmitPort {
         this.internalServiceSecret = internalServiceSecret;
         this.outbound = outbound;
         this.transport = transport;
+    }
+
+    /** Sets where the lifecycle proof comes from; none set refuses every order with {@code matching_lifecycle_proof_unavailable}. */
+    public MatchingSubmitPort withLifecycleProof(LifecycleProof source) {
+        this.lifecycleProof = source;
+        return this;
     }
 
     public static MatchingSubmitPort fromEnv() {
@@ -145,8 +162,22 @@ public final class MatchingSubmitPort {
                     "INTERNAL_SERVICE_SECRET is blank; svc-fix does not POST unsigned matching orders",
                     false);
         }
+        String proof = lifecycleProof == null ? null : lifecycleProof.json(command);
+        if (proof == null || proof.isBlank()) {
+            return MatchingSubmitResult.refuse(
+                    "matching_lifecycle_proof_unavailable",
+                    "svc-fix has no market lifecycle admission proof for this order; matching requires one and svc-fix does not invent it",
+                    false);
+        }
+        proof = proof.trim();
+        if (!proof.startsWith("{") || !proof.endsWith("}")) {
+            return MatchingSubmitResult.refuse(
+                    "matching_lifecycle_proof_unavailable",
+                    "the market lifecycle admission proof is not a JSON object; svc-fix does not send it",
+                    false);
+        }
         String path = "/markets/" + URLEncoder.encode(command.symbol, StandardCharsets.UTF_8).replace("+", "%20") + "/orders";
-        String body = submitJson(command, accountId);
+        String body = submitJson(command, accountId, proof);
         String url = base + path;
         Map<String, String> headers = new LinkedHashMap<>();
         if (outbound != null) {
@@ -214,10 +245,36 @@ public final class MatchingSubmitPort {
         return MatchingSubmitResult.accepted(new MatchingAck(true, sequence), httpSent);
     }
 
-    static String submitJson(MatchingOrderCommand command, String accountId) {
+    /**
+     * The GUID matching keys the order by, from the business key {@code fix:<SenderCompID>:<ClOrdID>} (a name-based
+     * UUID, version 5 layout over SHA-1 of its UTF-8 bytes), byte for byte the TypeScript port's {@code fixOrderId}. The
+     * same order from the same session always maps to the same id, so a resend cannot place it twice, and two sessions'
+     * equal ClOrdIDs never collide.
+     */
+    static String fixOrderId(String senderCompId, String clOrdId) {
+        byte[] hash;
+        try {
+            hash = MessageDigest.getInstance("SHA-1")
+                    .digest(("fix:" + (senderCompId == null ? "" : senderCompId) + ":" + clOrdId).getBytes(StandardCharsets.UTF_8));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-1 is required by every Java runtime", e);
+        }
+        hash[6] = (byte) ((hash[6] & 0x0f) | 0x50);
+        hash[8] = (byte) ((hash[8] & 0x3f) | 0x80);
+        StringBuilder hex = new StringBuilder(36);
+        for (int i = 0; i < 16; i++) {
+            if (i == 4 || i == 6 || i == 8 || i == 10) {
+                hex.append('-');
+            }
+            hex.append(Character.forDigit((hash[i] >> 4) & 0xf, 16)).append(Character.forDigit(hash[i] & 0xf, 16));
+        }
+        return hex.toString();
+    }
+
+    static String submitJson(MatchingOrderCommand command, String accountId, String lifecycleProofJson) {
         StringBuilder sb = new StringBuilder(256);
         sb.append('{');
-        sb.append("\"orderId\":").append(Json.string(command.clOrdId));
+        sb.append("\"orderId\":").append(Json.string(fixOrderId(command.senderCompId, command.clOrdId)));
         sb.append(",\"accountId\":").append(Json.string(accountId));
         sb.append(",\"type\":").append(Json.string(command.ordType));
         sb.append(",\"side\":").append(Json.string(command.side));
@@ -229,6 +286,7 @@ public final class MatchingSubmitPort {
             sb.append(Json.string(command.price));
         }
         sb.append(",\"tif\":").append(Json.string(command.tif));
+        sb.append(",\"lifecycleProof\":").append(lifecycleProofJson);
         sb.append('}');
         return sb.toString();
     }
