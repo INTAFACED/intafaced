@@ -227,8 +227,9 @@ describe('svc-quant index.ts, booted', () => {
       expect(res.json()).toMatchObject({ error: 'test_age.unauthenticated' });
     });
 
-    it('on outside a TEST stack, the service refuses to start', async () => {
-      await expect(boot({ TEST_AGE_DOOR: 'on', APP_ENV: 'staging' })).rejects.toThrow(/TEST_AGE_DOOR=on is a TEST stack's door/);
+    // Under APP_ENV staging or prod the shared config refuses dev material before the door is read; the door's own
+    // APP_ENV refusal is service-kit's test-age.test.ts. NODE_ENV=production passes the config and meets the door.
+    it('on under NODE_ENV=production, the service refuses to start', async () => {
       await expect(boot({ TEST_AGE_DOOR: 'on', APP_ENV: 'test', NODE_ENV: 'production' })).rejects.toThrow(
         /TEST_AGE_DOOR=on is a TEST stack's door/,
       );
