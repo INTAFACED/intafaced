@@ -28,6 +28,9 @@ const restFill = (): DropCopyFillWire => ({
   quoteAmount: '150.375',
   feeAsset: 'USDT',
   feeAmount: '0.15',
+  cumQty: '2.50',
+  leavesQty: '0.50',
+  avgPx: '100.15',
   sequence: 11,
   ts: '2026-09-18T00:00:00.000Z',
   source: DROP_COPY_SOURCE_REST,
@@ -156,9 +159,9 @@ describe('createDropCopyIngestClient', () => {
     await client.postFill(restFill());
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe('http://svc-fix.example:8080/internal/drop-copy/fills');
-    // The bytes main sent before the record: the same fields in the same order, sequence last.
+    // The bytes the record sends: the same fields in the same order, the order's totals after the fee, sequence last.
     expect(calls[0]!.body).toBe(
-      '{"fillId":"fill-7","orderId":"ord-1","userId":"user-1","marketId":"BTC/USDT","side":"buy","price":"100.25","qty":"1.50","quoteAmount":"150.375","feeAsset":"USDT","feeAmount":"0.15","ts":"2026-09-18T00:00:00.000Z","source":"rest","sequence":11}',
+      '{"fillId":"fill-7","orderId":"ord-1","userId":"user-1","marketId":"BTC/USDT","side":"buy","price":"100.25","qty":"1.50","quoteAmount":"150.375","feeAsset":"USDT","feeAmount":"0.15","cumQty":"2.50","leavesQty":"0.50","avgPx":"100.15","ts":"2026-09-18T00:00:00.000Z","source":"rest","sequence":11}',
     );
     expect(JSON.parse(calls[0]!.body).source).toBe('rest');
     expect(calls[0]!.body).not.toContain('"ui"');
@@ -183,8 +186,24 @@ describe('fireDropCopyFill', () => {
         throw new Error('fix down');
       },
     };
-    await expect(fireDropCopyFill(port, restFill())).resolves.toBeUndefined();
-    await expect(fireDropCopyFill(new NoopDropCopyIngest(), restFill())).resolves.toBeUndefined();
+    await expect(fireDropCopyFill(port, 'fill-7', restFill())).resolves.toBeUndefined();
+    await expect(fireDropCopyFill(new NoopDropCopyIngest(), 'fill-7', restFill())).resolves.toBeUndefined();
+  });
+
+  it("posts nothing and does not throw when the order's totals cannot be read from the book", async () => {
+    const posted: DropCopyFillWire[] = [];
+    const port: DropCopyIngestPort = {
+      postFill: async (fill) => {
+        posted.push(fill);
+      },
+    };
+    const unreadable = async (): Promise<DropCopyFillWire> => {
+      throw new Error('the book has no totals for order ord-1');
+    };
+    await expect(fireDropCopyFill(port, 'fill-7', unreadable)).resolves.toBeUndefined();
+    expect(posted).toHaveLength(0);
+    await fireDropCopyFill(port, 'fill-7', async () => restFill());
+    expect(posted).toEqual([restFill()]);
   });
 });
 
