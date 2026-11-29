@@ -32,6 +32,8 @@ mod server_connections;
 mod server_reply;
 #[path = "telemetry_export.rs"]
 mod telemetry_export;
+#[path = "url_field_trims.rs"]
+mod url_field_trims;
 
 /// A `tests/*.rs` or `tests/*/main.rs` file this root does not list would never run.
 #[test]
