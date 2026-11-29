@@ -5784,6 +5784,516 @@
         }
       ]
     },
+    "pay.founderAdmin.categoryPolicy.preview": {
+      "service": "svc-pay",
+      "module": "pay",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "founderAdmin.categoryPolicy.preview",
+      "access": {
+        "caller": "founder"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,62}$"
+          },
+          "label": {
+            "type": "string"
+          },
+          "class": {
+            "type": "string",
+            "enum": ["standard", "permissionless", "restricted", "prohibited"]
+          },
+          "reserve": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "percent": {
+                    "type": "string",
+                    "pattern": "^(?:100(?:\\.0{1,2})?|[0-9]{1,2}(?:\\.[0-9]{1,2})?)$"
+                  },
+                  "holdDays": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3650
+                  }
+                },
+                "required": ["percent", "holdDays"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "extraDocuments": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expectedVersion": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": ["key", "label", "class", "reserve", "extraDocuments", "expectedVersion", "reason"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "needsDualControl": {
+            "type": "boolean",
+            "const": true
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "actionType": {
+            "type": "string"
+          },
+          "payloadHash": {
+            "type": "string"
+          }
+        },
+        "required": ["needsDualControl", "reasons", "actionType", "payloadHash"],
+        "additionalProperties": false
+      },
+      "checks": {
+        "category_policy_preview_input_holds": {
+          "at": "input",
+          "says": "Reserve terms and extra documents belong to a restricted category only"
+        },
+        "label_holds": {
+          "at": "input.label",
+          "says": "2 to 120 characters"
+        },
+        "reserve_percent_holds": {
+          "at": "input.reserve.percent",
+          "says": "above 0"
+        },
+        "extra_documents_holds": {
+          "at": "input.extraDocuments[]",
+          "says": "3 to 200 characters"
+        },
+        "reason_holds": {
+          "at": "input.reason",
+          "says": "3 to 500 characters"
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "key": "placeholder",
+            "label": "USDC",
+            "class": "restricted",
+            "reserve": {
+              "percent": "100",
+              "holdDays": 1
+            },
+            "extraDocuments": [],
+            "expectedVersion": 1,
+            "reason": "USDC"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        },
+        {
+          "verdict": "refuse",
+          "by": "category_policy_preview_input_holds",
+          "input": {
+            "key": "placeholder",
+            "label": "USDC",
+            "class": "standard",
+            "reserve": {
+              "percent": "100",
+              "holdDays": 1
+            },
+            "extraDocuments": [],
+            "expectedVersion": 1,
+            "reason": "USDC"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "by": "label_holds",
+          "input": {
+            "key": "placeholder",
+            "label": "",
+            "class": "restricted",
+            "reserve": {
+              "percent": "100",
+              "holdDays": 1
+            },
+            "extraDocuments": [],
+            "expectedVersion": 1,
+            "reason": "USDC"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "by": "reserve_percent_holds",
+          "input": {
+            "key": "placeholder",
+            "label": "USDC",
+            "class": "restricted",
+            "reserve": {
+              "percent": "0",
+              "holdDays": 1
+            },
+            "extraDocuments": [],
+            "expectedVersion": 1,
+            "reason": "USDC"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "by": "extra_documents_holds",
+          "input": {
+            "key": "placeholder",
+            "label": "USDC",
+            "class": "restricted",
+            "reserve": {
+              "percent": "100",
+              "holdDays": 1
+            },
+            "extraDocuments": ["to"],
+            "expectedVersion": 1,
+            "reason": "USDC"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "by": "reason_holds",
+          "input": {
+            "key": "placeholder",
+            "label": "USDC",
+            "class": "restricted",
+            "reserve": {
+              "percent": "100",
+              "holdDays": 1
+            },
+            "extraDocuments": [],
+            "expectedVersion": 1,
+            "reason": "to"
+          }
+        }
+      ]
+    },
+    "pay.founderAdmin.categoryPolicy.set": {
+      "service": "svc-pay",
+      "module": "pay",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "founderAdmin.categoryPolicy.set",
+      "access": {
+        "caller": "founder"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,62}$"
+          },
+          "label": {
+            "type": "string"
+          },
+          "class": {
+            "type": "string",
+            "enum": ["standard", "permissionless", "restricted", "prohibited"]
+          },
+          "reserve": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "percent": {
+                    "type": "string",
+                    "pattern": "^(?:100(?:\\.0{1,2})?|[0-9]{1,2}(?:\\.[0-9]{1,2})?)$"
+                  },
+                  "holdDays": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3650
+                  }
+                },
+                "required": ["percent", "holdDays"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "extraDocuments": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expectedVersion": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "approvalId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "operationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": ["key", "label", "class", "reserve", "extraDocuments", "expectedVersion", "reason", "approvalId", "operationId"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{1,62}$"
+          },
+          "label": {
+            "type": "string"
+          },
+          "class": {
+            "type": "string",
+            "enum": ["standard", "permissionless", "restricted", "prohibited"]
+          },
+          "reserve": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "percent": {
+                    "type": "string",
+                    "pattern": "^(?:100(?:\\.0{1,2})?|[0-9]{1,2}(?:\\.[0-9]{1,2})?)$"
+                  },
+                  "holdDays": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3650
+                  }
+                },
+                "required": ["percent", "holdDays"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "extraDocuments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": "string"
+          },
+          "approvedBy": {
+            "type": "string"
+          }
+        },
+        "required": ["key", "label", "class", "reserve", "extraDocuments", "version", "updatedAt", "updatedBy", "approvedBy"],
+        "additionalProperties": false
+      },
+      "checks": {
+        "category_policy_set_input_holds": {
+          "at": "input",
+          "says": "Reserve terms and extra documents belong to a restricted category only"
+        },
+        "label_holds": {
+          "at": "input.label",
+          "says": "2 to 120 characters"
+        },
+        "reserve_percent_holds": {
+          "at": "input.reserve.percent",
+          "says": "above 0"
+        },
+        "extra_documents_holds": {
+          "at": "input.extraDocuments[]",
+          "says": "3 to 200 characters"
+        },
+        "reason_holds": {
+          "at": "input.reason",
+          "says": "3 to 500 characters"
+        }
+      },
+      "outputChecks": {
+        "reserve_percent_holds": {
+          "at": "output.reserve.percent",
+          "says": "above 0"
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "key": "placeholder",
+            "label": "USDC",
+            "class": "restricted",
+            "reserve": {
+              "percent": "100",
+              "holdDays": 1
+            },
+            "extraDocuments": [],
+            "expectedVersion": 1,
+            "reason": "USDC",
+            "approvalId": "USDC",
+            "operationId": "USDC"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        },
+        {
+          "verdict": "refuse",
+          "by": "category_policy_set_input_holds",
+          "input": {
+            "key": "placeholder",
+            "label": "USDC",
+            "class": "standard",
+            "reserve": {
+              "percent": "100",
+              "holdDays": 1
+            },
+            "extraDocuments": [],
+            "expectedVersion": 1,
+            "reason": "USDC",
+            "approvalId": "USDC",
+            "operationId": "USDC"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "by": "label_holds",
+          "input": {
+            "key": "placeholder",
+            "label": "",
+            "class": "restricted",
+            "reserve": {
+              "percent": "100",
+              "holdDays": 1
+            },
+            "extraDocuments": [],
+            "expectedVersion": 1,
+            "reason": "USDC",
+            "approvalId": "USDC",
+            "operationId": "USDC"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "by": "reserve_percent_holds",
+          "input": {
+            "key": "placeholder",
+            "label": "USDC",
+            "class": "restricted",
+            "reserve": {
+              "percent": "0",
+              "holdDays": 1
+            },
+            "extraDocuments": [],
+            "expectedVersion": 1,
+            "reason": "USDC",
+            "approvalId": "USDC",
+            "operationId": "USDC"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "by": "extra_documents_holds",
+          "input": {
+            "key": "placeholder",
+            "label": "USDC",
+            "class": "restricted",
+            "reserve": {
+              "percent": "100",
+              "holdDays": 1
+            },
+            "extraDocuments": ["to"],
+            "expectedVersion": 1,
+            "reason": "USDC",
+            "approvalId": "USDC",
+            "operationId": "USDC"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "by": "reason_holds",
+          "input": {
+            "key": "placeholder",
+            "label": "USDC",
+            "class": "restricted",
+            "reserve": {
+              "percent": "100",
+              "holdDays": 1
+            },
+            "extraDocuments": [],
+            "expectedVersion": 1,
+            "reason": "to",
+            "approvalId": "USDC",
+            "operationId": "USDC"
+          }
+        }
+      ]
+    },
     "pay.founderAdmin.changes.confirm": {
       "service": "svc-pay",
       "module": "pay",
