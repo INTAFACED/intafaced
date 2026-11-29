@@ -11,7 +11,7 @@ describe('chart history', () => {
     expect(deepSince('1m', 1000 * M + 5)).toBe((1000 - (HISTORY_DEPTH - 1)) * M);
   });
 
-  // Issue #11228: the read went out at 23:59:59 and the service counted from 00:00:00, so its window held 721 buckets.
+  // The read goes out at 23:59:59 and the service counts from 00:00:00, so its window holds 721 buckets.
   it('asks once more from the new bucket when a boundary passed between picking since and the service reading it', async () => {
     const Q = 15 * M;
     const clock = [96 * Q - 1, 96 * Q + 5];

@@ -319,7 +319,7 @@ test(`${J}, part of #5, checked on today's engine chart: jumps to a date and see
   await expect(note).toContainText('older than the 720 bars this interval keeps');
   // Inside those 720 bars but two hours before the first one that traded (read from Edge's deepest 15m window): no data.
   const step = STEP_MS['15m'];
-  // A 15m boundary passing between this clock and Edge's makes the window 721 buckets, refused: asked once more from the new one (#11228).
+  // A 15m boundary passing between this clock and Edge's makes the window 721 buckets, refused: asked once more from the new one.
   const deepRead = async () => {
     const since = (Math.floor(Date.now() / step) - 719) * step;
     return { since, res: await fetch(`${EDGE}/api/v1/ohlcv/${encodeURIComponent('BTC/USDT')}?timeframe=15m&since=${since}&limit=720`) };
