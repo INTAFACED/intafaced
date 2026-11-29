@@ -1214,7 +1214,16 @@ export function importsFile(from, file, stem, name) {
         ? resolveRelative(join(app, 'src', 'x.ts'), `./${spec.slice(2)}`) === file
         : new RegExp(`/${stem}(\\.js)?$`).test(spec);
   forget(from);
-  const p = load(from);
+  try {
+    return importsBy(load(from), isFile, name);
+  } finally {
+    // Read once and let go: a common name is in thousands of files, and keeping each parse took the run past 2.5 GB
+    // (project-state#3674). Nothing holds this parse's nodes; a later load parses the file again.
+    forget(from);
+  }
+}
+
+function importsBy(p, isFile, name) {
   for (const stmt of p.program.body) {
     if (!stmt.source || !isFile(stmt.source.value)) continue;
     if (stmt.type === 'ExportAllDeclaration') return true;
