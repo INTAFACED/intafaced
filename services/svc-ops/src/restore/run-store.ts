@@ -142,16 +142,25 @@ export function createPgRestoreRunStore(sql: Sql): RestoreRunStore {
   return {
     async start(key, fingerprint, run, event) {
       return sql.begin(async (tx) => {
-        const [existing] = await tx<RunRow[]>`SELECT restore_no,cut_off,started_by,started_at,fingerprint
-          FROM ops.restore_runs WHERE idempotency_key=${key}`;
+        const byKey = async () =>
+          (
+            await tx<RunRow[]>`SELECT restore_no,cut_off,started_by,started_at,fingerprint
+            FROM ops.restore_runs WHERE idempotency_key=${key}`
+          )[0];
+        const existing = await byKey();
         if (existing) {
           if (existing.fingerprint !== fingerprint) throw conflict();
           return toRun(existing);
         }
         const [row] = await tx<RunRow[]>`INSERT INTO ops.restore_runs (restore_no,idempotency_key,fingerprint,cut_off,started_by,started_at)
           VALUES (${run.restoreNo},${key},${fingerprint},${run.cutOff},${run.startedBy},${run.startedAt})
-          ON CONFLICT (restore_no) DO NOTHING RETURNING restore_no,cut_off,started_by,started_at`;
-        if (!row) throw conflict();
+          ON CONFLICT DO NOTHING RETURNING restore_no,cut_off,started_by,started_at`;
+        if (!row) {
+          // Either key may have clashed: a racing retry of this key returns its stored run; any other clash is a conflict.
+          const won = await byKey();
+          if (!won || won.fingerprint !== fingerprint) throw conflict();
+          return toRun(won);
+        }
         await queue(tx, event);
         return toRun(row);
       });
