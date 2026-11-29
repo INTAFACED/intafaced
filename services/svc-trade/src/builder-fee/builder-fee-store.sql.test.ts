@@ -96,6 +96,20 @@ describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
     );
   });
 
+  it('reads on from the oldest refused fill when it is older than a minute before the latest, so it is tried again (#10046)', async () => {
+    const sql = db!.sql;
+    const store = new SqlBuilderFeeStore(sql);
+    await store.record(fee('r1', '2026-11-09T10:06:00.000Z', 'refused'), new Date());
+    await store.record(fee('n1', '2026-11-09T10:05:30.000Z', 'not_our_order'), new Date());
+    await store.record(fee('f2', '2026-11-09T10:10:00.000Z', 'posted'), new Date());
+    expect((await store.accounts('test-venue-sim'))[0]?.since).toEqual(new Date('2026-11-09T10:06:00.000Z'));
+    // Once posted, the read goes back to a minute before the latest fill.
+    await store.record({ ...fee('r1', '2026-11-09T10:06:00.000Z', 'posted') }, new Date());
+    expect((await store.accounts('test-venue-sim'))[0]?.since).toEqual(
+      new Date(Date.parse('2026-11-09T10:10:00.000Z') - BUILDER_FEE_READ_OVERLAP_MS),
+    );
+  });
+
   it('keeps a posted fill posted, replaces a refused one, and lists a period exactly, amounts to the last digit', async () => {
     const store = new SqlBuilderFeeStore(db!.sql);
     await store.record(fee('f2', '2026-11-09T11:00:00.000Z', 'refused'), new Date());
