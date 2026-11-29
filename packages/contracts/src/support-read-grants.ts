@@ -15,7 +15,10 @@ import { SUPPORT_DISCLOSURE_KINDS } from './support-verification-checks.js';
  *
  * The figures come from the service that owns them, asked by svc-support as a service for the request's own customer:
  * the balance from svc-trade (the same figures the customer's own balance read gives), the destination of each
- * withdrawal linked to the request from svc-pay. svc-support stores neither.
+ * withdrawal linked to the request from svc-pay. With the custody layer off, as launch runs, INTAFACED holds none of the
+ * customer's money: the balance is their own venue accounts' (svc-trade reads them from the venue), and a linked
+ * withdrawal is one their own wallet signed on their venue account, whose destination svc-trade keeps with the signed
+ * action. svc-support stores neither.
  *
  * Browser-safe: zod only at run time.
  */
@@ -80,10 +83,17 @@ const assetBalance = z.object({ free: amount, used: amount, total: amount }).str
 export const supportCustomerBalancesSchema = z.record(z.string().min(1).max(32), assetBalance);
 export type SupportCustomerBalances = z.infer<typeof supportCustomerBalancesSchema>;
 
-/** Where one withdrawal goes, as svc-pay holds it. */
+/**
+ * A linked withdrawal's id: svc-pay's record id (a uuid), or with the custody layer off the business key of the venue
+ * withdrawal the customer's own wallet signed through our door (`withdraw:<owner>:<draft>`, at most 200 characters, as
+ * `trade.user_venue_actions` keeps it).
+ */
+export const supportWithdrawalIdSchema = z.string().min(3).max(200);
+
+/** Where one withdrawal goes, as its owner (svc-pay, or svc-trade for a venue withdrawal) holds it. */
 export const supportWithdrawalDestinationSchema = z
   .object({
-    withdrawalId: z.string().guid(),
+    withdrawalId: supportWithdrawalIdSchema,
     destination: z.object({ kind: z.string().min(1).max(64), ref: z.string().min(1).max(512) }).strict(),
   })
   .strict();
@@ -190,9 +200,44 @@ export const SUPPORT_WITHDRAWAL_DESTINATIONS_READ = defineProcedure({
       withdrawalIds: z.array(z.string().guid()).min(1).max(SUPPORT_READ_DESTINATIONS_MAX),
     })
     .strict(),
-  output: z.object({ withdrawals: z.array(supportWithdrawalDestinationSchema).max(SUPPORT_READ_DESTINATIONS_MAX) }).strict(),
+  output: z
+    .object({
+      withdrawals: z
+        .array(supportWithdrawalDestinationSchema.extend({ withdrawalId: z.string().guid() }))
+        .max(SUPPORT_READ_DESTINATIONS_MAX),
+    })
+    .strict(),
   samples: [
     { verdict: 'accept', input: { userId: USER, withdrawalIds: [TICKET] } },
+    { verdict: 'refuse', input: { userId: USER, withdrawalIds: [] } },
+  ],
+});
+
+/**
+ * svc-trade's signed door for a launch-desk withdrawal (custody off): of these keys, the venue withdrawals this
+ * customer's own wallet signed through our door, each with the address it goes to (always the customer's own wallet on
+ * the launch desk, kept with the signed action). A key that is missing, unsigned, not a withdrawal or another customer's
+ * is left out, the same way, so the door tells nobody whether a key exists or whose it is. svc-support asks it both to
+ * link a withdrawal (one answered is the customer's) and, under a live grant, for where the linked ones went. Only
+ * svc-support may call it, as a service. It reads; it never writes, signs or sends.
+ */
+export const SUPPORT_VENUE_WITHDRAWALS_READ = defineProcedure({
+  name: 'trade.support.venueWithdrawals',
+  service: 'svc-trade',
+  transport: 'http',
+  method: 'POST',
+  path: '/internal/support/venue-withdrawals',
+  access: { caller: 'service', callers: ['svc-support'] },
+  refusals: doorRefusals('trade'),
+  input: z
+    .object({
+      userId: z.string().guid(),
+      withdrawalIds: z.array(supportWithdrawalIdSchema).min(1).max(SUPPORT_READ_DESTINATIONS_MAX),
+    })
+    .strict(),
+  output: z.object({ withdrawals: z.array(supportWithdrawalDestinationSchema).max(SUPPORT_READ_DESTINATIONS_MAX) }).strict(),
+  samples: [
+    { verdict: 'accept', input: { userId: USER, withdrawalIds: ['withdraw:0xabc:draft1'] } },
     { verdict: 'refuse', input: { userId: USER, withdrawalIds: [] } },
   ],
 });

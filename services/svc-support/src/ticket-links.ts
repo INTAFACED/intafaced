@@ -1,6 +1,7 @@
 import type { Sql } from 'postgres';
 import { SUPPORT_TICKET_LINK_KINDS } from '@intafaced/contracts/support-desk-procedures';
-import type { ServiceAuthMode, ServiceSigner, SupportTicket } from '@intafaced/contracts';
+import type { ServiceAuthMode, ServiceSigner, SupportTicket, SupportWithdrawalDestination } from '@intafaced/contracts';
+import { supportWithdrawalIdSchema } from '@intafaced/contracts/support-read-grants';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { SUPPORT_RECORD_OWNERSHIP_PATH, supportRecordOwnershipResultSchema } from '@intafaced/contracts/support-record-ownership';
 import { SupportError } from './support-service.js';
@@ -18,6 +19,10 @@ import { identitySecretSet } from './identity-grounding-honesty.js';
  * Another customer's record and a record that doesn't exist refuse the same way, `support.link_record_not_owned`, so a link
  * attempt tells the desk nothing about an id that isn't the customer's. An owner that gives no answer (not wired, down)
  * refuses `support.link_record_unverifiable` and links nothing. Linking again is the same link.
+ *
+ * With the custody layer off, as launch runs, INTAFACED holds none of the customer's money and svc-pay keeps no
+ * withdrawal of theirs: a withdrawal is one their own wallet signed on their venue account through our door, named by
+ * its key, and svc-trade says whether it is theirs (`VenueWithdrawalOwner`).
  *
  * A request linked to an order whose hold is unresolved (`recovery_required` or `hold_unknown` in svc-trade) ranks above a
  * withdrawal request of the same age in the desk's queue (`RECOVERY_LINK_WEIGHT`). The queue reads each open request's
@@ -45,6 +50,12 @@ export interface TicketLink {
 export interface PayOwnership {
   owned(input: { kind: 'withdrawal' | 'deposit'; recordId: string; userId: string }): Promise<boolean | null>;
 }
+
+/**
+ * svc-trade's venue withdrawals door (`SUPPORT_VENUE_WITHDRAWALS_READ`): of these keys, the customer's own signed venue
+ * withdrawals; null when it gave no answer.
+ */
+export type VenueWithdrawalOwner = (input: { userId: string; withdrawalIds: string[] }) => Promise<SupportWithdrawalDestination[] | null>;
 
 /** Where links are kept. */
 export interface LinkBook {
@@ -74,6 +85,8 @@ export class TicketLinks {
     private readonly orders: TicketOrderSource | null,
     private readonly pay: PayOwnership | null,
     private readonly now: () => Date = () => new Date(),
+    /** Set with the custody layer off: a withdrawal is a venue withdrawal, and svc-trade says whose it is. */
+    private readonly venueWithdrawals: VenueWithdrawalOwner | null = null,
   ) {}
 
   async list(operatorId: string, ticketId: string): Promise<TicketLink[]> {
@@ -84,6 +97,8 @@ export class TicketLinks {
   async link(operatorId: string, input: { ticketId: string; kind: TicketLinkKind; recordId: string }): Promise<TicketLink> {
     const ticket = await this.support.getTicket({ userId: operatorId, ticketId: input.ticketId, asOperator: true });
     if (ticket.status === 'closed') throw new SupportError('a closed request takes no links', 'support.ticket_closed');
+    if (input.kind === 'withdrawal' && this.venueWithdrawals)
+      return this.linkVenueWithdrawal(this.venueWithdrawals, { operatorId, ticket, recordId: input.recordId });
     if (!UUID.test(input.recordId)) throw notOwned();
     const recordId = input.recordId.toLowerCase();
     let recoveryRequired = false;
@@ -107,6 +122,25 @@ export class TicketLinks {
       kind: input.kind,
       recordId,
       recoveryRequired,
+      linkedBy: operatorId,
+      linkedAt: this.now().toISOString(),
+    });
+  }
+
+  /** A venue withdrawal, by its key as the customer's wallet signed it: linked when svc-trade answers it is theirs. */
+  private async linkVenueWithdrawal(
+    owner: VenueWithdrawalOwner,
+    { operatorId, ticket, recordId }: { operatorId: string; ticket: SupportTicket; recordId: string },
+  ): Promise<TicketLink> {
+    if (!supportWithdrawalIdSchema.safeParse(recordId).success) throw notOwned();
+    const answered = await owner({ userId: ticket.userId, withdrawalIds: [recordId] }).catch(() => null);
+    if (answered === null) throw unverifiable('svc-trade');
+    if (!answered.some((w) => w.withdrawalId === recordId)) throw notOwned();
+    return this.book.put({
+      ticketId: ticket.id,
+      kind: 'withdrawal',
+      recordId,
+      recoveryRequired: false,
       linkedBy: operatorId,
       linkedAt: this.now().toISOString(),
     });
