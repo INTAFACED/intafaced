@@ -88,8 +88,11 @@ export interface EmbeddedWalletClient {
    * key and sends it on the chain, once per nonce. Answers the chain's transaction hash.
    */
   sendTransaction(walletId: string, transaction: WalletTransaction): Promise<ClientResult<{ hash: string }>>;
-  /** A read-only chain call through the provider's own connection; null when it cannot answer. */
-  read(method: ChainReadMethod, params: unknown[]): Promise<unknown>;
+  /**
+   * A read-only chain call through the provider's own connection to `chainId`, the chain the wallet is on now:
+   * after a switch to the venue's network its reads go to that network's node; null when it cannot answer.
+   */
+  read(method: ChainReadMethod, params: unknown[], chainId: number): Promise<unknown>;
 }
 
 const WEBAUTHN_TIMEOUT_MS = 60_000;
@@ -253,8 +256,8 @@ export function testProviderClient(
       return act(walletId, 'recovery', { passkey: passkey.data });
     },
     sendTransaction: (walletId, transaction) => act(walletId, 'sendtx', { transaction }),
-    async read(method, params) {
-      const answer = await call('rpc', { method, params });
+    async read(method, params, chainId) {
+      const answer = await call('rpc', { method, params, chainId });
       if (!answer || answer.status !== 200) return null;
       const body = answer.body as { result?: unknown } | null;
       return body && 'result' in body ? (body.result ?? null) : null;
