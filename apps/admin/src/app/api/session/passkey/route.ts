@@ -4,12 +4,12 @@ import {
   adminSessionErrorResponse,
   AdminSessionError,
   assertAdminOrigin,
-  founderEdgeCall,
+  founderEdgeRecordSend,
   founderSignedIn,
   founderEdgeRecordCall,
 } from '@/lib/founder-session';
 import { readAdminJson } from '@/lib/admin-json';
-import { IDENTITY_WEBAUTHN_AUTH_OPTIONS } from '@intafaced/contracts/identity-webauthn-procedures';
+import { IDENTITY_WEBAUTHN_AUTH_OPTIONS, IDENTITY_WEBAUTHN_AUTH_VERIFY } from '@intafaced/contracts/identity-webauthn-procedures';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,13 +33,10 @@ export async function POST(request: Request) {
     if (input.action !== 'authenticate' || !input.credential || typeof input.credential !== 'object' || Array.isArray(input.credential))
       throw new AdminSessionError('admin.login_input', 400);
     device = adminDeviceKey(request.headers.get('cookie'));
-    const raw = await founderEdgeCall(
+    const raw = await founderEdgeRecordSend(
       config,
-      'identity',
-      'webauthn.authVerify',
-      'POST',
+      IDENTITY_WEBAUTHN_AUTH_VERIFY,
       { identifier: input.identifier, credential: input.credential, deviceKey: device.key },
-      undefined,
       { userAgent: request.headers.get('user-agent') },
     );
     return await founderSignedIn(raw, config, device.cookie);

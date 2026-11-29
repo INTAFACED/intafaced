@@ -536,4 +536,3 @@ export async function confirmSignUp(
   if (outcome instanceof SignUpError) throw outcome;
   return outcome;
 }
-export { ACCOUNT_TYPES };
