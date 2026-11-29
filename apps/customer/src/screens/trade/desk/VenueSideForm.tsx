@@ -53,6 +53,8 @@ import { VenueReviewRows } from './VenueReviewRows';
 import { VerifyNote } from './VenueVerifyDesk';
 import { SpotShortOffer, useAccountMode } from '../../../features/trade';
 import { localeDateTime } from '@intafaced/i18n/display';
+import { TicketFees } from './TicketFees';
+import type { TicketRates } from './ticket-fees';
 
 /** What a ticket is asked to hold by the DOM, the chart or one-click close (J-charts-desk-14). */
 export interface TicketPick {
@@ -98,6 +100,7 @@ export function VenueSideForm({
   expireAt = null,
   protectionBps,
   market,
+  rates = null,
   status,
   owner,
   access,
@@ -120,6 +123,8 @@ export function VenueSideForm({
   /** The owner's market price protection in bps, or null when blank. */
   protectionBps: string | null;
   market: VenueMarket;
+  /** The venue's maker and taker rates stated before review (`ticketRates`); null: stated in words as not known. */
+  rates?: TicketRates | null;
   status: VenueUp;
   owner: string | null;
   access: Access;
@@ -540,6 +545,7 @@ export function VenueSideForm({
         onChange={(event) => edit(() => setOwnId(event.target.value))}
         data-testid="venue-own-client-id"
       />
+      <TicketFees rates={rates} />
       {shownWorst ? (
         <p className="lt-note lt-num" data-testid="venue-worst-price">
           {t('Worst price line', { price: displayAmount(shownWorst), quote: market.quoteAsset })}

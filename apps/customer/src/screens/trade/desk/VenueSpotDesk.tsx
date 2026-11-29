@@ -61,6 +61,7 @@ import { useTradeAccess } from './venue-access';
 import { FeeCurrencyRow } from './VenueReviewRows';
 import { DepositDialog, VenueAccountPanel, WithdrawalTracker, WithdrawDialog, flattenable } from './VenueAccountPanel';
 import { VenueSideForm, type TicketHandle } from './VenueSideForm';
+import { useTicketRates } from './use-ticket-rates';
 import { VenueDeskTicker, venueMaintenanceLine } from './VenueDeskTicker';
 import { PendingCheck } from './VenuePending';
 import { useCancelledOrders, useFilledOrders } from './venue-order-reads';
@@ -157,13 +158,7 @@ export function VenueSpotDesk({
     (x): x is VenueOrderType => (x === 'limit' || x === 'market') && !(x === 'market' && marketDisabledReason !== null),
   );
   const activeType: VenueOrderType = offeredTypes.includes(type) ? type : 'limit';
-  const fee = (m: VenueMarket['makerFeeBps']) => (m.known ? v('Fee bps', { bps: m.value }) : v('Not known'));
-  const feeLine = v('Fee line spot', {
-    symbol: market.symbol,
-    maker: fee(market.makerFeeBps),
-    taker: fee(market.takerFeeBps),
-    builder: status.builder ? v('Fee bps', { bps: status.builder.feeBps }) : v('Builder fee blank spot'),
-  });
+  const { rates, feeLine } = useTicketRates(market, status);
 
   async function cancel(order: VenueOrder): Promise<CancelOutcome> {
     if (!order.venueClientOrderId) return 'refused';
@@ -423,6 +418,7 @@ export function VenueSpotDesk({
                 expireAt={expireAt}
                 protectionBps={cap?.known ? cap.value : null}
                 market={market}
+                rates={rates}
                 status={status}
                 owner={owner}
                 access={access}

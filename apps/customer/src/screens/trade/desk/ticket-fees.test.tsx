@@ -50,7 +50,7 @@ describe('the rates the spot ticket states before review', () => {
       'Venue fees: maker rebate 0.002%, taker 0.035%.',
     );
     expect(text(renderToStaticMarkup(<TicketFees rates={null} />))).toBe(
-      'Venue fees: not stated for this market yet. The review shows the venue’s rate for your order.',
+      'Venue fees: not stated for this market. The review shows the venue’s rate for your order.',
     );
   });
 });
