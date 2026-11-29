@@ -47,8 +47,9 @@ describe('postBuilderFees: a refused fill is tried again on the next run (#10046
     ];
 
     const venue = partial<UserVenue>({
-      venue: { id: VENUE_ID, displayName: 'TEST Sim', environment: 'test' },
+      venue: { id: VENUE_ID, displayName: 'TEST Sim', kind: 'external-dex', sequencedDepth: true, proofLevel: 'simulator' },
       fills: async (_acct: UserVenueAccount, since: Date) => ({
+        venueId: VENUE_ID,
         value: allFills.filter((f) => f.filledAt.getTime() >= since.getTime()),
         asOf: t2,
       }),
