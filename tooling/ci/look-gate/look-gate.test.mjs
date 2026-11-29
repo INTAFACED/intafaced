@@ -15,6 +15,7 @@ import {
   focusState,
   fontFindings,
   measure,
+  parkPointer,
 } from './look-gate.mjs';
 
 let browser = null;
@@ -124,6 +125,41 @@ test('contrast: a fixed dock is not measured as the background of text it covers
       [720, 720],
       'the page is 308 + 280 + 20 + 112 px tall at its settled height',
     );
+  } finally {
+    await close();
+  }
+});
+
+test(
+  'the height: a page that is tall while it loads and then shrinks is shot at its own height, not the tallest (#11334)',
+  { skip },
+  async () => {
+    // /p2p/methods on #11333 (no app code changed): shot 1759 px tall on one side and 1183 on the other, the extra rows
+    // empty, because a viewport grown to a tall loading state never reads a smaller height again (scrollHeight is at least
+    // the viewport's).
+    const { page, close } = await pageOf(
+      `<div id="room" style="height:2000px;background:#111"></div>
+     <script>setTimeout(() => { document.getElementById('room').style.height = '600px'; }, 300);</script>`,
+    );
+    try {
+      assert.deepEqual(await fitToPage(page), { settled: true, fits: true });
+      assert.equal(page.viewportSize().height, 600, 'the viewport ends at the room, not at its loading height');
+    } finally {
+      await close();
+    }
+  },
+);
+
+test('the pointer: a click on landing leaves no hover drawn in the shot (#11334)', { skip }, async () => {
+  // venue /trade/spot/PURR-USDC on #11333: Connect TEST Wallet's click left the pointer over the chart, which drew its
+  // crosshair where the pointer sat.
+  const { page, close } = await pageOf(
+    `<style>#chart{height:300px;background:#111}#chart:hover{background:#f00}</style><div id="chart"></div>`,
+  );
+  try {
+    await page.mouse.click(200, 150);
+    await parkPointer(page);
+    assert.equal(await page.evaluate(() => document.querySelector('#chart:hover') === null), true, 'nothing is hovered');
   } finally {
     await close();
   }
