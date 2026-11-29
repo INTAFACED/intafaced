@@ -102,7 +102,7 @@ export async function guestRequest(browser, label, handle) {
     await form.getByLabel('Your email address', { exact: true }).fill(email);
     await form.getByRole('combobox', { name: 'Topic', exact: true }).selectOption({ label: 'Something else' });
     await form.getByLabel('Subject', { exact: true }).fill(`TEST ${label} guest withdrawal missing`);
-    await form.getByLabel('What happened', { exact: true }).fill(`TEST ${label}: my withdrawal never arrived.`);
+    await form.getByLabel(/^What happened\b/).fill(`TEST ${label}: my withdrawal never arrived.`);
     await form.getByRole('button', { name: 'Send request', exact: true }).click();
     await expect(page.getByTestId('support-guest-check-email')).toBeVisible({ timeout: 15_000 });
     await expect.poll(() => guestVerifyMail(email).length, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
