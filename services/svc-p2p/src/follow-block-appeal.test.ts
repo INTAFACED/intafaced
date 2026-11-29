@@ -162,7 +162,7 @@ describe('svc-p2p follow, block and appeal decisions (J-p2p-12)', () => {
       await p2p.updateOffer({ offerId: offer.id, makerId: MAKER, idempotencyKey: `edit:${offer.id}`, price: parseAmount('1.01') });
       await p2p.updateOffer({ offerId: offer.id, makerId: MAKER, idempotencyKey: `edit2:${offer.id}`, terms: 'edited terms' });
       expect(posted).toHaveLength(2);
-      expect(await p2p.sweepFollowerNotices(100)).toEqual({ sent: 0, failures: [] });
+      expect(await p2p.sweepFollowerNotices(100)).toEqual({ sent: 0, handed: [], failures: [] });
       expect(await owed()).toHaveLength(2);
     });
 
@@ -215,9 +215,9 @@ describe('svc-p2p follow, block and appeal decisions (J-p2p-12)', () => {
       expect(offer.status).toBe('active');
       expect((await owed())[0]!.handed_at).toBeNull();
       bus.publish = publish;
-      expect(await p2p.sweepFollowerNotices(100)).toEqual({ sent: 1, failures: [] });
+      expect(await p2p.sweepFollowerNotices(100)).toEqual({ sent: 1, handed: [{ offerId: offer.id, followerId: TAKER }], failures: [] });
       expect(posted).toHaveLength(1);
-      expect(await p2p.sweepFollowerNotices(100)).toEqual({ sent: 0, failures: [] });
+      expect(await p2p.sweepFollowerNotices(100)).toEqual({ sent: 0, handed: [], failures: [] });
     });
     it('drops, never sends, a notice whose pair blocked each other or whose ad came down before it was handed over', async () => {
       await contact(TAKER, MAKER, 'follow');
@@ -230,7 +230,7 @@ describe('svc-p2p follow, block and appeal decisions (J-p2p-12)', () => {
       const first = await sell();
       bus.publish = publish;
       await contact(MAKER, TAKER, 'block');
-      expect(await p2p.sweepFollowerNotices(100)).toEqual({ sent: 1, failures: [] });
+      expect(await p2p.sweepFollowerNotices(100)).toEqual({ sent: 1, handed: [{ offerId: first.id, followerId: OTHER }], failures: [] });
       expect(posted.map((p) => p.payload.followerId)).toEqual([OTHER]);
       const rows = await sql<Array<{ follower_id: string; handed_at: Date | null; dropped_at: Date | null }>>`
         SELECT follower_id, handed_at, dropped_at FROM p2p.follower_notices WHERE offer_id = ${first.id}
@@ -244,7 +244,7 @@ describe('svc-p2p follow, block and appeal decisions (J-p2p-12)', () => {
       const second = await sell();
       bus.publish = publish;
       await p2p.closeOffer(second.id, MAKER);
-      expect(await p2p.sweepFollowerNotices(100)).toEqual({ sent: 0, failures: [] });
+      expect(await p2p.sweepFollowerNotices(100)).toEqual({ sent: 0, handed: [], failures: [] });
       expect(posted).toHaveLength(1);
     });
   });

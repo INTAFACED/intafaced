@@ -2629,7 +2629,12 @@ export class P2pService {
   }
 
   /** Hand over every followed-trader notice still owed, oldest first; each ad is read once per sweep. */
-  async sweepFollowerNotices(limit?: number): Promise<{ sent: number; failures: FollowerNoticeSweepFailure[] }> {
+  async sweepFollowerNotices(limit?: number): Promise<{
+    sent: number;
+    /** Each notice this pass handed to the bus, by its ad and follower. */
+    handed: { offerId: string; followerId: string }[];
+    failures: FollowerNoticeSweepFailure[];
+  }> {
     const lim = assertSweepSettlementsLimit(limit);
     const owed = z
       .object({ offer_id: z.string(), follower_id: z.string(), posted_at: z.date() })
@@ -2642,7 +2647,7 @@ export class P2pService {
        LIMIT ${lim}
     `,
       );
-    let sent = 0;
+    const handed: { offerId: string; followerId: string }[] = [];
     const failures: FollowerNoticeSweepFailure[] = [];
     const offers = new Map<string, Promise<OfferRecord>>();
     for (const row of owed) {
@@ -2652,7 +2657,9 @@ export class P2pService {
           offer = this.loadOfferRaw(row.offer_id);
           offers.set(row.offer_id, offer);
         }
-        if (await this.handOverFollowerNotice(await offer, row.follower_id, row.posted_at)) sent++;
+        if (await this.handOverFollowerNotice(await offer, row.follower_id, row.posted_at)) {
+          handed.push({ offerId: row.offer_id, followerId: row.follower_id });
+        }
       } catch (err) {
         const code = (err as { code?: unknown })?.code;
         failures.push({
@@ -2663,7 +2670,7 @@ export class P2pService {
         });
       }
     }
-    return { sent, failures };
+    return { sent: handed.length, handed, failures };
   }
 
   async listOffers(
@@ -4149,7 +4156,12 @@ export class P2pService {
    * first. A trade that has moved on (released, disputed) is no longer owed one: "check the payment before you
    * release" would be wrong by then.
    */
-  async sweepFiatSentNotices(limit?: number): Promise<{ sent: number; failures: SweepFailure[] }> {
+  async sweepFiatSentNotices(limit?: number): Promise<{
+    sent: number;
+    /** The trades whose buyer-paid notice this pass handed to the bus. */
+    handed: string[];
+    failures: SweepFailure[];
+  }> {
     const lim = assertSweepSettlementsLimit(limit);
     // Close what is no longer owed first, so the owed index only ever holds live notices.
     await this.sql`
@@ -4169,7 +4181,7 @@ export class P2pService {
        LIMIT ${lim}
     `,
       );
-    let sent = 0;
+    const handed: string[] = [];
     const failures: SweepFailure[] = [];
     for (const row of owed) {
       try {
@@ -4179,12 +4191,12 @@ export class P2pService {
           sellerId: row.seller_id,
           markedAt: row.marked_at,
         });
-        sent++;
+        handed.push(row.trade_id);
       } catch (err) {
         failures.push(describeFailure(row.trade_id, 'fiat_sent', err));
       }
     }
-    return { sent, failures };
+    return { sent: handed.length, handed, failures };
   }
 
   // ── Seller reminders (P-trade-orders-15) ─────────────────────────────────────
