@@ -60,7 +60,7 @@ import type { RankPerksSource } from './rank-perks.js';
 import { UNWIRED_IFC_DISCOUNT, type IfcDiscountSource } from './fee-ifc.js';
 import { NoopAffiliateAccrue, type AffiliateAccruePort } from './affiliate-accrue.js';
 import { NoopAffiliatePayout, type AffiliatePayoutPort } from './affiliate-payout.js';
-import { NoopDropCopyIngest, type DropCopyFillWire, type DropCopyHitchSource, type DropCopyIngestPort } from './drop-copy-ingest.js';
+import { NoopDropCopyIngest, type DropCopyIngestPort } from './drop-copy-ingest.js';
 import { NoSubAccounts, type SubAccountOwnershipSource } from './sub-account-ownership.js';
 import { type EmailProofSource } from './email-proof.js';
 import {
@@ -1444,12 +1444,7 @@ export class TradeService {
     return fillFlow.notifyCopyMirrorFill(this.internal, notice);
   }
 
-  private async notifyDropCopyFill(
-    input: Omit<DropCopyFillWire, 'source'> & {
-      readonly source?: DropCopyHitchSource;
-      readonly order?: { readonly apiKeyId?: string | null };
-    },
-  ): Promise<void> {
+  private async notifyDropCopyFill(input: fillFlow.DropCopyFillNotice): Promise<void> {
     return fillFlow.notifyDropCopyFill(this.internal, input);
   }
 

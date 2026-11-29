@@ -13,9 +13,11 @@ import quickfix.Message;
 import quickfix.ValidationSettings;
 import quickfix.field.AvgPx;
 import quickfix.field.CumQty;
+import quickfix.field.ExecType;
 import quickfix.field.LastPx;
 import quickfix.field.LastQty;
 import quickfix.field.LeavesQty;
+import quickfix.field.OrdStatus;
 import quickfix.field.OrderID;
 
 /**
@@ -47,6 +49,27 @@ class DropCopyFillDictionaryTest {
         assertEquals("100.15", er.getString(AvgPx.FIELD));
         assertEquals("100.25", er.getString(LastPx.FIELD));
         assertEquals("1.50", er.getString(LastQty.FIELD));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {FixVersions.BEGINSTRING_FIX42, FixVersions.BEGINSTRING_FIX44})
+    void theFillThatLeavesNothingIsAFilledOrder(String beginString) throws Exception {
+        DropCopyFill.ParseResult parsed = DropCopyFill.parse(FILL.replace("\"leavesQty\":\"0.50\"", "\"leavesQty\":\"0\""));
+        assertEquals(true, parsed.ok, parsed.errorMessage);
+        Message er = ExecutionReportFactory.fromFill(beginString, parsed.fill);
+        assertDoesNotThrow(() -> dictionary(beginString).validate(er, true, new ValidationSettings()), er.toString());
+        assertEquals(OrdStatus.FILLED, er.getChar(OrdStatus.FIELD));
+        assertEquals(
+                FixVersions.BEGINSTRING_FIX42.equals(beginString) ? ExecType.FILL : ExecType.TRADE,
+                er.getChar(ExecType.FIELD));
+        assertEquals("0", er.getString(LeavesQty.FIELD));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {FixVersions.BEGINSTRING_FIX42, FixVersions.BEGINSTRING_FIX44})
+    void theFillThatLeavesSomeIsAPartiallyFilledOrder(String beginString) throws Exception {
+        Message er = ExecutionReportFactory.fromFill(beginString, DropCopyFill.parse(FILL).fill);
+        assertEquals(OrdStatus.PARTIALLY_FILLED, er.getChar(OrdStatus.FIELD));
     }
 
     @ParameterizedTest

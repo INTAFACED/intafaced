@@ -49,7 +49,7 @@ class WireReplayTest {
     private static final String WRONG_SECRET = "not-the-secret-svc-fix-holds-but-long-enough";
     private static final String COMPID_MAP = "{\"TEST-CLIENT\":\"TEST-fix-account\",\"TEST-DESK\":\"TEST-desk-account\"}";
     private static final String FILL =
-            "{\"fillId\":\"fill-7\",\"orderId\":\"ord-1\",\"userId\":\"user-1\",\"marketId\":\"BTC/USDT\",\"side\":\"buy\",\"price\":\"100.25\",\"qty\":\"1.50\",\"quoteAmount\":\"150.375\",\"feeAsset\":\"USDT\",\"feeAmount\":\"0.15\",\"sequence\":11,\"ts\":\"2026-09-18T00:00:00Z\",\"source\":\"rest\"}";
+            "{\"fillId\":\"fill-7\",\"orderId\":\"ord-1\",\"userId\":\"user-1\",\"marketId\":\"BTC/USDT\",\"side\":\"buy\",\"price\":\"100.25\",\"qty\":\"1.50\",\"quoteAmount\":\"150.375\",\"feeAsset\":\"USDT\",\"feeAmount\":\"0.15\",\"cumQty\":\"2.50\",\"leavesQty\":\"0.50\",\"avgPx\":\"100.15\",\"sequence\":11,\"ts\":\"2026-09-18T00:00:00Z\",\"source\":\"rest\"}";
 
     /** The bodies a fill route is sent. {@code null} here means no body at all. */
     private static final List<String[]> FILL_BODIES = List.of(
