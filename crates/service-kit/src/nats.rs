@@ -258,11 +258,17 @@ pub fn connect_any(
     addrs: impl IntoIterator<Item = std::net::SocketAddr>,
     timeout: Duration,
 ) -> Result<TcpStream, NatsError> {
-    let addr = addrs
-        .into_iter()
-        .next()
-        .ok_or_else(|| err(format!("nats: {host} does not resolve")))?;
-    TcpStream::connect_timeout(&addr, timeout).map_err(|e| err(format!("nats: connect: {e}")))
+    let mut last = None;
+    for addr in addrs {
+        match TcpStream::connect_timeout(&addr, timeout) {
+            Ok(stream) => return Ok(stream),
+            Err(e) => last = Some(e),
+        }
+    }
+    Err(match last {
+        Some(e) => err(format!("nats: connect: {e}")),
+        None => err(format!("nats: {host} does not resolve")),
+    })
 }
 
 /// Dials the server, says `CONNECT` as `name` and subscribes a fresh reply inbox.
