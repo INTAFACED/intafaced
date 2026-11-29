@@ -7,8 +7,6 @@ import { socialSignInCopy } from './social-sign-in-copy';
 import { IDENTITY_AUTH_OAUTH_START } from '@intafaced/contracts/identity-auth-procedures';
 import { leaveTo } from '../../app/location';
 
-// hand-declared-ok: svc-identity's auth.oauthStart answer has no browser-safe schema in packages/contracts yet
-
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Kind = 'social' | 'wallet';
 const WORDED = ['idp.social', 'identity.social_provider_config_incomplete', 'identity.social_flow_ttl_unset'] as const;

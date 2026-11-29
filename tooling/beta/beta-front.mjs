@@ -23,6 +23,7 @@
  *     TEST addresses that start with it, so each person sees only the codes for the accounts they created (owner
  *     decision project-state#3903). No Access token, no mailbox. The tunnel already refused any request whose Access
  *     token its app did not sign (cloudflared's `originRequest.access`), so the token's email is read, not re-checked.
+ *     A service token (the automated public walk's) names no email; it is the one walker viewer SERVICE_VIEWER (#11637).
  *   - Every identity call a viewer the Access token names makes for their own account that names an address (sign-up,
  *     code and password sign-in, the password reset, an email change: ADDRESS_CALLS, which the test checks against
  *     svc-identity's router), with any address but one of that viewer's TEST addresses (the token, or the token, a dot
@@ -74,14 +75,29 @@ export function viewerToken(email) {
   return `${readable}-${createHash('sha256').update(e).digest('hex').slice(0, 10)}`;
 }
 
-/** The Access-verified viewer's token, from Cf-Access-Jwt-Assertion or the CF_Authorization cookie; null without one. */
+/**
+ * The viewer token of every Access service token (#11637): the automated public-link walk (project-state
+ * beta-public.mjs probe-open) gets in with a service token minted for that one run, whose Access token names no
+ * `email`, only the token's Client ID as `common_name`. One fixed token, not one per Client ID, so a later run's
+ * `trade` or `walk` (a new service token) still reads the device codes of the account an earlier run signed up. It
+ * starts with AGENTS_INVITE_PREFIX (beta-invited.mjs): the walk is the agents' own, so its wallets stay at the TEST
+ * provider (#11567). No email's token is this one: an email's readable part always holds its domain.
+ */
+const SERVICE_VIEWER = `zenyoda-service-walk-${createHash('sha256').update('beta-front service token').digest('hex').slice(0, 10)}`;
+
+/**
+ * The Access-verified viewer's token, from Cf-Access-Jwt-Assertion or the CF_Authorization cookie: a person's from
+ * their email, a service token's SERVICE_VIEWER; null without a token, or with one that names neither.
+ */
 export function viewerFromAccess(headers) {
   const fromCookie = /(?:^|;\s*)CF_Authorization=([^;]+)/i.exec(String(headers.cookie ?? ''))?.[1];
   const jwt = String(headers['cf-access-jwt-assertion'] ?? fromCookie ?? '');
   const payload = jwt.split('.')[1];
   if (!payload) return null;
   try {
-    return viewerToken(JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')).email);
+    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (claims?.email) return viewerToken(claims.email);
+    return typeof claims?.common_name === 'string' && claims.common_name.trim() ? SERVICE_VIEWER : null;
   } catch {
     return null;
   }
@@ -426,7 +442,7 @@ export function frontApp({ upstream = APP.upstream, statusFile = STATUS_FILE, ch
 
 const LOOPBACK_ORIGIN_RE = /http:\/\/(?:localhost|127\.0\.0\.1):6210/g;
 
-function frontMail() {
+export function frontMail({ upstream = MAIL.upstream } = {}) {
   return http.createServer((req, res) => {
     if (!MAIL_HOSTS.has(req.headers.host ?? '')) return refuse(res, 403, 'forbidden host');
     const viewer = viewerFromAccess(req.headers);
@@ -444,7 +460,7 @@ function frontMail() {
       if (c) headers.cookie = c;
       else delete headers.cookie;
     }
-    const up = http.request({ host: '127.0.0.1', port: MAIL.upstream, method: req.method, path: req.url, headers }, (ur) => {
+    const up = http.request({ host: '127.0.0.1', port: upstream, method: req.method, path: req.url, headers }, (ur) => {
       const out = responseHeaders(ur);
       const html = /^text\/html\b/i.test(String(ur.headers['content-type'] ?? '')) && !ur.headers['content-encoding'];
       if (!html) {

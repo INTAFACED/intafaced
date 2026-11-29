@@ -16,6 +16,7 @@ import { MerchantPayments } from './MerchantPayments';
 import { MerchantBilling } from './MerchantBilling';
 import { MerchantNetwork, MerchantPermissions, MerchantDeveloper } from './MerchantNetwork';
 import * as s from './schemas';
+import { linkCreateInputSchema, settlementPayoutInputSchema, settlementRunInputSchema } from '@intafaced/contracts/customer-pay-schemas';
 import { LayoutFrame } from './portal/home-layout/Frame';
 import { Redirect } from './portal/chrome/PortalNotFound';
 import { addressOf } from './portal/payments/checkout-address';
@@ -255,22 +256,7 @@ function MerchantLinks({ pay }: { pay: BusinessPayApi }) {
               />
             }
             perform={() =>
-              validatedMutation(
-                pay,
-                'merchant.createLink',
-                input,
-                z.object({
-                  merchantId: s.id,
-                  label: z.string().min(1).max(120),
-                  amount: s.positiveAmount.optional(),
-                  currency: s.asset.optional(),
-                  profileId: s.id.optional(),
-                  expiresAt: z.string().datetime({ offset: true }).optional(),
-                }),
-                s.newLinkSchema,
-                'pay:write',
-                'link-create',
-              )
+              validatedMutation(pay, 'merchant.createLink', input, linkCreateInputSchema, s.newLinkSchema, 'pay:write', 'link-create')
             }
             disabled={
               !label.trim() || Boolean(pay.access('pay:write')) || Boolean(pay.guard.status(`${pay.authority!.userId}:link-create`))
@@ -414,7 +400,7 @@ function MerchantSettlements({ pay, payouts, feeBps }: { pay: BusinessPayApi; pa
                   pay,
                   'settlement.run',
                   { merchantId, window, assetId: asset },
-                  z.object({ merchantId: s.id, window: z.string().min(1), assetId: s.asset }),
+                  settlementRunInputSchema,
                   s.settlementSchema,
                   'pay:write',
                   `settlement-window:${window}:${asset}`,
@@ -555,7 +541,7 @@ function MerchantSettlements({ pay, payouts, feeBps }: { pay: BusinessPayApi; pa
                           'settlement.payout',
                           // The payout goes to the destination saved on the account; the service refuses one named here.
                           { settlementId: record.id, railId: rail },
-                          z.object({ settlementId: s.id, railId: z.string().min(1) }),
+                          settlementPayoutInputSchema,
                           s.settlementSchema,
                           'pay:payout',
                           `settlement:${record.id}`,

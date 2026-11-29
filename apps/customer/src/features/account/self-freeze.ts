@@ -1,4 +1,3 @@
-// hand-declared-ok: the auth.selfFreeze answers are declared in svc-identity, not in packages/contracts yet
 import { z } from 'zod';
 
 export const FREEZE_REASONS = ['compromise', 'temporary', 'personal'] as const;

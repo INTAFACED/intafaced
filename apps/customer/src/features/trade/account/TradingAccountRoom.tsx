@@ -1,5 +1,4 @@
 // volt-room: /trade/account
-// hand-declared-ok: svc-bank's ownMoves, cards.list and cards.partnerHeld answers have no browser-safe schema in packages/contracts; this narrows them
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { BANK_SPACES_LIST } from '@intafaced/contracts/bank-spaces-list';

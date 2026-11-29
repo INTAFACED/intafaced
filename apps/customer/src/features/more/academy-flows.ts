@@ -8,6 +8,7 @@ import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { callAs } from '../../shared/api';
 import { ACADEMY_ASSESSMENT_GET, ACADEMY_ASSESSMENT_ATTEMPTS } from '@intafaced/contracts/academy-assessment-procedures';
 import { ACADEMY_MY_ENROLLMENTS } from '@intafaced/contracts/academy-my-enrollments-procedures';
+import { attemptSchema, isoDate, enrolmentRow } from '@intafaced/contracts/customer-more-academy-flows';
 
 /**
  * The Academy procedures behind assessments, public certificate checks and programme enrolments, with the answers
@@ -18,26 +19,12 @@ import { ACADEMY_MY_ENROLLMENTS } from '@intafaced/contracts/academy-my-enrollme
  */
 
 type Failure = Extract<ApiResult<never>, { ok: false }>;
-const isoDate = z.string().datetime({ offset: true });
-const ref = z.string().min(1);
 
 // ---------------------------------------------------------------- assessments
 
 /** One attempt, as the attempts list returns it: scored, or with its result hidden until a date (AC-progress-02). */
 export function attemptFor(slug: string) {
-  return z
-    .union([
-      z.object({
-        slug: ref,
-        score: z.number().int().nonnegative(),
-        maxScore: z.number().int().nonnegative(),
-        pass: z.boolean(),
-        submittedAt: isoDate,
-        hiddenUntil: z.null(),
-      }),
-      z.object({ slug: ref, score: z.null(), maxScore: z.null(), pass: z.null(), submittedAt: isoDate, hiddenUntil: isoDate }),
-    ])
-    .refine((attempt) => attempt.slug === slug && (attempt.score === null || attempt.score <= attempt.maxScore!));
+  return attemptSchema.refine((attempt) => attempt.slug === slug && (attempt.score === null || attempt.score <= attempt.maxScore!));
 }
 export type Attempt = z.infer<ReturnType<typeof attemptFor>>;
 export const attemptsFor = (slug: string) => z.array(attemptFor(slug));
@@ -66,7 +53,6 @@ export const verifyCertificate = (api: ApiClient, code: string, signal?: AbortSi
 
 // ----------------------------------------------------------------- enrolments
 
-const enrolmentRow = z.object({ userId: z.string().guid(), pathSlug: ref, enrolledAt: isoDate });
 export type Enrolment = z.infer<typeof enrolmentRow>;
 
 /** Active enrolments on this account. The service lists only programmes not left. */

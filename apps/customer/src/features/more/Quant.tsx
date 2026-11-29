@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { useApi, useSession } from '../session';
 import { useResource } from '../../shared/resource';
-import { decimalSchema, signedDecimalSchema, displayAmount } from '../../shared/money';
+import { signedDecimalSchema, displayAmount } from '../../shared/money';
 import { Button, Failure, Field, Loading, Panel } from '../../shared/ui';
 import { Details, presentActionFailure, Read, Select, TextArea, useAction } from './common';
 import { preservePaperHref } from './trade-context';
@@ -52,75 +52,12 @@ import {
   PaperOrders,
 } from '../quant';
 import './quant-analysis.css';
+import { runSchema } from '@intafaced/contracts/customer-more-quant';
 /** A service sometimes answers with its own refusal code; customers read the plain sentence for it instead. */
 const RAW_CODE = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/i;
-const stamp = z.object({
-  environment: z.enum(['paper', 'backtest', 'shadow']),
-  kind: z.enum(['paper', 'simulated']),
-  claimLabel: z.enum(['Paper — not live performance', 'Historical simulation — not a forecast', 'Shadow — not live performance']),
-  live: z.literal(false),
-  simulated: z.literal(true),
-});
 type SandboxLanguage = (typeof QUANT_SANDBOX_LANGUAGES)[number];
 /** Each sandbox language by its own name, as its makers write it. */
 const LANGUAGE_NAME: Record<SandboxLanguage, string> = { javascript: 'JavaScript', typescript: 'TypeScript', python: 'Python' };
-const runSchema = stamp.extend({
-  ok: z.literal(true),
-  language: z.enum(['javascript', 'typescript', 'python']),
-  logs: z.array(z.string()),
-  cash: signedDecimalSchema,
-  pnl: signedDecimalSchema,
-  fills: z.array(
-    z.object({ side: z.enum(['buy', 'sell']), symbol: z.string(), qty: decimalSchema, price: decimalSchema, venue: z.literal('internal') }),
-  ),
-  positions: z.array(z.object({ symbol: z.string(), qty: signedDecimalSchema })),
-  events: z.array(
-    z.object({
-      seq: z.number().int(),
-      order: z.string(),
-      kind: z.enum(['new', 'accepted', 'filled', 'rejected', 'cancel_pending', 'cancelled']),
-      type: z.enum(['market', 'limit']),
-      side: z.enum(['buy', 'sell']),
-      symbol: z.string(),
-      qty: z.string(),
-      tif: z.enum(['gtc', 'ioc']),
-      market: z.string(),
-      limit: z.string().optional(),
-      price: z.string().optional(),
-      reason: z.string().optional(),
-      notional: z.string().optional(),
-      fee: z.string().optional(),
-      cash: z.string().optional(),
-      position: z.string().optional(),
-      reserved: z.string().optional(),
-    }),
-  ),
-  legs: z.array(
-    z.object({
-      leg: z.enum(['close', 'open']),
-      side: z.enum(['buy', 'sell']),
-      symbol: z.string(),
-      qty: z.string(),
-      checked: z.literal(true),
-      outcome: z.enum(['filled', 'refused']),
-      order: z.string(),
-      reason: z.string().nullable(),
-    }),
-  ),
-  ticks: z.object({ label: z.literal('TEST'), path: z.record(z.string(), z.array(z.string())) }),
-  venue: z.literal('internal'),
-  venueVault: z.enum(['unset', 'set']),
-  limits: z
-    .object({
-      wallClockMs: z.number().int().nullable(),
-      memoryBytes: z.number().int().nullable(),
-      outputBytes: z.number().int().nullable(),
-      maxOps: z.number().int().nullable(),
-      maxSource: z.number().int().nullable(),
-    })
-    .nullable()
-    .optional(),
-});
 /** A result table that carries its own name, so the fills and positions read as named tables. */
 function NamedTable({ headers, label, children }: { headers: readonly ReactNode[]; label: string; children: ReactNode }) {
   return (

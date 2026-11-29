@@ -8,8 +8,6 @@ import { FailureNote } from '../../shared/failure-note';
 import { confirmEmailCopy } from './confirm-email-copy';
 import { IDENTITY_AUTH_CONFIRM_EMAIL } from '@intafaced/contracts/identity-auth-procedures';
 
-// hand-declared-ok: svc-identity's auth.confirmEmail answer has no browser-safe schema in packages/contracts yet
-
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
 /**

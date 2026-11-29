@@ -183,6 +183,9 @@ import {
   readKernelStart,
   readProcessIdentity,
   postgresProcessMatches,
+  postgresMarkFor,
+  readPostgresMark,
+  writePostgresMark,
   localPgOsUser,
   stackCustodyLayer,
   stackCustodyOff,
@@ -659,7 +662,21 @@ function pgRunning() {
   const pidFile = path.join(P.pgdata, 'postmaster.pid');
   if (!fs.existsSync(pidFile)) return false;
   const [pid, directory, started] = fs.readFileSync(pidFile, 'utf8').split('\n');
-  return directory === P.pgdata && postgresProcessMatches(P.pgdata, Number(started) * 1000, readProcessIdentity(Number(pid)));
+  const mark = postgresMarkFor(readPostgresMark(STATE), Number(pid));
+  return directory === P.pgdata && postgresProcessMatches(P.pgdata, Number(started) * 1000, readProcessIdentity(Number(pid)), mark);
+}
+
+/**
+ * Keeps the running Postgres's kernel birth mark once it is certainly this stack's own (#6418), so ps skew never
+ * refuses it: right after this state folder's own `pg_ctl start -w` succeeded (its postmaster.pid's process, run on
+ * this -D, is the one pg_ctl started), or when pgRunning has just found it this stack's own.
+ */
+function markPostgres() {
+  const pid = Number(fs.readFileSync(path.join(P.pgdata, 'postmaster.pid'), 'utf8').split('\n')[0]);
+  const actual = readProcessIdentity(pid);
+  if (!actual?.kernelStart || !postgresProcessMatches(P.pgdata, NaN, actual, actual.kernelStart)) return;
+  if (postgresMarkFor(readPostgresMark(STATE), pid) !== actual.kernelStart)
+    writePostgresMark(STATE, { pid, kernelStart: actual.kernelStart });
 }
 
 /** A command as the caller or, when the caller is root, as PG_OS_USER (initdb and postgres refuse root). */
@@ -755,6 +772,7 @@ function ensurePostgres(secrets) {
     );
     if (r.status !== 0) fail(`pg_ctl start failed (port ${PORTS.postgres} busy?): ${(r.stderr || r.stdout).slice(0, 500)}`);
   }
+  markPostgres();
   const exists = psql(secrets, `SELECT 1 FROM pg_database WHERE datname = '${DB_NAME}'`, { tuples: true }).trim();
   if (!exists) psql(secrets, `CREATE DATABASE ${DB_NAME}`);
   const roleSql = SCHEMAS.map(
@@ -3496,6 +3514,7 @@ async function cmdStop(names = []) {
     const r = pgServerTool('pg_ctl', ['-D', P.pgdata, '-m', 'fast', '-w', 'stop'], { encoding: 'utf8', env: baseEnv() });
     say(`  postgres: ${r.status === 0 ? 'stopped' : `stop failed: ${r.stderr.trim()}`}`);
     if (r.status !== 0) bad = true;
+    else writePostgresMark(STATE, null);
   } else {
     say('  postgres: not running');
   }

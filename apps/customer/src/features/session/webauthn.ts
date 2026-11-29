@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import { authoredRefusal, type ApiClient, type ApiResult, callAs } from '../../shared/api';
 import { sessionSchema, type Session } from './session';
 import { IDENTITY_AUTH_STEP_UP_OPTIONS } from '@intafaced/contracts/identity-auth-procedures';
@@ -136,22 +135,17 @@ export async function enrollPasskey(api: ApiClient): Promise<ApiResult<{ credent
     if (!(credential instanceof PublicKeyCredential) || !(credential.response instanceof AuthenticatorAttestationResponse))
       return authoredRefusal('error', { key: 'passkeyMissing' });
     const response = credential.response;
-    return callAs(
-      api,
-      IDENTITY_WEBAUTHN_REGISTER_VERIFY,
-      {
-        id: credential.id,
-        rawId: base64url(credential.rawId),
-        type: 'public-key',
-        response: {
-          clientDataJSON: base64url(response.clientDataJSON),
-          attestationObject: base64url(response.attestationObject),
-          transports: response.getTransports(),
-        },
-        clientExtensionResults: extensionResults(credential),
+    return api.call(IDENTITY_WEBAUTHN_REGISTER_VERIFY, {
+      id: credential.id,
+      rawId: base64url(credential.rawId),
+      type: 'public-key',
+      response: {
+        clientDataJSON: base64url(response.clientDataJSON),
+        attestationObject: base64url(response.attestationObject),
+        transports: response.getTransports(),
       },
-      z.object({ credentialId: z.string() }),
-    );
+      clientExtensionResults: extensionResults(credential),
+    });
   } catch (error) {
     return authoredRefusal('error', {
       key: error instanceof DOMException && error.name === 'NotAllowedError' ? 'passkeyCreateStopped' : 'passkeyCreateFailed',

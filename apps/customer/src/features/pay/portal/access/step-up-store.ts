@@ -3,6 +3,7 @@ import { setScopedBearer, type ApiClient, type ApiResult, callAs } from '../../.
 import { MONEY_SCOPE, type MoneyKind } from './money-step';
 import type { PasskeyAssertion } from '../../../session';
 import { IDENTITY_AUTH_STEP_UP_PAY } from '@intafaced/contracts/identity-auth-procedures';
+import { mintedSchema } from '@intafaced/contracts/customer-pay-portal-access-step-up-store';
 
 /**
  * The "Confirm it's you" token for refunds and payouts, held in memory and nowhere else.
@@ -33,13 +34,6 @@ const MONEY_CALLS: Readonly<Record<string, MoneyKind>> = {
 export const REUSE_MARGIN_MS = 20_000;
 /** The service caps a token at ten minutes; this holds it to that even if a reply said more. */
 export const TOKEN_MAX_MS = 600_000;
-
-const mintedSchema = z.object({
-  accessToken: z.string().min(1),
-  expiresAt: z.string().min(1),
-  scopes: z.array(z.string()),
-  refreshable: z.literal(false),
-});
 
 /** The token's own lifetime in ms (`exp - iat`), or null when it is not a readable token. It is only read, never trusted for more than ten minutes. */
 function lifetimeOf(token: string): number | null {
