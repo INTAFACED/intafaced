@@ -77,7 +77,7 @@ describe('the TEST provider client', () => {
     const tx = { chainId: 1, to: '0x0', data: '0x', value: '0x0', nonce: 0 };
     for (const result of [await client.exportKey('w'), await client.addRecoveryPasskey('w'), await client.sendTransaction('w', tx)])
       expect(result).toEqual({ ok: false, failure: 'unsupported' });
-    expect(await client.read('eth_chainId', [])).toBeNull();
+    expect(await client.read('eth_chainId', [], 421614)).toBeNull();
   });
 
   it('signs only after the passkey answers the provider’s challenge for that exact message', async () => {

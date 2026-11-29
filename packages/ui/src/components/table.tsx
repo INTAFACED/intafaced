@@ -325,6 +325,8 @@ export function Table<Row>({
   const windowed = virtualize && showRows;
   const scrollHeight = maxHeight ?? (virtualize ? 480 : undefined);
   const scrollable = scrollHeight !== undefined || minWidth !== undefined;
+  // A row takes focus when it can; with no rows to focus (or a windowed list), the scroller itself does, so the keyboard can scroll it.
+  const scrollerFocusable = scrollable && (!interactive || windowed || !showRows);
   const columnCount = columns.length + (selection === 'multiple' ? 1 : 0);
   const rowIds = React.useMemo(() => rows.map(getRowId), [rows, getRowId]);
 
@@ -385,9 +387,9 @@ export function Table<Row>({
         data-slot="table-scroll"
         role={scrollable ? 'region' : undefined}
         aria-label={scrollable ? label : undefined}
-        tabIndex={scrollable && (!interactive || windowed) ? 0 : undefined}
+        tabIndex={scrollerFocusable ? 0 : undefined}
         style={scrollHeight ? { maxHeight: scrollHeight } : undefined}
-        className={cn('w-full overflow-x-auto', scrollHeight && 'overflow-y-auto', scrollable && (!interactive || windowed) && focusRing)}
+        className={cn('w-full overflow-x-auto', scrollHeight && 'overflow-y-auto', scrollerFocusable && focusRing)}
       >
         <table
           role={selection !== 'none' || onRowActivate ? 'grid' : undefined}

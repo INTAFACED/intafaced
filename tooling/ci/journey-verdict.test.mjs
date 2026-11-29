@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SET_ASIDE_DAYS,
+  testOfKey,
   historyRuns,
   readHistory,
   historyThrough,
@@ -1694,6 +1695,34 @@ test('green: a test with no step title that never passed on main stays out until
     judge({ newest: readReport(report(ok('J-a-01 #1'))), named: readReport(report(ok('J-a-01 #1'), ok(KEEP))), baseline, money }).red,
     [],
   );
+});
+
+test('red: a test with no step title keeps its pass on main when its file is renamed within its journey (#11102)', () => {
+  const moved = 'J-a-01-custodial.pw.mjs';
+  const kMoved = testKey(moved, KEEP);
+  assert.equal(testOfKey(kMoved), testOfKey(k(KEEP)), 'the same journey and title, whatever the file');
+  assert.notEqual(testOfKey(k(KEEP)), testOfKey(k(UNBUILT)));
+  const now = (status) => readReport(report(ok('J-a-01 #1'), spec(KEEP, status, moved)));
+  // Passed in the named run under the old file name.
+  const named2 = readReport(report(ok('J-a-01 #1'), ok(KEEP)));
+  for (const status of ['unexpected', 'skipped']) {
+    const v = judge({ newest: now(status), named: named2, baseline, money });
+    assert.deepEqual(
+      v.red.map((r) => [r.step, r.why]),
+      [[kMoved, `a test with no step title: passed on main in run 100, ${status === 'skipped' ? 'skipped' : 'failed'} now`]],
+    );
+  }
+  // Passed on main after the named run, under the old file name.
+  const passedSince = passesSince([[101, readReport(report(ok(KEEP)))]]);
+  assert.deepEqual(
+    run(report(ok('J-a-01 #1'), spec(KEEP, 'unexpected', moved)), { passedSince }).red.map((r) => r.why),
+    ['a test with no step title: passed on main in run 101, failed now'],
+  );
+  // Passing under its new name is green; another journey's same title is not carried.
+  assert.deepEqual(judge({ newest: now('expected'), named: named2, baseline, money }).red, []);
+  const other = readReport({ suites: [{ file: 'J-b-02.pw.mjs', specs: [spec('setup: the venue', 'expected', 'J-b-02.pw.mjs')] }] });
+  const mine = readReport(report(ok('J-a-01 #1'), spec('setup: the venue', 'unexpected', moved)));
+  assert.deepEqual(judge({ newest: mine, named: other, baseline, money }).red, []);
 });
 
 test("a step's rule is unchanged by the tests beside it", () => {

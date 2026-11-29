@@ -10,7 +10,9 @@ import { awayBid, confirm, deskPath, fundedTrader, held, openOrders, reviewLimit
 // On the launch model, where INTAFACED holds none of the customer's money, steps #1, #3, #4, #5 and #8 read each place
 // that holds the money, not our ledger: those steps, and #6 and #7, are J-portfolio-03-venue.pw.mjs's. The tests here keep
 // #1's, #3's, #4's, #5's, #6's, #7's and #8's ledger branch (the custodial layer, kept and switched off) as it is, titled for
-// the door off; #2 stays a step of this file.
+// the door off; #2 stays a step of this file. As a custodial part file it keeps today's custody switch
+// (launch-custody.mjs CUSTODIAL_PART), since it funds its person through our ledger; all eight steps run custody off in
+// J-portfolio-03-venue.pw.mjs.
 //
 // The kinds this stack can make: a deposit (the TEST welcome funds), a trade, a conversion (Convert, settled from the
 // house's TEST inventory), an order set aside, a cancelled order and a move to one of the person's own spaces. Earn has no rate configured on the stack (`earn.pools` refuses, a blank setting

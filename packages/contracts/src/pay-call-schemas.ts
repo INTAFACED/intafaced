@@ -475,3 +475,13 @@ export const heldDepositViewSchema = z
     lastReason: z.string().nullable(),
   })
   .strict();
+
+/** A founder decision on an above-founder-threshold payout; the first and the second founder both call this. */
+export const founderApprovalDecideInputSchema = z
+  .object({
+    approvalId: z.string().guid(),
+    decision: z.enum(['approve', 'reject']),
+    expectedPayloadHash: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+    reason: payReasonSchema,
+  })
+  .strict();

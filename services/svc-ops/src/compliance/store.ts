@@ -277,10 +277,13 @@ export function createPgComplianceStore(sql: Sql): ComplianceStore {
         await tx`INSERT INTO ops.compliance_inboxes (id,name,version,entity_type,workflow,filter,owner,members,created_at)
           VALUES (${inbox.id},${inbox.name},${inbox.version},${inbox.entityType},${inbox.workflow},${tx.json(inbox.filter as never)},
           ${inbox.owner},${inbox.members as string[]},${inbox.createdAt})
-          ON CONFLICT (name, version) DO NOTHING`;
-        // A racing define of the same key committed between the read and the insert: answer with the stored row.
+          ON CONFLICT DO NOTHING`;
+        // A racing define of the same queue committed between the read and the insert: the id is made from the name and
+        // the version, so either key's clash is that same queue; answer with the stored row. An id held by another queue
+        // leaves no row under this name and version, and refuses as taken.
         const [row] = await tx<InboxRow[]>`SELECT * FROM ops.compliance_inboxes WHERE name=${inbox.name} AND version=${inbox.version}`;
-        const stored = toInbox(row as InboxRow);
+        if (!row) throw nameTaken();
+        const stored = toInbox(row);
         if (!sameDefinition(stored, inbox)) throw nameTaken();
         await enqueue(tx, inboxEvent(stored, 'defined', actor, stored.createdAt));
         return stored;

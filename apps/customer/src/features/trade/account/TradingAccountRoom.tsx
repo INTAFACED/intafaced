@@ -31,6 +31,7 @@ import { TestMark, VenueFrame, WalletBar } from '../venue/volt/VoltVenue';
 import { tradingAccountCopy } from './trading-account-copy';
 import { AccountModePanel } from './AccountMode';
 import { MarginModePanel } from './MarginMode';
+import { CrossCollateral, CrossPositions } from './CrossAccount';
 import { TradingStatement } from './TradingStatement';
 import { MoveOut } from './MoveOut';
 import { depositRoute, routeOf } from './move-route';
@@ -234,7 +235,8 @@ function VenueAccount({
       <AccountModePanel owner={owner} venue={venue} balances={rows} onChanged={balances.reload} />
       <MarginModePanel owner={owner} summary={summary.data} venue={venue} onChanged={summary.reload} />
       <FreeMargin summary={summary} venue={venue} />
-      <CrossMargin summary={summary} venue={venue} onMoveIn={onMoveIn} />
+      <CrossCollateral summary={summary.data} venue={venue} />
+      <CrossMargin owner={owner} summary={summary} venue={venue} revision={revision} onMoveIn={onMoveIn} />
       <Liquidations owner={owner} venue={venue} revision={revision} />
     </div>
   );
@@ -246,7 +248,19 @@ function VenueAccount({
  * for margin, one alert names the trading account, with one action: the person's own move into it. Nothing moves from
  * spending unless they sign that move.
  */
-function CrossMargin({ summary, venue, onMoveIn }: { summary: ReturnType<typeof useAccountSummary>; venue: Venue; onMoveIn: () => void }) {
+function CrossMargin({
+  owner,
+  summary,
+  venue,
+  revision,
+  onMoveIn,
+}: {
+  owner: string;
+  summary: ReturnType<typeof useAccountSummary>;
+  venue: Venue;
+  revision: number;
+  onMoveIn: () => void;
+}) {
   const { t } = tradingAccountCopy.useCopy();
   const s = summary.data?.value ?? null;
   const cross = s?.cross ?? null;
@@ -277,6 +291,8 @@ function CrossMargin({ summary, venue, onMoveIn }: { summary: ReturnType<typeof 
       <p className="lt-hint" data-line="cross-rule">
         {cross.rule}
       </p>
+      {/* The cross positions, under this one margin ratio and liquidation level (J-derivatives-25 #8). */}
+      <CrossPositions owner={owner} venue={venue} asset={s.asset} revision={revision} />
     </div>
   );
 }

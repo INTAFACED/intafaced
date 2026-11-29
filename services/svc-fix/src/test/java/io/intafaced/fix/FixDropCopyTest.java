@@ -338,7 +338,7 @@ class FixDropCopyTest {
                 (url, json, headers) -> {
                     posted.set(json);
                     return new MatchingSubmitPort.Transport.Response(200, "{\"accepted\":true,\"sequence\":6}");
-                });
+                }).withLifecycleProof(TestLifecycleProof.SOURCE);
         FixSessionApplication order = new FixSessionApplication(new FixGatewayAdapter(), port, hub);
         NewOrderSingle nos = limitNos("CLIENT");
         order.fromApp(nos, new SessionID(FixVersions.BEGINSTRING_FIX44, "INTAFACED", "CLIENT"));
@@ -761,7 +761,7 @@ class FixDropCopyTest {
                     "http://matching.example",
                     "{\"CLIENT\":\"acct-desk\"}",
                     "a".repeat(32),
-                    (url, json, headers) -> new MatchingSubmitPort.Transport.Response(200, "{\"accepted\":true,\"sequence\":6}"));
+                    (url, json, headers) -> new MatchingSubmitPort.Transport.Response(200, "{\"accepted\":true,\"sequence\":6}")).withLifecycleProof(TestLifecycleProof.SOURCE);
             FixSessionApplication orderServer = new FixSessionApplication(new FixGatewayAdapter(), matching, hub);
             FixDropCopyApplication dropServer = new FixDropCopyApplication(hub);
             FixAcceptor orderAcceptor = FixAcceptor.start(order.config, orderServer);

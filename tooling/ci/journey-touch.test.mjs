@@ -1961,6 +1961,30 @@ test('pullPick: a pick within the bound stands; a full change runs its changed a
   for (const f of CANARY) assert.ok(bare.files.includes(f), f);
 });
 
+// #11139: PR #11136's second run on an unchanged head (run 46006107912) ran main's journey-touch.mjs, whose CANARY had
+// gained J-cex-spot-01-hl-venue.pw.mjs (62be92b2a5, #11135) after the head; the bounded set asked for it, and
+// journey-shards.mjs's Plan threw "not a journey file under apps/customer/tests/real-app". A map built on that newer
+// main may name such a file among its `full` journeys too (alwaysRun).
+test('pullPick: the bounded set never asks for a journey file main added after the head (#11139)', async () => {
+  const { targetFiles } = await import('../scripts/journey-shards.mjs');
+  const added = 'J-cex-spot-01-hl-venue.pw.mjs';
+  assert.ok(CANARY.includes(added), 'the past mistake: a CANARY file main added');
+  const head = new Set([...BOUND_HEAD].filter((f) => f !== added));
+  const newer = { ...BOUND_MAP, full: { ...BOUND_MAP.full, 'J-later-01.pw.mjs': 'no run speaks for it' } };
+  const reach = { ...boundReach, map: newer, journeyFiles: head };
+  const paths = ['tooling/scripts/local-test-market.mjs'];
+  const pick = pullPick(paths, journeyTouch(paths), { reach });
+  assert.equal(pick.mode, 'files');
+  for (const f of [added, 'J-later-01.pw.mjs']) assert.ok(!pick.files.includes(f), `${f}: ${pick.files.join(' ')}`);
+  assert.ok(pick.files.includes('J-agents-12.pw.mjs'), 'a full journey the head holds still runs');
+  for (const f of CANARY.filter((f) => f !== added)) assert.ok(pick.files.includes(f), `${f}: the CANARY the head holds`);
+  // The Plan step's own check on the head's journey files: it plans, never throws.
+  assert.deepEqual(targetFiles(pick.files.join(' '), [...head]), pick.files);
+  // A CANARY file the pull request removes is still asked for: that run can't plan and its seal holds.
+  const removes = ['tooling/scripts/local-test-market.mjs', `apps/customer/tests/real-app/${added}`];
+  assert.ok(pullPick(removes, journeyTouch(removes), { atHead: () => false, reach }).files.includes(added));
+});
+
 test('pullPick: a pick past PR_MAX_FILES runs the bounded set, and keeps the journeys it names', () => {
   assert.equal(PR_MAX_FILES, 100);
   const many = Array.from({ length: PR_MAX_FILES + 1 }, (_, i) => `J-many-${String(i).padStart(3, '0')}.pw.mjs`);

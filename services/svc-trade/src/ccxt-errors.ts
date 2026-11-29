@@ -575,6 +575,8 @@ const TRADE_ERROR_MAP: Record<TradeErrorCode, Arm> = {
   'trade.history_book_interval_unset': { ccxt: 'NotSupported', status: 400 },
   /** Requested historical dataset id does not exist (RC-cex-spot-05). */
   'trade.history_dataset_not_found': { ccxt: 'OrderNotFound', status: 404 },
+  /** A correction names a venue file: it exists, and it is the venue's record as read, never corrected. */
+  'trade.history_venue_file_not_corrected': { ccxt: 'NotSupported', status: 409 },
 };
 
 /**

@@ -11,7 +11,7 @@ import {
 } from '@intafaced/contracts/bank-money-room';
 import { useSession } from '../../session';
 import { defineCopy } from '../../../shared/i18n';
-import { useResource } from '../../../shared/resource';
+import { held, useResource } from '../../../shared/resource';
 import { BankSettingsRoom } from '../bank-settings/BankSettingsRoom';
 import { Panel } from '../bank-settings/parts';
 import {
@@ -117,6 +117,7 @@ export function useAccountRead<T>(
   const profile = profiles.active;
   const { resource } = useResource<T>(async (signal) => {
     if (!userId) return { ok: false, reason: 'unauthorized', message: bankAccountCopy.t('signIn') };
+    if (profiles.unproved) return held();
     return procedure === 'onboarding'
       ? callAs(api, BANK_BANK_ACCOUNT_ONBOARDING, { profile }, schema, { signal })
       : procedure === 'requests'
@@ -126,7 +127,7 @@ export function useAccountRead<T>(
           : procedure === 'closure'
             ? callAs(api, BANK_BANK_ACCOUNT_CLOSURE, { profile }, schema, { signal })
             : callAs(api, BANK_BANK_ACCOUNT_DATA_REQUESTS, { profile }, schema, { signal });
-  }, `${userId}:${profile}:bankAccount.${procedure}:${version}`);
+  }, `${userId}:${profile}:${profiles.unproved}:bankAccount.${procedure}:${version}`);
   if (resource.status === 'loading') return { state: 'loading' };
   if (resource.status === 'ready') return { state: 'ready', data: resource.data };
   return { state: 'failed', failure: { code: resource.failure.code ?? '', message: resource.failure.message } };

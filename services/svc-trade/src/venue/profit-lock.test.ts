@@ -170,6 +170,30 @@ describe('venue Profit lock (J-wallet-26)', () => {
     expect(notices.sent).toHaveLength(2);
   });
 
+  it('#5 the TEST clock moved a day a call, with the engine passing between calls, never counts the ended week’s fills', async () => {
+    const lock = await set();
+    close('300', new Date(now.getTime() - 1000));
+    await locks.tick();
+    expect(notices.sent).toHaveLength(1);
+    // The journey moves the week back seven times, a day a call, while the engine keeps passing: once a move rolls the week
+    // to the moment of aging, the next move puts its start back before that moment, where the ended week's fills are.
+    for (let i = 0; i < 7; i += 1) {
+      now = new Date(now.getTime() + 100);
+      store.age(lock.lockId!, 24 * 60 * 60 * 1000, now);
+      await locks.tick();
+    }
+    now = new Date(now.getTime() + 60_000);
+    let view = await locks.get(person, OWNER);
+    expect(view.week.profit).toBe('0');
+    expect(view.offer).toBeNull();
+    expect(notices.sent).toHaveLength(1);
+    close('250');
+    view = await locks.get(person, OWNER);
+    expect(view.offer).toMatchObject({ state: 'ready', profit: '250', amount: '125' });
+    await locks.tick();
+    expect(notices.sent.map((o) => o.profit)).toEqual([a('300'), a('250')]);
+  });
+
   it('#6 a venue that can’t be read is named with the last time it was read, never counted as no profit; no offer is made', async () => {
     await set();
     const readAt = now;

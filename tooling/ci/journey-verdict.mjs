@@ -149,6 +149,14 @@ export const testKey = (file, title) => {
   return `${id}${TEST_KEY}${file} › ${title}`;
 };
 export const isTestKey = (key) => String(key).includes(TEST_KEY);
+/** A test key without its file: `J-x-NN › <title>`. A test moved to another file of its journey (a rename into a
+ *  `<journey>-custodial.pw.mjs` part file, #11102) keeps it, so its pass on main follows it (judge). */
+export const testOfKey = (key) => {
+  const s = String(key);
+  const at = s.indexOf(TEST_KEY);
+  const rest = s.slice(at + TEST_KEY.length);
+  return `${s.slice(0, at)} › ${rest.slice(rest.indexOf(' › ') + 3)}`;
+};
 export function readReport(report) {
   const states = {};
   const files = {};
@@ -599,10 +607,19 @@ export function judge({
     const known = Object.entries(money).filter(([k]) => k.split('#')[0] === id);
     return !known.length || known.some(([, m]) => m);
   };
+  // A test that passed on main under another file of its journey (its file renamed, or the test moved) is judged as
+  // having passed: same journey, same title. Without this, moving J-portfolio-03's custodial branch into its part file
+  // left every moved test unjudged until it next passed on main (CI review on #11389).
+  const passedAs = {};
+  for (const [k, s] of Object.entries(named?.tests ?? {})) if (isTestKey(k) && PASSED_BEFORE.has(s)) passedAs[testOfKey(k)] = runNo;
+  const sinceAs = {};
+  for (const [k, when] of Object.entries(passedSince))
+    if (isTestKey(k)) sinceAs[testOfKey(k)] = Math.max(sinceAs[testOfKey(k)] ?? when, when);
+  for (const [t, when] of Object.entries(sinceAs)) passedAs[t] ??= when;
   let testsFailing = 0;
   for (const [k, s] of Object.entries(newest.tests ?? {}).sort(([a], [b]) => byStep(a, b))) {
     if (s !== 'failed' && s !== 'skipped') continue;
-    const when = PASSED_BEFORE.has(named?.tests?.[k]) ? runNo : passedSince[k];
+    const when = PASSED_BEFORE.has(named?.tests?.[k]) ? runNo : (passedSince[k] ?? passedAs[testOfKey(k)]);
     if (when === undefined) continue;
     testsFailing++;
     const r = { step: k, why: `a test with no step title: passed on main in run ${when}, ${s} now`, money: journeyMoney(k.split('#')[0]) };

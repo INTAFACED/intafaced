@@ -148,6 +148,7 @@ export function AccountModePanel({
             <OneBalance balances={balances} t={t} />
           )}
           <Actions read={known} venue={venue.name} t={t} />
+          <PortfolioOffer read={known} venue={venue.name} />
         </>
       ) : (
         <>
@@ -193,6 +194,54 @@ function Actions({ read, venue, t }: { read: VenueAccountModeRead & { mode: Venu
             mode: modeWord(t, read.mode),
           })}
     </p>
+  );
+}
+
+/**
+ * Portfolio margin on this account (J-derivatives-25 #13 #14): the venue's own rule in its words, the account value it
+ * asks for and the account's value as it counts it, and whether it offers the mode here now, each the venue's own; where
+ * it reports no rule we hard-code none. The switch itself is the one signed venue action in `SwitchForm`.
+ */
+export function PortfolioOffer({ read, venue }: { read: VenueAccountModeRead & { mode: VenueAccountMode }; venue: string }) {
+  const { t } = accountModeCopy.useCopy();
+  const pm = read.portfolioMargin ?? null;
+  if (read.mode === 'portfolio_margin')
+    return (
+      <section className="lt-stack" data-testid="portfolio-margin" data-state="current" aria-label={t('pmTitle')}>
+        <h4>{t('pmTitle')}</h4>
+        <p>{t('pmCurrent', { venue })}</p>
+      </section>
+    );
+  if (!pm)
+    return (
+      <section className="lt-stack" data-testid="portfolio-margin" data-state="unreported" aria-label={t('pmTitle')}>
+        <h4>{t('pmTitle')}</h4>
+        <p className="lt-hint">{t('pmUnreported', { venue })}</p>
+      </section>
+    );
+  const figure = (v: string | null) => (v === null ? t('pmValueUnknown') : `${v} ${pm.asset}`);
+  return (
+    <section
+      className="lt-stack"
+      data-testid="portfolio-margin"
+      data-state={pm.eligible ? 'offered' : 'not-available'}
+      aria-label={t('pmTitle')}
+    >
+      <h4>{t('pmTitle')}</h4>
+      <p data-testid="pm-rule">{t('pmRule', { venue, rule: pm.rule })}</p>
+      <p data-testid="pm-figures" data-account-value={pm.accountValue ?? ''} data-min={pm.minAccountValue ?? ''}>
+        {t('pmFigures', { venue, value: figure(pm.accountValue), min: figure(pm.minAccountValue) })}
+      </p>
+      {pm.eligible ? (
+        <p role="status" data-testid="pm-verdict">
+          {t('pmOffered', { venue })}
+        </p>
+      ) : (
+        <p role="alert" className="lt-refusal" data-testid="pm-verdict">
+          {t('pmNotAvailable', { venue, blocking: pm.blocking.join('; ') })}
+        </p>
+      )}
+    </section>
   );
 }
 

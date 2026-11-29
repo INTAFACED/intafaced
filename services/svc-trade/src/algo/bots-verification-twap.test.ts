@@ -98,6 +98,22 @@ describe('CB-bots-10 bot verification through createTwap (isolated PostgreSQL)',
     expect(matching.submitted).toHaveLength(0);
   });
 
+  it('the verification refusal comes before any market read: with a one-sided book a basic-tier user is still refused as tier insufficient', async () => {
+    // A book still filling after a restart reads as no two-sided mark; the person's level is checked before it, so a
+    // person below the level hears that, never the market's state (J-copy-bots-otc-23 #2).
+    matching.asks = [];
+    const trade = build({ mode: 'required', level: 'full' });
+    await expect(trade.createTwap({ ...principalFor(user), tier: 'basic' }, twap('one-sided'))).rejects.toMatchObject({
+      code: 'trade.bots_verification_insufficient',
+    });
+    expect(await parents()).toBe(0);
+    expect(matching.submitted).toHaveLength(0);
+    // The same book, for a person at the level, is the market refusal it always was.
+    await expect(trade.createTwap({ ...principalFor(user), tier: 'full' }, twap('one-sided-full'))).rejects.toMatchObject({
+      code: 'trade.algo_mark_missing',
+    });
+  });
+
   it('a verified user passes once; a retry with the same client id is the same parent', async () => {
     const trade = build({ mode: 'required', level: 'full' });
     const first = await trade.createTwap({ ...principalFor(user), tier: 'full' }, twap('verified'));

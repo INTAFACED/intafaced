@@ -39,6 +39,18 @@ describe('historical market data REST routes (RC-cex-spot-05; J-cex-spot-15 #10)
     expect(body.schemas.map((s: { kind: string }) => s.kind)).toEqual(['trades', 'candles', 'book_snapshots']);
   });
 
+  it("names the venue's prints as the provenance when the files come from the venue (our own book off, J-cex-spot-15 #10)", async () => {
+    // Our own book off: the files are the venue's public prints and book (HISTORY_VENUE_PROVENANCE, written out so this
+    // test also loads on the code before it).
+    const venueFiles = { bookIntervalMs: 5000, source: 'venue' as const, listDatasets: async () => [], downloadDataset: async () => null };
+    await mount(venueFiles);
+    const body = (await app.inject({ method: 'GET', url: '/api/v1/history/schemas' })).json();
+    expect(body.provenance).toBe("the venue's public prints and book, as INTAFACED read them");
+    for (const entry of body.schemas) expect(entry.provenance).toBe(body.provenance);
+    const trades = body.schemas.find((s: { kind: string }) => s.kind === 'trades');
+    expect(trades.fields.find((f: { name: string }) => f.name === 'sequence').description).toMatch(/^INTAFACED's reading order/);
+  });
+
   it('refuses kind=book_snapshots with trade.history_book_interval_unset when interval is blank', async () => {
     await mount({
       bookIntervalMs: null,

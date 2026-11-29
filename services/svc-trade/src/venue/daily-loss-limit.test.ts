@@ -132,12 +132,18 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
   let d: UserVenueDoor;
   let limits: VenueDailyLossLimits;
   // One clock for the door and the TEST venue, starting at 01:00 UTC on a fixed day, so "today" never depends on when
-  // the run happens; `at` moves it, and real time still runs on from there.
+  // the run happens; `at` moves it, and real time still runs on from there. `hold` moves it and stops it there until
+  // the next `at`, for a check a stalled run must not carry past a boundary.
   const DAY1 = Date.parse('2026-11-27T01:00:00Z');
   let offset = DAY1 - Date.now();
-  const now = () => new Date(Date.now() + offset);
+  let held: number | null = null;
+  const now = () => new Date(held ?? Date.now() + offset);
   const at = (t: number) => {
+    held = null;
     offset = t - Date.now();
+  };
+  const hold = (t: number) => {
+    held = t;
   };
   const store = new InMemoryDailyLossLimitStore();
   const actions = new InMemoryPreparedActionStore();
@@ -273,8 +279,9 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
     const sell = order({ side: 'sell', type: 'market', timeInForce: 'IOC', amount: a('1.3'), price: a('2700'), reduceOnly: true });
     expect((await run(sell)).outcome).toMatchObject({ accepted: true, order: { status: 'filled' } });
     expect(todayOf(await limits.get(principal, owner)).reached).toBe(true);
-    // A second before the 24 hours are up, blocking still holds.
-    at(due - 1000);
+    // A second before the 24 hours are up, blocking still holds: the clock is held there, so however long the run
+    // stalls, the check is made before the loosening applies.
+    hold(due - 1000);
     expect(await refusalOf(prepare(order()))).toMatchObject({ code: 'trade.daily_loss_limit_reached' });
     at(due);
     const later = await limits.get(principal, owner);

@@ -458,6 +458,8 @@
   { "path": "ramps.onrampCreate", "type": "mutation", "caller": "scope" },
   { "path": "ramps.onrampQuote", "type": "query", "caller": "scope" },
   { "path": "ramps.onramps", "type": "query", "caller": "scope" },
+  { "path": "ramps.partnerSend.quote", "type": "query", "caller": "scope" },
+  { "path": "ramps.partnerSend.start", "type": "mutation", "caller": "scope" },
   { "path": "ramps.programme", "type": "query", "caller": "scope" },
   { "path": "ramps.setWithdrawDestination", "type": "mutation", "caller": "scope" },
   { "path": "recovery.claims.execute", "type": "mutation", "caller": "scope" },

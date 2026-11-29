@@ -100,9 +100,12 @@ export function changedBand(beforePng, afterPng, viewport) {
   const band = (img) => {
     const width = img.width;
     const h = Math.max(0, Math.min(height, img.height - y));
-    // A side shorter than the band (the room grew or shrank) is shown as far as it goes, the rest left black.
+    // A side shorter than the band (the room grew or shrank) is shown as far as it goes, the rest in the page's own
+    // background (its last row), opaque: zeroed bytes are transparent, which is drawn as a white band (#11334).
     const data = new Uint8Array(width * height * 4);
     if (h > 0) data.set(crop(img, { x: 0, y, width, height: h }));
+    const lastRow = crop(img, { x: 0, y: img.height - 1, width, height: 1 });
+    for (let r = Math.max(0, h); r < height; r++) data.set(lastRow, r * width * 4);
     return encodePng({ width, height, data });
   };
   return {

@@ -125,15 +125,6 @@
       "why": "This insert writes no approval_id (postmortems.pg.ts:43-45), so it is NULL; the column is a plain UNIQUE (drizzle/0031_notify_status_postmortems.sql:14), which allows many NULLs."
     },
     {
-      "file": "services/svc-ops/src/compliance/store.ts",
-      "table": "compliance_inboxes",
-      "target": "(name, version)",
-      "constraint": "compliance_inboxes_pkey",
-      "verdict": "race",
-      "issue": 8911,
-      "why": "id = inboxId(name, version) (compliance/router.ts:168), derived from the target columns. The `SELECT ... FOR UPDATE` at store.ts:271 locks nothing when the row does not exist yet, so two concurrent defines of the same name+version both insert; the loser raises 23505 compliance_inboxes_pkey instead of reaching the 'racing define' branch the comment at store.ts:281 expects."
-    },
-    {
       "file": "services/svc-ops/src/outreach/crm.ts",
       "table": "crm_source_mappings",
       "target": "(id)",
@@ -164,24 +155,6 @@
       "constraint": "crm_erasure_notifications_request_id_key",
       "verdict": "safe",
       "why": "Under the exclusive 'ops.crm.privacy' lock (restore-privacy.ts:173); notification request_ids are randomUUID() per row at creation (privacy.ts:330), so a restored value belongs only to its own (intent, submission), which is pre-read at :220-222."
-    },
-    {
-      "file": "services/svc-ops/src/restore/run-store.ts",
-      "table": "restore_runs",
-      "target": "(restore_no)",
-      "constraint": "restore_runs_idempotency_key_key",
-      "verdict": "race",
-      "issue": 8912,
-      "why": "idempotency_key is the client's key (restore/desk.ts:191), repeated on retry. start() checks `WHERE idempotency_key` then inserts with no lock (run-store.ts:144-153); two overlapping retries both pass the check and both insert, and the loser raises 23505 restore_runs_idempotency_key_key (it is a non-arbiter index, so this happens whether or not restore_no also clashes) instead of returning the stored run."
-    },
-    {
-      "file": "services/svc-ops/src/restore/run-store.ts",
-      "table": "restore_steps",
-      "target": "(restore_no, step)",
-      "constraint": "restore_steps_idempotency_key_key",
-      "verdict": "race",
-      "issue": 8913,
-      "why": "Same pattern: the client's idempotency key (desk.ts:232, :280) is checked then inserted with no lock (run-store.ts:177-186); two overlapping retries of one step both insert and the loser raises 23505 restore_steps_idempotency_key_key instead of returning the stored step."
     },
     {
       "file": "services/svc-p2p/src/p2p-service.ts",

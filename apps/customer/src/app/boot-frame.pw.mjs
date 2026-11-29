@@ -20,10 +20,11 @@ const BLOCKS = [
   ['chart', '.hm-chart', '.hm-chart'],
   ['keys tray', '.bf-keys', '[data-testid="home-actions"]'],
   ['key', '.bf-keys .lt-ghost-item', '[data-testid="home-actions"] .lt-ghost-item', true],
-  ['markets head', '.bf-markets-head', '.lt-panel-title:has(#home-markets-title)'],
-  // the side panels that have a loading state (Learn has none: its words are there at once, and the frame draws no words)
-  ['side card', '.bf-side > .lit-surface', '[data-testid="home-side"] > .lit-surface:has(.lt-ghost)', true],
-  ['side head', '.bf-side-head', '[data-testid="home-side"] > .lit-surface:has(.lt-ghost) h2', true],
+  // the markets panel's head: its title is for screen readers only, so the view switch is what it draws
+  ['markets view', '.bf-markets-view', '.hm-markets > .lt-panel-head .lt-segmented'],
+  // the rail's sections, each one's visible title and its loading bars (the frame draws no words, so a title is a bar)
+  ['side section', '.bf-side > .hm-rail-sec', '[data-testid="home-side"] > .hm-rail-sec', true],
+  ['side head', '.bf-side-head', '[data-testid="home-side"] > .hm-rail-sec h2:not([data-sr-only])', true],
   ['side bar', '.bf-side .lt-ghost-item', '[data-testid="home-side"] .lt-ghost-item', true],
 ];
 

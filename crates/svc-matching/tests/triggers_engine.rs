@@ -426,7 +426,7 @@ mod stop_limit {
         let sl = sl("2");
         journal_submit(&mut journal, MARKET, "2026-08-25T15:00:00.000Z", &sl);
         live.submit(&sl, None);
-        let books = replay(journal.read());
+        let books = replay(&journal.read().unwrap());
         let restored = books.get(MARKET).unwrap();
         assert_eq!(restored.serialize(), live.serialize());
         assert!(bids(restored).is_empty());
@@ -796,7 +796,7 @@ mod trailing_stop {
         let ts = ts_sell();
         journal_submit(&mut journal, MARKET, "2026-08-25T16:00:00.000Z", &ts);
         live.submit(&ts, None);
-        let books = replay(journal.read());
+        let books = replay(&journal.read().unwrap());
         let restored = books.get(MARKET).unwrap();
         assert_eq!(restored.serialize(), live.serialize());
         assert!(asks(restored).is_empty());
@@ -1032,7 +1032,7 @@ mod gtd {
         journal_submit(&mut journal, MARKET, AFTER, &later);
         live.submit(&later, Some(ms(AFTER)));
 
-        let books = replay(journal.read());
+        let books = replay(&journal.read().unwrap());
         let restored = books.get(MARKET).unwrap();
         assert_eq!(restored.serialize(), live.serialize());
         assert_eq!(live_ids(restored), vec![TAKER.to_owned()]);
@@ -1084,12 +1084,12 @@ fn engine_with(journal: MemoryJournal, clock: fn() -> i64) -> (MatchingEngine, B
 
 /// The same journal handed to a second engine: a memory journal holding exactly the records the first one holds.
 fn same_journal(engine: &MatchingEngine) -> MemoryJournal {
-    let records = engine.journal().read().to_vec();
+    let records = engine.journal().read().unwrap().to_vec();
     let mut journal = MemoryJournal::new();
     for r in &records {
         journal.append(&JournalCommand(r.0.clone())).unwrap();
     }
-    assert_eq!(journal.read(), records.as_slice());
+    assert_eq!(journal.read().unwrap(), records.as_slice());
     journal
 }
 
@@ -1330,6 +1330,7 @@ mod expiry_sweep {
         let reasons: Vec<Option<Json>> = engine
             .journal()
             .read()
+            .unwrap()
             .iter()
             .filter(|r| r.kind() == Some("cancel"))
             .map(|r| r.field("reason").cloned())

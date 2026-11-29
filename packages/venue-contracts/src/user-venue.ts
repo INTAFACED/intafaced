@@ -1032,6 +1032,26 @@ export interface UserVenueAccountSummary {
    * publishes none: a switch to cross is then refused before anything is signed. Absent: the venue reports none.
    */
   readonly crossTiers?: MaybeKnown<readonly UserVenueMarginTier[]>;
+  /**
+   * What the venue counts as the account's cross collateral (J-derivatives-25 #7): each asset it takes, with its haircut
+   * and credit value, or `known: false` where it publishes none. Absent: the venue reports none.
+   */
+  readonly collateral?: MaybeKnown<readonly UserVenueCollateralHolding[]>;
+  /** The account's buying power as the venue reports it: the sum of its collateral's credit values (J-derivatives-25 #7). */
+  readonly buyingPower?: Amount;
+}
+
+/**
+ * One asset the venue counts as the account's cross collateral (J-derivatives-25 #7), every figure the venue's own:
+ * `amount` held, `value` in the summary's asset at the venue's price, its `haircut` (a scaled fraction) and its
+ * `creditValue`, `value` times (1 minus `haircut`).
+ */
+export interface UserVenueCollateralHolding {
+  readonly asset: string;
+  readonly amount: Amount;
+  readonly value: Amount;
+  readonly haircut: Amount;
+  readonly creditValue: Amount;
 }
 
 /**
@@ -1062,6 +1082,26 @@ export interface UserVenueAccountMode {
   readonly spot: readonly UserVenueBalance[] | null;
   readonly perps: readonly UserVenueBalance[] | null;
   readonly actions: { readonly usedToday: number; readonly dailyLimit: number | null } | null;
+  /**
+   * The venue's portfolio-margin rule and how this account stands against it (J-derivatives-25 #13 #14), each figure the
+   * venue's own; absent or `null` where the venue reports none, and the app hard-codes no rule of its own.
+   */
+  readonly portfolioMargin?: UserVenuePortfolioMarginRule | null;
+}
+
+/** The venue's portfolio-margin rule as it states it, and this account against it (J-derivatives-25 #13 #14). */
+export interface UserVenuePortfolioMarginRule {
+  /** The rule in the venue's own words. */
+  readonly rule: string;
+  /** The account value the rule asks for: more than `minAccountValue` of `asset`; `null` where the venue names none. */
+  readonly minAccountValue: Amount | null;
+  readonly asset: string;
+  /** The account's value as the venue counts it for the rule; `null` where it reports none. */
+  readonly accountValue: Amount | null;
+  /** What the venue says holds this account back now, each in its own words; empty when it may switch. */
+  readonly blocking: readonly string[];
+  /** The venue's own verdict: the account may switch to portfolio margin now. */
+  readonly eligible: boolean;
 }
 
 // ── Liquidation and its aftermath, as the venue reports them (J-derivatives-07) ─────────────────────────────────────

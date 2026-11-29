@@ -2204,21 +2204,23 @@ button.lt-tab:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+/* One accent in five steps, each a colour of its own on the page and at least 3:1 against it, so the parts of a bar
+   tell apart without lime, which belongs to the main action alone (templates.test.tsx holds both). */
 :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='0'] {
   background: var(--lit-accent);
 }
 :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='1'] {
-  background: var(--lit-accent-hot);
+  background: color-mix(in srgb, var(--lit-accent) 80%, transparent);
 }
 :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='2'] {
-  background: var(--lit-accent-pair);
+  background: color-mix(in srgb, var(--lit-accent) 62%, transparent);
 }
 :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='3'] {
-  background: var(--lit-text-2);
+  background: color-mix(in srgb, var(--lit-accent) 48%, transparent);
 }
 :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='4'],
 :is(.lt-parts-bar > span, .lt-parts-swatch)[data-part='5'] {
-  background: var(--lit-text-3);
+  background: color-mix(in srgb, var(--lit-accent) 38%, transparent);
 }
 
 /* Figures are isolated left-to-right (a minus sign and currency stay in place) but sit where the page's text starts. */

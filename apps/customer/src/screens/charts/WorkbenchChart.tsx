@@ -24,6 +24,7 @@ import {
   PERCENT_PRICE_FORMAT,
   SCHEME_TOKENS,
   SERIES_KIND,
+  firstHeldValue,
   percentBase,
   rebasePoints,
   seriesOptions,
@@ -255,13 +256,12 @@ export function WorkbenchChart({
     },
     onDrawn: (series, base) => {
       // What the library holds for the first bar, read back from the series itself.
-      const at = series.dataByIndex(0) as Partial<Record<'close' | 'value', number>> | null;
-      const first = at ? (at.close ?? at.value) : undefined;
+      const first = firstHeldValue(series);
       // After the bars are set, so the readback never shows a new series before its data.
       writeDrawn(element.current, stage.chart.current, series);
       setRebase({
         base: percent && base !== null ? String(base) : '',
-        first: percent && typeof first === 'number' ? first.toFixed(2) : '',
+        first: percent && first !== undefined ? first.toFixed(2) : '',
       });
     },
   });
