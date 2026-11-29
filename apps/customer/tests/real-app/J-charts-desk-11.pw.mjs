@@ -290,6 +290,7 @@ test(`${J} #4 a row click shows that market on the chart at the interval the wor
 
 test(`${J} #5 opens a symbol's details: statistics and market rules, with a stat the service does not serve shown as not served`, async ({
   page,
+  stepPicture,
 }) => {
   await signIn(page, account());
   await openWorkbench(page);
@@ -331,7 +332,8 @@ test(`${J} #5 opens a symbol's details: statistics and market rules, with a stat
     .toBe(true)
     .catch(() => {});
   expect(last.shown).toEqual(last.served);
-  await page.keyboard.press('Escape');
+  // The step ends on the open details dialog, the screen its words name, and its picture is taken there.
+  await stepPicture();
 });
 
 test(`${J} #6 exports the list as a CSV file, and an import adds only the listed markets and reports the rest`, async ({ page }) => {
