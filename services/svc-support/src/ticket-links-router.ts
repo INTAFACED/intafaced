@@ -18,7 +18,7 @@ export function ticketLinkProcedures(links: TicketLinks, mapError: (err: unknown
   return {
     linkRecord: scopedProcedure('support:ops')
       .input(
-        z.object({ ticketId: z.string().guid(), kind: z.enum(SUPPORT_TICKET_LINK_KINDS), recordId: z.string().min(1).max(64) }).strict(),
+        z.object({ ticketId: z.string().guid(), kind: z.enum(SUPPORT_TICKET_LINK_KINDS), recordId: z.string().min(1).max(200) }).strict(),
       )
       .output(supportTicketLinkSchema)
       .mutation(async ({ ctx, input }) => {

@@ -281,18 +281,43 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
   return replaying;
 }
 
-/** A fetch that passes each call to `inner` (the live test network) and appends what it answered to `into`. */
+/**
+ * A fetch that passes each call to `inner` (the live test network) and appends what it answered to `into`. A read that
+ * comes back while a write is still in flight may already show that write (the venue applied it before its answer
+ * reached us), so it is kept after the writes in flight, never before them: otherwise a replay answers the write's effect
+ * at an epoch before the write is sent, and a check for what already rests finds the order about to be placed.
+ */
 export function recordingFetch(inner: FetchLike, into: HlRecordedCall[]): FetchLike {
+  let writing = 0;
+  let held: HlRecordedCall[] = [];
+  const settle = () => {
+    if (writing > 0 || held.length === 0) return;
+    into.push(...held);
+    held = [];
+  };
   return async (input, init) => {
-    const res = await inner(input, init);
-    const text = await res.text();
-    into.push({
-      path: pathOf(input),
-      request: JSON.parse(init.body),
-      status: res.status,
-      answer: JSON.parse(text),
-      source: 'testnet',
-    });
+    const path = pathOf(input);
+    const write = path === '/exchange';
+    if (write) writing += 1;
+    let call: HlRecordedCall;
+    let res: Awaited<ReturnType<FetchLike>>;
+    let text: string;
+    try {
+      res = await inner(input, init);
+      text = await res.text();
+      call = { path, request: JSON.parse(init.body), status: res.status, answer: JSON.parse(text), source: 'testnet' };
+    } catch (err) {
+      // A write that got no answer: what came back during it is kept, after it would have been.
+      if (write) writing -= 1;
+      settle();
+      throw err;
+    }
+    if (write) {
+      writing -= 1;
+      into.push(call);
+    } else if (writing > 0) held.push(call);
+    else into.push(call);
+    settle();
     return { ok: res.ok, status: res.status, text: async () => text };
   };
 }

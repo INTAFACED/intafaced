@@ -497,3 +497,44 @@ fn a_snapshot_carries_every_layer_s_rows() {
     let records = crate::snapshot_oracle::holds(&live, clock);
     assert!(records >= 10, "{records}");
 }
+
+/// A cut that fails leaves the journal whole and the next cadence tries again (#11505): `/health` counts each failed cut
+/// since the start and carries the last one's error, so a cut that keeps failing is seen, not only a journal that grows.
+#[test]
+fn a_cut_that_fails_is_counted_on_health_with_its_error() {
+    let dir = temp_dir("matching-snapshot-failed-cut-");
+    let path = dir.join("engine.ndjson");
+    let mut live = engine(&path, 2);
+    let health =
+        |e: &MatchingEngine| svc_matching::status::health_body("svc-matching", e, None, clock());
+    assert_eq!(
+        health(&live).get("snapshotCut"),
+        None,
+        "no failed cut, nothing said"
+    );
+    // A directory where the snapshot is published: the rename over it fails, so the cut never happens.
+    fs::create_dir_all(snapshot_of(&path).join("blocked")).unwrap();
+    for (i, price) in ["100", "101", "102", "103"].iter().enumerate() {
+        let id = format!("1111111{i}-1111-4111-8111-111111111111");
+        assert!(
+            live.submit("BTC-USDT", &order(&id, Side::Buy, "1", price), None)
+                .unwrap()
+                .accepted
+        );
+    }
+    assert_eq!(lines(&path), 4, "a failed cut leaves the journal whole");
+    let cut = health(&live)
+        .get("snapshotCut")
+        .cloned()
+        .expect("a failed cut is on /health");
+    assert_eq!(
+        cut.get("failed"),
+        Some(&Json::int(2)),
+        "both cadences failed: {cut:?}"
+    );
+    assert!(
+        matches!(cut.get("lastError"), Some(Json::String(e)) if !e.is_empty()),
+        "the last failure's error: {cut:?}"
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
