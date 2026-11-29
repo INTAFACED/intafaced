@@ -310,6 +310,9 @@ test('the coin bar stays under the top bar when the page scrolls, and About scro
 });
 
 test('scrubbing the chart writes the hovered price into the header, leaving restores the live one', async ({ page }) => {
+  // The crosshair's time label draws on a kit colour; one the chart library can't parse throws in the page.
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
   await mock(page);
   await open(page);
   await ready(page);
@@ -331,6 +334,7 @@ test('scrubbing the chart writes the hovered price into the header, leaving rest
   await expect(page.getByTestId('scrub-price')).toHaveCount(0);
   await expectPrice(page, '$67,812.40');
   await expect(page.getByTestId('change')).toContainText('Past day');
+  expect(errors).toEqual([]);
 });
 
 test('range pills are a ToggleGroup: arrow keys move between them, Enter picks, each range reads its own candles', async ({ page }) => {
