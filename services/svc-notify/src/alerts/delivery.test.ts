@@ -161,6 +161,70 @@ describe('per-alert channels', () => {
     await h.alerts.evaluateDueAlerts();
     expect(email.sent).toHaveLength(1);
   });
+
+  it('a one-shot alert whose email failed transiently stays active, so the next sweep sends it; one trigger, one email', async () => {
+    const { ChannelDeliveryError } = await import('../channels/channel.js');
+    class RetryEmail extends SentEmail {
+      attempts = 0;
+      override async deliver(message: OutboundMessage) {
+        if (++this.attempts === 1) {
+          throw new ChannelDeliveryError('email', 'TEST gateway unavailable', { retryable: true, status: 503 });
+        }
+        return super.deliver(message);
+      }
+    }
+    const email = new RetryEmail();
+    const h = await harness({ email, confirmedEmail: true });
+    const alert = await h.alerts.create({ ...rule, channels: ['email'] });
+    await h.alerts.evaluateDueAlerts();
+    expect((await h.alertStore.get(USER, alert.id))!.status).toBe('active');
+    await h.alerts.evaluateDueAlerts();
+    const { triggers } = await h.alerts.triggers(USER, { limit: 10 });
+    expect(triggers).toHaveLength(1);
+    expect(await h.deliveries.listForNotification(triggers[0]!.notificationId!)).toContainEqual(
+      expect.objectContaining({ channel: 'email', status: 'accepted', attempts: 2 }),
+    );
+    expect(email.sent).toHaveLength(1);
+    expect((await h.alertStore.get(USER, alert.id))!.status).toBe('fired');
+  });
+
+  it('a one-shot alert whose email failed permanently is marked fired and never tried again', async () => {
+    const { ChannelDeliveryError } = await import('../channels/channel.js');
+    class BadAddress extends SentEmail {
+      attempts = 0;
+      override async deliver(): Promise<{ reference: string }> {
+        this.attempts++;
+        throw new ChannelDeliveryError('email', 'TEST address rejected', { retryable: false, status: 422 });
+      }
+    }
+    const email = new BadAddress();
+    const h = await harness({ email, confirmedEmail: true });
+    const alert = await h.alerts.create({ ...rule, channels: ['email'] });
+    await h.alerts.evaluateDueAlerts();
+    expect((await h.alertStore.get(USER, alert.id))!.status).toBe('fired');
+    await h.alerts.evaluateDueAlerts();
+    expect(email.attempts).toBe(1);
+  });
+
+  it('a one-shot alert whose email keeps failing is marked fired once its attempts run out', async () => {
+    const { ChannelDeliveryError } = await import('../channels/channel.js');
+    class DownEmail extends SentEmail {
+      attempts = 0;
+      override async deliver(): Promise<{ reference: string }> {
+        this.attempts++;
+        throw new ChannelDeliveryError('email', 'TEST gateway unavailable', { retryable: true, status: 503 });
+      }
+    }
+    const email = new DownEmail();
+    const h = await harness({ email, confirmedEmail: true });
+    const alert = await h.alerts.create({ ...rule, channels: ['email'] });
+    for (let i = 0; i < 5; i++) await h.alerts.evaluateDueAlerts();
+    // maxAttempts is 3 in the harness: the third failure abandons the row and the alert is fired.
+    expect(email.attempts).toBe(3);
+    expect((await h.alertStore.get(USER, alert.id))!.status).toBe('fired');
+    const { triggers } = await h.alerts.triggers(USER, { limit: 10 });
+    expect(triggers).toHaveLength(1);
+  });
 });
 
 describe('the trigger history after a replayed firing', () => {

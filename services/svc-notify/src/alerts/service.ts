@@ -1045,7 +1045,7 @@ export class AlertService {
         // this window and a reversal inside one sweep; the trigger log and the count still agree.
         if (repeating)
           await this.store.recordRepeat(alert.userId, alert.id, alert.fireCount, at, outcome.side ?? null, this.burstRule() ?? undefined);
-        else await this.store.markFired(alert.userId, alert.id, at);
+        else if (!created.dispatch?.retry) await this.store.markFired(alert.userId, alert.id, at);
       }
     }
 
