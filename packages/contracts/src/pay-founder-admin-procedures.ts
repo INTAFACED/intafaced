@@ -962,3 +962,48 @@ export const PAY_FOUNDER_ADMIN_CONTROL_APPROVALS_DECIDE = defineProcedure({
     { verdict: 'refuse', input: 42 },
   ],
 });
+
+/** The approver names the hash they read, so an approval can never ride a different payload. */
+export const decideInputSchema = z.object({ taskId: id, payloadHash: hash }).strict();
+
+export const PAY_FOUNDER_ADMIN_CUSTODY_TASKS_APPROVE = defineProcedure({
+  ...base,
+  name: 'pay.founderAdmin.custody.tasks.approve',
+  kind: 'mutation',
+  path: 'founderAdmin.custody.tasks.approve',
+  access: { caller: 'founder' },
+  refusals: {},
+  input: decideInputSchema,
+  output: taskViewSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        taskId: '11111111-1111-4111-8111-111111111111',
+        payloadHash: '0000000000000000000000000000000000000000000000000000000000000000',
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_FOUNDER_ADMIN_CUSTODY_TASKS_REJECT = defineProcedure({
+  ...base,
+  name: 'pay.founderAdmin.custody.tasks.reject',
+  kind: 'mutation',
+  path: 'founderAdmin.custody.tasks.reject',
+  access: { caller: 'founder' },
+  refusals: {},
+  input: decideInputSchema,
+  output: taskViewSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        taskId: '11111111-1111-4111-8111-111111111111',
+        payloadHash: '0000000000000000000000000000000000000000000000000000000000000000',
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+  ],
+});

@@ -161,6 +161,10 @@ test('--callers-only moves a caller of a service mid-port to a record written fr
   assert.doesNotMatch(record, /const idInput/, 'the record imports the copy already in the shared file, never declares it again');
   assert.match(record, /import \{[^}]*\bidInput\b[^}]*\} from ["']\.\/agents-call-schemas\.js["']/);
   assert.match(record, /access: \{ caller: ["']scope["'], scope: ["']agents:read["'] \}/);
+  // A new records file says the codemod wrote it in a doc comment, which garden/no-new-comment keeps; a line comment there
+  // was a finding in each new file (svc-identity's run, weed project-state#4181).
+  assert.match(record, /^\/\*\* Written by tooling\/codemod\/call-records from the router/m);
+  assert.doesNotMatch(record, /^\/\/ Written by/m);
 });
 
 test("--door: the router read from the commit before its deletion keeps one copy of a shared helper, and access is the door's", () => {
@@ -1917,7 +1921,7 @@ test('portable: a refused z.unknown() is followed from the record to its source 
   assert.equal(parseWhy(why).findings.length, 3);
   const { edits, left } = plan({ views: why }, [record]);
   const f = edits.get(join(dir, 'views.ts'));
-  assert.deepEqual([...f.edits.values()].map((e) => e.text).sort(), ['jsonValueSchema', 'jsonValueSchema']);
+  assert.deepEqual([...f.edits.values()].map((e) => e.text).sort(), ['jsonValueSchema', 'jsonValueSchema.optional().nonoptional()']);
   // An answer's refinement with no words to quote stays, named.
   assert.deepEqual(
     left.map((l) => l.at),
@@ -2035,6 +2039,46 @@ test("portable: an answer refinement whose words are zod 4's `error`, under a ch
     [...edits.get(record).edits.values()].map((e) => e.text),
     [', outputChecks: { unsigned_amount_holds: { at: "output.amount", says: "Expected an unsigned exact decimal string" } }'],
   );
+});
+
+test("portable: a refine whose words are a const, in its file or imported, is named in those words (svc-pay's NO_SECRET_MESSAGE)", async () => {
+  const { plan } = await import('./portable.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'call-records-portable-'));
+  writeFileSync(join(dir, 'words.ts'), "export const SHORT = 'a code is short';\n");
+  writeFileSync(
+    join(dir, 'reason.ts'),
+    [
+      "import { z } from 'zod';",
+      "import { SHORT } from './words.js';",
+      "const NO_SECRET_MESSAGE = 'registries.secret_like_value: credentials are never stored in a registry';",
+      'const noSecret = (v: string) => !v.includes("sk_");',
+      'export const reasonSchema = z.string().trim().min(3).refine(noSecret, NO_SECRET_MESSAGE);',
+      'export const codeSchema = z.string().refine((v) => v.length < 9, { error: SHORT });',
+      'export const inputSchema = z.object({ reason: reasonSchema, code: codeSchema });',
+      '',
+    ].join('\n'),
+  );
+  const record = join(dir, 'reason-procedures.ts');
+  writeFileSync(
+    record,
+    [
+      "import { inputSchema } from './reason.js';",
+      "export const R = defineProcedure({ name: 'x.freeze', input: inputSchema, output: NO_INPUT, samples: [] });",
+      '',
+    ].join('\n'),
+  );
+  const refine = '(.refine/.superRefine (a TypeScript predicate the export drops))';
+  const { edits, left } = plan(
+    { r: `x.freeze.input cannot be exported without losing meaning: input.reason ${refine}; input.code ${refine}` },
+    [record],
+  );
+  assert.deepEqual(left, []);
+  const written = [...edits.get(record).edits.values()].map((e) => e.text).join('');
+  assert.match(
+    written,
+    /reason_holds: \{ at: "input\.reason", says: "registries\.secret_like_value: credentials are never stored in a registry" \}/,
+  );
+  assert.match(written, /code_holds: \{ at: "input\.code", says: "a code is short" \}/);
 });
 
 test("portable: a refinement under .nullable() is the wrapped schema's, named once however many findings sit there", async () => {
@@ -3905,17 +3949,29 @@ test('samples: distinct uuids, prefixed regex, multi-nullable object, duplicate 
   });
   assert.match(prefixed, /"id":"announcement:[0-9a-f]{16}"/);
   assert.match(prefixed, /"snapshot":"[a-f0-9]{64}"/);
-  // A credential-named `key` field whose pattern cannot carry a self-declaring placeholder gets no sample,
-  // so the codemod never writes a literal that trips tooling/ci/secret-scan.mjs.
-  assert.throws(
-    () =>
-      samplesFor({
-        name: 'ops.announcements.save',
-        path: 'announcements.save',
-        input: z.object({ key: z.string().regex(/^announcement:[0-9a-f]{16,64}$/) }),
-      }),
-    /no accepted input found/,
-  );
+  // A `key` business key gets the one value tooling/ci/secret-scan.mjs reads as empty: its prefix and one digit repeated.
+  const businessKey = samplesFor({
+    name: 'ops.announcements.save',
+    path: 'announcements.save',
+    input: z.object({ key: z.string().regex(/^announcement:[0-9a-f]{16,64}$/) }),
+  });
+  assert.match(businessKey, /"key":"announcement:0{16}"/);
+  // A credential-named field whose pattern cannot carry a self-declaring placeholder or that empty form gets no sample,
+  // so the codemod never writes a literal that trips the secret scan.
+  for (const [field, pattern] of [
+    ['key', /^[0-9a-f]{64}$/],
+    ['secret', /^announcement:[0-9a-f]{16,64}$/],
+    ['key', /^correct-horse-battery-staple-more-words:[0-9a-f]{8}$/],
+  ])
+    assert.throws(
+      () =>
+        samplesFor({
+          name: 'ops.announcements.save',
+          path: 'announcements.save',
+          input: z.object({ [field]: z.string().regex(pattern) }),
+        }),
+      /no accepted input found/,
+    );
 
   const multiNullable = samplesFor({
     name: 'ops.stage',
@@ -4035,4 +4091,51 @@ test('ownersOf: a screen calling createRoomApi whose error names one method leav
     return sources[f];
   });
   assert.deepEqual([...owners.get(screen).keys()], ['rfq.quote']);
+});
+
+test("samples: a digit pattern (`^\\d{6}$`, an alternation's first branch) and a refine wanting one optional field each get an accepted input", async () => {
+  const { z } = await contractsZod();
+  // svc-identity's auth.confirmEmailCode and totp.confirm: a six-digit code the class-only pattern sampler never wrote.
+  const code = samplesFor({
+    name: 'identity.auth.confirmEmailCode',
+    path: 'p',
+    input: z.object({
+      code: z
+        .string()
+        .trim()
+        .regex(/^\d{6}$/),
+    }),
+  });
+  assert.match(code, /verdict: 'accept', input: \{"code":"000000"\}/);
+  const either = samplesFor({ name: 'x.either', path: 'p', input: z.object({ c: z.string().regex(/^(\d{6}|[0-9A-F]{5}-[0-9A-F]{5})$/) }) });
+  assert.match(either, /"c":"000000"/);
+  // svc-identity's stepUp.complete: exactly one of its optional factors, so `{ challengeId }` alone is refused.
+  const one = samplesFor({
+    name: 'identity.stepUp.complete',
+    path: 'p',
+    input: z
+      .object({
+        challengeId: z.string().guid(),
+        totpCode: z
+          .string()
+          .regex(/^\d{6}$/)
+          .optional(),
+        recoveryCode: z.string().min(6).optional(),
+      })
+      .strict()
+      .refine((v) => [v.totpCode, v.recoveryCode].filter(Boolean).length === 1),
+  });
+  assert.match(one, /verdict: 'accept', input: \{"challengeId":"[0-9a-f-]{36}","totpCode":"000000"\}/);
+});
+
+test("portable: a required z.unknown()'s replacement refuses an absent key in z.unknown()'s own words, and exports as any JSON", async () => {
+  const { z } = await contractsZod();
+  // svc-identity's preferences.set: `{}` was answered 400 with `expected nonoptional` for `value`; z.json() alone says
+  // `invalid_union` there, which the wire replay reads as a changed body.
+  const was = z.object({ namespace: z.string(), value: z.unknown() }).strict();
+  const now = z.object({ namespace: z.string(), value: z.json().optional().nonoptional() }).strict();
+  for (const input of [{}, { namespace: 'x' }, { namespace: 'x', value: null }, { namespace: 'x', value: { a: [1] } }])
+    assert.deepEqual(now.safeParse(input).error?.issues, was.safeParse(input).error?.issues, JSON.stringify(input));
+  const json = z.toJSONSchema(now, { io: 'input' });
+  assert.deepEqual(json.required, ['namespace', 'value']);
 });

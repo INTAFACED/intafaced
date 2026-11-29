@@ -2,7 +2,7 @@
 #
 # Refuse a direct push to main, and run before a push only the cheap checks whose failure would cost a CI round trip:
 # the lint ratchet on the pushed files; CI's checks on the changed files (tooling/scripts/pre-push-changed.mjs: format,
-# dead code, and each generated or recorded file whose inputs the push changed, re-checked: the procedure registries, the
+# dead code, the tooling tests beside the changed tooling files, a fix/<n> branch's test file, and each generated or recorded file whose inputs the push changed, re-checked: the procedure registries, the
 # Volt count, the recorded calls, the ui tokens, the ops-desk catalog and the render record of the parts the change most
 # likely redraws); the wire replay of each changed service; when the push changes a journey file, the tooling tests that
 # read every journey file and the merge seal's title rule; and the CI review's size count. Journeys run on CI only (owner
@@ -127,15 +127,17 @@ if [ "$NOTHING_NEW" = yes ]; then
   exit 0
 fi
 
-# CI's checks on the changed files (tooling/scripts/pre-push-changed.mjs): format, dead code, and each generated or
-# recorded file whose inputs changed, each refusal with the command that fixes it, under a time limit that prints TIMEOUT
+# CI's checks on the changed files (tooling/scripts/pre-push-changed.mjs): format, dead code, the tooling tests beside the
+# changed tooling files, a bug fix's test file, and each generated or recorded file whose inputs changed, each refusal with the command that fixes it, under a time limit that prints TIMEOUT
 # and lets the push go. It runs beside the checks below, its output held and printed after them; its turbo build waits
 # for the wire replay's to finish (--build-after), so two builds never write the same packages at once.
 CHANGED_OUT=$(mktemp)
 CHANGED_REFUSED=$(mktemp)
 BUILD_GATE="$CHANGED_OUT.wire-replay-done"
+# The branches this push sends (not those it deletes), for its bug test (a fix/<n> branch's change must hold a test file).
+PUSHED_BRANCHES=$(awk '$2 != "0000000000000000000000000000000000000000" { sub("^refs/heads/", "", $3); print $3 }' "$PUSHED" | tr '\n' ' ')
 if [ -f "$TOP/tooling/scripts/pre-push-changed.mjs" ]; then
-  ( (CDPATH= cd -- "$TOP" && node tooling/scripts/pre-push-changed.mjs --refusals "$CHANGED_REFUSED" --build-after "$BUILD_GATE") </dev/null > "$CHANGED_OUT" 2>&1 ||
+  ( (CDPATH= cd -- "$TOP" && node tooling/scripts/pre-push-changed.mjs --refusals "$CHANGED_REFUSED" --build-after "$BUILD_GATE" --branches "$PUSHED_BRANCHES") </dev/null > "$CHANGED_OUT" 2>&1 ||
     { [ -s "$CHANGED_REFUSED" ] || echo "changed-file checks" > "$CHANGED_REFUSED"; } ) &
   CHANGED_PID=$!
 fi
@@ -160,9 +162,10 @@ if [ -n "$SCAN_BASE" ] && git diff --name-only "$SCAN_BASE" HEAD 2>/dev/null | g
   if [ -n "$SCANS" ]; then
     echo "journey-file scans: $(echo "$SCANS" | wc -l | tr -d ' ') tooling test file(s)"
     # A push made inside a node test (pre-push-hook.test.mjs) would hand node's test context on, and `node --test`
-    # would then skip every file and pass; the scan always runs as its own test run.
+    # would then skip every file and pass; the scan always runs as its own test run. Nor does it get the pushing repo's
+    # GIT_DIR, which git hands a linked worktree's hook: a test that makes a repo of its own would act on this one (#11485).
     # shellcheck disable=SC2086 # one path per word; no tooling test path holds a space
-    if ! (CDPATH= cd -- "$TOP" && env -u NODE_TEST_CONTEXT node --test --test-concurrency=1 $SCANS) </dev/null; then
+    if ! (CDPATH= cd -- "$TOP" && env -u NODE_TEST_CONTEXT -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_PREFIX -u GIT_CONFIG_PARAMETERS node --test --test-concurrency=1 $SCANS) </dev/null; then
       cat >&2 <<'MSG'
 
   ✖ a tooling test that reads every journey file failed — push refused.

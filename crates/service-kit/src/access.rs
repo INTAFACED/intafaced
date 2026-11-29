@@ -71,7 +71,7 @@ pub fn require_scope(p: &Principal, scope: &str) -> Result<(), Refused> {
     }
     let key_forbidden =
         INTERACTIVE_ONLY_SCOPES.contains(&scope) || PERSON_ONLY_SCOPES.contains(&scope);
-    if p.kid.is_some() && key_forbidden {
+    if p.kid.as_deref().is_some_and(|k| !k.is_empty()) && key_forbidden {
         return Err(Refused {
             message: format!(
                 "Scope \"{scope}\" requires an interactive session and cannot be used from an API key"

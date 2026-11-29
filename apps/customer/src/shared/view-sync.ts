@@ -12,7 +12,7 @@ import { z } from 'zod';
 import type { ApiClient, ApiResult } from './api';
 import type { Preferences } from './preferences';
 import { callAs } from './api';
-import { IDENTITY_PREFERENCES_GET } from '@intafaced/contracts/identity-preferences-procedures';
+import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 
 const storedSchema = uiViewPreferenceSchema.extend({ outcome: z.literal('stored') });
 
@@ -112,9 +112,9 @@ export function createViewSync(options: {
     for (let attempt = 0; attempt < 2; attempt++) {
       const patch = changed();
       if (Object.keys(patch).length === 0) return 'synced';
-      const result = await options.api().mutate(
-        'identity',
-        'preferences.set',
+      const result = await callAs(
+        options.api(),
+        IDENTITY_PREFERENCES_SET,
         {
           namespace: UI_VIEW_NAMESPACE,
           value: { ...record, ...patch },

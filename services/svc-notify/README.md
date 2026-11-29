@@ -627,8 +627,10 @@ Both are owner configuration that changes what leaves the platform, so each chan
 is appended behind a two-person approval (the same identity approval the notice
 board uses; a missing approval consumer refuses `notify.approval_unavailable`, the
 same person refuses `notify.approval_same_operator`, a spent id
-`notify.approval_spent`). `channelSettingProposal` and `templateProposal` return
-the hash, target and version the second person's approval has to carry.
+`notify.approval_spent`, and so does an approval made for a different action).
+`channelSettingProposal`, `templateProposal` and `contactPolicyProposal` return
+the `actionType` (`notify.config`), hash, target and version the second person's
+approval has to carry.
 
 - `notify.channelSettings` (`admin:read`) lists email, push and SMS with
   `configured` (read from the environment; no credential is ever returned or

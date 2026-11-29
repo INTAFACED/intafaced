@@ -93,6 +93,7 @@ import { stopMarketBody, type StopKind } from './spot/stop-market.js';
 import { orderIdFor } from './spot/ids.js';
 import type { OrderHold } from './spot/order-holds.js';
 import type { EdgeTrust } from './edge-trust.js';
+import { rememberRequestPrincipal } from './venue/paid-signatures.js';
 import { carryPlacementBody, schemaBodyOf } from './spot/placement-extras.js';
 import { refuseRetailPriceImprovement } from './spot/rpi.js';
 import { readBracketFromBody } from './spot/bracket-place.js';
@@ -112,6 +113,7 @@ import { attachProtectionRoutes } from './venue/protections-rest.js';
 import type { VenueProtections } from './venue/protections.js';
 import { attachSpotConditionalRoutes } from './venue/spot-conditionals-rest.js';
 import type { VenueSpotConditionals } from './venue/spot-conditionals.js';
+import type { VenueAlgoOrders } from './venue/venue-algo.js';
 import { attachLiveRunRoutes } from './quant/live-run/rest.js';
 import type { LiveRuns } from './quant/live-run/live-runs.js';
 import type { OwnAgentTrading } from './venue/own-agent-trading.js';
@@ -256,6 +258,8 @@ export interface PrivateRestDeps {
   venueProtections?: VenueProtections | null;
   /** Conditional spot orders on the person's own venue account (J-cex-spot-08); off with the door. */
   venueSpotConditionals?: VenueSpotConditionals | null;
+  /** A TWAP on the person's own venue account, run by our engine (J-cex-spot-15 #6); off with the door. */
+  venueAlgo?: VenueAlgoOrders | null;
   /** Live strategy runs (J-algo-dev-07); null with the user-venue door off. */
   liveRuns?: LiveRuns | null;
   /** Convert's sell quotes priced by the venue (J-cex-spot-17 #8); absent with the door. */
@@ -1445,18 +1449,28 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
 
   /** Fail closed: missing / forged / expired edge principal → 401. */
   function requirePrincipal(req: FastifyRequest, reply: FastifyReply): Principal | null {
-    const principal = contextFrom(req).principal;
+    const ctx = contextFrom(req);
+    const principal = ctx.principal;
     if (!principal) {
       void sendCcxt(reply, UNAUTHENTICATED);
       return null;
     }
+    rememberRequestPrincipal(principal, ctx);
     return principal;
   }
 
   attachConvertExportRoute(app, deps.convertExport, requirePrincipal);
   attachConvertRestRoutes(app, deps.convert, { requirePrincipal, requireTradeJurisdiction });
   attachCopyExportRoute(app, deps.copyExport, requirePrincipal);
-  attachAlgoRestRoutes(app, deps.algo, { requirePrincipal, requireTradeJurisdiction });
+  const algoAgentKeyConfined = (orders: AgentOrders | null) => (orders ? (p: Principal) => orders.confined(p) : undefined);
+  attachAlgoRestRoutes(app, deps.algo, {
+    requirePrincipal,
+    requireTradeJurisdiction,
+    venueAlgo: deps.venueAlgo ?? null,
+    // An API key connected to an agent account trades only through the assistant's own route (J-agents-21 #9).
+    agentKeyConfined: algoAgentKeyConfined(deps.agentOrders ?? null),
+    regionOf: (req) => contextFrom(req).region,
+  });
   attachRfqExportRoute(app, deps.rfqExport, requirePrincipal);
   attachStatementRoutes(app, deps.statements, requirePrincipal);
   attachApiKeyRotationRoutes(app, deps.apiKeyRotation, requirePrincipal);

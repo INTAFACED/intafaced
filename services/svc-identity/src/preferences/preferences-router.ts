@@ -9,41 +9,12 @@ import {
 import { router, scopedProcedure, serviceProcedureFor, TRPCError } from '@intafaced/contracts/trpc';
 import type { Sql } from 'postgres';
 import { SUPPORTED_LOCALES } from '@intafaced/i18n/locales';
-import { uiViewPreferenceSchema } from '@intafaced/contracts/ui-view-preferences';
-import { homeTilesPreferenceSchema } from '@intafaced/contracts/home-tiles-preferences';
-import { tradeInstantPreferenceSchema } from '@intafaced/contracts/trade-instant-preferences';
-import {
-  savedScreensPreferenceSchema,
-  WATCHLISTS_NAMESPACE,
-  watchlistsPreferenceSchema,
-} from '@intafaced/contracts/watchlists-preferences';
-import { addressWatchesPreferenceSchema, tokenWatchlistPreferenceSchema } from '@intafaced/contracts/protocol-watch-preferences';
-import { deskLayoutsPreferenceSchema } from '@intafaced/contracts/desk-layouts-preferences';
-import { chartTemplatesPreferenceSchema } from '@intafaced/contracts/chart-templates-preferences';
+import { WATCHLISTS_NAMESPACE } from '@intafaced/contracts/watchlists-preferences';
 import { getPreferences, PreferencesError, setPreferences, type PreferenceSettings, type PreferenceView } from './preferences.js';
 import { PREFERENCES_VERSION_CONFLICT } from './trade-views.js';
-import {
-  tradeViewsPreference,
-  accountDisplayPreference,
-  IDENTITY_PREFERENCES_GET,
-} from '@intafaced/contracts/identity-preferences-procedures';
+import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from '../record-refusal.js';
-
-const stored = z.literal('stored');
-const storedPreference = z.union([
-  tradeViewsPreference.extend({ outcome: stored }).strict(),
-  accountDisplayPreference.extend({ outcome: stored }).strict(),
-  uiViewPreferenceSchema.extend({ outcome: stored }).strict(),
-  homeTilesPreferenceSchema.extend({ outcome: stored }).strict(),
-  tradeInstantPreferenceSchema.extend({ outcome: stored }).strict(),
-  watchlistsPreferenceSchema.extend({ outcome: stored }).strict(),
-  savedScreensPreferenceSchema.extend({ outcome: stored }).strict(),
-  tokenWatchlistPreferenceSchema.extend({ outcome: stored }).strict(),
-  addressWatchesPreferenceSchema.extend({ outcome: stored }).strict(),
-  deskLayoutsPreferenceSchema.extend({ outcome: stored }).strict(),
-  chartTemplatesPreferenceSchema.extend({ outcome: stored }).strict(),
-]);
 
 function preferenceError(error: unknown): never {
   if (error instanceof PreferencesError) {
@@ -88,19 +59,9 @@ export function createPreferencesRouter(sql: Sql, settings?: PreferenceSettings)
         },
         codedRefusal,
       ),
-      set: scopedProcedure('identity:write')
-        .input(
-          z
-            .object({
-              namespace: z.string().min(1).max(64),
-              value: z.unknown(),
-              ifVersion: z.number(),
-              clientRequestId: z.string().min(1).max(200),
-            })
-            .strict(),
-        )
-        .output(storedPreference)
-        .mutation(async ({ ctx, input }) => {
+      set: mountRecord(
+        IDENTITY_PREFERENCES_SET,
+        async ({ ctx, input }) => {
           try {
             const stored = await setPreferences(sql, ctx, input, settings);
             return { namespace: stored.namespace, version: stored.version, value: stored.value, outcome: 'stored' } as PreferenceView & {
@@ -109,7 +70,9 @@ export function createPreferencesRouter(sql: Sql, settings?: PreferenceSettings)
           } catch (error) {
             preferenceError(error);
           }
-        }),
+        },
+        codedRefusal,
+      ),
       /**
        * A person's watchlists for svc-notify's watchlist alerts (J-charts-desk-09 #7): each list's id, name and symbols. Service
        * only: `serviceProcedureFor` proves the caller is svc-notify before the input is parsed. A read of the view record and

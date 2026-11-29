@@ -19,7 +19,6 @@ import { TradingCheckError, type TradingChecksDesk } from './kyc/trading-checks.
 import { KycPoaError, type KycPoaDesk } from './kyc/proof-of-address.js';
 import { KycSelfieError, type KycSelfieDesk } from './kyc/selfie.js';
 import { kycSelfieHandoffCheckInputSchema, kycSelfieHandoffCheckSchema } from '@intafaced/contracts/identity-kyc-selfie';
-import { kycProfileDraftExactSchema, kycProfileSaveStepInputSchema } from '@intafaced/contracts/identity-kyc-profile';
 import {
   IDENTITY_KYC_DOCUMENT_TYPES_READ,
   IDENTITY_KYC_PROFILE_READ,
@@ -179,6 +178,10 @@ import {
   IDENTITY_AUTH_LOGOUT,
   IDENTITY_AUTH_WALLET_CHALLENGE,
   IDENTITY_AUTH_WALLET_SIGN_IN,
+  IDENTITY_AUTH_CONFIRM_EMAIL_CODE,
+  IDENTITY_AUTH_STEP_UP,
+  IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
+  IDENTITY_AUTH_STEP_UP_PAY,
 } from '@intafaced/contracts/identity-auth-procedures';
 import {
   IDENTITY_WAITLIST_WAVES_LIST,
@@ -210,6 +213,7 @@ import {
   IDENTITY_KYC_LIST_DOCUMENTS,
   IDENTITY_KYC_GET_DOCUMENT,
   IDENTITY_KYC_STATUS,
+  IDENTITY_KYC_PROFILE_SAVE_STEP,
 } from '@intafaced/contracts/identity-kyc-procedures';
 import {
   IDENTITY_SUB_ACCOUNTS_CREATE,
@@ -241,8 +245,9 @@ import {
   IDENTITY_WEBAUTHN_AUTH_OPTIONS,
   IDENTITY_WEBAUTHN_REGISTER_OPTIONS,
   IDENTITY_WEBAUTHN_LIST,
+  IDENTITY_WEBAUTHN_REGISTER_VERIFY,
 } from '@intafaced/contracts/identity-webauthn-procedures';
-import { IDENTITY_TOTP_ENROL } from '@intafaced/contracts/identity-totp-procedures';
+import { IDENTITY_TOTP_ENROL, IDENTITY_TOTP_CONFIRM } from '@intafaced/contracts/identity-totp-procedures';
 import {
   IDENTITY_API_KEYS_REVOKE,
   IDENTITY_API_KEYS_CREATE,
@@ -1707,26 +1712,9 @@ export function createIdentityRouter(
        * (`secondStep.passkey`) once the password verified; the assertion over it opens a two-factor session. A passkey of
        * another account, or one bound to other actions, answers `auth.webauthn_invalid` and counts on the MFA lockout.
        */
-      loginSecondStepPasskey: publicProcedure
-        .input(
-          z.object({
-            credential: z.object({
-              id: z.string().min(1),
-              rawId: z.string().min(1),
-              type: z.literal('public-key'),
-              response: z.object({
-                clientDataJSON: z.string().min(1),
-                authenticatorData: z.string().min(1),
-                signature: z.string().min(1),
-                userHandle: z.string().nullish(),
-              }),
-              clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
-            }),
-            deviceKey: z.string().min(16).max(128).optional(),
-          }),
-        )
-        .output(sessionOutput)
-        .mutation(async ({ input, ctx }) => {
+      loginSecondStepPasskey: mountRecord(
+        IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
+        async ({ input, ctx }) => {
           if (!webauthnEnabled) throw new TRPCError({ code: 'FORBIDDEN', message: 'WebAuthn is disabled' });
           try {
             const session = await auth.loginSecondStepPasskey({
@@ -1738,7 +1726,9 @@ export function createIdentityRouter(
           } catch (err) {
             throw toTrpcError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /**
        * Sign-in by a mailed code, step 1 (I-signin-sessions-19, -20). Takes an email or handle and answers the same
@@ -2112,17 +2102,9 @@ export function createIdentityRouter(
        * Email confirmation by the six-digit code from the same mail, typed by the signed-in person on Account (J-identity-01
        * #7). Only the newest mailed code counts; wrong codes are counted against the owner's limit.
        */
-      confirmEmailCode: protectedProcedure
-        .input(
-          z.object({
-            code: z
-              .string()
-              .trim()
-              .regex(/^\d{6}$/),
-          }),
-        )
-        .output(z.object({ confirmed: z.literal(true) }))
-        .mutation(async ({ ctx, input }) => {
+      confirmEmailCode: mountRecord(
+        IDENTITY_AUTH_CONFIRM_EMAIL_CODE,
+        async ({ ctx, input }) => {
           if (ctx.principal.kid) {
             throw new TRPCError({ code: 'FORBIDDEN', message: 'Email confirmation needs a signed-in session' });
           }
@@ -2132,7 +2114,9 @@ export function createIdentityRouter(
           } catch (err) {
             throw toTrpcError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /**
        * Email confirmation, step 2. The token is the proof. A link that ran out or was already used is refused by name
@@ -2183,36 +2167,9 @@ export function createIdentityRouter(
         kycProfileRefusal,
       ),
 
-      stepUp: protectedProcedure
-        .input(
-          z
-            .object({
-              // 6-digit TOTP or single-use recovery (XXXXX-XXXXX), same field as login.
-              totpCode: z
-                .string()
-                .regex(/^(\d{6}|[0-9A-Fa-f]{5}-[0-9A-Fa-f]{5})$/)
-                .optional(),
-              webauthn: z
-                .object({
-                  id: z.string().min(1),
-                  rawId: z.string().min(1),
-                  type: z.literal('public-key'),
-                  response: z.object({
-                    clientDataJSON: z.string().min(1),
-                    authenticatorData: z.string().min(1),
-                    signature: z.string().min(1),
-                    userHandle: z.string().nullish(),
-                  }),
-                  clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
-                })
-                .optional(),
-            })
-            .refine((v) => Boolean(v.totpCode) !== Boolean(v.webauthn), {
-              message: 'Provide exactly one of totpCode or webauthn',
-            }),
-        )
-        .output(z.object({ accessToken: z.string(), expiresAt: z.string(), scopes: z.array(z.string()) }))
-        .mutation(async ({ ctx, input }) => {
+      stepUp: mountRecord(
+        IDENTITY_AUTH_STEP_UP,
+        async ({ ctx, input }) => {
           try {
             const elevated = await auth.stepUp({
               userId: ctx.principal.userId,
@@ -2224,7 +2181,9 @@ export function createIdentityRouter(
           } catch (err) {
             throw toTrpcError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /**
        * Confirm it's you, then mint a ten-minute access token that can refund
@@ -2240,45 +2199,9 @@ export function createIdentityRouter(
        * Refusals: `auth.step_up_required`, `auth.step_up_expired`, `pay.role_not_allowed`.
        * Nothing is minted on a refusal.
        */
-      stepUpPay: protectedProcedure
-        .input(
-          z.object({
-            merchantId: z.string().guid(),
-            scopes: z
-              .array(z.enum(['pay:refund', 'pay:payout']))
-              .min(1)
-              .max(2),
-            factorProof: z.union([
-              z.object({ totpCode: z.string().regex(/^\d{6}$/) }).strict(),
-              z
-                .object({
-                  webauthn: z.object({
-                    id: z.string().min(1),
-                    rawId: z.string().min(1),
-                    type: z.literal('public-key'),
-                    response: z.object({
-                      clientDataJSON: z.string().min(1),
-                      authenticatorData: z.string().min(1),
-                      signature: z.string().min(1),
-                      userHandle: z.string().nullish(),
-                    }),
-                    clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
-                  }),
-                })
-                .strict(),
-              z.object({ proofId: z.string().guid() }).strict(),
-            ]),
-          }),
-        )
-        .output(
-          z.object({
-            accessToken: z.string(),
-            expiresAt: z.string(),
-            scopes: z.array(z.string()),
-            refreshable: z.literal(false),
-          }),
-        )
-        .mutation(async ({ ctx, input }) => {
+      stepUpPay: mountRecord(
+        IDENTITY_AUTH_STEP_UP_PAY,
+        async ({ ctx, input }) => {
           try {
             if (ctx.principal.kid || ctx.principal.sub_account) {
               throw new TRPCError({ code: 'FORBIDDEN', message: 'API keys and sub-accounts cannot confirm a payment' });
@@ -2294,7 +2217,9 @@ export function createIdentityRouter(
           } catch (err) {
             throw toTrpcError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /**
        * Act as one of your own sub-accounts (I-account-lifecycle-04): an access token on this session that names the
@@ -2336,17 +2261,18 @@ export function createIdentityRouter(
         kycProfileRefusal,
       ),
 
-      confirm: protectedProcedure
-        .input(z.object({ secret: z.string().min(16), code: z.string().regex(/^\d{6}$/) }))
-        .output(z.object({ ok: z.literal(true) }))
-        .mutation(async ({ ctx, input }) => {
+      confirm: mountRecord(
+        IDENTITY_TOTP_CONFIRM,
+        async ({ ctx, input }) => {
           try {
             await auth.confirmTotpEnrolment(ctx.principal.userId, factorActor(ctx.principal, privilegedUserIds), input.secret, input.code);
             return { ok: true as const };
           } catch (err) {
             throw toFactorError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
     }),
 
     /**
@@ -2370,29 +2296,18 @@ export function createIdentityRouter(
         kycProfileRefusal,
       ),
 
-      registerVerify: protectedProcedure
-        .input(
-          z.object({
-            id: z.string().min(1),
-            rawId: z.string().min(1),
-            type: z.literal('public-key'),
-            response: z.object({
-              clientDataJSON: z.string().min(1),
-              attestationObject: z.string().min(1),
-              transports: z.array(z.string()).optional(),
-            }),
-            clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
-          }),
-        )
-        .output(z.object({ credentialId: z.string() }))
-        .mutation(async ({ ctx, input }) => {
+      registerVerify: mountRecord(
+        IDENTITY_WEBAUTHN_REGISTER_VERIFY,
+        async ({ ctx, input }) => {
           if (!webauthnEnabled) throw new TRPCError({ code: 'FORBIDDEN', message: 'WebAuthn is disabled' });
           try {
             return await auth.confirmWebauthnRegistration(ctx.principal.userId, factorActor(ctx.principal, privilegedUserIds), input);
           } catch (err) {
             throw toFactorError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       authOptions: mountRecord(
         IDENTITY_WEBAUTHN_AUTH_OPTIONS,
@@ -2423,13 +2338,17 @@ export function createIdentityRouter(
               }),
               clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
             }),
+            deviceKey: z.string().min(16).max(128).optional(),
           }),
         )
         .output(sessionOutput)
         .mutation(async ({ input, ctx }) => {
           if (!webauthnEnabled) throw new TRPCError({ code: 'FORBIDDEN', message: 'WebAuthn is disabled' });
           try {
-            const session = await auth.confirmWebauthnAuthentication(input.identifier, input.credential);
+            const session = await auth.confirmWebauthnAuthentication(input.identifier, input.credential, {
+              ip: requestIpAls.getStore(),
+              deviceKey: presentedDeviceKey(ctx, input.deviceKey),
+            });
             return sessionWire(ctx, session);
           } catch (err) {
             throw toTrpcError(err);
@@ -2888,16 +2807,17 @@ export function createIdentityRouter(
           },
           kycProfileRefusal,
         ),
-        saveStep: scopedProcedure('identity:write')
-          .input(kycProfileSaveStepInputSchema)
-          .output(kycProfileDraftExactSchema)
-          .mutation(async ({ ctx, input }) => {
+        saveStep: mountRecord(
+          IDENTITY_KYC_PROFILE_SAVE_STEP,
+          async ({ ctx, input }) => {
             try {
               return await requireKycProfile().saveStep(ctx.principal.userId, input);
             } catch (err) {
               throw toTrpcError(err);
             }
-          }),
+          },
+          kycProfileRefusal,
+        ),
         upload: mountRecord(
           IDENTITY_KYC_PROFILE_UPLOAD,
           async ({ ctx, input }) => {

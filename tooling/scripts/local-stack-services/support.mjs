@@ -1,3 +1,4 @@
+import { startCustodyLayer } from '../local-test-state.mjs';
 import { loadProfile } from '../owner-settings.mjs';
 
 /**
@@ -28,6 +29,9 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN }) => ({
     // whose a withdrawal or deposit is.
     TRADE_URL: urlOf('trade'),
     PAY_URL: urlOf('pay'),
+    // The stack's one custody switch, as svc-ledger's (ledger.mjs). Off, as launch runs it, a linked withdrawal is the
+    // customer's own venue withdrawal and svc-trade answers for it and where it went (J-support-public-20 #2).
+    LEDGER_CUSTODY_LAYER: startCustodyLayer(),
     // LOCAL TEST only, the labelled value in tooling/profiles/test-owner-values/support.json: how many comments a
     // requester may add to one request. Production stays blank and every requester comment refuses
     // (support.comment_cap_unset) until the owner sets it. `LOCAL_STACK_SUPPORT_COMMENT_CAP=off` on a start or restart

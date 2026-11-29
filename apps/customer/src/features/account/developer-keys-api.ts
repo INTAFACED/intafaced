@@ -34,6 +34,11 @@ import { subaccountsIn, type Subaccount } from './subaccount-guards';
 import { callAs } from '../../shared/api';
 import { IDENTITY_SUB_ACCOUNTS_LIST } from '@intafaced/contracts/identity-sub-accounts-procedures';
 import { IDENTITY_LIST_ORGS } from '@intafaced/contracts/identity-list-orgs-procedures';
+import {
+  IDENTITY_DEVELOPER_KEYS_CREATE,
+  IDENTITY_DEVELOPER_KEYS_ROTATE,
+  IDENTITY_DEVELOPER_KEYS_APPROVE_ROTATION,
+} from '@intafaced/contracts/identity-developer-keys-records';
 
 /** The most keys the room reads at once; the owner's cap is far below it. */
 const LIST_LIMIT = 200;
@@ -221,9 +226,9 @@ export async function createDeveloperKey(
   if (!proof.ok) return proof;
   const factorProof = proof.proof;
   const requestId = apiKeyCreateRequestId(userId, listed, asked);
-  return api.mutate(
-    'identity',
-    'developerKeys.create',
+  return callAs(
+    api,
+    IDENTITY_DEVELOPER_KEYS_CREATE,
     { ...asked, requestId, ...(factorProof ? { factorProof } : {}) },
     apiKeyCreateOutputSchema,
     { signal, keepSessionFor: ['auth.mfa_invalid', 'auth.webauthn_invalid'] },
@@ -300,9 +305,9 @@ export async function rotateDeveloperKey(
 ): Promise<ApiResult<ApiKeyRotateOutput>> {
   const proof = await proofFor(api, { passkey: true }, signal);
   if (!proof.ok) return proof;
-  return api.mutate(
-    'identity',
-    'developerKeys.rotate',
+  return callAs(
+    api,
+    IDENTITY_DEVELOPER_KEYS_ROTATE,
     { keyId, overlapSeconds, ...(proof.proof ? { factorProof: proof.proof } : {}) },
     apiKeyRotateOutputSchema,
     { signal, keepSessionFor: ['auth.mfa_invalid', 'auth.webauthn_invalid'] },
@@ -324,9 +329,9 @@ export async function approveRotationRequest(
 ): Promise<ApiResult<ApiKeyRotateOutput>> {
   const proof = await proofFor(api, { passkey: true }, signal);
   if (!proof.ok) return proof;
-  return api.mutate(
-    'identity',
-    'developerKeys.approveRotation',
+  return callAs(
+    api,
+    IDENTITY_DEVELOPER_KEYS_APPROVE_ROTATION,
     { requestId, ...(proof.proof ? { factorProof: proof.proof } : {}) },
     apiKeyRotateOutputSchema,
     { signal, keepSessionFor: ['auth.mfa_invalid', 'auth.webauthn_invalid'] },

@@ -64,7 +64,6 @@ import type { OtcDeskService } from './otc/otc-service.js';
 import { copyOpsStatusOutput, presentCopyOpsStatus, presentCustomerCopyDesk, unmountedCopyDeskFacts } from './copy/desk-status.js';
 import { COPY_FEE_SHARE_RESIDUAL, COPY_JURISDICTION_RESIDUAL, CopyError } from './copy/errors.js';
 import type { LeadDesk } from './copy/lead-applications.js';
-import { refusedAlwaysAnswer } from './copy/lead-answers.js';
 // Each record's answer is held to its handler's own type there (answerKeys, checked when this compiles); the records
 // themselves live in @intafaced/contracts.
 import './desk/answers.js';
@@ -129,6 +128,8 @@ import {
   TRADE_COPY_FOLLOW_POSITIONS,
   TRADE_COPY_COPIED_POSITIONS,
   TRADE_COPY_FLATTEN,
+  TRADE_COPY_SET_PROFIT_SHARE,
+  TRADE_COPY_SET_MAX_RATIO,
 } from '@intafaced/contracts/trade-copy-records';
 import {
   TRADE_CONVERT_PAIRS,
@@ -1824,25 +1825,11 @@ export function createTradeRouter(
         tradeRefusal,
       ),
 
-      /** A profit pre-deduction or profit-share ratio: refused `trade.copy_pnl_fee_forbidden` whatever is sent (J-copy-bots-otc-06 #4). */
-      setProfitShare: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.unknown())
-        .output(refusedAlwaysAnswer)
-        .mutation(() =>
-          guard(async () => {
-            refusePnlLinkedCopyFee();
-          }),
-        ),
+      /** A profit pre-deduction or profit-share ratio: refused `trade.copy_pnl_fee_forbidden` whatever is sent (J-copy-bots-otc-06 #4). It reads no input. */
+      setProfitShare: mountRecord(TRADE_COPY_SET_PROFIT_SHARE, () => guard(async () => refusePnlLinkedCopyFee()), tradeRefusal),
 
-      /** A maximum ratio: refused `trade.copy_pnl_fee_forbidden` whatever is sent (J-copy-bots-otc-06 #5). */
-      setMaxRatio: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.unknown())
-        .output(refusedAlwaysAnswer)
-        .mutation(() =>
-          guard(async () => {
-            refusePnlLinkedCopyFee();
-          }),
-        ),
+      /** A maximum ratio: refused `trade.copy_pnl_fee_forbidden` whatever is sent (J-copy-bots-otc-06 #5). It reads no input. */
+      setMaxRatio: mountRecord(TRADE_COPY_SET_MAX_RATIO, () => guard(async () => refusePnlLinkedCopyFee()), tradeRefusal),
 
       /** Close one copied position, whole or by an amount (CB-copy-10). Once per close. */
       closeCopiedPosition: mountRecord(

@@ -1,22 +1,20 @@
 import {
+  adminDeviceKey,
   adminSessionConfig,
   adminSessionErrorResponse,
   AdminSessionError,
   assertAdminOrigin,
-  assertCurrentFounder,
-  founderCookie,
   founderEdgeCall,
-  newFounderSession,
-  sealFounderSession,
+  founderSignedIn,
   founderEdgeRecordCall,
 } from '@/lib/founder-session';
 import { readAdminJson } from '@/lib/admin-json';
 import { IDENTITY_WEBAUTHN_AUTH_OPTIONS } from '@intafaced/contracts/identity-webauthn-procedures';
-import { IDENTITY_AUTH_LOGOUT } from '@intafaced/contracts/identity-auth-procedures';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
+  let device: { key: string; cookie: string } | undefined;
   try {
     const config = adminSessionConfig();
     assertAdminOrigin(request, config, true);
@@ -34,27 +32,20 @@ export async function POST(request: Request) {
     }
     if (input.action !== 'authenticate' || !input.credential || typeof input.credential !== 'object' || Array.isArray(input.credential))
       throw new AdminSessionError('admin.login_input', 400);
-    const raw = await founderEdgeCall(config, 'identity', 'webauthn.authVerify', 'POST', {
-      identifier: input.identifier,
-      credential: input.credential,
-    });
-    const session = newFounderSession(raw);
-    try {
-      await assertCurrentFounder(session, config);
-    } catch (error) {
-      await founderEdgeRecordCall(config, IDENTITY_AUTH_LOGOUT, { refreshToken: session.refreshToken }).catch(() => undefined);
-      throw error;
-    }
-    return Response.json(
-      { userId: session.userId, expiresAt: session.expiresAt, csrf: session.csrf },
-      {
-        headers: {
-          'cache-control': 'no-store',
-          'set-cookie': founderCookie(sealFounderSession(session, config), (Date.parse(session.expiresAt) - Date.now()) / 1000),
-        },
-      },
+    device = adminDeviceKey(request.headers.get('cookie'));
+    const raw = await founderEdgeCall(
+      config,
+      'identity',
+      'webauthn.authVerify',
+      'POST',
+      { identifier: input.identifier, credential: input.credential, deviceKey: device.key },
+      undefined,
+      { userAgent: request.headers.get('user-agent') },
     );
+    return await founderSignedIn(raw, config, device.cookie);
   } catch (error) {
-    return adminSessionErrorResponse(error);
+    const response = adminSessionErrorResponse(error);
+    if (device && error instanceof AdminSessionError && error.deviceAuthorisation) response.headers.append('set-cookie', device.cookie);
+    return response;
   }
 }

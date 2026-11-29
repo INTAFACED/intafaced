@@ -99,8 +99,15 @@ export const LAUNCH_ORDER = 1;
  * J-cex-spot-15-api left it once #10's files came from the venue's public prints and book on a market we list, as
  * svc-trade reads them (spot/venue-history.ts), with our own book off. Today's files of our own matching sequence are
  * checked in J-cex-spot-15-custodial.pw.mjs (CUSTODIAL_PART).
+ * J-cex-spot-15-algo left it once #6's algo order ran on the person's own venue account: a TWAP our engine holds and
+ * would send slice by slice under the person's agent permission (svc-trade venue/venue-algo.ts), nothing on our ledger.
+ * Its check of the algo order on our own book moved to J-cex-spot-15-algo-custodial.pw.mjs (CUSTODIAL_PART).
+ * J-support-public-20, the last, left it once #1 linked the records that hold the customer's money on the launch model:
+ * an order and a withdrawal their own wallet signed on their venue account and a deposit the venue credited into it,
+ * each checked with svc-trade (support/venue-reads.ts venueLinks), and ranked by an order whose outcome is not known.
+ * J-support-public-20.pw.mjs's check of today's custodial desk moved to J-support-public-20-custodial.pw.mjs.
  */
-export const NOT_YET_OFF = new Set(['J-cex-spot-15-algo', 'J-support-public-20']);
+export const NOT_YET_OFF = new Set([]);
 
 /** A launch-desk part file of custodial checks (custody on by design): `<journey>-custodial.pw.mjs` keeps today's switch. */
 export const CUSTODIAL_PART = /-custodial\.pw\.mjs$/;

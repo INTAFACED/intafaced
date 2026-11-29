@@ -455,6 +455,29 @@ describe('TEST venue withdrawals paid on the chain (J-wallet-09 #5)', () => {
     expect(await w.free()).toBe(a('25'));
   });
 
+  it('the TEST settle control given an account and a nonce settles that one withdrawal only, once', async () => {
+    const w = world();
+    creditDepositLogs(w.sim, ROUTE, [w.deposit(25_000_000n, 1)]);
+    const mine = await w.withdraw('5', 8);
+    const other = await w.withdraw('5', 9);
+    const settle = async (body: unknown) => {
+      const [status, out] = await answerTestVenue(w.sim, 'POST', '/test/settle-withdrawals', JSON.stringify(body));
+      return { status, settled: (out as { settled: number }).settled };
+    };
+    expect(await settle({ account: w.account, nonce: mine })).toEqual({ status: 200, settled: 1 });
+    expect((await w.sim.withdrawal(w.account, mine)).value?.status).toBe('done');
+    expect((await w.sim.withdrawal(w.account, other)).value?.status).toBe('pending');
+    // Settling it again changes nothing.
+    expect(await settle({ account: w.account, nonce: mine })).toEqual({ status: 200, settled: 0 });
+    // A nonce with no account is refused, and nothing settles.
+    const [bad] = await answerTestVenue(w.sim, 'POST', '/test/settle-withdrawals', JSON.stringify({ nonce: other }));
+    expect(bad).toBe(400);
+    expect((await w.sim.withdrawal(w.account, other)).value?.status).toBe('pending');
+    // With no body, every pending one settles.
+    expect(await settle({})).toEqual({ status: 200, settled: 1 });
+    expect((await w.sim.withdrawal(w.account, other)).value?.status).toBe('done');
+  });
+
   it('a withdrawal the deposit address cannot cover on chain is never sent and stays pending; the TEST settle control still ends it done', async () => {
     const w = world();
     // Credited by the TEST venue's deposit control, not on chain: the deposit address holds less than the payment.

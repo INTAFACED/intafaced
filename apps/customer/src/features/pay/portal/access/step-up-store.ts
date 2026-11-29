@@ -1,6 +1,8 @@
 import { z } from 'zod';
-import { setScopedBearer, type ApiClient, type ApiResult } from '../../../../shared/api';
+import { setScopedBearer, type ApiClient, type ApiResult, callAs } from '../../../../shared/api';
 import { MONEY_SCOPE, type MoneyKind } from './money-step';
+import type { PasskeyAssertion } from '../../../session';
+import { IDENTITY_AUTH_STEP_UP_PAY } from '@intafaced/contracts/identity-auth-procedures';
 
 /**
  * The "Confirm it's you" token for refunds and payouts, held in memory and nowhere else.
@@ -53,7 +55,7 @@ function lifetimeOf(token: string): number | null {
   }
 }
 
-export type FactorProof = { totpCode: string } | { webauthn: unknown };
+export type FactorProof = { totpCode: string } | { webauthn: PasskeyAssertion };
 
 type Held = { token: string; expiresAt: number; timer: ReturnType<typeof setTimeout> | null };
 type Ask = { id: number; kind: MoneyKind; expired: boolean; waiters: Array<(confirmed: boolean) => void> };
@@ -254,9 +256,9 @@ export async function mintPayStepUp(
   input: { merchantId: string; kind: MoneyKind; proof: FactorProof },
   signal?: AbortSignal,
 ): Promise<ApiResult<z.infer<typeof mintedSchema>>> {
-  return api.mutate(
-    'identity',
-    'auth.stepUpPay',
+  return callAs(
+    api,
+    IDENTITY_AUTH_STEP_UP_PAY,
     { merchantId: input.merchantId, scopes: [MONEY_SCOPE[input.kind]], factorProof: input.proof },
     mintedSchema,
     { signal, keepSessionFor: ['auth.mfa_invalid', 'auth.webauthn_invalid'] },

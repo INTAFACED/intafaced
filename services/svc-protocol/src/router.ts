@@ -117,7 +117,13 @@ import {
 } from './address-book/router.js';
 import { createVenueWalletRouter, unwiredVenueConnectionStore } from './venue-wallet/router.js';
 import type { VenueConnectionDeps } from './venue-wallet/connection.js';
-import { createEmbeddedWalletRouter, unwiredEmbeddedWalletStore, type EmbeddedWalletRouterDeps } from './embedded-wallet/router.js';
+import {
+  createEmbeddedWalletRouter,
+  paidSignatureDeps,
+  unwiredEmbeddedWalletStore,
+  type EmbeddedWalletRouterDeps,
+} from './embedded-wallet/router.js';
+import { spendPaidSignature } from './embedded-wallet/paid-signatures.js';
 import {
   issueChallenge,
   LISTING_CHALLENGE_TTL_UNSET,
@@ -500,6 +506,14 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
     }),
   };
 
+  const embeddedWalletDeps = deps.embeddedWallet;
+  const venueWalletRouterDeps = embeddedWalletDeps
+    ? {
+        ...venueWalletDeps,
+        spend: (input: Parameters<typeof spendPaidSignature>[1]) => spendPaidSignature(paidSignatureDeps(embeddedWalletDeps), input),
+      }
+    : venueWalletDeps;
+
   const addressRiskDeps: AddressRiskDeps = {
     chainId: () => chain.config.chainId,
     ...(deps.addressRisk ?? { store: unwiredAddressRiskStore, screeningLoaded: () => false }),
@@ -822,7 +836,7 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
       now: () => new Date(),
     }),
     // ── Venue wallet connection (J-wallet-09): src/venue-wallet/router.ts ──
-    venueWallet: createVenueWalletRouter(venueWalletDeps),
+    venueWallet: createVenueWalletRouter(venueWalletRouterDeps),
     // ── Embedded self-custody wallet (J-wallet-22): src/embedded-wallet/router.ts ──
     embeddedWallet: createEmbeddedWalletRouter(
       deps.embeddedWallet ?? {
@@ -961,8 +975,9 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
             });
           return readPairs(factory);
         },
+        /** A refusal already shaped keeps its code (a blocked token stays `protocol.token_blocked`); only a chain failure is classified. */
         toTrpcError: (err) =>
-          err instanceof TRPCError || err instanceof SwapSlippageError
+          err instanceof TRPCError || err instanceof SwapSlippageError || err instanceof TokenBlockedError
             ? toTrpcError(err)
             : toTrpcError(classifyChainError(err, 'amm.v2', chain.config.rpcUrl)),
       }),

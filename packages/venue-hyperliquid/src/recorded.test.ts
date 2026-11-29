@@ -300,3 +300,142 @@ describe('a recorded run of the venue journeys (hl-recorded)', () => {
     expect(await post(replay, '/info', listed)).toEqual([{ name: 'trading-session', address: CURRENT_AGENT, validUntil: 1795950000000 }]);
   });
 });
+
+describe('recording a read that comes back while a write is in flight', () => {
+  // The live test network applies a write before its answer reaches us, so a poll answered meanwhile can already show it.
+  // Kept before the write, a replay would answer that poll at the epoch before the write is sent: J-derivatives-03 #1's
+  // check for a resting take profit then found its own take profit, not yet sent, and refused it.
+  const INFO = 'https://api.hyperliquid-testnet.xyz/info';
+  const EXCHANGE = 'https://api.hyperliquid-testnet.xyz/exchange';
+  const reply = (body: unknown) => ({ ok: true, status: 200, text: async () => JSON.stringify(body) });
+  const write = JSON.stringify({ action: { type: 'order', orders: [{ c: `0x${'ab'.repeat(16)}` }] }, nonce: 1 });
+  const read = JSON.stringify({ type: 'frontendOpenOrders', user: `0x${'11'.repeat(20)}` });
+  const sent = (body: string) => ({ method: 'POST', headers: {}, body, signal: new AbortController().signal });
+
+  function network() {
+    let applied = false;
+    let answerWrite: () => void = () => {};
+    const fetch: FetchLike = async (url) => {
+      if (new URL(url).pathname === '/exchange') {
+        applied = true;
+        await new Promise<void>((resolve) => (answerWrite = resolve));
+        return reply({ status: 'ok' });
+      }
+      return reply(applied ? [{ orderType: 'Take Profit Market' }] : []);
+    };
+    return { fetch, answerWrite: () => answerWrite() };
+  }
+
+  it('keeps such a read after the write, so no replayed read before the write sees what the write did', async () => {
+    const net = network();
+    const calls: HlRecordedCall[] = [];
+    const fetch = recordingFetch(net.fetch, calls);
+    await fetch(INFO, sent(read));
+    const placing = fetch(EXCHANGE, sent(write));
+    const during = await (await fetch(INFO, sent(read))).text();
+    expect(JSON.parse(during)).toEqual([{ orderType: 'Take Profit Market' }]);
+    expect(calls.map((c) => c.path)).toEqual(['/info']);
+    net.answerWrite();
+    await placing;
+    await fetch(INFO, sent(read));
+    expect(calls.map((c) => [c.path, c.answer])).toEqual([
+      ['/info', []],
+      ['/exchange', { status: 'ok' }],
+      ['/info', [{ orderType: 'Take Profit Market' }]],
+      ['/info', [{ orderType: 'Take Profit Market' }]],
+    ]);
+
+    const replay = replayRecording({ label: 'TEST', note: 'TEST', calls });
+    expect(JSON.parse(await (await replay(INFO, sent(read))).text())).toEqual([]);
+    await replay(EXCHANGE, sent(write));
+    expect(JSON.parse(await (await replay(INFO, sent(read))).text())).toEqual([{ orderType: 'Take Profit Market' }]);
+    expect(replay.misses).toEqual([]);
+  });
+
+  it('keeps what came back during a write that got no answer, after it, and passes the failure on', async () => {
+    const calls: HlRecordedCall[] = [];
+    let fail: (err: Error) => void = () => {};
+    const fetch = recordingFetch(async (url) => {
+      if (new URL(url).pathname === '/exchange') return new Promise((_, reject) => (fail = reject));
+      return reply([]);
+    }, calls);
+    const placing = fetch(EXCHANGE, sent(write));
+    await fetch(INFO, sent(read));
+    expect(calls).toEqual([]);
+    fail(new Error('timeout'));
+    await expect(placing).rejects.toThrow('timeout');
+    expect(calls.map((c) => c.path)).toEqual(['/info']);
+  });
+});
+
+describe('replaying a write priced from a book that moved between two polls', () => {
+  // Live, a desk can price its close from a book the service still keeps from the poll before the last cancel (bid
+  // 1627.9; a kept read reaches no network, so nothing records it again) and send p 1465.2, 10% under that bid. The
+  // recording's only book after that cancel has bid 1627.1, which is what the replay answers, so the replayed desk sends
+  // p 1464.4, which is not the recorded write's price.
+  const INFO = 'https://api.hyperliquid-testnet.xyz/info';
+  const EXCHANGE = 'https://api.hyperliquid-testnet.xyz/exchange';
+  const sent = (body: unknown) => ({ method: 'POST', headers: {}, body: JSON.stringify(body), signal: new AbortController().signal });
+  const BOOK = { type: 'l2Book', coin: 'ETH' };
+  const book = (bid: string, ask: string) => ({
+    coin: 'ETH',
+    time: 1,
+    levels: [[{ px: bid, sz: '1', n: 1 }], [{ px: ask, sz: '1', n: 1 }]],
+  });
+  const CANCEL = { action: { type: 'cancelByCloid', cancels: [{ asset: 4, cloid: `0x${'c1'.repeat(16)}` }] }, nonce: 1 };
+  const close = (p: string, s = '0.0074') => ({
+    action: {
+      type: 'order',
+      orders: [{ a: 4, b: false, p, s, r: true, t: { limit: { tif: 'Ioc' } }, c: `0x${'e7'.repeat(16)}` }],
+      grouping: 'na',
+    },
+    nonce: 2,
+  });
+  const FILLED = {
+    status: 'ok',
+    response: { type: 'order', data: { statuses: [{ filled: { totalSz: '0.0074', avgPx: '1627.1', oid: 7 } }] } },
+  };
+  const call = (path: '/info' | '/exchange', request: unknown, answer: unknown): HlRecordedCall => ({
+    path,
+    request,
+    status: 200,
+    answer,
+    source: 'testnet',
+  });
+  const recording: HlRecording = {
+    label: 'TEST',
+    note: 'TEST',
+    calls: [
+      call('/info', BOOK, book('1627.9', '1628.8')),
+      call('/exchange', CANCEL, { status: 'ok' }),
+      call('/info', BOOK, book('1627.1', '1628.8')),
+      call('/exchange', close('1465.2'), FILLED),
+    ],
+  };
+
+  async function replayClose(p: string, s?: string) {
+    const replay = replayRecording(recording);
+    await replay(INFO, sent(BOOK));
+    await replay(EXCHANGE, sent(CANCEL));
+    const bid = (JSON.parse(await (await replay(INFO, sent(BOOK))).text()) as ReturnType<typeof book>).levels[0]![0]!.px;
+    expect(bid).toBe('1627.1');
+    const answer = await replay(EXCHANGE, sent(close(p, s))).then(
+      async (r) => JSON.parse(await r.text()) as unknown,
+      (err: unknown) => err,
+    );
+    return { answer, misses: replay.misses };
+  }
+
+  it('answers the recorded write when its price stands to the book the replay answered as the recorded price stood to a recorded book', async () => {
+    // 1464.4 is 10% under 1627.1 on the price rule, as 1465.2 is 10% under 1627.9.
+    expect(await replayClose('1464.4')).toEqual({ answer: FILLED, misses: [] });
+  });
+
+  it('refuses a price no recorded book accounts for, and a write that differs in anything but its price', async () => {
+    const off = await replayClose('1460');
+    expect(off.answer).toBeInstanceOf(NotRecordedError);
+    expect(off.misses.map((m) => m.path)).toEqual(['/exchange']);
+    const bigger = await replayClose('1464.4', '0.0075');
+    expect(bigger.answer).toBeInstanceOf(NotRecordedError);
+  });
+});

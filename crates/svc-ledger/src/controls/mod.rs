@@ -2434,11 +2434,7 @@ fn run_scheduled_period(
         iso(bounds.start)
     );
     if let Some((existing, _)) = existing_run(store, &operation_id)? {
-        // A terminal row is done; a started one is a crash between open and finish: resume it.
-        if existing.status == "started" {
-            resume_scheduled(store, row, &existing, sources)?;
-        }
-        return Ok(());
+        return adopt_scheduled(store, row, &existing, sources);
     }
     let actor = Actor {
         actor_id: SCHEDULED_ACTOR.to_owned(),
@@ -2450,20 +2446,19 @@ fn run_scheduled_period(
         .filter(|m| !schema::js_trim(m).is_empty());
     let Some(margin) = margin else {
         let fp = fingerprint(&row.id, &iso(due), "unset", SCHEDULED_REASON);
-        let opened = open_run(
-            store,
-            row,
-            &Opening {
-                actor: &actor,
-                reason: SCHEDULED_REASON,
-                operation_id: &operation_id,
-                fingerprint: &fp,
-                as_of: due,
-                read_at: due,
-                margin: "unset",
-                period: bounds,
-            },
-        )?;
+        let opening = Opening {
+            actor: &actor,
+            reason: SCHEDULED_REASON,
+            operation_id: &operation_id,
+            fingerprint: &fp,
+            as_of: due,
+            read_at: due,
+            margin: "unset",
+            period: bounds,
+        };
+        let Some(opened) = open_scheduled(store, row, &opening, sources)? else {
+            return Ok(());
+        };
         finish_run(store, &opened.id, &margin_error(&iso(due)), &[])?;
         return Ok(());
     };
@@ -2477,21 +2472,54 @@ fn run_scheduled_period(
         schedule::read_instant(due, margin)?
     };
     let fp = fingerprint(&row.id, &iso(due), margin, SCHEDULED_REASON);
-    let opened = open_run(
-        store,
-        row,
-        &Opening {
-            actor: &actor,
-            reason: SCHEDULED_REASON,
-            operation_id: &operation_id,
-            fingerprint: &fp,
-            as_of: due,
-            read_at,
-            margin,
-            period: bounds,
-        },
-    )?;
+    let opening = Opening {
+        actor: &actor,
+        reason: SCHEDULED_REASON,
+        operation_id: &operation_id,
+        fingerprint: &fp,
+        as_of: due,
+        read_at,
+        margin,
+        period: bounds,
+    };
+    let Some(opened) = open_scheduled(store, row, &opening, sources)? else {
+        return Ok(());
+    };
     resume_run(store, row, &opened, sources, items_rail.is_none())?;
+    Ok(())
+}
+
+/// A scheduled period's row, opened by this tick; `None` when another replica's tick opened it first (the unique
+/// operation id refused this insert) and its row was adopted, as the operator path `run` adopts a raced run.
+fn open_scheduled(
+    store: &Store,
+    row: &ControlRow,
+    opening: &Opening<'_>,
+    sources: &dyn Sources,
+) -> Result<Option<RunRow>, ControlError> {
+    match open_run(store, row, opening) {
+        Ok(opened) => Ok(Some(opened)),
+        Err(ControlError::Store(e)) if e.code.as_deref() == Some("23505") => {
+            match existing_run(store, opening.operation_id)? {
+                Some((raced, _)) => adopt_scheduled(store, row, &raced, sources).map(|()| None),
+                None => Err(ControlError::Store(e)),
+            }
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// A period's stored row: a terminal row is done; a started one is a crash between open and finish, or a peer
+/// replica's run in flight: finishing it is guarded on `started`, so whichever finish lands first stands.
+fn adopt_scheduled(
+    store: &Store,
+    row: &ControlRow,
+    existing: &RunRow,
+    sources: &dyn Sources,
+) -> Result<(), ControlError> {
+    if existing.status == "started" {
+        resume_scheduled(store, row, existing, sources)?;
+    }
     Ok(())
 }
 

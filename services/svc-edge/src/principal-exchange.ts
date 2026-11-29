@@ -514,7 +514,7 @@ export async function exchangePrincipal(
 
   // A key bound to a sub-account (its token carries `sub_account`, set by identity from the key's own record, never
   // from what the caller sent) reaches only the routes that answer for that sub-account (DV-sub-accounts-01).
-  if (presentedApiKey && principal.sub_account !== undefined && !subAccountKeyRouteAllowed(options.request)) {
+  if (principal.sub_account !== undefined && !subAccountKeyRouteAllowed(options.request)) {
     return { headers: forward, principal: null, rejected: 'invalid', apiKeyRefusal: API_KEY_DENIED };
   }
 

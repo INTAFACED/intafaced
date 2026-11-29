@@ -16,6 +16,7 @@ const calls = vi.hoisted(() => ({
   closeBusSession: [] as Record<string, unknown>[],
   busOptions: [] as unknown[],
   apps: [] as FastifyInstance[],
+  logLines: [] as string[],
   shutdown: [] as { stopPoller: () => void; closeApp: () => Promise<unknown> }[],
   authorityClient: { kind: 'identity-authority-client' },
 }));
@@ -24,7 +25,13 @@ vi.mock('fastify', async (importOriginal) => {
   const real = (await importOriginal<typeof import('fastify')>()).default;
   return {
     default: (opts?: FastifyServerOptions) => {
-      const app = real(opts);
+      // Every line the boot logs is kept, so a test can read what reached the log.
+      const logger = opts?.logger;
+      const withStream =
+        logger && typeof logger === 'object'
+          ? { ...opts, logger: { ...logger, stream: { write: (line: string) => void calls.logLines.push(line) } } }
+          : opts;
+      const app = real(withStream);
       const listen = app.listen.bind(app);
       // The boot listens on HTTP_PORT; the test binds a free loopback port instead.
       (app as { listen: unknown }).listen = () => listen({ host: '127.0.0.1', port: 0 });
@@ -144,6 +151,7 @@ function reset(): void {
     calls.busOptions,
     calls.apps,
     calls.shutdown,
+    calls.logLines,
   ]) {
     list.length = 0;
   }
@@ -261,5 +269,37 @@ describe('bus session close at start-up', () => {
     expect(input.dropCopyHub).toBe(calls.dropCopyGateway[0]?.hub);
     expect(removed).toEqual(['trades', 'orders', 'fills', 'positions', 'balances', 'drop-copy-fills']);
     expect(bus.close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('boot log (#7470)', () => {
+  // A credential in a working URL sits in its path or query (an RPC-style key); a URL with userinfo is refused by fetch itself.
+  const MATCHING_URL = 'http://127.0.0.1:9/engine-path-key-7470?apikey=engine-query-7470';
+  const TRADE_URL = 'http://127.0.0.1:9/trade-path-key-7470?token=trade-query-7470';
+  const parsed = () => calls.logLines.map((line) => JSON.parse(line) as Record<string, unknown>);
+
+  it('the ready line logs TRADE_URL and MATCHING_URL as scheme and host only, and no log line carries their path or query', async () => {
+    await boot({ LOG_LEVEL: 'info', MATCHING_URL, TRADE_URL });
+    const ready = parsed().find((l) => 'listing' in l && 'port' in l);
+    expect(ready).toMatchObject({ upstream: 'http://127.0.0.1:9', listing: 'http://127.0.0.1:9' });
+    const log = calls.logLines.join('');
+    for (const secret of ['path-key-7470', 'query-7470']) expect(log).not.toContain(secret);
+  });
+
+  it('the market-list warning at boot names both upstreams as scheme and host only', async () => {
+    await boot({ LOG_LEVEL: 'info', MATCHING_URL, TRADE_URL });
+    const warn = parsed().find((l) => 'engine' in l && 'listing' in l);
+    expect(warn).toMatchObject({ listing: 'http://127.0.0.1:9', engine: 'http://127.0.0.1:9' });
+  });
+
+  it('a URL with userinfo is logged without it', async () => {
+    await boot({
+      LOG_LEVEL: 'info',
+      MATCHING_URL: 'http://engine-7470:engine-7470@127.0.0.1:9',
+      TRADE_URL: 'http://trade-7470:trade-7470@127.0.0.1:9',
+    });
+    const ready = parsed().find((l) => 'listing' in l && 'port' in l);
+    expect(ready).toMatchObject({ upstream: 'http://127.0.0.1:9', listing: 'http://127.0.0.1:9' });
+    for (const user of ['engine-7470', 'trade-7470']) expect(JSON.stringify(ready)).not.toContain(user);
   });
 });

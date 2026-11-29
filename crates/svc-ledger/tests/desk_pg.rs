@@ -1380,3 +1380,65 @@ fn set_once(db: &TestDb, account: &str) {
     set(&store, account, "desk.unwired", "v", 0);
     store.end();
 }
+
+#[test]
+fn a_concurrent_retry_with_the_same_delete_approval_replays_the_committed_change() {
+    let Some(db) = migrated() else { return };
+    let account = meta_book(&db);
+    let store = db.store();
+    set(&store, &account, "desk.retry-race", "bye", 0);
+
+    struct LandsFirst {
+        store: Store,
+        account: String,
+        first_seq: Mutex<Option<String>>,
+    }
+    impl Approvals for LandsFirst {
+        fn consume(&self, input: &ConsumeInput<'_>) -> Result<Consumed, Refused> {
+            let first = change(
+                &desk::delete_account_metadata(
+                    &self.store,
+                    &approvals(FOUNDER_B),
+                    FOUNDER_A,
+                    delete_input(
+                        &self.account,
+                        "desk.retry-race",
+                        1,
+                        input.approval_id,
+                        input.operation_id,
+                    ),
+                )
+                .unwrap(),
+            );
+            *self.first_seq.lock().unwrap() = Some(s(&first, "seq"));
+            Ok(Consumed {
+                action_type: "ledger.account_metadata.delete".to_owned(),
+                target_service: input.target_service.to_owned(),
+                target_id: input.target_id.to_owned(),
+                status: "CONSUMED".to_owned(),
+                requester_id: FOUNDER_A.to_owned(),
+                approver_id: Some(FOUNDER_B.to_owned()),
+                approver_is_founder: Some(true),
+                requester_is_founder: Some(true),
+            })
+        }
+    }
+
+    let racing = LandsFirst {
+        store: db.store(),
+        account: account.clone(),
+        first_seq: Mutex::new(None),
+    };
+    let replayed = change(
+        &desk::delete_account_metadata(
+            &store,
+            &racing,
+            FOUNDER_A,
+            delete_input(&account, "desk.retry-race", 1, "appr-race-1", "op-race-1"),
+        )
+        .expect("concurrent retry with the same approval must replay the committed change"),
+    );
+    assert_eq!(Some(s(&replayed, "seq")), *racing.first_seq.lock().unwrap());
+    racing.store.end();
+    store.end();
+}
