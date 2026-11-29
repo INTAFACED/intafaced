@@ -75,3 +75,23 @@ test('a deleted keeper fails before knip runs', () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a finding on a cold cache is not judged a second time; one on a warm cache still is (#11485)', () => {
+  const dir = fixture({ extraExport: true });
+  try {
+    const cached = () =>
+      spawnSync(process.execPath, [GATE, '--cache'], { cwd: dir, encoding: 'utf8', env: { ...process.env, GITHUB_ACTIONS: '' } });
+    // A new worktree's first push: no cache yet, so this run is already a fresh one.
+    const cold = cached();
+    assert.equal(cold.status, 1, cold.stdout);
+    assert.match(cold.stderr, /src\/lib\.mjs: export LEFT_OVER is imported by no other file/);
+    assert.doesNotMatch(cold.stdout, /judged again on a fresh one/);
+    // The cache that run left can hold a stale import, so its finding is judged again, and still fails.
+    const warm = cached();
+    assert.equal(warm.status, 1, warm.stdout);
+    assert.match(warm.stdout, /judged again on a fresh one/);
+    assert.match(warm.stderr, /export LEFT_OVER is imported by no other file/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
