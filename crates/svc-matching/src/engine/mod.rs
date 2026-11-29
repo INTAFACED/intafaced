@@ -1359,12 +1359,15 @@ impl MatchingEngine {
         if let Some(r) = self.in_flight_refusal(id) {
             return Ok(SubmitResult::refused(r));
         }
-        let expiry_now = self.expiry_now();
         if let Some(book) = self.books.get_mut(m)
             && book.has_accepted(id)
         {
-            return Ok(book.submit(order, expiry_now));
+            // A retry of an accepted id is refused and never journalled, so it reads no clock: on the clock its submit
+            // would expire due orders and options with no record and no event, and a replay would bring them back
+            // (#10361). They leave at the next journalled input or the expiry sweep.
+            return Ok(book.submit(order, None));
         }
+        let expiry_now = self.expiry_now();
         // Spread admission refuses before the journal: a refused spread leaves no record and no leg.
         if let Some(r) = self.spread_admission_refuse(m, order, expiry_now) {
             return Ok(SubmitResult::refused(r));
