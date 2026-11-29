@@ -32,6 +32,7 @@ export const flat: RoleMap = {
   'text-disabled': v('fg-disabled'),
   line: v('line'),
   'line-strong': v('line-strong'),
+  'grid-line': v('grid'),
   accent: v('lime'),
   'accent-hot': v('lime-hover'),
   'accent-deep': v('lime-press'),
@@ -55,6 +56,12 @@ export const flat: RoleMap = {
   sheen: 'linear-gradient(transparent, transparent)',
   'fill-shadow': 'none',
   'corner-glow': 'transparent',
+  'top-glow': 'transparent',
+  'header-tint': v('panel'),
+  'link-1': v('up'),
+  'link-2': v('accent-text'),
+  'link-3': v('warn-text'),
+  'link-4': v('down'),
   'glass-bg': v('popover'),
   'glass-blur': 'none',
   'glass-rim': v('line-popup'),
@@ -157,6 +164,15 @@ const litBase: RoleMap = {
   'fill-shadow':
     'inset 0 1px 0 rgba(255, 255, 255, 0.36), 0 3px 0 0 var(--lit-accent-fill-2), 0 0 14px color-mix(in srgb, var(--lit-accent) 40%, transparent), 0 0 40px color-mix(in srgb, var(--lit-accent) 16%, transparent)',
   'corner-glow': 'color-mix(in srgb, var(--lit-accent) 30%, transparent)',
+  // Volt draws no glow along a desk's top and no tint on a panel head; Lime A (below) does.
+  'top-glow': 'transparent',
+  'header-tint': 'var(--lit-solid-bg)',
+  'grid-line': 'var(--lit-line)',
+  // The four link-group hues the owner picked with Lime A (29 Nov); no Volt room draws a link group yet.
+  'link-1': '#A6D94E',
+  'link-2': '#D99BFF',
+  'link-3': '#F2C14E',
+  'link-4': '#FF94B0',
   'glass-bg': 'linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015) 70%), rgba(13, 15, 21, 0.7)',
   'glass-blur': 'blur(24px) saturate(150%)',
   'glass-rim': 'rgba(255, 255, 255, 0.26)',
@@ -636,6 +652,60 @@ const todayInLookRoles: Record<string, string> = {
   '--color-destination-border': 'var(--lit-line-strong)',
 };
 
+/**
+ * Lime A: the owner's palette for the new perp desk (29 Nov: Desk 1 in Lime A). A role set, not a look: `renderLitCss` emits it only under
+ * `[data-palette='lime-a']` inside the look, so it re-values the colour roles of that part of the page and nothing else.
+ * Every role it does not name keeps Volt's value. Lime is the key (the one main action) and the gain; like Volt, the
+ * accent family a link, a current step or a chart line reads is ink, so colour stays on prices (Legend's style rules).
+ * Its contrast floors on panel and raised (text 1 16.5 / 14.8, text 2 8.8 / 7.8, text 3 6.3 / 5.6, up 11.4 / 10.1,
+ * down 5.9 / 5.2, text on key 11.4) are held in lit.test.ts.
+ */
+export const limeA: Partial<RoleMap> = {
+  page: '#07080C',
+  'page-2': '#07080C',
+  'solid-bg': '#0F1117',
+  'solid-bg-raised': '#1A1D26',
+  'solid-bg-sunken': '#07080C',
+  line: '#232734',
+  'line-strong': '#323848',
+  'grid-line': '#171A22',
+  'text-1': '#EDF0F7',
+  'text-2': '#AAB1C2',
+  'text-3': '#8D95A8',
+  // The palette names no disabled tone: it takes text 3, which still meets 4.5:1 on every surface.
+  'text-disabled': '#8D95A8',
+  accent: '#EDF0F7',
+  'accent-pair': '#EDF0F7',
+  'accent-text': '#EDF0F7',
+  'accent-fill': '#A6D94E',
+  'accent-fill-2': '#A6D94E',
+  'on-accent': '#0E1206',
+  'primary-bg': '#A6D94E',
+  'primary-fg': '#0E1206',
+  'secondary-bg': '#1A1D26',
+  'secondary-fg': '#EDF0F7',
+  'key-bg': '#1A1D26',
+  up: '#A6D94E',
+  'up-text': '#A6D94E',
+  down: '#FF4D6A',
+  'down-text': '#FF4D6A',
+  'error-text': '#FF4D6A',
+  'warn-text': '#F2C14E',
+  'status-pending': '#F2C14E',
+  'status-stale': '#F2C14E',
+  'status-failed': '#FF4D6A',
+  'status-done': '#A6D94E',
+  'status-unknown': '#AAB1C2',
+  'test-tag-fg': '#AAB1C2',
+  'object-fg': '#EDF0F7',
+  'top-glow': '#1C2410',
+  'header-tint': '#171B10',
+  'link-1': '#A6D94E',
+  'link-2': '#D99BFF',
+  'link-3': '#F2C14E',
+  'link-4': '#FF94B0',
+};
+
 const L = `:root:where([data-look='${LIT_LOOK}'])`;
 
 /** The exact text of lit.css. */
@@ -695,6 +765,12 @@ ${decl(roleVars(TILES))}
 /* Today's names in the look's roles (todayInLookRoles). */
 :root[data-look='${LIT_LOOK}'] {
 ${decl({ ...todayInLookRoles, ...volt.today })}
+}
+
+/* Lime A, the new perp desk's palette: its roles, and today's names re-declared in the same scope, since a custom
+   property that reads another resolves where it is declared (on the root above, in Volt's values). */
+:where([data-look='${LIT_LOOK}']) [data-palette='lime-a'] {
+${decl({ ...roleVars(limeA), ...todayInLookRoles, ...volt.today })}
 }
 
 @media (prefers-reduced-motion: reduce) {
