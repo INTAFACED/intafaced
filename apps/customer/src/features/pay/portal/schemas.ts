@@ -71,7 +71,7 @@ export const paymentSchema = basePaymentSchema.extend({
   /** payment.get only: while an open payment waits for confirmations (svc-pay router `payment.get`). */
   confirmations: payPaymentConfirmationsSchema.nullable().optional(),
 });
-export const settlementSchema = baseSettlementSchema.extend({
+const settlementSchema = baseSettlementSchema.extend({
   createdAt: timestamp.nullable().optional(),
   sentAt: timestamp.nullable().optional(),
   settledAt: timestamp.nullable().optional(),
@@ -91,7 +91,6 @@ export type Snapshot = MerchantMetricsSnapshot;
 export type Series = MerchantMetricsSeries;
 
 export type KybEvent = z.infer<typeof kybEventSchema>;
-export const merchantCreatedSchema = z.object({ id: z.string(), userId: z.string(), mode: z.string(), feeBps: z.number().nullable() });
 export const destinationSchema = z.object({ kind: z.string(), ref: z.string(), railId: z.string() });
 
 /** svc-pay `merchant.onboardingDraft`: the business step's saved fields, or null when nothing is saved. */
@@ -177,5 +176,5 @@ export type HaltScope = PayHaltScope;
 export type HaltStatus = PayHaltStatus;
 export { teamRoles, memberRoleSchema, evidenceKinds, customerSummarySchema, kybCurrentSchema, notificationKinds, preferenceSchema };
 export { preferenceChangeSchema };
-export { disputeSummarySchema, disputeStatuses, disputeSchema };
+export { disputeSummarySchema, disputeStatuses };
 export { permissionCatalogueSchema };

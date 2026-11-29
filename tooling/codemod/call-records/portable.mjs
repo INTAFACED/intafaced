@@ -371,13 +371,29 @@ function fix(target, construct) {
  */
 /**
  * A message's words: a string written in place, or a const holding one (`NO_SECRET_MESSAGE`), in its file or imported
- * from a relative one, followed through up to five names.
+ * from a relative one, followed through up to five names; or a template whose every `${}` has words of its own (a number,
+ * a const, or a parameter of the helper the schema is made in, given one by its call: `words(3, 2000)`'s
+ * `${min} to ${max} characters`). `env` holds those parameters' words.
  */
-function wordsIn(q, node) {
+function wordsIn(q, node, env) {
   for (let i = 0; i < 5; i++) {
     const words = literal(node);
     if (words !== undefined) return words;
+    if (node?.type === 'Literal' && typeof node.value === 'number') return String(node.value);
+    if (node?.type === 'TemplateLiteral') {
+      let said = node.quasis[0].value.cooked;
+      for (const [j, e] of node.expressions.entries()) {
+        const part = wordsIn(q, e, env);
+        if (part === undefined) return undefined;
+        said += part + node.quasis[j + 1].value.cooked;
+      }
+      return said;
+    }
     if (node?.type !== 'Identifier') return undefined;
+    if (env?.has(node.name)) {
+      env.read = true;
+      return env.get(node.name);
+    }
     const b = bindingOf(q, node, node.name);
     if (b.kind === 'var' && b.declaration.kind === 'const' && b.declarator.id.type === 'Identifier') node = b.declarator.init;
     else if (b.kind === 'import' && !b.typeOnly && b.from.startsWith('.')) {
@@ -393,12 +409,14 @@ function wordsIn(q, node) {
 }
 
 /** A refine's or an issue's own words: zod 4 writes them as `error`, zod 3 (and older code here) as `message`. */
-const messageOf = (q, obj) =>
-  wordsIn(q, obj.properties.find((pr) => pr.type === 'Property' && (keyOf(pr) === 'message' || keyOf(pr) === 'error'))?.value);
+const messageOf = (q, obj, env) =>
+  wordsIn(q, obj.properties.find((pr) => pr.type === 'Property' && (keyOf(pr) === 'message' || keyOf(pr) === 'error'))?.value, env);
 
 function refinementOf(target, doorNames) {
   let found = follow(target.q, target.n);
   let named = unwrap(target.n)?.type === 'Identifier' ? unwrap(target.n).name : undefined;
+  // The words of the helper's parameters the schema is made in (`words(3, 2000)`: min → '3', max → '2000').
+  let env;
   // `accountArchiveStateSchema.nullable()`, `z.lazy(() => X).nullable().default(null)`, or a single-return helper
   // (`unique(schema, max)`): unwrap wrappers, lazy getters and helper calls to reach the schema carrying the refinement.
   const transparent = (name) => WRAPPERS.includes(name) || name === 'default' || name === 'readonly';
@@ -430,6 +448,12 @@ function refinementOf(target, doorNames) {
       const resolved = followFunction(found.q, call.callee);
       const inner = resolved && returnedExpr(resolved.fn);
       if (!inner) break;
+      const given = new Map();
+      for (const [j, param] of unwrap(resolved.fn).params.entries()) {
+        const words = param.type === 'Identifier' && call.arguments[j] ? wordsIn(found.q, call.arguments[j], env) : undefined;
+        if (words !== undefined) given.set(param.name, words);
+      }
+      env = given;
       named = call.callee.name;
       found = { q: resolved.q, n: inner };
       continue;
@@ -442,14 +466,14 @@ function refinementOf(target, doorNames) {
   const byDoor = [];
   for (const m of chainOf(found.n).methods) {
     if (m.name === 'superRefine') {
-      const r = superRefineWords(found.q, m.call.arguments[0]);
+      const r = superRefineWords(found.q, m.call.arguments[0], env);
       if (r.why) return r;
       says.push(...r.says);
       continue;
     }
     if (m.name !== 'refine') continue;
     const msg = m.call.arguments[1];
-    const words = msg?.type === 'ObjectExpression' ? messageOf(found.q, msg) : wordsIn(found.q, msg);
+    const words = msg?.type === 'ObjectExpression' ? messageOf(found.q, msg, env) : wordsIn(found.q, msg, env);
     if (!words) {
       const fn = m.call.arguments[0];
       const doorName = fn && msg === undefined ? doorNames?.get(squash(text(found.q, fn))) : undefined;
@@ -461,10 +485,14 @@ function refinementOf(target, doorNames) {
     says.push(words);
   }
   if (!says.length) return { why: "its refinement is not a .refine written in the schema's chain" };
+  // A helper whose words take its parameters (`words(3, 2000)`) says other words at each call: the check takes the key
+  // it sits under, not the helper's name.
+  if (env?.read) named = undefined;
   const own = named ? named.replace(/Schema$/, '') : target.prop ? keyOf(target.prop) : 'answer';
   // One refine, named by the door: the record's check takes the door's name, so both sides call the rule the same.
   const name = byDoor.length === 1 && says.length === 1 ? byDoor[0] : `${own.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase()}_holds`;
-  return { key: `${found.q.file}:${found.n.start}`, name, says: says.join('; ') };
+  // One helper's refine says other words at each call (`words(1, 2000)`, `words(3, 2000)`): each words is its own check.
+  return { key: `${found.q.file}:${found.n.start}:${says.join('; ')}`, name, says: says.join('; ') };
 }
 
 /** True when a schema expression (followed through its names) carries a `.refine` or `.superRefine` in its own chain. */
@@ -478,7 +506,7 @@ function refinedChain(q, n) {
  * a string. The function is written inline, or named (a function or const in its file, or imported). One issue raised
  * without written words leaves the whole refinement, as a `.refine` with no message does: its rule has no words to name.
  */
-function superRefineWords(q, fn) {
+function superRefineWords(q, fn, env) {
   for (let i = 0; i < 5 && unwrap(fn)?.type === 'Identifier'; i++) {
     const b = bindingOf(q, fn, unwrap(fn).name);
     if (b.kind === 'function') fn = b.declaration;
@@ -502,7 +530,7 @@ function superRefineWords(q, fn) {
     if (prop === 'push' && n.callee.object.type === 'MemberExpression' && n.callee.object.property?.name === 'issues') unnamed = true;
     if (prop !== 'addIssue') return;
     const arg = unwrap(n.arguments[0]);
-    const words = arg?.type === 'ObjectExpression' ? messageOf(q, arg) : wordsIn(q, arg);
+    const words = arg?.type === 'ObjectExpression' ? messageOf(q, arg, env) : wordsIn(q, arg, env);
     if (words === undefined) unnamed = true;
     else if (!says.includes(words)) says.push(words);
   });

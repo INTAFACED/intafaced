@@ -32,7 +32,7 @@ export function Stores({ portal }: { portal: PortalApi }) {
   const [shown, setShown] = useUrlParam('status', 'active');
   const status = shown === 'archived' ? 'archived' : 'active';
   const list = useServerList(
-    (f, cursor, signal) => portal.stores(f.status, cursor, signal),
+    (f, cursor, signal) => portal.stores(f.status === 'archived' ? 'archived' : 'active', cursor, signal),
     { status },
     (s: MerchantStore) => s.id,
   );
