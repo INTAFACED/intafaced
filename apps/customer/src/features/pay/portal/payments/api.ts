@@ -120,8 +120,6 @@ export const paymentsApi = ({ query, list, queryRecord, mutateRecord, queryRecor
   }) => mutateRecord(PAY_MERCHANT_OPS_DISPUTES_UPLOAD_EVIDENCE, input),
   evidenceFile: (evidenceId: string) => queryRecord(PAY_MERCHANT_OPS_DISPUTES_GET_EVIDENCE, { evidenceId }),
   disputeSummary: (signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_DISPUTES_SUMMARY, {}, signal),
-  disputes: (cursor: string | undefined, status: string, signal?: AbortSignal) =>
-    list('merchantOps.disputes.list', p.disputeSchema, { ...(cursor ? { cursor } : {}), ...(status ? { status } : {}) }, signal),
   dispute: (disputeId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_DISPUTES_GET, { disputeId }, signal),
   addEvidence: (input: {
     disputeId: string;

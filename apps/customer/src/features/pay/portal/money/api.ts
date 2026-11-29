@@ -49,10 +49,6 @@ const only = (q: ListQuery) => Object.fromEntries(Object.entries(q).filter(([, v
 
 export const moneyApi = ({ query, mutate, queryRecord, mutateRecord }: PortalTools) => ({
   // ---- reads that were here first ------------------------------------------------------------------
-  settlements: async (merchantId: string, status: string, limit: number, signal?: AbortSignal) => {
-    const page = await query('settlement.list', { merchantId, limit, ...(status ? { status } : {}) }, p.page(p.settlementSchema), signal);
-    return page.ok ? { ok: true as const, data: page.data.items } : page;
-  },
   settlement: (settlementId: string, signal?: AbortSignal) => queryRecord(PAY_SETTLEMENT_GET, { settlementId }, signal),
   control: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_CONTROL_GET, { merchantId }, signal),
   reserve: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_CONTROL_RESERVE, { merchantId }, signal),
