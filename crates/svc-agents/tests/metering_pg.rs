@@ -2051,6 +2051,35 @@ fn retry_publishes_a_settlement_lost_before_bus_acceptance() {
     assert_eq!(key, charge_key_for(&session, &window));
 }
 
+/// #10105: a team window the business owes is the business's debt, never the member's own unpaid window.
+#[test]
+fn a_business_owed_team_window_is_not_the_members_personal_unpaid_window() {
+    let w = world_or_skip!(partner_world("10"));
+    let (team_session, window) = team(&w);
+    w.door.with(|s| s.refuse = Some("insufficient_funds"));
+    assert_eq!(
+        owed_reason(w.settle(&team_session, &window)),
+        "insufficient_funds"
+    );
+    let owed_by_business = w.pending(&team_session, &window);
+    assert_eq!(
+        (w.ledger.receivable(BUSINESS), w.ledger.receivable(USER)),
+        (-owed_by_business, Amount::ZERO)
+    );
+    assert_eq!(w.window_row(&team_session).4.as_deref(), Some(BUSINESS));
+    let mine = meter::unpaid_windows(w.pool(), USER).unwrap();
+    assert!(
+        mine.is_empty(),
+        "business-owed team window listed as the member's own unpaid window: {mine:?}"
+    );
+    let business_owes = meter::payer_unpaid_windows(w.pool(), USER, &team_session).unwrap();
+    assert_eq!(
+        business_owes,
+        vec![(team_session.clone(), window.clone(), owed_by_business)],
+        "a team run is still held back by what its business owes"
+    );
+}
+
 /// #10106: an own agent's session is `own.<agent id>`, so `usage.summary` names it by that id's agent.
 #[test]
 fn usage_summary_names_the_persons_own_agent() {
