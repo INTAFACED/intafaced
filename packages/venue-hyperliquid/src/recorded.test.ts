@@ -306,6 +306,7 @@ describe('recordingFetch files a write where it was sent (#11496)', () => {
   // answer comes back. Filed by answer time, that read lands before the write, and a replay hands the order's
   // "already resting" state to a read made before the order was sent (J-derivatives-03 #1 on 29 Nov).
   it('puts a read answered while a write is in flight after the write, and a read answered before it, before', async () => {
+    const posted = (body: string) => ({ method: 'POST', headers: {}, body, signal: new AbortController().signal });
     const reply = (body: unknown) => ({ ok: true, status: 200, text: async () => JSON.stringify(body) });
     let resting = false;
     let release!: () => void;
@@ -320,9 +321,9 @@ describe('recordingFetch files a write where it was sent (#11496)', () => {
     };
     const calls: HlRecordedCall[] = [];
     const fetch = recordingFetch(inner, calls);
-    const info = (type: string) => fetch('https://venue.test/info', { method: 'POST', body: JSON.stringify({ type, user: '0xabc' }) });
+    const info = (type: string) => fetch('https://venue.test/info', posted(JSON.stringify({ type, user: '0xabc' })));
     await info('frontendOpenOrders');
-    const write = fetch('https://venue.test/exchange', { method: 'POST', body: JSON.stringify({ action: { type: 'order' }, nonce: 1 }) });
+    const write = fetch('https://venue.test/exchange', posted(JSON.stringify({ action: { type: 'order' }, nonce: 1 })));
     await info('frontendOpenOrders');
     expect(calls.map((c) => c.path)).toEqual(['/info', '/info']); // only answered calls, at any moment
     release();
@@ -339,12 +340,10 @@ describe('recordingFetch files a write where it was sent (#11496)', () => {
     const replay = replayRecording({ label: 'TEST', note: 'TEST', calls });
     const read = async () =>
       JSON.parse(
-        await (
-          await replay('https://venue.test/info', { method: 'POST', body: JSON.stringify({ type: 'frontendOpenOrders', user: '0xabc' }) })
-        ).text(),
+        await (await replay('https://venue.test/info', posted(JSON.stringify({ type: 'frontendOpenOrders', user: '0xabc' })))).text(),
       );
     expect(await read()).toEqual([]);
-    await replay('https://venue.test/exchange', { method: 'POST', body: JSON.stringify({ action: { type: 'order' }, nonce: 2 }) });
+    await replay('https://venue.test/exchange', posted(JSON.stringify({ action: { type: 'order' }, nonce: 2 })));
     expect(await read()).toEqual([{ oid: 1 }]);
     expect(replay.misses).toEqual([]);
   });
