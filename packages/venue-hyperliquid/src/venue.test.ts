@@ -1012,6 +1012,42 @@ describe('outcome classification', () => {
       expect(outcome.venueRef).toBe('77');
     }
   });
+
+  it('a cancel the venue answered "success" is read back again while the read lags, so its answer is the cancelled order (#11499)', async () => {
+    // The daily venue run (2026-11-29 07:43 UTC, run 46238387638): the venue cancelled the order, but the one read-back
+    // still listed it open, so the stored answer held no order and the desk said "The venue accepted it." after Cancel,
+    // and the repeat answered the same. With reads shared, the lagging answer kept for its seconds is not the re-read.
+    for (const shareReads of [false, true]) {
+      const fake = fakeVenue();
+      const base = fake.info.orderStatus!;
+      let reads = 0;
+      fake.info.orderStatus = (b) => {
+        reads += 1;
+        const r = base(b) as { order: { status: string } };
+        if (reads > 2) r.order.status = 'canceled';
+        return r;
+      };
+      const venue = new HyperliquidTestnetUserVenue({
+        appEnv: 'test',
+        fetch: fake.fetch,
+        clock: () => new Date(NOW),
+        timeoutMs: 50,
+        shareReads,
+        readBackGapMs: 0,
+      });
+      const prepared = await venue.prepare(account, ownerSigner, {
+        kind: 'cancel_order',
+        symbol: 'ETH-PERP',
+        clientOrderKey: 'order:test-user:desk:1',
+      });
+      fake.exchange.push(ok({ type: 'cancel', data: { statuses: ['success'] } }));
+      const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+      if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted cancel, got ${JSON.stringify(outcome)}`);
+      expect(outcome.order?.status, `shareReads ${shareReads}`).toBe('canceled');
+      expect(outcome.venueRef).toBe('77');
+      expect(reads, `shareReads ${shareReads}: read until the venue's record caught up, no further`).toBe(3);
+    }
+  });
 });
 
 describe('reads: the venue record, decimal strings to scaled bigints', () => {
