@@ -5034,7 +5034,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   /**
    * One trigger order's source crossed its price: sent as the order it carries, for no more than the position holds
    * (and the entry filled), against other traders' resting orders. A market order that finds nothing at or better than
-   * its worst price fails, in the venue's words, and closes nothing; a limit rests on the book at its price.
+   * its worst price fails, in the venue's words, and closes nothing; a limit outside the published price band fails the
+   * same way, and one inside it rests on the book at its price.
    */
   private fire(o: OrderState): void {
     const state = o.account;
@@ -5063,6 +5064,14 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       trigger: { ...o.order.trigger!, state: 'triggered', triggeredAt: at },
     };
     const sell = o.order.side === 'sell';
+    const band = o.order.type === 'limit' ? this.priceBandOf(market) : { known: false as const };
+    if (band.known && (compare(o.order.price, band.value.bandLow) < 0 || compare(o.order.price, band.value.bandHigh) > 0)) {
+      this.failTrigger(
+        o,
+        `${market.symbol} takes limit prices from ${formatAmount(band.value.bandLow)} to ${formatAmount(band.value.bandHigh)} ${market.quoteAsset} right now, so the triggered order at ${formatAmount(o.order.price)} ${market.quoteAsset} did not rest`,
+      );
+      return;
+    }
     const ordered = this.bookOf(market.symbol)
       .filter((m) => m.account !== state && m.order.side !== o.order.side)
       .filter((m) => (sell ? compare(m.order.price, o.order.price) >= 0 : compare(m.order.price, o.order.price) <= 0))
@@ -5079,18 +5088,21 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       return;
     }
     if (o.order.filled === ZERO) {
-      this.release(o, 'rejected');
-      o.order = {
-        ...o.order,
-        trigger: {
-          ...o.order.trigger!,
-          state: 'failed',
-          failure: `no ${sell ? 'buy' : 'sell'} order rests at or ${sell ? 'above' : 'below'} the worst price ${formatAmount(o.order.price)} ${market.quoteAsset}, so the triggered order did not fill`,
-        },
-      };
+      this.failTrigger(
+        o,
+        `no ${sell ? 'buy' : 'sell'} order rests at or ${sell ? 'above' : 'below'} the worst price ${formatAmount(o.order.price)} ${market.quoteAsset}, so the triggered order did not fill`,
+      );
       return;
     }
     this.release(o, 'canceled');
+  }
+
+  /** A fired trigger order that could not be sent: rejected, its lock freed, its failure in the venue's words. */
+  private failTrigger(o: OrderState, failure: string): void {
+    this.release(o, 'rejected');
+    const trigger = o.order.trigger;
+    if (!trigger) throw new Error('TEST simulator invariant: only a trigger order fails as one');
+    o.order = { ...o.order, trigger: { ...trigger, state: 'failed', failure } };
   }
 
   /**
