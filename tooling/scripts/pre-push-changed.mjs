@@ -388,7 +388,7 @@ async function bugCheck({ git, has, changedStatus, branches }) {
     try {
       names = [git('symbolic-ref', '--short', 'HEAD').trim()];
     } catch {}
-  const base = await import(pathToFileURL(join(ROOT, 'tooling/ci/bug-test-base.mjs')).href);
+  const base = await import('../ci/bug-test-base.mjs');
   const candidates = [...new Set(names.flatMap((b) => base.bugCandidates({ headRef: b })))];
   if (!candidates.length) return null;
   const seen = bugTestRefusal({ issue: candidates[0], changedStatus, isTestPath: base.isTestPath, kindOf: base.kindOf });
@@ -433,9 +433,7 @@ async function main() {
   const has = (f) => existsSync(join(ROOT, f));
   const readJson = (f) => JSON.parse(readFileSync(join(ROOT, f), 'utf8'));
   // The tooling-tests gate's own lists and the bug test's own reading of a path, from their files (a planted repo may lack them).
-  const toolingGate = has('tooling/scripts/tooling-tests.mjs')
-    ? await import(pathToFileURL(join(ROOT, 'tooling/scripts/tooling-tests.mjs')).href)
-    : null;
+  const toolingGate = has('tooling/scripts/tooling-tests.mjs') ? await import('./tooling-tests.mjs') : null;
   const packages = has('packages') ? readdirSync(join(ROOT, 'packages')).filter((d) => has(`packages/${d}/package.json`)) : [];
   const checks = plan({
     changed,
