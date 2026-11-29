@@ -22,6 +22,7 @@ import { maintenanceOf, upcomingMaintenanceSchema, type MaintenanceWindowSoon } 
 import { contractProcedure, readContract } from '../../shared/contract-call';
 import { venueDoorOff, venueModeOf, type VenueMarketStates } from '../../data/venue-market-states';
 import type { Loadable } from '../../data/types';
+import { publishedPostmortemSchema } from '@intafaced/contracts/customer-public-status';
 
 export type MaintenanceWindow = StatusFeed['maintenance'][number];
 
@@ -128,12 +129,6 @@ export function statusPageFetcher(api: ApiClient): Fetcher<StatusPage> {
 }
 
 // hand-declared-ok: svc-notify's published postmortem output (statusPage.postmortems.published), not in contracts yet
-const publishedPostmortemSchema = z.object({
-  incidentId: z.string(),
-  body: z.string(),
-  version: z.number().int(),
-  publishedAt: z.string(),
-});
 export type PublishedPostmortem = z.infer<typeof publishedPostmortemSchema>;
 
 const statusPostmortemsRead = contractProcedure('notify', 'statusPage.postmortems.published', {

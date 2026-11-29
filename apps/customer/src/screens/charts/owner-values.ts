@@ -10,25 +10,9 @@ import { z } from 'zod';
 import { useDataEnv, useSource } from '../../data/hooks';
 import { constantSource } from '../../data/source';
 import type { Loadable } from '../../data/types';
+import { chartOwnerValuesSchema } from '@intafaced/contracts/customer-screens-charts-owner-values';
+export { chartOwnerValuesSchema } from '@intafaced/contracts/customer-screens-charts-owner-values';
 
-const count = z.number().int().positive().nullable();
-export const chartOwnerValuesSchema = z.object({
-  compareCap: count,
-  chartCountLimit: count,
-  drawingCap: count,
-  brushPointCap: count,
-  delayedBoundarySeconds: count,
-  /** The owner's stale age (row d115): a stream whose newest trade is older reads Stale; blank judges none stale. */
-  staleAgeSeconds: count,
-  /** The longest main-thread task the chart may hold while ticks stream, in ms; blank while the owner has not set it. */
-  renderBudgetMs: count,
-  /** How far from the last price, in basis points, a chart order may be moved before the person confirms the distance. */
-  orderProtectionBps: count,
-  /** How far back, in seconds, traded volume is read for a resting order's fill estimate; blank shows no estimate. */
-  queueFillWindowSeconds: count,
-  /** The market's data class, for the `?symbol=` asked; null when ops has not set it. */
-  dataClass: z.enum(['real_time', 'delayed', 'end_of_day']).nullable(),
-});
 export type ChartOwnerValues = z.infer<typeof chartOwnerValuesSchema>;
 
 /** The refusal a control shows when the owner value it needs is blank. */

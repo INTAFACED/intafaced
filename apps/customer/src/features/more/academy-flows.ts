@@ -8,6 +8,7 @@ import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { callAs } from '../../shared/api';
 import { ACADEMY_ASSESSMENT_GET, ACADEMY_ASSESSMENT_ATTEMPTS } from '@intafaced/contracts/academy-assessment-procedures';
 import { ACADEMY_MY_ENROLLMENTS } from '@intafaced/contracts/academy-my-enrollments-procedures';
+import { isoDate, ref, enrolmentRow } from '@intafaced/contracts/customer-more-academy-flows';
 
 /**
  * The Academy procedures behind assessments, public certificate checks and programme enrolments, with the answers
@@ -18,8 +19,6 @@ import { ACADEMY_MY_ENROLLMENTS } from '@intafaced/contracts/academy-my-enrollme
  */
 
 type Failure = Extract<ApiResult<never>, { ok: false }>;
-const isoDate = z.string().datetime({ offset: true });
-const ref = z.string().min(1);
 
 // ---------------------------------------------------------------- assessments
 
@@ -66,7 +65,6 @@ export const verifyCertificate = (api: ApiClient, code: string, signal?: AbortSi
 
 // ----------------------------------------------------------------- enrolments
 
-const enrolmentRow = z.object({ userId: z.string().guid(), pathSlug: ref, enrolledAt: isoDate });
 export type Enrolment = z.infer<typeof enrolmentRow>;
 
 /** Active enrolments on this account. The service lists only programmes not left. */

@@ -43,69 +43,12 @@ import { AGENTS_USAGE_CURRENT } from '@intafaced/contracts/agents-usage-procedur
 import { AGENTS_COACH_SESSION } from '@intafaced/contracts/agents-coach-procedures';
 import { AGENTS_NAVIGATOR_ASK } from '@intafaced/contracts/agents-navigator-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
-const uuid = z.string().guid();
-const routeSchema = z.object({
-  task: z.string(),
-  maxOutputTokens: z.number().int().positive().safe(),
-  capability: z.enum(['complete', 'stream', 'embed']),
-  /** Null when the deployment publishes no rate for the task: every run of it refuses. */
-  inputPerMillion: decimalSchema.nullable(),
-  outputPerMillion: decimalSchema.nullable(),
-  assetId: z.string().min(1),
-});
+import { routeSchema, definition, sessionSchema, actionSchema } from '@intafaced/contracts/customer-more-agents';
+import { inspectionSchema } from './Agents-stored';
 type PricedRoute = z.infer<typeof routeSchema> & { inputPerMillion: string; outputPerMillion: string };
-const definition = z.object({
-  agentId: z.string(),
-  version: z.number().int().positive().safe(),
-  enabled: z.boolean(),
-  tools: z.array(
-    z.object({
-      name: z.string(),
-      module: z.string(),
-      mode: z.enum(['read', 'write']),
-      requiresApproval: z.boolean(),
-      maxCallsPerSession: z.number().int().nullable(),
-    }),
-  ),
-  limits: z.object({
-    maxActionsPerSession: z.number().int().positive().safe(),
-    maxOutputTokensPerCall: z.number().int().positive().safe(),
-    maxSpendPerSession: decimalSchema.nullable(),
-    allowedModules: z.array(z.string()),
-    allowedTasks: z.array(z.string()),
-  }),
-});
 type SessionDetail = NonNullable<ProcedureOutput<typeof AGENTS_SESSION_DETAIL>>;
-const sessionSchema = z.object({
-  id: uuid,
-  agentId: z.string(),
-  guardrailVersion: z.number().int().positive().safe(),
-  status: z.enum(['open', 'closed']),
-  metered: z.boolean(),
-  openedAt: z.string().datetime({ offset: true }),
-  closedAt: z.string().datetime({ offset: true }).nullable(),
-});
-const actionSchema = z.object({
-  id: uuid,
-  sessionId: uuid,
-  agentId: z.string(),
-  sequence: z.number().int().nonnegative().safe(),
-  kind: z.enum(['session_open', 'session_close', 'completion', 'embedding', 'tool_call', 'usage_settlement']),
-  status: z.enum(['executed', 'refused', 'failed']),
-  tool: z.string().nullable(),
-  task: z.string().nullable(),
-  model: z.string().nullable(),
-  inputTokens: z.string().regex(/^\d+$/),
-  outputTokens: z.string().regex(/^\d+$/),
-  cost: decimalSchema,
-  refusalCode: z.string().nullable(),
-  messageKey: z.string(),
-  messageParams: z.record(z.string(), z.union([z.string(), z.number()])),
-  occurredAt: z.string().datetime({ offset: true }),
-});
 type AgentAction = z.infer<typeof actionSchema>;
 type Inspection = { owner: string; id: string; agentId: string };
-const inspectionSchema = z.object({ owner: uuid, id: uuid, agentId: z.string().min(1) });
 function readInspection(owner: string | null): Inspection | null {
   if (!owner) return null;
   try {

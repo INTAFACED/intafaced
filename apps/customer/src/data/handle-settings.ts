@@ -14,14 +14,8 @@ import {
   IDENTITY_HANDLE_CHANGE,
   IDENTITY_HANDLE_SET_DISCOVERABLE,
 } from '@intafaced/contracts/identity-handle-procedures';
+import { handleSettingsSchema } from '@intafaced/contracts/customer-data-handle-settings';
 
-const handleSettingsSchema = z.object({
-  handle: z.string().min(1),
-  discoverable: z.boolean(),
-  changesUsed: z.number().int().nonnegative(),
-  changeCap: z.number().int().positive().nullable(),
-  changesLeft: z.number().int().nonnegative().nullable(),
-});
 export type HandleSettings = z.infer<typeof handleSettingsSchema>;
 
 /** The refusal codes the service sends for a change or a switch, each naming the rule or state that refused it. */

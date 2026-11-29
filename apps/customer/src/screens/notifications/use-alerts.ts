@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { useSession } from '../../features/session/session';
 import type { ApiResult } from '../../shared/api';
 import { listAlerts, type AlertEvaluation, type PriceAlert } from './notify-api';
+import { marketRow } from '@intafaced/contracts/customer-screens-notifications-use-alerts';
 
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 export type AlertsState =
@@ -37,16 +38,6 @@ export interface AlertMarket {
   quote: string;
 }
 export type MarketsState = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; markets: AlertMarket[] };
-
-const marketRow = z
-  .object({
-    id: z.string().min(1).max(64),
-    base: z.string(),
-    quote: z.string(),
-    spot: z.boolean().optional(),
-    paper: z.boolean().optional(),
-  })
-  .passthrough();
 
 /** The markets an alert can watch: real spot markets, not simulated ones. Read once when the page opens. */
 export function useAlertMarkets(): MarketsState {

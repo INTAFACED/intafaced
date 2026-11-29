@@ -16,26 +16,11 @@ import {
   BANK_HOLDS_ACCEPT,
   BANK_HOLDS_DENY,
 } from '@intafaced/contracts/bank-holds-procedures';
+import { receiveRuleSchema, receivedHoldSchema } from '@intafaced/contracts/customer-data-received-holds';
 
-const receiveRuleSchema = z.object({
-  strangers: z.enum(['pay_in', 'hold']),
-  holdDays: z.number().int().positive().nullable(),
-});
 export type ReceiveRule = z.infer<typeof receiveRuleSchema>;
 export type StrangerRule = ReceiveRule['strangers'];
 
-const receivedHoldSchema = z.object({
-  transferId: z.string(),
-  state: z.enum(['placing', 'held', 'releasing', 'released', 'returning', 'returned', 'lapsed']),
-  reasonClass: z.literal('stranger'),
-  amount: z.string(),
-  assetId: z.string(),
-  fromHandle: z.string().nullable(),
-  note: z.string().nullable(),
-  createdAt: z.string(),
-  releaseAt: z.string(),
-  decidedAt: z.string().nullable(),
-});
 export type ReceivedHold = z.infer<typeof receivedHoldSchema>;
 
 export const RECEIVED_HOLD_CODES = [

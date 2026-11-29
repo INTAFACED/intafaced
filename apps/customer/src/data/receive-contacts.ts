@@ -18,11 +18,8 @@ import {
   IDENTITY_RECEIVE_CONTACTS_REMOVE,
 } from '@intafaced/contracts/identity-receive-contacts-procedures';
 import { callAs, type AppProcedure } from '../shared/api';
+import { receiveContactListSchema } from '@intafaced/contracts/customer-data-receive-contacts';
 
-const receiveContactListSchema = z.object({
-  contacts: z.array(z.object({ id: z.string().guid(), channel: z.enum(['email', 'phone']), target: z.string(), verified: z.boolean() })),
-  max: z.number().int().positive().nullable(),
-});
 export type ReceiveContactList = z.infer<typeof receiveContactListSchema>;
 export type ReceiveContact = ReceiveContactList['contacts'][number];
 export type ReceiveChannel = ReceiveContact['channel'];

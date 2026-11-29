@@ -1,29 +1,10 @@
 import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
+import { subaccount } from '@intafaced/contracts/customer-account-subaccount-guards';
+import { subaccountRecord } from './subaccount-guards-stored';
+export { subaccountRecord } from './subaccount-guards-stored';
+export { subaccountInstant, subaccount } from '@intafaced/contracts/customer-account-subaccount-guards';
 
-const uuid = z.string().guid();
-export const subaccountInstant = z
-  .string()
-  .datetime({ offset: true })
-  .refine((value) => {
-    const parts = /^([0-9]{4})-([0-9]{2})-([0-9]{2})/.exec(value);
-    if (!parts || !Number.isFinite(Date.parse(value))) return false;
-    const date = new Date(0);
-    date.setUTCFullYear(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]));
-    return (
-      date.getUTCFullYear() === Number(parts[1]) && date.getUTCMonth() === Number(parts[2]) - 1 && date.getUTCDate() === Number(parts[3])
-    );
-  });
-export const subaccount = z.object({
-  id: uuid,
-  label: z.string().min(1).max(64),
-  purpose: z.string().max(200).nullable(),
-  revoked: z.boolean(),
-  frozen: z.boolean(),
-  kind: z.enum(['standard', 'managed', 'derivatives', 'spot']),
-  nickname: z.string().nullable(),
-  createdAt: subaccountInstant,
-});
 export type Subaccount = z.infer<typeof subaccount>;
 export const KIND_KEYS: Readonly<Record<Subaccount['kind'], string>> = {
   standard: 'kindStandard',
@@ -54,16 +35,6 @@ export function sameSubaccount(a: Subaccount, b: Subaccount) {
   );
 }
 export type SubaccountKind = 'create' | 'revoke';
-export const subaccountRecord = z
-  .object({
-    owner: uuid,
-    requestId: uuid,
-    kind: z.enum(['create', 'revoke']),
-    target: uuid.optional(),
-    createdAt: subaccountInstant,
-  })
-  .strict()
-  .refine((record) => (record.kind === 'revoke') === (record.target !== undefined));
 export type SubaccountRecord = z.infer<typeof subaccountRecord>;
 export type SubaccountJournal = { records: SubaccountRecord[]; failed: boolean };
 export const subaccountKey = (owner: string) => 'intafaced.customer.subaccounts.v1:' + owner;

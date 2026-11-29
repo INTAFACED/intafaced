@@ -9,8 +9,9 @@ import { z } from 'zod';
 import { useDataEnv, useSource } from './deps';
 import type { Loadable } from './deps';
 import { ianaZone } from './window';
-import { maintenanceOf, upcomingMaintenanceSchema, type MaintenanceWindowSoon } from '../../../shared/market-maintenance';
+import { maintenanceOf, type MaintenanceWindowSoon } from '../../../shared/market-maintenance';
 import type { Preferences } from '../../../shared/preferences';
+import { listingStatusSchema } from '@intafaced/contracts/customer-screens-trade-markets-listing-status';
 
 export interface ListingStatus {
   separateFromSpot: boolean;
@@ -22,15 +23,6 @@ export interface ListingStatus {
 }
 export type ListingStatusMap = Readonly<Record<string, ListingStatus>>;
 
-const listingStatusSchema = z
-  .object({
-    symbol: z.string(),
-    sessionOpen: z.boolean().nullish(),
-    nextSessionChange: z.object({ open: z.boolean(), timestamp: z.number() }).passthrough().nullish(),
-    degrade: z.object({ separateFromSpot: z.boolean().nullish() }).passthrough().nullish(),
-    upcomingMaintenance: upcomingMaintenanceSchema,
-  })
-  .passthrough();
 type ListingRow = z.infer<typeof listingStatusSchema>;
 
 export const STATUS_INTERVAL_MS = 300_000;

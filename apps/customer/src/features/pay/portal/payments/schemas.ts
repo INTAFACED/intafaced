@@ -2,7 +2,7 @@
 //   // mirrors <branch>:<path>; import from @intafaced/contracts after merge
 // and parses tolerantly (unknown keys ignored, an array and a page both accepted).
 import { z } from 'zod';
-import { amount, asset, id, linkSchema } from '../../schemas';
+import { linkSchema } from '../../schemas';
 import {
   evidenceFileSchema,
   invoiceStatuses,
@@ -10,8 +10,14 @@ import {
   invoiceSchema,
   invoiceLinkSchema,
   invoiceSentSchema,
-  timestamp,
 } from '@intafaced/contracts/pay-merchant-ops-procedures';
+import {
+  paymentRefundRowSchema,
+  activityItemSchema,
+  ownTierSchema,
+  customerSeriesSchema,
+  checkoutSettingsSchema,
+} from '@intafaced/contracts/customer-pay-portal-payments-schemas';
 
 export type InvoiceStatus = (typeof invoiceStatuses)[number];
 /** What a list and a filter can say. Overdue is not stored: it is a sent invoice whose due date has passed. */
@@ -27,48 +33,14 @@ export type InvoiceLink = z.infer<typeof invoiceLinkSchema>;
 export type InvoiceSent = z.infer<typeof invoiceSentSchema>;
 
 // mirrors origin/feat/pay-portal-be-reads-money:packages/contracts/src/pay-portal-reads.ts (payment.refunds.list); import from @intafaced/contracts after merge
-const paymentRefundRowSchema = z.object({
-  id,
-  refundId: z.string(),
-  paymentId: id,
-  amount,
-  assetId: asset,
-  status: z.enum(['posted', 'settled', 'reversed']),
-  createdAt: timestamp,
-  settledAt: timestamp.nullable().optional(),
-});
 export type PaymentRefundRow = z.infer<typeof paymentRefundRowSchema>;
 
-/** `merchantOps.activity.list` on main (#4826). Details are an allowlist of short labels and amounts. */
-const activityItemSchema = z.object({
-  id: z.string(),
-  occurredAt: timestamp,
-  actorId: z.string(),
-  action: z.string(),
-  objectType: z.string(),
-  objectId: z.string(),
-  detail: z.record(z.string(), z.string()),
-});
 export type ActivityItem = z.infer<typeof activityItemSchema>;
 
-/** `merchantControl.tiers.list` on main: this merchant's own tier, or "not configured". Only the name is read here. */
-const ownTierSchema = z.union([
-  z.object({ status: z.literal('not_configured') }),
-  z.object({ status: z.literal('configured'), ownTierId: z.string(), tiers: z.array(z.object({ id: z.string(), name: z.string() })) }),
-]);
 export type OwnTier = z.infer<typeof ownTierSchema>;
 
 export type EvidenceFile = z.infer<typeof evidenceFileSchema>;
 
-/** `merchantOps.customers.series` on main (#4833): captured count and volume per day and asset. */
-const customerSeriesSchema = z.object({
-  customerRef: z.string(),
-  bucket: z.string(),
-  from: z.string(),
-  to: z.string(),
-  items: z.array(z.object({ period: z.string(), assetCode: asset, count: z.number().int(), volume: amount })),
-  nextCursor: z.string().nullable(),
-});
 export type CustomerSeries = z.infer<typeof customerSeriesSchema>;
 
 /**
@@ -95,20 +67,5 @@ export const linkRowSchema = linkSchema.extend({
 });
 export type LinkRow = z.infer<typeof linkRowSchema>;
 
-/**
- * `merchant.checkoutSettings.get` on main (packages/contracts/src/pay-portal-reads.ts, #4871): the newest checkout
- * profile, or `not_configured`. `feeRouting` is null when this role may not see it. Nothing is filled in on the page.
- */
-const checkoutSettingsSchema = z.discriminatedUnion('status', [
-  z.object({ status: z.literal('not_configured') }),
-  z.object({
-    status: z.literal('configured'),
-    profileId: z.string(),
-    checkoutConfig: z.record(z.string(), z.unknown()),
-    feeRouting: z.record(z.string(), z.unknown()).nullable(),
-    domains: z.array(z.string()),
-    createdAt: timestamp,
-  }),
-]);
 export type CheckoutSettings = z.infer<typeof checkoutSettingsSchema>;
 export { invoiceSchema };
