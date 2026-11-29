@@ -257,6 +257,19 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
     expect((await w.sim.book(ETH, 10)).value.bids).toHaveLength(5);
   });
 
+  it('a stop limit outside the price band cannot fill when its trigger fires (#9963)', async () => {
+    const w = await long();
+    w.sim.setMarketLimits(ETH, { priceBandBps: a('10') });
+    const key = 'order:trigger-trader:stop-band';
+    expect(await w.run(sl('2980', { type: 'limit', timeInForce: 'GTC', price: a('2950'), clientOrderKey: key }))).toMatchObject({
+      accepted: true,
+    });
+
+    w.sim.setMark(ETH, a('2980'));
+    expect(await fillsOf(w, key)).toHaveLength(0);
+    expect(await position(w)).toMatchObject({ size: a('1') });
+  });
+
   it('#4 a protection attached to an entry waits while the entry has filled nothing, then arms on what it filled', async () => {
     const w = world();
     await seedTestVenue(w.sim);
