@@ -593,7 +593,12 @@ export function plan(skipped, recordFiles, { door = false, doorNames } = {}) {
       const root = side === 'input' ? 'input' : parsed.label;
       const steps = f.at.startsWith(root) ? stepsOf(f.at, root) : undefined;
       let target = start && steps ? { q: start.q, n: start.n } : undefined;
-      for (const step of steps ?? []) target = target && down(target.q, target.n, step);
+      // An element or an option has no key of its own: it keeps the key its list sits under (`extraDocuments[]`), so its
+      // check is named by that key, not as an answer.
+      for (const step of steps ?? []) {
+        const next = target && down(target.q, target.n, step);
+        target = next && { ...next, prop: next.prop ?? target.prop };
+      }
       if (target && side && f.construct === REFINEMENT) {
         // A refinement stays where it is and is named in the record, in its own words: an answer's in `outputChecks`, an
         // input's in `checks` (samples.mjs then finds the input that check alone refuses).
