@@ -377,6 +377,11 @@ export class UserVenueRouter {
       const venueId = row.venueId;
       try {
         const preview = await this.watched(venueId, () => d.preview(principal, owner, intent));
+        const refusal = preview.value.refusal ?? null;
+        if (refusal) {
+          excluded.push({ ...who, code: refusal.code === 'venue_down' ? 'venue_down' : `refused:${refusal.code}`, detail: refusal.detail });
+          continue;
+        }
         const level = (intent.side === 'buy' ? row.book?.value.asks : row.book?.value.bids)?.[0] ?? null;
         const shownBest = level ? { price: level.price, amount: level.amount } : null;
         previews.push({
