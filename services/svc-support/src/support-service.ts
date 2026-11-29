@@ -2320,8 +2320,9 @@ export class SupportService implements SupportContract {
         const meta = live.status === 'ok' ? live.attachment : first;
         if (meta.scanState === 'clean') return meta;
         if (meta.scanState === 'blocked') throw scanRefused();
-        // A held file is scanned from the bytes this retry carries, so they must be the bytes it was first sent with.
-        if (bytes.byteLength !== meta.byteLength) {
+        // A held file is scanned from the bytes this retry carries, so they must be the bytes it was first sent with: the kept copy's exact bytes, else (none was stored) their length.
+        const kept = (await desk.store?.get(heldKey(meta.storeKey))) ?? (await desk.store?.get(meta.storeKey));
+        if (bytes.byteLength !== meta.byteLength || (kept && !Buffer.from(kept.bytes).equals(Buffer.from(bytes)))) {
           throw new SupportError('attachment body is not the one first sent', 'support.attachment_body_invalid');
         }
         return this.settleScan(desk, meta, bytes);
