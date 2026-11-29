@@ -187,7 +187,7 @@ export function classifyVenueError(venueId: string, text: string, asOf: Date): V
 }
 
 /** What the venue said about one order or cancel in an `ok` answer. */
-type StatusLine = { kind: 'accepted'; venueRef: string | null } | { kind: 'error'; text: string };
+type StatusLine = { kind: 'accepted'; venueRef: string | null; placed?: 'resting' | 'filled' } | { kind: 'error'; text: string };
 
 function statusLine(response: Json): StatusLine {
   const r = obj(response, 'response');
@@ -200,13 +200,26 @@ function statusLine(response: Json): StatusLine {
   const o = obj(s, 'status');
   if (typeof o.error === 'string') return { kind: 'error', text: o.error };
   const placed = (o.resting ?? o.filled) as Json | undefined;
-  if (placed !== undefined) return { kind: 'accepted', venueRef: String(int(obj(placed, 'status.order').oid, 'oid')) };
+  if (placed !== undefined)
+    return {
+      kind: 'accepted',
+      venueRef: String(int(obj(placed, 'status.order').oid, 'oid')),
+      placed: o.filled !== undefined ? 'filled' : 'resting',
+    };
   throw new Error('venue answer: an order status with neither resting, filled nor error');
 }
 
 /** How many more times a cancelled order's lagging record is read back (`cancelAnswer`): each weighs 2, so at most 12. */
 const CANCEL_READ_BACKS = 6;
 const lagging = (order: UserVenueOrder | null) => order === null || order.status === 'open' || order.status === 'partially_filled';
+
+/** How many more times a placed order's lagging record is read back (`outcomeOf`): each weighs 2, so at most 12. */
+const PLACE_READ_BACKS = 6;
+/** The venue named the order resting or filled, and its record does not show that yet. */
+const placeLagging = (line: StatusLine, order: UserVenueOrder | null) =>
+  line.kind === 'accepted' &&
+  line.placed !== undefined &&
+  (order === null || (line.placed === 'filled' && (order.status === 'open' || order.status === 'partially_filled')));
 
 /**
  * A cancel the venue answered "success", or answered that the order is gone: the venue's record of the order, read
@@ -913,11 +926,21 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
     }
     let order: UserVenueOrder | null = null;
     if (intent.kind === 'place_order') {
+      const cloid = prepared.venueClientOrderId!;
       try {
-        order = (await this.orderByClientId(prepared.account, prepared.venueClientOrderId!)).value;
+        order = (await this.orderByClientId(prepared.account, cloid)).value;
+        // The venue answered that the order rests or filled, but its record lags its own answer by a moment: not listed
+        // yet, or listed open after a fill. Read it back a few times, fresh, so the answer kept for this action (the one
+        // a repeat gets) is the order the venue named, not "accepted" with no detail.
+        for (let n = 0; n < PLACE_READ_BACKS && placeLagging(line, order); n++) {
+          if (this.readBackGapMs > 0) await new Promise((r) => setTimeout(r, this.readBackGapMs));
+          order = (await this.orderByClientId(prepared.account, cloid, { fresh: true })).value;
+        }
       } catch {
-        order = null; // accepted is definite; the order's detail is read back later
+        // accepted is definite; the order's detail is read back later
       }
+      // A record still open after the venue answered "filled" is never the answer, which would read "Open" after a fill.
+      if (placeLagging(line, order)) order = null;
     }
     return { definite: true, accepted: true, venueRef: line.venueRef, order, asOf };
   }
