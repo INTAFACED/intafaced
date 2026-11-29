@@ -461,6 +461,7 @@ export function MarketsList({
   const shown = useMemo(() => sorted.slice(0, limit), [sorted, limit]);
   const sparklines = useSparklines(useMemo(() => shown.map((entry) => entry.market.symbol), [shown]));
   const more = Math.min(PAGE_SIZE, sorted.length - shown.length);
+  const anyPausedShown = shown.some((entry) => isPaused(entry) && !isAnnounced(entry.market));
 
   return (
     <SparkContext.Provider value={sparklines.status === 'ready' ? sparklines.data : EMPTY}>
@@ -484,9 +485,11 @@ export function MarketsList({
         rowMarks={(entry) => ({ 'data-testid': 'mkt-row', 'data-symbol': entry.market.symbol })}
         headMarks={{ 'data-testid': 'mkt-header' }}
       />
-      <span id={pausedNote} className="lt-sr">
-        {t('Orders are paused on this market')}
-      </span>
+      {anyPausedShown ? (
+        <span id={pausedNote} className="lt-sr">
+          {t('Orders are paused on this market')}
+        </span>
+      ) : null}
       {more > 0 ? (
         <div className="lt-toolbar">
           <span className="lt-hint">{t('Showing {shown} of {total} markets', { shown: shown.length, total: sorted.length })}</span>
