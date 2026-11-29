@@ -104,7 +104,7 @@ fn fresh() -> MatchingDoor {
 /// The door's journal, copied record for record: the same `MemoryJournal` handed to a second engine.
 fn copy_journal(door: &MatchingDoor) -> MemoryJournal {
     let mut journal = MemoryJournal::new();
-    for r in door.engine().journal().read() {
+    for r in door.engine().journal().read().unwrap() {
         journal.append(&JournalCommand(r.0.clone())).unwrap();
     }
     journal
