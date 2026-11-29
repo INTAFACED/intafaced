@@ -6,7 +6,7 @@ import { httpLedgerOperator } from './admin-api.js';
 
 afterEach(() => vi.unstubAllGlobals());
 
-function reply(body: BodyInit | null, status: number): void {
+function reply(body: ReadableStream<Uint8Array> | string, status: number): void {
   vi.stubGlobal('fetch', async () => new Response(body, { status, headers: { 'content-type': 'application/json' } }));
 }
 
