@@ -106,13 +106,19 @@ describe('a toolchain download is bounded and written aside (#6876)', () => {
     return dir;
   }
 
+  function flagValue(args: readonly string[], flag: string): string {
+    const value = args[args.indexOf(flag) + 1];
+    if (args.indexOf(flag) < 0 || value === undefined) throw new Error(`curl was not given ${flag}`);
+    return value;
+  }
+
   /** curl stands in: it writes part of an archive to its `-o` path, then either finishes or drops. */
   function fakeCurl(drop: boolean): string[][] {
     const calls: string[][] = [];
     execFileSync.mockImplementation(((cmd: string, args: string[]) => {
       if (cmd !== 'curl') throw new Error(`unexpected spawn: ${cmd}`);
       calls.push(args);
-      fs.writeFileSync(args[args.indexOf('-o') + 1], 'half an archive');
+      fs.writeFileSync(flagValue(args, '-o'), 'half an archive');
       if (drop) throw new Error('curl: (28) Operation timed out');
       return Buffer.from('');
     }) as never);
@@ -128,8 +134,8 @@ describe('a toolchain download is bounded and written aside (#6876)', () => {
     const calls = fakeCurl(false);
     expect(() => ensureToolchain(tools)).toThrow(/checksum mismatch/);
     expect(calls).toHaveLength(1);
-    const args = calls[0];
-    const value = (flag: string) => args[args.indexOf(flag) + 1];
+    const args = calls[0] ?? [];
+    const value = (flag: string) => flagValue(args, flag);
     expect(args).toContain('--fail');
     expect(value('--connect-timeout')).toBe('20');
     expect(value('--max-time')).toBe('240');
