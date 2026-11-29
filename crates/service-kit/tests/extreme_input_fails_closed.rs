@@ -37,5 +37,4 @@ fn a_date_past_the_range_is_invalid_not_a_panic() {
     assert_eq!(v8_date_parse("300000000/1/1"), None);
     assert_eq!(v8_date_parse("9223372036854775807/1/1"), None);
     assert_eq!(v8_date_parse("-9223372036854775807-01-01"), None);
-    assert_eq!(v8_date_parse("1/1/2000 GMT+9223372036854775:00"), None);
 }

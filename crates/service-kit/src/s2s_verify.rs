@@ -362,7 +362,7 @@ pub fn verify_legacy(req: &Incoming<'_>, secret: &str, mode: BodyBind, now: i64)
     let Some(ts) = js_integer(timestamp) else {
         return Err("missing");
     };
-    if (now - ts).abs() > SERVICE_CALL_MAX_SKEW_SECONDS {
+    if now.abs_diff(ts) > SERVICE_CALL_MAX_SKEW_SECONDS.unsigned_abs() {
         return Err("stale");
     }
     let digest = req.first(SERVICE_BODY_DIGEST_HEADER);
