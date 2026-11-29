@@ -493,4 +493,29 @@ describe('subscriber desk (SP-status-04 delivery rows and safeguards)', () => {
     await store.settleDelivery('k', 'accepted', null, later, second);
     expect((await store.deliveries('s'))[0]).toMatchObject({ status: 'accepted', attempts: 1 });
   });
+
+  it('a new subscription does not receive a retry from before it subscribed (#10010)', async () => {
+    class Flaky extends Outbox {
+      failUpdates = true;
+      override async send(mail: StatusMail): Promise<MailOutcome> {
+        if (this.failUpdates && mail.subject.startsWith('Status update')) return { status: 'failed' };
+        return super.send(mail);
+      }
+    }
+    const mailer = new Flaky();
+    const h = await harness({ mailer });
+    const address = 'returning@example.com';
+    await h.subscribe(address, ['trading']);
+    const { manageToken } = await h.subs.confirm(linkIn(mailer.mail[0]!, '/status/confirm'));
+    const before = { id: 'n-before-resubscribe', kind: 'incident' as const, title: 'TEST', body: 'TEST', components: ['trading'] };
+    await h.subs.fanOut(before);
+    expect((await h.subs.eventDeliveries(before.id)).rows[0]?.status).toBe('failed');
+    await h.subs.unsubscribe(manageToken);
+    h.at('2026-10-23T12:01:00Z');
+    await h.subscribe(address, ['deposits']);
+    await h.subs.confirm(linkIn(mailer.mail.at(-1)!, '/status/confirm'));
+    mailer.failUpdates = false;
+    await h.subs.retry(before);
+    expect(mailer.mail.filter((mail) => mail.subject.startsWith('Status update'))).toHaveLength(0);
+  });
 });
