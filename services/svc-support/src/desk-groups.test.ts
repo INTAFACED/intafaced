@@ -123,6 +123,17 @@ describe('desk groups and visibility (SP-desk-04)', () => {
     expect(await agent.deskScope()).toMatchObject({ restricted: true, seesAllGroups: true, groups: [{ id: g.id }] });
   });
 
+  it("a request a chat left unassigned and ungrouped is the lead's on the request-source door once any group exists", async () => {
+    // A chat the customer closes before an agent accepts it becomes a request with no assignee and no group. Once a desk
+    // group exists, only a lead (or an all-groups role) may read where it came from; the agent is answered not found.
+    const { support, loose } = await twoGroups();
+    await expect(support.assertDeskVisible(LEAD, loose.id)).resolves.toBeUndefined();
+    await expect(support.assertDeskVisible(AGENT_A, loose.id)).rejects.toMatchObject({ code: 'support.not_found' });
+    const open = await desk();
+    const alone = await open.ticket('No groups yet');
+    await expect(open.support.assertDeskVisible(AGENT_A, alone.id)).resolves.toBeUndefined();
+  });
+
   it('a membership change shows on the next read and leaves one log row', async () => {
     const { as, lead, groups, two, inTwo } = await twoGroups();
     const a = await as(AGENT_A);

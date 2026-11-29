@@ -488,9 +488,12 @@ test(`${J} #8 a published incident on a chosen component is emailed once with an
   const updates = (await statusMailAtLeast(SUBSCRIBER, before + 1)).filter((mail) => mail.subject.startsWith('Status update'));
   expect(updates).toHaveLength(1);
   expect(updates[0].subject).toBe(`Status update: TEST trading incident ${RUN}`);
-  expect(updates[0].key).toBe(`${notice.id}:${(await findSubscriber(SUBSCRIBER)).deliveries[0].subscriberId}:email`);
+  // The mail carries its delivery row's business key, `<event>:<subscriber>:r<revision>:email` (svc-notify subscriptions.ts
+  // deliveryKey): one row, one accepted send, for this subscription.
   const delivered = (await findSubscriber(SUBSCRIBER)).deliveries.filter((row) => row.event === notice.id);
-  expect(delivered).toEqual([expect.objectContaining({ channel: 'email', status: 'accepted', attempts: 1 })]);
+  expect(delivered).toEqual([expect.objectContaining({ channel: 'email', status: 'accepted', attempts: 1, key: updates[0].key })]);
+  const [lead, revision] = updates[0].key.split(`${notice.id}:${delivered[0].subscriberId}:r`);
+  expect([lead, revision]).toEqual(['', expect.stringMatching(/^\d+:email$/)]);
 
   const page = await visitor(browser);
   await page.goto(linkIn(updates[0], '/status/unsubscribe'));
