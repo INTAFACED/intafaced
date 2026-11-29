@@ -552,16 +552,9 @@ fn pages_approval_history_by_handle_and_keeps_pending_as_the_waiting_queue() {
         &waiting[0],
         r#"{"makerHandle":"Max_Maker","receiverOwnerHandle":"Pat_Payee","status":"pending"}"#,
     );
-    assert!(
-        waiting[0].get("makerUserId").is_none(),
-        "{}",
-        waiting[0].compact()
-    );
-    assert!(
-        waiting[0].get("checkerUserId").is_none(),
-        "{}",
-        waiting[0].compact()
-    );
+    // The room tells your own waiting payment from a teammate's by these ids (#9792).
+    assert_eq!(field(&waiting[0], "makerUserId"), &Json::str(MAKER));
+    assert_eq!(field(&waiting[0], "checkerUserId"), &Json::Null);
 
     let history = c(
         &b,
@@ -575,13 +568,9 @@ fn pages_approval_history_by_handle_and_keeps_pending_as_the_waiting_queue() {
     let Some(Json::String(cursor)) = history.get("nextCursor") else {
         panic!("nextCursor is not a string: {}", history.compact());
     };
+    assert_eq!(field(&first[0], "makerUserId"), &Json::str(MAKER));
     assert!(
-        first[0].get("makerUserId").is_none(),
-        "{}",
-        first[0].compact()
-    );
-    assert!(
-        first[0].get("checkerUserId").is_none(),
+        first[0].get("checkerUserId").is_some(),
         "{}",
         first[0].compact()
     );

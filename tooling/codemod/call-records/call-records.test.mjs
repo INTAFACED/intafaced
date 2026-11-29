@@ -2081,6 +2081,42 @@ test("portable: a refine whose words are a const, in its file or imported, is na
   assert.match(written, /code_holds: \{ at: "input\.code", says: "a code is short" \}/);
 });
 
+test("portable: a refine whose words are a template is named in them, a helper's parameters filled from each call (svc-pay's words(3, 2000))", async () => {
+  const { plan } = await import('./portable.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'call-records-portable-'));
+  writeFileSync(
+    join(dir, 'kyb.ts'),
+    [
+      "import { z } from 'zod';",
+      'const MAX = 120;',
+      'const words = (min: number, max: number) =>',
+      '  z.string().trim().refine((t) => t.length >= min && t.length <= max, `${min} to ${max} characters`);',
+      'export const nameSchema = z.string().refine((v) => v.length <= MAX, { message: `A name must be 1 to ${MAX} characters` });',
+      'export const inputSchema = z.object({ text: words(3, 2000), note: words(1, 2000).nullish(), name: nameSchema });',
+      '',
+    ].join('\n'),
+  );
+  const record = join(dir, 'kyb-procedures.ts');
+  writeFileSync(
+    record,
+    [
+      "import { inputSchema } from './kyb.js';",
+      "export const R = defineProcedure({ name: 'x.ask', input: inputSchema, output: NO_INPUT, samples: [] });",
+      '',
+    ].join('\n'),
+  );
+  const refine = '(.refine/.superRefine (a TypeScript predicate the export drops))';
+  const { edits, left } = plan(
+    { r: `x.ask.input cannot be exported without losing meaning: input.text ${refine}; input.note ${refine}; input.name ${refine}` },
+    [record],
+  );
+  assert.deepEqual(left, []);
+  const written = [...edits.get(record).edits.values()].map((e) => e.text).join('');
+  assert.match(written, /text_holds: \{ at: "input\.text", says: "3 to 2000 characters" \}/);
+  assert.match(written, /note_holds: \{ at: "input\.note", says: "1 to 2000 characters" \}/);
+  assert.match(written, /name_holds: \{ at: "input\.name", says: "A name must be 1 to 120 characters" \}/);
+});
+
 test("portable: a refinement under .nullable() is the wrapped schema's, named once however many findings sit there", async () => {
   const { plan } = await import('./portable.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'call-records-portable-'));
@@ -3726,15 +3762,73 @@ test("a type error in the run's own service is owned by the record mounted aroun
   assert.equal(owners.has(audit), false);
 });
 
-test('a credential-named uuid field gets no sample, since a uuid cannot say it is a placeholder: its record stays by name, and no token literal is written', async () => {
+test('a credential-named uuid field is sampled as the nil uuid, which carries nothing (the secret scan lets only it through, under `token`, in a record schema); any other uuid keeps its own', async () => {
   const { z } = await contractsZod();
-  assert.throws(
-    () => samplesFor({ name: 'identity.affiliates.redeem', path: 'p', input: z.object({ token: z.string().uuid() }) }),
-    /no accepted input found/,
+  assert.match(
+    samplesFor({ name: 'identity.affiliates.redeem', path: 'p', input: z.object({ token: z.string().uuid() }) }),
+    /"token":"00000000-0000-0000-0000-000000000000"/,
+  );
+  assert.match(
+    samplesFor({ name: 'identity.affiliates.shareHits', path: 'p', input: z.object({ token: z.string().guid() }) }),
+    /"token":"0{8}-0{4}-0{4}-0{4}-0{12}"/,
   );
   assert.match(
     samplesFor({ name: 'x.get', path: 'p', input: z.object({ id: z.string().uuid() }) }),
     /"id":"11111111-1111-4111-8111-111111111111"/,
+  );
+});
+
+test("a credential-named field with a fixed-length pattern gets a placeholder padded to the pattern's length (svc-identity's 43-character selfie handoff token)", async () => {
+  const { z } = await contractsZod();
+  const text = samplesFor({
+    name: 'identity.kyc.selfie.handoff.check',
+    path: 'p',
+    input: z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }).strict(),
+  });
+  assert.match(text, new RegExp(`"token":"placeholder${'x'.repeat(32)}"`));
+});
+
+test('a string field a refine narrows is tried with every candidate, past the first few (an exact instant, svc-identity developerKeys.setExpiry)', async () => {
+  const { z } = await contractsZod();
+  const exact = (v) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(v) && new Date(v).toISOString() === v;
+  const input = z.object({ keyId: z.string().guid(), expiresAt: z.string().refine(exact, 'ISO instant') }).strict();
+  assert.match(samplesFor({ name: 'identity.developerKeys.setExpiry', path: 'p', input }), /"expiresAt":"2026-01-01T00:00:00.000Z"/);
+});
+
+test("portable: a refine in a shape built from spread key lists and a keyed map (`Object.fromEntries([...A, ...B].map((k) => [k, MAP[k].nullable()]))`) is followed to the map's own schema", async () => {
+  const { plan } = await import('./portable.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'call-records-portable-'));
+  writeFileSync(
+    join(dir, 'details.ts'),
+    [
+      "import { z } from 'zod';",
+      "const PROTECTED = ['dateOfBirth'] as const;",
+      "const OPEN = ['city'] as const;",
+      'const KEYS = [...PROTECTED, ...OPEN] as const;',
+      "const birthDate = z.string().refine((v) => v >= '1900-01-01', 'a real date of birth');",
+      'const values = { dateOfBirth: birthDate, city: z.string() } as const;',
+      'export const detailsSchema = z.object(Object.fromEntries(KEYS.map((key) => [key, values[key].nullable()])) as { dateOfBirth: z.ZodNullable<typeof birthDate>; city: z.ZodNullable<z.ZodString> }).strict();',
+      '',
+    ].join('\n'),
+  );
+  const record = join(dir, 'details-procedures.ts');
+  writeFileSync(
+    record,
+    [
+      "import { detailsSchema } from './details.js';",
+      "export const R = defineProcedure({ name: 'x.details', input: NO_INPUT, output: detailsSchema.partial(), samples: [] });",
+      '',
+    ].join('\n'),
+  );
+  const refine = '(.refine/.superRefine (a TypeScript predicate the export drops))';
+  const { edits, left } = plan(
+    { details: `x.details.output cannot be exported without losing meaning: x.details.output.dateOfBirth ${refine}` },
+    [record],
+  );
+  assert.deepEqual(left, []);
+  assert.deepEqual(
+    [...edits.get(record).edits.values()].map((e) => e.text),
+    [', outputChecks: { birth_date_holds: { at: "output.dateOfBirth", says: "a real date of birth" } }'],
   );
 });
 
@@ -4138,4 +4232,41 @@ test("portable: a required z.unknown()'s replacement refuses an absent key in z.
     assert.deepEqual(now.safeParse(input).error?.issues, was.safeParse(input).error?.issues, JSON.stringify(input));
   const json = z.toJSONSchema(now, { io: 'input' });
   assert.deepEqual(json.required, ['namespace', 'value']);
+});
+
+test('a nested object whose refine wants one of its optional fields is tried with each set (svc-identity accountControls.detailsEdit `changes`)', async () => {
+  const { z } = await contractsZod();
+  const changes = z
+    .object({ legalName: z.string().min(1).nullable(), city: z.string().nullable() })
+    .partial()
+    .strict()
+    .refine((c) => Object.keys(c).length > 0, 'at least one detail');
+  const text = samplesFor({
+    name: 'identity.accountControls.detailsEdit',
+    path: 'p',
+    input: z.object({ reason: z.string(), changes }).strict(),
+  });
+  assert.match(text, /"changes":\{"legalName":"USDC"\}/);
+});
+
+test('an input any JSON value fits is refused only when sent with none (svc-identity staff.invite, whose handler reads the body itself)', async () => {
+  const { z } = await contractsZod();
+  assert.match(samplesFor({ name: 'identity.staff.invite', path: 'p', input: z.json() }), /\{ verdict: 'refuse' \}\]$/);
+  assert.throws(() => samplesFor({ name: 'x.any', path: 'p', input: z.unknown() }), /no refused input among/);
+});
+
+test("an input check on a pattern-checked field is refused alone by the pattern's plainest match (a date of birth's `0000-00-00`)", async () => {
+  const { z } = await contractsZod();
+  const birth = z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .refine((v) => v >= '1900-01-01', 'a real date of birth');
+  const input = z.object({ changes: z.object({ legalName: z.string(), dateOfBirth: birth.nullable() }).partial().strict() }).strict();
+  const text = samplesFor({
+    name: 'x.edit',
+    path: 'p',
+    input,
+    checks: { birth_holds: { at: 'input.changes.dateOfBirth', says: 'a real date of birth' } },
+  });
+  assert.match(text, /by: 'birth_holds', input: \{"changes":\{[^}]*"dateOfBirth":"0000-00-00"\}\}/);
 });

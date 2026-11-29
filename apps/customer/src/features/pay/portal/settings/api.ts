@@ -10,6 +10,7 @@ import {
   PAY_MERCHANT_ONBOARDING_DRAFT,
   PAY_MERCHANT_SAVE_ONBOARDING_DRAFT,
   PAY_MERCHANT_SUBMIT_KYB,
+  PAY_MERCHANT_CREATE,
 } from '@intafaced/contracts/pay-merchant-procedures';
 import {
   PAY_MERCHANT_OPS_ACTIVATION_GET,
@@ -40,11 +41,7 @@ import {
 const baseSettingsApi = ({ mutate, confirmDestinationStepUp, queryRecord, mutateRecord, listRecord }: PortalTools) => ({
   /** The names are the merchant's own, stored on the account the service derives from the session (never from this call). */
   createMerchant: (feeBps: number, businessDetails: Record<string, string>, names: { legalName: string; displayName?: string }) =>
-    mutate(
-      'merchant.create',
-      { mode: 'gateway', pricing: { feeBps }, settlementPrefs: { businessDetails }, ...names },
-      p.merchantCreatedSchema,
-    ),
+    mutateRecord(PAY_MERCHANT_CREATE, { mode: 'gateway', pricing: { feeBps }, settlementPrefs: { businessDetails }, ...names }),
   /** The business step's draft, kept by svc-pay for the signed-in person before an account exists (J-merchant-02 #1). */
   onboardingDraft: (signal?: AbortSignal) => queryRecord(PAY_MERCHANT_ONBOARDING_DRAFT, undefined, signal),
   /** `seq` rises with each change, so the service keeps the newest; sent keepalive so a save made while leaving lands. */

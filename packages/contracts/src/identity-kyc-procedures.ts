@@ -8,6 +8,8 @@ import {
   kycSelfieReadSchema,
   kycSelfieSchema,
   kycSelfieSubmitInputSchema,
+  kycSelfieHandoffCheckInputSchema,
+  kycSelfieHandoffCheckSchema,
 } from './identity-kyc-selfie.js';
 import { kycPoaReadInputSchema, kycPoaReadSchema, kycPoaSubmissionSchema, kycPoaSubmitInputSchema } from './identity-kyc-poa.js';
 import { kycCapabilitiesOutputSchema, kycCapabilitySchema } from './identity-kyc-capabilities.js';
@@ -499,6 +501,21 @@ export const IDENTITY_KYC_PROFILE_SAVE_STEP = defineProcedure({
   outputChecks: { kyc_profile_draft_exact_holds: { at: 'output', says: 'not a valid date of birth' } },
   samples: [
     { verdict: 'accept', input: { step: 'residence', version: 1, fields: {} } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const IDENTITY_KYC_SELFIE_HANDOFF_CHECK = defineProcedure({
+  ...base,
+  name: 'identity.kyc.selfie.handoff.check',
+  kind: 'query',
+  path: 'kyc.selfie.handoff.check',
+  access: { caller: 'scope', scope: 'identity:read' },
+  refusals: {},
+  input: kycSelfieHandoffCheckInputSchema,
+  output: kycSelfieHandoffCheckSchema,
+  samples: [
+    { verdict: 'accept', input: { token: 'placeholderxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' } },
     { verdict: 'refuse', input: 42 },
   ],
 });

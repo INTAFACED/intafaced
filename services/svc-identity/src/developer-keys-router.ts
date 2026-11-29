@@ -1,4 +1,4 @@
-import { router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
+import { router, TRPCError } from '@intafaced/contracts/trpc';
 import {
   DEVELOPER_KEY_REFUSALS,
   DEVELOPER_TEAM_REFUSAL_STATUS,
@@ -18,13 +18,11 @@ import {
 } from '@intafaced/contracts/identity-developer-keys-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from './record-refusal.js';
-import { apiKeySetExpiryInputSchema, apiKeySetExpiryOutputSchema } from '@intafaced/contracts/api-keys';
 import { ApiKeyCallsError, listApiKeyCalls, recordApiKeyCall } from './auth/api-key-calls.js';
 import { AgentKeyApprovalError, holdAgentKeyAction, listAgentKeyApprovals } from './auth/agent-key-approvals.js';
 import { rotateDeveloperKey } from './auth/developer-key-rotate.js';
 import { LeakedKeyError, operatorKeyAudit, reportLeakedKey } from './ops/leaked-api-key.js';
 import { approveByPerson, RotationRequestError, waitingRotation } from './auth/key-rotation-requests.js';
-import { optionalFactorProof } from './auth/api-key-fresh-factor.js';
 import {
   createDeveloperKey,
   describeKeyScopes,
@@ -44,6 +42,7 @@ import {
   IDENTITY_DEVELOPER_KEYS_CREATE,
   IDENTITY_DEVELOPER_KEYS_ROTATE,
   IDENTITY_DEVELOPER_KEYS_APPROVE_ROTATION,
+  IDENTITY_DEVELOPER_KEYS_SET_EXPIRY,
 } from '@intafaced/contracts/identity-developer-keys-records';
 
 /** The status each developer key refusal leaves with: the records' own table, which must name every code. */
@@ -291,10 +290,9 @@ export function createDeveloperKeysRouter(deps: DeveloperKeysDeps) {
       ),
 
       /** A key can never move its own end date (or any key's): the delegate refusal comes before anything is read. */
-      setExpiry: scopedProcedure('identity:write')
-        .input(apiKeySetExpiryInputSchema.extend({ factorProof: optionalFactorProof }))
-        .output(apiKeySetExpiryOutputSchema)
-        .mutation(async ({ ctx, input }) => {
+      setExpiry: mountRecord(
+        IDENTITY_DEVELOPER_KEYS_SET_EXPIRY,
+        async ({ ctx, input }) => {
           // T-8: a key principal gets the delegate refusal, as the older expire door gives it.
           if (ctx.principal.kid) {
             throw new TRPCError({ code: 'FORBIDDEN', message: `${userCopy('auth.delegate_cannot_grant')} [auth.delegate_cannot_grant]` });
@@ -305,7 +303,9 @@ export function createDeveloperKeysRouter(deps: DeveloperKeysDeps) {
           } catch (err) {
             refused(err);
           }
-        }),
+        },
+        codedRefusal,
+      ),
 
       /** A key can never rotate itself here: a key's own request goes through the approval door instead. */
       rotate: mountRecord(

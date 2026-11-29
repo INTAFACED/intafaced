@@ -1140,6 +1140,9 @@ import {
   IDENTITY_ACCOUNT_CONTROLS_TIER_HISTORY,
   IDENTITY_ACCOUNT_CONTROLS_OPERATOR_STATUS,
   IDENTITY_ACCOUNT_CONTROLS_LIMITS_SET,
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS,
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS_REVIEWS,
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS_EDIT,
 } from './identity-account-controls-procedures.js';
 
 import { IDENTITY_ACCOUNT_DIRECTORY_HANDLES, IDENTITY_ACCOUNT_DIRECTORY_SEARCH } from './identity-account-directory-procedures.js';
@@ -1186,6 +1189,8 @@ import {
   IDENTITY_AFFILIATES_MY_REBIND,
   IDENTITY_AFFILIATES_WITHDRAW_REBIND,
   IDENTITY_AFFILIATES_SHARE_TAG_HIT,
+  IDENTITY_AFFILIATES_SHARE_HITS,
+  IDENTITY_AFFILIATES_REQUEST_REBIND,
 } from './identity-affiliates-procedures.js';
 
 import { IDENTITY_API_KEY_OPS_REVOKE } from './identity-api-key-ops-procedures.js';
@@ -1238,6 +1243,7 @@ import {
   IDENTITY_AUTH_STEP_UP,
   IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
   IDENTITY_AUTH_STEP_UP_PAY,
+  IDENTITY_AUTH_SIGN_UP_CONFIRM,
 } from './identity-auth-procedures.js';
 
 import { IDENTITY_BIND_API_KEY_IP_ALLOWLIST } from './identity-bind-api-key-ip-allowlist-procedures.js';
@@ -1264,6 +1270,7 @@ import {
   IDENTITY_DEVELOPER_KEYS_CREATE,
   IDENTITY_DEVELOPER_KEYS_ROTATE,
   IDENTITY_DEVELOPER_KEYS_APPROVE_ROTATION,
+  IDENTITY_DEVELOPER_KEYS_SET_EXPIRY,
 } from './identity-developer-keys-records.js';
 
 import {
@@ -1318,6 +1325,7 @@ import {
   IDENTITY_KYC_GET_DOCUMENT,
   IDENTITY_KYC_STATUS,
   IDENTITY_KYC_PROFILE_SAVE_STEP,
+  IDENTITY_KYC_SELFIE_HANDOFF_CHECK,
 } from './identity-kyc-procedures.js';
 
 import {
@@ -1421,7 +1429,12 @@ import { IDENTITY_SET_PASSKEY_SECOND_STEP } from './identity-set-passkey-second-
 
 import { IDENTITY_SIGNIN_METHODS } from './identity-signin-methods-procedures.js';
 
-import { IDENTITY_STAFF_ACCEPT_INVITE, IDENTITY_STAFF_INVITATION, IDENTITY_STAFF_LIST } from './identity-staff-procedures.js';
+import {
+  IDENTITY_STAFF_ACCEPT_INVITE,
+  IDENTITY_STAFF_INVITATION,
+  IDENTITY_STAFF_LIST,
+  IDENTITY_STAFF_INVITE,
+} from './identity-staff-procedures.js';
 
 import { IDENTITY_STAFF_TEST_STATUS } from './identity-staff-test-status-procedures.js';
 
@@ -1470,6 +1483,7 @@ import { IDENTITY_WALLET_LINK_CHALLENGE } from './identity-wallet-link-challenge
 import {
   IDENTITY_WEBAUTHN_REMOVE,
   IDENTITY_WEBAUTHN_AUTH_OPTIONS,
+  IDENTITY_WEBAUTHN_AUTH_VERIFY,
   IDENTITY_WEBAUTHN_REGISTER_OPTIONS,
   IDENTITY_WEBAUTHN_LIST,
   IDENTITY_WEBAUTHN_REGISTER_VERIFY,
@@ -1925,6 +1939,10 @@ import {
   PAY_FOUNDER_ADMIN_CONTROL_APPROVALS_DECIDE,
   PAY_FOUNDER_ADMIN_CUSTODY_TASKS_APPROVE,
   PAY_FOUNDER_ADMIN_CUSTODY_TASKS_REJECT,
+  PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_FREEZE,
+  PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_UNFREEZE,
+  PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_MARK_COUNTERPARTY_PENDING,
+  PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_RELEASE,
 } from './pay-founder-admin-procedures.js';
 
 import { PAY_FRAUD_LIST_OPEN_REVIEWS } from './pay-fraud-procedures.js';
@@ -1944,6 +1962,10 @@ import {
   PAY_KYB_DOCUMENTS_UPLOAD,
   PAY_KYB_REQUESTS_LIST,
   PAY_KYB_DOCUMENTS_REVIEW,
+  PAY_KYB_REQUESTS_CREATE,
+  PAY_KYB_REQUESTS_CLOSE,
+  PAY_KYB_APPLICATION_START,
+  PAY_KYB_APPLICATION_CHANGE_TYPE,
 } from './pay-kyb-procedures.js';
 
 import { PAY_MANDATE_LIST, PAY_MANDATE_CANCEL, PAY_MANDATE_GET } from './pay-mandate-procedures.js';
@@ -1971,6 +1993,7 @@ import {
   PAY_MERCHANT_CATALOG_AVAILABILITY_SET,
   PAY_MERCHANT_CATALOG_PRICES_QUOTE,
   PAY_MERCHANT_CATALOG_PRICES_CHOICES,
+  PAY_MERCHANT_CATALOG_PRODUCTS_LIST,
 } from './pay-merchant-catalog-procedures.js';
 
 import { PAY_MERCHANT_CHECKOUT_METHODS_PREVIEW } from './pay-merchant-checkout-methods-procedures.js';
@@ -2058,6 +2081,7 @@ import {
   PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER,
+  PAY_MERCHANT_OPS_DISPUTES_LIST,
 } from './pay-merchant-ops-procedures.js';
 
 import {
@@ -2087,6 +2111,7 @@ import {
   PAY_MERCHANT_BUSINESS_PROFILE_CONFIRM,
   PAY_MERCHANT_BUSINESS_PROFILE_SET_SECOND_APPROVAL,
   PAY_MERCHANT_CHECKOUT_SETTINGS_GET,
+  PAY_MERCHANT_CREATE,
 } from './pay-merchant-procedures.js';
 
 import {
@@ -2095,7 +2120,7 @@ import {
   PAY_MERCHANT_RECEIVING_WALLET_SAVE,
 } from './pay-merchant-receiving-wallet-procedures.js';
 
-import { PAY_MERCHANT_STORES_ARCHIVE, PAY_MERCHANT_STORES_REOPEN } from './pay-merchant-stores-procedures.js';
+import { PAY_MERCHANT_STORES_ARCHIVE, PAY_MERCHANT_STORES_REOPEN, PAY_MERCHANT_STORES_LIST } from './pay-merchant-stores-procedures.js';
 
 import { PAY_PAY_HALTS_STATUS } from './pay-pay-halts-procedures.js';
 
@@ -3936,6 +3961,9 @@ const part_identity_account_controls_procedures: readonly ProcedureRecord[] = [
   IDENTITY_ACCOUNT_CONTROLS_TIER_HISTORY,
   IDENTITY_ACCOUNT_CONTROLS_OPERATOR_STATUS,
   IDENTITY_ACCOUNT_CONTROLS_LIMITS_SET,
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS,
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS_REVIEWS,
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS_EDIT,
 ];
 
 const part_identity_account_directory_procedures: readonly ProcedureRecord[] = [
@@ -3985,6 +4013,8 @@ const part_identity_affiliates_procedures: readonly ProcedureRecord[] = [
   IDENTITY_AFFILIATES_MY_REBIND,
   IDENTITY_AFFILIATES_WITHDRAW_REBIND,
   IDENTITY_AFFILIATES_SHARE_TAG_HIT,
+  IDENTITY_AFFILIATES_SHARE_HITS,
+  IDENTITY_AFFILIATES_REQUEST_REBIND,
 ];
 
 const part_identity_api_key_ops_procedures: readonly ProcedureRecord[] = [IDENTITY_API_KEY_OPS_REVOKE];
@@ -4048,6 +4078,7 @@ const part_identity_auth_procedures: readonly ProcedureRecord[] = [
   IDENTITY_AUTH_STEP_UP,
   IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
   IDENTITY_AUTH_STEP_UP_PAY,
+  IDENTITY_AUTH_SIGN_UP_CONFIRM,
 ];
 
 const part_identity_bind_api_key_ip_allowlist_procedures: readonly ProcedureRecord[] = [IDENTITY_BIND_API_KEY_IP_ALLOWLIST];
@@ -4077,6 +4108,7 @@ const part_identity_developer_keys_records: readonly ProcedureRecord[] = [
   IDENTITY_DEVELOPER_KEYS_CREATE,
   IDENTITY_DEVELOPER_KEYS_ROTATE,
   IDENTITY_DEVELOPER_KEYS_APPROVE_ROTATION,
+  IDENTITY_DEVELOPER_KEYS_SET_EXPIRY,
 ];
 
 const part_identity_developer_sandboxes_procedures: readonly ProcedureRecord[] = [
@@ -4141,6 +4173,7 @@ const part_identity_kyc_procedures: readonly ProcedureRecord[] = [
   IDENTITY_KYC_GET_DOCUMENT,
   IDENTITY_KYC_STATUS,
   IDENTITY_KYC_PROFILE_SAVE_STEP,
+  IDENTITY_KYC_SELFIE_HANDOFF_CHECK,
 ];
 
 const part_identity_kyc_profile_procedures: readonly ProcedureRecord[] = [
@@ -4252,6 +4285,7 @@ const part_identity_staff_procedures: readonly ProcedureRecord[] = [
   IDENTITY_STAFF_ACCEPT_INVITE,
   IDENTITY_STAFF_INVITATION,
   IDENTITY_STAFF_LIST,
+  IDENTITY_STAFF_INVITE,
 ];
 
 const part_identity_staff_test_status_procedures: readonly ProcedureRecord[] = [IDENTITY_STAFF_TEST_STATUS];
@@ -4305,6 +4339,7 @@ const part_identity_wallet_link_challenge_procedures: readonly ProcedureRecord[]
 const part_identity_webauthn_procedures: readonly ProcedureRecord[] = [
   IDENTITY_WEBAUTHN_REMOVE,
   IDENTITY_WEBAUTHN_AUTH_OPTIONS,
+  IDENTITY_WEBAUTHN_AUTH_VERIFY,
   IDENTITY_WEBAUTHN_REGISTER_OPTIONS,
   IDENTITY_WEBAUTHN_LIST,
   IDENTITY_WEBAUTHN_REGISTER_VERIFY,
@@ -4776,6 +4811,10 @@ const part_pay_founder_admin_procedures: readonly ProcedureRecord[] = [
   PAY_FOUNDER_ADMIN_CONTROL_APPROVALS_DECIDE,
   PAY_FOUNDER_ADMIN_CUSTODY_TASKS_APPROVE,
   PAY_FOUNDER_ADMIN_CUSTODY_TASKS_REJECT,
+  PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_FREEZE,
+  PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_UNFREEZE,
+  PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_MARK_COUNTERPARTY_PENDING,
+  PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_RELEASE,
 ];
 
 const part_pay_fraud_procedures: readonly ProcedureRecord[] = [PAY_FRAUD_LIST_OPEN_REVIEWS];
@@ -4800,6 +4839,10 @@ const part_pay_kyb_procedures: readonly ProcedureRecord[] = [
   PAY_KYB_DOCUMENTS_UPLOAD,
   PAY_KYB_REQUESTS_LIST,
   PAY_KYB_DOCUMENTS_REVIEW,
+  PAY_KYB_REQUESTS_CREATE,
+  PAY_KYB_REQUESTS_CLOSE,
+  PAY_KYB_APPLICATION_START,
+  PAY_KYB_APPLICATION_CHANGE_TYPE,
 ];
 
 const part_pay_mandate_procedures: readonly ProcedureRecord[] = [PAY_MANDATE_LIST, PAY_MANDATE_CANCEL, PAY_MANDATE_GET];
@@ -4827,6 +4870,7 @@ const part_pay_merchant_catalog_procedures: readonly ProcedureRecord[] = [
   PAY_MERCHANT_CATALOG_AVAILABILITY_SET,
   PAY_MERCHANT_CATALOG_PRICES_QUOTE,
   PAY_MERCHANT_CATALOG_PRICES_CHOICES,
+  PAY_MERCHANT_CATALOG_PRODUCTS_LIST,
 ];
 
 const part_pay_merchant_checkout_methods_procedures: readonly ProcedureRecord[] = [PAY_MERCHANT_CHECKOUT_METHODS_PREVIEW];
@@ -4914,6 +4958,7 @@ const part_pay_merchant_ops_procedures: readonly ProcedureRecord[] = [
   PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER,
+  PAY_MERCHANT_OPS_DISPUTES_LIST,
 ];
 
 const part_pay_merchant_procedures: readonly ProcedureRecord[] = [
@@ -4943,6 +4988,7 @@ const part_pay_merchant_procedures: readonly ProcedureRecord[] = [
   PAY_MERCHANT_BUSINESS_PROFILE_CONFIRM,
   PAY_MERCHANT_BUSINESS_PROFILE_SET_SECOND_APPROVAL,
   PAY_MERCHANT_CHECKOUT_SETTINGS_GET,
+  PAY_MERCHANT_CREATE,
 ];
 
 const part_pay_merchant_receiving_wallet_procedures: readonly ProcedureRecord[] = [
@@ -4951,7 +4997,11 @@ const part_pay_merchant_receiving_wallet_procedures: readonly ProcedureRecord[] 
   PAY_MERCHANT_RECEIVING_WALLET_SAVE,
 ];
 
-const part_pay_merchant_stores_procedures: readonly ProcedureRecord[] = [PAY_MERCHANT_STORES_ARCHIVE, PAY_MERCHANT_STORES_REOPEN];
+const part_pay_merchant_stores_procedures: readonly ProcedureRecord[] = [
+  PAY_MERCHANT_STORES_ARCHIVE,
+  PAY_MERCHANT_STORES_REOPEN,
+  PAY_MERCHANT_STORES_LIST,
+];
 
 const part_pay_pay_halts_procedures: readonly ProcedureRecord[] = [PAY_PAY_HALTS_STATUS];
 

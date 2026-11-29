@@ -31,6 +31,7 @@ import {
   PAY_MERCHANT_OPS_INVOICES_REISSUE_LINK,
   PAY_MERCHANT_OPS_INVOICES_VOID,
   PAY_MERCHANT_OPS_INVOICES_MARK_PAID_BY_PAYMENT,
+  PAY_MERCHANT_OPS_DISPUTES_LIST,
 } from '@intafaced/contracts/pay-merchant-ops-procedures';
 import {
   PAY_SUBSCRIPTION_PRODUCT_READY,
@@ -103,9 +104,8 @@ export const paymentsApi = ({ query, list, queryRecord, mutateRecord, queryRecor
     cursor: string | undefined,
     signal?: AbortSignal,
   ) =>
-    list(
-      'merchantOps.disputes.list',
-      p.disputeSchema,
+    listRecord(
+      PAY_MERCHANT_OPS_DISPUTES_LIST,
       { ...(cursor ? { cursor } : {}), ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)) },
       signal,
     ),
@@ -120,8 +120,6 @@ export const paymentsApi = ({ query, list, queryRecord, mutateRecord, queryRecor
   }) => mutateRecord(PAY_MERCHANT_OPS_DISPUTES_UPLOAD_EVIDENCE, input),
   evidenceFile: (evidenceId: string) => queryRecord(PAY_MERCHANT_OPS_DISPUTES_GET_EVIDENCE, { evidenceId }),
   disputeSummary: (signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_DISPUTES_SUMMARY, {}, signal),
-  disputes: (cursor: string | undefined, status: string, signal?: AbortSignal) =>
-    list('merchantOps.disputes.list', p.disputeSchema, { ...(cursor ? { cursor } : {}), ...(status ? { status } : {}) }, signal),
   dispute: (disputeId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_DISPUTES_GET, { disputeId }, signal),
   addEvidence: (input: {
     disputeId: string;

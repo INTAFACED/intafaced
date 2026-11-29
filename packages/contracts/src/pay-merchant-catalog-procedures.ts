@@ -29,6 +29,8 @@ import {
   priceQuoteSchema,
   priceChoicesInputSchema,
   priceChoicesSchema,
+  productListInputSchema,
+  productListSchema,
 } from './merchant-catalog.js';
 import { productAvailabilitySchema, productAvailabilitySetInputSchema } from './merchant-stores.js';
 
@@ -366,6 +368,21 @@ export const PAY_MERCHANT_CATALOG_PRICES_CHOICES = defineProcedure({
   refusals: {},
   input: priceChoicesInputSchema,
   output: priceChoicesSchema,
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_CATALOG_PRODUCTS_LIST = defineProcedure({
+  ...base,
+  name: 'pay.merchantCatalog.products.list',
+  kind: 'query',
+  path: 'merchantCatalog.products.list',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: productListInputSchema,
+  output: productListSchema,
   samples: [
     { verdict: 'accept', input: {} },
     { verdict: 'refuse', input: 42 },

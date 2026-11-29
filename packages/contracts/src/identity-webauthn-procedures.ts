@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
-import { authenticationOptions, registrationOptions } from './identity-call-schemas.js';
+import { authenticationOptions, registrationOptions, sessionOutput } from './identity-call-schemas.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
@@ -38,6 +38,47 @@ export const IDENTITY_WEBAUTHN_AUTH_OPTIONS = defineProcedure({
   output: authenticationOptions,
   samples: [
     { verdict: 'accept', input: { identifier: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+/** Sign in with a passkey: the assertion for the options `authOptions` gave this identifier opens a session. */
+export const IDENTITY_WEBAUTHN_AUTH_VERIFY = defineProcedure({
+  ...base,
+  name: 'identity.webauthn.authVerify',
+  kind: 'mutation',
+  path: 'webauthn.authVerify',
+  access: { caller: 'public' },
+  refusals: {},
+  input: z.object({
+    identifier: z.string().min(1),
+    credential: z.object({
+      id: z.string().min(1),
+      rawId: z.string().min(1),
+      type: z.literal('public-key'),
+      response: z.object({
+        clientDataJSON: z.string().min(1),
+        authenticatorData: z.string().min(1),
+        signature: z.string().min(1),
+        userHandle: z.string().nullish(),
+      }),
+      clientExtensionResults: z.record(z.string(), jsonValueSchema).optional(),
+    }),
+  }),
+  output: sessionOutput,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        identifier: 'USDC',
+        credential: {
+          id: 'USDC',
+          rawId: 'USDC',
+          type: 'public-key',
+          response: { clientDataJSON: 'USDC', authenticatorData: 'USDC', signature: 'USDC' },
+        },
+      },
+    },
     { verdict: 'refuse', input: 42 },
   ],
 });

@@ -1481,6 +1481,12 @@ fn with_parties(
             let mut f: Vec<(String, Json)> = vec![
                 ("id".to_owned(), Json::str(a.id.clone())),
                 ("accountId".to_owned(), Json::str(a.account_id.clone())),
+                // The room tells your own payment from a teammate's by these ids (#9792).
+                ("makerUserId".to_owned(), Json::str(a.maker_user_id.clone())),
+                (
+                    "checkerUserId".to_owned(),
+                    opt(a.checker_user_id.as_deref()),
+                ),
                 ("makerHandle".to_owned(), maker),
                 ("makerHandleReason".to_owned(), maker_reason),
             ];

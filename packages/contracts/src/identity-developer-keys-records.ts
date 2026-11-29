@@ -1,6 +1,13 @@
 import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
-import { apiKeyCreateInputSchema, apiKeyCreateOutputSchema, apiKeyRotateInputSchema, apiKeyRotateOutputSchema } from './api-keys.js';
+import {
+  apiKeyCreateInputSchema,
+  apiKeyCreateOutputSchema,
+  apiKeyRotateInputSchema,
+  apiKeyRotateOutputSchema,
+  apiKeySetExpiryInputSchema,
+  apiKeySetExpiryOutputSchema,
+} from './api-keys.js';
 import { optionalFactorProof } from './identity-call-schemas.js';
 
 /** Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends. */
@@ -63,5 +70,24 @@ export const IDENTITY_DEVELOPER_KEYS_APPROVE_ROTATION = defineProcedure({
   samples: [
     { verdict: 'accept', input: { requestId: '11111111-1111-4111-8111-111111111111' } },
     { verdict: 'refuse', input: 42 },
+  ],
+});
+
+/** A key can never move its own end date (or any key's): the delegate refusal comes before anything is read. */
+export const IDENTITY_DEVELOPER_KEYS_SET_EXPIRY = defineProcedure({
+  ...base,
+  name: 'identity.developerKeys.setExpiry',
+  kind: 'mutation',
+  path: 'developerKeys.setExpiry',
+  access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
+  input: apiKeySetExpiryInputSchema.extend({ factorProof: optionalFactorProof }),
+  checks: { iso_instant_holds: { at: 'input.expiresAt', says: 'ISO instant' } },
+  output: apiKeySetExpiryOutputSchema,
+  outputChecks: { api_key_record_holds: { at: 'output.record', says: 'an exact key record' } },
+  samples: [
+    { verdict: 'accept', input: { keyId: '11111111-1111-4111-8111-111111111111', expiresAt: '2026-01-01T00:00:00.000Z' } },
+    { verdict: 'refuse', input: 42 },
+    { verdict: 'refuse', by: 'iso_instant_holds', input: { keyId: '11111111-1111-4111-8111-111111111111', expiresAt: 'ISO' } },
   ],
 });

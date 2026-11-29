@@ -1566,3 +1566,30 @@ export const PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER = defineProcedure({
     { verdict: 'refuse', input: 42 },
   ],
 });
+
+export const PAY_MERCHANT_OPS_DISPUTES_LIST = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.disputes.list',
+  kind: 'query',
+  path: 'merchantOps.disputes.list',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: z.object({
+    limit: limitInput,
+    cursor: cursorInput,
+    status: z.enum(['open', 'contested', 'accepted', 'won', 'lost']).optional(),
+    paymentId: id.optional(),
+    search: z.string().trim().min(1).max(200).optional(),
+    from: iso.optional(),
+    to: iso.optional(),
+    dueAfter: iso.optional(),
+    dueBefore: iso.optional(),
+    deadline: z.enum(['set', 'unset']).optional(),
+  }),
+  output: z.object({ items: z.array(disputeSchema), nextCursor: z.string().nullable() }),
+  outputChecks: { decimal_holds: { at: 'output.items[].amount', says: 'Expected an unsigned exact decimal string' } },
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});

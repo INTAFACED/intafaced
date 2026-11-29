@@ -57,11 +57,11 @@ describe('portal api (W3b reads)', () => {
     const { calls, portal } = harness(() => ok([]));
     await portal.payments(M, 'failed', 50);
     await portal.payments(M, '', 25);
-    await portal.settlements(M, 'posted', 200);
+    await portal.settlementPage(M, { status: 'posted' }, undefined);
     expect(calls.map((c) => procedure(c.url))).toEqual(['payment.list', 'payment.list', 'settlement.list']);
     expect(input(calls[0]!.url)).toEqual({ merchantId: M, limit: 50, status: 'failed' });
     expect(input(calls[1]!.url)).toEqual({ merchantId: M, limit: 25 });
-    expect(input(calls[2]!.url)).toEqual({ merchantId: M, limit: 200, status: 'posted' });
+    expect(input(calls[2]!.url)).toEqual({ merchantId: M, limit: 25, status: 'posted' });
   });
   it('reads one payment, its history and one settlement by id only', async () => {
     const { calls, portal } = harness(() => ok({}));
