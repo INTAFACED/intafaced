@@ -451,7 +451,7 @@ export function founderCookie(value: string, maxAge: number): string {
   return `${ADMIN_COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${Math.max(0, Math.floor(maxAge))}`;
 }
 
-function newFounderSession(value: unknown, now: Date = new Date()): FounderSession {
+export function newFounderSession(value: unknown, now: Date = new Date()): FounderSession {
   if (!value || typeof value !== 'object') throw new AdminSessionError('admin.upstream_invalid', 502);
   const row = value as Record<string, unknown>;
   const session = {

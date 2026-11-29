@@ -21,7 +21,8 @@
  *
  * Not run here, and named as a gap on the run: a real-app journey test (`*.pw.mjs`, which needs the whole stack: the
  * Real-app journeys run proves it on the head), a Rust test, a Foundry forge test (`*.t.sol`, which CI's forge job
- * runs on the head; this job has no forge) and any file whose package runs neither vitest nor node:test. A change
+ * runs on the head; this job has no forge), a Java test under a Maven `src/test/java/` folder (its package's own test
+ * script runs Maven on the head; this job has no Maven run, #7232) and any file whose package runs neither vitest nor node:test. A change
  * whose only tests are of those kinds passes with that warning. A change that touches no test file fails.
  *
  * A change whose every changed file is a test (the bug was in a test, as in #11305) has no code before the fix: nothing
@@ -50,6 +51,8 @@ const REPORTER = fileURLToPath(new URL('./bug-test-base-reporter.mjs', import.me
 /** A test file by its name. Helper files in test folders (fixtures, snapshots) stay at the head but are not run. */
 export const TEST_NAME = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const JOURNEY = /\.pw\.[cm]?[jt]s$/;
+/** A Java test in a Maven layout (`services/svc-fix/src/test/java/...Test.java`, #7232). */
+const JAVA_TEST = /(?:^|\/)src\/test\/java\/.+\.java$/;
 const TEST_DIRS = new Set(['__tests__', '__fixtures__', '__snapshots__', 'fixtures', 'tests', 'test']);
 /** The errors that are a test's own check failing. */
 export const OWN_CHECK = /^(?:AssertionError|TestingLibraryElementError)\b/;
@@ -87,6 +90,8 @@ export function kindOf(path, text, pkg) {
     return { gap: 'a real-app journey test: it needs the whole stack, and the Real-app journeys run proves it on the head' };
   if (path.endsWith('.rs')) return { gap: 'a Rust test, not run on the base here' };
   if (path.endsWith('.t.sol')) return { gap: "a forge test, not run on the base here: CI's forge job runs it on the head" };
+  if (JAVA_TEST.test(path))
+    return { gap: "a Java test, not run on the base here: its package's test script runs it with Maven on the head" };
   if (!TEST_NAME.test(path)) return null;
   if (/from\s+['"]node:test['"]|require\(\s*['"]node:test['"]\s*\)/.test(text)) return 'node';
   const script = String(pkg?.scripts?.test ?? '');

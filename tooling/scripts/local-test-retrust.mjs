@@ -4,7 +4,21 @@
 // running with the check off until the owner turns it on (gateDevice in services/svc-identity/src/auth/trusted-devices.ts);
 // the stack's start does the same for exactly those accounts: it trusts the TEST browser once, as "sign-in". An account
 // that ever had a trusted device (live or removed) is left alone, so a person who removed every device is still asked.
+// It runs once per state folder, and never on a stack people reach on a public name (the hosted beta): there the TEST
+// browser key is public, so trusting it would let anyone holding an account's password skip the new-device code.
 import { createHash } from 'node:crypto';
+
+/** The file in the state folder that records the step ran, so a later start or restart never trusts anyone again. */
+export const RETRUST_DONE_FILE = 'trusted-device-retrust.json';
+
+/**
+ * Whether this start runs the step: `public` for a stack opened on a public origin or with durable Postgres (both set by
+ * tooling/beta/beta-host.mjs), `done` once this folder has run it, else `run`.
+ */
+export function retrustDecision({ publicOrigin, durable, done }) {
+  if (publicOrigin || durable) return 'public';
+  return done ? 'done' : 'run';
+}
 
 const RETRUST_LABEL = 'LOCAL TEST browser (account from before the new-device check)';
 

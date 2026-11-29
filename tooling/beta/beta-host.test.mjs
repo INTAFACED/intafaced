@@ -697,7 +697,7 @@ test('recordLimits keeps the outside limits in status.json and says a new warnin
   fs.writeFileSync(paths.testnet, JSON.stringify({ funder: '0x47e03ee499ba8efff97d8e6459ae2c64e8b28dc6', accounts: {} }));
   // svc-protocol's log, with no signature at the owner's provider in it (#11063).
   fs.writeFileSync(path.join(paths.state, 'logs', 'protocol.log'), '{"level":30,"time":1,"msg":"request completed"}\n');
-  const deps = { spotFree: async () => '68', seatLimit: '' };
+  const deps = { spotFree: async () => '68', seatLimit: '', walletProvider: 'test', paidCeiling: null };
   const limits = await recordLimits(paths, deps);
   assert.deepEqual(
     limits.map((l) => l.name),
@@ -722,17 +722,17 @@ test('recordLimits keeps the outside limits in status.json and says a new warnin
 // #11092, #11567: the beta's new wallets are made at the owner's paid provider, one setting the stack and status read;
 // the automated walkers' accounts stay on the TEST provider, which keeps serving, and the month's paid signatures have a
 // ceiling. The mailbox refusal while the TEST provider is on stays, below.
-test('the beta stays on the TEST provider until the owner sets the paid-signature ceiling; walkers are kept on TEST under his (#11092, #11567)', () => {
-  assert.equal(BETA_PAID_SIGNATURES_PER_MONTH, null, "the ceiling is the owner's number, blank until he sets it");
-  assert.equal(BETA_WALLET_PROVIDER, 'test');
+test("the beta runs the owner's provider under its paid-signature ceiling; walkers are kept on TEST under it (#11092, #11567)", () => {
+  assert.equal(BETA_PAID_SIGNATURES_PER_MONTH, 400, "the ceiling sits inside the owner's recorded budget (project-state#4094)");
+  assert.equal(BETA_WALLET_PROVIDER, 'turnkey', "with the ceiling set, the beta runs the owner's provider");
   const env = stackEnv(betaPaths('/home/x'), {});
   assert.equal(env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET, BETA_WALLET_PROVIDER);
   assert.equal(env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS, AGENTS_INVITE_PREFIX);
-  assert.equal(env.LOCAL_STACK_PAID_SIGNATURES_PER_MONTH, undefined, 'a blank ceiling stays blank');
+  assert.equal(env.LOCAL_STACK_PAID_SIGNATURES_PER_MONTH, '400', 'the ceiling reaches the stack');
   assert.equal(env.LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK, undefined, 'no walk is opted in by default');
   assert.equal(
-    stackEnv(betaPaths('/home/x'), { LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey' }).LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET,
-    'test',
+    stackEnv(betaPaths('/home/x'), { LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'test' }).LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET,
+    'turnkey',
   );
   const protocolEnv = (stack) => {
     const prev = { ...process.env };

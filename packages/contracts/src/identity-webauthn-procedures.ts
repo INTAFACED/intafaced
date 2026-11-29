@@ -64,7 +64,6 @@ export const IDENTITY_WEBAUTHN_AUTH_VERIFY = defineProcedure({
       }),
       clientExtensionResults: z.record(z.string(), jsonValueSchema).optional(),
     }),
-    deviceKey: z.string().min(16).max(128).optional(),
   }),
   output: sessionOutput,
   samples: [

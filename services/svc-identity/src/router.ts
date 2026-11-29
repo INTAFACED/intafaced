@@ -2332,10 +2332,7 @@ export function createIdentityRouter(
         async ({ input, ctx }) => {
           if (!webauthnEnabled) throw new TRPCError({ code: 'FORBIDDEN', message: 'WebAuthn is disabled' });
           try {
-            const session = await auth.confirmWebauthnAuthentication(input.identifier, input.credential, {
-              ip: requestIpAls.getStore(),
-              deviceKey: presentedDeviceKey(ctx, input.deviceKey),
-            });
+            const session = await auth.confirmWebauthnAuthentication(input.identifier, input.credential);
             return sessionWire(ctx, session);
           } catch (err) {
             throw toTrpcError(err);
