@@ -290,27 +290,49 @@ test(`${J} #4 a row click shows that market on the chart at the interval the wor
 
 test(`${J} #5 opens a symbol's details: statistics and market rules, with a stat the service does not serve shown as not served`, async ({
   page,
+  stepPicture,
 }) => {
   await signIn(page, account());
   await openWorkbench(page);
   await row(page, 'BTC/USDT').getByRole('button', { name: 'Details for BTC/USDT' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: 'BTC/USDT details' })).toBeVisible();
-  const ticker = await publicTicker('BTC/USDT');
-  await expect(dialog.getByRole('definition').first()).toHaveText(ticker.last ? ticker.last : 'not served');
   await expect(dialog.locator('dl[aria-label="Statistics"]')).toContainText('not served (spot market)');
-  // The market rules are the service's own: the price step, amount step and minimum amount Edge publishes for BTC/USDT,
-  // and trading open while the market is active.
-  const market = await publicMarket('BTC/USDT');
-  // Orderable when the service's market row says so and the lifecycle it carries is open, as the desk reads it.
-  const orderable = market.orderable === true && (market.lifecycle ? market.lifecycle.state === 'OPEN' : true);
-  expect(await definitions(dialog.locator('dl[aria-label="Market rules"]'))).toEqual({
-    'Price step': market.precision.price ?? 'not served',
-    'Amount step': market.precision.amount ?? 'not served',
-    'Minimum amount': market.limits?.amount?.min ?? 'not served',
-    Trading: orderable ? 'Orderable' : 'Not orderable',
+  // The last price and the market rules are the service's own: the last price Edge serves, and the price step, amount step
+  // and minimum amount Edge publishes for BTC/USDT, with trading open while the market is active. Both are live, so each
+  // round reads Edge and the dialog afresh and the two must agree: Edge's lifecycle is worked out on every read, and main's
+  // run 45698039471 read it as not orderable once, seconds after the page's own read said orderable (its retry agreed).
+  const shown = async () => ({
+    last: await dialog.getByRole('definition').first().innerText(),
+    rules: await definitions(dialog.locator('dl[aria-label="Market rules"]')),
   });
-  await page.keyboard.press('Escape');
+  const served = async () => {
+    const [ticker, market] = await Promise.all([publicTicker('BTC/USDT'), publicMarket('BTC/USDT')]);
+    // Orderable when the service's market row says so and the lifecycle it carries is open, as the desk reads it.
+    const orderable = market.orderable === true && (market.lifecycle ? market.lifecycle.state === 'OPEN' : true);
+    return {
+      last: ticker.last ? ticker.last : 'not served',
+      rules: {
+        'Price step': market.precision.price ?? 'not served',
+        'Amount step': market.precision.amount ?? 'not served',
+        'Minimum amount': market.limits?.amount?.min ?? 'not served',
+        Trading: orderable ? 'Orderable' : 'Not orderable',
+      },
+    };
+  };
+  // A read that fails (Edge answers non-200, BTC/USDT is unlisted, the dialog has no value) fails the step at once, as
+  // before. A round that reads both answers the two side by side, so a timeout shows the dialog against what Edge served.
+  await expect
+    .poll(
+      async () => {
+        const pair = { shown: await shown(), served: await served() };
+        return JSON.stringify(pair.shown) === JSON.stringify(pair.served) ? 'agree' : JSON.stringify(pair);
+      },
+      { message: 'the dialog shows the last price and market rules Edge serves', timeout: 30_000, intervals: [1_000] },
+    )
+    .toBe('agree');
+  // The step ends on the open details dialog, the screen its words name, and its picture is taken there.
+  await stepPicture();
 });
 
 test(`${J} #6 exports the list as a CSV file, and an import adds only the listed markets and reports the rest`, async ({ page }) => {
