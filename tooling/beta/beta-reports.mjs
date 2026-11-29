@@ -100,7 +100,7 @@ export function planReports({ rows, filed = {} }) {
   return { actions, now };
 }
 
-/** gh as the box is signed in: open an issue (its number), find a marker's issue (its number or null), comment. */
+/** gh as the box is signed in: open an issue (its number), find a marker's issue (its number or null), comment, close. */
 export function ghDeps(sh = (args, input) => spawnSync('gh', args, { input, encoding: 'utf8', timeout: 60_000 })) {
   const run = (args, input) => {
     const r = sh(args, input);
@@ -141,6 +141,10 @@ export function ghDeps(sh = (args, input) => spawnSync('gh', args, { input, enco
     },
     comment({ issue, body }) {
       run(['issue', 'comment', String(issue), '-R', REPORT_REPO, '--body-file', '-'], body);
+    },
+    close({ issue, body }) {
+      run(['issue', 'comment', String(issue), '-R', REPORT_REPO, '--body-file', '-'], body);
+      run(['issue', 'close', String(issue), '-R', REPORT_REPO]);
     },
   };
 }

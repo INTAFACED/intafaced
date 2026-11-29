@@ -62,6 +62,8 @@ import { PUBLIC_ORIGIN } from './beta-front.mjs';
 import { INVITED_RECENT_MS, invitedPaths, readInvited, recordInvited } from './beta-invited.mjs';
 import { limitsLine, limitsReport, readLimits } from './beta-limits.mjs';
 import { liveDeps } from './beta-testnet.mjs';
+import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
+import { ghDeps } from './beta-reports.mjs';
 import { LAUNCH_CUSTODY_LAYER } from '../scripts/launch-custody.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
 import { HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
@@ -1073,7 +1075,9 @@ export async function round(paths = betaPaths(), io = {}) {
   async function goBack(failed, updatedAt) {
     // A held commit that fails stands as it is: going back would serve the commit that broke testers.
     if (failed.state === 'up' || held || !good || good === target) return failed;
-    refused = { sha: target, reason: failed.reason, at: new Date(now()).toISOString() };
+    // The check's findings name keys and hosts, never a value (fundsCheck): the refusal's issue quotes them (beta-refused.mjs).
+    const findings = (failed.check ?? []).filter((l) => l.startsWith('FAIL'));
+    refused = { sha: target, reason: failed.reason, at: new Date(now()).toISOString(), ...(findings.length ? { findings } : {}) };
     record();
     log(paths, `back: main ${target.slice(0, 9)} did not come up (${failed.reason}); back to the last good commit ${good.slice(0, 9)}`);
     updating(`main ${target.slice(0, 9)} failed its check; going back to ${good.slice(0, 9)}`, target, good);
@@ -1167,6 +1171,12 @@ async function serve(paths) {
       await round(paths);
     } catch (err) {
       finish(paths, { state: 'down', reason: `round threw: ${err.message}` });
+    }
+    try {
+      for (const line of refusedPass({ status: readJson(paths.status, {}), file: refusedIssuePath(paths.root), deps: ghDeps() }))
+        log(paths, line);
+    } catch (err) {
+      log(paths, `refused issue: ${err.message}`);
     }
     try {
       await recordLimits(paths);
