@@ -1039,12 +1039,18 @@ pub fn publish_usage_alerts(x: &Rt<'_>, owner: Option<&str>) -> Result<i64, RunE
     Ok(published)
 }
 
-/// \`retryUnpaidWindows\`: the person's sealed, unpaid windows retried smallest first on their own keys; the first the
-/// ledger does not take stops the retry, and it and every larger one stay owed.
-pub fn retry_unpaid_windows(x: &Rt<'_>, user_id: &str) -> Result<Amount, RunError> {
+/// \`retryUnpaidWindows\`: the sealed, unpaid windows of this session's payer (the business for a team session),
+/// retried smallest first on their own keys; the first the ledger does not take stops the retry, and it and every
+/// larger one stay owed.
+pub fn retry_unpaid_windows(
+    x: &Rt<'_>,
+    user_id: &str,
+    session_id: &str,
+) -> Result<Amount, RunError> {
     let mut owed = Amount::ZERO;
     let mut stopped = false;
-    for (session_id, window_id, amount) in meter::unpaid_windows(x.pool, user_id)? {
+    for (session_id, window_id, amount) in meter::payer_unpaid_windows(x.pool, user_id, session_id)?
+    {
         if !stopped {
             if settle::settle_window(x.m, x.pool, &session_id, &window_id, x.now).is_ok() {
                 continue;
@@ -1253,7 +1259,7 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
 
     // 2b · Unpaid usage, retried first; what is still owed holds the run back unless the grace covers it.
     if should_meter {
-        let owed = retry_unpaid_windows(x, &s.user_id)?;
+        let owed = retry_unpaid_windows(x, &s.user_id, &s.id)?;
         let grace = x.rt.overage_grace;
         if owed > Amount::ZERO && grace.is_none_or(|g| owed > g) {
             let refusal = match grace {

@@ -1264,6 +1264,81 @@ fn a_run_session_opens_only_with_the_runner_role_and_the_agents_caps_set_and_clo
     assert_eq!(status, "closed");
 }
 
+/// #10105: a team hold counts against the business's balance with every other hold on that business, and never
+/// against the member's personal balance.
+#[test]
+fn team_and_personal_funds_exposure_do_not_bleed_across_payers() {
+    use svc_agents::metering::ports::{Collected, HeldBy, PaymentUnavailable, UsagePayment};
+    use svc_agents::runtime::funds::{FUNDS_READ_DEADLINE_MS, NoBalances, PersonFunds};
+
+    struct FixedPartnerBalance(&'static str);
+    impl UsagePayment for FixedPartnerBalance {
+        fn read(&self, _: &str, _: &str, _: Option<&str>) -> Result<HeldBy, PaymentUnavailable> {
+            Ok(HeldBy::Partner)
+        }
+        fn read_available(
+            &self,
+            _: &str,
+            _: &str,
+            _: Option<&str>,
+        ) -> Result<(HeldBy, Option<String>), PaymentUnavailable> {
+            Ok((HeldBy::Partner, Some(self.0.to_owned())))
+        }
+        fn collect(
+            &self,
+            _: &str,
+            _: &str,
+            _: Amount,
+            _: &str,
+            _: Option<&str>,
+        ) -> Result<Collected, PaymentUnavailable> {
+            Ok(Collected::Refused("unused".to_owned()))
+        }
+    }
+
+    let w = world_or_skip!();
+    w.pool_set("4", &[(ANA, "2"), (BEN, "2")], 1).unwrap();
+    let personal_session = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    w.exec(&format!(
+        "INSERT INTO agents.agent_sessions (id, user_id, agent_id, guardrail, guardrail_version)
+         VALUES ('{personal_session}', '{ANA}', 'probe', '{{\"limits\":{{}}}}', 1)"
+    ));
+
+    let funds = PersonFunds {
+        payment: Box::new(FixedPartnerBalance("1.5")),
+        balances: Box::new(NoBalances),
+        wallets: None,
+        chain: None,
+        deadline_ms: FUNDS_READ_DEADLINE_MS,
+    };
+    let reserve_funded = |user: &str, session: &str, key: &str, amount: &str, team_run: bool| {
+        holds::reserve(
+            w.pool(),
+            &ReserveInput {
+                user_id: user,
+                session_id: session,
+                reservation_key: key,
+                asset_id: "IFC",
+                amount: parse_amount(amount).unwrap(),
+                now: system_now(),
+                agent_cap: Some(parse_amount("100").unwrap()),
+                funds: Some((&funds, "probe")),
+                overage_grace: None,
+                team_run,
+            },
+        )
+    };
+
+    reserve_funded(ANA, ANA_SESSION, "team:ana-1", "1", true).unwrap();
+    let ben_res = reserve_funded(BEN, BEN_SESSION, "team:ben-1", "1", true);
+    assert_eq!(hold_code(ben_res).0, "agents.funds_insufficient");
+    let personal_res = reserve_funded(ANA, personal_session, "personal:ana-1", "1", false);
+    assert!(
+        personal_res.is_ok(),
+        "business hold must not block member's personal balance, got {personal_res:?}"
+    );
+}
+
 // ---- #10104: team runs ask the agent's switches and the owner's own freeze, as `own.session.open` does
 
 fn capped(w: &World, agent: &str) {
