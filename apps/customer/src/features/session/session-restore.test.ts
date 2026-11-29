@@ -657,6 +657,52 @@ describe('tabs talking over the session channel', () => {
     expect(a.controller.getState().session?.accessToken).toBe('newer');
     a.controller.stop();
   });
+  it('a tab still restoring its session at boot honors a cross-tab sign-out (#9746)', async () => {
+    let respond!: (response: Response) => void;
+    const reply = new Promise<Response>((resolve) => {
+      respond = resolve;
+    });
+    const net = fakeFetch(() => reply);
+    const channel: ChannelLike = { onmessage: null, postMessage() {}, close() {} };
+    const controller = createSessionController({
+      refresher: createSessionRefresher({ fetch: net.fetcher, locks: null, retryDelayMs: 0 }),
+      openChannel: () => channel,
+    });
+    try {
+      const boot = controller.start();
+      expect(net.calls).toHaveLength(1);
+      expect(controller.getState().restoring).toBe(true);
+      channel.onmessage?.({ data: { type: 'logout' } });
+      respond(ok(session('late')));
+      await boot;
+      expect(controller.getState()).toMatchObject({ session: null, restoring: false });
+    } finally {
+      controller.stop();
+    }
+  });
+  it('logout in one tab also signs out a tab whose boot refresh is still in flight (#9746)', async () => {
+    const open = bus();
+    const a = tab(open, () => ok(session('a')));
+    let release!: (response: Response) => void;
+    const reply = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    const b = createSessionController({
+      refresher: createSessionRefresher({ fetch: fakeFetch(() => reply).fetcher, locks: null, retryDelayMs: 0 }),
+      openChannel: open,
+    });
+    try {
+      await a.controller.start();
+      const boot = b.start();
+      await a.controller.logout();
+      release(ok(session('b')));
+      await boot;
+      expect(b.getState()).toMatchObject({ session: null, restoring: false });
+    } finally {
+      a.controller.stop();
+      b.stop();
+    }
+  });
   it('does not broadcast a refresh token, and closes its channel on stop', async () => {
     const posted: unknown[] = [];
     let closed = false;
