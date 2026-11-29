@@ -10,7 +10,7 @@ export const PAGE_SIZE = 25;
 /** A record the portal sends to svc-pay. */
 type PayRecord = AppProcedure & { readonly module: 'pay' };
 
-/** A list's input: `limit` may be left out (the first page is `PAGE_SIZE`) or named, as `list`'s input may. */
+/** A list's input: `limit` may be left out (the first page is `PAGE_SIZE`) or named. */
 type ListInput<R extends PayRecord> = Omit<ProcedureInput<R>, 'limit'> &
   Partial<Pick<ProcedureInput<R>, Extract<'limit', keyof ProcedureInput<R>>>>;
 
@@ -32,8 +32,6 @@ export function portalTools(api: ApiClient, userId: string | null) {
       : await api.mutate('pay', procedure, input, schema);
     return result.ok ? result : { ...result, message: refusalText(result) };
   }
-  const list = <T extends z.ZodTypeAny>(procedure: string, item: T, input: Record<string, unknown>, signal?: AbortSignal) =>
-    query(procedure, { limit: PAGE_SIZE, ...input }, p.page(item), signal);
   /** `query` by the call's written record: its path, input type and answer come from the record svc-pay mounts. */
   async function queryRecord<R extends PayRecord>(
     record: R,
@@ -65,7 +63,7 @@ export function portalTools(api: ApiClient, userId: string | null) {
     const result = await api.call(record, input, opts?.keepalive ? { keepalive: true } : {});
     return result.ok ? result : { ...result, message: refusalText(result) };
   }
-  /** `list` by the call's written record: the first page of `PAGE_SIZE` unless the input names its own, the rest as given. */
+  /** A list by the call's written record: the first page of `PAGE_SIZE` unless the input names its own, the rest as given. */
   const listRecord = <R extends PayRecord>(record: R, input: ListInput<R>, signal?: AbortSignal) =>
     queryRecord(record, { limit: PAGE_SIZE, ...input } as ProcedureInput<R>, signal);
   /** `listRecord` read through this caller's own stricter row schema, as `queryRecordAs` reads its answer. */
@@ -76,6 +74,6 @@ export function portalTools(api: ApiClient, userId: string | null) {
     destination: { merchantId: string; railId: string; kind: string; ref: string },
     proof: DestinationProof,
   ) => signedIn() ?? confirmDestination(api, destination, proof);
-  return { userId, query, mutate, list, queryRecord, queryRecordAs, mutateRecord, listRecord, listRecordAs, confirmDestinationStepUp };
+  return { userId, query, mutate, queryRecord, queryRecordAs, mutateRecord, listRecord, listRecordAs, confirmDestinationStepUp };
 }
 export type PortalTools = ReturnType<typeof portalTools>;
