@@ -189,6 +189,23 @@ describe('preview', () => {
     });
   });
 
+  it('shows no immediate fill for a post-only order that would cross, which submit refuses on the same book (#9965)', async () => {
+    const { sim, account, run } = world();
+    await seedTestVenue(sim);
+    sim.deposit(account, 'USDC', a('100000'), 'dep:post-only');
+    // At 60020 a GTC buy meets the seeded asks now; the same order post-only takes nothing.
+    expect((await sim.preview(account, order({}))).value).toMatchObject({
+      role: 'taker',
+      fill: { known: true, value: { amount: a('0.5') } },
+    });
+    const crossing = order({ timeInForce: 'ALO' });
+    expect((await sim.preview(account, crossing)).value).toMatchObject({
+      role: 'maker',
+      fill: { known: true, value: { amount: 0n, averagePrice: null } },
+    });
+    expect(await run(crossing)).toMatchObject({ accepted: false, refusal: { detail: 'post-only order would take liquidity' } });
+  });
+
   it('refuses what prepare refuses on its face', async () => {
     const { sim, account } = world();
     // A market the TEST venue does not list (ETH-USDC is listed since J-cex-spot-16).
