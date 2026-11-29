@@ -226,6 +226,31 @@ describe('per-alert channels', () => {
     expect(email.sent).toHaveLength(1);
   });
 
+  it('a one-shot alert cancelled while its email waits on a retry is never sent, by a sweep or a check now (#11712)', async () => {
+    const { ChannelDeliveryError } = await import('../channels/channel.js');
+    class RetryEmail extends SentEmail {
+      attempts = 0;
+      override async deliver(message: OutboundMessage) {
+        if (++this.attempts === 1) {
+          throw new ChannelDeliveryError('email', 'TEST gateway unavailable', { retryable: true, status: 503 });
+        }
+        return super.deliver(message);
+      }
+    }
+    const email = new RetryEmail();
+    const mark = { price: '101' };
+    const h = await harness({ email, confirmedEmail: true, price: mark });
+    const alert = await h.alerts.create({ ...rule, channels: ['email'] });
+    await h.alerts.evaluateDueAlerts();
+    await h.alerts.cancel(USER, alert.id);
+    mark.price = '99';
+    await h.alerts.evaluateDueAlerts();
+    await h.alerts.evaluateAlert(USER, alert.id);
+    expect(email.attempts).toBe(1);
+    expect(email.sent).toHaveLength(0);
+    expect((await h.alertStore.get(USER, alert.id))!.status).toBe('cancelled');
+  });
+
   it('a one-shot alert whose email failed permanently is marked fired and never tried again', async () => {
     const { ChannelDeliveryError } = await import('../channels/channel.js');
     class BadAddress extends SentEmail {

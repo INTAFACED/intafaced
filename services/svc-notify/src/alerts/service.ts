@@ -1014,7 +1014,7 @@ export class AlertService {
 
     const repeating = alert.frequency === 'every_crossing';
     let firing = outcome.kind === 'fire' ? { markPrice: outcome.markPrice, at } : null;
-    if (firing === null && !ooa && !repeating) firing = await this.unfinishedFiring(alert);
+    if (firing === null && !ooa && !repeating && alert.status === 'active') firing = await this.unfinishedFiring(alert);
 
     if (firing !== null) {
       // A repeating alert numbers its triggers, so each crossing is its own inbox row even at the same mark.
