@@ -123,9 +123,16 @@ function candidates(schema, depth = 0, key = '') {
         const fake = `placeholder${'x'.repeat(Math.max(0, min - 11))}`;
         const fits = fake.length <= max && (!schema.pattern || new RegExp(schema.pattern, 'u').test(fake));
         if (fits) return [fake];
-        // A pattern that cannot carry a self-declaring placeholder (save an EVM address or <=2 chars, which
-        // secret-scan.mjs accepts) gets no sample, so a run never writes a credential-shaped literal.
-        return list.filter((s) => /^0x[0-9a-f]{40}$/i.test(s) || /^.{1,2}$/.test(s) || /placeholder|sample/i.test(s));
+        // A pattern that cannot carry a self-declaring placeholder gets no sample, so a run never writes a
+        // credential-shaped literal; save the shapes secret-scan.mjs accepts: an EVM address, <=2 chars, and under `key`
+        // a business key whose hex is one digit repeated (`announcement:0000000000000000`, EMPTY_BUSINESS_KEY_VALUE).
+        return list.filter(
+          (s) =>
+            /^0x[0-9a-f]{40}$/i.test(s) ||
+            /^.{1,2}$/.test(s) ||
+            /placeholder|sample/i.test(s) ||
+            (key === 'key' && /^[a-z]+(?:[._-][a-z]+)*:([0-9a-f])\1{7,63}$/.test(s)),
+        );
       }
       return list.slice(0, 6);
     }
