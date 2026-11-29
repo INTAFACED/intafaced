@@ -21,6 +21,7 @@ import { ownSpotMarket } from './own-market.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { connectWhenAsked } from './dex.mjs';
 import { testWalletKey } from './test-wallet.mjs';
+import { ageRecord } from './test-age.mjs';
 import { continueInWallet, openVenueDesk, testDeposit, venueBalance, venueForThisFile, venueRecord, walletDoorAct } from './venue.mjs';
 
 // J-identity-01, in the running app (docs/roadmap/journeys.json): sign up with an email, get the code, land signed in.
@@ -431,7 +432,9 @@ async function unprovedAccount() {
     body: JSON.stringify({ deviceKey: DEVICE_KEY, handle: who.handle, email: who.email, password: who.password, region: 'DE' }),
   });
   expect(res.status).toBe(200);
-  return who;
+  const userId = (await res.json()).result?.data?.userId;
+  expect(userId).toMatch(/^[0-9a-f-]{36}$/);
+  return { ...who, userId };
 }
 
 async function signIn(page, who) {
@@ -454,6 +457,15 @@ async function nextLink(email, seen) {
 
 /** The stack's TEST interval between two confirmation mails (tooling/scripts/local-stack-services/identity.mjs). */
 const CONFIRM_RESEND_SECONDS = 10;
+
+/**
+ * The interval between two confirmation mails passes for this one person, through identity's TEST age door, instead of
+ * being waited out: their requests are made a little more than the interval older, all their times together.
+ */
+async function intervalPassed(who) {
+  const aged = await ageRecord('identity', 'email_confirmation', who.userId, CONFIRM_RESEND_SECONDS * 1000 + 1_000);
+  expect(Date.parse(aged.newestRequestAt)).toBeLessThan(Date.now() - CONFIRM_RESEND_SECONDS * 1000);
+}
 
 test(`${J} #7 Account shows "verify your email", sends a code and the person types it: the email shows verified; an early resend says the seconds left`, async ({
   page,
@@ -553,7 +565,7 @@ test(`${J} #6 an old link from a mail shows "link expired" and a used one "link 
   await expect(page.getByRole('alert')).toContainText('runs out after a while');
 
   // A used link: a new one (after the interval), used once to verify, then opened again from the same mail.
-  await page.waitForTimeout(CONFIRM_RESEND_SECONDS * 1000 + 500);
+  await intervalPassed(who);
   await page.goto('/uc/account');
   await page
     .getByRole('region', { name: 'Verify your email address', exact: true })
@@ -601,13 +613,13 @@ test(`${J} #7b asking for more confirmation emails than the hour allows says how
   await page.goto('/uc/account');
   const banner = page.getByRole('region', { name: /Verify your email address/i });
   for (let i = 0; i < 5; i++) {
-    // Each ask waits out the interval between two mails, so only the hourly budget refuses the sixth.
-    if (i > 0) await page.waitForTimeout(CONFIRM_RESEND_SECONDS * 1000 + 500);
+    // Before each ask the interval between two mails has passed, so only the hourly budget refuses the sixth.
+    if (i > 0) await intervalPassed(who);
     await banner.getByRole('button', { name: 'Send confirmation email', exact: true }).click();
     await expect(banner.getByRole('status')).toContainText('on its way');
     await expect(banner.getByRole('alert')).toHaveCount(0);
   }
-  await page.waitForTimeout(CONFIRM_RESEND_SECONDS * 1000 + 500);
+  await intervalPassed(who);
   await expect.poll(() => mailedConfirmLinks(who.email).length).toBe(5);
   await banner.getByRole('button', { name: 'Send confirmation email', exact: true }).click();
   await expect(banner.getByRole('alert')).toContainText(/You can ask again in \d+ min\./);
