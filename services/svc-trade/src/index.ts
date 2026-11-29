@@ -136,6 +136,8 @@ import { VenueDailyLossLimits } from './venue/daily-loss-limit.js';
 import { ageDailyLossLimit } from './venue/daily-loss-limit-store.js';
 import { VenueSpotConditionals } from './venue/spot-conditionals.js';
 import { SqlSpotConditionalStore } from './venue/spot-conditional-store.js';
+import { VenueAlgoOrders } from './venue/venue-algo.js';
+import { SqlVenueAlgoStore } from './venue/venue-algo-store.js';
 import { routingReport } from './venue/routing-report.js';
 import { claimReader, wireBuilderFees } from './builder-fee/wire.js';
 import { runVenueFeeShares } from './copy/venue-fee-share.js';
@@ -612,6 +614,12 @@ const venueSpotConditionals = userVenue
       now: () => new Date(),
     })
   : null;
+// A TWAP on the person's own venue account (J-cex-spot-15 #6): held by our engine, each slice sent under the same spot-order
+// key the person approved, ticked with the protections. Off with the door.
+const venueAlgo =
+  userVenue && venueSpotConditionals
+    ? new VenueAlgoOrders({ door: userVenue, store: new SqlVenueAlgoStore(sql), agent: venueSpotConditionals, now: () => new Date() })
+    : null;
 // Auto top-up of an isolated position's margin on the person's own venue account (J-derivatives-06 #4): one agent-signed
 // margin change per crossing of the person's level, within the position's cap and the permission's own cap, ticked with
 // the protections. Off with the door.
@@ -678,6 +686,7 @@ if (venueProtections && protectionEngineMs > 0) {
     Promise.all([
       venueProtections.tick(),
       venueSpotConditionals?.tick(),
+      venueAlgo?.tick(),
       venueAutoTopUp?.tick(),
       venueRiskAlerts?.tick(),
       venueProfitLocks?.tick(),
@@ -2150,6 +2159,7 @@ registerPrivateRest(app, {
   ownAgentRebalance,
   venueProtections,
   venueSpotConditionals,
+  venueAlgo,
   liveRuns,
   venueSellQuotes,
   venueConverts,
