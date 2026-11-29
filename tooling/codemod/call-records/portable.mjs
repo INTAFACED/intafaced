@@ -205,9 +205,32 @@ function down(q, n, step) {
   return undefined;
 }
 
+/**
+ * A shape built from a closed list of keys, each to one schema: `Object.fromEntries(KEYS.map((k) => [k, setting]))`, with
+ * KEYS an array of strings (`as const` or not). The schema of `name`, when it is one of KEYS.
+ */
+function fromEntriesValue(q, n, name) {
+  n = unwrap(n);
+  if (n?.type !== 'CallExpression' || text(q, n.callee) !== 'Object.fromEntries' || n.arguments.length !== 1) return undefined;
+  const map = unwrap(n.arguments[0]);
+  if (map?.type !== 'CallExpression' || map.callee.type !== 'MemberExpression' || map.callee.property?.name !== 'map') return undefined;
+  const fn = unwrap(map.arguments[0]);
+  const pair = fn?.type === 'ArrowFunctionExpression' && fn.params.length === 1 ? returnedExpr(fn) : undefined;
+  const param = fn?.params[0]?.type === 'Identifier' ? fn.params[0].name : undefined;
+  if (pair?.type !== 'ArrayExpression' || pair.elements.length !== 2 || unwrap(pair.elements[0])?.type !== 'Identifier') return undefined;
+  if (unwrap(pair.elements[0]).name !== param) return undefined;
+  const keys = follow(q, map.callee.object);
+  if (keys?.n?.type !== 'ArrayExpression') return undefined;
+  const names = keys.n.elements.map((e) => literal(e));
+  if (names.some((k) => typeof k !== 'string') || !names.includes(name)) return undefined;
+  return { q, n: pair.elements[1] };
+}
+
 /** A key of an object shape (spreads of another shape followed), with the file it is in. */
 function propIn(q, shapeNode, name) {
   const f = follow(q, shapeNode);
+  const built = f && fromEntriesValue(f.q, f.n, name);
+  if (built) return built;
   if (!f || f.n?.type !== 'ObjectExpression') return undefined;
   for (const pr of [...f.n.properties].reverse()) {
     if (pr.type === 'Property' && keyOf(pr) === name) return { q: f.q, n: pr.value, prop: pr };
@@ -308,6 +331,10 @@ function fix(target, construct) {
  * The `.refine(..., message)` a refined schema carries where it is written: its words, and a name for the check (the
  * schema's own name when it has one, else the key it sits under). A `.superRefine` says what its issues' messages say.
  */
+/** A refine's or an issue's own words: zod 4 writes them as `error`, zod 3 (and older code here) as `message`. */
+const messageOf = (obj) =>
+  literal(obj.properties.find((pr) => pr.type === 'Property' && (keyOf(pr) === 'message' || keyOf(pr) === 'error'))?.value);
+
 function refinementOf(target, doorNames) {
   let found = follow(target.q, target.n);
   let named = unwrap(target.n)?.type === 'Identifier' ? unwrap(target.n).name : undefined;
@@ -316,13 +343,23 @@ function refinementOf(target, doorNames) {
   const transparent = (name) => WRAPPERS.includes(name) || name === 'default' || name === 'readonly';
   for (let i = 0; found && i < 10; i++) {
     const { base, factory, methods } = chainOf(found.n);
+    // `plainWords.pipe(z.string().max(500))`: the refine is the piped-from schema's, when what it pipes into has none.
+    const pipe = !factory && methods.find((m) => m.name === 'pipe');
+    if (pipe && methods.every((m) => m === pipe || transparent(m.name)) && !refinedChain(found.q, pipe.call.arguments[0])) {
+      if (unwrap(pipe.receiver)?.type === 'Identifier') named = unwrap(pipe.receiver).name;
+      found = follow(found.q, pipe.receiver);
+      continue;
+    }
     if (factory === 'lazy' && methods.every((m) => transparent(m.name))) {
       const inner = returnedExpr(base.arguments[0]);
       if (!inner) break;
       found = follow(found.q, inner);
       continue;
     }
-    if (!factory && methods.length && methods.every((m) => transparent(m.name))) {
+    // `decimalSchema.regex(...)`, `amount.trim()`: a chain that adds no refine of its own carries its base's. A `.pipe`
+    // is not one: what it pipes into may hold a refine of its own (the pipe rule above decides it).
+    const ownRefine = methods.some((m) => m.name === 'refine' || m.name === 'superRefine' || m.name === 'pipe');
+    if (!factory && methods.length && (methods.every((m) => transparent(m.name)) || !ownRefine)) {
       if (unwrap(base)?.type === 'Identifier') named = unwrap(base).name;
       found = follow(found.q, base);
       continue;
@@ -351,11 +388,7 @@ function refinementOf(target, doorNames) {
     }
     if (m.name !== 'refine') continue;
     const msg = m.call.arguments[1];
-    const words =
-      literal(msg) ??
-      (msg?.type === 'ObjectExpression'
-        ? literal(msg.properties.find((pr) => pr.type === 'Property' && keyOf(pr) === 'message')?.value)
-        : undefined);
+    const words = literal(msg) ?? (msg?.type === 'ObjectExpression' ? messageOf(msg) : undefined);
     if (!words) {
       const fn = m.call.arguments[0];
       const doorName = fn && msg === undefined ? doorNames?.get(squash(text(found.q, fn))) : undefined;
@@ -371,6 +404,12 @@ function refinementOf(target, doorNames) {
   // One refine, named by the door: the record's check takes the door's name, so both sides call the rule the same.
   const name = byDoor.length === 1 && says.length === 1 ? byDoor[0] : `${own.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase()}_holds`;
   return { key: `${found.q.file}:${found.n.start}`, name, says: says.join('; ') };
+}
+
+/** True when a schema expression (followed through its names) carries a `.refine` or `.superRefine` in its own chain. */
+function refinedChain(q, n) {
+  const f = follow(q, n);
+  return !f || chainOf(f.n).methods.some((m) => m.name === 'refine' || m.name === 'superRefine');
 }
 
 /**
@@ -402,10 +441,7 @@ function superRefineWords(q, fn) {
     if (prop === 'push' && n.callee.object.type === 'MemberExpression' && n.callee.object.property?.name === 'issues') unnamed = true;
     if (prop !== 'addIssue') return;
     const arg = unwrap(n.arguments[0]);
-    const words =
-      arg?.type === 'ObjectExpression'
-        ? literal(arg.properties.find((pr) => pr.type === 'Property' && keyOf(pr) === 'message')?.value)
-        : literal(arg);
+    const words = arg?.type === 'ObjectExpression' ? messageOf(arg) : literal(arg);
     if (words === undefined) unnamed = true;
     else if (!says.includes(words)) says.push(words);
   });

@@ -18,7 +18,7 @@ import { useVenueApi } from '../../features/trade/venue/VenueKit';
 import type { VenueStakingAccount, VenueVaultHoldings } from '../../features/trade/venue-api';
 import { formatAmount, parseAmount } from '../../shared/money';
 import { isTestBuild } from '../../shared/test-build';
-import { readWallet, venueRows, type NodeRead, type VenueRow, type WalletRead, type WalletToken } from './where-it-sits';
+import { readWallet, venueRows, walletTokens, type NodeRead, type VenueRow, type WalletRead } from './where-it-sits';
 import { PAR_ASSETS, quoteFromCandles, standing, type PartRead, type VenueMarketQuotes, type VenueQuote } from './standing';
 
 /** How often each source is read again while a room is open. */
@@ -32,18 +32,12 @@ export function useWalletRead(owner: string, chainId: number) {
   const transport = useApi();
   const protocol = useMemo(() => createProtocolApi(transport), [transport]);
   const pairs = useResource((signal) => protocol.ammPairs(signal), 'assets:pairs');
-  const tokens = useMemo<WalletToken[]>(() => {
-    const native = nativeCurrency(chainId);
-    const listed = pairs.resource.status === 'ready' ? pairs.resource.data.tokens : [];
-    return [
-      ...(native ? [{ address: null, symbol: native.symbol, decimals: native.decimals }] : []),
-      ...listed.map((token) => ({ address: token.address, symbol: token.symbol, decimals: token.decimals })),
-    ];
-  }, [pairs.resource, chainId]);
+  const tokens = useMemo(() => walletTokens(nativeCurrency(chainId), pairs.resource), [pairs.resource, chainId]);
   const node: NodeRead = (method, params) => wallet.read(method, params);
-  const key = `${owner}:${chainId}:${tokens.map((token) => token.symbol).join(',')}`;
+  const key = `${owner}:${chainId}:${tokens === null ? 'tokens-loading' : tokens.map((token) => token.symbol).join(',')}`;
+  // Not read until the token list has answered: the wallet part stays "reading" rather than read without its tokens.
   return usePolled<WalletRead>(
-    async () => ({ ok: true as const, data: await readWallet(node, chainId, owner, tokens) }),
+    async () => (tokens === null ? null : { ok: true as const, data: await readWallet(node, chainId, owner, tokens) }),
     key,
     READ_EVERY_MS,
   );

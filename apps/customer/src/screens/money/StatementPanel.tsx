@@ -7,6 +7,7 @@ import { moneyCopy } from './copy';
 import { decodeBase64, lastFullMonth, monthIsOver, monthRange, saveFile, shortFingerprint } from './statement-model';
 import { useSession } from '../../features/session/session';
 import { statementCentreCopy } from '../../features/money/statement-centre-copy';
+import { LinkLine } from '../../features/money/link-line';
 import { BANK_STATEMENTS_EXPORT } from '@intafaced/contracts/bank-statements-procedures';
 
 type Outcome = { kind: 'done'; filename: string; rows: number; fingerprint: string } | { kind: 'error'; words: string } | null;
@@ -70,12 +71,7 @@ export function StatementPanel() {
     >
       <h2 className="lt-heading">{t('Statement')}</h2>
       <p className="lt-hint">{t('Statement hint')}</p>
-      <p className="lt-hint">
-        <a className="lt-link" href="/bank/statements">
-          {centre.t('activityLink')}
-        </a>{' '}
-        {centre.t('activityLinkHint')}
-      </p>
+      <LinkLine className="lt-hint" href="/bank/statements" label={centre.t('activityLink')} hint={centre.t('activityLinkHint')} />
       <div className="lt-toolbar">
         <Field
           type="month"

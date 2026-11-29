@@ -14,6 +14,12 @@ export interface Profiles {
   businesses: BusinessProfile[];
   /** `personal`, or `business:<id>` of a business the person belongs to. */
   active: string;
+  /**
+   * True while a stored business choice waits on the list: `active` says Personal then only because the choice is not
+   * proved yet, so a read that carries the profile holds until this is false, rather than asking for the wrong one
+   * (J-bank-01 #7).
+   */
+  unproved: boolean;
   business: BusinessProfile | null;
   notice: ProfileNotice | null;
   reload: () => void;
@@ -38,6 +44,7 @@ export function useProfiles(api: ApiClient, userId: string | null): Profiles {
       status: resource.status === 'ready' ? 'ready' : resource.status === 'loading' ? 'loading' : 'unread',
       businesses,
       ...resolved,
+      unproved: activeProfile.startsWith('business:') && resource.status === 'loading',
       reload,
     };
   }, [resource, activeProfile, reload]);

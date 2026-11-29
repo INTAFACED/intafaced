@@ -1,6 +1,7 @@
 import { routingProcedures } from './desk-routing-router.js';
 import type { DeskRouting } from './desk-routing.js';
 import { TRPCError } from '@trpc/server';
+import { AuthError } from '@intafaced/auth';
 import { WithdrawalFreezes } from './withdrawal-freeze.js';
 import { withdrawalFreezeProcedures } from './withdrawal-freeze-router.js';
 import { AccountFreezes } from './account-freeze.js';
@@ -143,6 +144,8 @@ const responseTargetPolicySchema = z.object({
 
 export function mapError(err: unknown): never {
   if (err instanceof SupportError) throw supportTrpcError(err);
+  // A guard's refusal (a missing scope) is the 403 the scoped doors answer, with its code on `cause`.
+  if (err instanceof AuthError) throw new TRPCError({ code: 'FORBIDDEN', message: err.message, cause: err });
   throw err;
 }
 

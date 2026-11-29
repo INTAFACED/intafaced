@@ -2,6 +2,7 @@
  * The user-venue door's REST routes (B1; src/venue/user-venue-door.ts), for the signed-in customer:
  *
  *   GET  /api/v1/venue/status                          `{ enabled: false }` when the door is off; else the venue, TEST label, chain id
+ *   GET  /api/v1/venue/demo                            J-cex-spot-15 #8: the demo environment (a TEST venue) or trade.demo_unavailable; prepare and submit answer `environment`
  *   GET  /api/v1/venue/markets                         the markets we list, each with `listing` (ours) beside the venue's own status
  *   GET  /api/v1/venue/gated-list                      each perpetual open or blocked for this account, every reason (J-derivatives-01 #2)
  *   GET  /api/v1/venue/eligible-instruments            the perpetuals this account is eligible for, each with its settle
@@ -40,7 +41,7 @@
  *   POST /api/v1/venue/convert/limit  { owner, from, to, amount, price, limitKey }   a resting venue order (#8)
  *   POST /api/v1/venue/convert/submit { actionKey, signature }   sent, never on a price past its window (#4)
  *   GET  /api/v1/venue/convert/history?owner=          accepted conversions as the venue records them (#10)
- *   POST /api/v1/venue/prepare   { owner, signer, intent, actionKey?, stepUpApprovalId? }
+ *   POST /api/v1/venue/prepare   { owner, signer, intent, actionKey?, stepUpApprovalId?, retryRefused? }
  *   POST /api/v1/venue/submit    { actionKey, signature }    sent on the venue the action was prepared for
  *   GET  /api/v1/venue/markets/:symbol/venues?owner=&side=   every configured venue for the market (J-derivatives-28 #1)
  *   POST /api/v1/venue/route-preview { owner, intent }       the venue chosen for the order, and why (#2, #4)
@@ -81,6 +82,7 @@ import { StepUpCheckError } from '@intafaced/contracts/step-up-check';
 import {
   VenueRefusalError,
   hasSubAccountReads,
+  isTestVenue,
   VenueWireError,
   decodeVenueWire,
   encodeVenueWire,
@@ -92,14 +94,17 @@ import {
   type VenueCandleInterval,
   VENUE_CANDLE_INTERVALS,
   venueClientOrderId,
+  venueSymbolBody,
 } from '@intafaced/venue-contracts';
 import { toCcxtError } from '../ccxt-errors.js';
 import { privateRead, privateWrite, publicRead } from '../route-inventory.js';
+import { refuseRetailPriceImprovement } from '../spot/rpi.js';
 import { UserVenueDoor, UserVenueDoorError, orderKeyOfIdempotencyKey } from './user-venue-door.js';
 import type { UserVenueRouter } from './venue-router.js';
+import { TRADE_VENUE_DEMO } from '@intafaced/contracts/trade-venue-demo-procedures';
 import { SessionKeys } from './session-key.js';
 import { presentVenueSellQuote, type VenueSellQuotes } from './venue-sell-quotes.js';
-import { presentConversion, presentConvertQuote, presentPairs, type VenueConverts } from './venue-convert.js';
+import { presentConversion, presentConvertQuote, presentPairs, type ConvertSigner, type VenueConverts } from './venue-convert.js';
 import { StatementError } from '../statements/statement-export.js';
 import type { VenueStatements } from './venue-statements.js';
 import type { VenueAdlAcks } from './venue-adl-acks.js';
@@ -255,6 +260,15 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     return deps.requireTradeJurisdiction(req, reply, principal) ? principal : null;
   }
 
+  /**
+   * J-cex-spot-15 #8: a prepare or submit answer names the environment it was made in, by its venue's own proof level:
+   * `demo` on a TEST venue (TEST assets only; our ledger posts nothing), `live` otherwise.
+   */
+  async function labelled<T extends object>(d: UserVenueDoor, value: T) {
+    const test = isTestVenue((await d.venue()).venue);
+    return { ...value, environment: test ? ('demo' as const) : ('live' as const), test };
+  }
+
   /** Run `run` on the door of `venueId` (the primary venue when none is named); `replayed` marks a stored answer. */
   async function answer(
     reply: FastifyReply,
@@ -295,6 +309,12 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     // The primary venue's status as before, and every configured venue with its health (J-derivatives-28).
     const primary = await router.primary.status();
     return reply.code(200).send(encodeVenueWire({ ...primary, routes: router.routes, venues: await router.venues() }));
+  });
+
+  // J-cex-spot-15 #8: the demo environment a bot trades in (TRADE_VENUE_DEMO): a configured TEST venue, or a typed refusal.
+  app.get('/api/v1/venue/demo', privateRead, async (req, reply) => {
+    if (!(await admit(req, reply, 'trade:read'))) return;
+    return answer(reply, async (_d, r) => TRADE_VENUE_DEMO.output.parse(await r.demo()));
   });
 
   app.get('/api/v1/venue/markets', privateRead, async (req, reply) => {
@@ -479,7 +499,8 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     async (req, reply) => {
       return answer(reply, async (d) => {
         const symbol = req.query.symbol ?? '';
-        if (!/^[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$/.test(symbol)) throw new VenueWireError('symbol is a perpetual, as BTC-PERP');
+        if (!/^[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$/.test(venueSymbolBody(symbol)))
+          throw new VenueWireError('symbol is a perpetual, as BTC-PERP');
         const kind = req.query.kind;
         if (kind !== 'mark' && kind !== 'index') throw new VenueWireError('kind is mark or index');
         const since = new Date(req.query.since ?? '');
@@ -503,10 +524,26 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     return answer(reply, async (d) => d.publicFees(), req.query.venueId);
   });
 
-  // J-cex-spot-14 #1 #2: each market we show with the venue's own trading state and session and our listing beside them,
-  // signed in or not: the markets list and /status read the venue, never our own book.
+  // J-cex-spot-14 #1 #2 #5 #6 #7: each market we show with the venue's own trading state, session, opening window, zone,
+  // our listing and upcoming maintenance beside them, signed in or not.
   app.get<{ Querystring: Query }>('/api/v1/venue/market-states', publicRead, async (req, reply) => {
     return answer(reply, async (d) => d.marketStates(), req.query.venueId);
+  });
+
+  // J-cex-spot-14 #8: public venue depth book, tickers and spreads, signed in or not.
+  app.get<{ Querystring: MarketQuery & { depth?: string } }>('/api/v1/venue/public-book', publicRead, async (req, reply) => {
+    return answer(reply, async (d) => d.publicBook(symbolOf(req.query.symbol), whole(req.query.depth, 'depth', 50, 20)), req.query.venueId);
+  });
+  app.get<{ Querystring: Query }>('/api/v1/venue/tickers', publicRead, async (req, reply) => {
+    return answer(reply, async (d) => d.publicTickers(), req.query.venueId);
+  });
+  app.get<{ Querystring: Query }>('/api/v1/venue/spreads', publicRead, async (req, reply) => {
+    return answer(reply, async (d) => d.publicSpreads(), req.query.venueId);
+  });
+
+  // J-cex-spot-14 #9: public market analytics from the venue's own trade tape; blank window refuses trade.analytics_window_unset.
+  app.get<{ Querystring: Query & { window?: string } }>('/api/v1/venue/analytics', publicRead, async (req, reply) => {
+    return answer(reply, async (d) => d.publicAnalytics(symbolOf(req.query.symbol), req.query.window), req.query.venueId);
   });
 
   // J-derivatives-31 #1: the vaults the venue lists, signed in or not, each with its lock-up, leader profit share, value and
@@ -668,7 +705,8 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     return n;
   };
   const symbolOf = (raw: string | undefined) => {
-    if (!raw || !/^[A-Za-z0-9]{1,20}-[A-Za-z0-9]{1,20}$/.test(raw)) throw new VenueWireError('symbol is the venue market, as BTC-USDC');
+    if (!raw || !/^[A-Za-z0-9]{1,20}-[A-Za-z0-9]{1,20}$/.test(venueSymbolBody(raw)))
+      throw new VenueWireError('symbol is the venue market, as BTC-USDC');
     return raw;
   };
   type MarketQuery = Query & { depth?: string; limit?: string; interval?: string; since?: string };
@@ -1091,9 +1129,24 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     }
   }
 
+  /** Refuse the retail price improvement flag on any venue preview or prepare (J-cex-spot-14 #11). */
+  function checkNoRpi(req: FastifyRequest, reply: FastifyReply): boolean {
+    try {
+      refuseRetailPriceImprovement(req.body);
+      if (typeof req.body === 'object' && req.body !== null && 'intent' in req.body) {
+        refuseRetailPriceImprovement(req.body.intent);
+      }
+      return true;
+    } catch (err) {
+      void venueRefusalReply(reply, err);
+      return false;
+    }
+  }
+
   app.post('/api/v1/venue/preview', privateWrite, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
+    if (!checkNoRpi(req, reply)) return;
     const b = bodyOr<{ owner?: string; intent?: VenueIntent; venueId?: string | null; requestDeadline?: string | null }>(req, reply);
     if (!b) return;
     return answer(
@@ -1177,17 +1230,25 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(reply, async (d) => {
-      const b = body<{ owner?: string; quoteId?: string }>(req);
+      const b = body<{ owner?: string; quoteId?: string; signer?: ConvertSigner }>(req);
       return converts()
         .forPerson(forwardedOf(req))
-        .accept(d, principal, { owner: b.owner ?? '', quoteId: b.quoteId ?? '' });
+        .accept(d, principal, { owner: b.owner ?? '', quoteId: b.quoteId ?? '', signer: b.signer });
     });
   });
   app.post('/api/v1/venue/convert/limit', privateWrite, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
     return answer(reply, async (d) => {
-      const b = body<{ owner?: string; from?: string; to?: string; amount?: bigint; price?: bigint; limitKey?: string }>(req);
+      const b = body<{
+        owner?: string;
+        from?: string;
+        to?: string;
+        amount?: bigint;
+        price?: bigint;
+        limitKey?: string;
+        signer?: ConvertSigner;
+      }>(req);
       return converts().limit(d, principal, {
         owner: b.owner ?? '',
         from: b.from ?? '',
@@ -1195,6 +1256,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         amount: b.amount ?? 0n,
         price: b.price ?? 0n,
         limitKey: b.limitKey ?? '',
+        signer: b.signer,
       });
     });
   });
@@ -1220,6 +1282,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
   app.post('/api/v1/venue/prepare', privateWrite, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
+    if (!checkNoRpi(req, reply)) return;
     const b = bodyOr<{
       owner?: string;
       subAccount?: string | null;
@@ -1229,21 +1292,26 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       stepUpApprovalId?: string | null;
       venueId?: string | null;
       requestDeadline?: string | null;
+      retryRefused?: boolean;
     }>(req, reply);
     if (!b) return;
     return answer(
       reply,
       async (d) =>
-        d.prepare(principal, {
-          owner: b.owner ?? '',
-          subAccount: b.subAccount ?? null,
-          signer: b.signer as VenueSigner,
-          intent: b.intent as VenueIntent,
-          actionKey: b.actionKey ?? null,
-          stepUpApprovalId: b.stepUpApprovalId ?? null,
-          idempotencyKey: idempotencyHeader(req) ?? null,
-          requestDeadline: b.requestDeadline ?? null,
-        }),
+        labelled(
+          d,
+          await d.prepare(principal, {
+            retryRefused: b.retryRefused === true,
+            owner: b.owner ?? '',
+            subAccount: b.subAccount ?? null,
+            signer: b.signer as VenueSigner,
+            intent: b.intent as VenueIntent,
+            actionKey: b.actionKey ?? null,
+            stepUpApprovalId: b.stepUpApprovalId ?? null,
+            idempotencyKey: idempotencyHeader(req) ?? null,
+            requestDeadline: b.requestDeadline ?? null,
+          }),
+        ),
       b.venueId,
       (v) => (v as { reused?: boolean }).reused === true,
     );
@@ -1301,11 +1369,15 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           if (key !== '' && key !== fromHeader) throw new VenueWireError('with an Idempotency-Key, leave actionKey out');
           key = fromHeader;
         }
-        return r.submitRequest(principal, {
+        // The venue the action is on, read before anything is sent: once the send went out, its answer is never lost to
+        // a failed label read, and goes back unlabelled instead.
+        const onVenue = await r.doorOfAction(principal, key);
+        const sent = await r.submitRequest(principal, {
           actionKey: key,
           signature: b.signature as VenueSignature,
           requestDeadline: b.requestDeadline ?? null,
         });
+        return labelled(onVenue, sent).catch(() => sent);
       },
       null,
       (v) => (v as { replayed?: boolean }).replayed === true,

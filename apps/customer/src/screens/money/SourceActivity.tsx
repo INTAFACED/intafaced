@@ -10,11 +10,12 @@ import { createVenueAccountApi } from '../../features/protocol/venue-wallet/venu
 import { venueConvertApi } from '../../features/trade/venue-convert-api';
 import { WalletBar, readAllVenueOrders, useAsOfText, useOwner, useVenueApi } from '../../features/trade/venue/VenueKit';
 import type { VenueUp } from '../../features/trade/venue-api';
-import { usePreferences } from '../../shared/preferences';
-import { Amount, Button, StateBlock, Tag } from '@intafaced/ui/lit';
-import { coinHref, fmtAmount, useActivity } from './deps';
+import { currentPreferences, usePreferences } from '../../shared/preferences';
+import { ActivityList, ActivityRow, Amount, AssetIcon, Button, StateBlock, Tag } from '@intafaced/ui/lit';
+import { coinHref, fmtAmount, isHiddenPath, refusalCopy, useActivity } from './deps';
+import { buyHref } from './links';
 import { stamp } from './time';
-import type { ActivityFilters } from './activity-filter';
+import { hasFilters, type ActivityFilters } from './activity-filter';
 import {
   keepLine,
   fillParts,
@@ -23,7 +24,7 @@ import {
   partnerLines,
   typeOf,
   type FillPartKind,
-  unanswerable,
+  partnerAccount,
   venueLines,
   walletLines,
   type SourceKind,
@@ -31,18 +32,13 @@ import {
 } from './activity-sources';
 import { sourcesCopy } from './activity-sources-copy';
 import { CopiedFees } from './CopiedFees';
+import { detailHref } from './activity-detail';
+import { TaxEffects } from './TaxEffects';
 
 type T = ReturnType<typeof sourcesCopy.useCopy>['t'];
 
 /** A figure exactly as its source reports it, to every place it has: a source's fee of 0.000000175 is never shown rounded. */
 const exact = (value: string) => fmtAmount(value, { places: 18 });
-
-const FILTER_WORD = {
-  note: 'filter note',
-  account: 'filter account',
-  year: 'filter year',
-  address: 'filter address',
-} as const;
 
 /** The kit's colour for an amount, by the way the money went. */
 const AMOUNT_TONE = { in: 'lt-up', out: 'lt-down' } as const;
@@ -64,6 +60,7 @@ export function SourceActivity({
   hidden,
   source = null,
   includeOrders = true,
+  recent,
 }: {
   status: VenueUp;
   filters: ActivityFilters;
@@ -73,6 +70,8 @@ export function SourceActivity({
   source?: SourceKind | null;
   /** Group fills by order and include resting (Set aside) and cancelled orders (J-portfolio-03 #3). */
   includeOrders?: boolean;
+  /** Only the newest this many lines, with no lede, notes or filters (Assets' recent activity, owner's pick A). */
+  recent?: number;
 }) {
   const chainId = status.chainId ?? APP_CHAIN_ID;
   return (
@@ -85,13 +84,26 @@ export function SourceActivity({
         hidden={hidden}
         source={source}
         includeOrders={includeOrders}
+        recent={recent}
       />
     </WalletProvider>
   );
 }
 
 type Read<D> = { data: D | null; failure: unknown };
-type Part = { state: 'reading' } | { state: 'unread' } | { state: 'off' } | { state: 'read'; lines: SourceLine[]; note: string };
+type Part =
+  | { state: 'reading' }
+  | { state: 'unread' }
+  | { state: 'refused'; code: string }
+  | { state: 'off' }
+  | { state: 'read'; lines: SourceLine[]; note: string };
+
+/** The way forward from an empty list (J-portfolio-03 #8): buy crypto, as the ledger's list offers, else receive. */
+function emptyAction(t: T) {
+  const buy = buyHref(null, null, false, currentPreferences().layoutMode === 'pro' ? 'pro' : 'simple');
+  if (buy) return { label: t('Buy crypto'), href: buy };
+  return isHiddenPath('/pay/receive') ? undefined : { label: t('Receive'), href: '/pay/receive' };
+}
 
 function partOf<D>(read: Read<D>, lines: (data: D) => { lines: SourceLine[]; note: string }): Part {
   if (read.data) return { state: 'read', ...lines(read.data) };
@@ -106,6 +118,7 @@ function Sources({
   hidden,
   source,
   includeOrders,
+  recent,
 }: {
   status: VenueUp;
   chainId: number;
@@ -114,6 +127,7 @@ function Sources({
   hidden: boolean;
   source: SourceKind | null;
   includeOrders: boolean;
+  recent?: number;
 }) {
   const { t } = sourcesCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -162,7 +176,13 @@ function Sources({
     `activity:venue:${owner ?? 'none'}:${includeOrders ? 'orders' : 'records'}`,
     READ_EVERY_MS,
   );
-  const bank = useActivity({});
+  // An account at the partner (its main account or a named one) and a UTC calendar year are the bank's to answer for the
+  // partner's lines, to the millisecond of the year's UTC edges (J-portfolio-03 #2); the wallet's and the venue's lines
+  // are kept by the same UTC year here (keepLine).
+  const bank = useActivity({
+    accountId: partnerAccount(filters.accountId),
+    year: /^\d{4}$/.test(filters.year) ? Number(filters.year) : undefined,
+  });
 
   const walletPart: Part = owner
     ? partOf(wallet, (page) => ({
@@ -182,13 +202,14 @@ function Sources({
   const partnerPart: Part =
     bank.status === 'loading'
       ? { state: 'reading' }
-      : bank.status === 'error' || bank.status === 'refused'
-        ? { state: 'unread' }
-        : partner.length > 0
-          ? { state: 'read', lines: partner, note: t('Partner read', { name: partnerName ?? '' }) }
-          : { state: 'off' };
+      : bank.status === 'refused'
+        ? { state: 'refused', code: bank.code }
+        : bank.status === 'error'
+          ? { state: 'unread' }
+          : partner.length > 0
+            ? { state: 'read', lines: partner, note: t('Partner read', { name: partnerName ?? '' }) }
+            : { state: 'off' };
 
-  const blocked = unanswerable(filters);
   const parts = { wallet: walletPart, venue: venuePart, partner: partnerPart } as const;
   const asked = source ? [parts[source]] : [walletPart, venuePart, partnerPart];
   const all = oneList(
@@ -196,8 +217,31 @@ function Sources({
     filters.sort,
   );
   const shown = all.filter((line) => keepLine(line, filters, timeZone, asset, titleOf(line, t)));
-  const narrowed = asset !== null || filters.q.trim() !== '' || filters.dir !== 'all' || filters.from !== '' || filters.to !== '';
+  const narrowed = asset !== null || hasFilters({ ...filters, sort: 'desc' });
   const anyReading = asked.some((part) => part.state === 'reading');
+  // J-portfolio-03 #8: a source that refused or failed is never read as "nothing has moved".
+  const refusal = asked.find((part): part is Extract<Part, { state: 'refused' }> => part.state === 'refused') ?? null;
+  const anyUnread = asked.some((part) => part.state === 'unread');
+  const retry = () => {
+    if (wallet.failure) wallet.reload();
+    if (venueRead.failure) venueRead.reload();
+    if (bank.status === 'error') bank.retry();
+  };
+
+  if (recent !== undefined) {
+    const newest = shown.slice(0, recent);
+    if (newest.length === 0) return <p className="lt-hint">{anyReading ? t('Venue reading') : t('Nothing yet body')}</p>;
+    // Assets' activity (the owner's Money target, 25 Nov): one row each, what and when, the amount and its state as a pill.
+    return (
+      <div data-testid="assets-recent-list">
+        <ActivityList label={t('Activity')}>
+          {newest.map((line) => (
+            <RecentRow key={line.id} line={line} t={t} hidden={hidden} zone={timeZone} test={line.source === 'venue' && status.test} />
+          ))}
+        </ActivityList>
+      </div>
+    );
+  }
 
   return (
     <div data-testid="activity-by-source" data-user={userId ?? ''} className="lt-stack">
@@ -206,6 +250,7 @@ function Sources({
       <div className="lt-stack lt-stack-tight">
         {!source || source === 'wallet' ? (
           <SourceNote
+            onRetry={retry}
             kind="wallet"
             part={walletPart}
             words={{ reading: t('Wallet reading'), unread: t('Wallet unread'), off: t('Wallet not connected') }}
@@ -213,6 +258,7 @@ function Sources({
         ) : null}
         {!source || source === 'venue' ? (
           <SourceNote
+            onRetry={retry}
             kind="venue"
             part={venuePart}
             test={status.test}
@@ -220,22 +266,27 @@ function Sources({
           />
         ) : null}
         {!source || source === 'partner' ? (
-          <SourceNote kind="partner" part={partnerPart} words={{ reading: t('Partner reading'), unread: t('Partner unread'), off: null }} />
+          <SourceNote
+            onRetry={retry}
+            kind="partner"
+            part={partnerPart}
+            words={{ reading: t('Partner reading'), unread: t('Partner unread'), off: null }}
+          />
         ) : null}
       </div>
-      {blocked.length > 0 ? (
-        <StateBlock
-          kind="refused"
-          testId="money-state"
-          title={t('No matches')}
-          body={t('Filters unanswerable', { names: blocked.map((name) => t(FILTER_WORD[name])).join(', ') })}
-        />
+      {/* J-portfolio-03 #7 on the launch model: the list's types grouped by tax effect, by the bank's map, as the ledger list does. */}
+      {!source ? <TaxEffects /> : null}
+      {shown.length === 0 && !anyReading && refusal ? (
+        <RefusedBlock code={refusal.code} />
+      ) : shown.length === 0 && !anyReading && anyUnread ? (
+        <StateBlock kind="error" testId="money-state" title={t('Couldn’t load')} onRetry={retry} retryLabel={t('Try again')} />
       ) : shown.length === 0 && !anyReading ? (
         <StateBlock
           kind="empty"
           testId="money-state"
           title={narrowed ? t('No matches') : t('Nothing yet')}
           body={narrowed ? t('No matches body') : t('Nothing yet body')}
+          action={narrowed ? undefined : emptyAction(t)}
         />
       ) : (
         <div className="lt-table-scroll">
@@ -275,8 +326,13 @@ function Sources({
       {!source ? <CopiedFees /> : null}
       {bank.status === 'ready' && bank.data.hasMore && partner.length > 0 ? (
         <div data-testid="money-more" className="lt-row">
+          {bank.data.moreFailed ? (
+            <p data-testid="money-more__note" className="lt-hint">
+              {t('Couldn’t load more')}
+            </p>
+          ) : null}
           <Button tone="secondary" busy={bank.data.loadingMore} onClick={bank.data.loadMore}>
-            {t('Partner more')}
+            {bank.data.moreFailed ? t('Try again') : t('Partner more')}
           </Button>
         </div>
       ) : null}
@@ -284,24 +340,50 @@ function Sources({
   );
 }
 
+/** A source's refusal in plain words, with its reference and the way through (J-portfolio-03 #8). */
+function RefusedBlock({ code }: { code: string }) {
+  const words = refusalCopy(code);
+  return (
+    <StateBlock kind="refused" testId="money-state" title={words.title} body={words.body} code={words.reference} action={words.action} />
+  );
+}
+
 function SourceNote({
   kind,
   part,
   words,
+  onRetry,
   test = false,
 }: {
   kind: SourceLine['source'];
   part: Part;
   words: { reading: string; unread: string; off: string | null };
+  onRetry: () => void;
   test?: boolean;
 }) {
   const { t } = sourcesCopy.useCopy();
   const text =
-    part.state === 'read' ? part.note : part.state === 'off' ? words.off : part.state === 'reading' ? words.reading : words.unread;
+    part.state === 'read'
+      ? part.note
+      : part.state === 'off'
+        ? words.off
+        : part.state === 'reading'
+          ? words.reading
+          : part.state === 'refused'
+            ? t('Source refused', { reason: refusalCopy(part.code).title })
+            : words.unread;
   if (text === null) return null;
   return (
     <p data-testid="money-source-note" data-source={kind} data-state={part.state} className="lt-muted">
       {text}
+      {part.state === 'unread' ? (
+        <>
+          {' '}
+          <Button tone="quiet" size="sm" onClick={onRetry}>
+            {t('Try again')}
+          </Button>
+        </>
+      ) : null}
       {test && part.state === 'read' ? (
         <>
           {' '}
@@ -373,6 +455,8 @@ function subOf(line: SourceLine, t: T): string | null {
       });
     case 'space':
       return t('In account {name}', { name: detail.name });
+    case 'sent_to':
+      return t('To {address}', { address: detail.address });
     case 'confirming':
       return null;
   }
@@ -382,6 +466,75 @@ function sourceLabel(line: SourceLine, t: T): string {
   if (line.source === 'wallet') return t('From wallet', { name: line.sourceName });
   if (line.source === 'venue') return t('From venue', { name: line.sourceName });
   return t('From partner', { name: line.sourceName });
+}
+
+const STATE_TONE = {
+  completed: 'up',
+  confirming: 'warn',
+  not_credited: 'warn',
+  failed: 'down',
+  set_aside: 'neutral',
+  cancelled: 'neutral',
+} as const satisfies Record<SourceLine['state'], 'up' | 'warn' | 'down' | 'neutral'>;
+
+/** A line's state in words, as the full list's status column says it. */
+function stateWord(line: SourceLine, t: T): string {
+  switch (line.state) {
+    case 'completed':
+      return t('Completed');
+    case 'set_aside':
+      return t('Set aside');
+    case 'cancelled':
+      return t('Cancelled');
+    case 'failed':
+      return t('Failed');
+    case 'confirming':
+      return line.detail?.kind === 'confirming'
+        ? t('Confirming {count} of {required}', { count: String(line.detail.confirmations), required: String(line.detail.required) })
+        : t('Not credited');
+    default:
+      return t('Not credited');
+  }
+}
+
+/** One line of Assets' activity: the kit's activity row, its state as a pill under the amount; the full row is on /money/activity. */
+function RecentRow({
+  line,
+  t,
+  hidden,
+  zone,
+  test,
+}: {
+  line: SourceLine;
+  t: T;
+  hidden: boolean;
+  zone: ReturnType<typeof usePreferences>['timeZone'];
+  test: boolean;
+}) {
+  const signed = line.state === 'completed' || line.state === 'set_aside';
+  const amount = `${signed ? (line.direction === 'in' ? '+' : '−') : ''}${exact(line.amount)} ${line.asset}`;
+  return (
+    <ActivityRow
+      icon={<AssetIcon asset={line.asset} />}
+      title={titleOf(line, t)}
+      time={
+        <>
+          <time dateTime={line.at}>{stamp(line.at, zone)}</time> · {sourceLabel(line, t)}
+          {test ? (
+            <>
+              {' '}
+              <Tag tone="warn">{t('TEST')}</Tag>
+            </>
+          ) : null}
+        </>
+      }
+      amount={amount}
+      direction={line.direction}
+      hidden={hidden}
+      detail={<Tag tone={STATE_TONE[line.state]}>{stateWord(line, t)}</Tag>}
+      marks={{ row: { 'data-testid': 'assets-recent-row', 'data-source': line.source, 'data-ref': line.ref, 'data-state': line.state } }}
+    />
+  );
 }
 
 function LineRow({
@@ -436,6 +589,11 @@ function LineRow({
                     {titleOf(line, t)}
                   </Button>
                 </span>
+              ) : line.entry ? (
+                // J-portfolio-03 #6 on the launch model: a partner line opens the bank's line behind it, where its note is kept.
+                <a data-testid="money-act__title" className="lt-link lt-strong" href={detailHref(line.entry)}>
+                  {titleOf(line, t)}
+                </a>
               ) : (
                 <span data-testid="money-act__title" className="lt-strong">
                   {titleOf(line, t)}

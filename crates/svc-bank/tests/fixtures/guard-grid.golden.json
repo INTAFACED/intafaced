@@ -4764,6 +4764,28 @@
       ],
       "marks": "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111223322332233223322332233223322332233223322332233443344334433443344334433443344334433443344334433"
     },
+    "ramps.partnerSend.quote": {
+      "answers": [
+        "UNAUTHORIZED Authentication required",
+        "FORBIDDEN Scope \"bank:read\" is required",
+        "FORBIDDEN Verification tier \"full\" required for bank in DE",
+        "FORBIDDEN The United States is not served at launch.",
+        null
+      ],
+      "marks": "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111223322332233223322332233223322332233223322332233443344334433443344334433443344334433443344334433"
+    },
+    "ramps.partnerSend.start": {
+      "answers": [
+        "UNAUTHORIZED Authentication required",
+        "FORBIDDEN Scope \"trade:withdraw\" is required",
+        "UNAUTHORIZED Scope \"trade:withdraw\" requires two-factor authentication",
+        "FORBIDDEN Scope \"trade:withdraw\" requires an interactive session and cannot be used from an API key",
+        "FORBIDDEN Verification tier \"full\" required for bank in DE",
+        "FORBIDDEN The United States is not served at launch.",
+        null
+      ],
+      "marks": "000000111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111222233332222445533334455222233332222445533334455222233332222665533336655222233332222665533336655"
+    },
     "ramps.programme": {
       "answers": [
         "UNAUTHORIZED Authentication required",

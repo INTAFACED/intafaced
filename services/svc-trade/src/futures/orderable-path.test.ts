@@ -387,6 +387,8 @@ describe('futures orderable path', () => {
       convertEnabled: true,
       convertSpreadBps: 25,
       convertQuoteTtlMs: 60_000,
+      // The TWAP-on-futures refusal is about the market, not the person: the person's level is let through.
+      botVerification: { mode: 'off' },
     });
 
     // Listing is not enabling. This row exists on both services identically; the

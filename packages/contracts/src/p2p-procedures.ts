@@ -1155,6 +1155,7 @@ const REFUSALS_TAKE = {
   'p2p.contact_unverifiable': 'PRECONDITION_FAILED',
   'p2p.take_gate_unwired': 'PRECONDITION_FAILED',
   'p2p.contract_escrow_unavailable': 'PRECONDITION_FAILED',
+  'p2p.ledger_escrow_off': 'PRECONDITION_FAILED',
   'p2p.counterparty_unverifiable': 'PRECONDITION_FAILED',
   'p2p.counterparty_unavailable': 'CONFLICT',
   'p2p.quote_not_found': 'NOT_FOUND',
@@ -1487,7 +1488,8 @@ export const P2P_TRADES_TAKE = defineProcedure({
 
 /**
  * The contract escrow as a person choosing it sees it for one asset: offered, or not with its blocker named; the
- * testnet's plain label; and mainnet, always off in this build (`audit.external`). Reads only. guard: merchantApi.
+ * testnet's plain label; mainnet, always off in this build (`audit.external`); and whether the ledger escrow is offered
+ * (only with the custody switch on). Reads only. guard: merchantApi.
  */
 export const P2P_TRADES_CONTRACT_ESCROW = defineProcedure({
   ...base,
@@ -1507,6 +1509,11 @@ export const P2P_TRADES_CONTRACT_ESCROW = defineProcedure({
     timeout: z.literal('refund_seller'),
     mainnet: z.object({ available: z.literal(false), blocker: z.literal('audit.external') }),
     audited: z.literal(false),
+    /** The ledger escrow beside it: offered only with the custody switch on; off, refused by name at take. */
+    ledgerEscrow: z.union([
+      z.object({ available: z.literal(true), blocker: z.null() }),
+      z.object({ available: z.literal(false), blocker: z.literal('p2p.ledger_escrow_off') }),
+    ]),
   }),
   samples: [
     { verdict: 'accept', input: { asset: 'USDC' } },

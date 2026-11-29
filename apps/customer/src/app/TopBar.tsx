@@ -114,7 +114,12 @@ function NavTab({ tab, current, language }: { tab: TabSpec; current: Door | unde
       ref={wrapper}
       data-testid="tb-item"
       className={`tb-item ${open ? 'tb-item--open' : ''}`}
-      onMouseEnter={show}
+      // Opens on the pointer's own movement, not on mouseenter: every move to another page draws a new bar (App.tsx keys the
+      // frame by path), and the browser sends mouseenter to the new tab under a pointer that has not moved, so clicking Trade
+      // left its menu open over Markets until the pointer moved (issue 11119).
+      onPointerMove={(event) => {
+        if (event.pointerType !== 'touch') show();
+      }}
       onMouseLeave={hideSoon}
       onFocus={(event) => {
         if (event.target instanceof Element && event.target.matches(':focus-visible')) show();
@@ -266,7 +271,7 @@ export function TopBar({
 }) {
   const { t } = shellCopy.useCopy();
   const { language, layoutMode } = usePreferences();
-  const { session } = useSession();
+  const { session, restoring } = useSession();
   useBannerOffset();
   const tabs = tabSpecs(layoutMode, Boolean(session));
   const here = typeof location === 'undefined' ? path : path + location.search;
@@ -301,7 +306,8 @@ export function TopBar({
               <ProfileChip />
               <AccountButton onSignOut={onSignOut} />
             </>
-          ) : (
+          ) : restoring ? null : (
+            // While the boot refresh answers, the bar does not yet know who this is: neither Log in nor the account shows.
             <>
               <a className="tb-login" href={signIn}>
                 {t('Log in')}

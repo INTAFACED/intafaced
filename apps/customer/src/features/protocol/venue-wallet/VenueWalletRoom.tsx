@@ -10,12 +10,14 @@ import { useSession } from '../../session';
 import { StepUpConfirm } from '../../money';
 import type { StepUpBegin } from '../../account';
 import { useWallet } from '../wallet/WalletProvider';
-import { APP_CHAIN_ID, type TypedDataDocument } from '../wallet/eip1193';
+import { APP_CHAIN_ID, type ChainGuard, type TypedDataDocument } from '../wallet/eip1193';
+import { networkLabel } from '../blockers';
 import { transferCalldata } from '../wallet/transfer';
 import { createVenueWalletApi, type VenueConnection } from './venue-wallet-api';
 import {
   canonicalAmount,
   createVenueAccountApi,
+  doorAtPress,
   plainDecimal,
   scaledDecimal,
   toTokenUnits,
@@ -24,9 +26,11 @@ import {
   withDomainTypes,
   type VenueDeposit,
   type VenueDepositRoute,
+  type VenueStatus,
   type VenueWithdrawal,
 } from './venue-account-api';
 import { venueWalletCopy, type VenueWalletCopyKey } from './venue-wallet-copy';
+import { ProfitLock, type ProfitLockSign } from './ProfitLock';
 import { sleep as pause } from '@intafaced/contracts/sleep';
 
 /**
@@ -262,6 +266,33 @@ export function readFailedState(failure: Failed, refusal: Refusal | null, t: T):
   };
 }
 
+/**
+ * The connection is signed on the app's network. A wallet on another one (a venue desk's) gets the switch here, as the
+ * wallet panels and the desk give it, so nobody has to change network inside the wallet and back. Nothing when it is right.
+ */
+export function NetworkSwitch({
+  guard,
+  problem,
+  onSwitch,
+  t,
+}: {
+  guard: ChainGuard | null;
+  problem: string | null;
+  onSwitch: () => void;
+  t: T;
+}) {
+  if (!guard || guard.ok) return null;
+  return (
+    <div role="alert" data-venue-network="chain_mismatch">
+      <p>{t('networkWrong', { name: networkLabel(guard.configured).name })}</p>
+      <Button tone="primary" onClick={onSwitch}>
+        {t('switchNetwork')}
+      </Button>
+      {problem ? <p>{problem}</p> : null}
+    </div>
+  );
+}
+
 export function VenueWalletRoom() {
   const { t } = venueWalletCopy.useCopy();
   const { api, userId } = useSession();
@@ -359,6 +390,12 @@ export function VenueWalletRoom() {
   const doorInfo = door.resource.status === 'ready' ? door.resource.data : null;
   const venueReady = doorInfo !== null && doorInfo.enabled && doorInfo.available;
   const route: VenueDepositRoute | null = doorInfo && doorInfo.enabled && doorInfo.available ? (doorInfo.deposit ?? null) : null;
+  /** The door as a press finds it: a read not in yet, or failed, is read now (and the page's read again if it failed). */
+  async function doorNow(): Promise<VenueStatus | null> {
+    const found = await doorAtPress(door.resource, () => account.status());
+    if (door.resource.status === 'failed') door.reload();
+    return found;
+  }
   const [amount, setAmount] = useState('');
   const [figure, setFigure] = useState<VenueFigure | 'unread' | null>(null);
   const [depositNote, setDepositNote] = useState<{ amount: string; hash: string; credited: boolean | null; belowMinimum?: boolean } | null>(
@@ -452,8 +489,8 @@ export function VenueWalletRoom() {
   const needsTick = editing && (destinationKind === 'contract' || destinationKind === 'unread');
   const destinationReady = destinationValid && (!editing || destinationKind !== null) && (!needsTick || contractTicked);
 
-  /** Why the venue can't be asked now, in words; null when it can. */
-  function doorRefusal(): Refusal | null {
+  /** Why the venue can't be asked now, in words; null when it can. The door is the one read at the press (doorAtPress). */
+  function doorRefusal(doorInfo: VenueStatus | null): Refusal | null {
     if (!doorInfo) return venueRefusal({ ok: false, reason: 'unreachable', message: '', code: 'trade.venue.venue_down' }, t);
     if (!doorInfo.enabled) return venueRefusal({ ok: false, reason: 'not_mounted', message: '', code: 'trade.user_venue_off' }, t);
     if (!doorInfo.available) return venueRefusal({ ok: false, reason: 'unreachable', message: '', code: 'trade.venue.venue_down' }, t);
@@ -513,8 +550,10 @@ export function VenueWalletRoom() {
   const deposit = () =>
     once(async () => {
       if (!owner || !(await connectionLive('deposit'))) return;
-      const closed = doorRefusal();
+      const found = await doorNow();
+      const closed = doorRefusal(found);
       if (closed) return setRefusal(closed);
+      const route = found && found.enabled && found.available ? (found.deposit ?? null) : null;
       if (!route) return setRefusal({ variant: 'refused', title: t('noDepositTitle'), body: t('noDepositBody') });
       // A route on another network than the app's is no deposit this room can make (the wallet itself is held to the app's).
       if (route.chainId !== APP_CHAIN_ID) return setRefusal({ variant: 'refused', title: t('noDepositTitle'), body: t('noDepositBody') });
@@ -571,15 +610,29 @@ export function VenueWalletRoom() {
   const withdraw = () =>
     once(async () => {
       if (!owner || !(await connectionLive('withdraw'))) return;
-      const closed = doorRefusal();
+      const found = await doorNow();
+      const closed = doorRefusal(found);
       if (closed) return setRefusal(closed);
-      const decimals = route?.tokenDecimals ?? 6;
+      const decimals = (found && found.enabled && found.available ? found.deposit?.tokenDecimals : undefined) ?? 6;
       const asked = canonicalAmount(amount);
       if (toTokenUnits(amount, decimals) === null || asked === null) return setRefusal(amountRefusal(decimals));
       if (!destinationReady) return setRefusal({ variant: 'refused', title: t('destinationTitle'), body: t('destinationBody') });
       // One key for this withdrawal: a double press or a retry of it is the same prepared action, and one wallet prompt.
       setWithdrawal(null);
       setWithdrawAsk({ key: venueWithdrawalKey(owner, Date.now()), amount: asked, destination: destination.toLowerCase() });
+    });
+
+  /**
+   * A week's Profit lock offer (J-wallet-26 #4): the same confirm, wallet signature and follow as Withdraw, under the
+   * offer's own key, so a retry or a double press is the same withdrawal; the amount and cold wallet are the offer's.
+   */
+  const signOffer = (ask: ProfitLockSign) =>
+    once(async () => {
+      if (!owner || !(await connectionLive('withdraw'))) return;
+      const closed = doorRefusal(await doorNow());
+      if (closed) return setRefusal(closed);
+      setWithdrawal(null);
+      setWithdrawAsk({ key: ask.key, amount: ask.amount, destination: ask.destination.toLowerCase() });
     });
 
   /** The step-up names exactly what svc-trade re-hashes: this key, account, asset, amount and destination. */
@@ -709,7 +762,11 @@ export function VenueWalletRoom() {
                 </Button>
               ))}
             </>
-          ) : connection ? (
+          ) : null}
+          {address ? (
+            <NetworkSwitch guard={wallet.guard} problem={wallet.problem} onSwitch={() => void wallet.switchNetwork()} t={t} />
+          ) : null}
+          {!address ? null : connection ? (
             <>
               <h2>{blocked ? t('sanctionedTitle') : expired ? t('expiredTitle') : t('connectedTitle')}</h2>
               <dl>
@@ -879,6 +936,14 @@ export function VenueWalletRoom() {
                   </div>
                 ) : null}
                 {withdrawal ? <WithdrawalView amount={withdrawal.amount} record={withdrawal.record} t={t} /> : null}
+                {owner && live ? (
+                  <ProfitLock
+                    owner={owner}
+                    busy={busy || withdrawAsk !== null || unsettled}
+                    version={withdrawal?.record ? `${withdrawal.record.nonce}:${withdrawal.record.status}` : 'none'}
+                    onSign={(ask) => void signOffer(ask)}
+                  />
+                ) : null}
               </section>
             ) : null}
           </div>

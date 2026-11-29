@@ -39,7 +39,7 @@ The shell every slice builds on:
   - `tests/triggers_bracket.rs`: `bracket.test.ts`.
   - `tests/triggers_engine.rs`: `stop-limit`, `trailing-stop`, `gtd`, `gtd-amend-clock`, and the trigger tests of `slice-s20.test.ts`.
   - `tests/triggers_doors.rs`: `stop-limit.router`, `trailing-stop.router`, `trailing-mark.router`, `oco.router`, through the whole door.
-  - The TypeScript installs trailing stops, brackets, OCO links and OCO cancels by replacing `OrderBook.prototype.submit` on import; here `OrderBook::submit` is that one chain, outermost first, between the combo layer and the option layer (below). What the wrappers remember beside a book (a bracket's pending entry and armed exits, the trailing rows) lives on the book outside its snapshot, as the TypeScript's `WeakMap`s do.
+  - The TypeScript installs trailing stops, brackets, OCO links and OCO cancels by replacing `OrderBook.prototype.submit` on import; here `OrderBook::submit` is that one chain, outermost first, between the combo layer and the option layer (below). What the wrappers remember beside a book (a bracket's pending entry and armed exits, the trailing rows) lives on the book outside `to_state`, as the TypeScript's `WeakMap`s do; the durable snapshot (below) holds it.
   - Where the Rust differs: a helper the wrappers keep private (`readOcoPair`, `wantsOco`, `readTrail`) is tested through `submit`. A mark that tightens a stop into a fill announces nothing, in the TypeScript and here.
 - **Options, combos and spreads** (`src/book/order_book/option.rs`, `combo.rs`, `spread_book.rs`, `src/book/spread.rs`, the engine's listings, `src/door/spreads.rs`): the replay matches every answer, and the TypeScript tests are ported test for test:
   - `tests/options.rs`: `option`, `option-amend-price`, `option-cancel`, `option-expire`, `option-replace`, `option.router`.
@@ -47,7 +47,7 @@ The shell every slice builds on:
   - `tests/spreads.rs`: `spread-book`, `spread-core-refuse`, `spread-fill-publisher`, `spread.router`.
   - Each file's tests not ported say why at the top.
   - Where the Rust differs:
-    - The TypeScript installs each layer on `OrderBook`'s prototype and keeps its rows in a `WeakMap` beside the book. Here the book's `submit` runs the spread and combo layers, the trigger wrappers, then the option layer over the core book, outermost first, as the TypeScript's imports install them (`option.ts` first, `spread-book.ts` last); `amend` runs the spread layer, the bracket's amend, then the option layer; and each layer's rows are the book's own fields. As in the TypeScript they are not part of the book's durable state.
+    - The TypeScript installs each layer on `OrderBook`'s prototype and keeps its rows in a `WeakMap` beside the book. Here the book's `submit` runs the spread and combo layers, the trigger wrappers, then the option layer over the core book, outermost first, as the TypeScript's imports install them (`option.ts` first, `spread-book.ts` last); `amend` runs the spread layer, the bracket's amend, then the option layer; and each layer's rows are the book's own fields. As in the TypeScript they are not part of the book's `to_state`; the durable snapshot (below) holds them.
     - A spread lists exactly two legs as a type (`[SpreadLegDefinition; 2]`).
     - Products and quotients are formed in 256 bits (`mul_div`); a sum past an i128 refuses as a value past `MAX_AMOUNT` does.
     - A spread fill whose legs no longer price after the rehearsal priced them is `EngineError::Invariant`, where the TypeScript throws; nothing is announced.
@@ -170,6 +170,16 @@ Events go out on the bus from `engine.ts`: `orderAccepted`, `orderFilled`, `orde
 - **The lifecycle proof.** Every place, amend, quote and spread order carries svc-trade's proof. The door checks its schema, its snapshot hash, its market and its action; the engine trusts nothing else about the market's state.
 - **Identity approvals** (`IDENTITY_URL`) are spent by every venue mode door, every founder brake, a spread listing and a rulebook publish. Without `IDENTITY_URL` the consumer is the unwired one, which refuses.
 - **Owner values stay blank.** `MATCHING_SNAPSHOT_EVERY` has no default, every list's window is published per request (1 to 500), and MMP magnitudes and maker identity refuse while unpublished.
+
+## The durable snapshot
+
+At the owner's cadence (`MATCHING_SNAPSHOT_EVERY` records; 0 never) the engine writes its whole state to `<journal>.snapshot` beside the file journal and cuts the journal to nothing (#11465), so a cold start reads the snapshot and replays only the records after it: boot time and its memory peak grow with the open book, not the history. The TypeScript kept its snapshot in memory; here it is durable.
+
+- What it holds (`src/engine/durable.rs`): every book whole (`OrderBook::to_durable`, the layer rows included, each struct taken apart field by field so a new field fails to build until it is written), and the records the rest of the cold start reads, carried forward: every mode, switch and dead session, spread listing, surveillance evidence and rulebook version; the `in_flight` records no later amend or cancel resolved; every journalled client order id claim. The cold start runs the same rebuilders over the carried records and then the tail.
+- Order (`FileJournal::compact`): the snapshot is published (a temporary file fsynced, renamed, the directory fsynced), then the journal is cut in place. A crash between the two leaves records the snapshot holds; the next open drops them. A snapshot that does not read, a journal that does not run on from it, or a snapshot of another format refuses the start.
+- A cut that fails leaves the journal whole (a failed truncate also stops it admitting more), and the next cadence tries again. `/health` then carries `snapshotCut`: the failed cuts since the start and the last one's error (#11505), so a cut that keeps failing shows as more than a growing journal. A healthy answer leaves it out, keeping the TypeScript service's shape.
+- No cut while an input is owed its announcement: a publish that failed, or a broken spread invariant, since the last cold start keeps every record until a cold start has replayed (and announced) them.
+- Held by `tests/journal_snapshot.rs` and the oracle in `tests/snapshot_oracle/`: a start from a snapshot cut after records spread over a journal leaves the same `cold_view` as a replay of the whole journal and as the live engine, over the 1000-operation engine workload, the spread property workload and a scenario holding every layer's rows.
 
 ## Slices
 

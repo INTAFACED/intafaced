@@ -112,6 +112,7 @@ import { attachProtectionRoutes } from './venue/protections-rest.js';
 import type { VenueProtections } from './venue/protections.js';
 import { attachSpotConditionalRoutes } from './venue/spot-conditionals-rest.js';
 import type { VenueSpotConditionals } from './venue/spot-conditionals.js';
+import type { VenueAlgoOrders } from './venue/venue-algo.js';
 import { attachLiveRunRoutes } from './quant/live-run/rest.js';
 import type { LiveRuns } from './quant/live-run/live-runs.js';
 import type { OwnAgentTrading } from './venue/own-agent-trading.js';
@@ -208,6 +209,12 @@ function isSpotOrderType(type: string): type is (typeof SPOT_ORDER_TYPES)[number
 const ORDER_ID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface PrivateRestDeps {
+  /**
+   * Whether our own spot order book runs (`TRADE_SPOT_ENABLED`, which follows the custody switch). Off, every order is
+   * placed on the venue and pays the venue's rates, so the public schedule says so and the fee page shows it as ours
+   * kept, not as what a fill pays. Unset reads on, as before.
+   */
+  ownBookEnabled?: boolean;
   /** A key's own rotation request, passed to identity (account/api-key-rotation-rest.ts, J-developer-07 #3). */
   apiKeyRotation?: ApiKeyRotationClient;
   /** Shared EDGE_PRINCIPAL_SECRET — same value tRPC uses. */
@@ -250,6 +257,8 @@ export interface PrivateRestDeps {
   venueProtections?: VenueProtections | null;
   /** Conditional spot orders on the person's own venue account (J-cex-spot-08); off with the door. */
   venueSpotConditionals?: VenueSpotConditionals | null;
+  /** A TWAP on the person's own venue account, run by our engine (J-cex-spot-15 #6); off with the door. */
+  venueAlgo?: VenueAlgoOrders | null;
   /** Live strategy runs (J-algo-dev-07); null with the user-venue door off. */
   liveRuns?: LiveRuns | null;
   /** Convert's sell quotes priced by the venue (J-cex-spot-17 #8); absent with the door. */
@@ -1450,7 +1459,15 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
   attachConvertExportRoute(app, deps.convertExport, requirePrincipal);
   attachConvertRestRoutes(app, deps.convert, { requirePrincipal, requireTradeJurisdiction });
   attachCopyExportRoute(app, deps.copyExport, requirePrincipal);
-  attachAlgoRestRoutes(app, deps.algo, { requirePrincipal, requireTradeJurisdiction });
+  const algoAgentKeyConfined = (orders: AgentOrders | null) => (orders ? (p: Principal) => orders.confined(p) : undefined);
+  attachAlgoRestRoutes(app, deps.algo, {
+    requirePrincipal,
+    requireTradeJurisdiction,
+    venueAlgo: deps.venueAlgo ?? null,
+    // An API key connected to an agent account trades only through the assistant's own route (J-agents-21 #9).
+    agentKeyConfined: algoAgentKeyConfined(deps.agentOrders ?? null),
+    regionOf: (req) => contextFrom(req).region,
+  });
   attachRfqExportRoute(app, deps.rfqExport, requirePrincipal);
   attachStatementRoutes(app, deps.statements, requirePrincipal);
   attachApiKeyRotationRoutes(app, deps.apiKeyRotation, requirePrincipal);
@@ -1834,7 +1851,8 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       const spotSymbols = listed.filter((market) => market.kind === 'spot').map((market) => market.symbol);
       // Paying a spot fee in the platform token: the owner's terms as published, or null (the desk then says why not).
       const feeToken = schedule.ifcFee ? { asset: schedule.ifcFee.tokenAsset, perUnit: schedule.ifcFee.perUnit } : null;
-      return reply.code(200).send({ version: schedule.version, fees, ...publicFeeSchedule(schedule, spotSymbols), feeToken });
+      const ownBook = deps.ownBookEnabled !== false;
+      return reply.code(200).send({ version: schedule.version, fees, ...publicFeeSchedule(schedule, spotSymbols), feeToken, ownBook });
     } catch (err) {
       const sent = sendDomainError(reply, err);
       if (sent) return sent;

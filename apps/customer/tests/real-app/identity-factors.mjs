@@ -35,7 +35,8 @@ export async function addPasskey(page) {
 export async function addAuthenticator(page, totp) {
   await page.goto('/uc/safe');
   await page.getByRole('button', { name: 'Start authenticator setup' }).click();
-  await page.getByRole('button', { name: 'Start authenticator setup' }).last().click();
+  // The sheet's own button: `.last()` over the page clicked the page's button again when it ran before the sheet opened.
+  await page.getByRole('dialog').getByRole('button', { name: 'Start authenticator setup' }).click();
   await page.getByRole('button', { name: 'Show setup key' }).click();
   const secret = await page.getByLabel('Authenticator setup key').inputValue();
   // The code and its step from one 30-second window, so a later code is never this one again.

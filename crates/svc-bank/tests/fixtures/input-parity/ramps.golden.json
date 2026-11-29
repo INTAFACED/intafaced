@@ -155,7 +155,39 @@
     "issues [{\"code\":\"invalid_value\",\"values\":[\"crypto\",\"bank\"],\"path\":[\"kind\"],\"message\":\"Invalid option: expected one of \\\"crypto\\\"|\\\"bank\\\"\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"ref\"],\"message\":\"Invalid input: expected string, received null\"}]",
     "ok {\"kind\":\"crypto\",\"ref\":\" \",\"label\":\" \"}",
     "issues [{\"code\":\"invalid_value\",\"values\":[\"crypto\",\"bank\"],\"path\":[\"kind\"],\"message\":\"Invalid option: expected one of \\\"crypto\\\"|\\\"bank\\\"\"}]",
-    "issues [{\"code\":\"invalid_value\",\"values\":[\"crypto\",\"bank\"],\"path\":[\"kind\"],\"message\":\"Invalid option: expected one of \\\"crypto\\\"|\\\"bank\\\"\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"label\"],\"message\":\"Invalid input: expected string, received null\"}]"
+    "issues [{\"code\":\"invalid_value\",\"values\":[\"crypto\",\"bank\"],\"path\":[\"kind\"],\"message\":\"Invalid option: expected one of \\\"crypto\\\"|\\\"bank\\\"\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"label\"],\"message\":\"Invalid input: expected string, received null\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"assetId\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"networkId\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"address\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"amount\"],\"message\":\"Invalid input: expected string, received undefined\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"assetId\"],\"message\":\"Invalid input: expected string, received null\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"networkId\"],\"message\":\"Invalid input: expected string, received null\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"address\"],\"message\":\"Invalid input: expected string, received null\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"amount\"],\"message\":\"Invalid input: expected string, received null\"}]",
+    "ok {\"assetId\":\"padded\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+    "ok {\"assetId\":\"25\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+    "issues [{\"origin\":\"string\",\"code\":\"too_small\",\"minimum\":1,\"inclusive\":true,\"path\":[\"networkId\"],\"message\":\"Too small: expected string to have >=1 characters\"}]",
+    "ok {\"assetId\":\"USDT\",\"networkId\":\"padded\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+    "issues [{\"origin\":\"string\",\"code\":\"too_big\",\"maximum\":32,\"inclusive\":true,\"path\":[\"networkId\"],\"message\":\"Too big: expected string to have <=32 characters\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"networkId\"],\"message\":\"Invalid input: expected string, received null\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"networkId\"],\"message\":\"Invalid input: expected string, received number\"}]",
+    "ok {\"assetId\":\"USDT\",\"networkId\":\"25\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"networkId\"],\"message\":\"Invalid input: expected string, received undefined\"}]",
+    "issues [{\"origin\":\"string\",\"code\":\"too_small\",\"minimum\":1,\"inclusive\":true,\"path\":[\"address\"],\"message\":\"Too small: expected string to have >=1 characters\"}]",
+    "ok {\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"padded\",\"amount\":\"25\"}",
+    "issues [{\"origin\":\"string\",\"code\":\"too_big\",\"maximum\":128,\"inclusive\":true,\"path\":[\"address\"],\"message\":\"Too big: expected string to have <=128 characters\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"address\"],\"message\":\"Invalid input: expected string, received null\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"address\"],\"message\":\"Invalid input: expected string, received number\"}]",
+    "ok {\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"25\",\"amount\":\"25\"}",
+    "ok {\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"requestId\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"assetId\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"networkId\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"address\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"amount\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"fee\"],\"message\":\"Invalid input: expected string, received undefined\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"requestId\"],\"message\":\"Invalid input: expected string, received null\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"assetId\"],\"message\":\"Invalid input: expected string, received null\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"networkId\"],\"message\":\"Invalid input: expected string, received null\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"address\"],\"message\":\"Invalid input: expected string, received null\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"amount\"],\"message\":\"Invalid input: expected string, received null\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"fee\"],\"message\":\"Invalid input: expected string, received null\"}]",
+    "ok {\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"padded\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+    "ok {\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"25\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+    "ok {\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"padded\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+    "ok {\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"25\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+    "ok {\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"padded\",\"amount\":\"25\",\"fee\":\"1\"}",
+    "ok {\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"25\",\"amount\":\"25\",\"fee\":\"1\"}",
+    "ok {\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+    "issues [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"regex\",\"pattern\":\"/^\\\\d+(\\\\.\\\\d{1,18})?$/\",\"path\":[\"fee\"],\"message\":\"Invalid string: must match pattern /^\\\\d+(\\\\.\\\\d{1,18})?$/\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"fee\"],\"message\":\"Invalid input: expected string, received null\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"fee\"],\"message\":\"Invalid input: expected string, received number\"}]",
+    "ok {\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"25\"}",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"fee\"],\"message\":\"Invalid input: expected string, received undefined\"}]"
   ],
   "bases": [
     "{\"assetId\":\"a\",\"amount\":\"1\",\"country\":\"en\"}",
@@ -1578,6 +1610,980 @@
     ["ramps.setWithdrawDestination", [22, ["ref"], "\"33333333-3333-4333-8333-333333333333\""], 6],
     ["ramps.setWithdrawDestination", [22, ["label"], "\"1.5\""], 6],
     ["ramps.setWithdrawDestination", [22, ["label"], "\"a-b\""], 6],
-    ["ramps.setWithdrawDestination", "{\"kind\":7,\"ref\":\" \",\"label\":null}", 155]
+    ["ramps.setWithdrawDestination", "{\"kind\":7,\"ref\":\" \",\"label\":null}", 155],
+    ["ramps.partnerSend.quote", null, 0],
+    ["ramps.partnerSend.quote", "null", 1],
+    ["ramps.partnerSend.quote", "7", 2],
+    ["ramps.partnerSend.quote", "\"x\"", 3],
+    ["ramps.partnerSend.quote", "[]", 4],
+    ["ramps.partnerSend.quote", "{}", 156],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      6
+    ],
+    ["ramps.partnerSend.quote", "{\"assetId\":null,\"networkId\":null,\"address\":null,\"amount\":null}", 157],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"extra\":1}",
+      8
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\" \",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      13
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      13
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"x\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"  padded  \",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      158
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"0\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"1.50\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"-1\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"0.5\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"1.2.3\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"aaaaaaaaaaaaaaaaa\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      12
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      12
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      12
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"12345678901234567890.1234567890123456789\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      12
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"😀\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":null,\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      15
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":7,\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      16
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\" 25 \",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      159
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"ffffffffffffffffffffffffffffffff\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      12
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"22222222-2222-4222-8222-222222222222\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      12
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      150
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\" \",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      160
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      160
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"x\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"  padded  \",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      161
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"0\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"1.50\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"-1\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"0.5\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"1.2.3\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"aaaaaaaaaaaaaaaaa\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      162
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      162
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"12345678901234567890.1234567890123456789\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      162
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"😀\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":null,\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      163
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":7,\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      164
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\" 25 \",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      165
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"ffffffffffffffffffffffffffffffff\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"22222222-2222-4222-8222-222222222222\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      162
+    ],
+    ["ramps.partnerSend.quote", "{\"assetId\":\"USDT\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}", 166],
+    ["ramps.partnerSend.quote", "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\" \",\"amount\":\"25\"}", 167],
+    ["ramps.partnerSend.quote", "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"\",\"amount\":\"25\"}", 167],
+    ["ramps.partnerSend.quote", "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"x\",\"amount\":\"25\"}", 6],
+    ["ramps.partnerSend.quote", "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"  padded  \",\"amount\":\"25\"}", 168],
+    ["ramps.partnerSend.quote", "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0\",\"amount\":\"25\"}", 6],
+    ["ramps.partnerSend.quote", "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"1.50\",\"amount\":\"25\"}", 6],
+    ["ramps.partnerSend.quote", "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"-1\",\"amount\":\"25\"}", 6],
+    ["ramps.partnerSend.quote", "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0.5\",\"amount\":\"25\"}", 6],
+    ["ramps.partnerSend.quote", "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"1.2.3\",\"amount\":\"25\"}", 6],
+    ["ramps.partnerSend.quote", "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"aaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}", 6],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      169
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"12345678901234567890.1234567890123456789\",\"amount\":\"25\"}",
+      6
+    ],
+    ["ramps.partnerSend.quote", "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"😀\",\"amount\":\"25\"}", 6],
+    ["ramps.partnerSend.quote", "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":null,\"amount\":\"25\"}", 170],
+    ["ramps.partnerSend.quote", "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":7,\"amount\":\"25\"}", 171],
+    ["ramps.partnerSend.quote", "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\" 25 \",\"amount\":\"25\"}", 172],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"ffffffffffffffffffffffffffffffff\",\"amount\":\"25\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"22222222-2222-4222-8222-222222222222\",\"amount\":\"25\"}",
+      6
+    ],
+    ["ramps.partnerSend.quote", "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"amount\":\"25\"}", 69],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\" \"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"x\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"  padded  \"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"0\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"1.50\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"-1\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"0.5\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"1.2.3\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"aaaaaaaaaaaaaaaaa\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"12345678901234567890.1234567890123456789\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"😀\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":null}",
+      121
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":7}",
+      120
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\" 25 \"}",
+      173
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"ffffffffffffffffffffffffffffffff\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"22222222-2222-4222-8222-222222222222\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.quote",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+      149
+    ],
+    ["ramps.partnerSend.start", null, 0],
+    ["ramps.partnerSend.start", "null", 1],
+    ["ramps.partnerSend.start", "7", 2],
+    ["ramps.partnerSend.start", "\"x\"", 3],
+    ["ramps.partnerSend.start", "[]", 4],
+    ["ramps.partnerSend.start", "{}", 174],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":null,\"assetId\":null,\"networkId\":null,\"address\":null,\"amount\":null,\"fee\":null}",
+      175
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\",\"extra\":1}",
+      8
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\" \",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      20
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      20
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"x\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      20
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"  padded  \",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      20
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"0\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      20
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"1.50\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      20
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"-1\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      20
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"0.5\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      20
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"1.2.3\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      20
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"aaaaaaaaaaaaaaaaa\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      20
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      20
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      20
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"12345678901234567890.1234567890123456789\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      20
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"😀\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      20
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":null,\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      19
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":7,\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      21
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\" 25 \",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      20
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"ffffffffffffffffffffffffffffffff\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      20
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"22222222-2222-4222-8222-222222222222\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      18
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\" \",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      13
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      13
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"x\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"  padded  \",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      176
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"0\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"1.50\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"-1\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"0.5\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"1.2.3\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"aaaaaaaaaaaaaaaaa\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      12
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      12
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      12
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"12345678901234567890.1234567890123456789\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      12
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"😀\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":null,\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      15
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":7,\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      16
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\" 25 \",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      177
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"ffffffffffffffffffffffffffffffff\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      12
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"22222222-2222-4222-8222-222222222222\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      12
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      150
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\" \",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      160
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      160
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"x\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"  padded  \",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      178
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"0\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"1.50\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"-1\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"0.5\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"1.2.3\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"aaaaaaaaaaaaaaaaa\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      162
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      162
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"12345678901234567890.1234567890123456789\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      162
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"😀\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":null,\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      163
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":7,\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      164
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\" 25 \",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      179
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"ffffffffffffffffffffffffffffffff\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"22222222-2222-4222-8222-222222222222\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      162
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      166
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\" \",\"amount\":\"25\",\"fee\":\"1\"}",
+      167
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"\",\"amount\":\"25\",\"fee\":\"1\"}",
+      167
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"x\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"  padded  \",\"amount\":\"25\",\"fee\":\"1\"}",
+      180
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"1.50\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"-1\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0.5\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"1.2.3\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"aaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1\"}",
+      169
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"12345678901234567890.1234567890123456789\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"😀\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":null,\"amount\":\"25\",\"fee\":\"1\"}",
+      170
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":7,\"amount\":\"25\",\"fee\":\"1\"}",
+      171
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\" 25 \",\"amount\":\"25\",\"fee\":\"1\"}",
+      181
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"ffffffffffffffffffffffffffffffff\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"22222222-2222-4222-8222-222222222222\",\"amount\":\"25\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"amount\":\"25\",\"fee\":\"1\"}",
+      69
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\" \",\"fee\":\"1\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"\",\"fee\":\"1\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"x\",\"fee\":\"1\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"  padded  \",\"fee\":\"1\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"0\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"1.50\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"-1\",\"fee\":\"1\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"0.5\",\"fee\":\"1\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"1.2.3\",\"fee\":\"1\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"aaaaaaaaaaaaaaaaa\",\"fee\":\"1\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"fee\":\"1\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"fee\":\"1\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"12345678901234567890.1234567890123456789\",\"fee\":\"1\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"😀\",\"fee\":\"1\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":null,\"fee\":\"1\"}",
+      121
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":7,\"fee\":\"1\"}",
+      120
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\" 25 \",\"fee\":\"1\"}",
+      182
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"ffffffffffffffffffffffffffffffff\",\"fee\":\"1\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"22222222-2222-4222-8222-222222222222\",\"fee\":\"1\"}",
+      14
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"fee\":\"1\"}",
+      149
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\" \"}",
+      183
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"\"}",
+      183
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"x\"}",
+      183
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"  padded  \"}",
+      183
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"0\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1.50\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"-1\"}",
+      183
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"0.5\"}",
+      6
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"1.2.3\"}",
+      183
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"aaaaaaaaaaaaaaaaa\"}",
+      183
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+      183
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+      183
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"12345678901234567890.1234567890123456789\"}",
+      183
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"😀\"}",
+      183
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":null}",
+      184
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":7}",
+      185
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\" 25 \"}",
+      186
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"ffffffffffffffffffffffffffffffff\"}",
+      183
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\",\"fee\":\"22222222-2222-4222-8222-222222222222\"}",
+      183
+    ],
+    [
+      "ramps.partnerSend.start",
+      "{\"requestId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"networkId\":\"base\",\"address\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"amount\":\"25\"}",
+      187
+    ]
   ]
 }

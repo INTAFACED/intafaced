@@ -1,0 +1,695 @@
+[
+  {
+    "file": "services/svc-trade/src/futures/futures-no-invented-funding-ceiling.test.ts",
+    "target": "../../../../services/svc-trade/src/env.ts",
+    "verdict": "rewrite",
+    "asserts": "The shipped env invents no funding abs-rate ceiling: blank by default.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/futures-no-invented-funding-ceiling.test.ts#env.ts defaults the ceiling to empty, not a decimal"
+    },
+    "why": "Loads the env schema with the key unset and asserts the default is the empty string; a set value passes through unchanged."
+  },
+  {
+    "file": "services/svc-trade/src/futures/futures-notsupported-no-retry.test.ts",
+    "target": "../ccxt-errors.ts",
+    "verdict": "rewrite",
+    "asserts": "NotSupported is a 501 with no retry hint.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/futures-notsupported-no-retry.test.ts#is 501 and has no retryAfter in the factory"
+    },
+    "why": "Asserts the exact shape the error factory returns over several inputs, so any added retryAfter fails."
+  },
+  {
+    "file": "services/svc-trade/src/futures/futures-policy.test.ts",
+    "target": "../router.ts",
+    "verdict": "rewrite",
+    "asserts": "futures.policy is a public query answering describeFuturesPolicy({}) with no service flags.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/futures-policy.test.ts#router mounts describeFuturesPolicy on futures.policy"
+    },
+    "why": "Calls the procedure over a trade service proxy that refuses every read; the answer equals the no-flags summary and the service is never asked."
+  },
+  {
+    "file": "services/svc-trade/src/futures/futures-position-present-d3.test.ts",
+    "target": "position-service.ts",
+    "verdict": "rewrite",
+    "asserts": "position-service.ts never reaches the placeholder ladder and never hard-nulls maintenance.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/futures-position-present-d3.test.ts#position-service.ts loads with the test ladder (DEFAULT_FUTURES_LADDER_POLICY) refused"
+    },
+    "why": "Module fence: position-service.ts loads fresh with ladder-policy.test-harness.ts throwing on load; presentPosition passes the maintenance it is handed; every read path takes its mark only from the gate."
+  },
+  {
+    "file": "services/svc-trade/src/futures/futures-position-unrealized-null.test.ts",
+    "target": "position-service.ts",
+    "verdict": "rewrite",
+    "asserts": "presentPosition computes unrealised PnL from the planner helper, never a stored figure.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/futures-position-unrealized-null.test.ts#unrealised PnL and percentage are the planner helpers at that mark"
+    },
+    "why": "Asserts presentPosition equals unrealizedPnl and positionPercentage at the given mark over several rows."
+  },
+  {
+    "file": "services/svc-trade/src/futures/futures-private-rest-no-grace.test.ts",
+    "target": "../private-rest.ts",
+    "verdict": "rewrite",
+    "asserts": "GET /positions/:id/margin-call sends the call as-is, with no graceExpiresAt.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/futures-private-rest-no-grace.test.ts#every call shape comes back exactly as the host gave it"
+    },
+    "why": "Drives the door with several call shapes and none; each 200 body equals the host call key for key, no reply carries grace, retryAfter or a Retry-After header."
+  },
+  {
+    "file": "services/svc-trade/src/futures/futures-publish-period-named.test.ts",
+    "target": "internal-funding-rate.ts",
+    "verdict": "rewrite",
+    "asserts": "A funding publish names its period; the id is never minted from the clock.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/futures-publish-period-named.test.ts#does not pin an 8h period identity"
+    },
+    "why": "Unnamed periods refuse 400; a named period is stored with the publisher id and end at clocks 8 hours apart."
+  },
+  {
+    "file": "services/svc-trade/src/futures/futures-reads.test.ts",
+    "target": "../env.ts",
+    "verdict": "rewrite",
+    "asserts": "The env ships TRADE_FUTURES_MAX_LEVERAGE blank and the seed and futures off.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/futures-reads.test.ts#accepts the TEST fixture without touching the production leverage cap"
+    },
+    "why": "Loads the env with those keys unset and asserts the three defaults."
+  },
+  {
+    "file": "services/svc-trade/src/futures/futures-reads.test.ts",
+    "target": "../../../../tooling/scripts/seed-futures-test-listing.mjs",
+    "verdict": "rewrite",
+    "asserts": "The TEST seed never assigns TRADE_FUTURES_ENABLED or TRADE_FUTURES_MAX_LEVERAGE.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/futures-reads.test.ts#loading, deciding and inserting write neither TRADE_FUTURES_ENABLED nor TRADE_FUTURES_MAX_LEVERAGE"
+    },
+    "why": "Watches process.env writes while the seed loads fresh, decides and inserts, and in a child process run of the script; no write."
+  },
+  {
+    "file": "services/svc-trade/src/futures/futures-tick-grace-always-null.test.ts",
+    "target": "liquidation-tick.ts",
+    "verdict": "rewrite",
+    "asserts": "The tick passes graceExpiresAt null to the grace seal.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/futures-tick-grace-always-null.test.ts#passes graceExpiresAt: null into the C15 seize seal on every margin call it makes"
+    },
+    "why": "Records every call to mayLiquidateFromExpiredMarginCallGrace and asserts graceExpiresAt is null on each; the deps type has no grace key."
+  },
+  {
+    "file": "services/svc-trade/src/futures/futures-ticker-no-24h.test.ts",
+    "target": "../public-rest.ts",
+    "verdict": "rewrite",
+    "asserts": "The ticker never copies the last print into high, low or the 24 h rollups.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/futures-ticker-no-24h.test.ts#GET /ticker/:symbol and GET /tickers"
+    },
+    "why": "Both ticker routes with no, failing and empty stats readers answer null rollups."
+  },
+  {
+    "file": "services/svc-trade/src/futures/futures-wide-policy-not-production.test.ts",
+    "target": "partial-liquidation-real-book.test.ts",
+    "verdict": "rewrite",
+    "asserts": "Production does not use DEFAULT_FUTURES_LADDER_POLICY (the pin read a comment in a test file).",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/futures-wide-policy-not-production.test.ts#the live boot, with no owner ladder set, hands the futures jobs no ladder policy at all"
+    },
+    "why": "Boots the service with the owner ladder unset and blank; startFuturesJobs gets no ladderPolicy and its ladder gate holds none. The comment wording is no longer pinned."
+  },
+  {
+    "file": "services/svc-trade/src/futures/futures-ws-open-close-unrealized-null.test.ts",
+    "target": "position-service.ts",
+    "verdict": "rewrite",
+    "asserts": "The position-updated event carries unrealizedPnl null and no funding time.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/futures-ws-open-close-unrealized-null.test.ts#hard-nulls unrealizedPnl and does not emit nextFundingTimestamp"
+    },
+    "why": "Calls publishPositionUpdated directly and asserts the exact payload keys."
+  },
+  {
+    "file": "services/svc-trade/src/futures/insurance-listing-health-passthrough.test.ts",
+    "target": "../index.ts",
+    "verdict": "rewrite",
+    "asserts": "The live host serves presentInsuranceListingPolicy() on /health.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/insurance-listing-health-passthrough.test.ts#GET /health carries exactly presentInsuranceListingPolicy()"
+    },
+    "why": "Boots the service and asserts the /health line is the gate answer from the entry call on that request."
+  },
+  {
+    "file": "services/svc-trade/src/futures/liquidation-planner.test.ts",
+    "target": "./liquidation-planner.ts",
+    "verdict": "rewrite",
+    "asserts": "No maintenanceBps ?? 5000 default.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/liquidation-planner.test.ts#long and short: with maintenanceBps omitted, only equity at or below zero liquidates"
+    },
+    "why": "Sweeps 49 marks each side with maintenance omitted: liquidates exactly when equity is at or below 0, otherwise skips naming the unset maintenance."
+  },
+  {
+    "file": "services/svc-trade/src/futures/liquidation-tick-ladder-required.test.ts",
+    "target": "liquidation-tick.ts",
+    "verdict": "rewrite",
+    "asserts": "The tick never falls through to the legacy planner; without a ladder it refuses trade.ladder_unset.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/liquidation-tick-ladder-required.test.ts#planLiquidation and summarizeLiquidation are never called"
+    },
+    "why": "Records every call to planLiquidation and summarizeLiquidation (real code) with no ladder, a ladder without policy and a published one: none."
+  },
+  {
+    "file": "services/svc-trade/src/futures/liquidation-tick.test.ts",
+    "target": "./liquidation-tick.ts",
+    "verdict": "rewrite",
+    "asserts": "No ?? DEFAULT_FUTURES_LADDER_POLICY in the tick.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/liquidation-tick.test.ts#liquidation-tick.ts loads with the test-only ladder numbers refused"
+    },
+    "why": "Module fence: the tick loads with ladder-policy.test-harness.ts (the only home of the default) throwing on load."
+  },
+  {
+    "file": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts",
+    "target": "futures-jobs.ts",
+    "verdict": "rewrite",
+    "asserts": "The live jobs carry no ADL policy, maxReduceBps or test ladder.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts#the live boot hands the futures jobs no ADL policy, no reduce bps and no ladder of its own"
+    },
+    "why": "Boots the service and asserts startFuturesJobs deps have no adl or maxReduceBps and no ladderPolicy; futures-jobs-tick-wiring.test.ts holds what the jobs hand the tick."
+  },
+  {
+    "file": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts",
+    "target": "../index.ts",
+    "verdict": "rewrite",
+    "asserts": "index.ts passes no ADL policy, maxReduceBps or WIDE_POLICY to the jobs.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts#the live boot hands the futures jobs no ADL policy, no reduce bps and no ladder of its own"
+    },
+    "why": "Same boot spy on startFuturesJobs."
+  },
+  {
+    "file": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts",
+    "target": "adl-last-resort.ts",
+    "verdict": "rewrite",
+    "asserts": "The ADL mill supplies no maxReduceBps default.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts#adl-last-resort.ts does not default maxReduceBps"
+    },
+    "why": "Existing behaviour test: a policy with no or an invalid maxReduceBps refuses trade.adl_unconfigured with no reduce."
+  },
+  {
+    "file": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts",
+    "target": "../router.ts",
+    "verdict": "rewrite",
+    "asserts": "The router does not import the tick, the planner or the ADL mill.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts#router.ts has no liquidation recut: it loads with the tick, the planner and the ADL mill refused"
+    },
+    "why": "Module fence on router.ts with the three refused (the services that use them on their own paths stood in); no router path names them."
+  },
+  {
+    "file": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts",
+    "target": "liquidation-tick.ts",
+    "verdict": "rewrite",
+    "asserts": "The underfunded path asks checkInsuranceBound before parkUnderfundedWithAdl.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/liquidation-waterfall.money.test.ts#an underfunded rung asks the insurance bound first, then the ADL gate"
+    },
+    "why": "Records the call order (real code): underfunded is bound then park, covered is bound only. The replay park is driven in liquidation-rung-machine.test.ts (M2)."
+  },
+  {
+    "file": "services/svc-trade/src/futures/list-open-no-invent-mark.test.ts",
+    "target": "position-service.ts",
+    "verdict": "rewrite",
+    "asserts": "listOpen reads the mark only through the gate and never writes a zero mark.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/list-open-no-invent-mark.test.ts#a bare markPrice without a labelled quote is never used"
+    },
+    "why": "Fills carry no mark; a bare markPrice with no quote stays dark, never that price and never 0."
+  },
+  {
+    "file": "services/svc-trade/src/futures/margin-call-transport.test.ts",
+    "target": "futures-jobs.ts",
+    "verdict": "rewrite",
+    "asserts": "futures-jobs wires the durable notifier over the SQL store into the tick.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/futures-jobs-margin-call-wire.test.ts#the tick is handed durableMarginCallNotifier over sqlMarginCallStore"
+    },
+    "why": "Records sqlMarginCallStore and durableMarginCallNotifier (real code): the tick notifier is the durable one over that store, which the handle exposes, jobs on or off."
+  },
+  {
+    "file": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts",
+    "target": "margin-mode.ts",
+    "verdict": "rewrite",
+    "asserts": "The mill holds no owner numbers.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts#owner numbers not invented"
+    },
+    "why": "The mill exports no number and nothing named for a haircut or bps."
+  },
+  {
+    "file": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts",
+    "target": "futures-jobs.ts",
+    "verdict": "rewrite",
+    "asserts": "The jobs copy no margin-mode numbers.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts#owner numbers not invented"
+    },
+    "why": "Module fence: futures-jobs.ts loads with margin-mode.ts refused."
+  },
+  {
+    "file": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts",
+    "target": "../index.ts",
+    "verdict": "rewrite",
+    "asserts": "index.ts calls no switch door and writes no haircut.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts#owner numbers not invented"
+    },
+    "why": "Boot spy: no switch function is called at boot, the haircut layer wraps the position-mode class, no haircut env write."
+  },
+  {
+    "file": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts",
+    "target": "../router.ts",
+    "verdict": "rewrite",
+    "asserts": "The router has no margin-mode door.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts#router.ts has no margin-mode recut"
+    },
+    "why": "Module fence on router.ts with margin-mode.ts refused; no router path names a margin mode."
+  },
+  {
+    "file": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts",
+    "target": "../private-rest.ts",
+    "verdict": "rewrite",
+    "asserts": "POST margin-mode stays 501.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts#POST /positions/margin-mode stays 501"
+    },
+    "why": "Every mode, with and without the audit, answers 501 NotSupported; with the audit each attempt is recorded and none applied."
+  },
+  {
+    "file": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts",
+    "target": "margin-mode.ts",
+    "verdict": "rewrite",
+    "asserts": "The switch mill posts nothing and rewrites no margin_mode.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts#mill attempt is check-then-audit"
+    },
+    "why": "Module fence with ledger-client refused at every entry; each attempt answers the check and writes one audit row; its only SQL is the audit table."
+  },
+  {
+    "file": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts",
+    "target": "position-service.ts",
+    "verdict": "rewrite",
+    "asserts": "listOpen does not net isolated margin into a cross book.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts#listOpen / presentOpenPositions do not net isolated IM as a cross book"
+    },
+    "why": "One answer per row with its own figures, fed and unfed."
+  },
+  {
+    "file": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts",
+    "target": "../private-rest.ts",
+    "verdict": "rewrite",
+    "asserts": "presentOpenPositions sums nothing across rows.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/margin-mode-switch.money.test.ts#listOpen / presentOpenPositions do not net isolated IM as a cross book"
+    },
+    "why": "The wire equals each listed row; no shared or summed figure appears."
+  },
+  {
+    "file": "services/svc-trade/src/futures/mark-from-venue.test.ts",
+    "target": "../index.ts",
+    "verdict": "rewrite",
+    "asserts": "The boot warning lists okx-spot with the other ids.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/mark-from-venue.test.ts#an unknown TRADE_VENUE_MARK_VENUE boots with venue mark off and a warning listing every id the factory builds"
+    },
+    "why": "Boots with an unknown venue: venue mark off, the warning names each id, each id resolves through the factory."
+  },
+  {
+    "file": "services/svc-trade/src/futures/mark-from-venue.test.ts",
+    "target": "../env.ts",
+    "verdict": "rewrite",
+    "asserts": "The env comment lists okx-spot.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/mark-from-venue.test.ts#an unknown TRADE_VENUE_MARK_VENUE boots with venue mark off"
+    },
+    "why": "The env passes each id through unchanged. The comment wording is no longer pinned."
+  },
+  {
+    "file": "services/svc-trade/src/futures/matched-liquidation.money.test.ts",
+    "target": "futures-jobs.ts",
+    "verdict": "rewrite",
+    "asserts": "The jobs hand the tick the matched book increasing-order pull, read at tick time.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/futures-jobs-matched-bind.test.ts#a book bound after start is used by the next tick"
+    },
+    "why": "Binds a book after start: the next tick gets it, a rebound book replaces it, an unbound one is dropped; futures-jobs-tick-wiring.test.ts holds the pull itself."
+  },
+  {
+    "file": "services/svc-trade/src/futures/options-rfq.money.test.ts",
+    "target": "options-rfq.ts",
+    "verdict": "rewrite",
+    "asserts": "The RFQ mill refuses unset capacity and never inherits the book leverage cap.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/options-rfq.money.test.ts#options-rfq.ts refuses unset capacity and does not copy book leverage"
+    },
+    "why": "Blank capacity refuses naming the key before any post; with no off-book cap a book cap of 10, \"10\" or 1 still refuses; a named cap is used as given."
+  },
+  {
+    "file": "services/svc-trade/src/futures/options-rfq.money.test.ts",
+    "target": "../router.ts",
+    "verdict": "rewrite",
+    "asserts": "The router does not import the RFQ mill.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/options-rfq.money.test.ts#router.ts loads with options-rfq.ts refused"
+    },
+    "why": "Module fence on router.ts with options-rfq.ts refused; no router path names an options RFQ. The svc-matching file-name walk stays (not a source read)."
+  },
+  {
+    "file": "services/svc-trade/src/futures/portfolio-margin-refuse.money.test.ts",
+    "target": "position-service.ts",
+    "verdict": "rewrite",
+    "asserts": "The open path checks the margin mode before the lock.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/portfolio-margin-refuse.money.test.ts#open path calls checkMarginModeForFuturesOpen before futuresMarginLock"
+    },
+    "why": "Existing behaviour test drives the open and asserts the check refuses before any lock post."
+  },
+  {
+    "file": "services/svc-trade/src/futures/portfolio-margin-refuse.money.test.ts",
+    "target": "../router.ts",
+    "verdict": "rewrite",
+    "asserts": "The router has no margin-mode door.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/portfolio-margin-refuse.money.test.ts#router.ts has no margin-mode recut: it cannot reach the margin-mode mill"
+    },
+    "why": "Module fence on router.ts with margin-mode.ts refused."
+  },
+  {
+    "file": "services/svc-trade/src/futures/portfolio-margin-refuse.money.test.ts",
+    "target": "../private-rest.ts",
+    "verdict": "rewrite",
+    "asserts": "POST margin-mode stays 501 and the door is fenced on the published arm.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/portfolio-margin-refuse.money.test.ts#POST /positions/margin-mode stays 501 for every mode"
+    },
+    "why": "Every mode answers 501; registration throws unless the setMarginMode arm is 501 NotSupported."
+  },
+  {
+    "file": "services/svc-trade/src/futures/position-mode.money.test.ts",
+    "target": "position-mode.ts",
+    "verdict": "rewrite",
+    "asserts": "The position-mode mill refuses unset and never flattens.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/position-mode.money.test.ts#position-mode.ts has no flatten and refuses unset"
+    },
+    "why": "Refusals asserted; module fence with close-planner refused; the layers touch no close, flatten or cancel member of their base."
+  },
+  {
+    "file": "services/svc-trade/src/futures/position-mode.money.test.ts",
+    "target": "../router.ts",
+    "verdict": "rewrite",
+    "asserts": "The router does not import position-mode.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/position-mode.money.test.ts#router.ts / matching / position-service.ts / trade-service.ts not recut"
+    },
+    "why": "Module fence on router.ts with position-mode.ts refused."
+  },
+  {
+    "file": "services/svc-trade/src/futures/position-mode.money.test.ts",
+    "target": "position-service.ts",
+    "verdict": "rewrite",
+    "asserts": "position-service.ts does not import position-mode.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/position-mode.money.test.ts#router.ts / matching / position-service.ts / trade-service.ts not recut"
+    },
+    "why": "Module fence on position-service.ts with position-mode.ts refused."
+  },
+  {
+    "file": "services/svc-trade/src/futures/position-mode.money.test.ts",
+    "target": "../index.ts",
+    "verdict": "rewrite",
+    "asserts": "index.ts applies the position-mode layers.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/position-mode.money.test.ts#index.ts applies the layers"
+    },
+    "why": "Boot spy: withPositionModePlace and withPositionModeOpen are each applied once to the classes the boot builds."
+  },
+  {
+    "file": "services/svc-trade/src/futures/position-mode.money.test.ts",
+    "target": "../index.ts",
+    "verdict": "rewrite",
+    "asserts": "The boot applies position mode next to the pre-trade credit layer.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/position-mode.money.test.ts#live boot applies it next to F5"
+    },
+    "why": "Boot spy on both layers: each wraps the previous layer result."
+  },
+  {
+    "file": "services/svc-trade/src/futures/position-mode.money.test.ts",
+    "target": "../ledger-client.ts",
+    "verdict": "rewrite",
+    "asserts": "The boot ledger client is not recut.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/position-mode.money.test.ts#live boot applies it next to F5"
+    },
+    "why": "Boot spy on createLedgerClient: called as built, its result passed on."
+  },
+  {
+    "file": "services/svc-trade/src/futures/position-mode.money.test.ts",
+    "target": "pretrade-credit.ts",
+    "verdict": "rewrite",
+    "asserts": "The pre-trade credit mill does not import position-mode.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/position-mode.money.test.ts#F5 mill not recut"
+    },
+    "why": "Module fence on pretrade-credit.ts with position-mode.ts refused."
+  },
+  {
+    "file": "services/svc-trade/src/futures/position-service-list-closed-limit-unset-refuse.test.ts",
+    "target": "position-service.ts",
+    "verdict": "rewrite",
+    "asserts": "listClosed has no default 100 and no clamp.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/position-service-list-closed-limit-unset-refuse.test.ts#every window in 1..500 reaches SQL exactly as given"
+    },
+    "why": "No input refuses before SQL; each window from 1 to 500 is the only number bound into the query."
+  },
+  {
+    "file": "services/svc-trade/src/futures/pretrade-credit.money.test.ts",
+    "target": "pretrade-credit.ts",
+    "verdict": "rewrite",
+    "asserts": "The credit mill holds no default limits and never flattens.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/pretrade-credit.money.test.ts#pretrade-credit.ts has no default numbers and does not flatten"
+    },
+    "why": "Blank env refuses each dimension; only the mill reads the keys; module fences; the layers touch no close member."
+  },
+  {
+    "file": "services/svc-trade/src/futures/pretrade-credit.money.test.ts",
+    "target": "pretrade-limits.ts",
+    "verdict": "rewrite",
+    "asserts": "pretrade-limits.ts holds no default limits.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/pretrade-credit.money.test.ts#pretrade-credit.ts has no default numbers and does not flatten"
+    },
+    "why": "Module fence on pretrade-limits.ts with close-planner refused; blank limits refuse."
+  },
+  {
+    "file": "services/svc-trade/src/futures/pretrade-credit.money.test.ts",
+    "target": "../router.ts",
+    "verdict": "rewrite",
+    "asserts": "The router does not import the credit mill.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/pretrade-credit.money.test.ts#router.ts / trade-service.ts / position-service.ts not recut"
+    },
+    "why": "Module fence on router.ts with pretrade-credit.ts refused."
+  },
+  {
+    "file": "services/svc-trade/src/futures/pretrade-credit.money.test.ts",
+    "target": "position-service.ts",
+    "verdict": "rewrite",
+    "asserts": "position-service.ts reads limits only through pretrade-limits.ts.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/pretrade-credit.money.test.ts#the bare services (no layer) read the limits only through pretrade-limits.ts"
+    },
+    "why": "PG test: the bare services refuse only with the limits answer, the limits read only by pretrade-limits.ts."
+  },
+  {
+    "file": "services/svc-trade/src/futures/pretrade-credit.money.test.ts",
+    "target": "../index.ts",
+    "verdict": "rewrite",
+    "asserts": "index.ts applies the credit layers and holds no limit.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/pretrade-credit.money.test.ts#index.ts applies the layers and holds no limit"
+    },
+    "why": "Boot spy on both credit layers; no limit key is read outside the mill during boot."
+  },
+  {
+    "file": "services/svc-trade/src/futures/pretrade-credit.money.test.ts",
+    "target": "../index.ts",
+    "verdict": "rewrite",
+    "asserts": "The boot installs the mill.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/pretrade-credit.money.test.ts#live boot loads mill; jobs/index do not copy owner fixtures"
+    },
+    "why": "Boot spy on installPreTradeCredit: called once."
+  },
+  {
+    "file": "services/svc-trade/src/futures/pretrade-credit.money.test.ts",
+    "target": "../ledger-client.ts",
+    "verdict": "rewrite",
+    "asserts": "The boot ledger client is not recut.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/pretrade-credit.money.test.ts#live boot loads mill; jobs/index do not copy owner fixtures"
+    },
+    "why": "Boot spy on createLedgerClient."
+  },
+  {
+    "file": "services/svc-trade/src/futures/pretrade-credit.money.test.ts",
+    "target": "futures-jobs.ts",
+    "verdict": "rewrite",
+    "asserts": "The jobs copy no owner limits.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/pretrade-credit.money.test.ts#live boot loads mill; jobs/index do not copy owner fixtures"
+    },
+    "why": "Module fence on futures-jobs.ts with pretrade-credit.ts and pretrade-limits.ts refused."
+  },
+  {
+    "file": "services/svc-trade/src/futures/pretrade-limits.test.ts",
+    "target": "position-service.ts",
+    "verdict": "rewrite",
+    "asserts": "Closes, liquidation, ADL and reconcile never call the limits; checkOpenAdmission is called from open only; reduce-only and seeded spot orders skip the max-order check.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/pretrade-limits-exempt.money.test.ts#the admission check runs once on a futures open and never on its close"
+    },
+    "why": "PG test records checkOpenAdmission: once on open, never on close at limits 0; a reduce-only and a seeded order over TRADE_MAX_ORDER pass while the plain one refuses; pretrade-limits.test.ts fences close-planner, the tick, the planner, ADL, tick-stores and dated settlement with both limit modules refused."
+  },
+  {
+    "file": "services/svc-trade/src/futures/slice-markets-trade-futures.test.ts",
+    "target": "./futures-jobs.ts",
+    "verdict": "rewrite",
+    "asserts": "The jobs pass only the configured liquidation limits, null when unpublished.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/slice-markets-trade-futures.test.ts#booted with TRADE_FUTURES_LIQUIDATION_LIMITS unset or blank, startFuturesJobs gets null published limits"
+    },
+    "why": "Boot spy on startFuturesJobs: config.liquidationLimits null for unset and blank; futures-jobs-tick-wiring.test.ts holds the pass-through to the tick."
+  },
+  {
+    "file": "services/svc-trade/src/futures/slice-markets-trade-futures.test.ts",
+    "target": "../env.ts",
+    "verdict": "rewrite",
+    "asserts": "The env default for the limits is blank.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/slice-markets-trade-futures.test.ts#booted with TRADE_FUTURES_LIQUIDATION_LIMITS unset or blank"
+    },
+    "why": "Loads the env with the key unset: the empty string."
+  },
+  {
+    "file": "services/svc-trade/src/futures/slice-s19.acceptance.test.ts",
+    "target": "position-service.ts",
+    "verdict": "rewrite",
+    "asserts": "setLeverage claims the margin adjustment by its key.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/position-service.test.ts#a lost successful response replays the stored result without advancing sequence or moving margin twice"
+    },
+    "why": "Existing PG behaviour test: a replay with the same key returns the stored result, moves margin once, a changed body conflicts 409."
+  },
+  {
+    "file": "services/svc-trade/src/futures/slice-s19.acceptance.test.ts",
+    "target": "liquidation-tick.ts",
+    "verdict": "rewrite",
+    "asserts": "Every ledger post in the tick goes through postGuarded (the sub-account loss gate).",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/liquidation-tick-every-post-gated.money.test.ts#each of the five posting paths posts only recipes the gate passed just before"
+    },
+    "why": "Drives all five posting paths of the tick (claim-based close, stored rung recipes, amended release, re-split closing loss, partial pot-leg re-amend) as liquidation-rung-machine.test.ts reaches them, with the real sub-account loss gate recorded: every recipe the ledger is handed is the one the gate passed just before, the posts come from five distinct call sites, and a gate refusing at a path's own site lets nothing post from it."
+  },
+  {
+    "file": "services/svc-trade/src/futures/slice-s19.acceptance.test.ts",
+    "target": "../index.ts",
+    "verdict": "rewrite",
+    "asserts": "index.ts applies withCollateralHaircutOpen.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/slice-s19.acceptance.test.ts#the live service opens positions through the collateral haircut layer"
+    },
+    "why": "Boot spy: the haircut layer is applied once, wrapping the position-mode layer result."
+  },
+  {
+    "file": "services/svc-trade/src/futures/venue-mark-stream-env-passthrough.test.ts",
+    "target": "../index.ts",
+    "verdict": "rewrite",
+    "asserts": "The host passes TRADE_VENUE_MARK_STREAM to the venue latency health line.",
+    "guard": {
+      "kind": "test",
+      "ref": "services/svc-trade/src/futures/venue-mark-stream-env-passthrough.test.ts#unset, false and true each reach presentVenueLatencyHealth"
+    },
+    "why": "Boots with the flag unset, false and true; every presenter call and the /health line carry it."
+  }
+]

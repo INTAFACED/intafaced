@@ -194,7 +194,10 @@ test(`${J} #4 an unknown address under a room shows the "no customer route" pane
   }
 });
 
-test(`${J} #5 ?simulated=true labels every room simulated, and an action there is refused before anything is sent`, async ({ page }) => {
+test(`${J} #5 ?simulated=true labels every room simulated, and an action there is refused before anything is sent`, async ({
+  page,
+  stepPicture,
+}) => {
   await signIn(page, who());
   for (const room of ROOMS) {
     await page.goto(`${room.path}?simulated=true`);
@@ -204,16 +207,21 @@ test(`${J} #5 ?simulated=true labels every room simulated, and an action there i
     await expect(banner.getByRole('link', { name: 'Open the live room' }), room.path).toHaveAttribute('href', room.path);
   }
 
-  // No mutation control is attached in the simulated view: in each room, every control on the page is pressed, and not
-  // one write leaves the browser.
+  // No mutation control is attached in the simulated view: in each room every field is filled first, so a control that
+  // checks its form before it writes gets past that check, then every control on the page is pressed, and not one write
+  // leaves the browser.
   const writes = [];
   page.on('request', (request) => {
     if (isWrite(request)) writes.push(request.url());
   });
   for (const room of ROOMS) {
     const at = `${room.path}?simulated=true`;
-    await page.goto(at);
-    await expect(page.locator('[data-paper="simulated"]'), room.path).toBeVisible();
+    const open = async () => {
+      await page.goto(at);
+      await expect(page.locator('[data-paper="simulated"]'), room.path).toBeVisible();
+      await fillEveryField(page);
+    };
+    await open();
     const controls = page.locator('main button:not([disabled])');
     const count = await controls.count();
     for (let i = 0; i < count; i++) {
@@ -221,7 +229,7 @@ test(`${J} #5 ?simulated=true labels every room simulated, and an action there i
       if (!(await control.isVisible().catch(() => false))) continue;
       await control.click({ timeout: 5_000 });
       await page.keyboard.press('Escape');
-      if (new URL(page.url()).pathname !== room.path) await page.goto(at);
+      if (new URL(page.url()).pathname !== room.path || new URL(page.url()).searchParams.get('simulated') !== 'true') await open();
     }
     expect(writes, `${room.path}: no write sent in the simulated view`).toEqual([]);
   }
@@ -234,9 +242,30 @@ test(`${J} #5 ?simulated=true labels every room simulated, and an action there i
   await expect(page.getByText('This is a simulated view, so the action was not sent. Open the live room to act.')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(writes).toEqual([]);
+  // The step's picture: the simulated label and the refusal, before the test leaves for the live room.
+  await stepPicture();
   await page.goto('/blueprint');
   await expect(page.locator('[data-paper]')).toHaveCount(0);
 });
+
+/**
+ * Fills every editable field in the room with a TEST value (a number field with 1), so a control that refuses an empty
+ * form would otherwise send its write. A field that takes no typed text (a date picker, say) is left as it is.
+ */
+async function fillEveryField(page) {
+  const fields = page.locator(
+    'main input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=submit]):not([type=button]):not([disabled]):not([readonly]), main textarea:not([disabled]):not([readonly])',
+  );
+  const count = await fields.count();
+  for (let i = 0; i < count; i++) {
+    const field = fields.nth(i);
+    if (!(await field.isVisible().catch(() => false))) continue;
+    const type = (await field.getAttribute('type')) ?? 'text';
+    const inputmode = await field.getAttribute('inputmode');
+    const value = type === 'number' || inputmode === 'decimal' || inputmode === 'numeric' ? '1' : 'TEST';
+    await field.fill(value, { timeout: 5_000 }).catch(() => undefined);
+  }
+}
 
 /** The one sign-in panel the More rooms use: its title, and a Sign in link back to `returnTo`. */
 async function expectSignInPanel(scope, returnTo, label) {

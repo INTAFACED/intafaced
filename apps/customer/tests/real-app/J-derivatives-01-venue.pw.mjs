@@ -21,7 +21,7 @@ import { setVenueRouting } from './venue-routing.mjs';
 // J-derivatives-01's steps on the user's own venue account (B1, project-state #1789), in the running app against the
 // stack's TEST venue simulator (BTC-PERP, isolated margin only). One test per step, titled "J-derivatives-01 #<n>" as
 // today's files title them; a step in two files must pass in both. #1 makes the verified account and its TEST 1000 USDC
-// (the journey's start). #2 reads the gated list as svc-trade answers it; #3 (deferred to launch prep) is not here; #4 reads the strip's
+// (the journey's start). #2 reads the gated list as svc-trade answers it; #3 (deferred to launch prep) proves nothing asks for a risk agreement, a knowledge check or a notice before an open; #4 reads the strip's
 // contract size, mark and funding from the venue's own market read. #10 closes the position and reads our builder fee on
 // svc-ledger's own operator door; #11 reads what #10 closed. Every figure is TEST. The door is on for this file only.
 const J = 'J-derivatives-01';
@@ -75,26 +75,12 @@ test(`${J} #1 opens /trade/futures: the full desk with the contracts the venue l
 
   const { displayName } = await venueInfo();
   const markets = (await testVenue('/markets', {})).body.value.filter((m) => m.kind === 'perpetual');
-  // The TEST venue lists BTC-PERP, the TEST perpetual ETH-PERP its trigger orders rest on (J-derivatives-03), the TEST
-  // gold perpetual XAU-PERP (J-derivatives-21), the TEST stock perpetuals XSTK-PERP and XSTD-PERP (J-derivatives-27) and
-  // the TEST perpetual XRSK-PERP its margin tiers are published on (J-derivatives-02), the TEST perpetual XLIQ-PERP it
-  // liquidates on (J-derivatives-07), the TEST perpetual XFND-PERP whose funding it settles (J-derivatives-08) and the TEST
-  // perpetual XBIL-PERP whose bills and fees J-derivatives-12 reads, the TEST perpetual XCRS-PERP on cross margin
-  // (J-derivatives-26) and the TEST perpetual XDEV-PERP a developer trades through our API (J-derivatives-14); the desk
-  // lists every one, each with its venue named.
-  expect(markets.map((m) => m.symbol)).toEqual([
-    SYMBOL,
-    'ETH-PERP',
-    'XAU-PERP',
-    'XSTK-PERP',
-    'XSTD-PERP',
-    'XRSK-PERP',
-    'XLIQ-PERP',
-    'XFND-PERP',
-    'XBIL-PERP',
-    'XCRS-PERP',
-    'XDEV-PERP',
-  ]);
+  // The desk lists exactly the perpetuals the running TEST venue reports (one file each in
+  // packages/venue-sim/src/instruments/, each naming the journey that trades it): BTC-PERP among them, each contract once,
+  // nothing dropped, each with its venue named. Which contracts beyond BTC-PERP the venue serves is each owning journey's.
+  const symbols = markets.map((m) => m.symbol);
+  expect(symbols).toContain('BTC-PERP');
+  expect(new Set(symbols).size).toBe(symbols.length);
   const list = page.getByTestId('venue-contract-list');
   await expect(list.getByRole('button')).toHaveCount(markets.length);
   for (const m of markets) await expect(list.getByRole('button', { name: `${m.symbol} · ${displayName}` })).toBeVisible();
@@ -178,7 +164,8 @@ test(`${J} #2 opens the gated list: each contract marked open or blocked for thi
   async function shownAsService(body, { on = page, symbols } = {}) {
     const p = panelOf(on);
     const listed =
-      symbols ?? (await on.getByTestId('venue-contract-list').getByRole('button').allInnerTexts()).map((b) => b.split(' · ')[0].trim());
+      symbols ??
+      (await on.getByTestId('venue-contract-list').getByRole('button').allInnerTexts()).map((b) => b.split('\n')[0].split(' · ')[0].trim());
     expect(body.value.map((c) => c.symbol).sort(), 'the gated list names every contract the desk offers, and no other').toEqual(
       [...listed].sort(),
     );
@@ -283,6 +270,25 @@ test(`${J} #2 opens the gated list: each contract marked open or blocked for thi
   }
   // The verified person's desk again, every contract open.
   await shownAsService(restored);
+});
+
+// Step 3 was "reads and accepts the risk agreement and margin terms". Deferred until launch prep (owner decision
+// 2026-10-27): this step proves nothing asks for an agreement, a knowledge check or the auto-deleveraging notice before
+// an open on the person's own venue account, as J-derivatives-01-custodial.pw.mjs checks it on our own ledger.
+test(`${J} #3 nothing asks for a risk agreement, a knowledge check or a notice before an open`, async ({ page, stepPicture }) => {
+  const { account, owner } = await desk(page);
+  const me = await api(account);
+  const ticket = page.getByTestId('venue-ticket');
+  await expect(ticket.getByRole('button', { name: 'Review long', exact: true })).toBeVisible();
+  await expect(page.getByTestId('agreement-derivatives_risk')).toHaveCount(0);
+  await expect(page.getByTestId('agreement-margin_terms')).toHaveCount(0);
+  await expect(page.getByTestId('futures-quiz')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'I have read this', exact: true })).toHaveCount(0);
+  // The customer doors for them are gone.
+  expect((await me.get('/api/v1/account/agreements')).status).toBe(404);
+  expect((await me.get('/api/v1/account/derivatives-eligibility')).status).toBe(404);
+  await stepPicture();
+  expect((await venueRecord(owner, '/positions')).value).toEqual([]);
 });
 
 test(`${J} #4 picks the contract and reads its strip: family, settle asset, contract size, mark price and funding, each as the venue publishes it`, async ({

@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { consumeMenuSpotNavigation, defaultDeskPair } from '../../../app/navigation';
 import { useResource } from '../../../shared/resource';
 import type { VenueMode } from '../../../features/trade/use-venue-mode';
-import type { VenueMarket } from '../../../features/trade/venue-api';
+import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { DeskTemplate } from '@intafaced/ui/lit/templates';
-import { VenueFrame, useVenueApi } from '../../../features/trade/venue/VenueKit';
+import { VenueFrame, useOwner, useVenueApi } from '../../../features/trade/venue/VenueKit';
+import { DeskSessionProvider } from '../../../features/trade/venue/VenueSession';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { deskCopy } from './copy';
 import { KYC_REQUIRED } from './venue-access';
@@ -45,6 +46,19 @@ export function spotGateChoice(
   if (markets.status === 'loading') return 'loading';
   if (markets.status === 'failed') return markets.code === KYC_REQUIRED ? 'verify' : 'down';
   return markets.listed ? 'venue' : 'today';
+}
+
+/**
+ * The spot desk's trading session, for the wallet the desk's own frame connects: the owner is read inside `VenueFrame`,
+ * whose wallet it is, so on a venue whose orders a session key signs the desk offers the session and signs with it.
+ */
+function SpotDeskSession({ status, children }: { status: VenueUp; children: React.ReactNode }) {
+  const owner = useOwner();
+  return (
+    <DeskSessionProvider owner={owner} status={status}>
+      {children}
+    </DeskSessionProvider>
+  );
 }
 
 /** The spot desk in venue mode: on when `/venue/status` says the door is on and the venue lists this pair as spot. */
@@ -128,7 +142,10 @@ export function VenueSpotGate({
   }
   return (
     <VenueFrame mode={mode}>
-      <VenueSpotDesk status={mode.status} market={market} markets={r.status === 'ready' ? r.data.value : [market]} />
+      {/* A venue whose orders a trading session's key signs (status `tradesSignedBy`): the desk signs with this tab's key. */}
+      <SpotDeskSession status={mode.status}>
+        <VenueSpotDesk status={mode.status} market={market} markets={r.status === 'ready' ? r.data.value : [market]} />
+      </SpotDeskSession>
     </VenueFrame>
   );
 }

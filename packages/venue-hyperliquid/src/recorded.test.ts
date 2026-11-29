@@ -129,6 +129,33 @@ describe('a recorded run of the venue journeys (hl-recorded)', () => {
     expect(recording.calls.filter((c) => c.path === '/exchange')).toHaveLength(1);
   });
 
+  it("drops each spot token's tokenId, which the adapter never reads and a secret scanner takes for a key, and keeps the rest", () => {
+    const id = `0x${'ab'.repeat(16)}`;
+    const token = { name: 'USDC', index: 0, szDecimals: 8, tokenId: id };
+    const calls: HlRecordedCall[] = [
+      {
+        path: '/info',
+        request: { type: 'spotMeta' },
+        status: 200,
+        answer: { tokens: [token], universe: [{ name: 'X', tokens: [0, 0], index: 0 }] },
+        source: 'testnet',
+      },
+      {
+        path: '/info',
+        request: { type: 'spotMetaAndAssetCtxs' },
+        status: 200,
+        answer: [{ tokens: [token], universe: [] }, [{ markPx: '1' }]],
+        source: 'testnet',
+      },
+      { path: '/info', request: { type: 'meta' }, status: 200, answer: { tokenId: id }, source: 'testnet' },
+    ];
+    const [spot, both, other] = traderRecording(calls, liveKey.address, 'TEST').calls.map((c) => c.answer);
+    expect(spot).toEqual({ tokens: [{ name: 'USDC', index: 0, szDecimals: 8 }], universe: [{ name: 'X', tokens: [0, 0], index: 0 }] });
+    expect(both).toEqual([{ tokens: [{ name: 'USDC', index: 0, szDecimals: 8 }], universe: [] }, [{ markPx: '1' }]]);
+    expect(other).toEqual({ tokenId: id });
+    expect(calls[0]!.answer).toEqual({ tokens: [token], universe: [{ name: 'X', tokens: [0, 0], index: 0 }] });
+  });
+
   it('another wallet replaying the same steps gets the same answers, its own address and order id written in', async () => {
     const { recording, live } = await record();
     const fetch = replayRecording(recording, { trader: replayKey.address });
@@ -172,6 +199,34 @@ describe('a recorded run of the venue journeys (hl-recorded)', () => {
     ).rejects.toBeInstanceOf(NotRecordedError);
   });
 
+  it("only an account the replay was asked about before the run began is another account's; one first asked after is the run's", async () => {
+    const { recording } = await record();
+    const fetch = replayRecording(recording, { trader: replayKey.address });
+    const ask = (body: unknown) =>
+      fetch('https://api.hyperliquid-testnet.xyz/info', {
+        method: 'POST',
+        headers: {},
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(1_000),
+      });
+    const address = (seed: string) => privateKeyToAccount(keccak256(toHex(seed))).address;
+    // An account the stack already held, read before this run's trader asked anything: refused, and another account's.
+    const stranger = address('another file on the stack');
+    await expect(ask({ type: 'frontendOpenOrders', user: stranger })).rejects.toBeInstanceOf(NotRecordedError);
+    // The run starts with its trader's first read.
+    await ask({ type: 'clearinghouseState', user: replayKey.address }).catch(() => undefined);
+    await expect(ask({ type: 'clearinghouseState', user: stranger })).rejects.toBeInstanceOf(NotRecordedError);
+    // An address first asked about once the run has started (a wrong or invented one): the run's own miss.
+    await expect(ask({ type: 'frontendOpenOrders', user: address('a wrong address') })).rejects.toBeInstanceOf(NotRecordedError);
+    // The run's own trader, and a read naming no account, asking what the recording never holds.
+    await expect(ask({ type: 'userFillsByTime', user: replayKey.address, startTime: 1, aggregateByTime: true })).rejects.toBeInstanceOf(
+      NotRecordedError,
+    );
+    await expect(ask({ type: 'allMids' })).rejects.toBeInstanceOf(NotRecordedError);
+    // The trader's own read above is recorded, so it is no miss.
+    expect(fetch.misses.map((m) => m.otherAccount)).toEqual([true, true, false, false, false]);
+  });
+
   it('a read answers the state its epoch settled on, however often it is asked; a read first recorded later has none', async () => {
     const { recording } = await record();
     const venue = venueWith(replayRecording(recording, { trader: replayKey.address }));
@@ -184,5 +239,131 @@ describe('a recorded run of the venue journeys (hl-recorded)', () => {
     const { recording } = await record();
     expect(() => replayRecording(recording)).toThrow(/needs the trader address/);
     expect(() => replayRecording(recording, { trader: 'not-an-address' })).toThrow(/needs the trader address/);
+  });
+
+  it("a replayed session approval names this run's agent and expiry, so the agent list after it shows this run's session", async () => {
+    // A trading session approves a key made fresh each run, valid until a time from the run's clock: neither is what the
+    // live run approved. The approval is the recorded one with both paired, and the agent list answered after it names
+    // the current agent and expiry; a different agent name is another approval, refused.
+    const RECORDED_AGENT = '0xe0fa1cf753fd8597c3ea662e0b262116606c2513';
+    const CURRENT_AGENT = '0x2a777840ffa089460dde7d8d557c0df1ca06f431';
+    const approve = (agentAddress: string, agentName: string, nonce: number) => ({
+      action: { type: 'approveAgent', signatureChainId: '0x66eee', hyperliquidChain: 'Testnet', agentAddress, agentName, nonce },
+      nonce,
+      vaultAddress: null,
+    });
+    const agents = { type: 'extraAgents', user: '<trader>' };
+    const recording = parseRecording({
+      label: 'TEST',
+      note: 'TEST',
+      trader: '<trader>',
+      calls: [
+        { path: '/info', request: agents, status: 200, answer: [], source: 'testnet' },
+        {
+          path: '/exchange',
+          request: approve(RECORDED_AGENT, 'trading-session valid_until 1795862074406', 1795833274410),
+          status: 200,
+          answer: { status: 'ok', response: { type: 'default' } },
+          source: 'testnet',
+        },
+        {
+          path: '/info',
+          request: agents,
+          status: 200,
+          answer: [{ name: 'trading-session', address: RECORDED_AGENT, validUntil: 1795862074406 }],
+          source: 'testnet',
+        },
+      ],
+    });
+    const trader = replayKey.address.toLowerCase();
+    const post = async (fetch: FetchLike, path: string, body: unknown) =>
+      JSON.parse(
+        await (
+          await fetch(`https://api.hyperliquid-testnet.xyz${path}`, {
+            method: 'POST',
+            headers: {},
+            body: JSON.stringify(body),
+            signal: new AbortController().signal,
+          })
+        ).text(),
+      );
+    const replay = replayRecording(recording, { trader });
+    const listed = { type: 'extraAgents', user: trader };
+    expect(await post(replay, '/info', listed)).toEqual([]);
+    await expect(
+      post(replay, '/exchange', approve(CURRENT_AGENT, 'another-name valid_until 1795950000000', 1795921000000)),
+    ).rejects.toThrow(NotRecordedError);
+    expect(await post(replay, '/exchange', approve(CURRENT_AGENT, 'trading-session valid_until 1795950000000', 1795921000000))).toEqual({
+      status: 'ok',
+      response: { type: 'default' },
+    });
+    expect(await post(replay, '/info', listed)).toEqual([{ name: 'trading-session', address: CURRENT_AGENT, validUntil: 1795950000000 }]);
+  });
+});
+
+describe('recording a read that comes back while a write is in flight', () => {
+  // The live test network applies a write before its answer reaches us, so a poll answered meanwhile can already show it.
+  // Kept before the write, a replay would answer that poll at the epoch before the write is sent: J-derivatives-03 #1's
+  // check for a resting take profit then found its own take profit, not yet sent, and refused it.
+  const INFO = 'https://api.hyperliquid-testnet.xyz/info';
+  const EXCHANGE = 'https://api.hyperliquid-testnet.xyz/exchange';
+  const reply = (body: unknown) => ({ ok: true, status: 200, text: async () => JSON.stringify(body) });
+  const write = JSON.stringify({ action: { type: 'order', orders: [{ c: `0x${'ab'.repeat(16)}` }] }, nonce: 1 });
+  const read = JSON.stringify({ type: 'frontendOpenOrders', user: `0x${'11'.repeat(20)}` });
+  const sent = (body: string) => ({ method: 'POST', headers: {}, body, signal: new AbortController().signal });
+
+  function network() {
+    let applied = false;
+    let answerWrite: () => void = () => {};
+    const fetch: FetchLike = async (url) => {
+      if (new URL(url).pathname === '/exchange') {
+        applied = true;
+        await new Promise<void>((resolve) => (answerWrite = resolve));
+        return reply({ status: 'ok' });
+      }
+      return reply(applied ? [{ orderType: 'Take Profit Market' }] : []);
+    };
+    return { fetch, answerWrite: () => answerWrite() };
+  }
+
+  it('keeps such a read after the write, so no replayed read before the write sees what the write did', async () => {
+    const net = network();
+    const calls: HlRecordedCall[] = [];
+    const fetch = recordingFetch(net.fetch, calls);
+    await fetch(INFO, sent(read));
+    const placing = fetch(EXCHANGE, sent(write));
+    const during = await (await fetch(INFO, sent(read))).text();
+    expect(JSON.parse(during)).toEqual([{ orderType: 'Take Profit Market' }]);
+    expect(calls.map((c) => c.path)).toEqual(['/info']);
+    net.answerWrite();
+    await placing;
+    await fetch(INFO, sent(read));
+    expect(calls.map((c) => [c.path, c.answer])).toEqual([
+      ['/info', []],
+      ['/exchange', { status: 'ok' }],
+      ['/info', [{ orderType: 'Take Profit Market' }]],
+      ['/info', [{ orderType: 'Take Profit Market' }]],
+    ]);
+
+    const replay = replayRecording({ label: 'TEST', note: 'TEST', calls });
+    expect(JSON.parse(await (await replay(INFO, sent(read))).text())).toEqual([]);
+    await replay(EXCHANGE, sent(write));
+    expect(JSON.parse(await (await replay(INFO, sent(read))).text())).toEqual([{ orderType: 'Take Profit Market' }]);
+    expect(replay.misses).toEqual([]);
+  });
+
+  it('keeps what came back during a write that got no answer, after it, and passes the failure on', async () => {
+    const calls: HlRecordedCall[] = [];
+    let fail: (err: Error) => void = () => {};
+    const fetch = recordingFetch(async (url) => {
+      if (new URL(url).pathname === '/exchange') return new Promise((_, reject) => (fail = reject));
+      return reply([]);
+    }, calls);
+    const placing = fetch(EXCHANGE, sent(write));
+    await fetch(INFO, sent(read));
+    expect(calls).toEqual([]);
+    fail(new Error('timeout'));
+    await expect(placing).rejects.toThrow('timeout');
+    expect(calls.map((c) => c.path)).toEqual(['/info']);
   });
 });
