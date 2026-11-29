@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { liveTestNetworkRefusal, userVenueKind } from '../scripts/local-test-venue.mjs';
+import { HL_TESTNET_WALLET_NODE, liveTestNetworkRefusal, userVenueKind, walletProviderNodes } from '../scripts/local-test-venue.mjs';
 import opsService from '../scripts/local-stack-services/ops.mjs';
 import tradeService from '../scripts/local-stack-services/trade.mjs';
 import { GRANT } from './beta-invited.mjs';
@@ -442,7 +442,14 @@ test("the beta's Customer build shows only rooms finished in Volt; the switch is
     const beta = stackEnv(betaPaths('/home/x'), shell);
     assert.equal(beta.LOCAL_STACK_LIVE_TEST_NETWORK, 'on');
     assert.equal(liveTestNetworkRefusal(userVenueKind(beta.LOCAL_STACK_USER_VENUE), beta), null);
+    // #11353: the beta's TEST wallet reads the venue's network on its own node, a host the TEST funds check allows.
+    const nodes = JSON.parse(walletProviderNodes(userVenueKind(beta.LOCAL_STACK_USER_VENUE), beta));
+    assert.deepEqual(nodes, { 421614: HL_TESTNET_WALLET_NODE.url });
+    assert.ok(HOSTED_TEST_NETWORK_HOSTS.includes(new URL(HL_TESTNET_WALLET_NODE.url).host));
   }
+  // A builder's stack (no live switch, or another venue) reaches no outside node for the wallet.
+  assert.equal(walletProviderNodes('hl-testnet', {}), '');
+  for (const kind of ['', 'sim', 'hl-recorded']) assert.equal(walletProviderNodes(kind, { LOCAL_STACK_LIVE_TEST_NETWORK: 'on' }), '');
   // The journeys' TEST markets stay off the beta's board (#10599): the stack's switch (local-stack-services/trade.mjs)
   // reads exactly 'off', and the beta wins over a shell.
   assert.equal(stackEnv(betaPaths('/home/x'), {}).LOCAL_STACK_TEST_MARKETS, 'off');
