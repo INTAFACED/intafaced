@@ -2037,6 +2037,46 @@ test("portable: an answer refinement whose words are zod 4's `error`, under a ch
   );
 });
 
+test("portable: a refine whose words are a const, in its file or imported, is named in those words (svc-pay's NO_SECRET_MESSAGE)", async () => {
+  const { plan } = await import('./portable.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'call-records-portable-'));
+  writeFileSync(join(dir, 'words.ts'), "export const SHORT = 'a code is short';\n");
+  writeFileSync(
+    join(dir, 'reason.ts'),
+    [
+      "import { z } from 'zod';",
+      "import { SHORT } from './words.js';",
+      "const NO_SECRET_MESSAGE = 'registries.secret_like_value: credentials are never stored in a registry';",
+      'const noSecret = (v: string) => !v.includes("sk_");',
+      'export const reasonSchema = z.string().trim().min(3).refine(noSecret, NO_SECRET_MESSAGE);',
+      'export const codeSchema = z.string().refine((v) => v.length < 9, { error: SHORT });',
+      'export const inputSchema = z.object({ reason: reasonSchema, code: codeSchema });',
+      '',
+    ].join('\n'),
+  );
+  const record = join(dir, 'reason-procedures.ts');
+  writeFileSync(
+    record,
+    [
+      "import { inputSchema } from './reason.js';",
+      "export const R = defineProcedure({ name: 'x.freeze', input: inputSchema, output: NO_INPUT, samples: [] });",
+      '',
+    ].join('\n'),
+  );
+  const refine = '(.refine/.superRefine (a TypeScript predicate the export drops))';
+  const { edits, left } = plan(
+    { r: `x.freeze.input cannot be exported without losing meaning: input.reason ${refine}; input.code ${refine}` },
+    [record],
+  );
+  assert.deepEqual(left, []);
+  const written = [...edits.get(record).edits.values()].map((e) => e.text).join('');
+  assert.match(
+    written,
+    /reason_holds: \{ at: "input\.reason", says: "registries\.secret_like_value: credentials are never stored in a registry" \}/,
+  );
+  assert.match(written, /code_holds: \{ at: "input\.code", says: "a code is short" \}/);
+});
+
 test("portable: a refinement under .nullable() is the wrapped schema's, named once however many findings sit there", async () => {
   const { plan } = await import('./portable.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'call-records-portable-'));
