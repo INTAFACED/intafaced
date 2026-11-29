@@ -143,6 +143,7 @@ import { listRecoveryEstates, relayDeathNoticeEvents, verifyRecoveryClaim } from
 import { relaySelfFreezeEvents } from './auth/self-freeze-events.js';
 import { registerTradingRestrictionRoute } from './auth/trading-restriction-door.js';
 import { registerSupportAccountFreezeRoutes, relaySupportAccountFreezeEvents } from './auth/support-account-freeze.js';
+import { relayStaffAccountFreezeEvents } from './controls/staff-account-freeze.js';
 import { registerRecoveryClaimVerifyRoute } from './auth/recovery-claim-verify.js';
 import { RecoveryKeys } from './auth/recovery-keys.js';
 import { createTrustedDevicesRouter } from './trusted-devices-router.js';
@@ -1544,6 +1545,16 @@ setInterval(() => {
     .catch((err) => app.log.warn({ err: err instanceof Error ? err.message : String(err) }, 'identity.support_account_freeze_relay_failed'))
     .finally(() => {
       supportFreezeRelayRunning = false;
+    });
+}, 1_000).unref();
+let staffFreezeRelayRunning = false;
+setInterval(() => {
+  if (staffFreezeRelayRunning) return;
+  staffFreezeRelayRunning = true;
+  void relayStaffAccountFreezeEvents({ sql, bus, now: () => new Date() })
+    .catch((err) => app.log.warn({ err: err instanceof Error ? err.message : String(err) }, 'identity.staff_account_freeze_relay_failed'))
+    .finally(() => {
+      staffFreezeRelayRunning = false;
     });
 }, 1_000).unref();
 // KYC case history (I-kyc-compliance-01): kycSubmitted and kycRejected from their own rows, at least once; one run at a time.
