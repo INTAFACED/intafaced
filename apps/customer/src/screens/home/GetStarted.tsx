@@ -126,7 +126,9 @@ export function GetStarted({
         <ol className="hm-step-labels" aria-hidden="true">
           {steps.map((step) => (
             <li key={step.id} data-done={step.status === 'done'}>
-              {command.t(LABEL[step.id])}
+              <a href={step.href} data-step={step.id} tabIndex={-1}>
+                {command.t(LABEL[step.id])}
+              </a>
             </li>
           ))}
         </ol>
