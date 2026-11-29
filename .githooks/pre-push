@@ -162,9 +162,10 @@ if [ -n "$SCAN_BASE" ] && git diff --name-only "$SCAN_BASE" HEAD 2>/dev/null | g
   if [ -n "$SCANS" ]; then
     echo "journey-file scans: $(echo "$SCANS" | wc -l | tr -d ' ') tooling test file(s)"
     # A push made inside a node test (pre-push-hook.test.mjs) would hand node's test context on, and `node --test`
-    # would then skip every file and pass; the scan always runs as its own test run.
+    # would then skip every file and pass; the scan always runs as its own test run. Nor does it get the pushing repo's
+    # GIT_DIR, which git hands a linked worktree's hook: a test that makes a repo of its own would act on this one (#11485).
     # shellcheck disable=SC2086 # one path per word; no tooling test path holds a space
-    if ! (CDPATH= cd -- "$TOP" && env -u NODE_TEST_CONTEXT node --test --test-concurrency=1 $SCANS) </dev/null; then
+    if ! (CDPATH= cd -- "$TOP" && env -u NODE_TEST_CONTEXT -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_PREFIX -u GIT_CONFIG_PARAMETERS node --test --test-concurrency=1 $SCANS) </dev/null; then
       cat >&2 <<'MSG'
 
   ✖ a tooling test that reads every journey file failed — push refused.

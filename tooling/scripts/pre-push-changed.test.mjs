@@ -162,7 +162,7 @@ test('the parts picked are those that show what the change touches, rarer pieces
 
 // The real hook and the real script on a planted repo, pushing to a local bare remote; prettier planted.
 const BUILDER = Object.fromEntries(Object.entries(process.env).filter(([k]) => !['CI', 'GITHUB_ACTIONS', 'NODE_TEST_CONTEXT'].includes(k)));
-function plant(prettier, { copy = [], base = {}, change = { 'notes.md': '# notes\n' }, branch = 'feat', gh } = {}) {
+function plant(prettier, { copy = [], base = {}, change = { 'notes.md': '# notes\n' }, branch = 'feat', gh, worktree = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'pre-push-changed-'));
   const work = join(dir, 'work');
   const git = (...a) => execFileSync('git', a, { cwd: work, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -199,6 +199,8 @@ function plant(prettier, { copy = [], base = {}, change = { 'notes.md': '# notes
   git('commit', '-q', '-m', 'change');
   // A planted `gh` that answers the issue the bug test asks about, first on the PATH.
   const env = { ...BUILDER };
+  // A push from a linked worktree (every builder's) hands its hook GIT_DIR; a plain clone's push does not.
+  if (worktree) env.GIT_DIR = join(work, '.git');
   if (gh !== undefined) {
     mkdirSync(join(dir, 'bin'));
     writeFileSync(join(dir, 'bin', 'gh'), `#!/bin/sh\necho "$*" >> "${join(dir, 'gh-calls')}"\n${gh}\n`);
@@ -380,10 +382,22 @@ test('a push that changes a tooling file runs its own test, and a red one refuse
   } finally {
     red.done();
   }
+  // The test makes a repo of its own, as pre-push-hook.test.mjs does: inside the hook it must not reach the pushing one.
+  const nested = [
+    "import { execFileSync } from 'node:child_process';",
+    "import { mkdtempSync, realpathSync } from 'node:fs';",
+    "import { tmpdir } from 'node:os';",
+    "const d = realpathSync(mkdtempSync(tmpdir() + '/nested-'));",
+    "execFileSync('git', ['init', '-q', d]);",
+    "const gitDir = execFileSync('git', ['rev-parse', '--absolute-git-dir'], { cwd: d, encoding: 'utf8' }).trim();",
+    "if (gitDir !== d + '/.git') throw new Error('planted: git in the test reached ' + gitDir);",
+    "console.log('nested repo ok');",
+  ].join('\n');
   const green = plant('exit 0', {
     copy: ['tooling/scripts/tooling-tests.mjs'],
-    base,
+    base: { ...base, 'tooling/ci/rule.test.mjs': `${nested}\n` },
     change: { 'tooling/ci/rule.mjs': 'export const RULE = 1; // same\n' },
+    worktree: true,
   });
   try {
     const r = green.push();

@@ -454,6 +454,8 @@ async function main() {
   const deadline = started + limitSeconds * 1000;
   const env = { ...process.env };
   for (const k of ['WIRE_REPLAY_WRITE', 'RENDER_RECORD', 'NODE_TEST_CONTEXT']) delete env[k];
+  // git hands its hook the pushing repo (GIT_DIR and the like); a test that makes its own repo would act on this one.
+  for (const k of Object.keys(env)) if (k.startsWith('GIT_') && k !== 'GIT_EXEC_PATH') delete env[k];
   console.log(`changed-file checks: ${checks.map((c) => c.id).join(', ')}; limit ${limitSeconds}s`);
 
   // The packages the test checks import, from turbo's cache when main's (about a second); a changed package builds here.
