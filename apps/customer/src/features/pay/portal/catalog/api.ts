@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import {
   priceChoicesSchema,
-  priceQuoteSchema,
   productSchema,
   type PriceCreateInput,
   type PricedProduct,
@@ -31,6 +30,7 @@ import {
   PAY_MERCHANT_CATALOG_PRODUCTS_IMPORT,
   PAY_MERCHANT_CATALOG_COPY,
   PAY_MERCHANT_CATALOG_AVAILABILITY_SET,
+  PAY_MERCHANT_CATALOG_PRICES_QUOTE,
 } from '@intafaced/contracts/pay-merchant-catalog-procedures';
 import { PAY_MERCHANT_STORES_ARCHIVE, PAY_MERCHANT_STORES_REOPEN } from '@intafaced/contracts/pay-merchant-stores-procedures';
 
@@ -64,7 +64,7 @@ export const catalogApi = ({ query, mutate, list, queryRecord, listRecord, mutat
   createPrice: (input: PriceCreateInput) => mutateRecord(PAY_MERCHANT_CATALOG_PRICES_CREATE, input),
   setDefaultPrice: (input: { productId: string; priceId: string }) => mutateRecord(PAY_MERCHANT_CATALOG_PRICES_SET_DEFAULT, input),
   quotePrice: (input: { priceId: string; amount?: string; storeId?: string; channel?: SaleChannel }, signal?: AbortSignal) =>
-    query('merchantCatalog.prices.quote', input, priceQuoteSchema, signal),
+    queryRecord(PAY_MERCHANT_CATALOG_PRICES_QUOTE, input, signal),
   archiveProduct: (productId: string) => mutateRecord(PAY_MERCHANT_CATALOG_PRODUCTS_ARCHIVE, { productId }),
   unarchiveProduct: (productId: string) => mutateRecord(PAY_MERCHANT_CATALOG_PRODUCTS_UNARCHIVE, { productId }),
   deleteProduct: (productId: string) => mutateRecord(PAY_MERCHANT_CATALOG_PRODUCTS_DELETE, { productId }),

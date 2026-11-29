@@ -1897,6 +1897,7 @@ import {
   PAY_FOUNDER_ADMIN_CHANGES_CONFIRM,
   PAY_FOUNDER_ADMIN_APPROVALS_LIST,
   PAY_FOUNDER_ADMIN_CONTROL_AUDIT_LIST,
+  PAY_FOUNDER_ADMIN_CONTROL_APPROVALS_DECIDE,
 } from './pay-founder-admin-procedures.js';
 
 import { PAY_FRAUD_LIST_OPEN_REVIEWS } from './pay-fraud-procedures.js';
@@ -1941,6 +1942,7 @@ import {
   PAY_MERCHANT_CATALOG_PRODUCTS_IMPORT,
   PAY_MERCHANT_CATALOG_COPY,
   PAY_MERCHANT_CATALOG_AVAILABILITY_SET,
+  PAY_MERCHANT_CATALOG_PRICES_QUOTE,
 } from './pay-merchant-catalog-procedures.js';
 
 import { PAY_MERCHANT_CHECKOUT_METHODS_PREVIEW } from './pay-merchant-checkout-methods-procedures.js';
@@ -1960,6 +1962,8 @@ import {
   PAY_MERCHANT_CONTROL_PRICING_HISTORY,
   PAY_MERCHANT_CONTROL_APPROVALS_LIST,
   PAY_MERCHANT_CONTROL_TIERS_LIST,
+  PAY_MERCHANT_CONTROL_APPROVALS_DECIDE,
+  PAY_MERCHANT_CONTROL_LIMITS_REQUEST_INCREASE,
 } from './pay-merchant-control-procedures.js';
 
 import {
@@ -2004,6 +2008,13 @@ import {
   PAY_MERCHANT_OPS_TEAM_REMOVE,
   PAY_MERCHANT_OPS_NOTIFICATIONS_MARK_READ,
   PAY_MERCHANT_OPS_NOTIFICATIONS_MARK_ALL_READ,
+  PAY_MERCHANT_OPS_DISPUTES_SUMMARY,
+  PAY_MERCHANT_OPS_DISPUTES_GET,
+  PAY_MERCHANT_OPS_DISPUTES_ADD_EVIDENCE,
+  PAY_MERCHANT_OPS_DISPUTES_RESPOND,
+  PAY_MERCHANT_OPS_CUSTOMERS_LIST,
+  PAY_MERCHANT_OPS_CUSTOMERS_GET,
+  PAY_MERCHANT_OPS_DISPUTES_FUNDS,
 } from './pay-merchant-ops-procedures.js';
 
 import {
@@ -2032,6 +2043,7 @@ import {
   PAY_MERCHANT_BUSINESS_PROFILE_HISTORY,
   PAY_MERCHANT_BUSINESS_PROFILE_CONFIRM,
   PAY_MERCHANT_BUSINESS_PROFILE_SET_SECOND_APPROVAL,
+  PAY_MERCHANT_CHECKOUT_SETTINGS_GET,
 } from './pay-merchant-procedures.js';
 
 import {
@@ -2056,6 +2068,7 @@ import {
   PAY_PAYMENT_REFUND,
   PAY_PAYMENT_VIEWS_DELETE,
   PAY_PAYMENT_UNMASK,
+  PAY_PAYMENT_VIEWS_CREATE,
 } from './pay-payment-procedures.js';
 
 import { PAY_RAIL_HEALTH } from './pay-rail-health-procedures.js';
@@ -4687,6 +4700,7 @@ const part_pay_founder_admin_procedures: readonly ProcedureRecord[] = [
   PAY_FOUNDER_ADMIN_CHANGES_CONFIRM,
   PAY_FOUNDER_ADMIN_APPROVALS_LIST,
   PAY_FOUNDER_ADMIN_CONTROL_AUDIT_LIST,
+  PAY_FOUNDER_ADMIN_CONTROL_APPROVALS_DECIDE,
 ];
 
 const part_pay_fraud_procedures: readonly ProcedureRecord[] = [PAY_FRAUD_LIST_OPEN_REVIEWS];
@@ -4736,6 +4750,7 @@ const part_pay_merchant_catalog_procedures: readonly ProcedureRecord[] = [
   PAY_MERCHANT_CATALOG_PRODUCTS_IMPORT,
   PAY_MERCHANT_CATALOG_COPY,
   PAY_MERCHANT_CATALOG_AVAILABILITY_SET,
+  PAY_MERCHANT_CATALOG_PRICES_QUOTE,
 ];
 
 const part_pay_merchant_checkout_methods_procedures: readonly ProcedureRecord[] = [PAY_MERCHANT_CHECKOUT_METHODS_PREVIEW];
@@ -4755,6 +4770,8 @@ const part_pay_merchant_control_procedures: readonly ProcedureRecord[] = [
   PAY_MERCHANT_CONTROL_PRICING_HISTORY,
   PAY_MERCHANT_CONTROL_APPROVALS_LIST,
   PAY_MERCHANT_CONTROL_TIERS_LIST,
+  PAY_MERCHANT_CONTROL_APPROVALS_DECIDE,
+  PAY_MERCHANT_CONTROL_LIMITS_REQUEST_INCREASE,
 ];
 
 const part_pay_merchant_metrics_procedures: readonly ProcedureRecord[] = [
@@ -4799,6 +4816,13 @@ const part_pay_merchant_ops_procedures: readonly ProcedureRecord[] = [
   PAY_MERCHANT_OPS_TEAM_REMOVE,
   PAY_MERCHANT_OPS_NOTIFICATIONS_MARK_READ,
   PAY_MERCHANT_OPS_NOTIFICATIONS_MARK_ALL_READ,
+  PAY_MERCHANT_OPS_DISPUTES_SUMMARY,
+  PAY_MERCHANT_OPS_DISPUTES_GET,
+  PAY_MERCHANT_OPS_DISPUTES_ADD_EVIDENCE,
+  PAY_MERCHANT_OPS_DISPUTES_RESPOND,
+  PAY_MERCHANT_OPS_CUSTOMERS_LIST,
+  PAY_MERCHANT_OPS_CUSTOMERS_GET,
+  PAY_MERCHANT_OPS_DISPUTES_FUNDS,
 ];
 
 const part_pay_merchant_procedures: readonly ProcedureRecord[] = [
@@ -4827,6 +4851,7 @@ const part_pay_merchant_procedures: readonly ProcedureRecord[] = [
   PAY_MERCHANT_BUSINESS_PROFILE_HISTORY,
   PAY_MERCHANT_BUSINESS_PROFILE_CONFIRM,
   PAY_MERCHANT_BUSINESS_PROFILE_SET_SECOND_APPROVAL,
+  PAY_MERCHANT_CHECKOUT_SETTINGS_GET,
 ];
 
 const part_pay_merchant_receiving_wallet_procedures: readonly ProcedureRecord[] = [
@@ -4851,6 +4876,7 @@ const part_pay_payment_procedures: readonly ProcedureRecord[] = [
   PAY_PAYMENT_REFUND,
   PAY_PAYMENT_VIEWS_DELETE,
   PAY_PAYMENT_UNMASK,
+  PAY_PAYMENT_VIEWS_CREATE,
 ];
 
 const part_pay_rail_health_procedures: readonly ProcedureRecord[] = [PAY_RAIL_HEALTH];
