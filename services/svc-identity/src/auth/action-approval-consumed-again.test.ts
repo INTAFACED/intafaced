@@ -14,6 +14,14 @@ const S1 = '11111111-1111-4111-8111-111111111111';
 const S2 = '22222222-2222-4222-8222-222222222222';
 const NOW = new Date('2026-10-01T12:00:00.000Z');
 
+/** The refusal a call ends in, or null when it resolves, so a resolve fails this file's own expect. */
+function refusal(call: Promise<unknown>): Promise<unknown> {
+  return call.then(
+    () => null,
+    (err: unknown) => err,
+  );
+}
+
 async function consumedOnce() {
   const service = new ActionApprovalService(
     new MemoryActionApprovalStore(),
@@ -47,20 +55,20 @@ describe('ActionApprovalService.consume replay of a same-person approval', () =>
 
   it('refuses the same user in another session', async () => {
     const { service, base, target } = await consumedOnce();
-    await expect(service.consume(target, { ...base, principalUserId: A, principalSessionId: S2 })).rejects.toMatchObject({
+    expect(await refusal(service.consume(target, { ...base, principalUserId: A, principalSessionId: S2 }))).toMatchObject({
       code: 'action_approval.not_requester',
     });
   });
 
   it('refuses another user and session', async () => {
     const { service, base, target } = await consumedOnce();
-    await expect(service.consume(target, { ...base, principalUserId: B, principalSessionId: S2 })).rejects.toMatchObject({
+    expect(await refusal(service.consume(target, { ...base, principalUserId: B, principalSessionId: S2 }))).toMatchObject({
       code: 'action_approval.not_requester',
     });
   });
 
   it('refuses a replay with no principal, as the first consume would', async () => {
     const { service, base, target } = await consumedOnce();
-    await expect(service.consume(target, base)).rejects.toMatchObject({ code: 'action_approval.target_mismatch' });
+    expect(await refusal(service.consume(target, base))).toMatchObject({ code: 'action_approval.target_mismatch' });
   });
 });
