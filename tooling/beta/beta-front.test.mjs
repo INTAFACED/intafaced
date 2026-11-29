@@ -107,6 +107,89 @@ test("an Access service token is the walk's one viewer, which sees only its own 
   assert.equal(viewerFromAccess({ 'cf-access-jwt-assertion': jwt({ common_name: '  ' }) }), null);
 });
 
+// #11637: through the real front and the real mailbox: the walk's service token reads its own codes and no one else's, a
+// person still reads only theirs, a request with no Access token is refused, and the walk signs up only under its own token.
+test("through the front, a service token's mailbox holds only the walk's mail, and the walk signs up only under its token", async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const http = await import('node:http');
+  const { frontApp, frontMail } = await import('./beta-front.mjs');
+  const { betaPaths, serveMailbox } = await import('./beta-host.mjs');
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const listening = (server) =>
+    new Promise((r) => (server.listening ? r(server.address().port) : server.on('listening', () => r(server.address().port))));
+  const paths = betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-walk-')));
+  fs.mkdirSync(paths.state, { recursive: true });
+  const walkJwt = jwt({ common_name: 'e11ea159be0e5834de06e78022aa59f1.access', sub: '', type: 'app' });
+  const walker = viewerFromAccess({ 'cf-access-jwt-assertion': walkJwt });
+  const alice = viewerToken('alice@gmail.com');
+  const expires = new Date(Date.now() + 600_000).toISOString();
+  const line = (email, code) => `LOCAL-TEST purpose=signup-code email=${email} code=${code} expires=${expires}`;
+  fs.writeFileSync(
+    path.join(paths.state, 'email-outbox.log'),
+    `${[line(`${walker}.pubx@local-test.invalid`, '111111'), line(`${alice}.1@local-test.invalid`, '222222'), line('pubx@local-test.invalid', '333333')].join('\n')}\n`,
+  );
+  const mailbox = serveMailbox(paths, 0, { walletProvider: 'turnkey' });
+  const mailPort = await listening(mailbox);
+  const front = frontMail({ upstream: mailPort }).listen(0, '127.0.0.1');
+  const port = await listening(front);
+  const ask = (p, { method = 'GET', path: at = '/', headers = {}, body } = {}) =>
+    new Promise((resolve, reject) => {
+      const r = http.request({ host: '127.0.0.1', port: p, method, path: at, headers }, (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') }));
+      });
+      r.on('error', reject);
+      r.end(body);
+    });
+  const view = (headers) => ask(port, { headers: { host: 'beta-mail.intafaced.com', ...headers } });
+  const seen = [];
+  const stack = http.createServer((req, res) => {
+    seen.push(req.url);
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end('{"result":{"data":{"accepted":true}}}');
+  });
+  stack.listen(0, '127.0.0.1');
+  const app = frontApp({ upstream: await listening(stack), statusFile: '/nonexistent/status.json' }).listen(0, '127.0.0.1');
+  const appPort = await listening(app);
+  const signUp = (email) => {
+    const body = JSON.stringify({ channel: 'email', handle: 'pubx', email, password: 'x', country: 'DE', dateOfBirth: '1990-01-01' });
+    return ask(appPort, {
+      method: 'POST',
+      body,
+      path: '/api/identity/trpc/auth.signUpStart',
+      headers: {
+        host: 'beta.intafaced.com',
+        'content-type': 'application/json',
+        'content-length': Buffer.byteLength(body),
+        'cf-access-jwt-assertion': walkJwt,
+      },
+    });
+  };
+  try {
+    const walk = await view({ 'cf-access-jwt-assertion': walkJwt });
+    assert.equal(walk.status, 200);
+    assert.ok(walk.text.includes('111111'), "the walk's own code");
+    assert.ok(!walk.text.includes('222222') && !walk.text.includes('333333'), "no one else's");
+    assert.ok(walk.text.includes(`<code id="signup-address">${walker}.1@local-test.invalid</code>`), 'names the address to sign up with');
+    const person = await view({ cookie: `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}` });
+    assert.ok(person.text.includes('222222') && !person.text.includes('111111') && !person.text.includes('333333'));
+    const none = await view({});
+    assert.equal(none.status, 403);
+    assert.match(none.text, /sign in through the beta login first/);
+    const other = await signUp('pubx@local-test.invalid');
+    assert.equal(other.status, 400, 'an address outside its token is refused, so its code never goes where it cannot read');
+    assert.match(JSON.parse(other.text).error.message, new RegExp(`${walker}\\.1@local-test\\.invalid`));
+    assert.equal(seen.length, 0);
+    assert.equal((await signUp(`${walker}.pubx@local-test.invalid`)).status, 200);
+    assert.equal(seen.length, 1);
+  } finally {
+    for (const s of [front, mailbox, app, stack]) s.close();
+  }
+});
+
 // #11027: the address each caller reaches the stack with. Cloudflare's Cf-Connecting-Ip, else the front's own peer; every
 // forwarding header a caller sent is dropped, so nobody names another address.
 test('the front sends the caller address from Cf-Connecting-Ip and drops every forwarding header a caller sent', () => {
