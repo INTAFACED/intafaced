@@ -4666,7 +4666,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       if (order.order.remaining === ZERO || !isLive(order)) break;
       // A fill can close a position and cancel its other reduce-only orders: one cancelled meanwhile is not traded.
       if (!isLive(maker)) continue;
-      const qty = min(order.order.remaining, maker.order.remaining);
+      const qty = min(order.order.remaining, this.fillable(maker));
+      if (qty === ZERO) continue;
       this.fill(market, maker, order, qty, maker.order.price);
     }
 
@@ -4906,6 +4907,18 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     }
   }
 
+  /**
+   * What `o` may still fill now: its remaining, and for a reduce-only order no more than its position still holds on the
+   * side it closes (nothing once that position is gone or turned). A triggered stop limit resting on the book was sized
+   * when it fired (`fire`); a fill since may have shrunk the position, and it never closes more than is there.
+   */
+  private fillable(o: OrderState): Amount {
+    if (!o.order.reduceOnly) return o.order.remaining;
+    const p = o.account.positions.get(o.order.symbol);
+    if (!p || p.size === ZERO || (p.side === 'long') !== (o.order.side === 'sell')) return ZERO;
+    return min(o.order.remaining, p.size);
+  }
+
   /** Every live reduce-only order of `state` on `symbol`, waiting triggers included, cancelled `position_closed`. */
   private cancelProtections(state: AccountState, symbol: string, except: OrderState): void {
     for (const o of [...state.orders.values()]) {
@@ -5104,7 +5117,9 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     for (const maker of ordered) {
       if (o.order.remaining === ZERO || !isLive(o)) break;
       if (!isLive(maker)) continue;
-      this.fill(market, maker, o, min(o.order.remaining, maker.order.remaining), maker.order.price);
+      const qty = min(this.fillable(o), this.fillable(maker));
+      if (qty === ZERO) continue;
+      this.fill(market, maker, o, qty, maker.order.price);
     }
     if (o.order.remaining === ZERO || !isLive(o)) return;
     if (o.order.type === 'limit') {

@@ -395,4 +395,31 @@ describe('TEST venue simulator: trigger orders (J-derivatives-03)', { timeout: 6
       false,
     ]);
   });
+
+  it('a resting stop limit cannot close more than the position still holds (#9961)', async () => {
+    const w = await long();
+    const key = 'order:trigger-trader:stop-rest';
+    expect(
+      await w.run(
+        sl('2980', {
+          type: 'limit',
+          timeInForce: 'GTC',
+          price: a('3000'),
+          clientOrderKey: key,
+        }),
+      ),
+    ).toMatchObject({ accepted: true });
+
+    w.sim.setMark(ETH, a('2980'));
+    expect(await byKey(w, key)).toMatchObject({ status: 'open', trigger: { state: 'triggered' } });
+    expect(await w.run(order({ amount: a('0.6') }))).toMatchObject({ order: { filled: a('0.6') } });
+    expect(await position(w)).toMatchObject({ size: a('0.4') });
+
+    await moveTestLadder(w.sim, ETH, a('3001'));
+    const fills = await fillsOf(w, key);
+    expect(fills.reduce((size, fill) => size + fill.amount, 0n)).toBe(a('0.4'));
+    // It closed the position, and the venue cancelled what was left of it.
+    expect(await position(w)).toBeUndefined();
+    expect(await byKey(w, key)).toMatchObject({ filled: a('0.4'), locked: ZERO });
+  });
 });
