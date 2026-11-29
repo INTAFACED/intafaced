@@ -89,7 +89,7 @@ export const catalogApi = ({ query, mutate, list, queryRecord, listRecord, mutat
     for (let read = 0; read < LINK_PRICE_PAGES; read += 1) {
       const page: ApiResult<z.infer<typeof priceChoicesSchema>> = await query(
         'merchantCatalog.prices.choices',
-        { billing: 'one_time', kind: 'fixed', limit: 100, ...(cursor ? { cursor } : {}) },
+        { billing: 'one_time' as const, kind: 'fixed' as const, limit: 100, ...(cursor ? { cursor } : {}) },
         priceChoicesSchema,
         signal,
       );

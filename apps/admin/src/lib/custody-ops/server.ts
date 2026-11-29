@@ -75,14 +75,11 @@ export async function loadTask(ctx: FounderCallContext, taskId: string): Promise
 }
 
 /** One decision. Approve and reject name the fingerprint the approver read; cancel is the initiator's own. */
-export async function decideTask(
-  ctx: FounderCallContext,
-  decision: Decision,
-  taskId: string,
-  payloadHash: string | null,
-): Promise<FounderCallResult<CustodyTask>> {
+export type DecisionAsk = { decision: Extract<Decision, 'cancel'> } | { decision: Exclude<Decision, 'cancel'>; payloadHash: string };
+
+export async function decideTask(ctx: FounderCallContext, ask: DecisionAsk, taskId: string): Promise<FounderCallResult<CustodyTask>> {
   const read = parseWith(custodyTaskViewSchema);
-  if (decision === 'cancel') return founderRecordRead(ctx, PAY_FOUNDER_ADMIN_CUSTODY_TASKS_CANCEL, { taskId }, read);
-  const choice: 'approve' | 'reject' = decision;
-  return founderCall(ctx, 'pay', `founderAdmin.custody.tasks.${choice}`, 'POST', { taskId, payloadHash }, read);
+  if (ask.decision === 'cancel') return founderRecordRead(ctx, PAY_FOUNDER_ADMIN_CUSTODY_TASKS_CANCEL, { taskId }, read);
+  const choice: 'approve' | 'reject' = ask.decision;
+  return founderCall(ctx, 'pay', `founderAdmin.custody.tasks.${choice}`, 'POST', { taskId, payloadHash: ask.payloadHash }, read);
 }

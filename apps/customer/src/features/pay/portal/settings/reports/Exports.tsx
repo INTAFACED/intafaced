@@ -26,6 +26,7 @@ import {
   isBuilding,
   isKnownKind,
   rangeParts,
+  type JobFilters,
   statusesFor,
   statusWord,
   windowOf,
@@ -232,7 +233,7 @@ function Exports({ api, role, now = Date.now() }: { api: SettingsBApi; role: str
   );
 }
 
-export function Covers({ job }: { job: Pick<ExportJob, 'filters' | 'kind'> }) {
+export function Covers({ job }: { job: { kind: ExportJob['kind']; filters: JobFilters } }) {
   const { t } = c.useCopy();
   const dayText = useDayText();
   const p = rangeParts(job);
