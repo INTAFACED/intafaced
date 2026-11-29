@@ -14,6 +14,8 @@ import { RegistryLegalSlot as LegalSlot } from './legal/LegalSlot.js';
 import { formatMoney, reconcileParts, sumDecimals } from './money.js';
 import { HOLDINGS, ROOMS, galleryStates } from './__gallery__/fixtures.js';
 import type { ReviewData } from './types.js';
+import { lit } from '../tokens.js';
+import { contrastRatio, deltaE2000, toHex } from '../colour.js';
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 /** Rendered with the legal switch on, as launch prep will run it. */
@@ -432,6 +434,28 @@ describe('states never contradict themselves', () => {
     const rule = css.match(/\n\.lt-link \{([^}]*)\}/)?.[1] ?? '';
     expect(rule).toMatch(/display: inline-block;/);
     expect(rule).toMatch(/min-block-size: max\(1\.5rem, 24px\);/);
+  });
+
+  it("each of the first five shares draws a colour of its own on the dark page, none of them the main action's lime", () => {
+    // Parts that draw one colour leave /money's coins impossible to tell apart in the bar. Each part is measured as the
+    // browser lays it on the page.
+    const css = readFileSync(fileURLToPath(new URL('./templates.css', import.meta.url)), 'utf8');
+    const drawn = [0, 1, 2, 3, 4].map((n) => {
+      const rule = new RegExp(`\\[data-part='${n}'\\][^{]*\\{\\s*background: ([^;]+);`).exec(css)?.[1] ?? '';
+      const m = /^(?:color-mix\(in srgb, )?var\(--lit-([a-z0-9-]+)\)(?: (\d+)%, transparent\))?$/.exec(rule.trim());
+      expect(m, `part ${n}: ${rule}`).not.toBeNull();
+      const value = lit[m![1] as keyof typeof lit];
+      expect(value, `part ${n}: --lit-${m![1]}`).toMatch(/^#[0-9a-f]{6}$/i);
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16));
+      return toHex(`rgba(${r}, ${g}, ${b}, ${Number(m![2] ?? 100) / 100})`, lit.page);
+    });
+    for (const [i, a] of drawn.entries()) {
+      expect(contrastRatio(a, lit.page), `part ${i} ${a} on the page`).toBeGreaterThanOrEqual(3);
+      expect(deltaE2000(a, lit['primary-bg']), `part ${i} ${a} is the main action's lime`).toBeGreaterThanOrEqual(20);
+      for (const [j, b] of drawn.entries()) {
+        if (j > i) expect(deltaE2000(a, b), `parts ${i} ${a} and ${j} ${b}`).toBeGreaterThanOrEqual(8);
+      }
+    }
   });
 
   it('the line key colours each line by the chart role the chart draws it with, and no raw colour', () => {
