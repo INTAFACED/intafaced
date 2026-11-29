@@ -356,8 +356,9 @@ function refinementOf(target, doorNames) {
       found = follow(found.q, inner);
       continue;
     }
-    // `decimalSchema.regex(...)`, `amount.trim()`: a chain that adds no refine of its own carries its base's.
-    const ownRefine = methods.some((m) => m.name === 'refine' || m.name === 'superRefine');
+    // `decimalSchema.regex(...)`, `amount.trim()`: a chain that adds no refine of its own carries its base's. A `.pipe`
+    // is not one: what it pipes into may hold a refine of its own (the pipe rule above decides it).
+    const ownRefine = methods.some((m) => m.name === 'refine' || m.name === 'superRefine' || m.name === 'pipe');
     if (!factory && methods.length && (methods.every((m) => transparent(m.name)) || !ownRefine)) {
       if (unwrap(base)?.type === 'Identifier') named = unwrap(base).name;
       found = follow(found.q, base);
