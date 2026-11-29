@@ -21,12 +21,12 @@ const REAL_APP = 'apps/customer/tests/real-app';
 export const LIST = join(ROOT, 'apps/customer/scripts/futures-selectors.json');
 
 /** The futures journeys the contract covers: J-derivatives-01…08 and 25…35 (every part file), and the desk's neighbours. */
-export const JOURNEY = /^J-(derivatives-(0[1-8]|2[5-9]|3[0-5])|portfolio-1[89]|charts-desk-(14|15|20)|wallet-26)(-[a-z-]+)?\.pw\.mjs$/;
+const JOURNEY = /^J-(derivatives-(0[1-8]|2[5-9]|3[0-5])|portfolio-1[89]|charts-desk-(14|15|20)|wallet-26)(-[a-z-]+)?\.pw\.mjs$/;
 /** Helpers always read; any `venue-*.mjs` a covered journey imports is read too. */
-export const HELPERS = ['futures-desk.mjs', 'venue.mjs'];
+const HELPERS = ['futures-desk.mjs', 'venue.mjs'];
 const HELPER_FAMILY = /^venue-[a-z-]+\.mjs$/;
 /** The factory's tester walk, in the factory repo. */
-export const TESTER = ['tooling/beta/tester.mjs', 'tooling/beta/ready.mjs'];
+const TESTER = ['tooling/beta/tester.mjs', 'tooling/beta/ready.mjs'];
 export const TESTER_PREFIX = 'project-state:';
 
 const LOCATORS = new Set(['getByTestId', 'getByRole', 'getByLabel', 'getByText', 'getByPlaceholder', 'getByTitle']);
@@ -209,7 +209,7 @@ export function merge(perSource) {
 }
 
 /** The intafaced sources the contract reads: the covered journeys, the named helpers and the venue helpers they import. */
-export function intafacedSources(root = ROOT) {
+function intafacedSources(root = ROOT) {
   const dir = join(root, REAL_APP);
   const journeys = readdirSync(dir)
     .filter((f) => JOURNEY.test(f))
