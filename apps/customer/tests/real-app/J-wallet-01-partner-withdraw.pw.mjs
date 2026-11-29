@@ -1,4 +1,4 @@
-// World: book, stack
+// World: book, restart, stack
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import { api, journeyState, tool } from './stack.mjs';
@@ -7,6 +7,7 @@ import { addAuthenticator, nextCode } from './identity-factors.mjs';
 import { signInWithCode } from './merchant.mjs';
 import { totpLib } from './withdraw-addresses.mjs';
 import { withdrawKit } from './wallet-withdraw.mjs';
+import { venueForThisFile } from './venue.mjs';
 import { fundAtPartner, holdAtPartner, partnerBookMoves, partnerMainBalance, setPartner } from './partner.mjs';
 import { LOCAL_TEST_SANCTIONED_ADDRESS } from '../../../../tooling/scripts/local-test-facts.mjs';
 
@@ -30,6 +31,9 @@ const LAPTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 
 test.describe.configure({ mode: 'default' });
+// Assets' partner Withdraw is on the launch model's Assets, which draws with svc-trade's user-venue door on; off, /money
+// is today's portfolio. On for this file, off after it, as J-wallet-01 does.
+venueForThisFile(test);
 
 function state() {
   const s = run.read();
