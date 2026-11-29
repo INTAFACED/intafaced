@@ -83,7 +83,7 @@ export function assertOperatorQueueLimit(limit: number | undefined): number {
 export const RECOVERY_LINK_WEIGHT = 80;
 
 /** Category weight plus age band. The same number the queue sorts by. Not a promise. */
-export function ticketQueueScore(ticket: SupportTicket, now: Date, recovery: ReadonlySet<string> = NO_RECOVERY): number {
+export function ticketQueueScore(ticket: SupportTicket, now: Date, recovery: ReadonlySet<string>): number {
   const createdMs = Date.parse(ticket.createdAt);
   const ageMs = Number.isFinite(createdMs) ? Math.max(0, now.getTime() - createdMs) : 0;
   const ageHours = Math.floor(ageMs / 3_600_000);

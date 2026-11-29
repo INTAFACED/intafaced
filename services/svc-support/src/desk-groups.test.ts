@@ -199,4 +199,62 @@ describe('desk groups and visibility (SP-desk-04)', () => {
     expect((await routing.log(AGENT_A)).map((r) => r.subject)).toEqual([inOne.id, AGENT_B]);
     expect((await routing.log(AGENT_B)).map((r) => r.subject)).toEqual([inTwo.id, AGENT_B]);
   });
+
+  it('keeps a linked chat transcript inside ticket group scope', async () => {
+    const d = await twoGroups();
+    const { MemoryChatBook, SupportChat } = await import('./chat.js');
+    const { randomBytes } = await import('node:crypto');
+    await d.support.setStaffAvailability({ actorId: LEAD, userId: LEAD, availability: 'online' });
+    const chat = new SupportChat(
+      new MemoryChatBook(),
+      d.support,
+      { profileOf: async () => null },
+      {
+        rateLimit: 5,
+        rateWindowSeconds: 60,
+        identityTtlSeconds: 300,
+        prechatFields: [],
+        addressKey: null,
+        retentionDays: null,
+        guestRateLimit: null,
+        guestRateWindowSeconds: null,
+        claimSecret: 'a'.repeat(64),
+      },
+      async () => null,
+    );
+    const { session } = await chat.open(CUSTOMER, {
+      clientKey: randomBytes(32).toString('base64url'),
+      message: 'This transcript is for Payments',
+    });
+    const { ticketId } = await chat.close({ userId: CUSTOMER }, session.id);
+    await d.lead.ticketSetGroup({ ticketId: ticketId!, groupId: d.two.id });
+    const api = createSupportRouter(
+      d.support,
+      undefined,
+      undefined,
+      d.support,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      chat,
+    );
+    const allowed = api.createCaller(await ctx(AGENT_B));
+    const outside = api.createCaller(await ctx(AGENT_A));
+    await expect(allowed.requestSource({ ticketId: ticketId! })).resolves.toMatchObject({
+      transcript: [{ body: 'This transcript is for Payments' }],
+    });
+    await expect(outside.get({ ticketId: ticketId! })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(outside.requestSource({ ticketId: ticketId! })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
 });

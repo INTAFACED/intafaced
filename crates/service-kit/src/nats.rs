@@ -567,6 +567,9 @@ pub struct Envelope {
     pub id: String,
     pub subject: String,
     pub version: i64,
+    /// When the fact happened, as the producer wrote it: an ISO date-time with `Z` or an offset (`z.string().datetime({
+    /// offset: true })`).
+    pub occurred_at: String,
     pub producer: String,
     pub idempotency_key: String,
     pub payload: Json,
@@ -587,6 +590,14 @@ pub fn accept_envelope(data: &[u8], subject: &str, version: i64) -> Result<Envel
         version: match v.get("version") {
             Some(Json::Number(n)) => format!("{n}").parse().unwrap_or(-1),
             _ => return Err("envelope: no version".to_owned()),
+        },
+        occurred_at: match s("occurredAt")? {
+            at if crate::time::zod_datetime(&at, true).is_some() => at,
+            _ => {
+                return Err(
+                    "envelope: occurredAt is not an ISO date-time with an offset".to_owned(),
+                );
+            }
         },
         producer: s("producer")?,
         idempotency_key: s("idempotencyKey")?,
@@ -860,7 +871,7 @@ mod tests {
             delivered_of("$JS.ACK.dom.hash.S.D.4.10.7.1700000000.0.tok"),
             4
         );
-        let env = br#"{"id":"e","subject":"a.b","version":2,"producer":"p","idempotencyKey":"k","payload":{}}"#;
+        let env = br#"{"id":"e","subject":"a.b","version":2,"occurredAt":"2026-11-22T00:00:00.000Z","producer":"p","idempotencyKey":"k","payload":{}}"#;
         assert!(accept_envelope(env, "a.b", 1).is_err_and(|e| e.contains("Version mismatch")));
         assert!(accept_envelope(env, "a.b", 2).is_ok());
         assert!(accept_envelope(b"nope", "a.b", 2).is_err());
