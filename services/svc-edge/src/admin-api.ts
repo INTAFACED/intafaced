@@ -20,16 +20,18 @@ import {
   type ComplianceQueueItem,
   type ModuleId,
 } from '@intafaced/config';
+import type {
+  ActionApproval,
+  ActionApprovalConsumeInput,
+  LagSource,
+  WarehouseLagProbe,
+  WarehouseSurfaceResult,
+} from '@intafaced/contracts';
 import {
   queryWarehouseSurface,
   resolveWarehouseReplicaConfig,
   warehouseSurfaceStatusLine,
-  type ActionApproval,
-  type ActionApprovalConsumeInput,
-  type LagSource,
-  type WarehouseLagProbe,
-  type WarehouseSurfaceResult,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/ops-analytics-warehouse';
 import {
   defineReconciliationControlInputSchema,
   listReconciliationControlRunsInputSchema,
@@ -421,6 +423,8 @@ export interface AdminApi {
   opsHonesty(): EdgeComplianceHonesty;
   /** In-memory compliance queue snapshot (honest empty when nothing pending). */
   complianceQueueSnapshot(): ReturnType<EdgeComplianceQueue['snapshot']>;
+  /** Throws ComplianceQueueUnreadableError when the file-backed queue did not load. */
+  assertComplianceQueueReadable(): void;
   /** Open a case — never auto-invented. */
   openComplianceCase(item: ComplianceQueueItem): ReturnType<EdgeComplianceQueue['snapshot']>;
   /** Dispose a case — partner_cleared refuses without screening partner. */
@@ -744,6 +748,8 @@ export function createAdminApi(state: KillSwitchState, deps: AdminApiDeps): Admi
       }),
 
     complianceQueueSnapshot: () => complianceQueue.snapshot(),
+
+    assertComplianceQueueReadable: () => complianceQueue.assertReadable(),
 
     openComplianceCase: (item) => complianceQueue.open(item),
 

@@ -98,7 +98,6 @@ export const paymentsContract: ContractPart = {
       run: (p) => p.voidInvoice({ requestId: '5e000003-0000-4000-8000-000000000003', invoiceId: '1a000002-0000-4000-8000-000000000002' }),
     },
     { method: 'disputeSummary', run: (p) => p.disputeSummary() },
-    { method: 'disputes', run: (p) => p.disputes(undefined, '') },
     { method: 'dispute', run: (p) => p.dispute('d0000001-0000-4000-8000-000000000001') },
     { method: 'disputeFunds', run: (p) => p.disputeFunds('d0000001-0000-4000-8000-000000000001') },
     { method: 'customerSummary', run: (p) => p.customerSummary('2026-09-01T00:00:00.000Z') },

@@ -41,8 +41,11 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'initialMargin',
   'liquidationPrice',
   'makerFeeBps',
+  'maintenanceMarginRate',
   'takerFeeBps',
   'fee',
+  // MoveTriggerIntent's new trigger price (J-derivatives-32)
+  'triggerPrice',
   'withdrawalFee',
   'networkFee',
   // VenueBestPrices: the side a market order meets, null when it is empty
@@ -50,9 +53,15 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'ask',
   'maxOrderQty',
   'maxOrderNotional',
-  // UserVenueMarket's smallest order value and price band (J-cex-spot-04), null where the venue publishes none
+  // UserVenueMarket's smallest order value, price band and higher-risk zone order cap (J-cex-spot-04, J-cex-spot-14 #7, J-derivatives-02 #5 #8), null where the venue publishes none
   'minOrderNotional',
   'priceBandBps',
+  'zoneOrderCap',
+  'widthBps',
+  'usualWidthBps',
+  'bandReference',
+  'bandLow',
+  'bandHigh',
   // UserVenueOpenInterest (J-derivatives-27 #8): the deployer's cap, null where it sets none
   'capSize',
   // UserVenueMarketEvent (J-derivatives-27 #9 #10)
@@ -89,6 +98,12 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'equity',
   'usedMargin',
   'marginRatio',
+  // UserVenueAccountSummary.withdrawable (J-derivatives-25 #10 #11)
+  'withdrawable',
+  // UserVenueAccountSummary.buyingPower and UserVenueCollateralHolding (J-derivatives-25 #7); its `value` is below
+  'buyingPower',
+  'haircut',
+  'creditValue',
   // UserVenueCrossMargin (J-derivatives-26 #1 #3)
   'liquidationEquity',
   // UserVenueInsuranceFund (J-derivatives-07 #4)
@@ -99,6 +114,16 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   // UserVenueLockSplit (J-portfolio-01 #4); `margin` is above
   'inOrders',
   'staked',
+  // UserVenueVault, UserVenueVaultTransfer (J-derivatives-31): a vault's value, and what a vault transfer credited
+  'vaultValue',
+  'creditedAmount',
+  'leaderShare',
+  // UserVenueLockSplit, UserVenueValidator, UserVenueStakingTier and VenueStakingDiscount (J-cex-spot-21)
+  'delegated',
+  'unstaking',
+  'totalStake',
+  'fromStaked',
+  'countedStake',
   // MaybeKnown<Amount>.value and AsOf<Amount>.value
   'value',
 ]);
@@ -118,9 +143,12 @@ const AMOUNT_OR_OBJECT_FIELDS: ReadonlySet<string> = new Set([
   'initialMargin',
   'builderFeeCapBps',
   'makerFeeBps',
+  'maintenanceMarginRate',
   'takerFeeBps',
   'maintenanceMargin',
   'marginRatio',
+  // A market's collateral haircut is a MaybeKnown<Amount>; an account summary's collateral haircut is a decimal (J-derivatives-25 #7).
+  'haircut',
   // An agent desk's balance is a known-or-not object on the wire (svc-trade agent-desk.ts), never decoded as money here.
   'balance',
   'volume',
@@ -140,10 +168,17 @@ const NULLABLE_AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'maxOrderNotional',
   'minOrderNotional',
   'priceBandBps',
+  'zoneOrderCap',
+  'widthBps',
   'capSize',
   // VenueFundingRow.premium (J-derivatives-08 #6): null where the venue publishes none, and its annualised rate
   'premium',
   'annualisedRate',
+  // UserVenueVault.vaultValue and UserVenueVaultTransfer.leaderShare (J-derivatives-31): null where not published or a deposit
+  'vaultValue',
+  'leaderShare',
+  // UserVenueValidator.totalStake (J-cex-spot-21 #1): null where not published
+  'totalStake',
 ]);
 
 const DATE_FIELDS: ReadonlySet<string> = new Set([
@@ -191,6 +226,14 @@ const DATE_FIELDS: ReadonlySet<string> = new Set([
   // UserVenueFundingPayment and VenuePriceSample (J-derivatives-08)
   'periodAt',
   'sampledAt',
+  // UserVenueVaultPosition and UserVenueVaultTransfer (J-derivatives-31)
+  'lockUpEndsAt',
+  'transferredAt',
+  // UserVenueStakingAccount (J-cex-spot-21 #7 #8)
+  'arrivesAt',
+  'rewardedAt',
+  // UserVenueMarket opening window end (J-cex-spot-14 #7)
+  'openingWindowEndsAt',
 ]);
 
 /**
@@ -211,6 +254,9 @@ const OPAQUE_FIELDS: ReadonlySet<string> = new Set([
   'marginAccount',
   // A funding rate's published rule (J-derivatives-08 #1): text.
   'rule',
+  // A builder address's account mode and the mode the venue requires (J-ops-console-28): the venue's own words.
+  'mode',
+  'required',
 ]);
 
 export class VenueWireError extends Error {

@@ -336,10 +336,10 @@ describe('webhook targets', () => {
       'fd00::1',
       'fe80::1',
       '::ffff:10.0.0.1',
+      '2002:5db8:d822::1', // 6to4 is refused whole, whatever IPv4 it carries: its relay can reach any address
     ])
       expect(privateAddress(ip), ip).toBe(true);
-    for (const ip of ['93.184.216.34', '2606:4700::1111', '::ffff:5db8:d822', '2002:5db8:d822::1'])
-      expect(privateAddress(ip), ip).toBe(false);
+    for (const ip of ['93.184.216.34', '2606:4700::1111', '::ffff:5db8:d822']) expect(privateAddress(ip), ip).toBe(false);
   });
 
   it('refuses localhost names and unresolved names', async () => {

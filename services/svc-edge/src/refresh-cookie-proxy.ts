@@ -20,6 +20,9 @@
 const REFRESH_COOKIE_NAME = 'ifc_rt';
 const REFRESH_COOKIE_PATHS = ['/trpc/auth.refresh', '/trpc/auth.logout'] as const;
 const PUBLIC_REFRESH_COOKIE_PATHS = ['/api/identity/trpc/auth.refresh', '/api/identity/trpc/auth.logout'] as const;
+/** Only svc-identity's routes carry the cookie; another upstream's own `auth.*` procedures never do. */
+const IDENTITY_AUTH_PREFIX = '/api/identity/trpc/auth.';
+const IDENTITY_PASSKEY_VERIFY_PATH = '/api/identity/trpc/webauthn.authVerify';
 
 function headerOne(value: string | string[] | undefined): string | undefined {
   const raw = Array.isArray(value) ? value[0] : value;
@@ -30,13 +33,13 @@ function headerOne(value: string | string[] | undefined): string | undefined {
 
 export function isRefreshCookieRoute(pathname: string): boolean {
   const path = pathname.split('?')[0] ?? '';
-  return path.includes('/trpc/auth.');
+  return path.startsWith(IDENTITY_AUTH_PREFIX);
 }
 
 /** Login, register, refresh, logout, and passkey verify all set the cookie. */
 function issuesRefreshCookie(pathname: string): boolean {
   const path = pathname.split('?')[0] ?? '';
-  return isRefreshCookieRoute(path) || path.includes('/trpc/webauthn.authVerify');
+  return isRefreshCookieRoute(path) || path === IDENTITY_PASSKEY_VERIFY_PATH;
 }
 
 function readRefreshCookie(header: string | undefined): string | null {

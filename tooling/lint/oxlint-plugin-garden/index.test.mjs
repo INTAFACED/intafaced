@@ -8,6 +8,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { tsImport } from 'tsx/esm/api';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
@@ -120,6 +121,7 @@ import {
   portalWords,
   promiseScope,
   screenLiterals,
+  tradePromise,
   unsealedClaims,
 } from './copy-rules.js';
 
@@ -136,6 +138,34 @@ test('no-promise-copy: the Trade lane bans its promise words on code lines, not 
   assert.ok(has(out, 'apps/admin/src/lib/trade-ops/y.ts', 'garden(no-promise-copy)'), out.join('\n'));
   assert.ok(!has(out, 'apps/customer/src/features/trade/z.tsx', 'garden(no-promise-copy)'), out.join('\n'));
   assert.ok(!has(out, 'apps/customer/src/screens/trade/x/copy.test.ts', 'garden(no-promise-copy)'), out.join('\n'));
+});
+
+test('no-promise-copy: the Trade lane lets the factual empty-directory line pass and nothing beside it', skip, () => {
+  const out = lint({
+    'apps/customer/src/screens/trade/copybots/copy.ts':
+      "export const m = {\n  'No leaders are listed yet': 'No leaders are listed yet',\n};\nexport const e = 'No leaders are listed yet';\n",
+    'apps/customer/src/screens/trade/copybots/soon.ts': "export const s = 'No leaders are listed yet — coming soon';\n",
+    'apps/customer/src/screens/trade/copybots/other.ts': "export const o = 'Not available yet';\n",
+  });
+  assert.ok(!has(out, 'apps/customer/src/screens/trade/copybots/copy.ts', 'garden(no-promise-copy)'), out.join('\n'));
+  assert.ok(has(out, 'apps/customer/src/screens/trade/copybots/soon.ts', 'garden(no-promise-copy)'), out.join('\n'));
+  assert.ok(has(out, 'apps/customer/src/screens/trade/copybots/other.ts', 'garden(no-promise-copy)'), out.join('\n'));
+});
+
+test('no-promise-copy: the Trade fact is cut out exactly, so every other promise word still fails at its own column', () => {
+  assert.equal(tradePromise("  'No leaders are listed yet': 'No leaders are listed yet',"), null);
+  const line = "  empty: 'No leaders are listed yet — coming soon',";
+  const m = tradePromise(line);
+  assert.equal(m?.[0], 'coming soon');
+  assert.equal(m.index, line.indexOf('coming soon'));
+  for (const bad of [
+    "  a: 'Not available yet',",
+    "  a: 'No leaders are listed yet. Check back later.',",
+    "  a: 'No leaders are listed yet', b: 'No bots yet',",
+    "  a: 'No leaders listed yet',",
+    "  a: 'No leaders are listed yet!' + ' soon',",
+  ])
+    assert.notEqual(tradePromise(bad), null, bad);
 });
 
 test('no-promise-copy: the copy catalogues outside the Trade and merchant lanes, with the stated facts cut out', skip, () => {
@@ -193,10 +223,39 @@ test('no-unsealed-claim: the words and cases the deleted marketing-language gate
   assert.equal(claimScope('/home/runner/work/intafaced/packages/i18n/src/locale-files.generated.ts'), true);
   assert.equal(claimScope('packages/i18n/src/i18n.test.ts'), false);
   assert.equal(claimScope('packages/i18n/scripts/build-locale-index.mjs'), false);
-  // The law module (packages/config/src/marketing-language.ts) names the same words and seal.
-  const law = readFileSync(join(ROOT, 'packages', 'config', 'src', 'marketing-language.ts'), 'utf8');
-  assert.match(law, new RegExp(`MARKETING_BAN_WORDS = \\[${CLAIM_WORDS.map((w) => `'${w}'`).join(', ')}\\]`));
-  assert.ok(law.includes("OWNER_SEAL_MARKER = 'OWNER-SEAL(§8.9)'"));
+});
+
+test('no-unsealed-claim: the words and the seal are the law module’s, and both judge every line alike', async () => {
+  // The law module, imported (tsx runs its source, so no build is needed).
+  const law = await tsImport('../../../packages/config/src/marketing-language.ts', import.meta.url);
+  assert.deepEqual(CLAIM_WORDS, [...law.MARKETING_BAN_WORDS]);
+  // The rule's message names this seal: it is the law's marker, and the marker silences both.
+  assert.equal(law.OWNER_SEAL_MARKER, 'OWNER-SEAL(§8.9)');
+  assert.deepEqual(unsealedClaims(`Guaranteed yield ${law.OWNER_SEAL_MARKER}`), []);
+  assert.deepEqual(unsealedClaims('Guaranteed yield', `// ${law.OWNER_SEAL_MARKER}`), []);
+  const lines = [
+    ['Fully audited and insured deposits'],
+    ['guaranteed yield', '// OWNER-SEAL(§8.9)'],
+    ['Guaranteed yield OWNER-SEAL( § 8.9 )'],
+    ['Guaranteed yield owner-seal(8.9)'],
+    ['guaranteed yield OWNER-SEAL(§8.8)'],
+    ['unaudited code'],
+    ['non-insured'],
+    ['never been externally audited'],
+    ['not a guaranteed yield'],
+    ['audited: false'],
+    ["  audited: 'Audit status',"],
+    ['audited: true'],
+    ['Insured, audited, guaranteed.'],
+    ['an auditor reviewed it'],
+    ['nothing to see'],
+  ];
+  for (const [line, previous = ''] of lines)
+    assert.deepEqual(
+      unsealedClaims(line, previous),
+      law.findUnsealedMarketingClaims(line, previous).map((hit) => hit.word),
+      line,
+    );
 });
 
 test('no-promise-copy: every promise the deleted copy-promises test planted is caught', () => {

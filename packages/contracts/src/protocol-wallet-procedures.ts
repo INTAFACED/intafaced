@@ -17,6 +17,9 @@ import {
 } from './protocol-address-book.js';
 import {
   protocolAddressReportInputSchema,
+  protocolBlockedTokenSchema,
+  protocolBlocklistAddInputSchema,
+  protocolBlocklistOutputSchema,
   protocolAddressReportReceiptSchema,
   protocolAddressRiskInputSchema,
   protocolAddressRiskSchema,
@@ -40,6 +43,10 @@ import {
 } from './protocol-address-risk.js';
 import {
   protocolEmbeddedWalletCreateInputSchema,
+  protocolEmbeddedWalletOutcomeInputSchema,
+  protocolEmbeddedWalletOutcomeOutputSchema,
+  protocolEmbeddedWalletSpendInputSchema,
+  protocolEmbeddedWalletSpendOutputSchema,
   protocolEmbeddedWalletCreateOutputSchema,
   protocolEmbeddedWalletStatusOutputSchema,
 } from './protocol-embedded-wallet.js';
@@ -78,6 +85,12 @@ const refuse = (status: RefusalStatus, ...codes: string[]): Refusals => Object.f
 const join = (...parts: Refusals[]): Refusals => Object.freeze(Object.assign({}, ...parts) as Refusals);
 
 const ADDRESS = '0x00000000000000000000000000000000000a11ce';
+
+/** A signature at the owner's paid wallet provider is refused past this month's ceiling, or while the ceiling is blank. */
+const PAID_SIGNATURES = join(
+  refuse('TOO_MANY_REQUESTS', 'wallet.paid_signatures_spent'),
+  refuse('PRECONDITION_FAILED', 'wallet.paid_signature_ceiling_unset'),
+);
 const ID = '00000000-0000-4000-8000-000000000001';
 const SIGNATURE = `0x${'ab'.repeat(65)}`;
 const SESSION = 'TEST-session';
@@ -431,6 +444,33 @@ export const PROTOCOL_COMPLIANCE_ONBOARDING_APPROVE = defineProcedure({
   ],
 });
 
+export const PROTOCOL_COMPLIANCE_BLOCKLIST_LIST = defineProcedure({
+  ...base,
+  name: 'protocol.compliance.blocklist.list',
+  kind: 'query',
+  path: 'compliance.blocklist.list',
+  access: OPERATOR_READ,
+  refusals: join(),
+  input: NO_INPUT,
+  output: protocolBlocklistOutputSchema,
+  samples: [{ verdict: 'accept' }],
+});
+
+export const PROTOCOL_COMPLIANCE_BLOCKLIST_ADD = defineProcedure({
+  ...base,
+  name: 'protocol.compliance.blocklist.add',
+  kind: 'mutation',
+  path: 'compliance.blocklist.add',
+  access: OPERATOR_WRITE,
+  refusals: refuse('CONFLICT', 'protocol.blocklist.already_blocked'),
+  input: protocolBlocklistAddInputSchema,
+  output: protocolBlockedTokenSchema,
+  samples: [
+    { verdict: 'accept', input: { token: ADDRESS, reason: 'TEST' } },
+    { verdict: 'refuse', input: { token: ADDRESS, reason: '' } },
+  ],
+});
+
 export const PROTOCOL_COMPLIANCE_NAME_TAGS_LIST = defineProcedure({
   ...base,
   name: 'protocol.compliance.nameTags.list',
@@ -493,6 +533,7 @@ export const PROTOCOL_VENUE_WALLET_CHALLENGE = defineProcedure({
     VENUE_SANCTIONS,
     refuse('PRECONDITION_FAILED', 'protocol.wallet_session_unset', 'protocol.venue_connection_ttl_unset'),
     refuse('BAD_REQUEST', 'protocol.wallet_session_origin_unlisted'),
+    PAID_SIGNATURES,
   ),
   input: protocolVenueWalletChallengeInputSchema,
   output: protocolVenueWalletChallengeOutputSchema,
@@ -599,6 +640,49 @@ export const PROTOCOL_EMBEDDED_WALLET_CREATE = defineProcedure({
   ],
 });
 
+/**
+ * svc-protocol `embeddedWallet.outcome`: the person's page says how one signature request at the owner's wallet
+ * provider ended. The service counts it against the person's own recorded wallet, so the beta's status can show the
+ * provider refusing (its signing quota) before a tester finds it by failing. It moves nothing and holds no key.
+ */
+export const PROTOCOL_EMBEDDED_WALLET_OUTCOME = defineProcedure({
+  ...base,
+  name: 'protocol.embeddedWallet.outcome',
+  kind: 'mutation',
+  path: 'embeddedWallet.outcome',
+  access: PERSON,
+  refusals: join(),
+  input: protocolEmbeddedWalletOutcomeInputSchema,
+  output: protocolEmbeddedWalletOutcomeOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { outcome: 'quota', status: 429 } },
+    { verdict: 'accept', input: { outcome: 'down', status: null } },
+    { verdict: 'refuse', input: { outcome: 'busy', status: 429 } },
+    { verdict: 'refuse', input: { outcome: 'signed', status: 42 } },
+  ],
+});
+
+/**
+ * svc-protocol `embeddedWallet.spend`: svc-trade asks it, with the person's own forwarded principal, before it prepares
+ * anything their own wallet signs. A wallet at the owner's paid provider spends one of this calendar month's (UTC)
+ * signatures; past the month's ceiling the prepare is refused. Any other wallet is not counted.
+ */
+export const PROTOCOL_EMBEDDED_WALLET_SPEND = defineProcedure({
+  ...base,
+  name: 'protocol.embeddedWallet.spend',
+  kind: 'mutation',
+  path: 'embeddedWallet.spend',
+  access: PERSON,
+  refusals: PAID_SIGNATURES,
+  input: protocolEmbeddedWalletSpendInputSchema,
+  output: protocolEmbeddedWalletSpendOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { address: ADDRESS, actionKey: 'venue:owner:approve-agent:1' } },
+    { verdict: 'refuse', input: { address: '0x12', actionKey: 'venue:owner:approve-agent:1' } },
+    { verdict: 'refuse', input: { address: ADDRESS, actionKey: '' } },
+  ],
+});
+
 export const PROTOCOL_WALLET_PROCEDURES = [
   PROTOCOL_WALLET_SESSION_CHALLENGE,
   PROTOCOL_WALLET_SESSION_OPEN,
@@ -620,6 +704,8 @@ export const PROTOCOL_WALLET_PROCEDURES = [
   PROTOCOL_COMPLIANCE_ONBOARDING_LIST,
   PROTOCOL_COMPLIANCE_ONBOARDING_OPEN,
   PROTOCOL_COMPLIANCE_ONBOARDING_APPROVE,
+  PROTOCOL_COMPLIANCE_BLOCKLIST_LIST,
+  PROTOCOL_COMPLIANCE_BLOCKLIST_ADD,
   PROTOCOL_COMPLIANCE_NAME_TAGS_LIST,
   PROTOCOL_COMPLIANCE_NAME_TAGS_REQUEST,
   PROTOCOL_COMPLIANCE_NAME_TAGS_APPROVE,
@@ -630,4 +716,6 @@ export const PROTOCOL_WALLET_PROCEDURES = [
   PROTOCOL_VENUE_WALLET_AUTHORIZE,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
+  PROTOCOL_EMBEDDED_WALLET_OUTCOME,
+  PROTOCOL_EMBEDDED_WALLET_SPEND,
 ] as const;

@@ -40,6 +40,17 @@ const indexer: IndexerStatus = {
   chain: null,
   clob: { live: true, kind: 'sovereign-venue' },
 };
+/** svc-dex's health answer as it ships (internal book off, no external venue), with the AMM venue wired or not. */
+const dexHealth = (ammVenueWired: boolean) =>
+  ({
+    ok: true,
+    service: 'svc-dex',
+    serviceHoldsBalances: false,
+    internalBook: { enabled: false, amm: false },
+    ammVenueWired,
+    externalVenueWired: false,
+    bestEx: { ok: true, claimed: false },
+  }) as const;
 const healthy: ProtocolSnapshot = {
   chain: { status: 'ok', data: chain },
   audit: {
@@ -47,7 +58,7 @@ const healthy: ProtocolSnapshot = {
     data: { id: 'x', kind: 'internal', packagePath: 'p', artifactHash: '0x0', signedBy: null, signedAt: null, audited: false },
   },
   indexer: { status: 'ok', data: indexer },
-  dex: { status: 'ok', data: { ammVenueWired: true, externalVenueWired: false, internalBook: { enabled: true } } },
+  dex: { status: 'ok', data: dexHealth(true) },
   health: { status: 'ok', data: { relayEnabled: true, factoryConfigured: true } },
 };
 const down = { status: 'down', reason: 'unreachable', message: 'The service could not be reached.' } as const;
@@ -115,7 +126,7 @@ describe('protocol blocker engine', () => {
   it('blocks pool actions without an AMM venue, launch without a factory, and smart accounts without relay or suite', () => {
     const noAmm: ProtocolSnapshot = {
       ...healthy,
-      dex: { status: 'ok', data: { ammVenueWired: false, externalVenueWired: false, internalBook: { enabled: true } } },
+      dex: { status: 'ok', data: dexHealth(false) },
     };
     for (const action of ['addLiquidity', 'removeLiquidity', 'createPool'] as const) expect(codes(noAmm, action)).toContain('amm_unwired');
     expect(codes({ ...healthy, chain: { status: 'ok', data: { ...chain, tokenFactoryDeployed: false } } }, 'launchToken')[0]).toBe(
@@ -171,6 +182,13 @@ describe('network label', () => {
     const label = networkLabel(84532);
     expect(label.name).toBe('Base Sepolia test network');
     expect(label.known).toBe(true);
+  });
+
+  it('#11353 names the venue’s network (421614) as the Arbitrum Sepolia test network, not INTACHAIN', () => {
+    const label = networkLabel(421614);
+    expect(label.name).toBe('Arbitrum Sepolia test network');
+    expect(label.known).toBe(true);
+    expect(`${label.name} ${label.note}`).not.toMatch(/INTACHAIN mainnet|mainnet/i);
   });
 
   it('never labels an unknown or missing chain as INTACHAIN or mainnet', () => {

@@ -1,4 +1,5 @@
 import type { VenueStatements } from './venue/venue-statements.js';
+import type { VenueMarginSamples } from './venue/venue-margin-samples.js';
 import { attachApiKeyRotationRoutes, type ApiKeyRotationClient } from './account/api-key-rotation-rest.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireScope, tradeTier, type Principal } from '@intafaced/auth';
@@ -13,7 +14,8 @@ import { attachAlgoRestRoutes, type AlgoRestPort } from './algo/algo-rest.js';
 import { attachRfqExportRoute } from './otc/rfq-history-rest.js';
 import { attachIcebergDisplay, readRawDisplayQty, TRADE_ICEBERG_DISPLAY_INVALID, type IcebergDisplayStore } from './spot/iceberg-door.js';
 import { checkAccess } from '@intafaced/config';
-import { createEdgeContext, type Context, type EdgeRequest } from '@intafaced/contracts';
+import type { Context, EdgeRequest } from '@intafaced/contracts';
+import { createEdgeContext } from '@intafaced/contracts/edge';
 import { createOrderRequestSchema, type CreateOrderRequest } from '@intafaced/exchange-contract';
 import {
   ZERO,
@@ -91,6 +93,7 @@ import { stopMarketBody, type StopKind } from './spot/stop-market.js';
 import { orderIdFor } from './spot/ids.js';
 import type { OrderHold } from './spot/order-holds.js';
 import type { EdgeTrust } from './edge-trust.js';
+import { rememberRequestPrincipal } from './venue/paid-signatures.js';
 import { carryPlacementBody, schemaBodyOf } from './spot/placement-extras.js';
 import { refuseRetailPriceImprovement } from './spot/rpi.js';
 import { readBracketFromBody } from './spot/bracket-place.js';
@@ -110,6 +113,7 @@ import { attachProtectionRoutes } from './venue/protections-rest.js';
 import type { VenueProtections } from './venue/protections.js';
 import { attachSpotConditionalRoutes } from './venue/spot-conditionals-rest.js';
 import type { VenueSpotConditionals } from './venue/spot-conditionals.js';
+import type { VenueAlgoOrders } from './venue/venue-algo.js';
 import { attachLiveRunRoutes } from './quant/live-run/rest.js';
 import type { LiveRuns } from './quant/live-run/live-runs.js';
 import type { OwnAgentTrading } from './venue/own-agent-trading.js';
@@ -117,6 +121,7 @@ import type { AgentAccounts } from './venue/agent-account.js';
 import type { AgentOrders } from './venue/agent-orders.js';
 import type { UserVenueRouter } from './venue/venue-router.js';
 import type { VenueSellQuotes } from './venue/venue-sell-quotes.js';
+import type { VenueConverts } from './venue/venue-convert.js';
 import type { GridService } from './grid/grid-service.js';
 
 /**
@@ -205,6 +210,12 @@ function isSpotOrderType(type: string): type is (typeof SPOT_ORDER_TYPES)[number
 const ORDER_ID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface PrivateRestDeps {
+  /**
+   * Whether our own spot order book runs (`TRADE_SPOT_ENABLED`, which follows the custody switch). Off, every order is
+   * placed on the venue and pays the venue's rates, so the public schedule says so and the fee page shows it as ours
+   * kept, not as what a fill pays. Unset reads on, as before.
+   */
+  ownBookEnabled?: boolean;
   /** A key's own rotation request, passed to identity (account/api-key-rotation-rest.ts, J-developer-07 #3). */
   apiKeyRotation?: ApiKeyRotationClient;
   /** Shared EDGE_PRINCIPAL_SECRET — same value tRPC uses. */
@@ -247,12 +258,18 @@ export interface PrivateRestDeps {
   venueProtections?: VenueProtections | null;
   /** Conditional spot orders on the person's own venue account (J-cex-spot-08); off with the door. */
   venueSpotConditionals?: VenueSpotConditionals | null;
+  /** A TWAP on the person's own venue account, run by our engine (J-cex-spot-15 #6); off with the door. */
+  venueAlgo?: VenueAlgoOrders | null;
   /** Live strategy runs (J-algo-dev-07); null with the user-venue door off. */
   liveRuns?: LiveRuns | null;
   /** Convert's sell quotes priced by the venue (J-cex-spot-17 #8); absent with the door. */
   venueSellQuotes?: VenueSellQuotes | null;
+  /** Convert on the customer's own venue account (J-cex-spot-11); absent, its routes refuse `trade.venue_convert_unwired`. */
+  venueConverts?: VenueConverts | null;
   /** The statement export on the venue's own records (J-cex-spot-07 #5). Absent: its routes answer 503. */
   venueStatements?: VenueStatements | null;
+  /** The venue's margin readings, kept for a founder's ratio history (J-derivatives-26 #8). */
+  venueMarginSamples?: VenueMarginSamples | null;
   /** Each person's acknowledged version of a venue's auto-deleveraging rules (J-derivatives-07 #5). */
   venueAdlAcks?: VenueAdlAcks | null;
   /** One person's builder fees on one venue account with their ledger transactions (J-derivatives-12 #4). */
@@ -1432,18 +1449,28 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
 
   /** Fail closed: missing / forged / expired edge principal → 401. */
   function requirePrincipal(req: FastifyRequest, reply: FastifyReply): Principal | null {
-    const principal = contextFrom(req).principal;
+    const ctx = contextFrom(req);
+    const principal = ctx.principal;
     if (!principal) {
       void sendCcxt(reply, UNAUTHENTICATED);
       return null;
     }
+    rememberRequestPrincipal(principal, ctx);
     return principal;
   }
 
   attachConvertExportRoute(app, deps.convertExport, requirePrincipal);
   attachConvertRestRoutes(app, deps.convert, { requirePrincipal, requireTradeJurisdiction });
   attachCopyExportRoute(app, deps.copyExport, requirePrincipal);
-  attachAlgoRestRoutes(app, deps.algo, { requirePrincipal, requireTradeJurisdiction });
+  const algoAgentKeyConfined = (orders: AgentOrders | null) => (orders ? (p: Principal) => orders.confined(p) : undefined);
+  attachAlgoRestRoutes(app, deps.algo, {
+    requirePrincipal,
+    requireTradeJurisdiction,
+    venueAlgo: deps.venueAlgo ?? null,
+    // An API key connected to an agent account trades only through the assistant's own route (J-agents-21 #9).
+    agentKeyConfined: algoAgentKeyConfined(deps.agentOrders ?? null),
+    regionOf: (req) => contextFrom(req).region,
+  });
   attachRfqExportRoute(app, deps.rfqExport, requirePrincipal);
   attachStatementRoutes(app, deps.statements, requirePrincipal);
   attachApiKeyRotationRoutes(app, deps.apiKeyRotation, requirePrincipal);
@@ -1489,7 +1516,9 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     slippageCapBps: deps.userVenueSlippageCapBps ?? null,
     spreadLimitBps: deps.userVenueSpreadLimitBps ?? null,
     sellQuotes: deps.venueSellQuotes ?? null,
+    converts: deps.venueConverts ?? null,
     venueStatements: deps.venueStatements ?? null,
+    marginSamples: deps.venueMarginSamples ?? null,
     venueAdlAcks: deps.venueAdlAcks ?? null,
     builderFeesOf: deps.venueBuilderFees ?? null,
     agentKeyConfined,
@@ -1825,7 +1854,8 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       const spotSymbols = listed.filter((market) => market.kind === 'spot').map((market) => market.symbol);
       // Paying a spot fee in the platform token: the owner's terms as published, or null (the desk then says why not).
       const feeToken = schedule.ifcFee ? { asset: schedule.ifcFee.tokenAsset, perUnit: schedule.ifcFee.perUnit } : null;
-      return reply.code(200).send({ version: schedule.version, fees, ...publicFeeSchedule(schedule, spotSymbols), feeToken });
+      const ownBook = deps.ownBookEnabled !== false;
+      return reply.code(200).send({ version: schedule.version, fees, ...publicFeeSchedule(schedule, spotSymbols), feeToken, ownBook });
     } catch (err) {
       const sent = sendDomainError(reply, err);
       if (sent) return sent;

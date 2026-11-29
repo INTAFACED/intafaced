@@ -35,15 +35,14 @@ import {
   type NetworkSignalObservation,
   type NetworkSignalStatus,
 } from '@intafaced/config';
+import type { EtlWatermarkState, WarehouseSurfaceResult } from '@intafaced/contracts';
 import {
   assertAnalyticsReplicaRole,
   listConfiguredAnalyticsReplicaUrls,
   queryWarehouseSurface,
   resolveEtlWatermark,
   warehouseSurfaceStatusLine,
-  type EtlWatermarkState,
-  type WarehouseSurfaceResult,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/ops-analytics-warehouse';
 
 export type EdgeNetworkHonesty = {
   readonly signal: NetworkSignalStatus;
@@ -234,6 +233,15 @@ function analyticsHonesty(env: Record<string, string | undefined>): EdgeAnalytic
  * refuses without screening partner; empty is honest empty; no invent cases.
  * Wave 13: explicit open path + disposition audit (process-local).
  */
+/** The file-backed queue did not load: every read and write refuses until it does. */
+export class ComplianceQueueUnreadableError extends Error {
+  readonly code = 'edge.compliance_queue_unreadable';
+  constructor(because: string) {
+    super(`edge.compliance_queue_unreadable: ${because}`);
+    this.name = 'ComplianceQueueUnreadableError';
+  }
+}
+
 export class EdgeComplianceQueue {
   private readonly items = new Map<string, ComplianceQueueItem>();
   private readonly audit: ComplianceQueueAuditEntry[] = [];
@@ -249,10 +257,13 @@ export class EdgeComplianceQueue {
     if (this.statePath) this.hydrate();
   }
 
+  /** Throws ComplianceQueueUnreadableError when the file-backed queue did not load. */
+  assertReadable(): void {
+    if (this.unreadable) throw new ComplianceQueueUnreadableError(this.unreadable);
+  }
+
   snapshot(): ComplianceQueueDoorSnapshot {
-    if (this.unreadable) {
-      throw new Error(`edge.compliance_queue_unreadable: ${this.unreadable}`);
-    }
+    this.assertReadable();
     const base = complianceQueueSnapshot([...this.items.values()], assertScreeningConfigured(this.env()).configured);
     return { ...base, recentAudit: [...this.audit], store: this.statePath ? 'file' : 'memory' };
   }
@@ -262,6 +273,7 @@ export class EdgeComplianceQueue {
    * Used by tests and by the admin open route; not auto-filled.
    */
   open(item: ComplianceQueueItem): ComplianceQueueDoorSnapshot {
+    this.assertReadable();
     const id = item.id.trim();
     if (id === '') throw new Error('compliance queue: item id required');
     if (this.items.has(id)) throw new Error(`compliance queue: item ${id} already open`);
@@ -284,6 +296,7 @@ export class EdgeComplianceQueue {
     request: ComplianceQueueDispositionRequest,
     meta: { readonly approverId?: string | null; readonly reason?: string | null } = {},
   ): ComplianceQueueDispositionResult {
+    this.assertReadable();
     const item = this.items.get(itemId.trim()) ?? null;
     const partnerConfigured = assertScreeningConfigured(this.env()).configured;
     const result = applyComplianceQueueDisposition(item, request, partnerConfigured);

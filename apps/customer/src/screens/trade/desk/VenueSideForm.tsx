@@ -1,12 +1,12 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type FormEvent, type Ref } from 'react';
 import { displayAmount, parseAmount } from '../../../shared/money';
 import {
+  draftId,
   keys,
   type AsOf,
   type OrderIntent,
   type VenueMarket,
   type VenuePreview,
-  type VenueTimeInForce,
   type VenueUp,
 } from '../../../features/trade/venue-api';
 import {
@@ -18,19 +18,13 @@ import {
   type ActionResult,
   type VenueAccount,
 } from '../../../features/trade/venue/VenueKit';
-import { builderApproved, carriesBuilderFee } from '../../../features/trade/venue/VenueReview';
+import { builderApproved, carriesBuilderFee, requiredBuilderFeeBps } from '../../../features/trade/venue/VenueReview';
+import { useExitSigner, useSignPrepared } from '../futures/VenueProtect';
+import { AgentPermission } from './VenueConditionalOrders';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { deskCopy } from './copy';
-import {
-  AlertDialog,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AmountInput,
-  Button,
-} from './deps';
+import { Button, Field } from '@intafaced/ui/lit';
+import { DecimalInput, Sheet } from '@intafaced/ui/lit/templates';
 import { placesOf } from './text';
 import { spotVenueCopy } from './venue-copy';
 import { UnitFlag } from './VenueOrderOptions';
@@ -38,15 +32,18 @@ import {
   HeldDraft,
   amountForValue,
   tagProblem,
+  ownClientIdProblem,
   valueOf,
   venueSelfTrade,
   draftSignature,
+  gtdClientId,
   intentOf,
+  venueTifOf,
   lockShortfall,
   previewMoved,
   refusedAtHeldWorst,
   ticketProblem,
-  unpublishedRules,
+  type DeskTif,
   type TicketFields,
   type VenueOrderType,
   type VenueSide,
@@ -54,6 +51,7 @@ import {
 import type { Access } from './venue-access';
 import { VenueReviewRows } from './VenueReviewRows';
 import { VerifyNote } from './VenueVerifyDesk';
+import { SpotShortOffer, useAccountMode } from '../../../features/trade';
 
 /** What a ticket is asked to hold by the DOM, the chart or one-click close (J-charts-desk-14). */
 export interface TicketPick {
@@ -71,6 +69,8 @@ export interface TicketPick {
 export interface TicketHandle {
   flatten: (amount: string, worst: string | null) => void;
   pick: (pick: TicketPick) => void;
+  /** A book level or a print clicked: its price on a limit ticket, the size kept, nothing reviewed or sent. */
+  price: (at: string) => void;
 }
 
 type Live =
@@ -94,6 +94,7 @@ export function VenueSideForm({
   side,
   type,
   tif,
+  expireAt = null,
   protectionBps,
   market,
   status,
@@ -107,11 +108,14 @@ export function VenueSideForm({
   waiting,
   settledKeys,
   handle,
+  hidden = false,
 }: {
   side: VenueSide;
   type: VenueOrderType;
-  /** A limit order's time in force, picked once for both tickets. */
-  tif: VenueTimeInForce;
+  /** A limit order's time in force, picked once for both tickets; good till date is run by our engine (J-cex-spot-03 #7). */
+  tif: DeskTif;
+  /** A good-till-date order's expiry (ISO), in the future; null while none is picked or the time has passed. */
+  expireAt?: string | null;
   /** The owner's market price protection in bps, or null when blank. */
   protectionBps: string | null;
   market: VenueMarket;
@@ -128,11 +132,19 @@ export function VenueSideForm({
   settledKeys: readonly string[];
   /** Flatten (J-cex-spot-05 #8): the sell ticket registers here how it types all the free base in and opens its review. */
   handle?: Ref<TicketHandle>;
+  /** The other side while this one is chosen: kept mounted, so a pick from the book or chart still lands on it. */
+  hidden?: boolean;
 }) {
   const { t } = spotVenueCopy.useCopy();
   const d = deskCopy.useCopy().t;
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
+  const sign = useSignPrepared(owner ?? '');
+  const entrySigner = useExitSigner(owner ?? '');
+  // Good till date: the order rests on the venue good till cancelled, and our engine cancels it at the expiry.
+  const gtd = type === 'limit' && tif === 'GTD';
+  // The draft this form's builder approval is asked under (keys.builderApproval).
+  const [approvalDraft] = useState(() => draftId());
   const [price, setPrice] = useState('');
   const [amount, setAmount] = useState('');
   // The unit flag: the person types the size in the base asset (Amount) or in the quote asset (Total, or Spend on a
@@ -140,6 +152,7 @@ export function VenueSideForm({
   const [unit, setUnit] = useState<'base' | 'quote'>('base');
   const [value, setValue] = useState('');
   const [tag, setTag] = useState('');
+  const [ownId, setOwnId] = useState('');
   const [sent, setSent] = useState<OrderIntent | null>(null);
   const [live, setLive] = useState<Live | null>(null);
   const [review, setReview] = useState<{ intent: OrderIntent; preview: AsOf<VenuePreview> } | null>(null);
@@ -153,11 +166,12 @@ export function VenueSideForm({
 
   /** A sell that carries our builder fee, with no approval on the venue: the wallet signs the approval first. */
   async function approve() {
-    if (!status.builder || sending.current) return;
+    const requiredBps = requiredBuilderFeeBps(status, review?.preview.value);
+    if (!status.builder || !requiredBps || sending.current) return;
     sending.current = true;
     const answer = await run(
-      { kind: 'approve_builder_fee', builder: status.builder.address, maxFeeBps: status.builder.feeBps },
-      { actionKey: keys.builderApproval(owner ?? '', status.builder.address, status.builder.feeBps) },
+      { kind: 'approve_builder_fee', builder: status.builder.address, maxFeeBps: requiredBps },
+      { actionKey: keys.builderApproval(owner ?? '', status.builder.address, requiredBps, undefined, approvalDraft) },
     );
     sending.current = false;
     setApproving(answer);
@@ -175,10 +189,11 @@ export function VenueSideForm({
   // The price a value is sized at: a limit's own price, or a market order's worst price (so a buy's lock stays within it).
   const sizedAt = type === 'limit' ? price.trim() || null : worst;
   const sizedAmount = unit === 'quote' ? (amountForValue(value, sizedAt, market.lotSize) ?? '') : amount;
-  const fields: TicketFields = { side, type, price, amount: sizedAmount, tif };
+  const fields: TicketFields = { side, type, price, amount: sizedAmount, tif: venueTifOf(tif) };
   const issue = ticketProblem(fields, market, worst, capSet);
+  const ownIdBad = ownClientIdProblem(ownId);
   // A market order's worst price is held with its key (HeldDraft.hold): the intent sent under one key never changes.
-  const held = draft && issue === null ? draft.hold(fields, worst) : null;
+  const held = draft && issue === null && !ownIdBad ? draft.hold(fields, worst, ownId) : null;
   const intent = held ? intentOf(fields, market, held.worst, held.key, capSet) : null;
   const shownWorst = type === 'market' ? (intent?.price ?? worst) : null;
   const signature = intent ? `${draftSignature(fields)}|${intent.price}|${intent.clientOrderKey}` : null;
@@ -211,12 +226,32 @@ export function VenueSideForm({
 
   const verb = side === 'buy' ? d('Buy asset', { asset: market.baseAsset }) : d('Sell asset', { asset: market.baseAsset });
   // The venue's own figures: what this order locks against what the venue account has free (J-cex-spot-02 #6).
-  const balances = account.balances.data?.value ?? null;
+  // In standard mode a spot order pays from the spot balance, apart from perps (J-derivatives-29 #2): the shortfall is
+  // judged against spot, as the venue reports it.
+  const accountMode = useAccountMode(market.kind === 'spot' ? owner : null);
+  const spotRows =
+    market.kind === 'spot' && accountMode.state === 'known' && accountMode.read.mode === 'standard' ? (accountMode.read.spot ?? []) : null;
+  const balances = spotRows ?? account.balances.data?.value ?? null;
   const short = live?.state === 'ok' && live.signature === signature && balances ? lockShortfall(live.preview.value, balances) : null;
   const refusedNow = live?.state === 'refused' && live.signature === signature;
+  // A buy that spot can't pay in standard mode, or in a mode not known: the move from perps is offered, or refused.
+  const spotOffer = side === 'buy' && market.kind === 'spot' && (spotRows !== null || accountMode.state === 'unknown');
   const tagBad = tagProblem(tag);
+  const cancelOnly = market.status === 'cancel_only';
+  const sessionClosed = market.session.known && market.session.value.state === 'closed';
   const canSend =
-    access === 'verified' && owner !== null && intent !== null && !busy && !waiting && short === null && !refusedNow && !tagBad;
+    !cancelOnly &&
+    !sessionClosed &&
+    access === 'verified' &&
+    owner !== null &&
+    intent !== null &&
+    !busy &&
+    !waiting &&
+    short === null &&
+    !refusedNow &&
+    !tagBad &&
+    !ownIdBad &&
+    (!gtd || expireAt !== null);
   const amountPlaces = placesOf(market.lotSize);
   const valueLabel = type === 'market' && side === 'buy' ? t('Spend') : t('Total');
   const pricePlaces = placesOf(market.tickSize);
@@ -256,12 +291,20 @@ export function VenueSideForm({
       setResult(null);
       setProblem(null);
       if (size.trim() === '') return;
-      const f: TicketFields = { side, type: kind, price: kind === 'limit' ? at : '', amount: size, tif };
+      const f: TicketFields = { side, type: kind, price: kind === 'limit' ? at : '', amount: size, tif: venueTifOf(tif) };
+      // A good-till-date order is never placed at once: its expiry and our engine's cancel are reviewed first.
+      if (kind === 'limit' && tif === 'GTD' && expireAt === null) return;
+      if (cancelOnly || sessionClosed) return;
       if (!draft || !owner || access !== 'verified' || waiting || ticketProblem(f, market, worstNow, capSet) !== null) return;
       const hold = draft.hold(f, worstNow);
       const order = intentOf(f, market, hold.worst, hold.key, capSet);
       if (!order) return;
-      void (instant && kind === 'limit' ? sendNow(order) : reviewOf(order));
+      void (instant && kind === 'limit' && tif !== 'GTD' ? sendNow(order) : reviewOf(order));
+    },
+    price(at: string) {
+      setPrice(at);
+      setResult(null);
+      setProblem(null);
     },
     flatten(all: string, worstNow: string | null) {
       // The ticket shows the same market sell the review holds, so its draft keeps the one key for it.
@@ -270,7 +313,7 @@ export function VenueSideForm({
       setAmount(all);
       setResult(null);
       setProblem(null);
-      const f: TicketFields = { side, type: 'market', price: '', amount: all, tif };
+      const f: TicketFields = { side, type: 'market', price: '', amount: all, tif: venueTifOf(tif) };
       if (!draft || !owner || access !== 'verified' || ticketProblem(f, market, worstNow, capSet) !== null) return;
       const hold = draft.hold(f, worstNow);
       const sell = intentOf(f, market, hold.worst, hold.key, capSet);
@@ -306,7 +349,10 @@ export function VenueSideForm({
       setProblem(t('Not enough free', { asset: lacking.asset, lock: displayAmount(lacking.lock), free: displayAmount(lacking.free) }));
       return;
     }
-    if (carriesBuilderFee(now.data.value.builderFee) && builderApproved(account, status) !== true) {
+    if (
+      carriesBuilderFee(now.data.value.builderFee) &&
+      builderApproved(account, status, requiredBuilderFeeBps(status, now.data.value)) !== true
+    ) {
       sending.current = false;
       setMoved(false);
       setReviewProblem(null);
@@ -348,7 +394,53 @@ export function VenueSideForm({
       return;
     }
     // The review closes on Confirm: what follows is the wallet's, then the venue's answer under the ticket.
+    if (gtd) return placeGoodTillDate(sent);
     await send(sent);
+  }
+
+  /**
+   * Good till date (J-cex-spot-03 #7): our engine keeps the order and its expiry, and the person's wallet signs the order
+   * itself (or the desk's trading session key, where the venue needs one), a good-till-cancelled limit on the venue. A refusal (an expiry now past, no agent permission yet) is said in
+   * the review, and nothing is signed. `sending` is already held.
+   */
+  async function placeGoodTillDate(order: OrderIntent) {
+    if (!owner || !expireAt) {
+      sending.current = false;
+      return setReviewProblem(t('Expiry past'));
+    }
+    // The order itself is the person's: signed by the desk's trading session key where the venue needs one.
+    const chosen = entrySigner();
+    if ('refusal' in chosen) {
+      sending.current = false;
+      return setReviewProblem(chosen.refusal.message);
+    }
+    const created = await venue.createSpotOrder({
+      signer: chosen.signer,
+      owner,
+      symbol: order.symbol,
+      kind: 'gtd',
+      side: order.side,
+      quantity: order.amount,
+      entryPrice: order.price,
+      entryTif: 'GTC',
+      expireAt,
+      clientOrderId: gtdClientId(order.clientOrderKey),
+    });
+    if (!created.ok || created.data.restsOn !== 'engine' || !created.data.entry) {
+      sending.current = false;
+      return setReviewProblem(t('Not placeable', { detail: created.ok ? t('Expiry past') : created.message }));
+    }
+    const entry = created.data.entry;
+    const placed: OrderIntent = { ...order, clientOrderKey: entry.actionKey };
+    setReview(null);
+    setBusy(true);
+    setSent(placed);
+    const answer = await sign(entry);
+    sending.current = false;
+    setBusy(false);
+    setResult(answer);
+    draft?.settle(order.clientOrderKey);
+    onPlaced(placed, answer, tag.trim());
   }
 
   const edit = (apply: () => void) => {
@@ -359,14 +451,16 @@ export function VenueSideForm({
 
   return (
     <form
+      hidden={hidden}
       data-testid="dk-form"
-      className="dk-form"
+      className="lt-stack"
       data-side={side}
       aria-label={side === 'buy' ? d('Buy form', { asset: market.baseAsset }) : d('Sell form', { asset: market.baseAsset })}
       onSubmit={(event) => void startReview(event)}
     >
       {type === 'limit' ? (
-        <AmountInput
+        <DecimalInput
+          placeholder="0"
           label={d('Price')}
           value={price}
           onValueChange={(next) => edit(() => setPrice(next))}
@@ -378,7 +472,7 @@ export function VenueSideForm({
           aria-label={d('Price')}
         />
       ) : (
-        <AmountInput
+        <DecimalInput
           label={d('Price')}
           value=""
           onValueChange={() => undefined}
@@ -402,7 +496,7 @@ export function VenueSideForm({
           })
         }
       />
-      <AmountInput
+      <DecimalInput
         label={d('Amount')}
         value={sizedAmount}
         onValueChange={(next) => edit(() => setAmount(next))}
@@ -412,7 +506,7 @@ export function VenueSideForm({
         readOnly={unit === 'quote'}
         aria-label={d('Amount')}
       />
-      <AmountInput
+      <DecimalInput
         label={valueLabel}
         value={unit === 'quote' ? value : (valueOf(amount, sizedAt) ?? '')}
         onValueChange={(next) => edit(() => setValue(next))}
@@ -422,151 +516,177 @@ export function VenueSideForm({
         readOnly={unit === 'base'}
         aria-label={valueLabel}
       />
-      <label className="dk-tif dk-opt">
-        <span className="dk-tif-label">{t('Tag label')}</span>
+      <label className="lt-field">
+        <span className="lt-label">{t('Tag label')}</span>
         <input
           type="text"
-          className="dk-expiry-input dk-tag-input"
           value={tag}
           maxLength={32}
           onChange={(event) => edit(() => setTag(event.target.value))}
           aria-label={t('Tag label')}
           aria-describedby={`dk-tag-note-${side}`}
         />
-        <span className="dk-opt-note" id={`dk-tag-note-${side}`}>
+        <span className="lt-note" id={`dk-tag-note-${side}`}>
           {t('Tag note')}
         </span>
       </label>
+      <Field
+        label={t('Own client id label')}
+        hint={t('Own client id note')}
+        value={ownId}
+        maxLength={32}
+        autoComplete="off"
+        onChange={(event) => edit(() => setOwnId(event.target.value))}
+        data-testid="venue-own-client-id"
+      />
       {shownWorst ? (
-        <p className="dk-note-small if-num" data-testid="venue-worst-price">
+        <p className="lt-note lt-num" data-testid="venue-worst-price">
           {t('Worst price line', { price: displayAmount(shownWorst), quote: market.quoteAsset })}
         </p>
       ) : null}
-      <Button
-        type="submit"
-        variant={side}
-        shape="rounded"
-        size={40}
-        fullWidth
-        loading={busy}
-        disabled={!canSend}
-        aria-describedby={`dk-reason-${side}`}
-      >
-        {verb}
-      </Button>
-      <div className="dk-reason" id={`dk-reason-${side}`} aria-live="polite">
-        {access === 'verify' ? (
+      {/* Pinned at the ticket column's foot, as on the perps desk: a long ticket never hides the one primary button. */}
+      <div className="xd-ticket-go">
+        <Button busy={busy} type="submit" tone="primary" size="md" block disabled={!canSend} aria-describedby={`dk-reason-${side}`}>
+          {verb}
+        </Button>
+      </div>
+      <div className="lt-stack-tight lt-tight" id={`dk-reason-${side}`} aria-live="polite">
+        {cancelOnly ? (
+          <p className="lt-note lt-note-bad" role="alert">
+            {t('Mode cancel only ticket')}
+          </p>
+        ) : sessionClosed ? (
+          <p className="lt-note lt-note-bad" role="alert">
+            {t('Session closed note')}
+          </p>
+        ) : access === 'verify' ? (
           <VerifyNote />
         ) : access === 'loading' ? (
-          <p className="dk-note">{t('Checking verification')}</p>
+          <p className="lt-note">{t('Checking verification')}</p>
         ) : access === 'unread' ? (
-          <p className="dk-note">{t('Verification unread')}</p>
-        ) : issue === 'rule_unpublished' ? (
-          <p className="dk-note dk-note--bad" role="alert" data-code="trade.venue_rule_unpublished">
-            {t('Rule unpublished', {
-              venue: status.venue.displayName,
-              symbol: market.symbol,
-              rules: unpublishedRules(market)
-                .map((rule) => t(rule === 'min' ? 'Rule name min' : rule === 'band' ? 'Rule name band' : 'Rule name cap'))
-                .join(', '),
-            })}
-          </p>
+          <p className="lt-note">{t('Verification unread')}</p>
         ) : !owner ? (
-          <p className="dk-note">{t('Connect to trade')}</p>
+          <p className="lt-note">{t('Connect to trade')}</p>
         ) : issue === 'no_cap' && type === 'market' ? (
-          <p className="dk-note" data-code={protectionBps !== null ? 'trade.spread_limit_unset' : 'trade.slippage_cap_unset'}>
+          <p className="lt-note" data-code={protectionBps !== null ? 'trade.spread_limit_unset' : 'trade.slippage_cap_unset'}>
             {t('No price protection')}
           </p>
         ) : tagBad ? (
-          <p className="dk-note dk-note--bad" role="alert">
+          <p className="lt-note lt-note-bad" role="alert">
             {t('Tag bad')}
           </p>
+        ) : ownIdBad ? (
+          <p className="lt-note lt-note-bad" role="alert">
+            {t('Own client id bad')}
+          </p>
         ) : issue === 'no_book' ? (
-          <p className="dk-note">{t('No book side')}</p>
+          <p className="lt-note">{t('No book side')}</p>
         ) : issue === 'amount_step' && amount ? (
-          <p className="dk-note">{t('Not a step', { field: d('Amount'), step: market.lotSize })}</p>
+          <p className="lt-note">{t('Not a step', { field: d('Amount'), step: market.lotSize })}</p>
         ) : issue === 'price_step' && price ? (
-          <p className="dk-note">{t('Not a step', { field: d('Price'), step: market.tickSize })}</p>
+          <p className="lt-note">{t('Not a step', { field: d('Price'), step: market.tickSize })}</p>
+        ) : issue === 'below_min' && market.minOrderNotional != null ? (
+          <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-below-min">
+            {t('Too small', { min: market.minOrderNotional, quote: market.quoteAsset })}
+          </p>
         ) : live?.state === 'checking' ? (
-          <p className="dk-note">{t('Checking venue')}</p>
+          <p className="lt-note">{t('Checking venue')}</p>
         ) : live?.state === 'refused' ? (
-          <p className="dk-note dk-note--bad" role="alert" data-testid="venue-ticket-refused" data-code={live.code ?? ''}>
+          <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-refused" data-code={live.code ?? ''}>
             {live.code === BUILDER_FEE_BLANK ? v('Builder fee owner blank') : t('Not placeable', { detail: live.message })}
           </p>
-        ) : short ? (
-          <p className="dk-note dk-note--bad" role="alert" data-testid="venue-ticket-short">
+        ) : short && !spotOffer ? (
+          <p className="lt-note lt-note-bad" role="alert" data-testid="venue-ticket-short">
             {t('Not enough free', { asset: short.asset, lock: displayAmount(short.lock), free: displayAmount(short.free) })}
           </p>
         ) : null}
-        {busy ? <p className="dk-note">{t('Waiting wallet')}</p> : null}
+        {spotOffer && owner ? (
+          <SpotShortOffer
+            owner={owner}
+            venueName={status.venue.displayName}
+            mode={accountMode}
+            lock={short && short.asset === 'USDC' ? short.lock : null}
+            onLanded={accountMode.reload}
+          />
+        ) : null}
+        {busy ? <p className="lt-note">{t('Waiting wallet')}</p> : null}
         {problem ? (
-          <p className="dk-note dk-note--bad" role="alert">
+          <p className="lt-note lt-note-bad" role="alert">
             {problem}
           </p>
         ) : null}
         {result?.kind === 'unknown' ? (
-          <p className="dk-note" role="status">
+          <p className="lt-note" role="status">
             {outcomeText(v, result)}
           </p>
         ) : result ? (
           <OutcomeLine result={result} owner={owner} />
         ) : null}
-        {result ? <TicketOutcome result={result} sent={sent} base={market.baseAsset} /> : null}
+        {result ? <TicketOutcome result={result} sent={sent} base={market.baseAsset} expireAt={gtd ? expireAt : null} /> : null}
       </div>
-      <AlertDialog
-        open={review !== null}
-        onOpenChange={(open) => {
-          if (!open && !sending.current) setReview(null);
-        }}
-      >
-        {review ? (
-          <AlertDialogContent className="dk-review">
-            <AlertDialogHeader>
-              <AlertDialogTitle>{side === 'buy' ? d('Review buy') : d('Review sell')}</AlertDialogTitle>
-              <AlertDialogDescription>{t('Review intro')}</AlertDialogDescription>
-            </AlertDialogHeader>
-            {moved ? (
-              <p className="dk-note dk-note--bad" role="alert" data-testid="venue-review-moved">
-                {t('Numbers changed')}
-              </p>
-            ) : null}
-            {reviewProblem ? (
-              <p className="dk-note dk-note--bad" role="alert" data-testid="venue-review-refused">
-                {reviewProblem}
-              </p>
-            ) : null}
-            <VenueReviewRows
-              intent={review.intent}
-              preview={review.preview}
-              status={status}
-              approved={builderApproved(account, status)}
-              protectionBps={protectionBps}
-              selfTrade={venueSelfTrade(market)}
-              tag={tag.trim()}
-            />
-            {carriesBuilderFee(review.preview.value.builderFee) && builderApproved(account, status) === false ? (
-              <Button variant="secondary" size={40} onClick={() => void approve()}>
-                {v('Approve in wallet')}
-              </Button>
-            ) : null}
-            <OutcomeLine result={approving} owner={owner} />
-            <AlertDialogFooter>
-              <Button variant="secondary" size={40} onClick={() => setReview(null)}>
+      {review !== null ? (
+        <Sheet
+          open
+          role="alertdialog"
+          title={side === 'buy' ? d('Review buy') : d('Review sell')}
+          description={t('Review intro')}
+          onClose={() => {
+            if (!sending.current) setReview(null);
+          }}
+          footer={
+            <>
+              <Button tone="secondary" size="md" onClick={() => setReview(null)}>
                 {t('Cancel')}
               </Button>
               <Button
-                variant={side}
-                shape="pill"
-                size={40}
-                disabled={carriesBuilderFee(review.preview.value.builderFee) && builderApproved(account, status) !== true}
+                tone={side === 'buy' ? 'up' : 'down'}
+                size="md"
+                disabled={
+                  carriesBuilderFee(review.preview.value.builderFee) &&
+                  builderApproved(account, status, requiredBuilderFeeBps(status, review.preview.value)) !== true
+                }
                 onClick={() => void confirm()}
               >
                 {side === 'buy' ? t('Confirm buy') : t('Confirm sell')}
               </Button>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        ) : null}
-      </AlertDialog>
+            </>
+          }
+        >
+          {moved ? (
+            <p className="lt-note lt-note-bad" role="alert" data-testid="venue-review-moved">
+              {t('Numbers changed')}
+            </p>
+          ) : null}
+          {reviewProblem ? (
+            <p className="lt-note lt-note-bad" role="alert" data-testid="venue-review-refused">
+              {reviewProblem}
+            </p>
+          ) : null}
+          <VenueReviewRows
+            intent={review.intent}
+            preview={review.preview}
+            status={status}
+            approved={builderApproved(account, status, requiredBuilderFeeBps(status, review.preview.value))}
+            protectionBps={protectionBps}
+            selfTrade={venueSelfTrade(market)}
+            tag={tag.trim()}
+            expireAt={gtd ? expireAt : null}
+          />
+          {gtd && owner ? (
+            <>
+              <p className="lt-note">{t('Gtd permission')}</p>
+              <AgentPermission owner={owner} />
+            </>
+          ) : null}
+          {carriesBuilderFee(review.preview.value.builderFee) &&
+          builderApproved(account, status, requiredBuilderFeeBps(status, review.preview.value)) === false ? (
+            <Button tone="secondary" size="md" onClick={() => void approve()}>
+              {v('Approve in wallet')}
+            </Button>
+          ) : null}
+          <OutcomeLine result={approving} owner={owner} />
+        </Sheet>
+      ) : null}
     </form>
   );
 }
@@ -575,13 +695,30 @@ export function VenueSideForm({
  * What the venue's definite answer means for the order just sent (J-cex-spot-03 #4, #6): one that ended at once with
  * nothing filled traded nothing, and the venue released its lock; a post-only order the venue refused was never placed.
  */
-function TicketOutcome({ result, sent, base }: { result: ActionResult; sent: OrderIntent | null; base: string }) {
+function TicketOutcome({
+  result,
+  sent,
+  base,
+  expireAt,
+}: {
+  result: ActionResult;
+  sent: OrderIntent | null;
+  base: string;
+  expireAt: string | null;
+}) {
   const { t } = spotVenueCopy.useCopy();
   if (result.kind !== 'outcome' || !sent) return null;
   const o = result.outcome;
+  if (o.accepted && expireAt && sent.clientOrderKey.startsWith('spot-cond:')) {
+    return (
+      <p className="lt-note" data-testid="venue-ticket-outcome" data-outcome="gtd-resting" data-expire-at={expireAt}>
+        {t('Gtd placed', { at: new Date(expireAt).toLocaleString() })}
+      </p>
+    );
+  }
   if (!o.accepted) {
     return sent.timeInForce === 'ALO' ? (
-      <p className="dk-note" data-testid="venue-ticket-outcome" data-outcome="post-only-refused">
+      <p className="lt-note" data-testid="venue-ticket-outcome" data-outcome="post-only-refused">
         {t('Post only refused')}
       </p>
     ) : null;
@@ -594,7 +731,7 @@ function TicketOutcome({ result, sent, base }: { result: ActionResult; sent: Ord
     return null;
   }
   return (
-    <p className="dk-note" data-testid="venue-ticket-outcome" data-outcome={filled === 0n ? 'nothing-traded' : 'partly-traded'}>
+    <p className="lt-note" data-testid="venue-ticket-outcome" data-outcome={filled === 0n ? 'nothing-traded' : 'partly-traded'}>
       {filled === 0n ? t('Nothing traded') : t('Partly traded', { filled: displayAmount(o.order.filled), asset: base })}
     </p>
   );

@@ -13,12 +13,12 @@ import type { ChartHost, ChartSeries } from '../chart-host';
 import { priceFormat } from '../../trade/chart/chart-data';
 import type { SeriesOut } from './compute';
 import { NO_PANES, type PaneLayout } from './model';
+import { boxColours } from '../../../shared/box-colours';
 
-/** The colour a token resolves to on this page (the `--if-*` custom properties). Empty when the token is not set. */
-export function colorOf(token: string): string {
-  if (typeof document === 'undefined') return '';
+/** The colour a token resolves to in the chart's box (the `--if-*` custom properties). Empty when the token is not set. */
+export function colorOf(box: Element, token: string): string {
   try {
-    return getComputedStyle(document.documentElement).getPropertyValue(`--if-${token}`).trim();
+    return boxColours(box)(`--if-${token}`);
   } catch {
     return '';
   }
@@ -80,12 +80,12 @@ function applyLayout(drawn: Drawn, layout: PaneLayout): void {
 }
 
 /** The points a series draws: a gap is a point with no value; a histogram bar takes its tone's colour. */
-function dataOf(s: SeriesOut): Array<{ time: number; value?: number; color?: string }> {
+function dataOf(box: Element, s: SeriesOut): Array<{ time: number; value?: number; color?: string }> {
   return s.points.map((p) => {
     if (p.value === null) return { time: p.time };
     if (s.style === 'histogram') {
       const tone = p.tone === 'down' ? 'down' : 'up';
-      return { time: p.time, value: p.value, color: colorOf(`vol-${tone}`) || colorOf(tone) || undefined };
+      return { time: p.time, value: p.value, color: colorOf(box, `vol-${tone}`) || colorOf(box, tone) || undefined };
     }
     return { time: p.time, value: p.value };
   });
@@ -117,7 +117,7 @@ function build(host: ChartHost, series: readonly SeriesOut[], tickSize: string, 
     const api = chart.addSeries(
       definition,
       {
-        color: colorOf(s.color) || undefined,
+        color: colorOf(host.element, s.color) || undefined,
         lineWidth: 1,
         priceLineVisible: false,
         lastValueVisible: false,
@@ -126,7 +126,7 @@ function build(host: ChartHost, series: readonly SeriesOut[], tickSize: string, 
       },
       pane,
     );
-    api.setData(dataOf(s));
+    api.setData(dataOf(host.element, s));
     apis.push(api);
     paneOf.push(pane);
   }
@@ -138,7 +138,7 @@ function build(host: ChartHost, series: readonly SeriesOut[], tickSize: string, 
       pane: paneOf[n],
       type: api.seriesType(),
       // A token that does not resolve was drawn in the library's default colour: recorded as '', not as that colour.
-      color: colorOf(series[n]!.color) ? ((api.options() as { color?: string }).color ?? '') : '',
+      color: colorOf(host.element, series[n]!.color) ? ((api.options() as { color?: string }).color ?? '') : '',
     })),
   );
   const drawn: Drawn = { host, signature: signatureOf(series, tickSize, layout.onMain), apis, panes, paneGroups };
@@ -197,7 +197,7 @@ export function useStudyDraw(
     }
     if (current && current.host === host && current.signature === signatureOf(series, tickSize, latest.current.onMain)) {
       // The same layout: the values go into the series already drawn, and no pane is removed.
-      series.forEach((s, n) => current.apis[n]?.setData(dataOf(s)));
+      series.forEach((s, n) => current.apis[n]?.setData(dataOf(host.element, s)));
       return;
     }
     if (current) teardown(current);

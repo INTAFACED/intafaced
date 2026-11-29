@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { parseKycRequirementsByLevel, parseKycReviewHoursByLevel } from './kyc/levels.js';
 import { extraControlsFor } from './account/safety.js';
 import { parseKycRejectReasons, relayKycCaseEvents } from './kyc/cases.js';
@@ -12,7 +13,8 @@ import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import postgres from 'postgres';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
-import { mergeRouters, s2sFromEnv } from '@intafaced/contracts';
+import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
+import { mergeRouters } from '@intafaced/contracts/trpc';
 import { serviceOfRequest } from './s2s-door.js';
 import { mintStreamToken, parseStreamTokenTtl, StreamTokenError } from './stream-token.js';
 import { readIdentityWatermark } from './restore-watermark.js';
@@ -105,6 +107,8 @@ import { createOperationIdentityRouter } from './controls/operation-identity-rou
 import { createLimitFeeTierRouter } from './limit-fee-tier-router.js';
 import { SavedRecipientService } from './saved-recipients.js';
 import { createSavedRecipientsRouter } from './saved-recipients.router.js';
+import { ApiVersionDefaults, createApiVersionRouter } from './api-version-default.js';
+import { createDeveloperSupportRouter } from './ops/developer-support.js';
 import { createHandleRouter } from './profile/handle-router.js';
 import { createReceiveContactsRouter } from './account/receive-contacts-router.js';
 import { ReceiveContactService, receiveContactSettings } from './account/receive-contacts.js';
@@ -116,6 +120,9 @@ import { createEnrollPasskeyRouter } from './enroll-passkey-router.js';
 import { createVerifyPasskeyRouter } from './verify-passkey-router.js';
 import { createPasskeyManageRouter } from './passkey-manage-router.js';
 import { createFactorStatusRouter } from './factor-status-router.js';
+import { createEmbeddedWalletRouter } from './embedded-wallet/router.js';
+import { turnkeyFromSettings } from './embedded-wallet/turnkey.js';
+import { embeddedWalletRouteFor, embeddedWalletRouteFromSettings } from './embedded-wallet/route.js';
 import { createSigninMethodsRouter } from './signin-methods-router.js';
 import { createWorkItemsRouter } from './work-items.js';
 import { createServerTimeRouter } from './server-time-router.js';
@@ -134,6 +141,8 @@ import { createRecoveryKeysRouter } from './recovery-keys-router.js';
 import { createDeathNoticesRouter } from './death-notices-router.js';
 import { listRecoveryEstates, relayDeathNoticeEvents, verifyRecoveryClaim } from './auth/death-notices.js';
 import { relaySelfFreezeEvents } from './auth/self-freeze-events.js';
+import { registerTradingRestrictionRoute } from './auth/trading-restriction-door.js';
+import { registerSupportAccountFreezeRoutes, relaySupportAccountFreezeEvents } from './auth/support-account-freeze.js';
 import { registerRecoveryClaimVerifyRoute } from './auth/recovery-claim-verify.js';
 import { RecoveryKeys } from './auth/recovery-keys.js';
 import { createTrustedDevicesRouter } from './trusted-devices-router.js';
@@ -151,7 +160,7 @@ import { SecurityStepUp } from './auth/security-step-up.js';
 import { createUnenrollPasskeyRouter } from './unenroll-passkey-router.js';
 import { installDisabledMintRefuse } from './auth/disable-user.js';
 import { installPasskeyMintRefuse } from './auth/mint-api-key-passkey.js';
-import { installApiKeyAttribution, installFourEyes } from './auth/four-eyes.js';
+import { installApiKeyAttribution } from './auth/four-eyes.js';
 import { installFreezeDualControl, installPrivilegedDualControl } from './auth/privileged-dual-control.js';
 import { installLimitFeeTierDualControl } from './rank/limit-fee-tier.js';
 import { requestMetaAls } from './auth/request-meta.js';
@@ -435,13 +444,20 @@ if (env.PAY_URL) {
   });
 }
 // Lifetime can be published without a mail port. With either one missing, every
-// reset request refuses auth.reset_unwired. The only transport this process
-// can install is the local-outbox file, and only when APP_ENV is exactly dev
-// or test. Staging and production stay unwired. No provider is configured.
+// reset request refuses auth.reset_unwired. The local-outbox file runs only when
+// APP_ENV is exactly dev or test; a hosted stack names its mail gateway, and a
+// staging or prod start without a transport refuses. No provider is configured here.
 const transportMail = openIdentityMail({
   appEnv: process.env.APP_ENV,
   transport: env.IDENTITY_MAIL_TRANSPORT,
   outboxPath: env.IDENTITY_LOCAL_MAIL_OUTBOX,
+  gateway: {
+    url: env.IDENTITY_MAIL_GATEWAY_URL,
+    key: env.IDENTITY_MAIL_GATEWAY_KEY,
+    from: env.IDENTITY_MAIL_FROM,
+    linkBase: env.IDENTITY_MAIL_LINK_BASE,
+    consoleLinkBase: env.IDENTITY_MAIL_CONSOLE_LINK_BASE,
+  },
 });
 // Texted codes: the LOCAL-TEST outbox file in dev and test only, as for mail; unset, a phone link answers vendor.sms.
 const sms = openIdentitySms({
@@ -648,7 +664,6 @@ installApiKeyProductExchange(auth, sql);
 installDisabledMintRefuse(auth, sql);
 installPasskeyMintRefuse(auth, sql);
 auth.usePasskeyLimit(env.PASSKEY_MAX_PER_ACCOUNT);
-installFourEyes();
 installApiKeyAttribution(auth);
 installApiKeyRequestSignExchange(auth, sql, signingEncKey, requestSignWindowSeconds);
 
@@ -764,9 +779,24 @@ installLimitFeeTierDualControl(rank, sql, actionApprovals);
 // No provider is built in: every start answers the allowlisted `idp.social` until one is registered here.
 const social = new SocialSignin(sql, { providers: new Map(), flowTtlSeconds: env.IDENTITY_SOCIAL_FLOW_TTL_SECONDS });
 
+// The owner's embedded-wallet provider (J-wallet-22): all blank is unset; a half-set or malformed key refuses to boot.
+const embeddedWalletMaker = turnkeyFromSettings({
+  organizationId: env.TURNKEY_ORGANIZATION_ID,
+  apiPublicKey: env.TURNKEY_API_PUBLIC_KEY,
+  apiPrivateKey: env.TURNKEY_API_PRIVATE_KEY,
+});
+const embeddedWalletRoute = embeddedWalletRouteFromSettings(env.IDENTITY_EMBEDDED_WALLET_WALKERS, env.IDENTITY_EMBEDDED_WALLET_OWNER_WALK);
+const embeddedWalletRouteOf = async (userId: string) => {
+  const [row] = z
+    .object({ email: z.string().nullable() })
+    .array()
+    .parse(await sql`SELECT email::text AS email FROM users WHERE id = ${userId}`);
+  return embeddedWalletRouteFor(embeddedWalletRoute, row?.email ?? null);
+};
 export const appRouter = mergeRouters(
   createIdentityRouter(auth, rank, {
     registrationOpen: env.REGISTRATION_OPEN,
+    ...(env.REGISTRATION_EMAIL_ALLOWLIST ? { registrationAllowlist: env.REGISTRATION_EMAIL_ALLOWLIST } : {}),
     extraControlsMin: env.IDENTITY_EXTRA_CONTROLS_MIN,
     // One budget per person across every replica and restart (#4689).
     handleLookupLimiter: new PgHandleLookupLimiter(sql),
@@ -827,6 +857,7 @@ export const appRouter = mergeRouters(
     gate: auth,
     kycTier: (userId, executor) => auth.kycTier(userId, executor),
     capByTier: parseApiKeyCapByTier(env.IDENTITY_API_KEYS_MAX_BY_TIER),
+    ratePolicy,
     portfolioKeyCap: parsePortfolioKeyCap(env.IDENTITY_PORTFOLIO_KEYS_MAX),
     developerRoles: parseDeveloperRoles(env.IDENTITY_DEVELOPER_ROLES),
     idleExpirySeconds: parseApiKeyIdleExpirySeconds(env.IDENTITY_API_KEY_IDLE_EXPIRY_SECONDS),
@@ -847,6 +878,7 @@ export const appRouter = mergeRouters(
     gate: auth,
     kycTier: (userId, executor) => auth.kycTier(userId, executor),
     capByTier: parseApiKeyCapByTier(env.IDENTITY_API_KEYS_MAX_BY_TIER),
+    ratePolicy,
     mayMint: passkeyMintRule(sql),
     sandboxCapByTier: parseSandboxCapByTier(env.IDENTITY_SANDBOXES_MAX_BY_TIER),
     baseUrl: parseSandboxBaseUrl(env.IDENTITY_SANDBOX_BASE_URL),
@@ -900,6 +932,8 @@ export const appRouter = mergeRouters(
   }),
   createLimitFeeTierRouter(sql, rank, actionApprovals),
   createSavedRecipientsRouter(new SavedRecipientService(sql)),
+  createApiVersionRouter(new ApiVersionDefaults(sql)),
+  createDeveloperSupportRouter(sql),
   createHandleRouter(new HandleSettingsService(sql, env.IDENTITY_HANDLE_CHANGE_MAX ?? null)),
   createReceiveContactsRouter(
     new ReceiveContactService({
@@ -939,6 +973,7 @@ export const appRouter = mergeRouters(
   ),
   createPasskeyManageRouter(sql, securityStepUp, { maxPerAccount: env.PASSKEY_MAX_PER_ACCOUNT }),
   createFactorStatusRouter(sql),
+  createEmbeddedWalletRouter(embeddedWalletMaker, embeddedWalletRouteOf),
   createSigninMethodsRouter(sql, securityStepUp, { wallet: auth.walletConfig(), social, phone: { sms } }),
   createWorkItemsRouter(sql),
   createServerTimeRouter(),
@@ -1367,6 +1402,17 @@ registerSupportWithdrawalFreezeRoute(app, {
   records: (input) => supportWithdrawalFreezeRecords(sql, input),
 });
 
+/** A support agent's account freeze from a customer's request (J-support-public-20 #7): svc-support only. */
+registerSupportAccountFreezeRoutes(app, { sql, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
+
+/** Whether identity refuses a new order for one person now (J-support-public-20 #7): svc-trade's user-venue door only. */
+registerTradingRestrictionRoute(app, {
+  sql,
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
+  s2s: doorS2s,
+});
+
 /**
  * The owner's self-freeze (I-account-lifecycle-08), `selfFreezeStateSchema`. A service that moves money out or changes a
  * withdrawal address reads it per request and refuses while `frozen` is true; it keeps no copy. Service credentials only.
@@ -1487,6 +1533,17 @@ setInterval(() => {
     .catch((err) => app.log.warn({ err: err instanceof Error ? err.message : String(err) }, 'identity.self_freeze_relay_failed'))
     .finally(() => {
       selfFreezeRelayRunning = false;
+    });
+}, 1_000).unref();
+// A support agent's account freeze (J-support-public-20 #7): announced from its own row once it commits, at least once.
+let supportFreezeRelayRunning = false;
+setInterval(() => {
+  if (supportFreezeRelayRunning) return;
+  supportFreezeRelayRunning = true;
+  void relaySupportAccountFreezeEvents({ sql, bus, now: () => new Date() })
+    .catch((err) => app.log.warn({ err: err instanceof Error ? err.message : String(err) }, 'identity.support_account_freeze_relay_failed'))
+    .finally(() => {
+      supportFreezeRelayRunning = false;
     });
 }, 1_000).unref();
 // KYC case history (I-kyc-compliance-01): kycSubmitted and kycRejected from their own rows, at least once; one run at a time.

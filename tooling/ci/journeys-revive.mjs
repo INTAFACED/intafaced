@@ -41,16 +41,20 @@
  * a spent hourly budget (remaining 0, with its reset: refusal.mjs budgetSpentUntil) stops it too, with no issue, since the
  * next tick after the reset starts again from scratch.
  *
- *   node tooling/ci/journeys-revive.mjs        main runs, then pull requests (GITHUB_REPOSITORY, GH_TOKEN; DRY_RUN=1 writes nothing)
+ *   node tooling/ci/journeys-revive.mjs        main runs, then pull requests (GITHUB_REPOSITORY; DRY_RUN=1 writes nothing;
+ *                                              CI sets GH_TOKEN, by hand it reads through gh: github-fetch.mjs)
  *   node tooling/ci/journeys-revive.mjs prs    pull requests only
  *   node tooling/ci/journeys-revive.mjs main   main runs only (after each CI run on main: GitHub's cron here runs late or never)
  *   node tooling/ci/journeys-revive.mjs held   open armed pull requests held only by main's reds that main has since lost
  *                                              get a fresh head (heldTick; FACTORY_APP_KEY, after each journeys run on main)
  * Its tests: tooling/ci/journeys-revive.test.mjs.
  */
+import { runJobs } from './run-jobs.mjs';
 import { downloadReport, isMainRun, JOURNEYS_FILE } from './journey-verdict.mjs';
-import { JOURNEY_TEST, journeyOf } from './journey-seal.mjs';
+import { AUTO_REVERT_BRANCH, JOURNEY_TEST, journeyOf } from './journey-seal.mjs';
+import { REBASE_QUERY } from './journeys-revert.mjs';
 import { budgetSpentUntil, refusalDetail } from './refusal.mjs';
+import { githubFetch, githubToken } from './github-fetch.mjs';
 
 export const MAX_ATTEMPT = 5;
 /** Minutes to wait after attempt n ended before asking for attempt n + 1. */
@@ -360,7 +364,7 @@ export function heldOnly({ repo, pr, run, jobs, rows, main, changed = null }) {
  * re-run can't do this: it keeps its old merge commit, which still holds the break, and a run made before a change to
  * CI fails on main's newer guard (fix-01's read of 13 Nov 2026, 01:10 UTC). Bounded: the update gives the pull request a
  * new head, whose run is newer than main's run, so it is acted on at most once per main recovery. `io` adds to prTick's:
- * openPulls(), updateBranch(pr) -> { ok, status }. A refused request (403, 429) throws and stops the pass.
+ * openPulls(), updateBranch(pr) and rebaseBranch(pr) -> { ok, status }. A refused request (403, 429) throws and stops the pass.
  */
 export async function heldTick({ repo, now, io }) {
   const out = [];
@@ -404,6 +408,16 @@ export async function heldTick({ repo, now, io }) {
       out.push(`#${pr.number}: run ${run.run_number} ${why}; it conflicts with main, so GitHub can't update it: its builder merges main`);
       continue;
     }
+    // main-bisect's revert is rebased, never given a merge commit: its proofs need its one `git revert` commit
+    // (exact-revert.mjs autoRevert, journey-seal.mjs autoRevertOrigin), and a merge of main made test-diff-guard judge
+    // intafaced #11548 as new code (issue #11559).
+    if (AUTO_REVERT_BRANCH.test(String(pr.head?.ref ?? ''))) {
+      const r = await io.rebaseBranch(pr);
+      out.push(
+        `#${pr.number}: run ${run.run_number} ${why}; ${r.ok ? 'rebased onto main, still its one revert commit, a fresh head' : notUpdated(r)}`,
+      );
+      continue;
+    }
     const r = await io.updateBranch(pr);
     out.push(`#${pr.number}: run ${run.run_number} ${why}; ${r.ok ? 'branch updated from main, a fresh head' : notUpdated(r)}`);
   }
@@ -425,23 +439,23 @@ export function notUpdated(r) {
   return `GitHub did not update it (${r.status}${m ? `: ${m.slice(0, 120)}` : ''})`;
 }
 
-/** The App token the held pass writes with: update a branch (contents), read pull requests and runs; workflows so a
- *  merge from main that carries main's own workflow changes is not refused. */
+/** The App token the held pass updates a branch with (contents, pull requests); workflows so a merge from main that
+ *  carries main's own workflow changes is not refused. Its reads go on the job's own token. */
 export const HELD_TOKEN = {
   repositories: ['intafaced'],
-  permissions: { actions: 'read', contents: 'write', pull_requests: 'write', workflows: 'write' },
+  permissions: { contents: 'write', pull_requests: 'write', workflows: 'write' },
 };
 
 // ── GitHub ─────────────────────────────────────────────────────────────────
-async function gh(method, path, body, raw = false) {
+async function gh(method, path, body, raw = false, token = githubToken()) {
   if (process.env.DRY_RUN === '1' && method !== 'GET') {
     console.log(`DRY_RUN ${method} ${path}`);
     return { status: 0, json: null };
   }
-  const res = await fetch(`https://api.github.com${path}`, {
+  const res = await githubFetch(`https://api.github.com${path}`, {
     method,
     headers: {
-      authorization: `Bearer ${process.env.GH_TOKEN}`,
+      authorization: `Bearer ${token}`,
       accept: 'application/vnd.github+json',
       'x-github-api-version': '2022-11-28',
       'content-type': 'application/json',
@@ -461,23 +475,16 @@ async function gh(method, path, body, raw = false) {
   return { status: res.status, json: text ? JSON.parse(text) : null };
 }
 
-// A run's jobs in pages of JOBS_PAGE. GitHub answered 502 on every try for the 71 jobs of run 44350969050's attempt 2
-// at per_page=100 and 200 at 50 (18 Nov 2026), and that one 502 stopped every tick of Main trust for every pull request,
-// main's dead runs among them (factory red project-state#2548). Pages also keep a run of more than one page whole.
-export const JOBS_PAGE = 50;
-export async function runJobs(getPage) {
-  const out = [];
-  for (let page = 1; ; page++) {
-    const { json } = await getPage(page);
-    out.push(...(json?.jobs ?? []));
-    if ((json?.jobs ?? []).length < JOBS_PAGE || out.length >= (json?.total_count ?? 0)) return out;
-  }
-}
-
 /** A refused request (gh above): it stops the tick. */
 export const isRefusal = (e) => /^GitHub (403|429) on /.test(e?.message ?? '');
 
-export function githubIo(repo) {
+/**
+ * Every call reads and writes with the job's own token (GH_TOKEN), except a branch update, which goes on `writeToken()`
+ * when one is given: the held pass's App token, minted only when a branch is to be updated, so its reads never spend the
+ * App's hourly budget, which every agent's reads share (project-state #3718: at 10:47 UTC on 22 Nov the held pass
+ * stopped on "API rate limit exceeded for installation" of the App while its reads went on the App's token).
+ */
+export function githubIo(repo, { writeToken } = {}) {
   return {
     listRuns: async () =>
       (await gh('GET', `/repos/${repo}/actions/workflows/${JOURNEYS_FILE}/runs?branch=main&per_page=100`)).json.workflow_runs,
@@ -509,8 +516,8 @@ export function githubIo(repo) {
     headRuns: async (sha) =>
       (await gh('GET', `/repos/${repo}/actions/workflows/${JOURNEYS_FILE}/runs?head_sha=${sha}&per_page=100`)).json.workflow_runs,
     jobs: (run) =>
-      runJobs((page) =>
-        gh('GET', `/repos/${repo}/actions/runs/${run.id}/attempts/${run.run_attempt || 1}/jobs?per_page=${JOBS_PAGE}&page=${page}`),
+      runJobs(`/repos/${repo}/actions/runs/${run.id}/attempts/${run.run_attempt || 1}/jobs`, async (p) => (await gh('GET', p)).json).then(
+        (jobs) => jobs ?? [],
       ),
     // GET /rate_limit spends no budget.
     budget: async () => (await gh('GET', '/rate_limit')).json.resources.core,
@@ -518,8 +525,17 @@ export function githubIo(repo) {
     openPulls: async () => (await gh('GET', `/repos/${repo}/pulls?state=open&per_page=100`)).json,
     // A merge commit from main onto the branch; expected_head_sha so a head that moved since is not touched (422).
     updateBranch: async (pr) => {
-      const r = await gh('PUT', `/repos/${repo}/pulls/${pr.number}/update-branch`, { expected_head_sha: pr.head.sha });
+      const token = writeToken ? await writeToken() : githubToken();
+      const r = await gh('PUT', `/repos/${repo}/pulls/${pr.number}/update-branch`, { expected_head_sha: pr.head.sha }, false, token);
       return { ok: r.status === 0 || (r.status >= 200 && r.status < 300), status: r.status, message: r.json?.message };
+    },
+    // main-bisect's revert rebased onto main (heldTick), on the head it was read at, as updateBranch checks it.
+    rebaseBranch: async (pr) => {
+      const token = writeToken ? await writeToken() : githubToken();
+      const variables = { id: pr.node_id, oid: pr.head.sha };
+      const r = await gh('POST', '/graphql', { query: REBASE_QUERY, variables }, false, token);
+      const ok = r.status === 0 || Boolean(r.json?.data?.updatePullRequestBranch?.pullRequest?.headRefOid);
+      return { ok, status: ok || r.status !== 200 ? r.status : 422, message: r.json?.errors?.[0]?.message ?? r.json?.message };
     },
     // The journeys (of `ids`) whose test files on main at `mainSha` were changed by a commit `head` doesn't hold.
     testsChangedSince: async (head, mainSha, ids) => {
@@ -558,26 +574,32 @@ export async function nameRefusal(io, e) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const repo = process.env.GITHUB_REPOSITORY;
-  if (!repo || !process.env.GH_TOKEN) {
-    console.error('✖ journeys-revive: GITHUB_REPOSITORY and GH_TOKEN are required');
+  if (!repo) {
+    console.error('✖ journeys-revive: GITHUB_REPOSITORY is required');
     process.exit(1);
   }
-  const io = githubIo(repo);
-  const issuesToken = process.env.GH_TOKEN;
   const mode = process.argv[2] ?? 'all';
   if (!['all', 'main', 'prs', 'held'].includes(mode)) {
     console.error(`✖ journeys-revive: unknown mode ${mode} (all, main, prs or held)`);
     process.exit(1);
   }
+  // The held pass updates branches with an App token (a branch updated with GITHUB_TOKEN starts no workflow, so its
+  // checks and seal would never run), minted once, at its first update; everything else stays on GH_TOKEN.
+  let minted;
+  const writeToken =
+    mode === 'held' && process.env.DRY_RUN !== '1'
+      ? () =>
+          (minted ??= (async () => {
+            if (!process.env.FACTORY_APP_KEY) throw new Error('FACTORY_APP_KEY is required for held');
+            const { mintToken } = await import('./app-token.mjs');
+            const token = await mintToken({ pem: process.env.FACTORY_APP_KEY, repo, spec: HELD_TOKEN });
+            console.log(`::add-mask::${token}`);
+            return token;
+          })())
+      : undefined;
+  const io = githubIo(repo, { writeToken });
   (async () => {
     if (mode === 'held') {
-      // An App token: a branch updated with GITHUB_TOKEN starts no workflow, so its checks and seal would never run.
-      if (process.env.DRY_RUN !== '1') {
-        if (!process.env.FACTORY_APP_KEY) throw new Error('FACTORY_APP_KEY is required for held');
-        const { mintToken } = await import('./app-token.mjs');
-        process.env.GH_TOKEN = await mintToken({ pem: process.env.FACTORY_APP_KEY, repo, spec: HELD_TOKEN });
-        console.log(`::add-mask::${process.env.GH_TOKEN}`);
-      }
       const lines = await heldTick({ repo, now: Date.now(), io });
       console.log(lines.length ? lines.join('\n') : 'no open armed pull request is held by a red main has since lost');
       return;
@@ -591,7 +613,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.log(lines.length ? lines.join('\n') : 'no pull request journeys run in the window is red only on the verdict');
   })().catch(async (e) => {
     console.error(`✖ journeys-revive: ${e.message}`);
-    process.env.GH_TOKEN = issuesToken; // the held pass's App token can't write issues
     if (isRefusal(e)) await nameRefusal(io, e);
     process.exit(1);
   });

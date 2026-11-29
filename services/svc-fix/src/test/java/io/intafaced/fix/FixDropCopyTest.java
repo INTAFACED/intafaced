@@ -192,9 +192,9 @@ class FixDropCopyTest {
 
         String main = Files.readString(Path.of("src/main/java/io/intafaced/fix/FixAcceptorMain.java"));
         assertTrue(main.contains("FixDropCopyConfig.storeFromEnv"));
-        assertTrue(main.contains("FixDropCopyAcceptor.start(dropCopy.config, dropApp, store.path)"));
+        assertTrue(main.contains("FixDropCopyAcceptor.start(dropCopy.config, dropApp, store.path, host)"));
         assertTrue(main.contains("FixAcceptorConfig.storeFromEnv"));
-        assertTrue(main.contains("FixAcceptor.start(parsed.config, orderApp, orderStore.path)"));
+        assertTrue(main.contains("FixAcceptor.start(parsed.config, orderApp, orderStore.path, host)"));
         String oe = Files.readString(Path.of("src/main/java/io/intafaced/fix/FixAcceptor.java"));
         assertTrue(oe.contains("path.isEmpty() ? new MemoryStoreFactory() : new FileStoreFactory(settings)"));
     }
@@ -338,7 +338,7 @@ class FixDropCopyTest {
                 (url, json, headers) -> {
                     posted.set(json);
                     return new MatchingSubmitPort.Transport.Response(200, "{\"accepted\":true,\"sequence\":6}");
-                });
+                }).withLifecycleProof(TestLifecycleProof.SOURCE);
         FixSessionApplication order = new FixSessionApplication(new FixGatewayAdapter(), port, hub);
         NewOrderSingle nos = limitNos("CLIENT");
         order.fromApp(nos, new SessionID(FixVersions.BEGINSTRING_FIX44, "INTAFACED", "CLIENT"));
@@ -761,7 +761,7 @@ class FixDropCopyTest {
                     "http://matching.example",
                     "{\"CLIENT\":\"acct-desk\"}",
                     "a".repeat(32),
-                    (url, json, headers) -> new MatchingSubmitPort.Transport.Response(200, "{\"accepted\":true,\"sequence\":6}"));
+                    (url, json, headers) -> new MatchingSubmitPort.Transport.Response(200, "{\"accepted\":true,\"sequence\":6}")).withLifecycleProof(TestLifecycleProof.SOURCE);
             FixSessionApplication orderServer = new FixSessionApplication(new FixGatewayAdapter(), matching, hub);
             FixDropCopyApplication dropServer = new FixDropCopyApplication(hub);
             FixAcceptor orderAcceptor = FixAcceptor.start(order.config, orderServer);

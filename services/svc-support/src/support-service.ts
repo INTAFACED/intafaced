@@ -1,45 +1,44 @@
 import { randomUUID } from 'node:crypto';
 import { MemoryResponseTargetBook, ResponseTargetError, type ResponseTargetBook, type ResponseTargetPolicy } from './response-targets.js';
 import { AuthError, requireScope, type Principal } from '@intafaced/auth';
+import type {
+  SupportCustomerProperty,
+  SupportMyTicketProperties,
+  SupportCategories,
+  SupportAttachmentDownload,
+  SupportAttachmentKey,
+  SupportAttachmentLimits,
+  SupportBulkChange,
+  SupportBulkPolicy,
+  SupportBulkResult,
+  SupportMergePreview,
+  SupportMergeResult,
+  SupportAttachmentStatus,
+  SupportAwaitingMine,
+  SupportTicketLifecycle,
+  SupportTicketProperties,
+  SupportTicketPropertyChange,
+} from '@intafaced/contracts';
 import {
   SUPPORT_CATEGORY_ROUTES,
   SUPPORT_CUSTOMER_PROPERTIES_UNSET,
-  type SupportCustomerProperty,
-  type SupportMyTicketProperties,
   SUPPORT_FRAUD_REPORT_KEY_REQUIRED,
   SUPPORT_FRAUD_ROUTE_MISSING,
   SUPPORT_FRAUD_ROUTE_UNSET,
   supportTicketCategorySchema,
-  type SupportCategories,
-  supportKbBodyProblem,
-  supportKbTitleProblem,
-  SUPPORT_ATTACHMENT_DOWNLOAD_TYPE,
-  SUPPORT_ATTACHMENT_KEYS,
   SUPPORT_KB_AUDIENCES,
   SUPPORT_LABELS_MAX,
   kbAudienceVisibleTo,
-  SUPPORT_BULK_CAP_KEY,
   SUPPORT_VIEW_PERSONAL_CAP_KEY,
   SUPPORT_VIEW_SHARED_CAP_KEY,
-  supportBulkKey,
   supportLabelSchema,
   supportTicketPrioritySchema,
   supportTicketTypeSchema,
-  type SupportAttachmentDownload,
-  type SupportAttachmentKey,
-  type SupportAttachmentLimits,
-  type SupportBulkChange,
-  type SupportBulkPolicy,
-  type SupportBulkResult,
-  type SupportMergePreview,
-  type SupportMergeResult,
-  type SupportAttachmentStatus,
-  type SupportAwaitingMine,
-  type SupportTicketLifecycle,
-  type SupportTicketProperties,
-  type SupportTicketPropertyChange,
-  supportMacroUnfilled,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/support';
+import { SUPPORT_ATTACHMENT_DOWNLOAD_TYPE, SUPPORT_ATTACHMENT_KEYS } from '@intafaced/contracts/support-attachments';
+import { SUPPORT_BULK_CAP_KEY, supportBulkKey } from '@intafaced/contracts/support-bulk';
+import { supportKbBodyProblem, supportKbTitleProblem } from '@intafaced/contracts/support-kb-library';
+import { supportMacroUnfilled } from '@intafaced/contracts/support-macros';
 import type {
   CreateTicketInput,
   EscalateTicketInput,
@@ -149,7 +148,8 @@ import { MemoryPropertiesBook, normaliseLabels, type PropertiesBook } from './de
 import { MemoryGroupBook, deskCanSee, type DeskGroup, type DeskViewer, type GroupBook, type GroupLogEntry } from './desk-groups.js';
 import { withSupportSpan } from './tracing.js';
 import { UNWIRED_CHARTS_SOURCES, type ChartsAlertsSource, type DeskLayoutsSource } from './charts-lookup.js';
-import { chartsLookupNote, type SupportChartsLookup } from '@intafaced/contracts';
+import type { SupportChartsLookup } from '@intafaced/contracts';
+import { chartsLookupNote } from '@intafaced/contracts/support-charts-lookup';
 import { findCommentSecret, SUPPORT_COMMENT_SECRET_REFUSED } from './comment-secrets.js';
 
 const INVALID = Symbol('invalid');
@@ -171,8 +171,8 @@ const scanRefused = (): SupportError => new SupportError('attachment did not pas
 export const SUPPORT_COMMENT_CAP_KEY = 'support.comment_cap';
 
 /**
- * Text a person writes onto a request (its subject and body, a reply, a staff note, a status note, an escalation summary)
- * that holds a card number or a recovery phrase is refused before anything is stored.
+ * Text a person writes onto a request (its subject and body, a reply, a staff note, a status note, an escalation summary,
+ * an article feedback comment) that holds a card number or a recovery phrase is refused before anything is stored.
  */
 export function refuseCommentSecret(body: string): void {
   const found = findCommentSecret(body);
@@ -581,7 +581,15 @@ export class SupportService implements SupportContract {
       if (!prior) throw new SupportError('that command is still in progress', 'support.idempotency_conflict');
       return prior;
     }
-    const value = await run();
+    let value: T;
+    try {
+      value = await run();
+    } catch (err) {
+      // A typed refusal changed nothing, so the key is freed: a retry is judged afresh and answers its own refusal,
+      // never a key held with no answer. Any other failure keeps the key, as a crash would.
+      if (err instanceof SupportError) await this.staff.release(key, fingerprint);
+      throw err;
+    }
     await this.staff.save(key, value);
     return value;
   }
@@ -1260,6 +1268,8 @@ export class SupportService implements SupportContract {
       const article = await this.store.getPublishedKb(query.id);
       return article && kbAudienceVisibleTo(article.audience, viewer) ? toPublicKb(article) : null;
     }
+    // An unpublished article is hidden whichever version is named, so no version of it is served or refused by name.
+    if (!(await this.store.getPublishedKb(query.id))) return null;
     try {
       const history = await this.store.listKbVersions(query.id);
       // The head decides first, so an unknown version of a hidden article is not told apart from a missing one.
@@ -2151,6 +2161,7 @@ export class SupportService implements SupportContract {
       const result = await this.store.mergeTickets(input);
       if (result.status === 'refuse') {
         if (result.reason === 'not_found') throw ticketNotFound();
+        if (result.reason === 'settle') throw new SupportError('support cannot settle', SUPPORT_SETTLE_REFUSE);
         throw new SupportError('these requests cannot be merged', 'support.merge_not_allowed');
       }
       const { merge } = result;
@@ -2638,6 +2649,8 @@ export class SupportService implements SupportContract {
       if (comment.length > FEEDBACK_COMMENT_MAX) {
         throw new SupportError('feedback comment is too long', 'support.feedback_comment_too_long');
       }
+      // The comment is stored with the vote and copied into the request it opens.
+      if (comment) refuseCommentSecret(comment);
       // A vote on an article the reader may not see answers like a vote on a missing one.
       const article = await this.store.getPublishedKb(input.id);
       if (article && !kbAudienceVisibleTo(article.audience, input.viewer ?? ANONYMOUS_KB_VIEWER)) {

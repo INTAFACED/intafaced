@@ -99,6 +99,28 @@ That also makes changing provider an env change rather than a release.
 What the owner has to obtain, in plain language:
 [`docs/OWNER-ACTIONS-NOTIFY-GATEWAYS.md`](../../docs/OWNER-ACTIONS-NOTIFY-GATEWAYS.md).
 
+### Telegram desk alerts (read-only)
+
+`src/telegram/`: the launch desk's alerts on Telegram, apart from the four channels above. A person links one chat with
+a one-time code from `telegram.linkCode` (Notifications, Preferences; only its SHA-256 digest is stored, it lasts five
+minutes, a newer code replaces it) by sending `/start <code>` to the bot; the chat's handle is kept to show which chat is
+linked. A sweep every 15 seconds
+reads svc-trade's `venue.deskSnapshot` for each linked person and raises each alert once under its business key: every
+fill (`fill:<fillId>`), margin use at 80% and 90% once per crossing (`margin:<account>:<level>:<crossing>`), and the
+profit lock once a week when the week's realised profit reaches the target set with `telegram.setProfitTarget`
+(`profit-lock:<weekStart>`). The outbox sends until the bot API takes each one. Each margin warning names the position nearest
+liquidation and the venue's as-of time. The bot answers `/positions` and `/pnl` (today's and the week's realised result,
+fees and the open result; a venue that can't be read is named), answers every trading command "Trading is off in chat.
+Open INTAFACED to trade.", and anything else with what it does: the desk holds no way to trade, cancel or move money.
+
+`NOTIFY_TELEGRAM_BOT_TOKEN` (a secret) turns it on; blank, `telegram.status` says `off` with
+`notify.telegram_token_unset`, and with `NOTIFY_OUT_OF_APP_ENABLED=false` it says `notify.out_of_app_off`. The webhook,
+`POST /telegram/webhook`, refuses any update without the `NOTIFY_TELEGRAM_WEBHOOK_SECRET` header (32+ characters).
+`NOTIFY_TELEGRAM_BOT_NAME` is the bot's `@handle` the page tells people to send their code to. On a test stack only
+(`APP_ENV` dev or test), with no token, `NOTIFY_TELEGRAM_TEST_OUTBOX` turns on the TEST bot, which writes every message,
+labelled TEST, to that file instead of Telegram; with `TEST_AGE_DOOR=on` the TEST age door ages a link code
+(`telegram-link-code`, by user id).
+
 ### The gateway contract
 
 Every channel sends the same request shape and differs only in the body:
@@ -490,6 +512,7 @@ _None._
 | `intafaced.pay.deposit_credit.posted`              | `notify-pay-deposit-credit-posted`       | Inbox row `bank.deposit.credited` for the customer whose crypto deposit the ledger credited, once per deposit                                                                                                                |
 | `intafaced.trade.copy.skipped`                     | `notify-copy-skipped`                    | Inbox row `trade.copy.skipped` for the follower, the reason in words, once per follow and leader fill                                                                                                                        |
 | `intafaced.trade.copy.stopped`                     | `notify-copy-stopped`                    | Inbox row `trade.copy.stopped` for the follower, the reason in words, once per follow and close-only                                                                                                                         |
+| `intafaced.trade.recurring_buy.paused`             | `notify-recurring-buy-suspended`         | Inbox row `trade.recurring_buy.suspended` for the person, once per recurring buy and slot                                                                                                                                    |
 | `intafaced.agents.usage_alert.crossed`             | `notify-agent-usage-alert`               | Inbox row `agents.usage_alert.crossed` for the owner of an own agent whose monthly spend reached their alert, once per agent and month                                                                                       |
 | `intafaced.agents.alert.triggered`                 | `notify-agent-alert-fired`               | Inbox row `agents.alert.fired` for the operator who stored an agent alert rule that went above its threshold, sent out of app on every confirmed channel, once per rule and window                                           |
 | `intafaced.agents.approval.requested`              | `notify-agent-approval-requested`        | Inbox row `agents.approval.requested` for the owner of an own agent whose tool call waits for their approval, naming the action and linking to the Approvals inbox, once per request                                         |
@@ -502,6 +525,8 @@ _None._
 | `intafaced.agents.action.completed`                | `notify-agent-action-completed`          | Inbox row on completion / session_close only                                                                                                                                                                                 |
 | `intafaced.ledger.freeze.updated`                  | `notify-ledger-freeze-updated`           | One audience-all inbox notice when the posting freeze is set or cleared                                                                                                                                                      |
 | `intafaced.trade.venue_delisting.created`          | `notify-venue-delisting`                 | One audience-all dated inbox notice when a venue market delisting is scheduled, once per notice key                                                                                                                          |
+| `intafaced.trade.venue_risk_alert.crossed`         | `notify-venue-risk-alert`                | One inbox row for the person per margin alert, margin call or liquidation alert on a venue position, once per alert key, sent out of app                                                                                     |
+| `intafaced.trade.venue_profit_lock.crossed`        | `notify-venue-profit-lock`               | One inbox row for the person when their weekly Profit lock reaches its target, once per offer key (one per week)                                                                                                             |
 | `intafaced.core-ops.reconciliation_alert.opened`   | `notify-recon-alert-opened`              | One reconciliation alert feed row when an alert is opened, once per business key; no inbox row                                                                                                                               |
 | `intafaced.core-ops.reconciliation_alert.updated`  | `notify-recon-alert-updated`             | One reconciliation alert feed row when an alert is acknowledged, snoozed, unsnoozed or reopened, once per business key; no inbox row                                                                                         |
 | `intafaced.core-ops.reconciliation_alert.resolved` | `notify-recon-alert-resolved`            | One reconciliation alert feed row when an alert is resolved, once per business key; no inbox row                                                                                                                             |
@@ -602,8 +627,10 @@ Both are owner configuration that changes what leaves the platform, so each chan
 is appended behind a two-person approval (the same identity approval the notice
 board uses; a missing approval consumer refuses `notify.approval_unavailable`, the
 same person refuses `notify.approval_same_operator`, a spent id
-`notify.approval_spent`). `channelSettingProposal` and `templateProposal` return
-the hash, target and version the second person's approval has to carry.
+`notify.approval_spent`, and so does an approval made for a different action).
+`channelSettingProposal`, `templateProposal` and `contactPolicyProposal` return
+the `actionType` (`notify.config`), hash, target and version the second person's
+approval has to carry.
 
 - `notify.channelSettings` (`admin:read`) lists email, push and SMS with
   `configured` (read from the environment; no credential is ever returned or
@@ -967,4 +994,4 @@ Actual SQL/HTTP fixtures and pg_dump/restore demonstrate this ordering and stabl
 
 ## Service keys: guest ingress door
 
-The guest notification procedures name the producer from its own service key when `S2S_AUTH_MODE`, `S2S_KEYRING` and the signing pair are set: `dual` accepts the key and the pairwise `NOTIFY_OPS_SERVICE_SECRET`, `keypair` the key only. Unset, the pairwise secret works exactly as before. A key-signed call that fails is refused and never retried against the secret. The procedures still run only for a call named svc-ops. Setup and rotation: `services/svc-ledger/CALLER-BINDING.md`.
+The guest notification procedures name the producer from its own service key when `S2S_AUTH_MODE`, `S2S_KEYRING` and the signing pair are set: `dual` accepts the key and the pairwise `NOTIFY_OPS_SERVICE_SECRET`, `keypair` the key only. Unset, the pairwise secret works exactly as before. A key-signed call that fails is refused and never retried against the secret. The procedures still run only for a call named svc-ops. Setup and rotation: `crates/svc-ledger/CALLER-BINDING.md`.

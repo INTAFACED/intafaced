@@ -13,6 +13,23 @@ export interface WalletToken {
   decimals: number;
 }
 
+/**
+ * The tokens a wallet is read for: the network's own currency, then the network's listed tokens. `null` while the list is
+ * still loading: a wallet read with its own currency alone would show as read while its tokens are not (J-home-ia-01 #1,
+ * a TEST USD balance left out of the unpriced assets). A list that failed reads the own currency alone, as before.
+ */
+export function walletTokens(
+  native: { symbol: string; decimals: number } | null,
+  list: { status: 'loading' } | { status: 'ready'; data: { tokens: readonly WalletToken[] } } | { status: 'failed' },
+): WalletToken[] | null {
+  if (list.status === 'loading') return null;
+  const listed = list.status === 'ready' ? list.data.tokens : [];
+  return [
+    ...(native ? [{ address: null, symbol: native.symbol, decimals: native.decimals }] : []),
+    ...listed.map((token) => ({ address: token.address, symbol: token.symbol, decimals: token.decimals })),
+  ];
+}
+
 /** The read-only node calls the wallet answers through its own connection. */
 export type NodeRead = (method: 'eth_getBlockByNumber' | 'eth_getBalance' | 'eth_call', params: unknown[]) => Promise<unknown>;
 
@@ -72,7 +89,7 @@ export interface VenueBalanceRow {
   locked: string;
   total: string;
   /** The venue's own split of `locked`: resting orders, posted margin (collateral) and stake. Absent: not reported. */
-  lockedBy?: { inOrders: string; margin: string; staked: string };
+  lockedBy?: { inOrders: string; margin: string; staked: string; delegated?: string; unstaking?: string };
 }
 export interface VenueOrderLock {
   venueOrderId: string | null;
@@ -89,7 +106,7 @@ export interface VenueRow extends VenueBalanceRow {
   withdrawable: string;
   orders: Array<{ id: string; symbol: string; side: 'buy' | 'sell'; locked: string }>;
   /** The venue's split of the lock, or null when the venue reports none: then the parts are "not reported", never guessed. */
-  split: { inOrders: string; collateral: string; stake: string } | null;
+  split: { inOrders: string; collateral: string; stake: string; delegated?: string; unstaking?: string } | null;
 }
 
 const isZero = (decimal: string) => !/[1-9]/.test(decimal);
@@ -101,7 +118,16 @@ export function venueRows(balances: VenueBalanceRow[], orders: VenueOrderLock[])
     .map(({ lockedBy, ...row }) => ({
       ...row,
       withdrawable: row.free,
-      split: lockedBy ? { inOrders: lockedBy.inOrders, collateral: lockedBy.margin, stake: lockedBy.staked } : null,
+      split: lockedBy
+        ? {
+            inOrders: lockedBy.inOrders,
+            collateral: lockedBy.margin,
+            stake: lockedBy.staked,
+            // J-cex-spot-21 #8: delegated and unstaking coins, named apart where the venue names them.
+            ...(lockedBy.delegated !== undefined ? { delegated: lockedBy.delegated } : {}),
+            ...(lockedBy.unstaking !== undefined ? { unstaking: lockedBy.unstaking } : {}),
+          }
+        : null,
       orders: orders
         .filter((order) => order.lockedAsset === row.asset && !isZero(order.locked))
         .map((order) => ({

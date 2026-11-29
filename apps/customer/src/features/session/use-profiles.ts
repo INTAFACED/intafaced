@@ -2,8 +2,8 @@ import { useMemo } from 'react';
 import type { ApiClient } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
-import { businessListSchema } from './business-schema';
 import { businessProfiles, resolveProfile, type BusinessProfile, type ProfileNotice } from './profiles';
+import { BANK_BUSINESS_LIST } from '@intafaced/contracts/bank-business-procedures';
 
 /** Rows asked of the bank for the person's business accounts. */
 const BUSINESS_PAGE = 50;
@@ -14,6 +14,12 @@ export interface Profiles {
   businesses: BusinessProfile[];
   /** `personal`, or `business:<id>` of a business the person belongs to. */
   active: string;
+  /**
+   * True while a stored business choice waits on the list: `active` says Personal then only because the choice is not
+   * proved yet, so a read that carries the profile holds until this is false, rather than asking for the wrong one
+   * (J-bank-01 #7).
+   */
+  unproved: boolean;
   business: BusinessProfile | null;
   notice: ProfileNotice | null;
   reload: () => void;
@@ -27,9 +33,7 @@ export function useProfiles(api: ApiClient, userId: string | null): Profiles {
   const { activeProfile } = usePreferences();
   const { resource, reload } = useResource(
     (signal) =>
-      userId
-        ? api.query('bank', 'business.list', { limit: BUSINESS_PAGE }, businessListSchema, { signal })
-        : Promise.resolve({ ok: true as const, data: [] }),
+      userId ? api.call(BANK_BUSINESS_LIST, { limit: BUSINESS_PAGE }, { signal }) : Promise.resolve({ ok: true as const, data: [] }),
     `profiles:${userId ?? 'anon'}`,
   );
   return useMemo(() => {
@@ -40,6 +44,7 @@ export function useProfiles(api: ApiClient, userId: string | null): Profiles {
       status: resource.status === 'ready' ? 'ready' : resource.status === 'loading' ? 'loading' : 'unread',
       businesses,
       ...resolved,
+      unproved: activeProfile.startsWith('business:') && resource.status === 'loading',
       reload,
     };
   }, [resource, activeProfile, reload]);

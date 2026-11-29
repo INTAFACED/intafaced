@@ -3,9 +3,10 @@ import { test, expect } from './journey.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
 import { api, bestPrices, journeyState, toUnits, tool } from './stack.mjs';
 import { fundedTrader, signIn } from './desk.mjs';
-import { copiedOrders, followOnScreen, leadFill, listLeader, openFollow } from './copy.mjs';
+import { copiedOrders, followOnScreen, listLeader, openFollow, takeBest } from './copy.mjs';
 import { tableIn, bodyRows } from './tables.mjs';
 import { HOLD_MAX_MS } from '../../../../tooling/scripts/local-test-market.mjs';
+import { chooseTab } from './tabs.mjs';
 
 // J-copy-bots-otc-12, in the running app (docs/roadmap/journeys.json): two founders pause copy or bots by lead, bot type
 // or symbol on the console's /trade-ops/kill-switch, "Copy and bots" tab. One test per step, titled
@@ -234,7 +235,7 @@ test(`${J} #1 pauses one lead: the next mirror for that lead is refused as pause
   // Timed from before the ask, as the hold's own lapse is (it is asked, then waits for a cycle to pass).
   const heldAt = Date.now();
   hold();
-  await leadFill(leader, 'buy', '0.001', `${J}-1-a-${tag}`);
+  await takeBest(leader, 'buy', '0.001', `${J}-1-a-${tag}`);
   await expect(async () => {
     await expect(copiedOrders(await openFollow(page, leaderRef))).toHaveCount(1, { timeout: 2_000 });
   }).toPass({ timeout: 60_000 });
@@ -251,14 +252,14 @@ test(`${J} #1 pauses one lead: the next mirror for that lead is refused as pause
   expect(request).toMatchObject({ op: 'pause', scope: { kind: 'lead', value: leaderRef } });
 
   // The lead's next fill: the mirror is refused, named as paused by the platform, and nothing is copied.
-  await leadFill(leader, 'buy', '0.001', `${J}-1-b-${tag}`);
+  await takeBest(leader, 'buy', '0.001', `${J}-1-b-${tag}`);
   await skippedAs(follower, followId, 1);
   await expect(copiedOrders(await openFollow(page, leaderRef))).toHaveCount(1);
   // What the follower already holds keeps running: the copied position is untouched.
   expect((await (await api(follower)).balances()).BTC.total).toBe(holding);
   // The follow's skipped copies name the reason in the follower's words.
   const detail = await openFollow(page, leaderRef);
-  await detail.getByRole('tab', { name: 'Skipped' }).click();
+  await chooseTab(detail, 'Skipped');
   await expect(detail.getByText('Paused by the platform').first()).toBeVisible();
 });
 
@@ -314,7 +315,7 @@ test(`${J} #3 halts a symbol: copy mirrors and bot slices on it stop`, async ({ 
   run.write({ leader2, leader2Ref });
   await signIn(page, follower);
   const follow2Id = await followOnScreen(page, follower, leader2Ref, { perOrder: '50', total: '300', fixed: '20', markets: ['ETH/USDT'] });
-  await leadFill(leader2, 'buy', '0.01', `${J}-3-a-${tag}`, 'ETH/USDT');
+  await takeBest(leader2, 'buy', '0.01', `${J}-3-a-${tag}`, 'ETH/USDT');
   await expect(async () => {
     await expect(copiedOrders(await openFollow(page, leader2Ref))).toHaveCount(1, { timeout: 2_000 });
   }).toPass({ timeout: 60_000 });
@@ -368,7 +369,7 @@ test(`${J} #3 halts a symbol: copy mirrors and bot slices on it stop`, async ({ 
   expect(codeOf(another.body), JSON.stringify(another.body).slice(0, 300)).toBe('trade.bots_paused_by_platform');
 
   // Copy mirrors on ETH/USDT stop: the leader's next ETH fill is refused as paused by the platform, nothing is copied.
-  await leadFill(leader2, 'buy', '0.01', `${J}-3-b-${tag}`, 'ETH/USDT');
+  await takeBest(leader2, 'buy', '0.01', `${J}-3-b-${tag}`, 'ETH/USDT');
   await skippedAs(follower, follow2Id, 1);
   // The TWAP owner was made on this page after the follower signed in, and fundedTrader's verify() signs the page out
   // (desk.mjs signOutBrowser), so the follower signs in again here.
@@ -406,7 +407,7 @@ test(`${J} #5 resumes with two founders: the scope runs again and an audit row e
   expect(request).toMatchObject({ op: 'resume', scope: { kind: 'lead', value: leaderRef } });
 
   // The lead runs again: its next fill is copied.
-  await leadFill(state('leader'), 'buy', '0.001', `${J}-5-${state('tag')}`);
+  await takeBest(state('leader'), 'buy', '0.001', `${J}-5-${state('tag')}`);
   await signIn(page, state('follower'));
   await expect(async () => {
     await expect(copiedOrders(await openFollow(page, leaderRef))).toHaveCount(2, { timeout: 2_000 });

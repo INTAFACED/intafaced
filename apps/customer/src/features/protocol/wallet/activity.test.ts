@@ -11,6 +11,7 @@ const row = (n: number, over: Partial<Parameters<typeof isSpam>[0]> = {}) => ({
   chainId: 84532,
   hash: hash(n),
   blockHeight: n,
+  blockHash: hash(n + 1000),
   index: 0,
   timestamp: 1_000 + n,
   from: ME,
@@ -26,13 +27,21 @@ describe('wallet activity rows (D-portfolio-wallet-03, RC-dex-protocol-01)', () 
   const listed = new Set([LISTED]);
 
   it('calls spam only an unlisted token someone else sent this wallet unasked', () => {
-    expect(isSpam(row(1, { from: OTHER, transfers: [{ token: token(DROP), amount: '1', direction: 'in' }] }), ME, listed)).toBe(true);
+    expect(
+      isSpam(row(1, { from: OTHER, transfers: [{ token: token(DROP), from: OTHER, to: ME, amount: '1', direction: 'in' }] }), ME, listed),
+    ).toBe(true);
     // A listed token, a transfer this wallet sent, and a call with no transfer are never spam.
-    expect(isSpam(row(2, { from: OTHER, transfers: [{ token: token(LISTED), amount: '1', direction: 'in' }] }), ME, listed)).toBe(false);
-    expect(isSpam(row(3, { transfers: [{ token: token(DROP), amount: '1', direction: 'out' }] }), ME, listed)).toBe(false);
+    expect(
+      isSpam(row(2, { from: OTHER, transfers: [{ token: token(LISTED), from: OTHER, to: ME, amount: '1', direction: 'in' }] }), ME, listed),
+    ).toBe(false);
+    expect(isSpam(row(3, { transfers: [{ token: token(DROP), from: ME, to: OTHER, amount: '1', direction: 'out' }] }), ME, listed)).toBe(
+      false,
+    );
     expect(isSpam(row(4, { from: OTHER }), ME, listed)).toBe(false);
     // With the pool list unread, nothing is hidden as spam.
-    expect(isSpam(row(5, { from: OTHER, transfers: [{ token: token(DROP), amount: '1', direction: 'in' }] }), ME, null)).toBe(false);
+    expect(
+      isSpam(row(5, { from: OTHER, transfers: [{ token: token(DROP), from: OTHER, to: ME, amount: '1', direction: 'in' }] }), ME, null),
+    ).toBe(false);
   });
 
   it('keeps a pending send, and marks it replaced only once its same-nonce replacement is seen', () => {

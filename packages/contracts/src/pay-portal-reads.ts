@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { assetIdSchema } from './asset-id.js';
 import { payAmountStringSchema, payAssetCodeSchema, payMerchantIdSchema, payTimestampSchema } from './merchant-control.js';
 import { payListCursorSchema, payListSearchSchema, payMerchantFailureSchema, payPageSchema } from './pay-merchant-reads.js';
+import { jsonValueSchema } from './procedure-strict-schema.js';
 
 /**
  * Merchant portal reads that main did not expose: destination inventory,
@@ -21,7 +22,7 @@ const pageLimitSchema = z.number().int().min(1).max(200).optional();
  * including an empty object or an empty domain list. This read does not fill
  * a fee, a domain, or a brand. `feeRouting` is null when hidden for this role.
  */
-const checkoutSettingsRecordSchema = z.record(z.string(), z.unknown());
+const checkoutSettingsRecordSchema = z.record(z.string(), jsonValueSchema);
 
 export const payCheckoutSettingsGetInputSchema = z
   .object({
@@ -147,6 +148,28 @@ export const payExportJobSchema = z.object({
   completedAt: payTimestampSchema.nullable(),
 });
 export type PayExportJob = z.infer<typeof payExportJobSchema>;
+
+/** The stored file of a ready export job, as `merchantOps.exports.download` answers it. */
+export const payExportDownloadSchema = z.object({
+  fileName: z.string(),
+  contentType: z.string(),
+  content: z.string(),
+  sha256: z.string(),
+  rowCount: z.number().int(),
+});
+export type PayExportDownload = z.infer<typeof payExportDownloadSchema>;
+
+/** One row of the merchant's activity feed, as `merchantOps.activity.list` answers it. Details are an allowlist of short labels and amounts. */
+export const payActivityItemSchema = z.object({
+  id: z.string(),
+  occurredAt: payTimestampSchema,
+  actorId: z.string(),
+  action: z.string(),
+  objectType: z.string(),
+  objectId: z.string(),
+  detail: z.record(z.string(), z.string()),
+});
+export type PayActivityItem = z.infer<typeof payActivityItemSchema>;
 
 export const payPayoutDestinationListInputSchema = z
   .object({

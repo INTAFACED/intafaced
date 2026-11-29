@@ -6,7 +6,7 @@ import { test, expect } from './journey.mjs';
 import { CHAIN_ID, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
-import { api, journeyState, restartWith, ROOT } from './stack.mjs';
+import { api, journeyState, restartService, ROOT } from './stack.mjs';
 import { installTestWallet, TEST_WALLET, testWalletKey } from './test-wallet.mjs';
 import { testVenue, venueBalance, venueForThisFile, venueRecord } from './venue.mjs';
 
@@ -106,6 +106,7 @@ async function connectAndSign(page, button = 'Connect to my account') {
 
 test(`${J} #1 opens Wallet and presses Connect: a message to sign; a wallet on the blank or set sanctions list, or from a blocked region, is refused with its reason`, async ({
   page,
+  stepPicture,
 }) => {
   // Two restarts of svc-protocol for the blank list, and two of svc-protocol and Edge for the blocked region.
   test.setTimeout(480_000);
@@ -133,7 +134,7 @@ test(`${J} #1 opens Wallet and presses Connect: a message to sign; a wallet on t
   // A blank wallet sanctions list refuses every wallet, the person's own included, with its reason (OWNER 88).
   const blankPage = await page.context().newPage();
   try {
-    restartWith('protocol', 'LOCAL_STACK_PROTOCOL_WALLET_SANCTIONS', false);
+    await restartService('protocol', { LOCAL_STACK_PROTOCOL_WALLET_SANCTIONS: 'off' });
     await openVenue(blankPage, who, walletKey);
     await blankPage.getByRole('button', { name: 'Connect to my account' }).click();
     await expect(blankPage.getByText('No wallet can be screened', { exact: true })).toBeVisible({ timeout: 20_000 });
@@ -145,15 +146,15 @@ test(`${J} #1 opens Wallet and presses Connect: a message to sign; a wallet on t
     await expect(sheet(blankPage)).toHaveCount(0);
   } finally {
     await blankPage.close();
-    restartWith('protocol', 'LOCAL_STACK_PROTOCOL_WALLET_SANCTIONS', true);
+    await restartService('protocol', { LOCAL_STACK_PROTOCOL_WALLET_SANCTIONS: undefined });
   }
 
   // A visitor from a blocked region is refused with its reason before any message, the person's own wallet included
   // (OWNER 88, OWNER 237): the TEST region AA blocked in svc-protocol, and Edge stamping every request from it.
   const regionPage = await page.context().newPage();
   try {
-    restartWith('protocol', 'LOCAL_STACK_TEST_REGION_SERVED', false);
-    restartWith('edge', 'LOCAL_STACK_TEST_REGION_SERVED', false);
+    await restartService('protocol', { LOCAL_STACK_TEST_REGION_SERVED: 'off' });
+    await restartService('edge', { LOCAL_STACK_TEST_REGION_SERVED: 'off' });
     await openVenue(regionPage, who, walletKey);
     // The room's read of the person's connections is refused by the same guard, so the refusal is there before Connect
     // too; pressing Connect is refused the same way, and no message is written.
@@ -171,9 +172,9 @@ test(`${J} #1 opens Wallet and presses Connect: a message to sign; a wallet on t
     await regionPage.close();
     // Edge first, so no request is stamped from the TEST region once it is served again.
     try {
-      restartWith('edge', 'LOCAL_STACK_TEST_REGION_SERVED', true);
+      await restartService('edge', { LOCAL_STACK_TEST_REGION_SERVED: undefined });
     } finally {
-      restartWith('protocol', 'LOCAL_STACK_TEST_REGION_SERVED', true);
+      await restartService('protocol', { LOCAL_STACK_TEST_REGION_SERVED: undefined });
     }
   }
 
@@ -191,6 +192,7 @@ test(`${J} #1 opens Wallet and presses Connect: a message to sign; a wallet on t
   await expect(message).toContainText(/Expiration Time: \d{4}-\d{2}-\d{2}T/);
   // The wallet's own sheet shows the same message before it signs anything.
   await expect(sheet(page).locator('[data-sheet-payload]')).toContainText(address);
+  await stepPicture();
   await sheet(page).getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByText('You cancelled the signature')).toBeVisible();
   expect((await recorded(who)).connections).toEqual([]);
@@ -376,7 +378,7 @@ async function roomSettled(page) {
   ).toBeVisible();
 }
 
-test(`${J} #4 lets the connection expire: every signed action refuses until the wallet signs again`, async ({ page }) => {
+test(`${J} #4 lets the connection expire: every signed action refuses until the wallet signs again`, async ({ page, stepPicture }) => {
   test.setTimeout(180_000);
   const { who, walletKey, deposited } = state();
   if (!deposited) throw new Error(`${J} #3 made no deposit, so this step can't see that nothing moved on the venue`);
@@ -415,6 +417,7 @@ test(`${J} #4 lets the connection expire: every signed action refuses until the 
     await expect(page.getByText('Your wallet must sign again')).toBeVisible();
     await expect(page.getByText('protocol.venue_connection_expired')).toBeVisible();
     await expect(sheet(page)).toHaveCount(0);
+    if (action === 'withdraw') await stepPicture();
   }
   expect(wallet.sends).toEqual([]);
   // Nothing moved on the venue: its own record still holds exactly #3's deposit, and no agent key.

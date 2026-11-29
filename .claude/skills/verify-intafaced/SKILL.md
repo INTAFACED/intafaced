@@ -1,15 +1,13 @@
 ---
 name: verify-intafaced
-description: Drive INTAFACED's Customer web app on this checkout's own local test stack the way a person does, and keep the proof. Launch the stack, check that it is worth driving, drive one journey step or look at one page, keep the screenshots and reports, and clean up, with one command each. Use it when a change needs seeing in the running app, or instead of restarting the stack by hand or writing a one-off Playwright probe.
+description: Drive INTAFACED's Customer web app on this checkout's own local test stack the way a person does, and keep the proof. Launch the stack, check that it is worth driving, drive one journey step or look at one page, keep the screenshots and reports, and clean up, with one command each. An agent uses it only to prove a visible change, on the box, in one of its two shared slots, queued; anything else CI proves (AGENTS.md, How work flows 4). Use it instead of restarting the stack by hand or writing a one-off Playwright probe.
 ---
 
 # Verify INTAFACED in the running app
 
 Every command here is a word of the stack's own start, `pnpm local:stack verify <command>`, so the Mac's checks on a stack start (the disk floor, the heavy-job turn, the old-branch check) apply to it. Run them from the checkout's root. The code is `tooling/scripts/verify-app.mjs`. It wraps the stack (`tooling/scripts/local-test-stack.mjs`) and the journeys' own harness (`apps/customer/tests/real-app/`) and adds no harness of its own.
 
-A local pass never counts as proof. The proof is the Real-app journeys run on the pull request's exact head (AGENTS.md, How work flows 4). This skill is how you see a change working before you push, and how you show what you saw.
-
-**Before the first push of a journey branch,** run `pnpm local:stack journey <J-id>`: one command that starts, readies and stops its own stack and writes `.jr/run.json`, the record the Mac's first-push check reads (`tooling/scripts/journey-local.mjs`). A `verify drive` records nothing there, whole or of steps: it is for looking at steps.
+A local pass never counts as proof. The proof is the Real-app journeys run on the pull request's exact head (AGENTS.md, How work flows 4). This skill is for seeing a change work from the menus, with what it should change (ledger, database, venue stand-in) and a reload, and showing what you saw.
 
 **What a person touches:** the Customer app, a React and Vite web app, served by the stack at `http://127.0.0.1:3210`. Slot n adds 1000 × n to every port; `launch` and `doctor` print the address. The stack also serves:
 
@@ -19,7 +17,7 @@ A local pass never counts as proof. The proof is the Real-app journeys run on th
 
 The journeys reach those through the same harness, so drive them through a journey step too.
 
-**Isolation:** up to four stacks run at once, one per checkout, each in its own slot with its own ports (all but one: the TEST miner door listens on 3999 in every slot, so drive a mining-pool step only when the doctor's line says `other slots up: none`), state folder and journey results. A slot's state folder is long-lived: a stop keeps its data, so the database holds the accounts, orders and trades of every earlier run in that slot, by any checkout. Step tests make their own TEST person, so this rarely matters; a file marked `// Stack: fresh` needs a new state folder (`LOCAL_STACK_STATE`, in `docs/LOCAL-TEST-STACK.md`): set it on every verify command of that run, launch to stop. Never drive a stack this checkout did not start: the doctor refuses one, and so do the journeys' config and helpers. With every slot held, `launch` exits 3. Prove the change on CI's stack instead: `gh workflow run real-app-journeys.yml --ref <branch> -f journeys="<J-id>.pw.mjs"`.
+**Isolation:** a new start takes one of two shared slots (`tooling/scripts/stack-slots.json`; the beta keeps its own), one per checkout, each in its own slot with its own ports (all but one: the TEST miner door listens on 3999 in every slot, so drive a mining-pool step only when the doctor's line says `other slots up: none`), state folder and journey results. A slot's state folder is long-lived: a stop keeps its data, so the database holds the accounts, orders and trades of every earlier run in that slot, by any checkout. Step tests make their own TEST person, so this rarely matters; a file marked `// Stack: fresh` needs a new state folder (`LOCAL_STACK_STATE`, in `docs/LOCAL-TEST-STACK.md`): set it on every verify command of that run, launch to stop. Never drive a stack this checkout did not start: the doctor refuses one, and so do the journeys' config and helpers. With both shared slots held, `launch` waits its turn in the queue, and exits 3 when none frees in time or the change touches nothing a person sees. Prove the change on CI's stack instead: `gh workflow run real-app-journeys.yml --ref <branch> -f journeys="<J-id>.pw.mjs"`.
 
 ## Launch
 
@@ -72,7 +70,7 @@ It ends `verify: doctor: worth driving` (exit 0) or `verify: doctor: not worth d
 ```sh
 pnpm local:stack verify drive J-more-catalogue-15 '#1'   # one step; a bare 1 works too
 pnpm local:stack verify drive J-home-ia-01 '#4' '#5'     # several
-pnpm local:stack verify drive J-home-ia-01               # every step a test proves, to look at; not the first-push run
+pnpm local:stack verify drive J-home-ia-01               # every step a test proves, to look at
 ```
 
 Quote `'#1'` or write `1`: an unquoted `#1` starts a shell comment, and the drive then runs every step. A drive runs the step's own test, titled `<J-id> #<n>`, through the journeys' Playwright config (`apps/customer/tests/real-app/real-app.playwright.config.mjs`). So it has the same fixtures, the same TEST browser and headless Chromium at 1440×900, and the step proves here exactly what it proves in CI.

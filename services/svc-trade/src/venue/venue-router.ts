@@ -184,6 +184,32 @@ export class UserVenueRouter {
     throw new UserVenueDoorError(`no venue ${JSON.stringify(id)} is configured here`, 'trade.venue_unknown', 404);
   }
 
+  /**
+   * The demo environment (J-cex-spot-15 #8): the first configured venue whose own proof level is not live, so it holds
+   * TEST assets only and our ledger posts nothing for it. None (a live deployment) refuses `trade.demo_unavailable`; a
+   * venue that can't be reached now is skipped, so a live one is never named the demo by default.
+   */
+  async demo() {
+    for (const d of this.deps.doors) {
+      let venue;
+      try {
+        venue = (await d.venue()).venue;
+      } catch {
+        continue;
+      }
+      if (!isTestVenue(venue)) continue;
+      return {
+        environment: 'demo' as const,
+        venueId: venue.id,
+        displayName: venue.displayName,
+        proofLevel: venue.proofLevel,
+        label: 'TEST' as const,
+        ledger: 'none' as const,
+      };
+    }
+    throw new UserVenueDoorError('no TEST venue is configured here, so there is no demo environment', 'trade.demo_unavailable', 503);
+  }
+
   /** Every configured venue's descriptor and health, for the desk's status read. */
   async venues(): Promise<
     {
@@ -192,6 +218,7 @@ export class UserVenueRouter {
       test: boolean;
       health: VenueHealth;
       positionModes?: readonly VenuePositionMode[];
+      positionMoves?: boolean;
     }[]
   > {
     const out = [];
@@ -205,8 +232,9 @@ export class UserVenueRouter {
           displayName: v.venue.displayName,
           test: isTestVenue(v.venue),
           health: this.health.get(id)!,
-          // J-derivatives-05 #3: the position modes the venue offers.
+          // J-derivatives-05 #3 #7: the position modes the venue offers, and whether it moves an open position between accounts.
           positionModes: positionModesOf(v.venue),
+          positionMoves: v.venue.positionMoves === true,
         });
       } catch (err) {
         const reason = err instanceof VenueRefusalError ? err.refusal.detail : (err as Error).message;
@@ -428,11 +456,19 @@ export class UserVenueRouter {
   }
 
   async submit(principal: Principal, actionKey: string, signature: VenueSignature): Promise<SubmitAnswer> {
-    const row = await this.deps.store.find(principal.userId, (actionKey ?? '').trim());
+    return this.submitRequest(principal, { actionKey, signature });
+  }
+
+  async submitRequest(
+    principal: Principal,
+    req: { readonly actionKey: string; readonly signature: VenueSignature; readonly requestDeadline?: string | null },
+  ): Promise<SubmitAnswer> {
+    const row = await this.deps.store.find(principal.userId, (req.actionKey ?? '').trim());
     const d = row ? await this.door(row.prepared.venueId) : this.primary;
     const venueId = row?.prepared.venueId ?? null;
     try {
-      const answer = await d.submit(principal, actionKey, signature);
+      const caller = req.requestDeadline === undefined ? undefined : { requestDeadline: req.requestDeadline };
+      const answer = await d.submit(principal, req.actionKey, req.signature, caller);
       if (venueId) this.observe(venueId, true, null);
       return answer;
     } catch (err) {

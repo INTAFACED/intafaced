@@ -57,11 +57,11 @@ describe('portal api (W3b reads)', () => {
     const { calls, portal } = harness(() => ok([]));
     await portal.payments(M, 'failed', 50);
     await portal.payments(M, '', 25);
-    await portal.settlements(M, 'posted', 200);
+    await portal.settlementPage(M, { status: 'posted' }, undefined);
     expect(calls.map((c) => procedure(c.url))).toEqual(['payment.list', 'payment.list', 'settlement.list']);
     expect(input(calls[0]!.url)).toEqual({ merchantId: M, limit: 50, status: 'failed' });
     expect(input(calls[1]!.url)).toEqual({ merchantId: M, limit: 25 });
-    expect(input(calls[2]!.url)).toEqual({ merchantId: M, limit: 200, status: 'posted' });
+    expect(input(calls[2]!.url)).toEqual({ merchantId: M, limit: 25, status: 'posted' });
   });
   it('reads one payment, its history and one settlement by id only', async () => {
     const { calls, portal } = harness(() => ok({}));
@@ -96,13 +96,15 @@ describe('portal api (W3b reads)', () => {
     expect((await portal.usage(M)).ok).toBe(false);
   });
   it('lists approvals at the largest page the service allows', async () => {
-    const { calls, portal } = harness(() => ok({ items: [APPROVAL], nextCursor: null }));
+    const { calls, portal } = harness(() => ok({ items: [APPROVAL], nextCursor: null, dailyPayoutRemaining: [] }));
     const result = await portal.approvals(M, '');
     expect(input(calls[0]!.url)).toEqual({ merchantId: M, limit: 200 });
     expect(result.ok && result.data[0]?.status).toBe('pending');
   });
   it('refuses an approval with a malformed fingerprint rather than showing it', async () => {
-    const { portal } = harness(() => ok({ items: [{ ...APPROVAL, payloadHash: 'not-a-hash' }], nextCursor: null }));
+    const { portal } = harness(() =>
+      ok({ items: [{ ...APPROVAL, payloadHash: 'not-a-hash' }], nextCursor: null, dailyPayoutRemaining: [] }),
+    );
     expect((await portal.approvals(M, '')).ok).toBe(false);
   });
   it('sends a monthly volume and the conversion flag only when asked for', async () => {

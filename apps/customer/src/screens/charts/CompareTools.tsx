@@ -13,9 +13,10 @@ import type { DeskMarket } from '../trade/desk/market';
 import { zoneName } from '../trade/desk/time';
 import { barsCsv, chartLink, fileStem, visibleBars } from './chart-files';
 import type { ChartHost, ChartSeries } from './chart-host';
-import { percentBase, rebasePoints, type ChartStyle, type DrawnPoint } from './chart-style';
+import { firstHeldValue, percentBase, rebasePoints, type ChartStyle, type DrawnPoint } from './chart-style';
 import { chartsCopy } from './copy';
 import { OWNER_VALUE_UNSET, ownerValue, useChartOwnerValues } from './owner-values';
+import { boxColours } from '../../shared/box-colours';
 
 const COMPARE_TOKENS = ['--if-ma-1', '--if-ma-2', '--if-ma-3'] as const;
 export const PUBLISH_UNAVAILABLE = 'trade.chart.publish_unavailable' as const;
@@ -50,7 +51,7 @@ function CompareLine({
   const read = useChartCandles(symbol, interval);
   const series = useRef<ChartSeries | null>(null);
   useEffect(() => {
-    const color = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
+    const color = boxColours(host.element)(token);
     const line = host.chart.addSeries(host.lib.LineSeries, { color, lineWidth: 2, priceLineVisible: false, title: symbol }, 0);
     series.current = line;
     return () => {
@@ -80,11 +81,11 @@ function CompareLine({
       return;
     }
     line?.setData(percent && base !== null ? rebasePoints(points, base) : points);
-    const at = line?.dataByIndex(0) as { value?: number } | null | undefined;
+    const first = line ? firstHeldValue(line) : undefined;
     onReport(symbol, {
       state: 'ready',
       base: percent && base !== null ? String(base) : '',
-      first: percent && typeof at?.value === 'number' ? at.value.toFixed(2) : '',
+      first: percent && first !== undefined ? first.toFixed(2) : '',
     });
   }, [read, symbol, onReport, host, percent]);
   return null;

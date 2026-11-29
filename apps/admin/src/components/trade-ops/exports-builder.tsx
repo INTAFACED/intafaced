@@ -46,16 +46,20 @@ export function ExportsBuilder() {
 
   return (
     <div className="flex flex-col gap-4">
-      <SegmentedControl
-        aria-label="What to export"
-        size={32}
-        value={dataset}
-        onValueChange={(v) => {
-          setDataset((EXPORT_DATASETS as readonly string[]).includes(v) ? (v as ExportDataset) : 'open_orders');
-          setPrepared(null);
-        }}
-        items={EXPORT_DATASETS.map((d) => ({ value: d, label: DATASET_LABEL[d] }))}
-      />
+      {/* Four long labels do not fit a phone: the control keeps its full width and scrolls sideways. */}
+      <div className="max-w-full overflow-x-auto">
+        <SegmentedControl
+          aria-label="What to export"
+          size={32}
+          className="w-max"
+          value={dataset}
+          onValueChange={(v) => {
+            setDataset((EXPORT_DATASETS as readonly string[]).includes(v) ? (v as ExportDataset) : 'open_orders');
+            setPrepared(null);
+          }}
+          items={EXPORT_DATASETS.map((d) => ({ value: d, label: DATASET_LABEL[d] }))}
+        />
+      </div>
       {dataset === 'open_orders' ? (
         <label className="flex items-center gap-3 text-sm text-fg">
           <Switch checked={includeSeeded} onCheckedChange={setIncludeSeeded} aria-label="Include seeded rows" />

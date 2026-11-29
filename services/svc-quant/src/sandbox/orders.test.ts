@@ -92,6 +92,38 @@ console.log(again.status);`,
     expect(ran.logs).toEqual(['filled']);
   });
 
+  it('a resting limit buy counts as an entry: with pyramiding one, a second resting buy while flat is rejected with "limit hit" (#10371)', () => {
+    const ran = run(
+      `oms.setPyramiding(1);
+oms.limitBuy("BTC-USD", "0.01", "49995", "gtc");
+const second = oms.limitBuy("BTC-USD", "0.01", "49995", "gtc");
+const market = oms.buy("BTC-USD", "0.01");
+console.log(second.reason);
+console.log(market.reason);`,
+      '10000',
+    );
+    expect(ran.fills.filter((f) => f.side === 'buy')).toHaveLength(1);
+    expect(ran.positions).toEqual([{ symbol: 'BTC-USD', qty: '0.01' }]);
+    expect(ran.events.filter((e) => e.kind === 'rejected')).toEqual([
+      expect.objectContaining({ order: 'o2', reason: 'limit hit' }),
+      expect.objectContaining({ order: 'o3', reason: 'limit hit' }),
+    ]);
+    expect(ran.logs).toEqual(['limit hit', 'limit hit']);
+  });
+
+  it('a cancelled resting buy frees its entry again', () => {
+    const ran = run(
+      `oms.setPyramiding(1);
+const a = oms.limitBuy("BTC-USD", "0.01", "40000", "gtc");
+oms.cancel(a.id);
+const b = oms.buy("BTC-USD", "0.01");
+console.log(b.status);`,
+      '10000',
+    );
+    expect(ran.logs).toEqual(['filled']);
+    expect(ran.positions).toEqual([{ symbol: 'BTC-USD', qty: '0.01' }]);
+  });
+
   it('refuses a pyramiding that is not a whole number of 1 or more', () => {
     expect(() => run(`oms.setPyramiding("0");`)).toThrow('quant.param_out_of_range');
     expect(() => run(`oms.setPyramiding("1.5");`)).toThrow('quant.param_out_of_range');

@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
@@ -31,7 +31,7 @@ const alice = principalFor(ALICE, ['trade:read', 'trade:write']);
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_email_proof_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -67,6 +67,8 @@ describe('email proof gate on new custodial orders (PG-hard)', () => {
       convertSpreadBps: 25,
       convertQuoteTtlMs: 60_000,
       marketSlippageCapBps: 200,
+      // The TWAP email-proof refusal is the one under test: the bot verification level is let through.
+      botVerification: { mode: 'off' },
       emailProof,
     });
     const market: Market = await trade.listMarket({
