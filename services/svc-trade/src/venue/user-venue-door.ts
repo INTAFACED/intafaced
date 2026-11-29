@@ -2647,16 +2647,6 @@ export class UserVenueDoor {
   }
 
   /**
-   * One person's own order sent through this door, by its key, as `orderByKey` reads it: `null` for a key that holds no
-   * order of theirs. For svc-support's link read (support/venue-reads.ts), which acts for the ticket's customer, not as them.
-   */
-  async ownOrderState(userId: string, actionKey: string): Promise<VenueOrderByKey | null> {
-    const row = await this.deps.store.find(userId, actionKey);
-    if (!row || row.prepared.intent.kind !== 'place_order') return null;
-    return this.orderState(userId, row);
-  }
-
-  /**
    * One person's orders on one venue account, oldest first, a page at a time (J-developer-05 #6). Each order once,
    * by its key; the next cursor is null on the last page. The largest page is the owner's value: blank refuses.
    */

@@ -18,7 +18,6 @@ import {
   SUPPORT_CUSTOMER_BALANCE_READ,
   SUPPORT_READ_DESTINATIONS_MAX,
   SUPPORT_READ_LIST_MAX,
-  SUPPORT_VENUE_LINKS_READ,
   SUPPORT_VENUE_WITHDRAWALS_READ,
   SUPPORT_WITHDRAWAL_DESTINATIONS_READ,
 } from '@intafaced/contracts/support-read-grants';
@@ -26,7 +25,7 @@ import { SUPPORT_DISCLOSURE_KINDS, SUPPORT_DISCLOSURE_OWNER } from '@intafaced/c
 import { identitySecretSet } from './identity-grounding-honesty.js';
 import { SupportError } from './support-service.js';
 import type { VerificationAuditRow } from './verification-checks.js';
-import type { VenueLinkOwner, VenueWithdrawalOwner } from './ticket-links.js';
+import type { VenueWithdrawalOwner } from './ticket-links.js';
 
 /**
  * A CUSTOMER'S GRANT FOR SUPPORT TO READ (J-support-public-20 #2, RC-support-public-01; owner row d115, 17 Nov 2026).
@@ -312,31 +311,6 @@ export function createVenueWithdrawalsClient(input: { tradeUrl?: string; interna
         fetcher: (target, init) => fetch(target, { ...init, signal: AbortSignal.timeout(5_000) }),
       });
       return reply.withdrawals;
-    } catch {
-      return null;
-    }
-  };
-}
-
-/**
- * svc-trade's venue links door (`SUPPORT_VENUE_LINKS_READ`), signed as svc-support: of these keys, the customer's own
- * venue orders or deposits, each with whether its outcome is unresolved. Any failure is no answer (null). Null with no
- * URL or no secret.
- */
-export function createVenueLinksClient(input: { tradeUrl?: string; internalSecret: string; s2s?: S2s }): VenueLinkOwner | null {
-  if (!input.tradeUrl || !identitySecretSet(input.internalSecret)) return null;
-  const baseUrl = input.tradeUrl;
-  const sign = serviceCallSigner({ service: 'svc-support', audience: 'svc-trade', legacySecret: input.internalSecret, s2s: input.s2s });
-  return async (ask) => {
-    try {
-      const reply = await callHttpRecord(SUPPORT_VENUE_LINKS_READ, {
-        baseUrl,
-        input: ask,
-        sign,
-        errorOf: (path, status) => new Error(`${path} refused (${status})`),
-        fetcher: (target, init) => fetch(target, { ...init, signal: AbortSignal.timeout(5_000) }),
-      });
-      return reply.records;
     } catch {
       return null;
     }
