@@ -17,6 +17,7 @@ import { createVenueWalletApi, type VenueConnection } from './venue-wallet-api';
 import {
   canonicalAmount,
   createVenueAccountApi,
+  doorAtPress,
   plainDecimal,
   scaledDecimal,
   toTokenUnits,
@@ -25,6 +26,7 @@ import {
   withDomainTypes,
   type VenueDeposit,
   type VenueDepositRoute,
+  type VenueStatus,
   type VenueWithdrawal,
 } from './venue-account-api';
 import { venueWalletCopy, type VenueWalletCopyKey } from './venue-wallet-copy';
@@ -388,6 +390,12 @@ export function VenueWalletRoom() {
   const doorInfo = door.resource.status === 'ready' ? door.resource.data : null;
   const venueReady = doorInfo !== null && doorInfo.enabled && doorInfo.available;
   const route: VenueDepositRoute | null = doorInfo && doorInfo.enabled && doorInfo.available ? (doorInfo.deposit ?? null) : null;
+  /** The door as a press finds it: a read not in yet, or failed, is read now (and the page's read again if it failed). */
+  async function doorNow(): Promise<VenueStatus | null> {
+    const found = await doorAtPress(door.resource, () => account.status());
+    if (door.resource.status === 'failed') door.reload();
+    return found;
+  }
   const [amount, setAmount] = useState('');
   const [figure, setFigure] = useState<VenueFigure | 'unread' | null>(null);
   const [depositNote, setDepositNote] = useState<{ amount: string; hash: string; credited: boolean | null; belowMinimum?: boolean } | null>(
@@ -481,8 +489,8 @@ export function VenueWalletRoom() {
   const needsTick = editing && (destinationKind === 'contract' || destinationKind === 'unread');
   const destinationReady = destinationValid && (!editing || destinationKind !== null) && (!needsTick || contractTicked);
 
-  /** Why the venue can't be asked now, in words; null when it can. */
-  function doorRefusal(): Refusal | null {
+  /** Why the venue can't be asked now, in words; null when it can. The door is the one read at the press (doorAtPress). */
+  function doorRefusal(doorInfo: VenueStatus | null): Refusal | null {
     if (!doorInfo) return venueRefusal({ ok: false, reason: 'unreachable', message: '', code: 'trade.venue.venue_down' }, t);
     if (!doorInfo.enabled) return venueRefusal({ ok: false, reason: 'not_mounted', message: '', code: 'trade.user_venue_off' }, t);
     if (!doorInfo.available) return venueRefusal({ ok: false, reason: 'unreachable', message: '', code: 'trade.venue.venue_down' }, t);
@@ -542,8 +550,10 @@ export function VenueWalletRoom() {
   const deposit = () =>
     once(async () => {
       if (!owner || !(await connectionLive('deposit'))) return;
-      const closed = doorRefusal();
+      const found = await doorNow();
+      const closed = doorRefusal(found);
       if (closed) return setRefusal(closed);
+      const route = found && found.enabled && found.available ? (found.deposit ?? null) : null;
       if (!route) return setRefusal({ variant: 'refused', title: t('noDepositTitle'), body: t('noDepositBody') });
       // A route on another network than the app's is no deposit this room can make (the wallet itself is held to the app's).
       if (route.chainId !== APP_CHAIN_ID) return setRefusal({ variant: 'refused', title: t('noDepositTitle'), body: t('noDepositBody') });
@@ -600,9 +610,10 @@ export function VenueWalletRoom() {
   const withdraw = () =>
     once(async () => {
       if (!owner || !(await connectionLive('withdraw'))) return;
-      const closed = doorRefusal();
+      const found = await doorNow();
+      const closed = doorRefusal(found);
       if (closed) return setRefusal(closed);
-      const decimals = route?.tokenDecimals ?? 6;
+      const decimals = (found && found.enabled && found.available ? found.deposit?.tokenDecimals : undefined) ?? 6;
       const asked = canonicalAmount(amount);
       if (toTokenUnits(amount, decimals) === null || asked === null) return setRefusal(amountRefusal(decimals));
       if (!destinationReady) return setRefusal({ variant: 'refused', title: t('destinationTitle'), body: t('destinationBody') });
@@ -618,7 +629,7 @@ export function VenueWalletRoom() {
   const signOffer = (ask: ProfitLockSign) =>
     once(async () => {
       if (!owner || !(await connectionLive('withdraw'))) return;
-      const closed = doorRefusal();
+      const closed = doorRefusal(await doorNow());
       if (closed) return setRefusal(closed);
       setWithdrawal(null);
       setWithdrawAsk({ key: ask.key, amount: ask.amount, destination: ask.destination.toLowerCase() });
