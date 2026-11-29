@@ -16,6 +16,8 @@ mod metrics_golden;
 mod migrate_db;
 #[path = "nats_consume.rs"]
 mod nats_consume;
+#[path = "nats_dial.rs"]
+mod nats_dial;
 #[path = "nats_live.rs"]
 mod nats_live;
 #[path = "one_outbox.rs"]

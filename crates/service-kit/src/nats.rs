@@ -252,14 +252,30 @@ fn random_token() -> Result<String, NatsError> {
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())
 }
 
+/// Opens a TCP connection to the first of `addrs` (a host's resolved addresses, in order) that accepts one.
+pub fn connect_any(
+    host: &str,
+    addrs: impl IntoIterator<Item = std::net::SocketAddr>,
+    timeout: Duration,
+) -> Result<TcpStream, NatsError> {
+    let mut last = None;
+    for addr in addrs {
+        match TcpStream::connect_timeout(&addr, timeout) {
+            Ok(stream) => return Ok(stream),
+            Err(e) => last = Some(e),
+        }
+    }
+    Err(match last {
+        Some(e) => err(format!("nats: connect: {e}")),
+        None => err(format!("nats: {host} does not resolve")),
+    })
+}
+
 /// Dials the server, says `CONNECT` as `name` and subscribes a fresh reply inbox.
 fn dial(server: &Server, name: &str, timeout: Duration) -> Result<Conn, NatsError> {
-    let addr = std::net::ToSocketAddrs::to_socket_addrs(&(server.host.as_str(), server.port))
-        .map_err(|e| err(format!("nats: {}:{}: {e}", server.host, server.port)))?
-        .next()
-        .ok_or_else(|| err(format!("nats: {} does not resolve", server.host)))?;
-    let stream = TcpStream::connect_timeout(&addr, timeout)
-        .map_err(|e| err(format!("nats: connect: {e}")))?;
+    let addrs = std::net::ToSocketAddrs::to_socket_addrs(&(server.host.as_str(), server.port))
+        .map_err(|e| err(format!("nats: {}:{}: {e}", server.host, server.port)))?;
+    let stream = connect_any(&server.host, addrs, timeout)?;
     stream
         .set_read_timeout(Some(timeout))
         .map_err(|e| err(e.to_string()))?;
