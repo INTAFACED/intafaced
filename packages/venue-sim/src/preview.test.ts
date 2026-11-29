@@ -214,7 +214,7 @@ describe('preview', () => {
     const preview = (await sim.preview(account, crossing)).value;
     const outcome = await run(crossing);
     expect(outcome).toMatchObject({ accepted: false });
-    if (outcome.accepted) throw new Error('the crossing post-only order was placed');
+    if (!outcome.definite || outcome.accepted) throw new Error('the crossing post-only order was placed');
     // The refusal preview names is the one submit gives; an order that never rests pays nothing.
     expect(preview.refusal).toEqual(outcome.refusal);
     expect(preview.venueFee).toEqual({ known: true, value: { asset: 'BTC', amount: 0n } });

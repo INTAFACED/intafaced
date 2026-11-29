@@ -2076,6 +2076,12 @@ export interface VenueOrderPreview {
    * say. Like the rest of a preview, it is not a quote: the book can move.
    */
   readonly fill: MaybeKnown<VenuePreviewFill>;
+  /**
+   * The refusal `submit` would give this order on the book as it stands (a post-only order that would take), in the
+   * venue's own words; then nothing would fill or rest, so both fee lines are known zero. The preview still answers, so
+   * the order can be reviewed and sent and the venue refuses it there. `null` or absent: the venue names none now.
+   */
+  readonly refusal?: VenueRefusal | null;
   /** Perpetuals only; `null` on spot. */
   readonly perpetual: {
     readonly leverageBps: number;

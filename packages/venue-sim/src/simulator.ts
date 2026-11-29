@@ -1714,10 +1714,14 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       .sort(
         (a, b) => (intent.side === 'buy' ? compare(a.order.price, b.order.price) : compare(b.order.price, a.order.price)) || a.seq - b.seq,
       );
-    const postOnlyNeverTakes = intent.timeInForce === 'ALO';
+    const postOnly = intent.timeInForce === 'ALO';
+    const refusal: VenueOrderPreview['refusal'] =
+      postOnly && met.length > 0
+        ? { venueId: this.venue.id, code: 'venue_rejected', detail: 'post-only order would take liquidity' }
+        : null;
     const takes: Array<{ qty: Amount; price: Amount }> = [];
-    let left = intent.amount;
-    for (const maker of postOnlyNeverTakes ? [] : met) {
+    let left = refusal ? ZERO : intent.amount;
+    for (const maker of postOnly ? [] : met) {
       if (left === ZERO) break;
       const qty = min(left, maker.order.remaining);
       takes.push({ qty, price: maker.order.price });
@@ -1828,6 +1832,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       symbol: market.symbol,
       kind: market.kind,
       lock: { asset: lockAsset, amount: lockAmount },
+      refusal,
       role,
       venueFee,
       builderFee: builderLine,
