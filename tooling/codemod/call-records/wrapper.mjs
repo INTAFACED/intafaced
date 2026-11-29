@@ -12,7 +12,7 @@
 // wrapper's own schema as the answer's check, as it read the answer before. One caller left by name leaves them all.
 // Anything else the wrapper does with the name (compares it, hands the wrapper on, takes it from a request) stays, named.
 import { join, relative } from 'node:path';
-import { bindingOf, load, resolveRelative, text, walk } from './ast.mjs';
+import { bindingOf, load, resolveRelative, sourceOf, text, walk } from './ast.mjs';
 import { hasRecordForm } from './tool-forms.mjs';
 
 const CUSTOMER_SRC = '/apps/customer/src/';
@@ -82,8 +82,9 @@ function importers(p, name, files) {
   const out = [];
   for (const file of files) {
     if (file === p.file) continue;
+    // The text first: parsing every app file to look for one name held all of them in memory (project-state#3674).
+    if (!sourceOf(file).includes(name)) continue;
     const q = load(file);
-    if (!q.src.includes(name)) continue;
     for (const stmt of q.program.body) {
       if ((stmt.type === 'ExportNamedDeclaration' || stmt.type === 'ExportAllDeclaration') && stmt.source) {
         if (resolveRelative(q.file, stmt.source.value) === p.file) return { why: `${at(q, stmt)} re-exports it` };
