@@ -76,18 +76,25 @@ impl Migrations {
             .map_err(db)?;
         if down {
             // `reversalNames`: latest first, and only the names the record holds; a file never applied is not reversed.
-            // The reversal and the deletion of its record share one transaction (`applyMigrationDown`).
+            // The reversal and the deletion of its record share one transaction (`applyMigrationDown`), under the
+            // lock: a runner that waited on it finds the record gone and leaves the file alone (#10066).
             for (up, _) in reversal_names(&ups, &applied) {
                 let down_file = format!("{}.down.sql", up.strip_suffix(".sql").unwrap_or(up));
                 let body = self.file(&down_file)?;
-                say(format!("↓ {down_file}"))?;
                 let mut tx = sql.transaction().map_err(db)?;
+                tx.execute(lock, &[&lock_key]).map_err(db)?;
+                let gone = tx
+                    .execute(
+                        &format!("DELETE FROM {schema}.__migrations WHERE name = $1"),
+                        &[&up],
+                    )
+                    .map_err(db)?
+                    == 0;
+                if gone {
+                    continue;
+                }
+                say(format!("↓ {down_file}"))?;
                 tx.batch_execute(body).map_err(db)?;
-                tx.execute(
-                    &format!("DELETE FROM {schema}.__migrations WHERE name = $1"),
-                    &[&up],
-                )
-                .map_err(db)?;
                 tx.commit().map_err(db)?;
             }
             say("✓ reversed".to_owned())?;
