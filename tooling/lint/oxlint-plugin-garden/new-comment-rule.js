@@ -17,7 +17,7 @@ const DIRECTIVE =
 const LINK = /https?:\/\/|\b[\w.-]+\/[\w.-]+#\d+|\b(?:RFC|EIP|ERC|BIP)[- ]?\d+/u;
 
 /** The kept kind a comment's text is (`licence`, `directive`, `link`), or null when its text alone keeps nothing. */
-export function keptKind(text) {
+function keptKind(text) {
   if (DIRECTIVE.test(text)) return 'directive';
   if (LICENCE.test(text)) return 'licence';
   if (LINK.test(text)) return 'link';

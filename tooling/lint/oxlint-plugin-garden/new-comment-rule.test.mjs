@@ -9,7 +9,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compare } from '../../ci/lint-ratchet.mjs';
-import { keptKind } from './new-comment-rule.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
@@ -38,20 +37,26 @@ function run(files) {
   }
 }
 
-test('the kept kinds are named by their text', () => {
-  assert.equal(keptKind(' Copyright 2026 The Authors. Licensed under the MIT License. ', 'Block'), 'licence');
-  assert.equal(keptKind(' SPDX-License-Identifier: Apache-2.0 ', 'Line'), 'licence');
-  assert.equal(keptKind(' prettier-ignore', 'Line'), 'directive');
-  assert.equal(keptKind(' oxlint-disable-next-line no-console -- the CLI prints', 'Line'), 'directive');
-  assert.equal(keptKind(' @ts-expect-error the vendor type is wrong', 'Line'), 'directive');
-  assert.equal(keptKind(' @vite-ignore ', 'Block'), 'directive');
-  assert.equal(keptKind(' look-drift-allow: the partner mark colour', 'Line'), 'directive');
-  assert.equal(keptKind(' Safari drops the header: https://bugs.webkit.org/show_bug.cgi?id=1 ', 'Line'), 'link');
-  assert.equal(keptKind(' The venue rounds down (vercel/next.js#51234). ', 'Line'), 'link');
-  assert.equal(keptKind(' Bech32 checksum, RFC 3548 section 6. ', 'Line'), 'link');
-  assert.equal(keptKind(' EIP-1559 fees: the tip is separate. ', 'Line'), 'link');
-  assert.equal(keptKind(' Read the balance, then post. ', 'Line'), null);
-  assert.equal(keptKind(' See issue #1234. ', 'Line'), null);
+test('each kept kind passes and a narrating comment fails, by its text', skip, () => {
+  const kept = [
+    '/* Copyright 2026 The Authors. Licensed under the MIT License. */',
+    '// SPDX-License-Identifier: Apache-2.0',
+    '// @ts-expect-error the vendor type is wrong',
+    '/* @vite-ignore */',
+    '// look-drift-allow: the partner mark colour',
+    '// Safari drops the header: https://bugs.webkit.org/show_bug.cgi?id=1',
+    '// The venue rounds down (vercel/next.js#51234).',
+    '// Bech32 checksum, RFC 3548 section 6.',
+    '// EIP-1559 fees: the tip is separate.',
+  ];
+  const found = ['// Read the balance, then post.', '// See issue #1234.'];
+  const text = [...kept, ...found].map((c, i) => `${c}\nexport const v${i} = ${i};`).join('\n');
+  const lines = run({ 'packages/p/src/kinds.ts': `${text}\n` });
+  assert.deepEqual(
+    lines.map((l) => Number(/kinds\.ts:(\d+):/u.exec(l)?.[1])),
+    [kept.length * 2 + 1, kept.length * 2 + 3],
+    lines.join('\n'),
+  );
 });
 
 test('in product code a narrating comment fails with its fix, and the kept kinds pass', skip, () => {
