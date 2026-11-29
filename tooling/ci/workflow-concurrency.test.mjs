@@ -36,6 +36,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BUILD_JOB, DEFER_MARK, DISPATCH_MARK, PLAN_JOB, RELEASE_JOB } from './main-first.mjs';
 import { DISPATCH_GROUP_MAX, dispatchBatches, dispatchGroup } from './journey-touch.mjs';
+import { bisectDispatches } from './journeys-revert.mjs';
 
 const DIR = join(process.cwd(), '.github', 'workflows');
 const read = (f) => readFileSync(join(DIR, f), 'utf8');
@@ -945,6 +946,41 @@ test("planted: yesterday's main bisect group (one per red commit, steps only on 
     "two breaks on one commit share a group (confirm ''): main-bisect-journeys-main-" + 'b'.repeat(40),
     "two breaks on one commit share a group (confirm 'true'): main-bisect-journeys-confirm-main-" + 'b'.repeat(40),
   ]);
+});
+
+// #9283: GitHub starts no run whose group passes 400 characters, and main-bisect.yml's journeys group holds its steps.
+test("Main bisect: every run a journeys red starts fits GitHub's group limit, and the whole list did not", () => {
+  const t = read('main-bisect.yml');
+  // 30 steps of long journey ids, as one wide red on main would name them.
+  const journeys = `J-ops-console-01-announcements J-ops-console-01-maintenance J-ops-console-01-service-page J-charts-desk-09-quota
+    J-derivatives-02-venue J-portfolio-03-venue J-merchant-02-payouts J-support-public-19 J-more-catalogue-15 J-dex-protocol-20`
+    .trim()
+    .split(/\s+/);
+  const steps = journeys.flatMap((j) => [`${j}#2`, `${j}#11`, `${j}#14`]);
+  const bad = 'b'.repeat(40);
+  const group = (inputs) => resolve(t, bisectRun(inputs)).group;
+  for (const mode of [{}, { confirm: true, revertPr: 11599 }, { settle: true }]) {
+    const runs = bisectDispatches({ good: 'a'.repeat(40), bad, steps, redRun: 46268415359, ...mode });
+    const label = JSON.stringify(mode);
+    // Planted: the whole list in one run is past the limit (it would end with no jobs).
+    assert.ok(group({ ...runs[0], journeys: steps.join(',') }).length > DISPATCH_GROUP_MAX, label);
+    assert.deepEqual(
+      runs.flatMap((r) => r.journeys.split(',')),
+      steps,
+      `${label}: every step once, in order`,
+    );
+    for (const r of runs) {
+      assert.ok(group(r).length <= DISPATCH_GROUP_MAX, `${label}: ${group(r).length}`);
+      assert.deepEqual({ ...r, journeys: '' }, { ...runs[0], journeys: '' }, `${label}: every run keeps the other inputs`);
+    }
+    // A journey's steps stay in one run, so a settle opens one regression issue per journey.
+    for (const j of journeys) assert.equal(runs.filter((r) => r.journeys.split(',').some((x) => x.startsWith(`${j}#`))).length, 1);
+    // As few runs as fit: no two neighbouring runs would fit as one.
+    for (let i = 1; i < runs.length; i++)
+      assert.ok(group({ ...runs[i], journeys: `${runs[i - 1].journeys},${runs[i].journeys}` }).length > DISPATCH_GROUP_MAX, label);
+  }
+  // A short list stays one run, as before.
+  assert.equal(bisectDispatches({ good: 'a'.repeat(40), bad, steps: steps.slice(0, 3), redRun: 1 }).length, 1);
 });
 
 test("planted: a pull request's journeys run in its branch's group (cancelled by the next push), or no stop step, fails rule 3", () => {

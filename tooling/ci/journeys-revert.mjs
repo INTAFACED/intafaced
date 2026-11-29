@@ -373,17 +373,24 @@ async function startRevert(gh, repo, { good, bad, steps, redRun, confirm = false
   const covered = confirm || settle ? new Set() : coveredSteps(titles, bad);
   const left = steps.filter((x) => !covered.has(x));
   if (!left.length) return [];
-  const inputs = {
-    good,
-    bad,
-    journeys: left.join(','),
-    red_run: String(redRun),
-    base: 'main',
-    ...(confirm ? { confirm: 'true', revert_pr: String(revertPr) } : {}),
-    ...(settle ? { confirm: 'settle' } : {}),
-  };
+  const inputs = bisectDispatches({ good, bad, steps: left, redRun, confirm, revertPr, settle })[0];
   const r = await gh('POST', `/repos/${repo}/actions/workflows/main-bisect.yml/dispatches`, { ref: 'main', inputs });
   return r.status === 204 || r.status === 0 ? left : null;
+}
+
+/** The main-bisect.yml dispatches (their inputs) that start the journeys revert for `steps`. Pure. */
+export function bisectDispatches({ good, bad, steps, redRun, confirm = false, revertPr = null, settle = false }) {
+  return [
+    {
+      good,
+      bad,
+      journeys: steps.join(','),
+      red_run: String(redRun),
+      base: 'main',
+      ...(confirm ? { confirm: 'true', revert_pr: String(revertPr) } : {}),
+      ...(settle ? { confirm: 'settle' } : {}),
+    },
+  ];
 }
 
 /** A red no single merge explains is settled by running its steps alone on main's head (main-bisect.yml, confirm:
