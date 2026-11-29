@@ -1732,9 +1732,17 @@ impl MatchingEngine {
             self.append(Json::obj([
                 ("kind", Json::str("mark")),
                 ("marketId", Json::str(market_id)),
-                ("at", Json::str(at)),
+                ("at", Json::str(at.clone())),
                 ("mark", Json::str(mark)),
             ]))?;
+            // Each amend the walk made announces what it caused, as an amend does: a stop that fired is a trade
+            // svc-trade and settlement must hear (#11518).
+            let events: Vec<Pending> = walked
+                .amended
+                .iter()
+                .flat_map(|r| events_for_amend(market_id, r, &at))
+                .collect();
+            self.emit(events)?;
         }
         Ok(MarkResult {
             accepted: true,
@@ -2225,8 +2233,8 @@ impl ReplayBooks for Rebuild {
         self.drop_if_never_traded(market_id);
     }
 
-    /// `applyMark(existing, parseAmount(record.mark))`: the walk prints nothing replay collects, as the live mark
-    /// announces nothing.
+    /// `applyMark(existing, parseAmount(record.mark))`: each amend the walk made is collected as `amend` collects it,
+    /// so a stop the mark fired is announced again under its original key, as the live mark announced it (#11518).
     fn mark(&mut self, market_id: &str, record: &JournalRecord) {
         if self.error.is_some() {
             return;
@@ -2244,8 +2252,13 @@ impl ReplayBooks for Rebuild {
                 return;
             }
         };
-        if let Some(book) = self.books.get_mut(market_id) {
-            book.apply_mark(Some(mark));
+        let Some(book) = self.books.get_mut(market_id) else {
+            return;
+        };
+        let walked = book.apply_mark(Some(mark));
+        let at = js_string(record.field("at"));
+        for r in &walked.amended {
+            self.collect(market_id, &at, &r.fills, &r.triggered);
         }
     }
 
