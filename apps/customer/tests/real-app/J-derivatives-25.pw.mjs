@@ -343,8 +343,9 @@ test(`${J} #3 tries to move more than the partner reports free: refused naming t
   expect(await ledgerOf()).toEqual(ledger);
 });
 
-test(`${J} #4 buys TEST 0.01 BTC on the venue's spot market (BTC-USDC, on this file's own TEST venue) from the trading account: the fill shows in the trading group only, USDC down by the cost and fee, BTC up 0.01, from the venue; spending unchanged`, async ({
+test(`${J} #4 buys TEST 0.01 BTC on the venue's spot market (BTC-USDC, on this file's own TEST venue) from the trading account: the fill shows in the trading group only, USDC down by the cost, BTC up 0.01 less the venue's fee in BTC, from the venue; spending unchanged`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(300_000);
   const { owner, userId, ledger } = state();
@@ -376,17 +377,17 @@ test(`${J} #4 buys TEST 0.01 BTC on the venue's spot market (BTC-USDC, on this f
     await expect.poll(async () => (await fillsOf()).reduce((s, f) => s + toUnits(f.amount), 0n), { timeout: 20_000 }).toBe(toUnits('0.01'));
     const fills = await fillsOf();
     const cost = fills.reduce((s, f) => s + (toUnits(f.amount) * toUnits(f.price)) / toUnits('1'), 0n);
-    // The venue's own fee and builder fee on each fill, in the asset the venue charged it in.
-    const feeIn = (asset) =>
-      fills.filter((f) => f.feeAsset === asset).reduce((s, f) => s + toUnits(f.venueFee) + toUnits(f.builderFee ?? '0'), 0n);
+    // The venue charged every fill's fee in BTC, the asset bought, and the fee is a real one.
     expect(
-      fills.every((f) => f.feeAsset === 'USDC' || f.feeAsset === 'BTC'),
+      fills.map((f) => f.feeAsset),
       JSON.stringify(fills),
-    ).toBe(true);
+    ).toEqual(fills.map(() => 'BTC'));
+    const feeBtc = fills.reduce((s, f) => s + toUnits(f.venueFee) + toUnits(f.builderFee ?? '0'), 0n);
+    expect(feeBtc > 0n, JSON.stringify(fills)).toBe(true);
     const after = Object.fromEntries((await venueRecord(owner, '/balances')).value.map((b) => [b.asset, b]));
-    // The venue's own record: USDC down by the cost and the fee, BTC up 0.01 (less a fee the venue took in BTC).
-    expect(toUnits(before.USDC.total) - toUnits(after.USDC.total)).toBe(cost + feeIn('USDC'));
-    expect(toUnits(after.BTC.total) - toUnits(before.BTC?.total ?? '0')).toBe(toUnits('0.01') - feeIn('BTC'));
+    // The venue's own record: USDC down by the cost exactly, BTC up 0.01 less the venue's fee in BTC.
+    expect(toUnits(before.USDC.total) - toUnits(after.USDC.total)).toBe(cost);
+    expect(toUnits(after.BTC.total) - toUnits(before.BTC?.total ?? '0')).toBe(toUnits('0.01') - feeBtc);
 
     await openAccount(page);
     // The trading group shows exactly the venue's record, BTC included.
@@ -398,6 +399,7 @@ test(`${J} #4 buys TEST 0.01 BTC on the venue's spot market (BTC-USDC, on this f
     await expect(spending(page).locator('tr[data-space*="BTC"]')).toHaveCount(0);
     await expect(spending(page)).not.toContainText('BTC');
     expect(await ledgerOf()).toEqual(ledger);
+    await stepPicture();
   } finally {
     await testVenue('/test/ladder-mid', { symbol: SPOT, price: mid });
   }
