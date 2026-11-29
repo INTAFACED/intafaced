@@ -71,6 +71,8 @@ import {
   TRADE_COPY_FOLLOW_POSITIONS,
   TRADE_COPY_COPIED_POSITIONS,
   TRADE_COPY_FLATTEN,
+  TRADE_COPY_SET_PROFIT_SHARE,
+  TRADE_COPY_SET_MAX_RATIO,
 } from '@intafaced/contracts/trade-copy-records';
 import { TRADE_SIGNALS_WEBHOOKS_CREATE, TRADE_SIGNALS_WEBHOOKS_LIST } from '@intafaced/contracts/trade-signals-procedures';
 import {
@@ -308,10 +310,10 @@ export function createRoomApi(api: ApiClient) {
     leadMissions: (signal?: AbortSignal) => api.call(TRADE_COPY_LEAD_MISSIONS, undefined, { signal }),
     leadTrades: (signal?: AbortSignal) => api.call(TRADE_COPY_LEAD_TRADES, undefined, { signal }),
     leadCopiers: (signal?: AbortSignal) => api.call(TRADE_COPY_LEAD_COPIERS, undefined, { signal }),
-    /** Always refused `trade.copy_pnl_fee_forbidden`: a profit share is never offered. */
-    setProfitShare: (percent: string) => api.mutate('trade', 'copy.setProfitShare', { percent }, z.unknown()),
-    /** Always refused `trade.copy_pnl_fee_forbidden`: the platform sets no maximum ratio. */
-    setMaxRatio: (ratio: string) => api.mutate('trade', 'copy.setMaxRatio', { ratio }, z.unknown()),
+    /** Always refused `trade.copy_pnl_fee_forbidden`, whatever the person typed: a profit share is never offered, so nothing is sent. */
+    setProfitShare: () => api.call(TRADE_COPY_SET_PROFIT_SHARE, undefined),
+    /** Always refused `trade.copy_pnl_fee_forbidden`, whatever the person typed: the platform sets no maximum ratio. */
+    setMaxRatio: () => api.call(TRADE_COPY_SET_MAX_RATIO, undefined),
     platformPauses: (signal?: AbortSignal) => api.call(TRADE_COPY_PLATFORM_PAUSES, undefined, { signal }),
     createTwap: (input: TwapRequest) => api.call(TRADE_ALGO_CREATE_TWAP, input),
     algoList: (limit: number, signal?: AbortSignal) => api.call(TRADE_ALGO_LIST, { limit }, { signal }),

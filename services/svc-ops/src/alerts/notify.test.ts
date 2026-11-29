@@ -277,7 +277,7 @@ describe('alert desk idempotency (review fixes)', () => {
     expect(await store.getSilence('quiet')).toBeNull();
   });
 
-  it('replays a grouped send under its key after a silence starts', async () => {
+  it('replays a grouped send under its key after a silence starts, and refuses that key for another rule and labels', async () => {
     const store = createMemoryNotify();
     await store.saveContact({
       id: 'desk',
@@ -309,6 +309,12 @@ describe('alert desk idempotency (review fixes)', () => {
       key: 'silence-key-02',
       ...who,
     });
+    expect(await store.groupingSend(input)).toEqual(first);
+    const reused = await store.groupingSend({ ...input, ruleId: 'rule-2', labels: { team: 'payments' } }).then(
+      (receipt) => ({ receipt }),
+      (error: unknown) => ({ error }),
+    );
+    expect(reused).toMatchObject({ error: { code: OPS_IDEMPOTENCY_CONFLICT } });
     expect(await store.groupingSend(input)).toEqual(first);
   });
 

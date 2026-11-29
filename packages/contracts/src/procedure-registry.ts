@@ -1652,7 +1652,12 @@ import {
   OPS_ALERTS_UNSNOOZE,
 } from './ops-alerts-procedures.js';
 
-import { OPS_ANNOUNCEMENTS_ACTIVE, OPS_ANNOUNCEMENTS_LIST, OPS_ANNOUNCEMENTS_CHANGE } from './ops-announcements-procedures.js';
+import {
+  OPS_ANNOUNCEMENTS_ACTIVE,
+  OPS_ANNOUNCEMENTS_LIST,
+  OPS_ANNOUNCEMENTS_CHANGE,
+  OPS_ANNOUNCEMENTS_SAVE,
+} from './ops-announcements-procedures.js';
 
 import { OPS_CAPITAL_SNAPSHOT, OPS_CAPITAL_SCENARIO, OPS_CAPITAL_SET_THRESHOLD } from './ops-capital-procedures.js';
 
@@ -2679,6 +2684,8 @@ import {
   TRADE_COPY_FOLLOW_POSITIONS,
   TRADE_COPY_COPIED_POSITIONS,
   TRADE_COPY_FLATTEN,
+  TRADE_COPY_SET_PROFIT_SHARE,
+  TRADE_COPY_SET_MAX_RATIO,
 } from './trade-copy-records.js';
 
 import { DAILY_LOSS_GET, DAILY_LOSS_SET, DAILY_LOSS_OFF } from './trade-daily-loss-procedures.js';
@@ -4461,6 +4468,7 @@ const part_ops_announcements_procedures: readonly ProcedureRecord[] = [
   OPS_ANNOUNCEMENTS_ACTIVE,
   OPS_ANNOUNCEMENTS_LIST,
   OPS_ANNOUNCEMENTS_CHANGE,
+  OPS_ANNOUNCEMENTS_SAVE,
 ];
 
 const part_ops_capital_procedures: readonly ProcedureRecord[] = [OPS_CAPITAL_SNAPSHOT, OPS_CAPITAL_SCENARIO, OPS_CAPITAL_SET_THRESHOLD];
@@ -5518,6 +5526,8 @@ const part_trade_copy_records: readonly ProcedureRecord[] = [
   TRADE_COPY_FOLLOW_POSITIONS,
   TRADE_COPY_COPIED_POSITIONS,
   TRADE_COPY_FLATTEN,
+  TRADE_COPY_SET_PROFIT_SHARE,
+  TRADE_COPY_SET_MAX_RATIO,
 ];
 
 const part_trade_daily_loss_procedures: readonly ProcedureRecord[] = [DAILY_LOSS_GET, DAILY_LOSS_SET, DAILY_LOSS_OFF];
