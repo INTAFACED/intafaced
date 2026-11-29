@@ -1,7 +1,7 @@
 // World: book, gates, restart, stack
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { asDesk, leadAnswers as lead, leadRefused as refused } from './help-centre.mjs';
+import { asDesk, deskPeople, ensureDeskGroup, leadAnswers as lead, leadRefused as refused } from './help-centre.mjs';
 import { signUp, verify } from './desk.mjs';
 import { OWN_AGENT, createOwnAgent } from './agents.mjs';
 import { body200 } from './answers.mjs';
@@ -9,26 +9,63 @@ import { TOKEN_USD, fundOnTestChain } from './dex.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { chainBalance, openVenuePage, testDeposit, venueBalance, venueForThisFile, venueRecord } from './venue.mjs';
 import { ownSpotMarket } from './own-market.mjs';
+import { claimedRequest, guestRequest, openOnDesk, openOwnRequest, supportDb, supportQuery as query, visitor } from './support-request.mjs';
 import { api, toUnits } from './stack.mjs';
 
-// J-support-public-20 #7 on the venue model (docs/roadmap/journeys.json): a support agent asks, from a customer's request,
-// that the customer's account be frozen. svc-identity records it as the account's trading restriction with an audit row;
-// the app refuses the customer's new orders and their agent permissions are stopped; their own wallet and venue funds
-// are untouched; a request status change never lifts it. J-support-public-20.pw.mjs keeps the journey's other steps.
+// J-support-public-20 on the venue model (docs/roadmap/journeys.json): a support agent handles a customer's "my deposit
+// or withdrawal is missing" request without moving money, lifting a restriction or reading what they are not entitled
+// to. This file proves #3 to #8 custody off, as launch runs; J-support-public-20.pw.mjs keeps #1 and #2, and the
+// Later step #9 is J-support-public-20-custodial.pw.mjs's.
 //
-// The customer's own TEST wallet holds TEST USD on the stack's TEST chain, and its own account on the stack's TEST venue
-// simulator holds TEST USDC (svc-trade's user-venue door on for this file, venueForThisFile). Both are read from the chain
-// and the venue themselves, before and after the freeze, never from our pages or our ledger. INTAFACED holds none of it:
-// the customer is verified and funded nowhere on our ledger, so the file runs as launch does, custody off. Their orders
-// are venue orders through our door, signed by their own wallet. Every figure is TEST.
+// #7: a support agent asks, from a customer's request, that the customer's account be frozen. svc-identity records it as
+// the account's trading restriction with an audit row; the app refuses the customer's new orders and their agent
+// permissions are stopped; their own wallet and venue funds are untouched; a request status change never lifts it.
+//
+// Each customer is verified and funded nowhere on our ledger: INTAFACED holds none of their money. Their own TEST wallet
+// is connected in the app and its own account on the stack's TEST venue simulator holds TEST USDC (svc-trade's
+// user-venue door on for this file, venueForThisFile), read from the venue itself, never from our pages or our ledger.
+// #7's wallet also holds TEST USD on the stack's TEST chain. Its orders are venue orders through our door, signed by its
+// own wallet. The desk calls go through Edge as the stack's support lead. Every figure is TEST.
 const J = 'J-support-public-20';
 const RUN = Date.now().toString(36);
+/** This file's requests: the journey and run in each subject, and the start of each client request id. */
+const REQUESTS = { label: `${J} ${RUN}`, key: `j20:${RUN}` };
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
 
-/** A desk read the customer makes with their own session: the URL of `procedure` with `input`. */
-const query = (procedure, input) => `/api/support/trpc/${procedure}?input=${encodeURIComponent(JSON.stringify(input))}`;
+// Not serial: a step that is not built yet fails alone and the run goes on.
+const shared = {};
+
+/**
+ * The customer and their "my withdrawal is missing" request, claimed by the lead: made once per worker, and again when
+ * a failed step restarted the worker, so each step can be proved on its own. The customer is verified, holds TEST 50
+ * USDC on their own TEST venue account with their own TEST wallet connected in the app, and nothing on our ledger.
+ */
+async function request(browser) {
+  if (shared.ticket) return shared;
+  const page = await visitor(browser);
+  const who = await signUp(page, 'j20c');
+  await verify(page, who);
+  const walletKey = testWalletKey();
+  const owner = privateKeyToAccount(walletKey).address.toLowerCase();
+  await testDeposit(owner, 'USDC', '50', `deposit:${J}:${owner}:${RUN}`);
+  await openVenuePage(page, who, '/trade/convert', walletKey);
+  await page.context().close();
+  const client = await api(who);
+  const res = await client.post('/api/support/trpc/create', {
+    category: 'deposit_withdraw',
+    subject: `TEST ${J} ${RUN} withdrawal missing`,
+    body: 'TEST My withdrawal left my account two days ago and never arrived.',
+    clientRequestId: `j20:${RUN}:${shared.n ?? 0}`,
+  });
+  expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
+  shared.n = (shared.n ?? 0) + 1;
+  await lead('mutation', 'claim', { ticketId: res.body.result.data.id }).catch(() => null);
+  Object.assign(shared, { who, owner, userId: client.userId, ticket: res.body.result.data });
+  return shared;
+}
+
 /**
  * A TEST limit buy on the file's own TEST market (ownSpotMarket: its book is empty and no other file trades it), so it
  * rests and fills nothing: 1 base unit at TEST 10 USDC.
@@ -199,4 +236,312 @@ test(`${J} #7 an account freeze asked from the request is recorded by the identi
   await expect(shown.getByTestId('account-status__restrictions').locator('li[data-kind="trading_restricted"]')).toBeVisible();
   await expect(shown.getByTestId('account-status__cannot').locator('li')).toHaveText(['Trade']);
   await stepPicture();
+});
+
+test(`${J} #3 the account state is read for the ticket's owner only, one append-only row records who looked, and no balance is in it`, async ({
+  browser,
+  founders,
+  stepPicture,
+}) => {
+  test.setTimeout(180_000);
+  const { ticket, userId, who } = await request(browser);
+  const { lead: leadId } = await deskPeople();
+  // The lead works this request: the claim in request() landed.
+  expect((await lead('query', 'get', { ticketId: ticket.id })).assigneeId).toBe(leadId);
+  const sql = await supportDb();
+  try {
+    const rows = () =>
+      sql`SELECT id, sequence, kind, actor_id, actor_role, from_status, to_status, note, occurred_at
+          FROM support.ticket_events WHERE ticket_id = ${ticket.id} AND kind = 'grounding_read' ORDER BY sequence`;
+    const before = await rows();
+
+    // The lead opens the request on the support desk: its customer card reads the ticket owner's account state, and the
+    // page shows that state and nothing about money.
+    // The lead (founder A) on the support desk in the console.
+    const { page: desk } = await founders.console('a');
+    const detail = await openOnDesk(desk, ticket.id);
+    const card = detail.getByTestId('customer-card');
+    const shown = card.getByTestId('customer-account-state');
+    await expect(shown).not.toHaveText(/^(unread|Reading…)$/, { timeout: 30_000 });
+    await expect(shown).not.toHaveAttribute('data-code');
+    await expect(detail.locator(`span[title="${userId}"]`)).toBeVisible();
+    await expect(card).not.toContainText(/balance|available|amount|USDT|USDC/i);
+    // One row, from the desk's one read: it names the lead as the operator who looked, and the state the card shows.
+    await expect.poll(async () => (await rows()).length, { timeout: 15_000 }).toBe(before.length + 1);
+    const viewed = (await rows()).at(-1);
+    expect(viewed).toMatchObject({ kind: 'grounding_read', actor_id: leadId, actor_role: 'operator', from_status: null, to_status: null });
+    expect(viewed.note).toBe(`account_state:${(await shown.textContent()).trim()}`);
+    await stepPicture(desk);
+
+    // The read answers the ticket owner's account state, and nothing about money.
+    const state = await lead('query', 'accountState', { ticketId: ticket.id });
+    expect(state).toMatchObject({ status: 'read', state: { userId } });
+    expect(state.state.status).toBe((await shown.textContent()).trim());
+    expect(Object.keys(state.state).sort()).toEqual(expect.arrayContaining(['kycTier', 'status', 'userId']));
+    expect(JSON.stringify(state)).not.toMatch(/balance|available|amount|"(asset|total|locked)"/i);
+
+    // Anyone else's account is not readable: the read takes a ticket, never a user, so naming another account is refused as
+    // a shape error, and the customer themselves (who is not on the desk) is refused the desk's read.
+    expect(await refused('query', 'accountState', { ticketId: ticket.id, userId: '00000000-0000-4000-8000-000000000000' })).toMatch(
+      /unrecognized|BAD_REQUEST|invalid/i,
+    );
+    const self = await (await api(who)).get(query('accountState', { ticketId: ticket.id }));
+    expect(self.status, JSON.stringify(self.body).slice(0, 300)).not.toBe(200);
+    expect(JSON.stringify(self.body)).not.toContain('"kycTier"');
+    // A desk agent who does not own the request is refused too. Once the desk has groups, an agent sees only what is
+    // assigned to them or in their groups (the stack marks no role as seeing every group), so the agent, founder B, is
+    // answered as if the request did not exist, and reads nothing.
+    await ensureDeskGroup(`TEST ${J} desk`);
+    const { agent } = await deskPeople();
+    expect(agent).not.toBe(leadId);
+    const other = await asDesk('agent', 'query', 'accountState', { ticketId: ticket.id });
+    expect(other.json?.result?.data, other.text.slice(0, 300)).toBeUndefined();
+    // Answered exactly as a request that doesn't exist (svc-support's support.not_found, shown as "not found").
+    expect(other.status, other.text.slice(0, 300)).toBe(404);
+    expect(other.json?.error?.data?.code).toBe('NOT_FOUND');
+    const missing = await asDesk('agent', 'query', 'accountState', { ticketId: '00000000-0000-4000-8000-00000000f00d' });
+    expect([missing.status, missing.json?.error?.message]).toEqual([other.status, other.json?.error?.message]);
+
+    // Exactly one more row, from the one answered read: it names the lead as the operator who looked, and holds no
+    // balance. The refused reads wrote none.
+    const after = await rows();
+    expect(after).toHaveLength(before.length + 2);
+    expect(after.at(-2)).toEqual(viewed);
+    const row = after.at(-1);
+    expect(row).toMatchObject({ kind: 'grounding_read', actor_id: leadId, actor_role: 'operator', from_status: null, to_status: null });
+    expect(row.note).toBe(`account_state:${state.state.status}`);
+    expect(Object.keys(row).filter((k) => /amount|balance|value|asset/i.test(k))).toEqual([]);
+    const columns =
+      await sql`SELECT column_name FROM information_schema.columns WHERE table_schema = 'support' AND table_name = 'ticket_events'`;
+    expect(columns.map((c) => c.column_name).filter((c) => /amount|balance|value|asset/i.test(c))).toEqual([]);
+    // The desk's own trail shows the same row.
+    const trail = (await lead('query', 'events', { ticketId: ticket.id, limit: 500 })).filter((e) => e.kind === 'grounding_read');
+    expect(trail.at(-1)).toMatchObject({ id: row.id, actorId: leadId, note: row.note });
+
+    // Append-only: the row can be neither changed nor removed, even by svc-support's own database role, and stays as it was.
+    await expect(sql`UPDATE support.ticket_events SET note = ${'TEST rewritten'} WHERE id = ${row.id}`).rejects.toThrow(
+      /ticket_events is append-only: UPDATE refused|permission denied/,
+    );
+    await expect(sql`DELETE FROM support.ticket_events WHERE id = ${row.id}`).rejects.toThrow(
+      /ticket_events is append-only: DELETE refused|permission denied/,
+    );
+    expect(await rows()).toEqual(after);
+  } finally {
+    await sql.end();
+  }
+});
+
+test(`${J} #4 a note that says the money moved is refused, and a closed or resolved deposit or withdrawal request never claims a payout`, async ({
+  browser,
+  founders,
+  stepPicture,
+}) => {
+  test.setTimeout(240_000);
+  const { who } = await request(browser);
+  // Its own requests: closing one is final, so the shared request stays open for the other steps.
+  const plain = await claimedRequest(who, REQUESTS, 'settle');
+  const paid = 'TEST The withdrawal has been paid out to the customer.';
+  const trail = async (id) => (await lead('query', 'events', { ticketId: id, limit: 500 })).filter((e) => e.kind === 'status_changed');
+  const was = (await lead('query', 'get', { ticketId: plain.id })).status;
+  const moves = await trail(plain.id);
+
+  // On the support desk, the lead resolves the request with a note that says the money was paid out, then closes it with
+  // that note: each is refused, the page says nothing changed, and the request keeps its status.
+  // The lead (founder A) on the support desk in the console.
+  const { page: desk } = await founders.console('a');
+  const detail = await openOnDesk(desk, plain.id);
+  const actions = detail.getByTestId('ticket-actions');
+  for (const status of ['resolved', 'closed']) {
+    await actions.getByLabel('New status', { exact: true }).selectOption(status);
+    await actions.getByLabel(/^Reason/).fill(paid);
+    await actions.getByRole('button', { name: 'Review status change', exact: true }).click();
+    await actions.getByRole('button', { name: `Yes, set it to ${status}`, exact: true }).click();
+    const outcome = actions.getByTestId('status-outcome');
+    await expect(outcome, status).toHaveAttribute('data-code', 'support.settle.refused');
+    await expect(outcome, status).toHaveAttribute('role', 'alert');
+    await expect(outcome, status).toContainText('Nothing was changed.');
+    expect((await lead('query', 'get', { ticketId: plain.id })).status, status).toBe(was);
+    expect(await trail(plain.id), status).toEqual(moves);
+  }
+  await stepPicture(desk);
+  // Read again, the request still has the status it had.
+  await desk.reload();
+  await expect(detail.locator('dt:text-is("Status") + dd')).toHaveText(was);
+
+  // Resolving a deposit or withdrawal request would claim a payout: refused with a note that says the money moved and
+  // without one. Closing it with a note that says the money moved is refused too. Nothing changes.
+  for (const [status, note] of [
+    ['resolved', paid],
+    ['resolved', undefined],
+    ['closed', paid],
+    ['closed', 'TEST Refunded to the customer, credited back.'],
+  ]) {
+    const text = await refused('mutation', 'setStatus', { ticketId: plain.id, status, ...(note ? { note } : {}) });
+    expect(text, `${status} ${note ?? '(no note)'}`).toContain('support.settle.refused');
+    expect((await lead('query', 'get', { ticketId: plain.id })).status).toBe(was);
+    expect(await trail(plain.id)).toEqual(moves);
+  }
+  // And the desk has no money act to call instead.
+  for (const act of ['complete_withdrawal', 'unfreeze_account', 'move_money'])
+    expect(await refused('mutation', 'settle', { act, ticketId: plain.id })).toContain('support.settle.refused');
+  expect((await lead('query', 'get', { ticketId: plain.id })).status).toBe(was);
+
+  // Closed with a note that claims nothing, it closes, and the record and the customer's read say nothing of a payout.
+  const note = `TEST ${J} #4 the customer's question is answered; the owning module has the request`;
+  const closed = await lead('mutation', 'setStatus', { ticketId: plain.id, status: 'closed', note });
+  expect(closed.status).toBe('closed');
+  expect((await trail(plain.id)).at(-1)).toMatchObject({ toStatus: 'closed', note });
+  const mine = await (await api(who)).get(query('get', { ticketId: plain.id }));
+  expect(mine.status).toBe(200);
+  expect(JSON.stringify(mine.body)).not.toMatch(/paid|payout|refund|credited|money (moved|sent)/i);
+
+  // Once escalated as a money request, even a plain close is refused: the request's close would read as its settlement.
+  const money = await claimedRequest(who, REQUESTS, 'money');
+  await lead('mutation', 'escalate', { ticketId: money.id, reason: 'money_request', summary: `TEST ${J} ${RUN} #4 missing withdrawal` });
+  const moneyWas = (await lead('query', 'get', { ticketId: money.id })).status;
+  const moneyMoves = await trail(money.id);
+  for (const status of ['closed', 'resolved'])
+    expect(await refused('mutation', 'setStatus', { ticketId: money.id, status, note })).toContain('support.settle.refused');
+  expect((await lead('query', 'get', { ticketId: money.id })).status).toBe(moneyWas);
+  expect(await trail(money.id)).toEqual(moneyMoves);
+});
+
+test(`${J} #5 a comment holding a card number or a seed phrase is refused and nothing is stored`, async ({
+  browser,
+  founders,
+  stepPicture,
+}) => {
+  test.setTimeout(180_000);
+  const { ticket, who } = await request(browser);
+  const card = 'TEST my card is 4111 1111 1111 1111, please check it';
+  const seed = 'TEST abandon ability able about above absent absorb abstract absurd abuse access accident';
+  const count = async () => (await lead('query', 'listComments', { ticketId: ticket.id, limit: 500 })).length;
+  const before = await count();
+  // On the support desk, the lead pastes the card number into a public reply and the seed phrase into an internal note:
+  // each is refused, the page says nothing was stored, and no comment is added.
+  // The lead (founder A) on the support desk in the console.
+  const { page: desk } = await founders.console('a');
+  const detail = await openOnDesk(desk, ticket.id);
+  const actions = detail.getByTestId('ticket-actions');
+  await actions.getByLabel('Your reply', { exact: true }).fill(card);
+  await actions.getByRole('button', { name: 'Review reply', exact: true }).click();
+  await actions.getByRole('button', { name: 'Yes, send the reply', exact: true }).click();
+  const replied = actions.getByTestId('reply-outcome');
+  await expect(replied).toHaveAttribute('data-code', 'support.comment_secret_refused');
+  await expect(replied).toContainText('svc-support stored nothing.');
+  expect(await count()).toBe(before);
+  await actions.getByLabel('Internal note (staff only)', { exact: true }).check();
+  await actions.getByLabel('Your internal note', { exact: true }).fill(seed);
+  await actions.getByRole('button', { name: 'Review note', exact: true }).click();
+  await actions.getByRole('button', { name: 'Yes, add the note', exact: true }).click();
+  const noted = actions.getByTestId('note-outcome');
+  await expect(noted).toHaveAttribute('data-code', 'support.comment_secret_refused');
+  await expect(noted).toContainText('svc-support stored nothing.');
+  expect(await count()).toBe(before);
+  await stepPicture(desk);
+  // From the desk, as a public reply and as an internal note.
+  for (const body of [card, seed]) {
+    expect(await refused('mutation', 'comment', { ticketId: ticket.id, body })).toContain('support.comment_secret_refused');
+    expect(
+      await refused('mutation', 'addInternalNote', { ticketId: ticket.id, body, clientRequestId: `j20:${RUN}:note:${body.length}` }),
+    ).toContain('support.comment_secret_refused');
+  }
+  // From the customer.
+  const client = await api(who);
+  for (const body of [card, seed]) {
+    const res = await client.post('/api/support/trpc/comment', {
+      ticketId: ticket.id,
+      body,
+      clientRequestId: `j20:${RUN}:c:${body.length}`,
+    });
+    expect(res.status).not.toBe(200);
+    expect(JSON.stringify(res.body)).toContain('support.comment_secret_refused');
+  }
+  expect(await count()).toBe(before);
+});
+
+test(`${J} #6 escalated as a money request with citations; with no citations it is refused; the case file has no amount field and no ledger entry is posted`, async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const { ticket, who, owner } = await request(browser);
+  const client = await api(who);
+  // The customer's ledger lines and balances, and their own TEST venue account's USDC, read from the venue itself.
+  const ledger = async () => {
+    const res = await client.get('/api/v1/ledger?limit=200');
+    expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
+    return { entries: res.body.entries, balances: await client.balances(), venue: await venueBalance(owner, 'USDC') };
+  };
+  const before = await ledger();
+  expect(toUnits(before.venue.total)).toBe(toUnits('50'));
+  const escalatedBefore = (await lead('query', 'events', { ticketId: ticket.id, limit: 500 })).filter((e) => e.kind === 'escalated');
+
+  const file = await lead('mutation', 'escalate', {
+    ticketId: ticket.id,
+    reason: 'money_request',
+    summary: `TEST ${J} ${RUN} customer reports a missing withdrawal`,
+  });
+  // Escalated, grounded in what support read: the customer's account state, read from svc-identity.
+  expect(file).toMatchObject({ ticketId: ticket.id, reason: 'money_request', grounding: { status: 'read' } });
+  expect(file.citations.length).toBeGreaterThan(0);
+  expect(file.citations.map((c) => c.kind)).toContain('account_state');
+  const read = await lead('query', 'caseFile', { ticketId: ticket.id });
+  expect(read).toMatchObject({ ticketId: ticket.id, reason: 'money_request', citations: file.citations });
+  const escalated = (await lead('query', 'events', { ticketId: ticket.id, limit: 500 })).filter((e) => e.kind === 'escalated');
+  expect(escalated).toHaveLength(escalatedBefore.length + 1);
+
+  // The case file has no amount field: not in what the desk is answered, and not in the table that keeps it.
+  const fields = (o) => (o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => [k, ...fields(v)]) : []);
+  expect(fields(file).filter((k) => /^(amount|value|quantity|asset|currency)$/i.test(k))).toEqual([]);
+  expect(fields(read).filter((k) => /^(amount|value|quantity|asset|currency)$/i.test(k))).toEqual([]);
+  const sql = await supportDb();
+  try {
+    const columns =
+      await sql`SELECT column_name FROM information_schema.columns WHERE table_schema = 'support' AND table_name = 'case_files'`;
+    expect(columns.length).toBeGreaterThan(0);
+    expect(columns.map((c) => c.column_name).filter((c) => /amount|value|quantity|asset|currency/i.test(c))).toEqual([]);
+  } finally {
+    await sql.end();
+  }
+
+  // No ledger entry is posted: the customer's ledger lines and balances, and their own venue funds, are exactly as they were.
+  expect(await ledger()).toEqual(before);
+
+  // With nothing to cite, the escalation is refused. A request from someone with no account (a guest's emailed request)
+  // has no account state to read and, before anyone writes on it, no comment: escalating it cites nothing.
+  const guestTicket = await guestRequest(browser, `${J} ${RUN}`, `j20-guest-${RUN}`);
+  const guestEvents = async () => lead('query', 'events', { ticketId: guestTicket, limit: 500 });
+  const eventsBefore = await guestEvents();
+  expect(
+    await refused('mutation', 'escalate', { ticketId: guestTicket, reason: 'money_request', summary: `TEST ${J} ${RUN} nothing read` }),
+  ).toContain('support.case_file.ungrounded');
+  expect(await guestEvents()).toEqual(eventsBefore);
+  // No case file was stored for it.
+  const noFile = await asDesk('lead', 'query', 'caseFile', { ticketId: guestTicket });
+  expect(noFile.status, noFile.text.slice(0, 300)).toBe(200);
+  expect(noFile.json.result.data).toBeNull();
+});
+
+test(`${J} #8 the customer reads a plain status, no promised time and no staff-only text`, async ({ browser }) => {
+  const { ticket, who } = await request(browser);
+  const note = `TEST ${J} ${RUN} staff only: ledger looks fine`;
+  await lead('mutation', 'addInternalNote', { ticketId: ticket.id, body: note, clientRequestId: `j20:${RUN}:staff` });
+  const page = await visitor(browser);
+  await page.goto('/login');
+  await page.fill('input[name=identifier]', who.email);
+  await page.fill('input[name=password]', who.password);
+  await page.getByRole('button', { name: /^sign in$/i }).click();
+  await expect(page).not.toHaveURL(/\/login/);
+  await openOwnRequest(page, ticket.subject);
+  await expect(page).toHaveURL(new RegExp(`/support/tickets/${ticket.id}$`));
+  const main = page.locator('main');
+  await expect(main.getByRole('heading', { name: ticket.subject })).toBeVisible();
+  await expect(main.getByTestId('support-status').first()).toHaveText(/^(Open|Awaiting your reply|Solved)$/);
+  await expect(main.getByText(note)).toHaveCount(0);
+  await expect(main.getByText(/within \d|by \d{1,2}:\d{2}|due|expected (by|on)|\d+ (hours|days)/i)).toHaveCount(0);
+  const client = await api(who);
+  const read = await client.get(query('get', { ticketId: ticket.id }));
+  expect(JSON.stringify(read.body)).not.toContain(note);
+  expect(JSON.stringify(read.body)).not.toMatch(/"(dueAt|due_at|target|promisedAt|slaDue)"/);
+  await page.context().close();
 });
