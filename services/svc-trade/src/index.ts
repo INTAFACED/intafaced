@@ -42,7 +42,7 @@ import { registerTrackRecord } from './signals/track-record.js';
 import { leadOrderGate, registerLeadCheck } from './copy/lead-api.js';
 import { readSupportOrder, registerSupportOrderRead } from './support/order-read.js';
 import { subscribeMatchingEvents, type MatchedFillsSink } from './events.js';
-import { subscribeSelfFreeze, subscribeSupportAccountFreeze } from './self-freeze-events.js';
+import { subscribeSelfFreeze, subscribeStaffAccountFreeze, subscribeSupportAccountFreeze } from './self-freeze-events.js';
 import { FUTURES_PRICE_BAND_UNSET, parsePriceBand, perpetualFeeRates } from './futures/matched-order-plan.js';
 import { MATCHED_FILL_RETRY_BATCH } from './futures/matched-orders.js';
 import { createTradeRouter, type TradeRouter } from './router.js';
@@ -1286,6 +1286,7 @@ const subscriptions = await subscribeMatchingEvents(bus, trade, undefined, match
 subscriptions.push(await subscribeSelfFreeze(bus, { liveRuns, agentOrders, ownAgentTrading }));
 // A support agent's account freeze from a request (J-support-public-20 #7): the same revokes, on identity's event.
 subscriptions.push(await subscribeSupportAccountFreeze(bus, { liveRuns, agentOrders, ownAgentTrading }));
+subscriptions.push(await subscribeStaffAccountFreeze(bus, { liveRuns, agentOrders, ownAgentTrading }));
 // While TRADE_FUTURES_MATCHING_ENABLED is on, a liquidation works its tranche in the book instead of at the mark.
 matchedLiquidation.current = positions.matchedLiquidation;
 builderFeeWiring.scheduleJobs(futuresJobs.host);

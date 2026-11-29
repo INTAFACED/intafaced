@@ -13,6 +13,7 @@ import {
   type CountedDailyLoss,
 } from './daily-loss-source';
 import { dailyLossCopy } from './daily-loss-copy';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type T = ReturnType<typeof dailyLossCopy.useCopy>['t'];
 const LIMIT_RE = /^[0-9]+(\.[0-9]+)?$/;
@@ -24,7 +25,7 @@ function useWhen(): (iso: string) => string {
     (iso: string) => {
       try {
         const zone = timeZone === 'UTC' ? 'UTC' : timeZone === 'UTC+8' ? 'Etc/GMT-8' : undefined;
-        const text = new Intl.DateTimeFormat('en-GB', { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+        const text = dateTimeFormatter({ timeZone: zone, dateStyle: 'medium', timeStyle: 'short' }, 'en-GB').format(new Date(iso));
         return zone ? `${text} ${timeZone}` : text;
       } catch {
         return iso;

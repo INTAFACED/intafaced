@@ -28,8 +28,8 @@ use svc_agents::advisors::portfolio::{self, LedgerBalancesHttp, TradeTickerPrice
 use svc_agents::background;
 use svc_agents::boot;
 use svc_agents::bus::{
-    SELF_FREEZE_APPLIED, SUPPORT_ACCOUNT_FROZEN, TAKEN, on_fill_settled, on_self_freeze,
-    on_support_freeze,
+    SELF_FREEZE_APPLIED, STAFF_ACCOUNT_FROZEN, SUPPORT_ACCOUNT_FROZEN, TAKEN, on_fill_settled,
+    on_self_freeze, on_staff_freeze, on_support_freeze,
 };
 use svc_agents::db::{self, Store};
 use svc_agents::door::{AgentsDoor, DoorConfig, ServiceAuth, system_now};
@@ -996,6 +996,9 @@ fn serve(
                     }
                     if *taken == SUPPORT_ACCOUNT_FROZEN {
                         return on_support_freeze(pool, env);
+                    }
+                    if *taken == STAFF_ACCOUNT_FROZEN {
+                        return on_staff_freeze(pool, env);
                     }
                     let warn = |msg: &str, detail: &str| {
                         log.warn(vec![("detail", Json::str(detail))], msg)

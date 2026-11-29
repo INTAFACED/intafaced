@@ -16,6 +16,7 @@ import type { ChartOrderHost } from '../../charts/chart-host';
 import { deskCopy } from './copy';
 import { zoneName } from './time';
 import { spotVenueCopy } from './venue-copy';
+import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
 
 const NO_LINES: readonly ChartOrderLine[] = [];
 /** How many book levels a side shows, and how many prints the tape lists. */
@@ -111,7 +112,7 @@ export function VenueMarketPanel({
   // The venue's time on the person's own clock ("15 Nov 2026, 17:33:51"), as the venue account panel shows it.
   const asOfText = (iso: string) => {
     try {
-      const text = new Intl.DateTimeFormat('en-GB', { timeZone: zoneName(timeZone), dateStyle: 'medium', timeStyle: 'medium' }).format(
+      const text = dateTimeFormatter({ timeZone: zoneName(timeZone), dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(
         new Date(iso),
       );
       return timeZone === 'device' ? text : `${text} ${timeZone}`;
@@ -119,7 +120,7 @@ export function VenueMarketPanel({
       return iso;
     }
   };
-  const printTime = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { timeZone: zoneName(timeZone), hourCycle: 'h23' });
+  const printTime = (iso: string) => localeTime(new Date(iso), { timeZone: zoneName(timeZone), hourCycle: 'h23' }, 'en-GB');
   const [tab, setTab] = useState<'book' | 'tape'>('book');
   const [bookTapeOpen, setBookTapeOpen] = useState(true);
   const [interval, setChartInterval] = useState<ChartInterval>('15m');

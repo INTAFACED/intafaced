@@ -12,6 +12,7 @@ import { guestCopy } from './support-guest-copy';
 import { guestCreate, guestRefusalWords } from './support-guest';
 import '../../shared/support-desk.css';
 import '../../shared/public-pages.css';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -70,7 +71,7 @@ export function GuestNewRequest() {
       clientRequestId: key.current.id,
     });
     setBusy(false);
-    if (answer.ok) setSent({ email: email.trim(), expires: new Date(answer.data.linkExpiresAt).toLocaleString() });
+    if (answer.ok) setSent({ email: email.trim(), expires: localeDateTime(new Date(answer.data.linkExpiresAt)) });
     else setRefusal(answer);
   }
 

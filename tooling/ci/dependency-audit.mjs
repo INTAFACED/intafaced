@@ -103,12 +103,14 @@ export const DEPENDENCY_FILES = [
  * `note` is the reason it is still here: a path, and the work it is waiting on.
  */
 const KNOWN = {
-  'GHSA-fc5q-39xc-vjpf': {
-    severity: 'high',
-    module: 'picomatch',
+  'RUSTSEC-2026-0620': {
+    severity: 'unrated',
+    module: 'curve25519-dalek@4.1.3 (crate)',
     note:
-      'vitest, vite and @tailwindcss/vite > picomatch (dev dependencies only; `pnpm why picomatch -r --prod` is empty). ' +
-      'Test and build tooling; never runs in a service. No patched picomatch exists yet (affected <= 4.0.7, the latest).',
+      'ed25519-dalek 2 > curve25519-dalek 4.1.3 (svc-ledger, svc-tax, service-kit, svc-matching, svc-academy). The bug is in the ' +
+      'AVX-512 backend, which 4.1.3 compiles only on a nightly compiler (`cfg(all(curve25519_dalek_backend = "simd", nightly))`, ' +
+      'its build.rs sets `nightly` only on that channel); rust-toolchain.toml pins stable 1.100.0, so the serial backend runs. ' +
+      'The fix is in 5.1.0, a major version ed25519-dalek 2 does not take yet.',
   },
 };
 

@@ -38,6 +38,7 @@ import { readRatedTicketIds } from './support-calls';
 import { CATEGORY_VALUES, type Ticket } from './support-schemas';
 import type { SupportField, SupportFieldValue } from '@intafaced/contracts/support-forms';
 import { SUPPORT_MESSAGE_HEADERS_MAX } from '@intafaced/contracts/support-categories';
+import { localeNumber } from '@intafaced/i18n/display';
 import {
   SUPPORT_CATEGORIES,
   SUPPORT_CREATE,
@@ -484,8 +485,8 @@ function NewRequest({
             {headersTooLong && (
               <p className="lt-refusal" role="alert" data-testid="support__headers-cap">
                 {copy.t('headersTooLong', {
-                  max: SUPPORT_MESSAGE_HEADERS_MAX.toLocaleString('en-US'),
-                  count: headers.trim().length.toLocaleString('en-US'),
+                  max: localeNumber(SUPPORT_MESSAGE_HEADERS_MAX, undefined, 'en-US'),
+                  count: localeNumber(headers.trim().length, undefined, 'en-US'),
                 })}
               </p>
             )}

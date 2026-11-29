@@ -24,6 +24,7 @@ import {
   type SessionView,
   type SubmitAnswer,
 } from './trading-session';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type T = ReturnType<typeof embeddedWalletCopy.useCopy>['t'];
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
@@ -317,7 +318,7 @@ export function TradingSession(props: {
   }
 
   const state = current?.state ?? 'none';
-  const time = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : '');
+  const time = (iso: string | null) => (iso ? localeDateTime(new Date(iso)) : '');
   const onNow = state === 'live' && use === 'use';
   const why =
     state === 'live' && use !== 'use'

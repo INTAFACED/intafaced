@@ -1,3 +1,5 @@
+import { dateTimeFormatter } from '@intafaced/i18n/display';
+
 /**
  * Data freshness, as pure logic with no React: is a figure live, stale, unknown or refused,
  * and how do we print the "as of" time. `now` is always passed in, so tests are deterministic;
@@ -89,7 +91,7 @@ export interface FormatAsOfOptions {
 }
 
 function dayKey(ms: number, timeZone: string | undefined): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
+  return dateTimeFormatter({ timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }, 'en-CA').format(ms);
 }
 
 /**
@@ -101,15 +103,18 @@ export function formatAsOf(asOf: AsOf, options: FormatAsOfOptions = {}): string 
   if (ms == null) return null;
   const { timeZone, locale, now } = options;
   try {
-    const time = new Intl.DateTimeFormat(locale, {
-      timeZone,
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hourCycle: 'h23',
-    }).format(ms);
+    const time = dateTimeFormatter(
+      {
+        timeZone,
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+      },
+      locale,
+    ).format(ms);
     if (now == null || !Number.isFinite(now) || dayKey(ms, timeZone) === dayKey(now, timeZone)) return time;
-    const date = new Intl.DateTimeFormat(locale, { timeZone, month: 'short', day: 'numeric' }).format(ms);
+    const date = dateTimeFormatter({ timeZone, month: 'short', day: 'numeric' }, locale).format(ms);
     return `${date} ${time}`;
   } catch {
     return null;

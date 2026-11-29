@@ -21,6 +21,7 @@ import {
 } from './explorer-api';
 import { BlockerNote, NoteRow, refusalWords, short, TxTable, txStatusWords } from './pages';
 import { classifyQuery, pathFor, type ExplorerQuery } from './search';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * Chain home (D-explorer-07): the explorer search, the latest blocks and transactions on the network the indexer reads,
@@ -55,7 +56,7 @@ function LatestBlocks({ api, chain, locale, t }: { api: ExplorerApi; chain: Chai
     `explorer:blocks:${chainId ?? 'none'}`,
   );
   const headers = [t('hdrBlock'), t('hdrTime'), t('hdrTxs'), t('hdrGas')];
-  const when = (date: Date) => date.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  const when = (date: Date) => localeDateTime(date, { dateStyle: 'medium', timeStyle: 'short' }, locale);
   const { resource } = blocks;
   let body: ReactNode;
   let asOf: string | null = null;

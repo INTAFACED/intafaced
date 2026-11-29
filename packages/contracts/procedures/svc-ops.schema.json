@@ -25542,6 +25542,7 @@
                                     "enum": [
                                       "stamp_missing",
                                       "position_differs",
+                                      "integrity_differs",
                                       "written_after_cutoff",
                                       "read_missing",
                                       "cutoff_invalid",
@@ -25630,6 +25631,7 @@
                               "enum": [
                                 "stamp_missing",
                                 "position_differs",
+                                "integrity_differs",
                                 "written_after_cutoff",
                                 "read_missing",
                                 "cutoff_invalid",

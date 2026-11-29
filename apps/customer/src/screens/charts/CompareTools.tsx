@@ -17,6 +17,7 @@ import { firstHeldValue, percentBase, rebasePoints, type ChartStyle, type DrawnP
 import { chartsCopy } from './copy';
 import { OWNER_VALUE_UNSET, ownerValue, useChartOwnerValues } from './owner-values';
 import { boxColours } from '../../shared/box-colours';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const COMPARE_TOKENS = ['--if-ma-1', '--if-ma-2', '--if-ma-3'] as const;
 export const PUBLISH_UNAVAILABLE = 'trade.chart.publish_unavailable' as const;
@@ -188,7 +189,7 @@ export function CompareTools({
   const exportBars = () => {
     const range = host?.chart.timeScale().getVisibleLogicalRange() ?? null;
     const shown = visibleBars(bars, range);
-    const csv = barsCsv(shown, market.symbol, interval, zoneName(timeZone) ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
+    const csv = barsCsv(shown, market.symbol, interval, zoneName(timeZone) ?? dateTimeFormatter().resolvedOptions().timeZone);
     download(`${fileStem(market.symbol, interval)}.csv`, URL.createObjectURL(new Blob([csv], { type: 'text/csv' })), true);
   };
 

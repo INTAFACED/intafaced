@@ -72,7 +72,7 @@ test('the six garden rules fire on their weeds and name the fix', { skip: !exist
       (l) =>
         l.includes('no-wait-for-timeout') &&
         l.includes(
-          'agePast (the test-age helper in apps/customer/tests/real-app; svc-trade, svc-campaigns and svc-bank have the door today',
+          'agePast (the test-age helper in apps/customer/tests/real-app; a service with TEST_AGE_DOOR in tooling/scripts/local-stack-services has the door',
         ) &&
         l.includes('locator, response or event') &&
         l.includes('oxlint-disable-next-line garden/no-wait-for-timeout -- why'),

@@ -52,6 +52,7 @@ import type { Access } from './venue-access';
 import { VenueReviewRows } from './VenueReviewRows';
 import { VerifyNote } from './VenueVerifyDesk';
 import { SpotShortOffer, useAccountMode } from '../../../features/trade';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /** What a ticket is asked to hold by the DOM, the chart or one-click close (J-charts-desk-14). */
 export interface TicketPick {
@@ -712,7 +713,7 @@ function TicketOutcome({
   if (o.accepted && expireAt && sent.clientOrderKey.startsWith('spot-cond:')) {
     return (
       <p className="lt-note" data-testid="venue-ticket-outcome" data-outcome="gtd-resting" data-expire-at={expireAt}>
-        {t('Gtd placed', { at: new Date(expireAt).toLocaleString() })}
+        {t('Gtd placed', { at: localeDateTime(new Date(expireAt)) })}
       </p>
     );
   }

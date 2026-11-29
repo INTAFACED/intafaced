@@ -37,6 +37,7 @@ import { balanceEntriesHref } from './balance-entries-model';
 import { SourceActivity } from './SourceActivity';
 import { NO_FILTERS } from './activity-filter';
 import { WhereSide, type DepositsRead } from './WhereSide';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /** How many lines of activity Assets shows; the rest are on /money/activity. */
 const RECENT_LINES = 5;
@@ -912,7 +913,7 @@ function VenueSource({
                   {displayAmount(p.equity)}
                 </td>
                 <td data-cell="ends" data-label={t('Lock-up ends')} data-value={p.lockUpEndsAt}>
-                  {new Date(p.lockUpEndsAt).toLocaleString()}
+                  {localeDateTime(new Date(p.lockUpEndsAt))}
                 </td>
                 <ValueCells
                   valued={valued}

@@ -18,6 +18,7 @@ import type { ChartApi, ChartHost, ChartLib, ChartSeries } from './chart-host';
 import { viewKeys } from './chart-keys';
 import { DEFAULT_CHART_SETTINGS, type ChartSettings } from './chart-settings';
 import type { PriceLine } from './price-lines';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 // The chart's own frame (wc-root, wc-stage's floor height): loaded wherever the chart is drawn, not only on /charts.
 import './charts.css';
 import {
@@ -279,15 +280,18 @@ export function WorkbenchChart({
 
   const formatTime = useMemo(
     () => (seconds: number) =>
-      new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : language, {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23',
-        ...(timeZone ? { timeZone } : {}),
-      }).format(seconds * 1000),
+      dateTimeFormatter(
+        {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hourCycle: 'h23',
+          ...(timeZone ? { timeZone } : {}),
+        },
+        language === 'en' ? 'en-GB' : language,
+      ).format(seconds * 1000),
     [language, timeZone],
   );
   const byTime = useMemo(() => new Map(candles.map((c) => [Math.floor(c.t / 1000), c])), [candles]);

@@ -66,6 +66,7 @@ import { VenueAccount as VenueAccountPanel } from './VenueAccount';
 import { intervalText } from './venue-funding-logic';
 import { Ticket, percentOf } from './VenueTicket';
 import { Blotter, closeWorstPrice } from './VenueBlotter';
+import { localeTime } from '@intafaced/i18n/display';
 
 export { percentOf, totalToCommit } from './VenueTicket';
 export { closeMarketPrice, closeWorstPrice } from './VenueBlotter';
@@ -473,7 +474,7 @@ function ContractStrip({ market, test }: { market: VenueMarket; test: boolean })
                 </span>{' '}
                 {t('Funding next')}{' '}
                 <time dateTime={funding.nextFundingAt} data-testid="venue-funding-next">
-                  {new Date(funding.nextFundingAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}
+                  {localeTime(new Date(funding.nextFundingAt), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}
                 </time>
               </>
             ) : (

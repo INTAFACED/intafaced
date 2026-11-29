@@ -5,6 +5,7 @@ import { test, expect } from './journey.mjs';
 import { EDGE, journeyState, times, toUnits } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { closedBarsSince, tapeWindow } from './tape.mjs';
+import { FIRST_BACKTEST_WAIT } from './resample-window.mjs';
 import { answerAfterNavigation } from './navigation.mjs';
 
 // J-algo-dev-01, in the running app (docs/roadmap/journeys.json): build a first strategy, save it and backtest it on
@@ -345,8 +346,9 @@ test(`${J} #5 sets cash, a window, the fee, slippage and delay, and runs with sl
   page,
 }) => {
   test.setTimeout(15 * 60_000);
-  // The TEST market maker trades about once a minute: fix the window once the last hour holds enough closed bars.
-  const { from, to } = await tapeWindow(WINDOW_MINUTES);
+  // The TEST market maker trades about once a minute: fix the window once the last hour holds a closed round trip of the
+  // strategy, so #6's run has a sale to close its purchase and #7 its trade statistics.
+  const { from, to } = await tapeWindow(WINDOW_MINUTES, FIRST_BACKTEST_WAIT);
   await signIn(page, developer());
   // The strategy now trades by signal rules: TEST inputs on 1 minute bars of the local TEST market, saved as version 3.
   await page.goto('/quant/studio');
