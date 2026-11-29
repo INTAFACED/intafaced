@@ -154,6 +154,15 @@ export function venueTargets(routes, node) {
 /** Signed in on the demo world, the room connects the TEST wallet where it asks, once it has loaded. */
 async function landed(page, target) {
   if (target.venue) await connectDemoWallet(page, target.venue);
+  await parkPointer(page);
+}
+
+/**
+ * The pointer off the page, so no hover is drawn in the shot: a click on landing (Connect TEST Wallet) left it over
+ * /trade/spot's chart, which drew its crosshair where it sat, at a different place on each side (#11334).
+ */
+export async function parkPointer(page) {
+  await page.mouse.move(-1, -1);
 }
 
 /** A static server for a built folder, with the production headers and a report endpoint. SPA fallback to index.html. */
@@ -409,9 +418,21 @@ export async function fitToPage(page, { tries = 6 } = {}) {
   const { width, height: floor } = page.viewportSize();
   const want = async () => Math.min(Math.max(floor, await page.evaluate(() => Math.ceil(document.documentElement.scrollHeight))), 12_000);
   let settled = false;
+  let regrown = false;
   for (let i = 0; i < tries; i++) {
     const full = await want();
-    if (i > 0 && full === page.viewportSize().height) return { settled, fits: true };
+    if (i > 0 && full === page.viewportSize().height) {
+      if (regrown || full === floor) return { settled, fits: true };
+      // scrollHeight never reads less than the viewport, so a room that was taller while it loaded still reads the
+      // height it was grown to, its last rows empty (/p2p/methods shot 1759 px on one side, 1183 on the other: #11334).
+      // Once, from the floor again: the height it grows to now is the settled room's own.
+      regrown = true;
+      await page.setViewportSize({ width, height: floor });
+      settled = await settle(page);
+      if (!settled) break;
+      i = 0;
+      continue;
+    }
     if (full !== page.viewportSize().height) await page.setViewportSize({ width, height: full });
     settled = await settle(page);
     // A layout that never stops moving gives no height to hold to.
