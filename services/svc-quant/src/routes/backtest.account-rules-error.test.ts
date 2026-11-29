@@ -16,7 +16,11 @@ describe('backtest.accountRules refusal status', () => {
       limits: { maxOps: 5_000, maxSource: 8_000 },
     }).createCaller(edgeContext({ headers: { 'x-intafaced-region': 'DE' }, id: 'req-anon' }));
 
-    await expect(caller.backtest.accountRules({ symbol: 'BTC/USDT' })).rejects.toMatchObject({
+    const refused: unknown = await caller.backtest.accountRules({ symbol: 'BTC/USDT' }).then(
+      () => 'answered',
+      (err: unknown) => err,
+    );
+    expect(refused).toMatchObject({
       code: 'BAD_REQUEST',
       message: expect.stringMatching(/^quant\.account_rule_unset — /),
     });
