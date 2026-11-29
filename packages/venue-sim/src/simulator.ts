@@ -1289,8 +1289,10 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       const p = account.positions.get(symbol);
       if (!p || p.size === ZERO) continue;
       const owed = truncate(mul(mul(p.size, mark), rate), 12);
-      // A positive rate: longs pay shorts. A negative one: shorts pay longs.
-      const amount = p.side === 'long' ? sub(ZERO, owed) : owed;
+      // A positive rate: longs pay shorts. A negative one: shorts pay longs. A payer pays at most the margin its position
+      // holds, so funding never drives margin or locked collateral below zero (#9962).
+      const due = p.side === 'long' ? sub(ZERO, owed) : owed;
+      const amount = compare(add(p.margin, due), ZERO) < 0 ? sub(ZERO, p.margin) : due;
       p.margin = add(p.margin, amount);
       const balance = this.lockBalance(
         account,
