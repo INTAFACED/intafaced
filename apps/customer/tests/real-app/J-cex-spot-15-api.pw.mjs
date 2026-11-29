@@ -13,7 +13,7 @@ import { bodyRows, tableIn } from './tables.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { ledgerView } from './venue-door.mjs';
 import { ownSpotMarket } from './own-market.mjs';
-import { DAY, minuteStart, utcDay } from './clock.mjs';
+import { clearOfDayTurn, DAY, dayTurnWait, minuteStart, utcDay } from './clock.mjs';
 import {
   openVenueDesk,
   openVenuePage,
@@ -681,7 +681,12 @@ test(`${J} #10 downloads historical tick, book and trade data: a file for a publ
   page,
   stepPicture,
 }) => {
-  test.setTimeout(300_000);
+  // Every file this step reads is for one UTC day, the print's: start only when the day has the whole step left, or a
+  // print just before 00:00Z lands in the day before the one read after it, and book captures spill into the next.
+  // The timeout asks a second more of the day than the wait does, so a wait computed a moment later is never longer.
+  const oneDay = 300_000;
+  test.setTimeout(oneDay + dayTurnWait(Date.now(), oneDay + 1_000));
+  await clearOfDayTurn(page, oneDay);
   const s = state();
 
   // ── Documented schemas: the venue's prints and book, never an account or order of anyone's ──────────────────────────
@@ -696,8 +701,8 @@ test(`${J} #10 downloads historical tick, book and trade data: a file for a publ
   }
 
   // ── Published files for this market's UTC day: trades, candles and book snapshots ───────────────────────────────────
-  const { symbol } = await printedMarket();
   const today = utcDay(Date.now());
+  const { symbol } = await printedMarket();
   const list = `/api/v1/history/datasets?symbol=${encodeURIComponent(symbol)}`;
   let published = null;
   await expect
