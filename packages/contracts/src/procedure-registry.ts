@@ -1632,7 +1632,12 @@ import {
   OPS_ALERTS_UNSNOOZE,
 } from './ops-alerts-procedures.js';
 
-import { OPS_ANNOUNCEMENTS_ACTIVE, OPS_ANNOUNCEMENTS_LIST, OPS_ANNOUNCEMENTS_CHANGE } from './ops-announcements-procedures.js';
+import {
+  OPS_ANNOUNCEMENTS_ACTIVE,
+  OPS_ANNOUNCEMENTS_LIST,
+  OPS_ANNOUNCEMENTS_CHANGE,
+  OPS_ANNOUNCEMENTS_SAVE,
+} from './ops-announcements-procedures.js';
 
 import { OPS_CAPITAL_SNAPSHOT, OPS_CAPITAL_SCENARIO, OPS_CAPITAL_SET_THRESHOLD } from './ops-capital-procedures.js';
 
@@ -4421,6 +4426,7 @@ const part_ops_announcements_procedures: readonly ProcedureRecord[] = [
   OPS_ANNOUNCEMENTS_ACTIVE,
   OPS_ANNOUNCEMENTS_LIST,
   OPS_ANNOUNCEMENTS_CHANGE,
+  OPS_ANNOUNCEMENTS_SAVE,
 ];
 
 const part_ops_capital_procedures: readonly ProcedureRecord[] = [OPS_CAPITAL_SNAPSHOT, OPS_CAPITAL_SCENARIO, OPS_CAPITAL_SET_THRESHOLD];
