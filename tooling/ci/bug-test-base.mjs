@@ -53,6 +53,11 @@ const JOURNEY = /\.pw\.[cm]?[jt]s$/;
 const TEST_DIRS = new Set(['__tests__', '__fixtures__', '__snapshots__', 'fixtures', 'tests', 'test']);
 /** The errors that are a test's own check failing. */
 export const OWN_CHECK = /^(?:AssertionError|TestingLibraryElementError)\b/;
+// Vitest re-stacks a failed `rejects`/`resolves` matcher on the Error its getter made, so the first line says `Error:`
+// and the first frame is that getter (#11484). A promise that rejected where the test awaited a value is the code
+// throwing, judged as a thrown error is.
+const ASYNC_MATCHER = /^\s*at \S*__VITEST_(?:REJECTS|RESOLVES)__\b/;
+const REJECTED_NOT_RESOLVED = /^Error: promise rejected .* instead of resolving$/;
 /** The compiler's words for an import the base does not have: no such module, no such export. */
 export const IMPORT_CODES = new Set([2305, 2307, 2459, 2460, 2614, 2724, 2792]);
 
@@ -106,6 +111,17 @@ const firstLine = (s) =>
     .find((l) => l.trim() !== '')
     ?.trim() ?? '';
 
+/** A vitest failure message that is the test's own check: an assertion, a query, or a `rejects`/`resolves` matcher. */
+export function ownVitestCheck(message) {
+  const lines = String(message ?? '')
+    .split('\n')
+    .filter((l) => l.trim() !== '');
+  const first = lines[0]?.trim() ?? '';
+  if (OWN_CHECK.test(first)) return true;
+  const frame = lines.find((l) => /^\s*at /.test(l));
+  return first.startsWith('Error: ') && !REJECTED_NOT_RESOLVED.test(first) && ASYNC_MATCHER.test(frame ?? '');
+}
+
 /**
  * One test file's outcome on the base from vitest's JSON reports (one per config the file may belong to).
  * States: caught (failed by its own check), passes, not-loaded, other-error, no-tests.
@@ -115,9 +131,8 @@ export function judgeVitest(absFile, reports) {
   if (!entries.length) return { state: 'no-tests', why: 'no vitest config of its package ran it' };
   const tests = entries.flatMap((e) => e.assertionResults ?? []);
   const failed = tests.filter((t) => t.status === 'failed');
-  const caught = failed.find((t) => (t.failureMessages ?? []).some((m) => OWN_CHECK.test(firstLine(m))));
-  if (caught)
-    return { state: 'caught', why: `${caught.fullName}: ${firstLine(caught.failureMessages.find((m) => OWN_CHECK.test(firstLine(m))))}` };
+  const caught = failed.find((t) => (t.failureMessages ?? []).some(ownVitestCheck));
+  if (caught) return { state: 'caught', why: `${caught.fullName}: ${firstLine(caught.failureMessages.find(ownVitestCheck))}` };
   const fileError = entries.map((e) => firstLine(e.message)).find(Boolean);
   if (fileError && !tests.length) return { state: 'not-loaded', why: fileError };
   if (failed.length)
