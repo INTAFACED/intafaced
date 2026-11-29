@@ -516,24 +516,33 @@ describe('amm v2 calls naming a blocked token refuse protocol.token_blocked', ()
     }),
   ).createCaller(anonymous());
 
+  /** The refusal itself, caught, so a wrong code fails this test's own assertion. */
+  const refusal = (call: Promise<unknown>) =>
+    call.then(
+      () => null,
+      (err: unknown) => err,
+    );
+
   it('amm.paths refuses FORBIDDEN / protocol.token_blocked', async () => {
-    await expect(
-      api.amm.paths({ tokenIn: OTHER, tokenOut: BLOCKED, kind: 'exact_in', amount: '1000', hops: 1, maxHops: null }),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN', message: expect.stringContaining(`protocol.token_blocked: ${BLOCKED}`) });
+    expect(
+      await refusal(api.amm.paths({ tokenIn: OTHER, tokenOut: BLOCKED, kind: 'exact_in', amount: '1000', hops: 1, maxHops: null })),
+    ).toMatchObject({ code: 'FORBIDDEN', message: expect.stringContaining(`protocol.token_blocked: ${BLOCKED}`) });
   });
 
   it('amm.buildSwapV2 refuses FORBIDDEN / protocol.token_blocked', async () => {
-    await expect(
-      api.amm.buildSwapV2({
-        owner: OWNER,
-        kind: 'exact_in',
-        path: [OTHER, BLOCKED],
-        pools: ['0x5555555555555555555555555555555555555555'],
-        amount: '1000',
-        slippageBps: 50,
-        deadline: '1900000000',
-        pull: 'allowance',
-      }),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN', message: expect.stringContaining(`protocol.token_blocked: ${BLOCKED}`) });
+    expect(
+      await refusal(
+        api.amm.buildSwapV2({
+          owner: OWNER,
+          kind: 'exact_in',
+          path: [OTHER, BLOCKED],
+          pools: ['0x5555555555555555555555555555555555555555'],
+          amount: '1000',
+          slippageBps: 50,
+          deadline: '1900000000',
+          pull: 'allowance',
+        }),
+      ),
+    ).toMatchObject({ code: 'FORBIDDEN', message: expect.stringContaining(`protocol.token_blocked: ${BLOCKED}`) });
   });
 });
