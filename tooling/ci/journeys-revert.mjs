@@ -365,32 +365,76 @@ export function coveredSteps(titles, bad) {
   return out;
 }
 
-/** Start the journeys revert for the steps no earlier run started for `bad`. Returns the steps it started, [] when none
- *  were left, or null on a failed start. */
+/** Start the journeys revert for the steps no earlier run started for `bad`, one run a batch that fits GitHub's group
+ *  limit (bisectDispatches). Returns `started`, the steps whose run started, and `missed`, those whose run failed to
+ *  start; both empty when every step was already started. */
 async function startRevert(gh, repo, { good, bad, steps, redRun, confirm = false, revertPr = null, settle = false }) {
   const { json } = await gh('GET', `/repos/${repo}/actions/workflows/main-bisect.yml/runs?per_page=50`);
   const titles = (json?.workflow_runs ?? []).map((r) => r.display_title ?? r.name);
   const covered = confirm || settle ? new Set() : coveredSteps(titles, bad);
   const left = steps.filter((x) => !covered.has(x));
-  if (!left.length) return [];
-  const inputs = {
+  if (!left.length) return { started: [], missed: [] };
+  const started = [];
+  const missed = [];
+  for (const inputs of bisectDispatches({ good, bad, steps: left, redRun, confirm, revertPr, settle })) {
+    const r = await gh('POST', `/repos/${repo}/actions/workflows/main-bisect.yml/dispatches`, { ref: 'main', inputs });
+    (r.status === 204 || r.status === 0 ? started : missed).push(...inputs.journeys.split(','));
+  }
+  return { started, missed };
+}
+
+/** GitHub starts no run whose concurrency group passes this many characters: the run ends `failure` with no jobs
+ *  (#9261, runs 44768303533 and 44768324557). */
+export const BISECT_GROUP_MAX = 400;
+
+/** main-bisect.yml's concurrency group for a journeys run's inputs (workflow-concurrency.test.mjs holds it to the
+ *  workflow's own expression). Pure. */
+export const bisectGroup = ({ confirm = '', base, bad, journeys }) =>
+  `main-bisect-journeys${confirm === 'true' ? '-confirm' : confirm === 'settle' ? '-settle' : ''}-${base}-${bad}-${journeys}`;
+
+/** The main-bisect.yml dispatches (their inputs) that start the journeys revert for `steps`: as few as fit, each
+ *  within BISECT_GROUP_MAX, since the group holds its steps and an expression can neither measure nor hash them (#9283).
+ *  A journey's steps stay in one run, so a settle opens one issue per journey; two runs that name the same culprit
+ *  open one revert (its revert/auto- branch exists for the second). Pure. */
+export function bisectDispatches({ good, bad, steps, redRun, confirm = false, revertPr = null, settle = false }) {
+  const inputs = (list) => ({
     good,
     bad,
-    journeys: left.join(','),
+    journeys: list.join(','),
     red_run: String(redRun),
     base: 'main',
     ...(confirm ? { confirm: 'true', revert_pr: String(revertPr) } : {}),
     ...(settle ? { confirm: 'settle' } : {}),
-  };
-  const r = await gh('POST', `/repos/${repo}/actions/workflows/main-bisect.yml/dispatches`, { ref: 'main', inputs });
-  return r.status === 204 || r.status === 0 ? left : null;
+  });
+  const fits = (list) => bisectGroup(inputs(list)).length <= BISECT_GROUP_MAX;
+  // Whole journeys, in order of first mention; one too long for a run alone is split by step.
+  const journeyOf = (step) => String(step).split('#')[0];
+  const order = [...new Set(steps.map(journeyOf))];
+  const parts = order.flatMap((j) => {
+    const own = steps.filter((x) => journeyOf(x) === j);
+    if (fits(own)) return [own];
+    const split = [];
+    for (const x of own) {
+      const last = split.at(-1);
+      if (last && fits([...last, x])) last.push(x);
+      else split.push([x]);
+    }
+    return split;
+  });
+  const batches = [];
+  for (const part of parts) {
+    const last = batches.at(-1);
+    if (last && fits([...last, ...part])) last.push(...part);
+    else batches.push([...part]);
+  }
+  return batches.map(inputs);
 }
 
 /** A red no single merge explains is settled by running its steps alone on main's head (main-bisect.yml, confirm:
- *  settle). Returns the steps started, or null when main's head can't be read or the start failed. */
+ *  settle). Returns startRevert's `started` and `missed`; every step is missed when main's head can't be read. */
 async function startSettle(gh, repo, { steps, redRun }) {
   const { json } = await gh('GET', `/repos/${repo}/commits/main`);
-  if (!SHA.test(json?.sha ?? '')) return null;
+  if (!SHA.test(json?.sha ?? '')) return { started: [], missed: steps };
   return startRevert(gh, repo, { good: json.sha, bad: json.sha, steps, redRun, settle: true });
 }
 
@@ -473,25 +517,28 @@ async function trigger(env) {
       `Journeys revert: no step passed on \`${prevRun.head_sha.slice(0, 10)}\` (or came new in a journey file changed since) and then failed outright; nothing to revert.`,
     ]);
   if (prevRun.head_sha === run.head_sha) {
-    const settled = await startSettle(gh, repo, { steps, redRun: run.id });
+    const { started, missed } = await startSettle(gh, repo, { steps, redRun: run.id });
     summary([
-      `Journeys revert: ${steps.join(', ')} broke with no commit between the runs, so there is nothing to revert. ${settled?.length ? "Started the settle run: the steps run alone on main's head." : 'The settle run did not start.'}`,
+      `Journeys revert: ${steps.join(', ')} broke with no commit between the runs, so there is nothing to revert. ${started.length ? `Started the settle run: ${started.join(', ')} run alone on main's head.` : ''}${missed.length ? ` The settle run did not start for ${missed.join(', ')}.` : ''}`,
     ]);
-    if (!settled?.length) return 1;
+    if (missed.length) return 1;
     return;
   }
-  const started = await startRevert(gh, repo, { good: prevRun.head_sha, bad: run.head_sha, steps, redRun: run.id });
+  const { started, missed } = await startRevert(gh, repo, { good: prevRun.head_sha, bad: run.head_sha, steps, redRun: run.id });
   summary([
     `### Journeys revert`,
     '',
     `${steps.join(', ')} passed (or came new) on \`${prevRun.head_sha.slice(0, 10)}\` (run ${prevRun.id}) and failed outright on \`${run.head_sha.slice(0, 10)}\` (run ${run.id}).`,
-    started === null
-      ? 'Dispatch failed.'
-      : started.length
-        ? `Dispatched main-bisect.yml for ${started.join(', ')} to find the culprit and open its revert.`
-        : 'The early start (as the shards ended) already dispatched main-bisect.yml for these steps; nothing new.',
+    started.length || missed.length
+      ? [
+          started.length ? `Dispatched main-bisect.yml for ${started.join(', ')} to find the culprit and open its revert.` : '',
+          missed.length ? `Dispatch failed for ${missed.join(', ')}.` : '',
+        ]
+          .filter(Boolean)
+          .join(' ')
+      : 'The early start (as the shards ended) already dispatched main-bisect.yml for these steps; nothing new.',
   ]);
-  if (started === null) return 1;
+  if (missed.length) return 1;
 }
 
 // ── find ───────────────────────────────────────────────────────────────────
@@ -663,21 +710,23 @@ async function settle(env) {
   const repo = env.GITHUB_REPOSITORY;
   const reason = String(env.REASON);
   const steps = parseSteps(env.STEPS);
-  const started = await startSettle(client(env.GH_TOKEN), repo, { steps, redRun: env.RED_RUN });
-  if (started?.length)
-    return summary([
-      '### Journeys revert: the steps run alone on main',
-      '',
-      reason,
-      '',
-      `Started the settle run: ${steps.join(', ')} run alone on main's head. Passing, each gets a \`flaky\` issue unless the probe names a merge; failing again, its journey gets a \`regression\` issue.`,
-    ]);
+  const { started, missed: unstarted } = await startSettle(client(env.GH_TOKEN), repo, { steps, redRun: env.RED_RUN });
+  const ran = `Started the settle run: ${started.join(', ')} run alone on main's head. Passing, each gets a \`flaky\` issue unless the probe names a merge; failing again, its journey gets a \`regression\` issue.`;
+  // The steps whose run did not start (all of them, or a batch: bisectDispatches) get their break issues now.
+  if (!unstarted.length) return summary(['### Journeys revert: the steps run alone on main', '', reason, '', ran]);
   const notes = breakIssueNotes({
-    steps,
+    steps: unstarted,
     reason: `${reason.slice(0, 300)}; and the run of the steps alone on main's head did not start`,
     redRunUrl: `https://github.com/${repo}/actions/runs/${env.RED_RUN}`,
   }).map((n) => ({ ...n, opens: true }));
-  summary(['### Journeys revert: the steps run alone on main', '', reason, '', ...(await noteBreakIssues(env.GH_TOKEN, repo, notes))]);
+  summary([
+    '### Journeys revert: the steps run alone on main',
+    '',
+    reason,
+    '',
+    ...(started.length ? [ran, ''] : []),
+    ...(await noteBreakIssues(env.GH_TOKEN, repo, notes)),
+  ]);
   return 1;
 }
 
@@ -1172,9 +1221,14 @@ async function early(env, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)
       }
       const steps = revertSteps(prev, report, changed, leftOut);
       if (!steps.length) continue;
-      const started = await startRevert(gh, repo, { good: prevRun.head_sha, bad: env.HEAD_SHA, steps, redRun: env.RUN_ID });
+      const { started, missed } = await startRevert(gh, repo, { good: prevRun.head_sha, bad: env.HEAD_SHA, steps, redRun: env.RUN_ID });
+      // A step whose run did not start is left to the run-end start (`trigger`), which starts every step no run started.
+      const said = [
+        started.length ? `main-bisect.yml started for ${started.join(', ')}` : '',
+        missed.length ? `dispatch failed for ${missed.join(', ')}, left to the run-end start` : '',
+      ].filter(Boolean);
       lines.push(
-        `- shard ${shard}: ${steps.join(', ')} passed (or came new) on \`${prevRun.head_sha.slice(0, 10)}\` and failed outright here: ${started === null ? 'dispatch failed' : started.length ? `main-bisect.yml started for ${started.join(', ')}` : 'already started'}`,
+        `- shard ${shard}: ${steps.join(', ')} passed (or came new) on \`${prevRun.head_sha.slice(0, 10)}\` and failed outright here: ${said.length ? said.join('; ') : 'already started'}`,
       );
     }
     const shards = jobs.filter((j) => shardOf(j.name));
@@ -1278,7 +1332,14 @@ async function confirm(env) {
   const steps = parseSteps(failingSteps(pr.body).join(','));
   const redRun = /actions\/runs\/(\d+)/.exec(String(pr.body ?? ''))?.[1];
   if (!steps.length || !redRun) return summary([`Journeys revert, confirm: #${n} names no failing step or red run; nothing to do.`]);
-  const started = await startRevert(gh, repo, { good: env.HEAD_SHA, bad: env.HEAD_SHA, steps, redRun, confirm: true, revertPr: n });
+  const { started, missed } = await startRevert(gh, repo, {
+    good: env.HEAD_SHA,
+    bad: env.HEAD_SHA,
+    steps,
+    redRun,
+    confirm: true,
+    revertPr: n,
+  });
   const culprit = culpritOf(pr.body);
   const cancelled = culprit
     ? await cancelDoomed(gh, repo, { headSha: env.HEAD_SHA, culprit })
@@ -1286,13 +1347,16 @@ async function confirm(env) {
   summary([
     `### Journeys revert, confirm`,
     '',
-    started?.length
-      ? `#${n} merged as \`${env.HEAD_SHA.slice(0, 10)}\`: main-bisect.yml runs ${steps.join(', ')} alone on it.`
-      : 'Dispatch failed.',
+    [
+      started.length ? `#${n} merged as \`${env.HEAD_SHA.slice(0, 10)}\`: main-bisect.yml runs ${started.join(', ')} alone on it.` : '',
+      missed.length ? `Dispatch failed for ${missed.join(', ')}.` : '',
+    ]
+      .filter(Boolean)
+      .join(' '),
     '',
     `Main's journeys runs still going: ${cancelled.length ? cancelled.join('; ') : 'none on another commit'}.`,
   ]);
-  if (!started?.length) return 1;
+  if (missed.length || !started.length) return 1;
 }
 
 /** The confirm run's result on each failing journey's break issue: a comment, never a close. `back` is true (the steps
