@@ -447,10 +447,12 @@ test(`${J} #7 confirm by the emailed link, twice is one subscriber; choose compo
   // A subscribe whose proof-of-work check fails stores no row: refused by name, no subscriber and no mail for the address.
   const other = `status-pow-${RUN}@example.com`;
   const challenge = await publicMutate('statusPage.subscriptions.challenge');
+  const { token, bits } = challenge.json.result.data;
+  expect(bits).toBe(TEST_SAFEGUARDS.challengeBits);
   const failed = await publicMutate('statusPage.subscriptions.subscribe', {
     email: other,
     componentIds: ['trading'],
-    challenge: { token: challenge.json.result.data.token, nonce: 'zzzzzzzz' },
+    challenge: { token, nonce: failingNonce(token, bits) },
   });
   expect(failed.status).toBe(400);
   expect(JSON.stringify(failed.json)).toContain('status.challenge_failed');
