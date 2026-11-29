@@ -66,7 +66,8 @@ export interface BuilderFeeStore {
   /**
    * Our users' accounts on `venueId` that sent an order carrying our builder fee, once per venue account (under the user
    * who sent its first such order), each with the time to read fills from: a minute before the latest fill already
-   * recorded for it, else its first such order.
+   * recorded for it, or its oldest refused fill when that is earlier, so a refused fill is always read and tried again;
+   * else its first such order.
    */
   accounts(venueId: string): Promise<BuilderFeeAccount[]>;
   /**
@@ -95,6 +96,11 @@ const rowId = (row: Pick<LoggedBuilderFee, 'venueId' | 'account' | 'fillId'>) =>
 /** Fills already read are read again for this long, so a fill the venue reports late is not missed; the key keeps it once. */
 export const BUILDER_FEE_READ_OVERLAP_MS = 60_000;
 
+/** A minute before the latest recorded fill, or the oldest refused fill when earlier: a refused fill is read again. */
+function readFrom(latestMs: number, refusedMs: readonly number[]): number {
+  return Math.min(latestMs - BUILDER_FEE_READ_OVERLAP_MS, ...refusedMs);
+}
+
 export class InMemoryBuilderFeeStore implements BuilderFeeStore {
   readonly rows = new Map<string, LoggedBuilderFee>();
   readonly runs = new Map<string, BuilderFeeRunState>();
@@ -104,10 +110,12 @@ export class InMemoryBuilderFeeStore implements BuilderFeeStore {
     return this.orderAccounts()
       .filter((a) => a.account.venueId === venueId)
       .map((a) => {
-        const latest = [...this.rows.values()]
-          .filter((r) => r.venueId === venueId && r.account.owner === a.account.owner && r.account.subAccount === a.account.subAccount)
-          .reduce<number | null>((max, r) => (max === null || r.filledAt.getTime() > max ? r.filledAt.getTime() : max), null);
-        return latest === null ? a : { ...a, since: new Date(latest - BUILDER_FEE_READ_OVERLAP_MS) };
+        const mine = [...this.rows.values()].filter(
+          (r) => r.venueId === venueId && r.account.owner === a.account.owner && r.account.subAccount === a.account.subAccount,
+        );
+        const times = (rows: LoggedBuilderFee[]) => rows.map((r) => r.filledAt.getTime());
+        if (mine.length === 0) return a;
+        return { ...a, since: new Date(readFrom(Math.max(...times(mine)), times(mine.filter((r) => r.status === 'refused')))) };
       });
   }
 
@@ -166,10 +174,17 @@ export class SqlBuilderFeeStore implements BuilderFeeStore {
   constructor(private readonly sql: Sql) {}
 
   async accounts(venueId: string): Promise<BuilderFeeAccount[]> {
-    const rows = await this.sql<{ user_id: string; owner: string; sub_account: string | null; first_at: Date; latest_fill: Date | null }[]>`
-      SELECT a.user_id, a.owner, a.sub_account, a.first_at,
-             (SELECT max(f.filled_at) FROM trade.venue_builder_fees f
-               WHERE f.venue_id = ${venueId} AND f.owner = a.owner AND f.sub_account IS NOT DISTINCT FROM a.sub_account) AS latest_fill
+    const rows = await this.sql<
+      {
+        user_id: string;
+        owner: string;
+        sub_account: string | null;
+        first_at: Date;
+        latest_fill: Date | null;
+        oldest_refused: Date | null;
+      }[]
+    >`
+      SELECT a.user_id, a.owner, a.sub_account, a.first_at, f.latest_fill, f.oldest_refused
       FROM (
         -- One row per venue account: a wallet that sent orders under two of our users is read once, under the user who
         -- sent its first one, so each fill posts under one key with one user.
@@ -184,11 +199,16 @@ export class SqlBuilderFeeStore implements BuilderFeeStore {
         ) per_user
         ORDER BY owner, sub_account, first_at, user_id
       ) a
+      LEFT JOIN LATERAL (
+        SELECT max(filled_at) AS latest_fill, min(filled_at) FILTER (WHERE status = 'refused') AS oldest_refused
+        FROM trade.venue_builder_fees
+        WHERE venue_id = ${venueId} AND owner = a.owner AND sub_account IS NOT DISTINCT FROM a.sub_account
+      ) f ON true
       ORDER BY a.first_at, a.owner`;
     return rows.map((r) => ({
       userId: r.user_id,
       account: { venueId, owner: r.owner, subAccount: r.sub_account },
-      since: r.latest_fill ? new Date(r.latest_fill.getTime() - BUILDER_FEE_READ_OVERLAP_MS) : r.first_at,
+      since: r.latest_fill ? new Date(readFrom(r.latest_fill.getTime(), r.oldest_refused ? [r.oldest_refused.getTime()] : [])) : r.first_at,
     }));
   }
 

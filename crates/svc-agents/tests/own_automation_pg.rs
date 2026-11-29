@@ -1302,7 +1302,7 @@ fn the_fill_consumer_runs_the_trigger_once_and_a_redelivery_after_a_lost_ack_run
         ("id", Json::str("0b8f6a1e-0000-4000-8000-0000000000bb")),
         ("subject", Json::str(FILL_SETTLED.subject())),
         ("version", Json::int(1)),
-        ("occurredAt", Json::str(now.clone())),
+        ("occurredAt", Json::str("2026-11-22T00:00:00.000Z")),
         ("producer", Json::str("svc-trade")),
         ("idempotencyKey", Json::str(format!("fill:{fill_id}"))),
         (
