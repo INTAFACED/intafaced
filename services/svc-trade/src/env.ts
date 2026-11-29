@@ -197,6 +197,12 @@ const schema = serviceEnvSchema
        */
       BANK_URL: z.string().default(''),
       /**
+       * svc-protocol's address, for the monthly ceiling on signatures at the owner's paid wallet provider
+       * (src/venue/paid-signatures.ts), asked as the person before anything their own wallet signs is prepared. Blank:
+       * nothing is counted here.
+       */
+      PROTOCOL_URL: z.string().default(''),
+      /**
        * svc-agents' address, for its gate on a person's own agent's order (J-agents-08 #4 #6: the person's rules and the
        * sub-accounts they gave the agent access to). Blank: every grant and agent order refuses agents.policy_unavailable.
        */

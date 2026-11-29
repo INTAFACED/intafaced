@@ -1,3 +1,4 @@
+import type { PaidSignatureGate } from './paid-signatures.js';
 import { venueGatedList, type VenueGatedBlocker, type VenueGatedContract } from './venue-gated-list.js';
 import {
   VENUE_ELIGIBILITY_LEVEL_UNSET,
@@ -264,6 +265,9 @@ const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 
 export type UserVenueDoorCode =
   | 'trade.user_venue_off'
+  | 'trade.paid_signatures_spent'
+  | 'trade.paid_signature_ceiling_unset'
+  | 'trade.paid_signatures_unavailable'
   | 'trade.demo_unavailable'
   | 'trade.request_expired'
   | 'trade.cancel_all_after_rejected'
@@ -613,6 +617,11 @@ export interface UserVenueDoorDeps {
    * proved they own the account's email, read per order the same way as the trading restriction. wire.ts always passes it.
    */
   readonly emailProof?: EmailProofSource;
+  /**
+   * The monthly ceiling on signatures at the owner's paid wallet provider (paid-signatures.ts): asked before anything the
+   * owner's wallet signs is prepared. Absent, nothing is counted.
+   */
+  readonly paidSignatures?: PaidSignatureGate;
 }
 
 /**
@@ -2295,6 +2304,7 @@ export class UserVenueDoor {
       async (order) => (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'take')).intent,
     );
 
+    if (signer.role === 'owner') await this.deps.paidSignatures?.spend(principal, signer.address, key);
     const prepared = await venue.prepare(account, signer, finalIntent);
     const stored = await this.deps.store.insertOnce(principal.userId, key, prepared, this.deps.now());
     // A concurrent prepare of the same key may have won the insert: the stored action is the one.

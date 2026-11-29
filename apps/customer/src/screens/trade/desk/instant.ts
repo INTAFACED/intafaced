@@ -19,7 +19,7 @@ import {
 } from '@intafaced/contracts/trade-instant-preferences';
 import { useSession } from '../../../features/session/session';
 import { callAs } from '../../../shared/api';
-import { IDENTITY_PREFERENCES_GET } from '@intafaced/contracts/identity-preferences-procedures';
+import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 
 export type InstantState =
   { status: 'signed-out' } | { status: 'loading' } | { status: 'failed' } | { status: 'ready'; value: TradeInstantValue };
@@ -73,9 +73,9 @@ export function useInstantPlacement() {
       if (!userId || ifVersion === null || busy.current) return 'not-saved';
       busy.current = true;
       try {
-        const result = await api.mutate(
-          'identity',
-          'preferences.set',
+        const result = await callAs(
+          api,
+          IDENTITY_PREFERENCES_SET,
           { namespace: TRADE_INSTANT_NAMESPACE, value, ifVersion, clientRequestId: tradeInstantRequestId(userId, ifVersion, value) },
           storedSchema,
         );

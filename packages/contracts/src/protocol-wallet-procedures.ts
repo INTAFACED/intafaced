@@ -45,6 +45,8 @@ import {
   protocolEmbeddedWalletCreateInputSchema,
   protocolEmbeddedWalletOutcomeInputSchema,
   protocolEmbeddedWalletOutcomeOutputSchema,
+  protocolEmbeddedWalletSpendInputSchema,
+  protocolEmbeddedWalletSpendOutputSchema,
   protocolEmbeddedWalletCreateOutputSchema,
   protocolEmbeddedWalletStatusOutputSchema,
 } from './protocol-embedded-wallet.js';
@@ -83,6 +85,12 @@ const refuse = (status: RefusalStatus, ...codes: string[]): Refusals => Object.f
 const join = (...parts: Refusals[]): Refusals => Object.freeze(Object.assign({}, ...parts) as Refusals);
 
 const ADDRESS = '0x00000000000000000000000000000000000a11ce';
+
+/** A signature at the owner's paid wallet provider is refused past this month's ceiling, or while the ceiling is blank. */
+const PAID_SIGNATURES = join(
+  refuse('TOO_MANY_REQUESTS', 'wallet.paid_signatures_spent'),
+  refuse('PRECONDITION_FAILED', 'wallet.paid_signature_ceiling_unset'),
+);
 const ID = '00000000-0000-4000-8000-000000000001';
 const SIGNATURE = `0x${'ab'.repeat(65)}`;
 const SESSION = 'TEST-session';
@@ -525,6 +533,7 @@ export const PROTOCOL_VENUE_WALLET_CHALLENGE = defineProcedure({
     VENUE_SANCTIONS,
     refuse('PRECONDITION_FAILED', 'protocol.wallet_session_unset', 'protocol.venue_connection_ttl_unset'),
     refuse('BAD_REQUEST', 'protocol.wallet_session_origin_unlisted'),
+    PAID_SIGNATURES,
   ),
   input: protocolVenueWalletChallengeInputSchema,
   output: protocolVenueWalletChallengeOutputSchema,
@@ -653,6 +662,27 @@ export const PROTOCOL_EMBEDDED_WALLET_OUTCOME = defineProcedure({
   ],
 });
 
+/**
+ * svc-protocol `embeddedWallet.spend`: svc-trade asks it, with the person's own forwarded principal, before it prepares
+ * anything their own wallet signs. A wallet at the owner's paid provider spends one of this calendar month's (UTC)
+ * signatures; past the month's ceiling the prepare is refused. Any other wallet is not counted.
+ */
+export const PROTOCOL_EMBEDDED_WALLET_SPEND = defineProcedure({
+  ...base,
+  name: 'protocol.embeddedWallet.spend',
+  kind: 'mutation',
+  path: 'embeddedWallet.spend',
+  access: PERSON,
+  refusals: PAID_SIGNATURES,
+  input: protocolEmbeddedWalletSpendInputSchema,
+  output: protocolEmbeddedWalletSpendOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { address: ADDRESS, actionKey: 'venue:owner:approve-agent:1' } },
+    { verdict: 'refuse', input: { address: '0x12', actionKey: 'venue:owner:approve-agent:1' } },
+    { verdict: 'refuse', input: { address: ADDRESS, actionKey: '' } },
+  ],
+});
+
 export const PROTOCOL_WALLET_PROCEDURES = [
   PROTOCOL_WALLET_SESSION_CHALLENGE,
   PROTOCOL_WALLET_SESSION_OPEN,
@@ -687,4 +717,5 @@ export const PROTOCOL_WALLET_PROCEDURES = [
   PROTOCOL_EMBEDDED_WALLET_STATUS,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
+  PROTOCOL_EMBEDDED_WALLET_SPEND,
 ] as const;

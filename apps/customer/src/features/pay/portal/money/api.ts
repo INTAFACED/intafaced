@@ -1,9 +1,9 @@
 import { type PayCap } from '@intafaced/contracts/merchant-control';
-import { payDestinationAddOutputSchema, payRefundItemSchema, type PayExportKind } from '@intafaced/contracts/pay-portal-reads';
+import { payDestinationAddOutputSchema, type PayExportKind } from '@intafaced/contracts/pay-portal-reads';
 import type { ProcedureInput } from '@intafaced/contracts/procedure';
 import * as p from '../schemas';
 import { type PortalTools } from '../api-tools';
-import { PAY_PAYMENT_REFUNDS_GET } from '@intafaced/contracts/pay-payment-procedures';
+import { PAY_PAYMENT_REFUNDS_GET, PAY_PAYMENT_REFUNDS_LIST } from '@intafaced/contracts/pay-payment-procedures';
 import {
   PAY_MERCHANT_CONTROL_GET,
   PAY_MERCHANT_CONTROL_RESERVE,
@@ -92,12 +92,7 @@ export const moneyApi = ({ query, mutate, queryRecord, mutateRecord }: PortalToo
   statementPage: (merchantId: string, q: ListQuery, cursor: string | undefined, signal?: AbortSignal, limit = 50) =>
     queryRecord(PAY_MERCHANT_STATEMENT_LIST, { merchantId, limit, ...only(q), ...(cursor ? { cursor } : {}) }, signal),
   refundPage: (merchantId: string, q: ListQuery & { paymentId?: string }, cursor: string | undefined, signal?: AbortSignal) =>
-    query(
-      'payment.refunds.list',
-      { merchantId, limit: 25, ...only(q), ...(cursor ? { cursor } : {}) },
-      p.page(payRefundItemSchema),
-      signal,
-    ),
+    queryRecord(PAY_PAYMENT_REFUNDS_LIST, { merchantId, limit: 25, ...only(q), ...(cursor ? { cursor } : {}) }, signal),
   refundGet: (refundEventId: string, signal?: AbortSignal) => queryRecord(PAY_PAYMENT_REFUNDS_GET, { refundEventId }, signal),
   destinationPage: (merchantId: string, cursor: string | undefined, signal?: AbortSignal) =>
     queryRecord(PAY_MERCHANT_PAYOUT_DESTINATIONS_LIST, { merchantId, limit: 50, ...(cursor ? { cursor } : {}) }, signal),

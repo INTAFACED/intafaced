@@ -63,6 +63,83 @@ function sampleFromPattern(pattern) {
   return new RegExp(pattern, 'u').test(cand) ? cand : undefined;
 }
 
+/**
+ * The shortest string a plain pattern matches (`^\\d{6}$`, `^(\\d{6}|[0-9A-F]{5}-[0-9A-F]{5})$`): literals, escapes, classes,
+ * groups (their first branch) and quantifiers (their least count, `+` one). Undefined for anything else (lookaround, a
+ * backreference, a negated class), and for a string the pattern itself then refuses.
+ */
+export function sampleFromRegex(pattern) {
+  const CLASS = { d: '0', w: 'a', s: ' ' };
+  let i = 0;
+  const atom = () => {
+    const c = pattern[i];
+    if (c === '\\') {
+      const e = pattern[i + 1];
+      i += 2;
+      if (e in CLASS) return CLASS[e];
+      if (/[A-Za-z0-9]/.test(e)) throw new Error('escape');
+      return e;
+    }
+    if (c === '[') {
+      const end = pattern.indexOf(']', i + 2);
+      if (end < 0 || pattern[i + 1] === '^') throw new Error('class');
+      const body = pattern.slice(i + 1, end);
+      i = end + 1;
+      return body[0] === '\\' ? (CLASS[body[1]] ?? body[1]) : body[0];
+    }
+    if (c === '(') {
+      i += pattern.startsWith('(?:', i) ? 3 : 1;
+      if (pattern[i] === '?') throw new Error('lookaround');
+      const first = seq();
+      while (pattern[i] === '|') {
+        i++;
+        seq();
+      }
+      if (pattern[i] !== ')') throw new Error('group');
+      i++;
+      return first;
+    }
+    if (c === '.') {
+      i++;
+      return 'a';
+    }
+    if ('*+?{|)'.includes(c)) throw new Error('quantifier');
+    i++;
+    return c;
+  };
+  const seq = () => {
+    let out = '';
+    while (i < pattern.length && pattern[i] !== '|' && pattern[i] !== ')' && pattern[i] !== '$') {
+      const a = atom();
+      let n = 1;
+      const q = pattern[i];
+      if (q === '*' || q === '?') {
+        n = 0;
+        i++;
+      } else if (q === '+') i++;
+      else if (q === '{') {
+        const m = /^\{(\d+)(?:,\d*)?\}/.exec(pattern.slice(i));
+        if (!m) throw new Error('brace');
+        n = Number(m[1]);
+        i += m[0].length;
+      }
+      if (pattern[i] === '?') i++; // a lazy quantifier
+      out += a.repeat(n);
+    }
+    return out;
+  };
+  try {
+    if (pattern[i] === '^') i++;
+    const out = seq();
+    if (pattern[i] === '|') return undefined; // a top-level alternation the anchors split
+    if (pattern[i] === '$') i++;
+    if (i !== pattern.length) return undefined;
+    return new RegExp(pattern, 'u').test(out) ? out : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function candidates(schema, depth = 0, key = '') {
   if (!schema || typeof schema !== 'object' || depth > 8) return [null];
   if ('const' in schema) return [schema.const];
@@ -110,9 +187,9 @@ function candidates(schema, depth = 0, key = '') {
       let list = STRINGS.filter((s) => s.length >= min && s.length <= max);
       if (schema.pattern) {
         const re = new RegExp(schema.pattern, 'u');
-        const synth = sampleFromPattern(schema.pattern);
+        const synth = [sampleFromPattern(schema.pattern), sampleFromRegex(schema.pattern)].filter((x) => x !== undefined);
         list = [
-          ...(synth ? [synth] : []),
+          ...synth,
           ...STRINGS,
           ...Array.from({ length: 6 }, (_, i) => 'a'.repeat(Math.max(1, min + i))),
           ...Array.from({ length: 6 }, (_, i) => '1'.repeat(Math.max(1, min + i))),
@@ -396,7 +473,12 @@ export function samplesFor(record, doorValid) {
     json = {};
   }
   // A door record takes the door's own accepted input, or none: a schema-only guess may be one its handler refuses.
-  const tries = doorValid ? [doorValid.get(record.path)].filter((v) => v !== undefined) : [...candidates(json), undefined, {}];
+  // An object whose refine wants one of its optional fields (`exactly one of totpCode, recoveryCode or webauthn`) is tried
+  // with each optional field set, after its own candidates.
+  const own = candidates(json);
+  const tries = doorValid
+    ? [doorValid.get(record.path)].filter((v) => v !== undefined)
+    : [...own, ...optionalCombos(json, own[0]), undefined, {}];
   for (const v of tries) {
     if (ok(v)) {
       accept = v;

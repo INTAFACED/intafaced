@@ -509,7 +509,7 @@ if (!available) {
           key: 'route-key-0002',
           ...who,
         });
-        const input = { ruleId: 'rule-1', labels: { team: 'ops' }, key: 'group-key-0002', ...who };
+        const input = { ruleId: 'rule-1', labels: { team: 'ops', env: 'test' }, key: 'group-key-0002', ...who };
         const first = await store.groupingSend(input);
         expect(first).toMatchObject({ code: VENDOR_EMAIL, suppressed: null });
         await store.createSilence({
@@ -526,6 +526,12 @@ if (!available) {
         );
         expect(reused).toMatchObject({ error: { code: OPS_IDEMPOTENCY_CONFLICT } });
         expect(await store.groupingSend(input)).toEqual(first);
+        // The same labels in another key order are the same change and replay.
+        const reordered = await store.groupingSend({ ...input, labels: { env: 'test', team: 'ops' } }).then(
+          (receipt) => ({ receipt }),
+          (error: unknown) => ({ error }),
+        );
+        expect(reordered).toEqual({ receipt: first });
       } finally {
         await sql.end();
         await database.drop();

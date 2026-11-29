@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from './procedure.js';
 import { authenticationOptions, registrationOptions } from './identity-call-schemas.js';
+import { jsonValueSchema } from './procedure-strict-schema.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
 /** svc-identity `webauthn.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
@@ -71,6 +72,34 @@ export const IDENTITY_WEBAUTHN_LIST = defineProcedure({
   ),
   samples: [
     { verdict: 'accept', input: { limit: 1 } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const IDENTITY_WEBAUTHN_REGISTER_VERIFY = defineProcedure({
+  ...base,
+  name: 'identity.webauthn.registerVerify',
+  kind: 'mutation',
+  path: 'webauthn.registerVerify',
+  access: { caller: 'signedIn' },
+  refusals: {},
+  input: z.object({
+    id: z.string().min(1),
+    rawId: z.string().min(1),
+    type: z.literal('public-key'),
+    response: z.object({
+      clientDataJSON: z.string().min(1),
+      attestationObject: z.string().min(1),
+      transports: z.array(z.string()).optional(),
+    }),
+    clientExtensionResults: z.record(z.string(), jsonValueSchema).optional(),
+  }),
+  output: z.object({ credentialId: z.string() }),
+  samples: [
+    {
+      verdict: 'accept',
+      input: { id: 'USDC', rawId: 'USDC', type: 'public-key', response: { clientDataJSON: 'USDC', attestationObject: 'USDC' } },
+    },
     { verdict: 'refuse', input: 42 },
   ],
 });

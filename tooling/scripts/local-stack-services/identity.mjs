@@ -108,6 +108,17 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
           'LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=turnkey',
         )
       : {}),
+    // With the owner's provider on, an account whose email starts with `LOCAL_STACK_EMBEDDED_WALLET_WALKERS` (the
+    // automated walkers' sign-up prefix) gets its new wallet at the TEST provider; `LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK`
+    // names the one walker account opted in to the owner's provider (#11567).
+    ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey' && process.env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS
+      ? {
+          IDENTITY_EMBEDDED_WALLET_WALKERS: `TEST:${process.env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS}`,
+          ...(process.env.LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK
+            ? { IDENTITY_EMBEDDED_WALLET_OWNER_WALK: `TEST:${process.env.LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK}` }
+            : {}),
+        }
+      : {}),
     IDENTITY_TRADE_ADMISSION_SECRET: secrets.tradeAdmission,
     IDENTITY_PAY_ADMISSION_SECRET: secrets.payAdmission,
     // Owner pay-scope grant. Identity asks pay at login. Unset leaves sessions without pay:*.
