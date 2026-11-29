@@ -385,8 +385,8 @@ export function safeDownloadFileName(input: {
 
 export interface HistoryDatasetsPort {
   readonly bookIntervalMs: number | null;
-  /** Where the published files come from: our own book, or (our own book off) the outside venue's public prints. */
-  readonly source: HistorySource;
+  /** Where the published files come from: our own book (the default), or (our own book off) the venue's public prints. */
+  readonly source?: HistorySource;
   listDatasets(filter?: { symbol?: string; kind?: HistoryDatasetKind; day?: string }): Promise<HistoryDatasetManifest[]>;
   downloadDataset(id: string): Promise<HistoryDatasetDownload | null>;
 }
