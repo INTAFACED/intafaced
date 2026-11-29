@@ -184,6 +184,26 @@ const PASSWORD = 'correct horse battery staple';
       expect(again.sessionId).not.toBe(used.sessionId);
     });
 
+    it('reports the actual last use after an idle refresh', async () => {
+      const { listSessions } = await import('./auth/list-sessions.js');
+      const { handle, userId } = await account();
+      const first = await login(handle);
+      await idleFor(first.sessionId, 40);
+      const before = await listSessions(db.sql, userId, 10);
+      const lastUse = before.sessions.find((seat) => seat.id === first.sessionId)!.lastUsedAt;
+
+      // The timer refreshes with no use: Security still shows the last real use, 40 minutes ago.
+      const rotated = await auth.refresh(first.refreshToken, { idle: true });
+      const after = await listSessions(db.sql, userId, 10);
+      expect(after.sessions.find((seat) => seat.id === rotated.sessionId)?.lastUsedAt).toEqual(lastUse);
+
+      // A refresh after use moves the last use to that refresh.
+      const used = await auth.refresh(rotated.refreshToken);
+      const [row] = await db.sql<Array<{ created_at: Date }>>`SELECT created_at FROM sessions WHERE id = ${used.sessionId}`;
+      const latest = await listSessions(db.sql, userId, 10);
+      expect(latest.sessions.find((seat) => seat.id === used.sessionId)?.lastUsedAt).toEqual(row!.created_at);
+    });
+
     it('counts a stored own time shorter than one access token’s life as that life', async () => {
       const { handle, userId } = await account();
       const first = await login(handle);

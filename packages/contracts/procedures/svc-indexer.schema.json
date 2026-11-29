@@ -2172,7 +2172,7 @@
           },
           "symbol": {
             "type": "string",
-            "minLength": 1
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,}\\S)\\s*$"
           }
         },
         "required": ["chainId", "symbol"]
