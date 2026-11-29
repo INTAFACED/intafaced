@@ -1631,3 +1631,69 @@ fn carries_no_prompt_no_answer_and_no_vendor_model_id_on_the_wire() {
     assert!(serialised.contains("plan"));
     assert!(!serialised.contains("reasoning-lg"));
 }
+
+/// #10290: a funded hold reads the person's funds without a second pool connection, so a one-connection pool answers.
+#[test]
+fn reserve_with_person_funds_does_not_deadlock_on_a_one_connection_pool() {
+    use std::sync::mpsc;
+    use svc_agents::db;
+    use svc_agents::metering::ports::LedgerOnly;
+    use svc_agents::runtime::funds::{Balances, FUNDS_READ_DEADLINE_MS, PersonFunds};
+
+    struct FixedBalances(Amount);
+    impl Balances for FixedBalances {
+        fn available(&self, _: &str, _: &str) -> Result<Amount, String> {
+            Ok(self.0)
+        }
+    }
+
+    let Some(w) = World::new() else {
+        return;
+    };
+    w.cap(USER_A, "100", "cap:pool-deadlock");
+    let session = w.open();
+    let tiny = Arc::new(db::open(&w.db.url, "svc-agents", 1, false).unwrap());
+    let funds = PersonFunds {
+        payment: Box::new(LedgerOnly),
+        balances: Box::new(FixedBalances(amt("100"))),
+        wallets: None,
+        chain: None,
+        deadline_ms: FUNDS_READ_DEADLINE_MS,
+    };
+    let (tx, rx) = mpsc::channel();
+    let pool_holder = Arc::clone(&tiny);
+    let session_id = session.id.clone();
+    let worker = std::thread::spawn(move || {
+        let r = holds::reserve(
+            pool_holder.pool().unwrap(),
+            &ReserveInput {
+                user_id: USER_A,
+                session_id: &session_id,
+                reservation_key: "hold:pool-deadlock",
+                asset_id: FEE,
+                amount: amt("1"),
+                now: system_now(),
+                agent_cap: None,
+                funds: Some((&funds, "probe")),
+                overage_grace: None,
+                team_run: false,
+            },
+        );
+        let _ = tx.send(r);
+    });
+    match rx.recv_timeout(Duration::from_secs(2)) {
+        Ok(res) => {
+            worker.join().unwrap();
+            assert!(res.is_ok(), "expected hold to succeed, got {res:?}");
+        }
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            tiny.end();
+            worker.join().unwrap();
+            panic!("holds::reserve with PersonFunds deadlocked on a 1-connection pool");
+        }
+        Err(mpsc::RecvTimeoutError::Disconnected) => {
+            worker.join().unwrap();
+            panic!("worker disconnected before answering");
+        }
+    }
+}
