@@ -1176,3 +1176,28 @@ fn stop_retry_includes_the_window_already_billed() {
     let receipt = answer.get("run").unwrap().get("stop").unwrap();
     assert_eq!(s(receipt, "billed"), format_amount(expected));
 }
+
+/// #10083: a full batch of idle paused runs (no step in flight) is no work for the ticker, so it never keeps a queued
+/// run from advancing: the run goes on without the page, one step at a time.
+#[test]
+fn an_idle_paused_batch_does_not_starve_a_queued_run() {
+    let w = world_or_skip!();
+    let door = w.plain();
+    for i in 0..50 {
+        let run = begin(&door, 1, &format!("background:db:paused-{i}"), "inapp");
+        let run_id = s(&run, "runId");
+        let paused = ok(call(
+            &door,
+            USER,
+            "run.background.pause",
+            &by_id(&run_id),
+            false,
+        ));
+        assert_eq!(s(&paused, "state"), "paused");
+    }
+    let fresh = begin(&door, 1, "background:db:fresh", "inapp");
+    let fresh_id = s(&fresh, "runId");
+    tick(&door);
+    tick(&door);
+    assert_eq!(s(&get(&door, USER, &fresh_id), "state"), "completed");
+}

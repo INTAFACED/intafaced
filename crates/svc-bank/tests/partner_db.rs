@@ -559,3 +559,81 @@ fn open_ages_no_scheduled_transfer_that_is_not_active() {
         )
     );
 }
+
+const REQUEST: &str = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+
+/// A personal request from Ada to Bob, at a known time, in `status` and with `claim` as its claim in flight.
+fn personal_request(db: &TestDb, status: &str, claim: Option<&str>) {
+    let tx: Option<&str> = (status == "paid").then_some("ledger-tx-age-door");
+    db.client()
+        .execute(
+            "INSERT INTO bank.personal_requests \
+               (id, idempotency_key, payee_user_id, payer_user_id, asset_id, amount, expires_at, status, claim_transfer_id, ledger_tx_id, created_at) \
+             VALUES ($1::text::uuid, 'age-door:request', $2, $3, 'USDT', 4, '2026-11-22T10:01:00Z', $4, $5, $6, '2026-11-22T10:00:00Z')",
+            &[&REQUEST, &ADA, &BOB, &status, &claim, &tx],
+        )
+        .unwrap();
+}
+
+fn request_times(db: &TestDb) -> (String, String) {
+    let r = db
+        .client()
+        .query_one(
+            "SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"'), \
+                    to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') \
+               FROM bank.personal_requests WHERE id = $1::text::uuid",
+            &[&REQUEST],
+        )
+        .unwrap();
+    (r.get(0), r.get(1))
+}
+
+#[test]
+fn open_ages_an_open_personal_request_its_made_and_expiry_times_together() {
+    let Some(db) = db() else { return };
+    personal_request(&db, "open", None);
+    let b = bank(&db, true);
+    let body = format!(r#"{{"subject":"personal-request","id":"{REQUEST}","ms":61000}}"#);
+    let (status, answer) = age(&b, &body, signed("local-test-stack", &body));
+    assert_eq!(status, 200, "{}", answer.compact());
+    let want = format!(
+        r#"{{"ok":true,"subject":"personal-request","id":"{REQUEST}","agedMs":61000,"createdAt":"2026-11-22T09:58:59.000Z","expiresAt":"2026-11-22T09:59:59.000Z"}}"#
+    );
+    assert_eq!(answer.compact(), want);
+    assert_eq!(
+        request_times(&db),
+        (
+            "2026-11-22T09:58:59.000Z".to_owned(),
+            "2026-11-22T09:59:59.000Z".to_owned()
+        )
+    );
+}
+
+#[test]
+fn open_ages_no_personal_request_that_is_settled_or_claimed_by_a_pay() {
+    for (status, claim) in [
+        ("paid", None),
+        ("declined", None),
+        ("cancelled", None),
+        ("open", Some("request:in-flight")),
+    ] {
+        let Some(db) = db() else { return };
+        personal_request(&db, status, claim);
+        let b = bank(&db, true);
+        let body = format!(r#"{{"subject":"personal-request","id":"{REQUEST}","ms":61000}}"#);
+        let (code, answer) = age(&b, &body, signed("local-test-stack", &body));
+        assert_eq!(
+            (code, answer.get("error")),
+            (404, Some(&Json::str("test_age.not_found"))),
+            "{status} {claim:?}"
+        );
+        assert_eq!(
+            request_times(&db),
+            (
+                "2026-11-22T10:00:00.000Z".to_owned(),
+                "2026-11-22T10:01:00.000Z".to_owned()
+            ),
+            "{status} {claim:?}"
+        );
+    }
+}

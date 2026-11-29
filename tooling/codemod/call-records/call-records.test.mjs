@@ -2954,6 +2954,29 @@ test("a caller's answer schema read through a namespace import (`p.teamSchema`) 
   );
 });
 
+test("a namespace member its file re-exports from contracts (`export { catalogueSchema } from '@intafaced/contracts/x'`) is that contracts name, not `*`", () => {
+  const dir = 'apps/customer/src/features/pay/portal/settings/developers';
+  const repo = plantRepo('call-records-namespace-reexport-', {
+    'packages/contracts/src/pay-portal-schemas.ts': [
+      "import { z } from 'zod';",
+      'export const catalogueSchema = z.object({ events: z.array(z.string()) });',
+    ],
+    [`${dir}/schemas.ts`]: ["export { catalogueSchema } from '@intafaced/contracts/pay-portal-schemas';"],
+    [`${dir}/client.ts`]: [
+      "import * as s from './schemas';",
+      "export const a = (api) => api.query('pay', 'merchantOps.webhooks.catalogue', {}, s.catalogueSchema);",
+    ],
+  });
+  const sites = findSites(repo).filter((x) => x.path === 'merchantOps.webhooks.catalogue');
+  assert.equal(sites.length, 1);
+  const taken = answerFromCallers(repo, sites, { schemaOf: schemaArgOf, checksOf: answerChecks });
+  assert.ok(taken.output, taken.why);
+  assert.equal(text(taken.output.p, taken.output.node), 'catalogueSchema', 'the record writes the name, not the namespace');
+  const closure = closureOf(repo, [{ ...taken.output, where: 'merchantOps.webhooks.catalogue output' }]);
+  assert.deepEqual(closure.problems, [], 'before: "* is not a declaration in .../schemas.ts"');
+  assert.equal(closure.fromContracts.get('catalogueSchema')?.imported, 'catalogueSchema');
+});
+
 test("a caller reading its answer schema from the map by name (`bankReads['x']`) parses with the schema useBankRead('x') does: one schema, the map's entry (#3755)", () => {
   const money = 'apps/customer/src/features/money';
   const repo = plantRepo('call-records-keyed-read-', {

@@ -16,6 +16,8 @@ mod metrics_golden;
 mod migrate_db;
 #[path = "nats_consume.rs"]
 mod nats_consume;
+#[path = "nats_dial.rs"]
+mod nats_dial;
 #[path = "nats_live.rs"]
 mod nats_live;
 #[path = "one_outbox.rs"]
@@ -26,6 +28,8 @@ mod outbox_db;
 mod server_connections;
 #[path = "server_reply.rs"]
 mod server_reply;
+#[path = "telemetry_export.rs"]
+mod telemetry_export;
 
 /// A `tests/*.rs` or `tests/*/main.rs` file this root does not list would never run.
 #[test]

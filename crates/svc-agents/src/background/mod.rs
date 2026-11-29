@@ -691,12 +691,18 @@ fn stop_windows(pool: &Pool, run_id: &str, open: &[String]) -> Result<Vec<String
 
 /// `advanceSessionRuns`: one pass over every live run. A step in flight whose time is up makes its call and is stored;
 /// a running run then starts its next step, or completes after its last. A paused run starts nothing. A run another
-/// ticker holds is skipped, so two instances never make the same call. Returns how many runs it touched.
+/// ticker holds is skipped, so two instances never make the same call. A paused run with no step in flight has no
+/// work, so it never takes a place in the batch: a batch of them would keep every queued run waiting (#10083).
+/// Returns how many runs it touched.
 pub fn advance(x: &Rt<'_>, step_ms: i64, batch: i64) -> Result<i64, RunError> {
     let live: Vec<String> = with_client(x.pool, |c| {
         c.query(
-            "SELECT id::text FROM agents.session_background_runs
-              WHERE state IN ('queued', 'running', 'paused') ORDER BY updated_at LIMIT $1",
+            "SELECT r.id::text FROM agents.session_background_runs r
+              WHERE r.state IN ('queued', 'running')
+                 OR (r.state = 'paused' AND EXISTS (
+                      SELECT 1 FROM agents.session_background_run_steps st
+                       WHERE st.run_id = r.id AND st.state = 'in_flight'))
+              ORDER BY r.updated_at LIMIT $1",
             &[&batch],
         )?
         .iter()
