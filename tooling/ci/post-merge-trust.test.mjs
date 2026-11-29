@@ -13,8 +13,6 @@ import {
   checkRedShas,
   commitLines,
   decideCheck,
-  flakyAgainBody,
-  flakyAgainPosted,
   flakyIssueActions,
   flakyIssueBase,
   flakyIssueSteps,
@@ -38,6 +36,8 @@ import {
   timedOutJobNames,
   untrackedRedBody,
 } from './post-merge-trust.mjs';
+// Read off the module, not imported by name, so the code before #8838 fails these tests by their asserts, not at load.
+import * as trust from './post-merge-trust.mjs';
 
 // Equal as JSON, the comparison every case here was written against.
 const eq = (got, want, m) => assert.equal(JSON.stringify(got), JSON.stringify(want), m);
@@ -285,7 +285,7 @@ test('set-aside and flaky step issues', () => {
         { title: flakyIssueTitle({ step: 'J-a-05#3' }), state: 'closed' },
         { title: 'Flaky money step on main: J-a-05 #4', state: 'open' },
       ],
-    ).open.map((r) => r.step),
+    ).open?.map((r) => r.step),
     ['J-a-05#1', 'J-a-05#3'],
     'a flaky step gets one issue while none is open (an older money-flaky title counts): once per step, again after its last one closed',
   );
@@ -333,7 +333,7 @@ test('#8838: a step that passes only on its retry again comments once per run on
     ],
   );
   eq(
-    acts.comment.map((c) => [c.row.step, c.issue.number]),
+    acts.comment?.map((c) => [c.row.step, c.issue.number]),
     [
       ['J-merchant-01#4', 7962],
       ['J-merchant-01#5', 7000],
@@ -345,16 +345,18 @@ test('#8838: a step that passes only on its retry again comments once per run on
     ['J-merchant-01#6'],
     'only the step with no open issue opens one, as today',
   );
-  const body = flakyAgainBody({ row, runId: 6894, runUrl: 'https://github.com/o/r/actions/runs/6894', attempt: 2 });
+  eq(typeof trust.flakyAgainBody, 'function', 'a comment body is written for a recurrence');
+  eq(typeof trust.flakyAgainPosted, 'function', 'a recurrence already written is found');
+  const body = trust.flakyAgainBody({ row, runId: 6894, runUrl: 'https://github.com/o/r/actions/runs/6894', attempt: 2 });
   eq(
     body.split('\n')[0],
     '`J-merchant-01 #4` failed, then passed on its retry, on main in [run 6894](https://github.com/o/r/actions/runs/6894), attempt 2.',
     'the comment names the step, the run and its attempt',
   );
-  eq(flakyAgainPosted([], row, 6894), false, 'not yet commented: comment');
-  eq(flakyAgainPosted([{ body }], row, 6894), true, 'the same run read twice comments once');
-  eq(flakyAgainPosted([{ body }], row, 6895), false, 'a later run comments again');
-  eq(flakyAgainPosted([{ body }], other, 6894), false, 'another step of the same run is its own comment');
+  eq(trust.flakyAgainPosted([], row, 6894), false, 'not yet commented: comment');
+  eq(trust.flakyAgainPosted([{ body }], row, 6894), true, 'the same run read twice comments once');
+  eq(trust.flakyAgainPosted([{ body }], row, 6895), false, 'a later run comments again');
+  eq(trust.flakyAgainPosted([{ body }], other, 6894), false, 'another step of the same run is its own comment');
 });
 
 test('lost shard reports: the issue, and the one re-run of a shard that sent no report', () => {
