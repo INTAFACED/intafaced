@@ -342,8 +342,14 @@ async function refresh(provider: BridgeProvider, store: BridgeTransferStore, row
     const burnTx = row.burnTx;
     if (burnTx === null) return row;
     const tx = await source.transaction(burnTx);
-    if (tx?.status === 'reverted' || (tx === null && !(await source.burned(token.address, row.intentId))))
-      return move({ state: 'awaiting_burn', burnTx: null, attestation: null });
+    if (tx?.status === 'reverted') return move({ state: 'awaiting_burn', burnTx: null, attestation: null });
+    if (tx === null) {
+      if (!(await source.burned(token.address, row.intentId))) return move({ state: 'awaiting_burn', burnTx: null, attestation: null });
+      const minedReplacement = await source.burnTx(token.address, row.intentId);
+      return minedReplacement && lowerHex(minedReplacement) !== lowerHex(burnTx)
+        ? move({ state: 'burn_submitted', burnTx: minedReplacement, attestation: null })
+        : row;
+    }
     if (tx?.status !== 'success') return row;
     const attested = await provider.attestation(row.fromChainId, burnTx);
     return attested.status === 'ready' ? move({ state: 'mint_ready', burnTx, attestation: attested.attestation }) : row;
