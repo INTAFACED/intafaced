@@ -23,6 +23,8 @@ import { useResource } from '../../shared/resource';
 import { Button, Field } from '@intafaced/ui/lit';
 import { Failure, Loading } from './kit-parts';
 import { verificationGuidedCopy as copy } from './verification-guided-copy';
+import { callAs } from '../../shared/api';
+import { IDENTITY_KYC_PROFILE_SAVE_STEP } from '@intafaced/contracts/identity-kyc-procedures';
 
 type Tier = KycProfileDraft['tier'];
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -194,7 +196,7 @@ export function VerificationGuided({ tier, disabled, onSent }: { tier: Tier; dis
           onProblem={setProblem}
           onSave={(step, fields) =>
             void run(
-              () => api.mutate('identity', 'kyc.profile.saveStep', { step, version: open.version, fields }, kycProfileDraftExactSchema),
+              () => callAs(api, IDENTITY_KYC_PROFILE_SAVE_STEP, { step, version: open.version, fields }, kycProfileDraftExactSchema),
               uploadCaps,
             )
           }

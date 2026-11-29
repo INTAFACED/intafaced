@@ -1,5 +1,6 @@
 import 'server-only';
 import { doorForScope } from '@intafaced/contracts';
+import type { SamePersonActionType } from '@intafaced/contracts/action-approval';
 import {
   TOKEN_GOVERNANCE_ROLES_LIST,
   TOKEN_GOVERNANCE_SET_ROLE,
@@ -101,8 +102,9 @@ export function governanceExecute(ctx: FounderCallContext): ExecuteFn {
 }
 
 /** The scope and purpose identity binds a governance role step-up to, from its door in contracts. */
-const ROLE_DOOR = doorForScope('token.step_up.governance.setRole');
-const ROLE_STEP_UP = { scope: ROLE_DOOR?.scope ?? '', purpose: ROLE_DOOR?.purpose ?? '' };
+const ROLE_SCOPE: SamePersonActionType = 'token.step_up.governance.setRole';
+const ROLE_DOOR = doorForScope(ROLE_SCOPE);
+const ROLE_STEP_UP = { scope: ROLE_SCOPE, purpose: ROLE_DOOR?.purpose ?? '' };
 
 /**
  * Proves the signed-in founder's fresh authenticator code for exactly this role move at identity: begin binds the

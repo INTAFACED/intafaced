@@ -1,8 +1,12 @@
 import { z } from 'zod';
-import { authoredRefusal, type ApiClient, type ApiResult } from '../../shared/api';
+import { authoredRefusal, type ApiClient, type ApiResult, callAs } from '../../shared/api';
 import { sessionSchema, type Session } from './session';
 import { IDENTITY_AUTH_STEP_UP_OPTIONS } from '@intafaced/contracts/identity-auth-procedures';
-import { IDENTITY_WEBAUTHN_AUTH_OPTIONS, IDENTITY_WEBAUTHN_REGISTER_OPTIONS } from '@intafaced/contracts/identity-webauthn-procedures';
+import {
+  IDENTITY_WEBAUTHN_AUTH_OPTIONS,
+  IDENTITY_WEBAUTHN_REGISTER_OPTIONS,
+  IDENTITY_WEBAUTHN_REGISTER_VERIFY,
+} from '@intafaced/contracts/identity-webauthn-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
 import { extensionResults } from '../../shared/passkey-extensions';
@@ -131,9 +135,9 @@ export async function enrollPasskey(api: ApiClient): Promise<ApiResult<{ credent
     if (!(credential instanceof PublicKeyCredential) || !(credential.response instanceof AuthenticatorAttestationResponse))
       return authoredRefusal('error', { key: 'passkeyMissing' });
     const response = credential.response;
-    return api.mutate(
-      'identity',
-      'webauthn.registerVerify',
+    return callAs(
+      api,
+      IDENTITY_WEBAUTHN_REGISTER_VERIFY,
       {
         id: credential.id,
         rawId: base64url(credential.rawId),

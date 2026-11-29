@@ -1235,6 +1235,8 @@ import {
   IDENTITY_AUTH_WALLET_CHALLENGE,
   IDENTITY_AUTH_WALLET_SIGN_IN,
   IDENTITY_AUTH_CONFIRM_EMAIL_CODE,
+  IDENTITY_AUTH_STEP_UP,
+  IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
 } from './identity-auth-procedures.js';
 
 import { IDENTITY_BIND_API_KEY_IP_ALLOWLIST } from './identity-bind-api-key-ip-allowlist-procedures.js';
@@ -1258,9 +1260,16 @@ import {
 } from './identity-developer-keys-procedures.js';
 
 import {
+  IDENTITY_DEVELOPER_KEYS_CREATE,
+  IDENTITY_DEVELOPER_KEYS_ROTATE,
+  IDENTITY_DEVELOPER_KEYS_APPROVE_ROTATION,
+} from './identity-developer-keys-records.js';
+
+import {
   IDENTITY_DEVELOPER_SANDBOXES_LIST,
   IDENTITY_DEVELOPER_SANDBOXES_GET,
   IDENTITY_DEVELOPER_SANDBOXES_CREATE,
+  IDENTITY_DEVELOPER_SANDBOXES_CREATE_KEY,
 } from './identity-developer-sandboxes-procedures.js';
 
 import { IDENTITY_DEVELOPER_SUPPORT_KEYS, IDENTITY_DEVELOPER_SUPPORT_CALLS } from './identity-developer-support-procedures.js';
@@ -1307,6 +1316,7 @@ import {
   IDENTITY_KYC_LIST_DOCUMENTS,
   IDENTITY_KYC_GET_DOCUMENT,
   IDENTITY_KYC_STATUS,
+  IDENTITY_KYC_PROFILE_SAVE_STEP,
 } from './identity-kyc-procedures.js';
 
 import {
@@ -1350,7 +1360,7 @@ import {
   IDENTITY_OAUTH_TOKEN,
 } from './identity-oauth-procedures.js';
 
-import { IDENTITY_PREFERENCES_GET } from './identity-preferences-procedures.js';
+import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from './identity-preferences-procedures.js';
 
 import {
   IDENTITY_PROFILE_GET,
@@ -1373,6 +1383,10 @@ import {
   IDENTITY_RECOVERY_KEYS_REVOKE,
   IDENTITY_RECOVERY_KEYS_ADD,
 } from './identity-recovery-procedures.js';
+
+import { IDENTITY_RENAME_PASSKEY } from './identity-rename-passkey-procedures.js';
+
+import { IDENTITY_REQUEST_SIGNING_POLICY } from './identity-request-signing-policy-procedures.js';
 
 import { IDENTITY_REVOKE_ALL_API_KEYS } from './identity-revoke-all-api-keys-procedures.js';
 
@@ -1455,6 +1469,7 @@ import {
   IDENTITY_WEBAUTHN_AUTH_OPTIONS,
   IDENTITY_WEBAUTHN_REGISTER_OPTIONS,
   IDENTITY_WEBAUTHN_LIST,
+  IDENTITY_WEBAUTHN_REGISTER_VERIFY,
 } from './identity-webauthn-procedures.js';
 
 import {
@@ -4000,6 +4015,8 @@ const part_identity_auth_procedures: readonly ProcedureRecord[] = [
   IDENTITY_AUTH_WALLET_CHALLENGE,
   IDENTITY_AUTH_WALLET_SIGN_IN,
   IDENTITY_AUTH_CONFIRM_EMAIL_CODE,
+  IDENTITY_AUTH_STEP_UP,
+  IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
 ];
 
 const part_identity_bind_api_key_ip_allowlist_procedures: readonly ProcedureRecord[] = [IDENTITY_BIND_API_KEY_IP_ALLOWLIST];
@@ -4025,10 +4042,17 @@ const part_identity_developer_keys_procedures: readonly ProcedureRecord[] = [
   IDENTITY_DEVELOPER_KEYS_HOLD_AGENT_ACTION,
 ];
 
+const part_identity_developer_keys_records: readonly ProcedureRecord[] = [
+  IDENTITY_DEVELOPER_KEYS_CREATE,
+  IDENTITY_DEVELOPER_KEYS_ROTATE,
+  IDENTITY_DEVELOPER_KEYS_APPROVE_ROTATION,
+];
+
 const part_identity_developer_sandboxes_procedures: readonly ProcedureRecord[] = [
   IDENTITY_DEVELOPER_SANDBOXES_LIST,
   IDENTITY_DEVELOPER_SANDBOXES_GET,
   IDENTITY_DEVELOPER_SANDBOXES_CREATE,
+  IDENTITY_DEVELOPER_SANDBOXES_CREATE_KEY,
 ];
 
 const part_identity_developer_support_procedures: readonly ProcedureRecord[] = [
@@ -4082,6 +4106,7 @@ const part_identity_kyc_procedures: readonly ProcedureRecord[] = [
   IDENTITY_KYC_LIST_DOCUMENTS,
   IDENTITY_KYC_GET_DOCUMENT,
   IDENTITY_KYC_STATUS,
+  IDENTITY_KYC_PROFILE_SAVE_STEP,
 ];
 
 const part_identity_kyc_profile_procedures: readonly ProcedureRecord[] = [
@@ -4125,7 +4150,7 @@ const part_identity_oauth_procedures: readonly ProcedureRecord[] = [
   IDENTITY_OAUTH_TOKEN,
 ];
 
-const part_identity_preferences_procedures: readonly ProcedureRecord[] = [IDENTITY_PREFERENCES_GET];
+const part_identity_preferences_procedures: readonly ProcedureRecord[] = [IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET];
 
 const part_identity_profile_procedures: readonly ProcedureRecord[] = [
   IDENTITY_PROFILE_GET,
@@ -4152,6 +4177,10 @@ const part_identity_recovery_procedures: readonly ProcedureRecord[] = [
   IDENTITY_RECOVERY_KEYS_REVOKE,
   IDENTITY_RECOVERY_KEYS_ADD,
 ];
+
+const part_identity_rename_passkey_procedures: readonly ProcedureRecord[] = [IDENTITY_RENAME_PASSKEY];
+
+const part_identity_request_signing_policy_procedures: readonly ProcedureRecord[] = [IDENTITY_REQUEST_SIGNING_POLICY];
 
 const part_identity_revoke_all_api_keys_procedures: readonly ProcedureRecord[] = [IDENTITY_REVOKE_ALL_API_KEYS];
 
@@ -4242,6 +4271,7 @@ const part_identity_webauthn_procedures: readonly ProcedureRecord[] = [
   IDENTITY_WEBAUTHN_AUTH_OPTIONS,
   IDENTITY_WEBAUTHN_REGISTER_OPTIONS,
   IDENTITY_WEBAUTHN_LIST,
+  IDENTITY_WEBAUTHN_REGISTER_VERIFY,
 ];
 
 const part_indexer_procedures: readonly ProcedureRecord[] = [
@@ -5734,6 +5764,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_bind_api_key_ip_allowlist_procedures,
   ...part_identity_compliance_procedures,
   ...part_identity_developer_keys_procedures,
+  ...part_identity_developer_keys_records,
   ...part_identity_developer_sandboxes_procedures,
   ...part_identity_developer_support_procedures,
   ...part_identity_embedded_wallet_procedures,
@@ -5757,6 +5788,8 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_receive_contacts_procedures,
   ...part_identity_recipients_procedures,
   ...part_identity_recovery_procedures,
+  ...part_identity_rename_passkey_procedures,
+  ...part_identity_request_signing_policy_procedures,
   ...part_identity_revoke_all_api_keys_procedures,
   ...part_identity_revoke_other_sessions_procedures,
   ...part_identity_revoke_session_family_procedures,

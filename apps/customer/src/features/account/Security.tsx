@@ -57,6 +57,7 @@ import {
   IDENTITY_WEBAUTHN_REMOVE,
   IDENTITY_WEBAUTHN_REGISTER_OPTIONS,
   IDENTITY_WEBAUTHN_LIST,
+  IDENTITY_WEBAUTHN_REGISTER_VERIFY,
 } from '@intafaced/contracts/identity-webauthn-procedures';
 import { IDENTITY_TOTP_ENROL, IDENTITY_TOTP_CONFIRM } from '@intafaced/contracts/identity-totp-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
@@ -357,9 +358,9 @@ export function Security() {
     }
     const registration = makeRecord(intent, 'register', payload.rawId);
     if (!save(intent, registration)) return;
-    const answer = await intent.client.mutate(
-      'identity',
-      'webauthn.registerVerify',
+    const answer = await callAs(
+      intent.client,
+      IDENTITY_WEBAUTHN_REGISTER_VERIFY,
       payload,
       passkeyRegisteredSchema.refine((value) => value.credentialId === payload!.rawId),
       sending(intent, abort.signal),

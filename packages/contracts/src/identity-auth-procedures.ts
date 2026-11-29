@@ -14,6 +14,7 @@ import {
   walletChallengeOutput,
   walletAnswerFields,
 } from './identity-call-schemas.js';
+import { jsonValueSchema } from './procedure-strict-schema.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
 /** svc-identity `auth.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
@@ -643,6 +644,91 @@ export const IDENTITY_AUTH_CONFIRM_EMAIL_CODE = defineProcedure({
   output: z.object({ confirmed: z.literal(true) }),
   samples: [
     { verdict: 'accept', input: { code: '000000' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const IDENTITY_AUTH_STEP_UP = defineProcedure({
+  ...base,
+  name: 'identity.auth.stepUp',
+  kind: 'mutation',
+  path: 'auth.stepUp',
+  access: { caller: 'signedIn' },
+  refusals: {},
+  input: z
+    .object({
+      // 6-digit TOTP or single-use recovery (XXXXX-XXXXX), same field as login.
+      totpCode: z
+        .string()
+        .regex(/^(\d{6}|[0-9A-Fa-f]{5}-[0-9A-Fa-f]{5})$/)
+        .optional(),
+      webauthn: z
+        .object({
+          id: z.string().min(1),
+          rawId: z.string().min(1),
+          type: z.literal('public-key'),
+          response: z.object({
+            clientDataJSON: z.string().min(1),
+            authenticatorData: z.string().min(1),
+            signature: z.string().min(1),
+            userHandle: z.string().nullish(),
+          }),
+          clientExtensionResults: z.record(z.string(), jsonValueSchema).optional(),
+        })
+        .optional(),
+    })
+    .refine((v) => Boolean(v.totpCode) !== Boolean(v.webauthn), {
+      message: 'Provide exactly one of totpCode or webauthn',
+    }),
+  checks: { answer_holds: { at: 'input', says: 'Provide exactly one of totpCode or webauthn' } },
+  output: z.object({ accessToken: z.string(), expiresAt: z.string(), scopes: z.array(z.string()) }),
+  samples: [
+    { verdict: 'accept', input: { totpCode: '000000' } },
+    { verdict: 'refuse', input: 42 },
+    { verdict: 'refuse', by: 'answer_holds', input: {} },
+  ],
+});
+
+/**
+ * The second step by passkey (I-signin-sessions-10). `login` answered `auth.mfa_required` with a passkey challenge
+ * (`secondStep.passkey`) once the password verified; the assertion over it opens a two-factor session. A passkey of
+ * another account, or one bound to other actions, answers `auth.webauthn_invalid` and counts on the MFA lockout.
+ */
+export const IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY = defineProcedure({
+  ...base,
+  name: 'identity.auth.loginSecondStepPasskey',
+  kind: 'mutation',
+  path: 'auth.loginSecondStepPasskey',
+  access: { caller: 'public' },
+  refusals: {},
+  input: z.object({
+    credential: z.object({
+      id: z.string().min(1),
+      rawId: z.string().min(1),
+      type: z.literal('public-key'),
+      response: z.object({
+        clientDataJSON: z.string().min(1),
+        authenticatorData: z.string().min(1),
+        signature: z.string().min(1),
+        userHandle: z.string().nullish(),
+      }),
+      clientExtensionResults: z.record(z.string(), jsonValueSchema).optional(),
+    }),
+    deviceKey: z.string().min(16).max(128).optional(),
+  }),
+  output: sessionOutput,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        credential: {
+          id: 'USDC',
+          rawId: 'USDC',
+          type: 'public-key',
+          response: { clientDataJSON: 'USDC', authenticatorData: 'USDC', signature: 'USDC' },
+        },
+      },
+    },
     { verdict: 'refuse', input: 42 },
   ],
 });

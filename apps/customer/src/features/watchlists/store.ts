@@ -23,7 +23,7 @@ import {
 import { useSession } from '../session';
 import { rebaseAndWrite, type CommitOutcome, type RecordIo, type RecordUpdate } from './rebase';
 import { callAs } from '../../shared/api';
-import { IDENTITY_PREFERENCES_GET } from '@intafaced/contracts/identity-preferences-procedures';
+import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 
 export type RecordStatus = 'loading' | 'ready' | 'signed-out' | 'error';
 export type { CommitOutcome, RecordUpdate } from './rebase';
@@ -109,9 +109,9 @@ export function useAccountRecord<T extends JsonValue>(
         return result.ok ? { version: result.data.version, value: result.data.value } : null;
       },
       write: async (next, ifVersion) => {
-        const result = await api.mutate(
-          'identity',
-          'preferences.set',
+        const result = await callAs(
+          api,
+          IDENTITY_PREFERENCES_SET,
           { namespace, value: next, ifVersion, clientRequestId: requestId(userId, ifVersion, next) },
           schemas.stored,
         );

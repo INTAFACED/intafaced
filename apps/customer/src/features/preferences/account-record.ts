@@ -11,7 +11,7 @@ import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { CONFLICT, rebaseAndWrite, type RecordIo } from '../watchlists';
 import { callAs } from '../../shared/api';
-import { IDENTITY_PREFERENCES_GET } from '@intafaced/contracts/identity-preferences-procedures';
+import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -82,9 +82,9 @@ export function useAccountRecord<T extends JsonValue>(options: {
           return result.ok ? { version: result.data.version, value: result.data.value } : null;
         },
         write: async (value, ifVersion) => {
-          const result = await api.mutate(
-            'identity',
-            'preferences.set',
+          const result = await callAs(
+            api,
+            IDENTITY_PREFERENCES_SET,
             { namespace, value, ifVersion, clientRequestId: requestId(userId, ifVersion, value) },
             stored,
           );

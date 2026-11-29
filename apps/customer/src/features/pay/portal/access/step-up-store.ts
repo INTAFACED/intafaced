@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { setScopedBearer, type ApiClient, type ApiResult } from '../../../../shared/api';
 import { MONEY_SCOPE, type MoneyKind } from './money-step';
+import type { PasskeyAssertion } from '../../../session';
 
 /**
  * The "Confirm it's you" token for refunds and payouts, held in memory and nowhere else.
@@ -53,7 +54,7 @@ function lifetimeOf(token: string): number | null {
   }
 }
 
-export type FactorProof = { totpCode: string } | { webauthn: unknown };
+export type FactorProof = { totpCode: string } | { webauthn: PasskeyAssertion };
 
 type Held = { token: string; expiresAt: number; timer: ReturnType<typeof setTimeout> | null };
 type Ask = { id: number; kind: MoneyKind; expired: boolean; waiters: Array<(confirmed: boolean) => void> };
