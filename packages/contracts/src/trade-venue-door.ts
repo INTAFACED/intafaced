@@ -598,6 +598,14 @@ export const venueAccountSummarySchema = z.object({
   crossTiers: maybeKnown(
     z.array(z.object({ fromNotional: decimalSchema, maxLeverageBps: z.number().int().positive(), maintenanceRate: decimalSchema })),
   ).optional(),
+  /** What the venue counts as the account's cross collateral, each with its haircut and credit value (J-derivatives-25 #7). */
+  collateral: maybeKnown(
+    z.array(
+      z.object({ asset: z.string(), amount: decimalSchema, value: decimalSchema, haircut: decimalSchema, creditValue: decimalSchema }),
+    ),
+  ).optional(),
+  /** The account's buying power as the venue reports it (J-derivatives-25 #7); absent: it reports none. */
+  buyingPower: decimalSchema.optional(),
 });
 export type VenueAccountSummary = z.infer<typeof venueAccountSummarySchema>;
 
