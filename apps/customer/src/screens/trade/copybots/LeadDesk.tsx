@@ -27,13 +27,13 @@ export function LeadDesk({ api }: { api: RoomApi }) {
 
   const askShare = async () => {
     setShareRefusal(null);
-    const result = await api.setProfitShare(percent.trim());
+    const result = await api.setProfitShare();
     if (!result.ok) setShareRefusal(result);
     earnings.reload();
   };
   const askRatio = async () => {
     setRatioRefusal(null);
-    const result = await api.setMaxRatio(ratio.trim());
+    const result = await api.setMaxRatio();
     if (!result.ok) setRatioRefusal(result);
   };
 
