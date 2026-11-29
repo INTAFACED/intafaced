@@ -125,11 +125,28 @@ describe('the embedded wallet as an EIP-1193 provider', () => {
     const c = client();
     const p = connected(c);
     expect(await p.request({ method: 'eth_getBalance', params: [OWNER, 'latest'] })).toBe('0x2a');
-    expect(c.read).toHaveBeenCalledWith('eth_getBalance', [OWNER, 'latest']);
+    expect(c.read).toHaveBeenCalledWith('eth_getBalance', [OWNER, 'latest'], 84532);
     await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x66eee' }] });
     expect(await code(p.request({ method: 'eth_getBalance', params: [OWNER, 'latest'] }))).toBe(4901);
     const silent = connected(client({ read: async () => null }));
     expect(await code(silent.request({ method: 'eth_call', params: [{ to: OWNER, data: '0x' }, 'latest'] }))).toBe(4900);
+  });
+
+  it('#11353 after a switch to the venue’s network, reads go to that network’s own node, never the app chain’s', async () => {
+    // One node per chain the provider reads: the app chain's (84532) and the venue's (421614), each answering its own.
+    const nodes: Record<number, Record<string, string>> = {
+      84532: { eth_chainId: '0x14a34', eth_getBalance: '0x2a' },
+      421614: { eth_chainId: '0x66eee', eth_getBalance: '0x7' },
+    };
+    const read = vi.fn(async (method: string, _params: unknown[], chainId: number) => nodes[chainId]?.[method] ?? null);
+    const p = connected(client({ read }));
+    expect(await p.request({ method: 'eth_getBalance', params: [OWNER, 'latest'] })).toBe('0x2a');
+    await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x66eee' }] });
+    expect(await p.request({ method: 'eth_getBalance', params: [OWNER, 'latest'] })).toBe('0x7');
+    expect(read).toHaveBeenLastCalledWith('eth_getBalance', [OWNER, 'latest'], 421614);
+    // A chain with no node of its own is refused (4900), never answered from another chain's node.
+    await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0xaa36a7' }] });
+    expect(await code(p.request({ method: 'eth_getBalance', params: [OWNER, 'latest'] }))).toBe(4900);
   });
 
   it('sends a transaction once at the wallet’s nonce; a chosen fee or a replacement is refused, nothing sent', async () => {

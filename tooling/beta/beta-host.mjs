@@ -318,11 +318,12 @@ export const BETA_OWN_HOSTS = Object.freeze(new Set([new URL(PUBLIC_ORIGIN).host
 
 /**
  * The public test networks' hosts a hosted beta may reach (#10208), each exactly: the Hyperliquid test network's API
- * (packages/venue-hyperliquid HL_TESTNET_API_URL) and the Base Sepolia RPC. A host is allowed only by an exact match,
+ * (packages/venue-hyperliquid HL_TESTNET_API_URL), the Base Sepolia RPC, and the Arbitrum Sepolia RPC the TEST wallet
+ * provider reads the venue's network on (local-test-venue.mjs HL_TESTNET_WALLET_NODE, #11353). A host is allowed only by an exact match,
  * never a suffix, so `sepolia.base.org.attacker.net` is a finding. Adding a test network here is the only way to open
  * one; a mainnet, a bank or a card rail never goes on it.
  */
-export const HOSTED_TEST_NETWORK_HOSTS = Object.freeze(['api.hyperliquid-testnet.xyz', 'sepolia.base.org']);
+export const HOSTED_TEST_NETWORK_HOSTS = Object.freeze(['api.hyperliquid-testnet.xyz', 'sepolia.base.org', 'sepolia-rollup.arbitrum.io']);
 
 /**
  * The exact allow list for a hosted beta: the test networks' hosts and the beta's own host, nothing else. `betaHost`
