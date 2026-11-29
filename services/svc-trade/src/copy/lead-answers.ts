@@ -40,9 +40,9 @@ answerKeys<LeadTradesView>()(leadTradesAnswer);
 
 answerKeys<LeadCopierView[]>()(leadCopiersAnswer);
 
-/** `copy.setProfitShare` and `copy.setMaxRatio`: both always refuse, so neither ever answers. */
-export const refusedAlwaysAnswer = z.void();
-answerKeys<void>()(refusedAlwaysAnswer);
+/** `copy.setProfitShare` and `copy.setMaxRatio`: both always refuse, so neither ever answers (`z.never()`, as every always-refused record writes it). */
+export const refusedAlwaysAnswer = z.never();
+answerKeys<never>()(refusedAlwaysAnswer);
 
 answerKeys<PublicPauses>()(platformPausesAnswer);
 export {

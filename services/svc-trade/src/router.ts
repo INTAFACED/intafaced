@@ -1828,21 +1828,13 @@ export function createTradeRouter(
       setProfitShare: scopedProcedure('trade:write', { module: 'trade' })
         .input(z.unknown())
         .output(refusedAlwaysAnswer)
-        .mutation(() =>
-          guard(async () => {
-            refusePnlLinkedCopyFee();
-          }),
-        ),
+        .mutation(() => guard(async () => refusePnlLinkedCopyFee())),
 
       /** A maximum ratio: refused `trade.copy_pnl_fee_forbidden` whatever is sent (J-copy-bots-otc-06 #5). */
       setMaxRatio: scopedProcedure('trade:write', { module: 'trade' })
         .input(z.unknown())
         .output(refusedAlwaysAnswer)
-        .mutation(() =>
-          guard(async () => {
-            refusePnlLinkedCopyFee();
-          }),
-        ),
+        .mutation(() => guard(async () => refusePnlLinkedCopyFee())),
 
       /** Close one copied position, whole or by an amount (CB-copy-10). Once per close. */
       closeCopiedPosition: mountRecord(
