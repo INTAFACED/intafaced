@@ -1080,11 +1080,18 @@ fn svc_edge_proxy_may_call_surveillance_and_halt_doors() {
         Outcome::Answer(r) => r,
         Outcome::Owed(s) => panic!("unexpected owed slice: {}", s.name()),
     };
-    assert_eq!(cases.status, 200, "svc-edge surveillance read rejected: {}", cases.body);
+    assert_eq!(
+        cases.status, 200,
+        "svc-edge surveillance read rejected: {}",
+        cases.body
+    );
 
     let body = Json::obj([
         ("operatorId", Json::str("ops-1")),
-        ("approvalId", Json::str("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")),
+        (
+            "approvalId",
+            Json::str("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+        ),
         ("operationId", Json::str("op-edge-halt-1")),
     ])
     .compact();
