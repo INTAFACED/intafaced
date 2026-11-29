@@ -72,7 +72,11 @@ describe('approval.decide sub-account self-review', () => {
     const requested = await subA.approval.request({ strategyId: s.id, strategyVersion: 1 });
     const approvalId = requested.approvals[0]!.approvalId;
 
-    await expect(subB.approval.decide({ strategyId: s.id, approvalId, decision: 'approved', reason: '' })).rejects.toMatchObject({
+    const refused = await subB.approval.decide({ strategyId: s.id, approvalId, decision: 'approved', reason: '' }).then(
+      () => null,
+      (err: unknown) => err,
+    );
+    expect(refused).toMatchObject({
       code: 'FORBIDDEN',
       message: expect.stringMatching(/^quant\.approval_self_review — /),
     });
