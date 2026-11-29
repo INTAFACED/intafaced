@@ -36,27 +36,25 @@ export function CopiedFees() {
       {read.status === 'loading' ? <p className="lt-muted">{t('Reading')}</p> : null}
       {read.status === 'error' ? <p className="lt-muted">{t('Unread')}</p> : null}
       {read.status === 'ready' ? (
-        <div className="lt-table-scroll">
-          <table aria-label={t('Title')} className="lt-table">
-            <thead>
-              <tr>
-                <th scope="col">{t('Trade')}</th>
-                <th scope="col" className="lt-end">
-                  {t('Venue fee')}
-                </th>
-                <th scope="col" className="lt-end">
-                  {t('Our builder fee')}
-                </th>
-                <th scope="col">{t('Leader’s share of our builder fee')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {read.data.rows.map((row) => (
-                <FillRow key={`${row.followId}:${row.fillId}`} row={row} venue={read.data.venue?.name ?? ''} t={t} zone={timeZone} />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <table aria-label={t('Title')} className="lt-table">
+          <thead>
+            <tr>
+              <th scope="col">{t('Trade')}</th>
+              <th scope="col" className="lt-end">
+                {t('Venue fee')}
+              </th>
+              <th scope="col" className="lt-end">
+                {t('Our builder fee')}
+              </th>
+              <th scope="col">{t('Leader’s share of our builder fee')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {read.data.rows.map((row) => (
+              <FillRow key={`${row.followId}:${row.fillId}`} row={row} venue={read.data.venue?.name ?? ''} t={t} zone={timeZone} />
+            ))}
+          </tbody>
+        </table>
       ) : null}
     </section>
   );
@@ -134,7 +132,7 @@ function FillRow({
       </td>
       <td data-testid="money-copied-fill__share" data-label={t('Leader’s share of our builder fee')}>
         <div className="lt-stack lt-stack-tight">
-          {share.amount ? <span>{share.amount}</span> : null}
+          {share.amount ? <span className="lt-wrap">{share.amount}</span> : null}
           <span className="lt-hint">{share.state}</span>
           {share.amount ? <span className="lt-hint">{t('Paid by INTAFACED. Not charged to you.')}</span> : null}
         </div>
