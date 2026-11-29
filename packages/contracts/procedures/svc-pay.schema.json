@@ -78,8 +78,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           },
           "expectedVersion": {
             "type": "string",
@@ -164,8 +163,7 @@
               },
               "reason": {
                 "type": "string",
-                "minLength": 3,
-                "maxLength": 500
+                "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
               },
               "occurredAt": {
                 "type": "string",
@@ -411,8 +409,7 @@
               },
               "reason": {
                 "type": "string",
-                "minLength": 3,
-                "maxLength": 500
+                "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
               },
               "occurredAt": {
                 "type": "string",
@@ -658,8 +655,7 @@
               },
               "reason": {
                 "type": "string",
-                "minLength": 3,
-                "maxLength": 500
+                "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
               },
               "occurredAt": {
                 "type": "string",
@@ -864,8 +860,7 @@
               },
               "reason": {
                 "type": "string",
-                "minLength": 3,
-                "maxLength": 500
+                "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
               },
               "occurredAt": {
                 "type": "string",
@@ -1312,8 +1307,7 @@
                 },
                 "reason": {
                   "type": "string",
-                  "minLength": 3,
-                  "maxLength": 500
+                  "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
                 },
                 "occurredAt": {
                   "type": "string",
@@ -1559,8 +1553,7 @@
                 },
                 "reason": {
                   "type": "string",
-                  "minLength": 3,
-                  "maxLength": 500
+                  "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
                 },
                 "occurredAt": {
                   "type": "string",
@@ -1806,8 +1799,7 @@
                 },
                 "reason": {
                   "type": "string",
-                  "minLength": 3,
-                  "maxLength": 500
+                  "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
                 },
                 "occurredAt": {
                   "type": "string",
@@ -2012,8 +2004,7 @@
                 },
                 "reason": {
                   "type": "string",
-                  "minLength": 3,
-                  "maxLength": 500
+                  "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
                 },
                 "occurredAt": {
                   "type": "string",
@@ -6319,8 +6310,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           },
           "expectedChangeHash": {
             "type": "string",
@@ -6866,8 +6856,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           },
           "expectedVersion": {
             "type": "string",
@@ -7198,8 +7187,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           }
         },
         "required": ["approvalId", "decision", "expectedPayloadHash", "reason"],
@@ -7360,8 +7348,7 @@
           },
           "kind": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
           },
           "from": {
             "type": "string",
@@ -7689,8 +7676,7 @@
                 },
                 "reason": {
                   "type": "string",
-                  "minLength": 3,
-                  "maxLength": 500
+                  "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
                 },
                 "status": {
                   "type": "string",
@@ -8343,8 +8329,7 @@
             },
             "name": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 64
+              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,62}\\S)\\s*$"
             },
             "archetype": {
               "type": "string",
@@ -9937,8 +9922,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           }
         },
         "required": ["userId", "networkId", "address", "reason"],
@@ -10180,8 +10164,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           },
           "approvalId": {
             "anyOf": [
@@ -10698,8 +10681,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           }
         },
         "required": ["depositId", "reason"],
@@ -10854,8 +10836,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           }
         },
         "required": ["depositId", "reason"],
@@ -12681,8 +12662,7 @@
                 },
                 "reason": {
                   "type": "string",
-                  "minLength": 3,
-                  "maxLength": 500
+                  "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
                 },
                 "status": {
                   "type": "string",
@@ -13225,8 +13205,7 @@
               },
               "search": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 200
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
               },
               "from": {
                 "type": "string",
@@ -15915,8 +15894,7 @@
           },
           "body": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 4000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,3998}\\S)\\s*$"
           },
           "tags": {
             "default": [],
@@ -15924,8 +15902,7 @@
             "type": "array",
             "items": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 40
+              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,38}\\S)\\s*$"
             }
           },
           "flagged": {
@@ -16194,8 +16171,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           }
         },
         "required": ["noteId", "reason"]
@@ -17086,7 +17062,7 @@
           },
           "country": {
             "type": "string",
-            "pattern": "^[A-Za-z]{2}$"
+            "pattern": "^\\s*(?:[A-Za-z]{2})\\s*$"
           }
         },
         "required": ["applicationId", "entityType", "country"],
@@ -17638,7 +17614,7 @@
           },
           "country": {
             "type": "string",
-            "pattern": "^[A-Za-z]{2}$"
+            "pattern": "^\\s*(?:[A-Za-z]{2})\\s*$"
           }
         },
         "required": ["merchantId", "entityType", "country"],
@@ -18562,8 +18538,7 @@
           },
           "contentType": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
           },
           "bytesBase64": {
             "type": "string",
@@ -18774,8 +18749,7 @@
                 "properties": {
                   "contentType": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 128
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
                   },
                   "bytesBase64": {
                     "type": "string",
@@ -19155,7 +19129,7 @@
           },
           "requestKey": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9:._-]{8,128}$"
+            "pattern": "^\\s*(?:[A-Za-z0-9:._-]{8,128})\\s*$"
           },
           "text": {
             "type": "string"
@@ -20159,8 +20133,7 @@
           },
           "search": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "from": {
             "type": "string",
@@ -20407,8 +20380,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           }
         },
         "required": ["merchantId", "requestId", "decision", "expectedChangeHash", "reason"],
@@ -22148,13 +22120,11 @@
           },
           "search": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "assetId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 16
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,14}\\S)\\s*$"
           },
           "from": {
             "type": "string",
@@ -24965,8 +24935,7 @@
           },
           "contentType": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 100
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,98}\\S)\\s*$"
           },
           "dataBase64": {
             "type": "string",
@@ -25044,11 +25013,11 @@
           },
           "assetId": {
             "type": "string",
-            "pattern": "^[A-Z0-9]{1,16}$"
+            "pattern": "^\\s*(?:[A-Z0-9]{1,16})\\s*$"
           },
           "amount": {
             "type": "string",
-            "pattern": "^(?:0|[1-9][0-9]{0,19})(?:\\.[0-9]{1,18})?$"
+            "pattern": "^\\s*(?:(?:0|[1-9][0-9]{0,19})(?:\\.[0-9]{1,18})?)\\s*$"
           },
           "limit": {
             "type": "integer",
@@ -25230,19 +25199,19 @@
           },
           "assetId": {
             "type": "string",
-            "pattern": "^[A-Z0-9]{1,16}$"
+            "pattern": "^\\s*(?:[A-Z0-9]{1,16})\\s*$"
           },
           "amount": {
             "type": "string",
-            "pattern": "^(?:0|[1-9][0-9]{0,19})(?:\\.[0-9]{1,18})?$"
+            "pattern": "^\\s*(?:(?:0|[1-9][0-9]{0,19})(?:\\.[0-9]{1,18})?)\\s*$"
           },
           "minAmount": {
             "type": "string",
-            "pattern": "^(?:0|[1-9][0-9]{0,19})(?:\\.[0-9]{1,18})?$"
+            "pattern": "^\\s*(?:(?:0|[1-9][0-9]{0,19})(?:\\.[0-9]{1,18})?)\\s*$"
           },
           "maxAmount": {
             "type": "string",
-            "pattern": "^(?:0|[1-9][0-9]{0,19})(?:\\.[0-9]{1,18})?$"
+            "pattern": "^\\s*(?:(?:0|[1-9][0-9]{0,19})(?:\\.[0-9]{1,18})?)\\s*$"
           }
         },
         "required": ["requestId", "productId", "billing", "kind", "assetId"],
@@ -25657,7 +25626,7 @@
           },
           "amount": {
             "type": "string",
-            "pattern": "^(?:0|[1-9][0-9]{0,19})(?:\\.[0-9]{1,18})?$"
+            "pattern": "^\\s*(?:(?:0|[1-9][0-9]{0,19})(?:\\.[0-9]{1,18})?)\\s*$"
           },
           "storeId": {
             "type": "string",
@@ -25759,19 +25728,19 @@
           },
           "assetId": {
             "type": "string",
-            "pattern": "^[A-Z0-9]{1,16}$"
+            "pattern": "^\\s*(?:[A-Z0-9]{1,16})\\s*$"
           },
           "amount": {
             "type": "string",
-            "pattern": "^(?:0|[1-9][0-9]{0,19})(?:\\.[0-9]{1,18})?$"
+            "pattern": "^\\s*(?:(?:0|[1-9][0-9]{0,19})(?:\\.[0-9]{1,18})?)\\s*$"
           },
           "minAmount": {
             "type": "string",
-            "pattern": "^(?:0|[1-9][0-9]{0,19})(?:\\.[0-9]{1,18})?$"
+            "pattern": "^\\s*(?:(?:0|[1-9][0-9]{0,19})(?:\\.[0-9]{1,18})?)\\s*$"
           },
           "maxAmount": {
             "type": "string",
-            "pattern": "^(?:0|[1-9][0-9]{0,19})(?:\\.[0-9]{1,18})?$"
+            "pattern": "^\\s*(?:(?:0|[1-9][0-9]{0,19})(?:\\.[0-9]{1,18})?)\\s*$"
           },
           "priceId": {
             "type": "string",
@@ -26208,8 +26177,7 @@
                   },
                   "location": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
                   }
                 },
                 "required": ["startsAt", "location"],
@@ -26323,12 +26291,11 @@
           },
           "productKey": {
             "type": "string",
-            "pattern": "^[a-z0-9][a-z0-9_-]{2,63}$"
+            "pattern": "^\\s*(?:[a-z0-9][a-z0-9_-]{2,63})\\s*$"
           },
           "name": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 250
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,248}\\S)\\s*$"
           },
           "type": {
             "type": "string",
@@ -26336,19 +26303,16 @@
           },
           "unitLabel": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 40
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,38}\\S)\\s*$"
           },
           "statementDescriptor": {
             "type": "string",
-            "minLength": 5,
-            "maxLength": 22,
             "allOf": [
               {
-                "pattern": "[A-Za-z]"
+                "pattern": "^\\s*(?:\\S[\\s\\S]{3,20}\\S)\\s*$"
               },
               {
-                "pattern": "^[^<>\\\\'\"*]*$"
+                "pattern": "(?:[A-Za-z])"
               }
             ]
           },
@@ -26362,8 +26326,7 @@
               },
               "location": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 200
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
               }
             },
             "required": ["startsAt", "location"],
@@ -26422,8 +26385,7 @@
                       },
                       "location": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 200
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
                       }
                     },
                     "required": ["startsAt", "location"],
@@ -26503,6 +26465,12 @@
         "required": ["product", "replayed"],
         "additionalProperties": false
       },
+      "checks": {
+        "statement_descriptor_holds": {
+          "at": "input.statementDescriptor",
+          "says": "trimmed, 5 to 22 characters, a letter, none of < > \\ ' \" *"
+        }
+      },
       "samples": [
         {
           "verdict": "accept",
@@ -26515,6 +26483,16 @@
         {
           "verdict": "refuse",
           "input": 42
+        },
+        {
+          "verdict": "refuse",
+          "by": "statement_descriptor_holds",
+          "input": {
+            "requestId": "11111111-1111-4111-8111-111111111111",
+            "name": "USDC",
+            "type": "physical",
+            "statementDescriptor": " SHOP<1 "
+          }
         }
       ]
     },
@@ -26640,8 +26618,7 @@
                   },
                   "location": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
                   }
                 },
                 "required": ["startsAt", "location"],
@@ -26865,8 +26842,7 @@
                         },
                         "location": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 200
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
                         }
                       },
                       "required": ["startsAt", "location"],
@@ -27041,8 +27017,7 @@
                         },
                         "location": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 200
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
                         }
                       },
                       "required": ["startsAt", "location"],
@@ -27201,8 +27176,7 @@
                   },
                   "location": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
                   }
                 },
                 "required": ["startsAt", "location"],
@@ -27451,7 +27425,7 @@
           },
           "brandColor": {
             "type": "string",
-            "pattern": "^#[0-9a-fA-F]{6}$"
+            "pattern": "^\\s*(?:#[0-9a-fA-F]{6})\\s*$"
           },
           "logo": {
             "anyOf": [
@@ -27460,8 +27434,7 @@
                 "properties": {
                   "contentType": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 100
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,98}\\S)\\s*$"
                   },
                   "dataBase64": {
                     "type": "string",
@@ -27629,15 +27602,15 @@
         "properties": {
           "country": {
             "type": "string",
-            "pattern": "^[A-Za-z]{2}$"
+            "pattern": "^\\s*(?:[A-Za-z]{2})\\s*$"
           },
           "currency": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9]{2,12}$"
+            "pattern": "^\\s*(?:[A-Za-z0-9]{2,12})\\s*$"
           },
           "amount": {
             "type": "string",
-            "pattern": "^\\d{1,20}(\\.\\d{1,18})?$"
+            "pattern": "^\\s*(?:\\d{1,20}(\\.\\d{1,18})?)\\s*$"
           }
         },
         "required": ["country", "currency"],
@@ -27765,8 +27738,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           }
         },
         "required": ["approvalId", "reason"],
@@ -27928,8 +27900,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           }
         },
         "required": ["approvalId", "decision", "expectedPayloadHash", "reason"],
@@ -28098,8 +28069,7 @@
           },
           "search": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "from": {
             "type": "string",
@@ -28833,8 +28803,7 @@
                   },
                   "reason": {
                     "type": "string",
-                    "minLength": 3,
-                    "maxLength": 500
+                    "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
                   },
                   "status": {
                     "type": "string",
@@ -28979,8 +28948,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           }
         },
         "required": ["merchantId", "requestId", "caps", "reason"],
@@ -29065,8 +29033,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           },
           "status": {
             "type": "string",
@@ -29220,8 +29187,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           }
         },
         "required": ["merchantId", "requestId", "reason"],
@@ -29306,8 +29272,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           },
           "requestedBy": {
             "type": "string",
@@ -29335,8 +29300,7 @@
           },
           "closeReason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           }
         },
         "required": [
@@ -31393,13 +31357,11 @@
           },
           "action": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 64
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,62}\\S)\\s*$"
           },
           "actorId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
           },
           "from": {
             "type": "string",
@@ -31413,8 +31375,7 @@
           },
           "search": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           }
         }
       },
@@ -31497,8 +31458,7 @@
         "properties": {
           "customerRef": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "recentPaymentsLimit": {
             "type": "integer",
@@ -31658,8 +31618,7 @@
           },
           "search": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "seenAfter": {
             "type": "string",
@@ -31785,8 +31744,7 @@
         "properties": {
           "customerRef": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "from": {
             "type": "string",
@@ -31975,8 +31933,7 @@
         "properties": {
           "disputeId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "kind": {
             "type": "string",
@@ -31984,13 +31941,11 @@
           },
           "fileName": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 255
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,253}\\S)\\s*$"
           },
           "contentType": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 127
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,125}\\S)\\s*$"
           },
           "sizeBytes": {
             "type": "integer",
@@ -32003,8 +31958,7 @@
           },
           "note": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
           }
         },
         "required": ["disputeId", "kind", "fileName", "contentType", "sizeBytes", "sha256"]
@@ -32086,8 +32040,7 @@
         "properties": {
           "disputeId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           }
         },
         "required": ["disputeId"]
@@ -32236,8 +32189,7 @@
         "properties": {
           "disputeId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           }
         },
         "required": ["disputeId"]
@@ -32634,8 +32586,7 @@
           },
           "search": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "from": {
             "type": "string",
@@ -32841,8 +32792,7 @@
           },
           "disputeId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "action": {
             "type": "string",
@@ -32850,8 +32800,7 @@
           },
           "note": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
           }
         },
         "required": ["requestId", "disputeId", "action"]
@@ -33239,8 +33188,7 @@
         "properties": {
           "disputeId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "kind": {
             "type": "string",
@@ -33248,13 +33196,11 @@
           },
           "fileName": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 255
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,253}\\S)\\s*$"
           },
           "contentType": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 127
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,125}\\S)\\s*$"
           },
           "contentBase64": {
             "type": "string",
@@ -33267,8 +33213,7 @@
           },
           "note": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
           }
         },
         "required": ["disputeId", "kind", "fileName", "contentType", "contentBase64"]
@@ -33377,8 +33322,7 @@
               },
               "assetId": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 32
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,30}\\S)\\s*$"
               },
               "amountMin": {
                 "type": "string"
@@ -33410,8 +33354,7 @@
               },
               "timeZone": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 64
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,62}\\S)\\s*$"
               }
             },
             "required": ["fromDay", "toDay", "timeZone"],
@@ -33862,8 +33805,7 @@
           },
           "search": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "from": {
             "type": "string",
@@ -34071,28 +34013,23 @@
           },
           "assetId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 32
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,30}\\S)\\s*$"
           },
           "amount": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 80
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
           },
           "customerRef": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "customerEmail": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 254
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,252}\\S)\\s*$"
           },
           "description": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
           },
           "dueAt": {
             "type": "string",
@@ -34107,18 +34044,15 @@
               "properties": {
                 "description": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 500
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
                 },
                 "quantity": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 80
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                 },
                 "unitAmount": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 80
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                 },
                 "kind": {
                   "default": "charge",
@@ -34519,13 +34453,11 @@
           },
           "assetId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 32
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,30}\\S)\\s*$"
           },
           "search": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "from": {
             "type": "string",
@@ -36323,8 +36255,7 @@
           },
           "assetId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 32
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,30}\\S)\\s*$"
           },
           "from": {
             "type": "string",
@@ -36338,8 +36269,7 @@
           },
           "search": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           }
         }
       },
@@ -36895,13 +36825,11 @@
         "properties": {
           "userId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
           },
           "email": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 254
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,252}\\S)\\s*$"
           },
           "role": {
             "type": "string",
@@ -36909,8 +36837,7 @@
           },
           "label": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 120
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
           }
         },
         "required": ["role"]
@@ -37024,8 +36951,7 @@
           },
           "search": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           }
         }
       },
@@ -37332,16 +37258,14 @@
         "properties": {
           "url": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 2048
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,2046}\\S)\\s*$"
           },
           "eventTypes": {
             "maxItems": 8,
             "type": "array",
             "items": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 100
+              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,98}\\S)\\s*$"
             }
           }
         },
@@ -38187,8 +38111,7 @@
           },
           "search": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         }
       },
@@ -38522,8 +38445,7 @@
           },
           "url": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 2048
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,2046}\\S)\\s*$"
           }
         },
         "required": ["endpointId", "url"]
@@ -38777,8 +38699,7 @@
           },
           "extendedPublicKey": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           }
         },
         "required": ["requestId", "expectedVersion", "family", "extendedPublicKey"],
@@ -38955,13 +38876,11 @@
           },
           "name": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 80
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
           },
           "address": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 300
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,298}\\S)\\s*$"
           },
           "timezone": {
             "type": "string"
@@ -39892,8 +39811,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           },
           "expectedVersion": {
             "type": "string",
@@ -41741,8 +41659,7 @@
           },
           "search": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "assetId": {
             "type": "string",
@@ -42666,8 +42583,7 @@
           },
           "search": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "assetId": {
             "type": "string",
@@ -42915,7 +42831,7 @@
           },
           "reason": {
             "type": "string",
-            "maxLength": 500
+            "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["paymentId", "field", "reason"],
@@ -42980,8 +42896,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 60
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
           },
           "visibility": {
             "type": "string",
@@ -42996,13 +42911,11 @@
               },
               "search": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 200
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
               },
               "assetId": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 32
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,30}\\S)\\s*$"
               },
               "date": {
                 "type": "string",
@@ -43049,13 +42962,11 @@
               },
               "search": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 200
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
               },
               "assetId": {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 32
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,30}\\S)\\s*$"
               },
               "date": {
                 "type": "string",
@@ -43238,13 +43149,11 @@
                     },
                     "search": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 200
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
                     },
                     "assetId": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 32
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,30}\\S)\\s*$"
                     },
                     "date": {
                       "type": "string",
@@ -44646,8 +44555,7 @@
           },
           "search": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "assetId": {
             "type": "string",
@@ -46032,8 +45940,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           }
         },
         "required": ["granteeMerchantId", "subjectMerchantId", "area", "reason"]
@@ -46366,8 +46273,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           }
         },
         "required": ["granteeMerchantId", "subjectMerchantId", "area", "reason"]
@@ -47204,8 +47110,7 @@
           },
           "search": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "from": {
             "type": "string",
