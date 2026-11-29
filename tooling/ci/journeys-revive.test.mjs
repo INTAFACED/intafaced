@@ -490,7 +490,7 @@ const heldPull = (over = {}) => ({
 
 /** main: [{ run, rows }] (newest last is fine; heldTick sorts); prs: [{ pr, run, rows, jobs? }]. */
 function heldIo({ main, prs, update = 202, message, changed = new Set(), mergeable = true }) {
-  const calls = { updated: [], logs: [], changedReads: [] };
+  const calls = { updated: [], rebased: [], logs: [], changedReads: [] };
   const logs = new Map();
   const jobsOf = new Map();
   for (const m of main) {
@@ -516,6 +516,7 @@ function heldIo({ main, prs, update = 202, message, changed = new Set(), mergeab
       jobs: async (r) => jobsOf.get(r.id),
       jobLog: async (j) => (calls.logs.push(j.id), logs.get(j.id) ?? ''),
       updateBranch: async (pr) => (calls.updated.push(pr.number), { ok: update >= 200 && update < 300, status: update, message }),
+      rebaseBranch: async (pr) => (calls.rebased.push(pr.number), { ok: update >= 200 && update < 300, status: update, message }),
       pull: async (n) => ({ number: n, mergeable }),
       testsChangedSince: async (head, mainSha, ids) => {
         calls.changedReads.push([head, mainSha, ids]);
@@ -542,6 +543,21 @@ test('main has lost the reds a pull request was held by: its branch is updated f
     lines[0],
     /#8165: run 4494 red only on J-campaigns-01#2, J-campaigns-01#3, J-campaigns-01#6, J-campaigns-01#7, .* 4600 is no longer red on; branch updated from main/,
   );
+});
+
+test("main-bisect's revert held only by main's lost reds is rebased onto main, never given a merge commit", async () => {
+  // intafaced #11548 (issue #11559): opened while J-support-public-20 #2 was red on main; #11545 fixed #2, nothing ran its
+  // journeys again, and a merge of main dropped its one-commit exemption. A rebase keeps it one `git revert` commit.
+  const revert = heldPull({
+    number: 11548,
+    user: { login: 'intafaced-mac-agents[bot]', type: 'Bot' },
+    head: { ref: 'revert/auto-1d7106c2e1', sha: PR_SHA, repo: { full_name: REPO } },
+  });
+  const { io, calls } = heldIo({ main: [RED_MAIN, GREEN_MAIN], prs: [{ pr: revert, run: heldPrRun(), rows: CAMPAIGN_ROWS }] });
+  const lines = await heldTick({ repo: REPO, now: H_NOW, io });
+  assert.deepEqual(calls.updated, [], 'no merge commit');
+  assert.deepEqual(calls.rebased, [11548]);
+  assert.match(lines[0], /#11548: .*; rebased onto main, still its one revert commit, a fresh head/);
 });
 
 test('main still red on the steps: nothing moves', async () => {
