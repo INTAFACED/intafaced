@@ -276,7 +276,7 @@ test("the tooling tests a push runs: each changed tooling test and each changed 
   assert.deepEqual(plan({ changed: ['tooling/ci/a.mjs'], present: [], formatExts: [], registries: [], has, runsAlone: () => true }), []);
 });
 
-test("a fix with no test file is refused as CI's Bug test on the base refuses it; any test, journey, Rust or forge test clears it", () => {
+test("a fix with no test file is refused as CI's Bug test on the base refuses it; any test, journey, Rust, forge or Java test clears it", () => {
   const judge = (changedStatus) => bugTestRefusal({ issue: 7, changedStatus, isTestPath, kindOf });
   assert.match(
     judge([
@@ -291,6 +291,7 @@ test("a fix with no test file is refused as CI's Bug test on the base refuses it
     'apps/customer/tests/real-app/J-x-01.pw.mjs',
     'crates/svc-tax/tests/a.rs',
     'services/svc-protocol/test/forge/VenueReservedQuoteStranded.t.sol',
+    'services/svc-fix/src/test/java/io/intafaced/fix/FixAcceptorSessionTest.java', // #7232
     'tooling/ci/a.test.mjs',
   ])
     assert.equal(
