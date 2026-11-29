@@ -320,7 +320,7 @@ test(`${J} #2 selects two agents to compare: one table of tools, modes, caps and
     await expect(compare.getByRole('row').filter({ has: page.getByRole('cell', { name: row, exact: true }) })).toBeVisible();
   }
   // The caps come from each agent's stored guardrail, one per column: Navigator publishes 1 per session on the stack and
-  // Support helper 0.5 (services/svc-agents/src/support-agent/guardrail.ts).
+  // Support helper 0.5 (crates/svc-agents/src/factories/support.rs).
   await expect(compare.getByRole('row').filter({ hasText: 'Spend cap per session' }).getByRole('cell')).toHaveText([
     'Spend cap per session',
     '1 USDT per session',
@@ -538,7 +538,7 @@ async function agentsCall(procedure, input, method = 'POST') {
 }
 
 /** The exact cost the service's rate card puts on `usage` for `task`: each token count times its published rate per
- * million, rounded up once at the ledger's last place (services/svc-agents/src/metering/pricing.ts). */
+ * million, rounded up once at the ledger's last place (crates/svc-agents/src/metering/pricing.rs). */
 async function rateCardCost(task, usage) {
   const routes = await agentsCall('routes.list', undefined, 'GET');
   expect(routes.status).toBe(200);
