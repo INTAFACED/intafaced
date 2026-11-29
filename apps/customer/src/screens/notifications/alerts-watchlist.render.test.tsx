@@ -16,13 +16,13 @@ vi.mock('./use-alerts', () => ({
     state: { status: 'ready', items: [], evaluation: { markSource: 'live', canFire: true, code: null } },
     reload: () => undefined,
   }),
-  useAlertMarkets: () => ({
-    status: 'ready',
-    markets: [
-      { id: 'm1', label: 'BTC/USDT', quote: 'USDT' },
-      { id: 'm2', label: 'ETH/USDT', quote: 'USDT' },
-    ],
-  }),
+  useAlertMarkets: () => {
+    const markets = [
+      { id: 'm1', symbol: 'BTC/USDT', label: 'BTC/USDT', quote: 'USDT', tickSize: '0.01' },
+      { id: 'm2', symbol: 'ETH/USDT', label: 'ETH/USDT', quote: 'USDT', tickSize: '0.01' },
+    ];
+    return { status: 'ready', markets, tradable: markets };
+  },
 }));
 vi.mock('./use-quota', () => ({ useAlertQuota: () => ({ state: reads.quota, reload: () => undefined }) }));
 vi.mock('../../features/session/session', async (original) => {
