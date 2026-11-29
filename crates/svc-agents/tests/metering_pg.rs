@@ -2141,7 +2141,10 @@ fn retry_collects_the_asset_the_window_was_sealed_in() {
     let mut w = world_or_skip!(partner_world("10"));
     let (session, window) = w.ran(USER);
     w.door.with(|s| s.refuse = Some("insufficient_funds"));
-    assert_eq!(owed_reason(w.settle(&session, &window)), "insufficient_funds");
+    assert_eq!(
+        owed_reason(w.settle(&session, &window)),
+        "insufficient_funds"
+    );
 
     w.m.fee_asset_id = "TEST-OTHER".to_owned();
     w.door.with(|s| s.refuse = None);
@@ -2162,14 +2165,13 @@ fn retry_collects_the_asset_the_window_was_sealed_in() {
         })
         .collect();
     assert_eq!(assets, [ASSET, ASSET]);
-    let announced: String = w
-        .db
-        .client()
-        .query_one(
-            "SELECT envelope::jsonb->'payload'->>'assetId' FROM agents.event_outbox",
-            &[],
-        )
-        .unwrap()
-        .get(0);
+    let announced: String =
+        w.db.client()
+            .query_one(
+                "SELECT envelope::jsonb->'payload'->>'assetId' FROM agents.event_outbox",
+                &[],
+            )
+            .unwrap()
+            .get(0);
     assert_eq!(announced, ASSET);
 }
