@@ -815,7 +815,9 @@ export type TradeErrorCode =
   /** Historical book snapshot interval (`TRADE_HISTORY_BOOK_INTERVAL_MS`) is blank; no book dataset is built. */
   | 'trade.history_book_interval_unset'
   /** Requested historical dataset id does not exist. */
-  | 'trade.history_dataset_not_found';
+  | 'trade.history_dataset_not_found'
+  /** A correction names a venue file, which exists and is the venue's record as read: it is never corrected. */
+  | 'trade.history_venue_file_not_corrected';
 
 export class TradeError extends Error {
   /** Exact decimal strings and asset codes. Absent when the refusal has no amounts. */

@@ -20,6 +20,7 @@ import {
   HISTORY_VENUE_PROVENANCE,
   TRADE_HISTORY_BOOK_INTERVAL_UNSET,
   TRADE_HISTORY_DATASET_NOT_FOUND,
+  TRADE_HISTORY_VENUE_FILE_NOT_CORRECTED,
   historyGapSchema,
   historyKindSchema,
   type HistoryCorrection,
@@ -661,7 +662,7 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
     }
     // A venue file is the venue's own record as read; there is no record of ours to correct it against.
     if (orig.market_id === null) {
-      throw new TradeError('A venue file is not corrected: it is the venue record as read', TRADE_HISTORY_DATASET_NOT_FOUND);
+      throw new TradeError('A venue file is not corrected: it is the venue record as read', TRADE_HISTORY_VENUE_FILE_NOT_CORRECTED);
     }
     const marketId = orig.market_id;
     const stats = computeSequenceCompleteness(

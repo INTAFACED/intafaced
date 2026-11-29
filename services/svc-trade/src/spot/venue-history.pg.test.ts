@@ -17,6 +17,7 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { HISTORY_VENUE_PROVENANCE } from '@intafaced/contracts/trade-history';
 import { parseAmount } from '@intafaced/ledger-client';
 import { SqlHistoryDatasets } from './history-datasets.js';
+import { TradeError } from './types.js';
 import { SqlVenueHistory, utcDayOf, type VenueTapePrint } from './venue-history.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -143,8 +144,9 @@ describe('SqlVenueHistory (real PostgreSQL, J-cex-spot-15 #10)', () => {
     ]);
     expect(await files.listDatasets({ symbol: SYMBOL })).toHaveLength(2);
     // A venue file is the venue's record as read: there is nothing of ours to correct it against.
-    await expect(
-      files.recordCorrection({
+    // The file exists, so the refusal names why it is refused, not a missing file.
+    const refused: unknown = await files
+      .recordCorrection({
         datasetId: trades!.id,
         sequenceFrom: 1,
         sequenceTo: 1,
@@ -152,8 +154,14 @@ describe('SqlVenueHistory (real PostgreSQL, J-cex-spot-15 #10)', () => {
         correctionTag: 'x',
         rows: [],
         sequences: [],
-      }),
-    ).rejects.toThrow(/not corrected/);
+      })
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
+    expect(refused).toBeInstanceOf(TradeError);
+    expect((refused as TradeError).code).toBe('trade.history_venue_file_not_corrected');
+    expect((refused as TradeError).message).toMatch(/not corrected/);
   });
 
   it('two readers at once keep each print once', async () => {
