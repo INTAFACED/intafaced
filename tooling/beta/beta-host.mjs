@@ -172,7 +172,7 @@ export const BETA_PAID_SIGNATURES_PER_MONTH = 400;
 export const BETA_WALLET_PROVIDER = walletProviderFor(BETA_PAID_SIGNATURES_PER_MONTH);
 
 /** The provider the beta runs under a paid-signature `ceiling`: blank (null), the TEST provider; set, the owner's. */
-export function walletProviderFor(ceiling) {
+function walletProviderFor(ceiling) {
   return ceiling === null ? 'test' : 'turnkey';
 }
 
