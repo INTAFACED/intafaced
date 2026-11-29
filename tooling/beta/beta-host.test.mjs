@@ -701,15 +701,15 @@ test('recordLimits keeps the outside limits in status.json and says a new warnin
   const limits = await recordLimits(paths, deps);
   assert.deepEqual(
     limits.map((l) => l.name),
-    ['wallet-provider', 'paid-signatures', 'funder', 'venue-weight', 'login-seats'],
+    ['wallet-provider', 'funder', 'venue-weight', 'login-seats'],
   );
   const s = JSON.parse(fs.readFileSync(paths.status, 'utf8'));
   assert.equal(s.state, 'up', "the round's own fields stay");
   assert.equal(s.at, '2026-11-27T09:00:00.000Z');
   assert.deepEqual(s.limits, limits);
-  // On the owner's wallet provider (BETA_WALLET_PROVIDER, #11567) with no signature there in svc-protocol's log, the
-  // provider's limit is ok, and with no paid-signature count in the log that one is unread, never taken as ok.
-  assert.match(s.limitsLine, /^limits: warn \(funder\); unread \(paid-signatures, venue-weight, login-seats\); ok \(wallet-provider\)$/);
+  // On the TEST wallet provider (BETA_WALLET_PROVIDER, #11092) with no signature at the owner's provider in svc-protocol's
+  // log, the provider's limit is ok; with the paid-signature ceiling blank there is no paid-signature limit to read.
+  assert.match(s.limitsLine, /^limits: warn \(funder\); unread \(venue-weight, login-seats\); ok \(wallet-provider\)$/);
   await recordLimits(paths, deps);
   const warned = fs
     .readFileSync(paths.log, 'utf8')
@@ -722,17 +722,17 @@ test('recordLimits keeps the outside limits in status.json and says a new warnin
 // #11092, #11567: the beta's new wallets are made at the owner's paid provider, one setting the stack and status read;
 // the automated walkers' accounts stay on the TEST provider, which keeps serving, and the month's paid signatures have a
 // ceiling. The mailbox refusal while the TEST provider is on stays, below.
-test("the beta makes invited testers' new wallets at the owner's provider, walkers' at the TEST provider, with a monthly ceiling (#11567)", () => {
-  assert.equal(BETA_WALLET_PROVIDER, 'turnkey');
-  assert.equal(BETA_PAID_SIGNATURES_PER_MONTH, 400);
+test('the beta stays on the TEST provider until the owner sets the paid-signature ceiling; walkers are kept on TEST under his (#11092, #11567)', () => {
+  assert.equal(BETA_PAID_SIGNATURES_PER_MONTH, null, "the ceiling is the owner's number, blank until he sets it");
+  assert.equal(BETA_WALLET_PROVIDER, 'test');
   const env = stackEnv(betaPaths('/home/x'), {});
   assert.equal(env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET, BETA_WALLET_PROVIDER);
   assert.equal(env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS, AGENTS_INVITE_PREFIX);
-  assert.equal(env.LOCAL_STACK_PAID_SIGNATURES_PER_MONTH, '400');
+  assert.equal(env.LOCAL_STACK_PAID_SIGNATURES_PER_MONTH, undefined, 'a blank ceiling stays blank');
   assert.equal(env.LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK, undefined, 'no walk is opted in by default');
   assert.equal(
-    stackEnv(betaPaths('/home/x'), { LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'test' }).LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET,
-    'turnkey',
+    stackEnv(betaPaths('/home/x'), { LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey' }).LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET,
+    'test',
   );
   const protocolEnv = (stack) => {
     const prev = { ...process.env };
@@ -753,10 +753,7 @@ test("the beta makes invited testers' new wallets at the owner's provider, walke
       Object.assign(process.env, prev);
     }
   };
-  const beta = protocolEnv({
-    LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET,
-    LOCAL_STACK_PAID_SIGNATURES_PER_MONTH: env.LOCAL_STACK_PAID_SIGNATURES_PER_MONTH,
-  });
+  const beta = protocolEnv({ LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: 'turnkey', LOCAL_STACK_PAID_SIGNATURES_PER_MONTH: '400' });
   assert.equal(beta.PROTOCOL_EMBEDDED_WALLET_PROVIDER, 'turnkey');
   assert.equal(beta.PROTOCOL_EMBEDDED_WALLET_TEST_URL, 'http://127.0.0.1:14561', 'the TEST provider keeps serving its wallets');
   assert.equal(beta.PROTOCOL_PAID_SIGNATURES_PER_MONTH, '400');
@@ -863,7 +860,7 @@ test('status shows this month’s paid signatures against the ceiling, from svc-
     path.join(paths.state, 'logs', 'protocol.log'),
     `${JSON.stringify({ msg: 'protocol.paid_signatures', month, count: 7, ceiling: 400, at: new Date().toISOString() })}\n`,
   );
-  const limits = await recordLimits(paths, { spotFree: async () => '1000', seatLimit: '' });
+  const limits = await recordLimits(paths, { spotFree: async () => '1000', seatLimit: '', paidCeiling: 400 });
   assert.equal(limits.find((l) => l.name === 'paid-signatures').line, 'paid signatures this month: 7 of 400');
   assert.match(fs.readFileSync(paths.status, 'utf8'), /paid signatures this month: 7 of 400/);
 });
