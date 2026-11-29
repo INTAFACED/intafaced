@@ -1890,3 +1890,109 @@ mod slice_s20 {
         assert_eq!(ask_ids(&book), vec![RO.to_owned()]);
     }
 }
+
+/// #10360: a mark that tightens a trailing stop across the last trade fires it; the book moved, so the mark is
+/// journalled and reported applied, and a cold start replays the same book.
+#[test]
+fn trailing_mark_triggering_stop_is_journalled_and_replays_10360() {
+    use service_kit::money::parse_amount;
+    use svc_matching::book::types::{EngineOrder, Opt, OrderType, Side, Tif};
+    use svc_matching::engine::{EngineParts, MatchingEngine, MemoryEventBus};
+    use svc_matching::journal::replay::MemorySnapshotSink;
+    use svc_matching::journal::{EngineJournal, JournalCommand, MemoryJournal};
+
+    fn clock() -> i64 {
+        1_700_000_000_000
+    }
+    let mk = |journal: MemoryJournal| {
+        MatchingEngine::new(EngineParts {
+            journal: Box::new(journal),
+            bus: Box::new(MemoryEventBus::default()),
+            clock,
+            expiry_clock: false,
+            snapshot_every: 0,
+            sink: Box::new(MemorySnapshotSink::default()),
+            enabled: true,
+            spread_fills: true,
+        })
+    };
+
+    let mut live = mk(MemoryJournal::new());
+    let s1 = EngineOrder::new(
+        "11111111-1111-4111-8111-111111111111",
+        "mm",
+        OrderType::Limit,
+        Side::Sell,
+        parse_amount("1").unwrap(),
+        Some(parse_amount("100").unwrap()),
+        Tif::Gtc,
+    );
+    let b1 = EngineOrder::new(
+        "22222222-2222-4222-8222-222222222222",
+        "warm",
+        OrderType::Limit,
+        Side::Buy,
+        parse_amount("1").unwrap(),
+        Some(parse_amount("100").unwrap()),
+        Tif::Gtc,
+    );
+    live.submit("BTC/USDT", &s1, None).unwrap();
+    live.submit("BTC/USDT", &b1, None).unwrap();
+
+    let bid = EngineOrder::new(
+        "33333333-3333-4333-8333-333333333333",
+        "mm",
+        OrderType::Limit,
+        Side::Buy,
+        parse_amount("2").unwrap(),
+        Some(parse_amount("100").unwrap()),
+        Tif::Gtc,
+    );
+    live.submit("BTC/USDT", &bid, None).unwrap();
+
+    let mut trail = EngineOrder::new(
+        "44444444-4444-4444-8444-444444444444",
+        "desk",
+        OrderType::Stop,
+        Side::Sell,
+        parse_amount("2").unwrap(),
+        None,
+        Tif::Gtc,
+    );
+    trail.trail = Opt::Some(parse_amount("5").unwrap());
+    trail.mark = Opt::Some(parse_amount("100").unwrap());
+    assert!(
+        live.submit("BTC/USDT", &trail, None)
+            .unwrap()
+            .resting
+            .is_some()
+    );
+
+    let marked = live.mark_trailing_stops("BTC/USDT", "110").unwrap();
+    assert!(live.resting_orders(Some("BTC/USDT")).is_empty());
+    assert_eq!(
+        live.net_position("BTC/USDT", "desk"),
+        -parse_amount("2").unwrap()
+    );
+
+    assert!(
+        marked.applied,
+        "mark tightened and fired the stop, so applied must be true"
+    );
+    assert!(
+        live.journal()
+            .read()
+            .unwrap()
+            .iter()
+            .any(|r| r.kind() == Some("mark")),
+        "mark that fired a trailing stop must be journalled"
+    );
+
+    let mut copy = MemoryJournal::new();
+    for r in live.journal().read().unwrap() {
+        copy.append(&JournalCommand(r.0.clone())).unwrap();
+    }
+    let mut recovered = mk(copy);
+    recovered.recover().unwrap();
+    assert_eq!(recovered.serialize(), live.serialize());
+}
