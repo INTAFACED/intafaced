@@ -1,7 +1,10 @@
 // World: freeze, gates
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test, expect } from './journey.mjs';
-import { api, fromUnits, fund, journeyState, tool, toUnits } from './stack.mjs';
+import { api, fromUnits, fund, journeyState, STACK_PORTS, tool, toUnits } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
 import { draftNotice, openNotices, publishNotice, publishedNotices } from './notices.mjs';
@@ -53,6 +56,58 @@ async function paidOrder(state) {
   run.write({ buyerPasskey: state.buyerPasskey });
   await b.mutate('trades.markFiatSent', { tradeId: trade.id });
   return trade.id;
+}
+
+/**
+ * A publisher retry of the buyer-paid notice: the trade's own p2p.trade_fiat.sent on the stack's bus, published again
+ * with its payload unchanged under a new envelope key, so the bus does not drop it as its own duplicate and svc-notify's
+ * key is what must hold. Waits until svc-notify's consumer has acknowledged it, and returns its stream sequence.
+ */
+function retryFiatSentNotice(tradeId) {
+  const code = `
+    import { connect } from 'nats';
+    import { EVENT_CATALOG, JetStreamEventBus, decodeEnvelope, streamName } from '@intafaced/events';
+    const { NATS_URL: servers, NATS_STREAM_PREFIX: prefix, TRADE_ID: tradeId } = process.env;
+    const def = EVENT_CATALOG.p2pTradeFiatSent;
+    const nc = await connect({ servers });
+    const jsm = await nc.jetstreamManager();
+    const stream = streamName(def.service, prefix);
+    const find = async (match) => {
+      const { state } = await jsm.streams.info(stream);
+      for (let seq = state.last_seq; seq >= state.first_seq; seq -= 1) {
+        const m = await jsm.streams.getMessage(stream, { seq }).catch(() => null);
+        if (m?.subject !== def.subject) continue;
+        const env = decodeEnvelope(m.data);
+        if (match(env)) return { seq, env };
+      }
+      return null;
+    };
+    const first = await find((env) => env.payload.tradeId === tradeId);
+    if (!first) throw new Error('no ' + def.subject + ' for ' + tradeId + ' in ' + stream);
+    const key = first.env.idempotencyKey + ':again:' + Date.now();
+    const bus = await JetStreamEventBus.connect({ servers, producer: first.env.producer, streamPrefix: prefix });
+    await bus.publish('p2pTradeFiatSent', first.env.payload, { idempotencyKey: key });
+    await bus.close();
+    const again = await find((env) => env.idempotencyKey === key);
+    if (!again) throw new Error('the retried ' + def.subject + ' is not on ' + stream);
+    const until = Date.now() + 30_000;
+    for (;;) {
+      const info = await jsm.consumers.info(stream, 'notify-p2p-trade-fiat-sent');
+      if (info.ack_floor.stream_seq >= again.seq) break;
+      if (Date.now() > until) throw new Error('svc-notify did not acknowledge the retried notice: ' + JSON.stringify(info.ack_floor));
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    await nc.close();
+    console.log(JSON.stringify({ seq: again.seq, key }));`;
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
+    cwd: path.join(root, 'packages', 'events'),
+    env: { ...process.env, NATS_URL: `nats://127.0.0.1:${STACK_PORTS.nats}`, NATS_STREAM_PREFIX: 'LOCAL_TEST', TRADE_ID: tradeId },
+    encoding: 'utf8',
+    timeout: 60_000,
+  });
+  if (r.status !== 0) throw new Error(`retrying the buyer-paid notice failed: ${(r.stderr || r.stdout).slice(0, 500)}`);
+  return JSON.parse(r.stdout.trim().split('\n').at(-1));
 }
 
 test('J-p2p-02 #1 the buyer marks the order paid and the seller gets one inbox row for it, still one after the next sweep', async ({
@@ -112,6 +167,11 @@ test('J-p2p-02 #1 the buyer marks the order paid and the seller gets one inbox r
   // for this order.
   const pass = await sweepP2p();
   expect(pass.handed.fiatSentNotices).not.toContain(trade.id);
+  expect(await notices()).toHaveLength(1);
+  // A publisher retry: the same notice published again under a new envelope key, handled and acknowledged by svc-notify,
+  // still leaves one row.
+  const retried = retryFiatSentNotice(trade.id);
+  expect(retried.key).toMatch(/:again:/);
   expect(await notices()).toHaveLength(1);
 });
 
