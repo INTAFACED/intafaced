@@ -181,6 +181,7 @@ import {
   IDENTITY_AUTH_CONFIRM_EMAIL_CODE,
   IDENTITY_AUTH_STEP_UP,
   IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
+  IDENTITY_AUTH_STEP_UP_PAY,
 } from '@intafaced/contracts/identity-auth-procedures';
 import {
   IDENTITY_WAITLIST_WAVES_LIST,
@@ -2198,45 +2199,9 @@ export function createIdentityRouter(
        * Refusals: `auth.step_up_required`, `auth.step_up_expired`, `pay.role_not_allowed`.
        * Nothing is minted on a refusal.
        */
-      stepUpPay: protectedProcedure
-        .input(
-          z.object({
-            merchantId: z.string().guid(),
-            scopes: z
-              .array(z.enum(['pay:refund', 'pay:payout']))
-              .min(1)
-              .max(2),
-            factorProof: z.union([
-              z.object({ totpCode: z.string().regex(/^\d{6}$/) }).strict(),
-              z
-                .object({
-                  webauthn: z.object({
-                    id: z.string().min(1),
-                    rawId: z.string().min(1),
-                    type: z.literal('public-key'),
-                    response: z.object({
-                      clientDataJSON: z.string().min(1),
-                      authenticatorData: z.string().min(1),
-                      signature: z.string().min(1),
-                      userHandle: z.string().nullish(),
-                    }),
-                    clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
-                  }),
-                })
-                .strict(),
-              z.object({ proofId: z.string().guid() }).strict(),
-            ]),
-          }),
-        )
-        .output(
-          z.object({
-            accessToken: z.string(),
-            expiresAt: z.string(),
-            scopes: z.array(z.string()),
-            refreshable: z.literal(false),
-          }),
-        )
-        .mutation(async ({ ctx, input }) => {
+      stepUpPay: mountRecord(
+        IDENTITY_AUTH_STEP_UP_PAY,
+        async ({ ctx, input }) => {
           try {
             if (ctx.principal.kid || ctx.principal.sub_account) {
               throw new TRPCError({ code: 'FORBIDDEN', message: 'API keys and sub-accounts cannot confirm a payment' });
@@ -2252,7 +2217,9 @@ export function createIdentityRouter(
           } catch (err) {
             throw toTrpcError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /**
        * Act as one of your own sub-accounts (I-account-lifecycle-04): an access token on this session that names the

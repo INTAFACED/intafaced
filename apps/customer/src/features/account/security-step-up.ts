@@ -3,6 +3,8 @@ import { z } from 'zod';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { signAssertion } from '../session';
 import type { SamePersonActionType } from '@intafaced/contracts/action-approval';
+import { callAs } from '../../shared/api';
+import { IDENTITY_STEP_UP_BEGIN, IDENTITY_STEP_UP_COMPLETE } from '@intafaced/contracts/identity-step-up-procedures';
 
 const begun = z
   .object({
@@ -45,10 +47,10 @@ export async function confirmWithStepUp(
   method: StepUpMethod,
   signal?: AbortSignal,
 ): Promise<ApiResult<{ stepUpApprovalId: string }>> {
-  const start = await api.mutate('identity', 'stepUp.begin', request, begun, { signal });
+  const start = await callAs(api, IDENTITY_STEP_UP_BEGIN, request, begun, { signal });
   if (!start.ok) return start;
   if ('totpCode' in method) {
-    return api.mutate('identity', 'stepUp.complete', { challengeId: start.data.challengeId, totpCode: method.totpCode }, approved, {
+    return callAs(api, IDENTITY_STEP_UP_COMPLETE, { challengeId: start.data.challengeId, totpCode: method.totpCode }, approved, {
       signal,
       keepSessionFor: ['auth.mfa_invalid'],
     });
@@ -58,7 +60,7 @@ export async function confirmWithStepUp(
   }
   const assertion = await signAssertion(start.data.webauthn, signal);
   if (!assertion.ok) return assertion;
-  return api.mutate('identity', 'stepUp.complete', { challengeId: start.data.challengeId, webauthn: assertion.data }, approved, {
+  return callAs(api, IDENTITY_STEP_UP_COMPLETE, { challengeId: start.data.challengeId, webauthn: assertion.data }, approved, {
     signal,
     keepSessionFor: ['auth.webauthn_invalid'],
   });

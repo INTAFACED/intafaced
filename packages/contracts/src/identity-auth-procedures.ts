@@ -732,3 +732,66 @@ export const IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY = defineProcedure({
     { verdict: 'refuse', input: 42 },
   ],
 });
+
+/**
+ * Confirm it's you, then mint a ten-minute access token that can refund
+ * or pay out. The token is not refreshable. A plain session cannot call
+ * payment.refund or settlement.payout.
+ *
+ * Input: `{ merchantId, scopes: ('pay:refund' | 'pay:payout')[], factorProof }`.
+ * `factorProof` is exactly one of `{ totpCode }`, `{ webauthn }`,
+ * or `{ proofId }` from a factor verified in the last five minutes
+ * (`proveFreshFactor`, STEPUP #4880). A passkey assertion is signed over
+ * the single-use challenge from `auth.stepUpOptions`.
+ * Output: `{ accessToken, expiresAt, scopes, refreshable: false }`.
+ * Refusals: `auth.step_up_required`, `auth.step_up_expired`, `pay.role_not_allowed`.
+ * Nothing is minted on a refusal.
+ */
+export const IDENTITY_AUTH_STEP_UP_PAY = defineProcedure({
+  ...base,
+  name: 'identity.auth.stepUpPay',
+  kind: 'mutation',
+  path: 'auth.stepUpPay',
+  access: { caller: 'signedIn' },
+  refusals: {},
+  input: z.object({
+    merchantId: z.string().guid(),
+    scopes: z
+      .array(z.enum(['pay:refund', 'pay:payout']))
+      .min(1)
+      .max(2),
+    factorProof: z.union([
+      z.object({ totpCode: z.string().regex(/^\d{6}$/) }).strict(),
+      z
+        .object({
+          webauthn: z.object({
+            id: z.string().min(1),
+            rawId: z.string().min(1),
+            type: z.literal('public-key'),
+            response: z.object({
+              clientDataJSON: z.string().min(1),
+              authenticatorData: z.string().min(1),
+              signature: z.string().min(1),
+              userHandle: z.string().nullish(),
+            }),
+            clientExtensionResults: z.record(z.string(), jsonValueSchema.optional().nonoptional()).optional(),
+          }),
+        })
+        .strict(),
+      z.object({ proofId: z.string().guid() }).strict(),
+    ]),
+  }),
+  output: z.object({
+    accessToken: z.string(),
+    expiresAt: z.string(),
+    scopes: z.array(z.string()),
+    refreshable: z.literal(false),
+  }),
+  samples: [
+    {
+      verdict: 'accept',
+      input: { merchantId: '11111111-1111-4111-8111-111111111111', scopes: ['pay:refund'], factorProof: { totpCode: '000000' } },
+    },
+    { verdict: 'refuse', input: 42 },
+  ],
+});

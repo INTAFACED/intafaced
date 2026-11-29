@@ -26,6 +26,7 @@ import {
   IDENTITY_TOTP_MANAGE_REPLACE_CONFIRM,
 } from '@intafaced/contracts/identity-totp-manage-procedures';
 import { callAs } from '../../shared/api';
+import { IDENTITY_STEP_UP_BEGIN, IDENTITY_STEP_UP_COMPLETE } from '@intafaced/contracts/identity-step-up-procedures';
 
 type Mode =
   | { kind: 'idle' }
@@ -113,9 +114,9 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
     await run(async () => {
       const requestId = crypto.randomUUID();
       const scope: StepUpScope = action === 'disable' ? 'identity.step_up.totp_disable' : 'identity.step_up.totp_replace';
-      const begun = await api.mutate('identity', 'stepUp.begin', stepUpBeginInput(scope, requestId), stepUpBegun);
+      const begun = await callAs(api, IDENTITY_STEP_UP_BEGIN, stepUpBeginInput(scope, requestId), stepUpBegun);
       if (fail(begun)) return;
-      const approved = await api.mutate('identity', 'stepUp.complete', { challengeId: begun.data.challengeId, ...proof }, stepUpDone, {
+      const approved = await callAs(api, IDENTITY_STEP_UP_COMPLETE, { challengeId: begun.data.challengeId, ...proof }, stepUpDone, {
         keepSessionFor: ['auth.mfa_invalid'],
       });
       if (fail(approved)) return;

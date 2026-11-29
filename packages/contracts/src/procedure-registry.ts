@@ -1237,6 +1237,7 @@ import {
   IDENTITY_AUTH_CONFIRM_EMAIL_CODE,
   IDENTITY_AUTH_STEP_UP,
   IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
+  IDENTITY_AUTH_STEP_UP_PAY,
 } from './identity-auth-procedures.js';
 
 import { IDENTITY_BIND_API_KEY_IP_ALLOWLIST } from './identity-bind-api-key-ip-allowlist-procedures.js';
@@ -1423,6 +1424,8 @@ import { IDENTITY_SIGNIN_METHODS } from './identity-signin-methods-procedures.js
 import { IDENTITY_STAFF_ACCEPT_INVITE, IDENTITY_STAFF_INVITATION, IDENTITY_STAFF_LIST } from './identity-staff-procedures.js';
 
 import { IDENTITY_STAFF_TEST_STATUS } from './identity-staff-test-status-procedures.js';
+
+import { IDENTITY_STEP_UP_BEGIN, IDENTITY_STEP_UP_COMPLETE } from './identity-step-up-procedures.js';
 
 import {
   IDENTITY_SUB_ACCOUNTS_CREATE,
@@ -4017,6 +4020,7 @@ const part_identity_auth_procedures: readonly ProcedureRecord[] = [
   IDENTITY_AUTH_CONFIRM_EMAIL_CODE,
   IDENTITY_AUTH_STEP_UP,
   IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
+  IDENTITY_AUTH_STEP_UP_PAY,
 ];
 
 const part_identity_bind_api_key_ip_allowlist_procedures: readonly ProcedureRecord[] = [IDENTITY_BIND_API_KEY_IP_ALLOWLIST];
@@ -4221,6 +4225,8 @@ const part_identity_staff_procedures: readonly ProcedureRecord[] = [
 ];
 
 const part_identity_staff_test_status_procedures: readonly ProcedureRecord[] = [IDENTITY_STAFF_TEST_STATUS];
+
+const part_identity_step_up_procedures: readonly ProcedureRecord[] = [IDENTITY_STEP_UP_BEGIN, IDENTITY_STEP_UP_COMPLETE];
 
 const part_identity_sub_accounts_procedures: readonly ProcedureRecord[] = [
   IDENTITY_SUB_ACCOUNTS_CREATE,
@@ -5806,6 +5812,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_signin_methods_procedures,
   ...part_identity_staff_procedures,
   ...part_identity_staff_test_status_procedures,
+  ...part_identity_step_up_procedures,
   ...part_identity_sub_accounts_procedures,
   ...part_identity_support_recovery_procedures,
   ...part_identity_totp_manage_procedures,
