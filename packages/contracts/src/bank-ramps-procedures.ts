@@ -389,7 +389,8 @@ export const BANK_RAMPS_PARTNER_SEND_QUOTE = defineProcedure({
  * One send out of the partner bank to an outside address, carried out by the partner for the person under the request's
  * business key: the amount to the address and the partner's fee, once. `fee` is the fee the person read; a fee that has
  * changed since is refused (`bank.partner_send_fee_changed`), and one the partner does not say is never sent
- * (`bank.partner_send_fee_not_known`). A retry under the same request answers the send already made. The ledger posts nothing.
+ * (`bank.partner_send_fee_not_known`). A retry under the same request answers the send already made, and one asking another
+ * coin, network, address or amount under it is refused (`bank.partner_move_conflict`). The ledger posts nothing.
  */
 export const BANK_RAMPS_PARTNER_SEND_START = defineProcedure({
   ...base,

@@ -23,7 +23,6 @@ import {
   type ReceiptAssetPlaces,
 } from './receipt-branding.js';
 import { OperatorNotes } from './notes.js';
-import { cursorInput, limitInput } from './pagination.js';
 import { PayoutList } from './payouts.js';
 import { reportOptions, zonedFilters } from './merchant-disp-bill-rep-report-options.js';
 import { merchantRiskPolicy } from './merchant-disp-bill-rep-risk-policy.js';
@@ -49,7 +48,6 @@ import { payRefusal } from '../record-refusal.js';
 import {
   PAY_MERCHANT_OPS_CUSTOMERS_SERIES,
   PAY_MERCHANT_OPS_ACTIVATION_GET,
-  iso,
   PAY_MERCHANT_OPS_EXPORTS_CREATE,
   PAY_MERCHANT_OPS_TEAM_DECLINE_INVITE,
   PAY_MERCHANT_OPS_TEAM_ME,
@@ -104,6 +102,7 @@ import {
   PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER,
+  PAY_MERCHANT_OPS_DISPUTES_LIST,
 } from '@intafaced/contracts/pay-merchant-ops-procedures';
 
 /**
@@ -212,22 +211,11 @@ export function createMerchantOpsRouter(deps: MerchantOpsDeps) {
   return router({
     merchantOps: router({
       disputes: router({
-        list: read
-          .input(
-            z.object({
-              limit: limitInput,
-              cursor: cursorInput,
-              status: z.enum(['open', 'contested', 'accepted', 'won', 'lost']).optional(),
-              paymentId: id.optional(),
-              search: z.string().trim().min(1).max(200).optional(),
-              from: iso.optional(),
-              to: iso.optional(),
-              dueAfter: iso.optional(),
-              dueBefore: iso.optional(),
-              deadline: z.enum(['set', 'unset']).optional(),
-            }),
-          )
-          .query(({ ctx, input }) => wrapOps(async () => need().disputes.list(await callerOf(ctx), input))),
+        list: mountRecord(
+          PAY_MERCHANT_OPS_DISPUTES_LIST,
+          ({ ctx, input }) => wrapOps(async () => need().disputes.list(await callerOf(ctx), input)),
+          payRefusal,
+        ),
         summary: mountRecord(
           PAY_MERCHANT_OPS_DISPUTES_SUMMARY,
           ({ ctx }) => wrapOps(async () => need().disputes.summary(await callerOf(ctx))),

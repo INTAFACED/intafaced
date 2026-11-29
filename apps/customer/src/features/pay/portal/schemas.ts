@@ -50,7 +50,7 @@ import {
   permissionCatalogueSchema,
 } from '@intafaced/contracts/pay-merchant-ops-procedures';
 import { onboardingDraftFieldsSchema, merchantRecordSchema } from '@intafaced/contracts/customer-pay-portal-schemas';
-export { merchantCreatedSchema, destinationSchema, page } from '@intafaced/contracts/customer-pay-portal-schemas';
+export { destinationSchema, page } from '@intafaced/contracts/customer-pay-portal-schemas';
 
 export { paymentEventSchema };
 
@@ -71,7 +71,7 @@ export const paymentSchema = basePaymentSchema.extend({
   /** payment.get only: while an open payment waits for confirmations (svc-pay router `payment.get`). */
   confirmations: payPaymentConfirmationsSchema.nullable().optional(),
 });
-export const settlementSchema = baseSettlementSchema.extend({
+const settlementSchema = baseSettlementSchema.extend({
   createdAt: timestamp.nullable().optional(),
   sentAt: timestamp.nullable().optional(),
   settledAt: timestamp.nullable().optional(),
@@ -150,5 +150,5 @@ export type HaltScope = PayHaltScope;
 export type HaltStatus = PayHaltStatus;
 export { teamRoles, evidenceKinds, customerSummarySchema, kybCurrentSchema, notificationKinds, preferenceSchema };
 export { preferenceChangeSchema };
-export { disputeSummarySchema, disputeStatuses, disputeSchema };
+export { disputeSummarySchema, disputeStatuses };
 export { permissionCatalogueSchema };
