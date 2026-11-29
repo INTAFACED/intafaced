@@ -1141,3 +1141,52 @@ test(`${J} #13 opens the margin mode on a second TEST venue account with no open
   await stepPicture();
   expect(await ledgerOf()).toEqual(ledger);
 });
+
+// ---- #14: portfolio margin, not available on the first account, by the venue's own rule ----
+
+test(`${J} #14 opens the margin mode on the first account, which still holds the short from step 8: shown as not available, with the venue's rule as the venue states it (no open positions, orders or TWAPs; the account value it asks for), never a figure of ours`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(300_000);
+  const { owner, ledger } = state();
+  const venueName = (await venueInfo()).displayName;
+  // The venue's own record: the first account still holds #8's short, and its rule holds the account back.
+  const open = (await venueRecord(owner, '/positions')).value.filter((p) => toUnits(p.size) !== 0n);
+  const short = open.find((p) => p.symbol === XCRB);
+  expect(short, `${venueName} still holds #8's short on ${XCRB}`).toMatchObject({ side: 'short' });
+  expect(sameDecimal(short.size, SHORT)).toBe(true);
+  const before = (await venueRecord(owner, '/account-mode')).value;
+  expect(before.mode).not.toBe('portfolio_margin');
+  const pm = before.portfolioMargin;
+  expect(pm, `${venueName} reports its portfolio-margin rule`).toBeTruthy();
+  expect(pm.eligible).toBe(false);
+  expect(pm.accountValue, `${venueName} counts the account's value`).not.toBeNull();
+  expect(pm.blocking).toContain(`${open.length} open position${open.length === 1 ? '' : 's'}`);
+
+  const calls = doorCalls(page);
+  await openAccount(page);
+  const panel = page.getByTestId('account-mode');
+  await expect(panel.getByTestId('account-mode-line')).toHaveAttribute('data-value', before.mode, { timeout: 30_000 });
+  // Not available, with the venue's rule in its words, its two figures and what it says holds the account back.
+  const offer = panel.getByTestId('portfolio-margin');
+  await expect(offer).toHaveAttribute('data-state', 'not-available', { timeout: 20_000 });
+  await expect(offer.getByTestId('pm-rule')).toHaveText(`${venueName}’s rule: ${pm.rule}`);
+  const figures = offer.getByTestId('pm-figures');
+  await expect.poll(async () => sameDecimal(await figures.getAttribute('data-min'), pm.minAccountValue)).toBe(true);
+  await expect.poll(async () => sameDecimal(await figures.getAttribute('data-account-value'), pm.accountValue)).toBe(true);
+  await expect(figures).toHaveText(
+    `${venueName} counts this account’s value at ${pm.accountValue} ${pm.asset}; its rule asks for more than ${pm.minAccountValue} ${pm.asset}.`,
+  );
+  const verdict = offer.getByTestId('pm-verdict');
+  await expect(verdict).toHaveAttribute('role', 'alert');
+  await expect(verdict).toHaveText(
+    `Portfolio margin is not available on this account now: ${pm.blocking.join('; ')}, as ${venueName} states it.`,
+  );
+  // Opening it signs and sends nothing; the venue holds the account as it was.
+  expect(calls.of('prepare')).toEqual([]);
+  expect(calls.of('submit')).toEqual([]);
+  expect((await venueRecord(owner, '/account-mode')).value.mode).toBe(before.mode);
+  await stepPicture();
+  expect(await ledgerOf()).toEqual(ledger);
+});
