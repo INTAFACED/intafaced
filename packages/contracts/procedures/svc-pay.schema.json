@@ -28953,6 +28953,39 @@
           "shortfallRecovered": {
             "type": "string",
             "pattern": "^\\d+(\\.\\d{1,18})?$"
+          },
+          "fee": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "const": "not_set"
+              },
+              "note": {
+                "type": "string"
+              }
+            },
+            "required": ["state", "note"],
+            "additionalProperties": false
+          },
+          "ledgerTxIds": {
+            "type": "object",
+            "properties": {
+              "open": {
+                "type": ["string", "null"]
+              },
+              "shortfall": {
+                "type": ["string", "null"]
+              },
+              "won": {
+                "type": ["string", "null"]
+              },
+              "shortfallRecovered": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["open", "shortfall", "won", "shortfallRecovered"],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -28965,7 +28998,9 @@
           "notYetTaken",
           "returned",
           "shortfall",
-          "shortfallRecovered"
+          "shortfallRecovered",
+          "fee",
+          "ledgerTxIds"
         ],
         "additionalProperties": false
       },
@@ -29086,12 +29121,43 @@
               }
             ]
           },
+          "responseDueSource": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "rail_event"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "ledgerWire": {
             "type": "string",
             "enum": ["posted", "refused"]
           },
           "ledgerRefuseCode": {
             "type": ["string", "null"]
+          },
+          "openingLedger": {
+            "type": "object",
+            "properties": {
+              "wire": {
+                "type": "string",
+                "enum": ["posted", "refused"]
+              },
+              "txId": {
+                "type": ["string", "null"]
+              },
+              "refuseCode": {
+                "type": ["string", "null"]
+              },
+              "refuseSocket": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["wire", "txId", "refuseCode", "refuseSocket"],
+            "additionalProperties": false
           },
           "canRespond": {
             "type": "boolean"
@@ -29221,8 +29287,10 @@
           "contestedAt",
           "closedAt",
           "responseDueAt",
+          "responseDueSource",
           "ledgerWire",
           "ledgerRefuseCode",
+          "openingLedger",
           "canRespond",
           "evidence",
           "responses",
@@ -29447,12 +29515,43 @@
               }
             ]
           },
+          "responseDueSource": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "rail_event"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "ledgerWire": {
             "type": "string",
             "enum": ["posted", "refused"]
           },
           "ledgerRefuseCode": {
             "type": ["string", "null"]
+          },
+          "openingLedger": {
+            "type": "object",
+            "properties": {
+              "wire": {
+                "type": "string",
+                "enum": ["posted", "refused"]
+              },
+              "txId": {
+                "type": ["string", "null"]
+              },
+              "refuseCode": {
+                "type": ["string", "null"]
+              },
+              "refuseSocket": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["wire", "txId", "refuseCode", "refuseSocket"],
+            "additionalProperties": false
           },
           "canRespond": {
             "type": "boolean"
@@ -29582,8 +29681,10 @@
           "contestedAt",
           "closedAt",
           "responseDueAt",
+          "responseDueSource",
           "ledgerWire",
           "ledgerRefuseCode",
+          "openingLedger",
           "canRespond",
           "evidence",
           "responses",

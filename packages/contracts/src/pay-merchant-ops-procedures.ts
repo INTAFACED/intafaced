@@ -917,8 +917,17 @@ export const disputeSchema = z.object({
   contestedAt: timestamp.nullable(),
   closedAt: timestamp.nullable(),
   responseDueAt: timestamp.nullable(),
+  /** `rail_event` when responseDueAt is set; null when the network sent no deadline. */
+  responseDueSource: z.literal('rail_event').nullable(),
   ledgerWire: z.enum(['posted', 'refused']),
   ledgerRefuseCode: z.string().nullable(),
+  /** The opening the case recorded. */
+  openingLedger: z.object({
+    wire: z.enum(['posted', 'refused']),
+    txId: z.string().nullable(),
+    refuseCode: z.string().nullable(),
+    refuseSocket: z.string().nullable(),
+  }),
 });
 
 export const disputeDetailSchema = disputeSchema.extend({
@@ -970,6 +979,14 @@ export const disputeFundsSchema = z.object({
   returned: amount,
   shortfall: amount.nullable(),
   shortfallRecovered: amount,
+  /** No dispute fee is configured on pay pricing: shown as not set, never a number. */
+  fee: z.object({ state: z.literal('not_set'), note: z.string() }),
+  ledgerTxIds: z.object({
+    open: z.string().nullable(),
+    shortfall: z.string().nullable(),
+    won: z.string().nullable(),
+    shortfallRecovered: z.string().nullable(),
+  }),
 });
 
 export const PAY_MERCHANT_OPS_DISPUTES_SUMMARY = defineProcedure({

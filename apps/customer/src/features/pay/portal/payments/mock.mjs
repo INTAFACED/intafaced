@@ -571,6 +571,8 @@ export function createPaymentsMock(ctx) {
             returned: booked && d.status === 'won' ? d.amount : '0',
             shortfall: booked ? '0' : null,
             shortfallRecovered: '0',
+            fee: { state: 'not_set', note: 'TEST: no dispute fee is set.' },
+            ledgerTxIds: { open: null, shortfall: null, won: null, shortfallRecovered: null },
           });
         }
         case 'merchantOps.disputes.addEvidence': {
