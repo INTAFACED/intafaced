@@ -2,7 +2,7 @@
  * Once every borrower has repaid (totalDebtShares back to 0) the borrow index stays where interest left it.
  * A fresh borrow must still mint `debt * WAD / borrowIndex` shares, so the new borrower owes what they took, not
  * borrowIndex/WAD times it. The forge twin is test/forge/LendingBorrowAfterZeroDebt.t.sol.
- * Skips without anvil; CI with REQUIRE_EVM_CHAIN=1 must run this.
+ * Needs anvil at PROTOCOL_RPC_URL (CI's test infra starts one); without it the suite fails, never skips.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Abi, Address } from 'viem';
@@ -12,19 +12,10 @@ const WAD = 10n ** 18n;
 const PRINCIPAL = 100n * WAD;
 const MAX = 2n ** 256n - 1n;
 
-const devChainMod = await (async () => {
-  try {
-    return await import('../../scripts/dev-chain.js');
-  } catch {
-    return null;
-  }
-})();
+const devChainMod = await import('../../scripts/dev-chain.js');
+const chainUp = await devChainMod.devChainReachable();
 
-const chainUp = devChainMod ? await devChainMod.devChainReachable() : false;
-const describeOnChain = !devChainMod || (!chainUp && !devChainMod.devChainRequired()) ? describe.skip : describe;
-
-describeOnChain('IsolatedLendingMarket: a borrow after all debt is repaid (#10332)', () => {
-  if (!devChainMod) return;
+describe('IsolatedLendingMarket: a borrow after all debt is repaid (#10332)', () => {
   type Suite = Awaited<ReturnType<typeof devChainMod.devSuiteClients>>;
 
   let a: Suite;
@@ -82,9 +73,7 @@ describeOnChain('IsolatedLendingMarket: a borrow after all debt is repaid (#1033
   }
 
   beforeAll(async () => {
-    if (!chainUp && devChainMod.devChainRequired()) {
-      throw new Error('REQUIRE_EVM_CHAIN=1 but no RPC at ' + devChainMod.devRpcUrl());
-    }
+    if (!chainUp) throw new Error('no dev chain at ' + devChainMod.devRpcUrl() + ': start anvil to run this suite');
     a = await devChainMod.devSuiteClients(import.meta.url);
     reporterB = await devChainMod.devSuiteClients(`${import.meta.url}#b`);
     alice = await devChainMod.devSuiteClients(`${import.meta.url}#alice`);
