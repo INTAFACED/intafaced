@@ -471,7 +471,7 @@ if (!available) {
       }
     });
 
-    it('refuses a key another desk action used with a typed conflict, and replays a sent group after a silence', async () => {
+    it('refuses a key another desk action used with a typed conflict, replays a sent group after a silence, and refuses that key for another rule and labels', async () => {
       const database = await createTestDatabase({ service: 'ops' });
       const sql = postgres(database.url, { max: 4, onnotice: () => undefined });
       try {
@@ -519,6 +519,12 @@ if (!available) {
           key: 'silence-key-02',
           ...who,
         });
+        expect(await store.groupingSend(input)).toEqual(first);
+        const reused = await store.groupingSend({ ...input, ruleId: 'rule-2', labels: { team: 'payments' } }).then(
+          (receipt) => ({ receipt }),
+          (error: unknown) => ({ error }),
+        );
+        expect(reused).toMatchObject({ error: { code: OPS_IDEMPOTENCY_CONFLICT } });
         expect(await store.groupingSend(input)).toEqual(first);
       } finally {
         await sql.end();
