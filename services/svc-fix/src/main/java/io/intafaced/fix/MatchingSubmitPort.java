@@ -38,10 +38,22 @@ public final class MatchingSubmitPort {
 
     /**
      * The market lifecycle admission proof matching requires on every submit, as its JSON object, or null when there is
-     * none for this order. svc-fix never invents one: with no source every order is refused before any POST.
+     * none for this order. svc-fix never invents one: with no source every order is refused before any POST. A source
+     * that is told no (a halted market) throws {@link Refused} with the owner's own code, and the order is refused by it.
+     * The order goes to the market the proof's snapshot names, which matching requires the route to match.
      */
     public interface LifecycleProof {
         String json(MatchingOrderCommand command);
+
+        /** The lifecycle owner refused this order, by its own code. */
+        final class Refused extends RuntimeException {
+            public final String code;
+
+            public Refused(String code, String message) {
+                super(message);
+                this.code = code;
+            }
+        }
     }
 
     private final String matchingBaseUrl;
@@ -101,14 +113,19 @@ public final class MatchingSubmitPort {
         return fromEnv(System.getenv());
     }
 
+    /** The live port: its lifecycle proofs come from svc-trade at {@code TRADE_URL} ({@link TradeLifecycleProof}). */
     public static MatchingSubmitPort fromEnv(Map<String, String> env) {
+        ServiceKeys.Outbound outbound = ServiceKeys.outboundFromEnv(env, ServiceAuth.SERVICE_NAME);
+        Transport transport = jdkTransport();
         return new MatchingSubmitPort(
-                env.get(BASE_URL_ENV),
-                env.get(COMPID_ACCOUNT_JSON_ENV),
-                env.get(SERVICE_SECRET_ENV),
-                ServiceKeys.outboundFromEnv(env, ServiceAuth.SERVICE_NAME),
-                jdkTransport(),
-                gatewayEnabled(env.get(GATEWAY_ENABLED_ENV)));
+                        env.get(BASE_URL_ENV),
+                        env.get(COMPID_ACCOUNT_JSON_ENV),
+                        env.get(SERVICE_SECRET_ENV),
+                        outbound,
+                        transport,
+                        gatewayEnabled(env.get(GATEWAY_ENABLED_ENV)))
+                .withLifecycleProof(new TradeLifecycleProof(
+                        env.get(TradeLifecycleProof.TRADE_URL_ENV), env.get(SERVICE_SECRET_ENV), outbound, transport));
     }
 
     /** Unset or blank is on; {@code 0}, {@code false}, {@code off}, {@code no} (any case) is off; anything else is on. */
@@ -162,7 +179,12 @@ public final class MatchingSubmitPort {
                     "INTERNAL_SERVICE_SECRET is blank; svc-fix does not POST unsigned matching orders",
                     false);
         }
-        String proof = lifecycleProof == null ? null : lifecycleProof.json(command);
+        String proof;
+        try {
+            proof = lifecycleProof == null ? null : lifecycleProof.json(command);
+        } catch (LifecycleProof.Refused refused) {
+            return MatchingSubmitResult.refuse(refused.code, refused.getMessage(), false);
+        }
         if (proof == null || proof.isBlank()) {
             return MatchingSubmitResult.refuse(
                     "matching_lifecycle_proof_unavailable",
@@ -176,7 +198,14 @@ public final class MatchingSubmitPort {
                     "the market lifecycle admission proof is not a JSON object; svc-fix does not send it",
                     false);
         }
-        String path = "/markets/" + URLEncoder.encode(command.symbol, StandardCharsets.UTF_8).replace("+", "%20") + "/orders";
+        String marketId = Json.unquote(Json.member(Json.member(proof, "snapshot"), "marketId"));
+        if (marketId == null || marketId.isEmpty()) {
+            return MatchingSubmitResult.refuse(
+                    "matching_lifecycle_proof_unavailable",
+                    "the market lifecycle admission proof names no market; svc-fix does not send it",
+                    false);
+        }
+        String path = "/markets/" + URLEncoder.encode(marketId, StandardCharsets.UTF_8).replace("+", "%20") + "/orders";
         String body = submitJson(command, accountId, proof);
         String url = base + path;
         Map<String, String> headers = new LinkedHashMap<>();
