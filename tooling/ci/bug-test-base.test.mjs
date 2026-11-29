@@ -138,6 +138,38 @@ test("vitest: only a test's own expect failing counts; a missing module, a TypeE
   assert.equal(judgeVitest(vitestFile, [{ testResults: [{ ...caught.testResults[0], name: `${vitestFile}x` }] }]).state, 'no-tests');
 });
 
+// Vitest's own words for a failed `rejects`/`resolves` matcher (vitest 4.1.12, #11484): the stack is the one
+// `__VITEST_REJECTS__`/`__VITEST_RESOLVES__` made, so its first line says `Error:` whatever the matcher threw.
+const asyncFail = (line, frame) =>
+  `${line}\n    at _Assertion.${frame} (file:///n/@vitest/expect/dist/index.js:1747:17)\n    at a.test.ts:3:9`;
+
+test("vitest: a failed rejects or resolves matcher is the test's own check; a promise that rejects where it should resolve is not", () => {
+  const one = (msg) =>
+    judgeVitest(vitestFile, [report({ assertionResults: [{ fullName: 'r', status: 'failed', failureMessages: [msg] }] })]);
+  const rejects = asyncFail(
+    "Error: expected TradeError: A venue file is not corrected { code: 'a' } to match object { code: 'b' }",
+    '__VITEST_REJECTS__',
+  );
+  assert.deepEqual(one(rejects), {
+    state: 'caught',
+    why: "r: Error: expected TradeError: A venue file is not corrected { code: 'a' } to match object { code: 'b' }",
+  });
+  assert.equal(one(asyncFail("Error: expected [Function] to throw error including 'y' but got 'x'", '__VITEST_REJECTS__')).state, 'caught');
+  assert.equal(one(asyncFail('Error: promise resolved "1" instead of rejecting', '__VITEST_REJECTS__')).state, 'caught');
+  assert.equal(one(asyncFail('Error: expected 1 to be 2 // Object.is equality', '__VITEST_RESOLVES__')).state, 'caught');
+  // The code under test threw where the test awaited a value: judged as a thrown error is, not as the check.
+  assert.equal(
+    one(asyncFail('Error: promise rejected "TypeError: b is not a function" instead of resolving', '__VITEST_RESOLVES__')).state,
+    'other-error',
+  );
+  // A plain Error, or a bad use of rejects, is not the check: only `Error:` with the matcher's own frame first counts.
+  assert.equal(one('Error: boom\n    at a.test.ts:3:9\n    at _Assertion.__VITEST_REJECTS__ (x.js:1:1)').state, 'other-error');
+  assert.equal(
+    one(asyncFail("TypeError: You must provide a Promise to expect() when using .rejects, not 'number'.", '__VITEST_REJECTS__')).state,
+    'other-error',
+  );
+});
+
 test('node:test: an assertion counts; a file that fails to load, a thrown error and a describe failing with its test do not', () => {
   const f = '/r/tooling/ci/a.test.mjs';
   const assertion = {
