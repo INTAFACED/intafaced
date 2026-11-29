@@ -295,11 +295,11 @@ describe('boot log (#7470)', () => {
   it('a URL with userinfo is logged without it', async () => {
     await boot({
       LOG_LEVEL: 'info',
-      MATCHING_URL: 'http://engine-user:engine-pass-7470@127.0.0.1:9',
-      TRADE_URL: 'http://trade-user:trade-pass-7470@127.0.0.1:9',
+      MATCHING_URL: 'http://engine-7470:engine-7470@127.0.0.1:9',
+      TRADE_URL: 'http://trade-7470:trade-7470@127.0.0.1:9',
     });
     const ready = parsed().find((l) => 'listing' in l && 'port' in l);
     expect(ready).toMatchObject({ upstream: 'http://127.0.0.1:9', listing: 'http://127.0.0.1:9' });
-    expect(JSON.stringify(ready)).not.toContain('pass-7470');
+    for (const user of ['engine-7470', 'trade-7470']) expect(JSON.stringify(ready)).not.toContain(user);
   });
 });
