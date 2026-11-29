@@ -154,8 +154,9 @@ test(`${J} #2 creates a TWAP below the owner's tier: refused as tier insufficien
   await page.getByRole('button', { name: 'Review schedule' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Create schedule' }).click();
   const refused = await answer;
-  expect(refused.status()).toBe(403);
-  expect(codeOf(await refused.json())).toBe('trade.bots_verification_insufficient');
+  const refusal = await refused.json();
+  expect(refused.status(), JSON.stringify(refusal).slice(0, 300)).toBe(403);
+  expect(codeOf(refusal)).toBe('trade.bots_verification_insufficient');
   await expect(page.getByText('trade.bots_verification_insufficient', { exact: true })).toBeVisible();
 
   // Nothing was written or held: the service lists no schedule for this account, and the ledger is as it was.
