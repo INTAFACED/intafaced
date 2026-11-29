@@ -455,8 +455,10 @@ impl OrderBook {
         let sequence = self.next_sequence();
         let mut fills = Vec::new();
         for clip in clips {
+            // Each clip is its own print: its sequence keys its orderFilled (the Nats-Msg-Id), so a shared one drops it.
+            let fill_sequence = self.next_sequence();
             fills.push(Fill {
-                sequence,
+                sequence: fill_sequence,
                 maker_order_id: clip.order_id.clone(),
                 maker_account_id: order.account_id.clone(),
                 taker_order_id: order.order_id.clone(),
@@ -519,8 +521,10 @@ impl OrderBook {
         let sequence = self.next_sequence();
         let mut fills = Vec::new();
         for clip in clips {
+            // Each clip is its own print: its sequence keys its orderFilled (the Nats-Msg-Id), so a shared one drops it.
+            let fill_sequence = self.next_sequence();
             fills.push(Fill {
-                sequence,
+                sequence: fill_sequence,
                 maker_order_id: clip.order_id.clone(),
                 maker_account_id: clip.account_id.clone(),
                 taker_order_id: order.order_id.clone(),

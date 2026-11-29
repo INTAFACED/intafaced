@@ -300,3 +300,70 @@ describe('a recorded run of the venue journeys (hl-recorded)', () => {
     expect(await post(replay, '/info', listed)).toEqual([{ name: 'trading-session', address: CURRENT_AGENT, validUntil: 1795950000000 }]);
   });
 });
+
+describe('recording a read that comes back while a write is in flight', () => {
+  // The live test network applies a write before its answer reaches us, so a poll answered meanwhile can already show it.
+  // Kept before the write, a replay would answer that poll at the epoch before the write is sent: J-derivatives-03 #1's
+  // check for a resting take profit then found its own take profit, not yet sent, and refused it.
+  const INFO = 'https://api.hyperliquid-testnet.xyz/info';
+  const EXCHANGE = 'https://api.hyperliquid-testnet.xyz/exchange';
+  const reply = (body: unknown) => ({ ok: true, status: 200, text: async () => JSON.stringify(body) });
+  const write = JSON.stringify({ action: { type: 'order', orders: [{ c: `0x${'ab'.repeat(16)}` }] }, nonce: 1 });
+  const read = JSON.stringify({ type: 'frontendOpenOrders', user: `0x${'11'.repeat(20)}` });
+  const sent = (body: string) => ({ method: 'POST', headers: {}, body, signal: new AbortController().signal });
+
+  function network() {
+    let applied = false;
+    let answerWrite: () => void = () => {};
+    const fetch: FetchLike = async (url) => {
+      if (new URL(url).pathname === '/exchange') {
+        applied = true;
+        await new Promise<void>((resolve) => (answerWrite = resolve));
+        return reply({ status: 'ok' });
+      }
+      return reply(applied ? [{ orderType: 'Take Profit Market' }] : []);
+    };
+    return { fetch, answerWrite: () => answerWrite() };
+  }
+
+  it('keeps such a read after the write, so no replayed read before the write sees what the write did', async () => {
+    const net = network();
+    const calls: HlRecordedCall[] = [];
+    const fetch = recordingFetch(net.fetch, calls);
+    await fetch(INFO, sent(read));
+    const placing = fetch(EXCHANGE, sent(write));
+    const during = await (await fetch(INFO, sent(read))).text();
+    expect(JSON.parse(during)).toEqual([{ orderType: 'Take Profit Market' }]);
+    expect(calls.map((c) => c.path)).toEqual(['/info']);
+    net.answerWrite();
+    await placing;
+    await fetch(INFO, sent(read));
+    expect(calls.map((c) => [c.path, c.answer])).toEqual([
+      ['/info', []],
+      ['/exchange', { status: 'ok' }],
+      ['/info', [{ orderType: 'Take Profit Market' }]],
+      ['/info', [{ orderType: 'Take Profit Market' }]],
+    ]);
+
+    const replay = replayRecording({ label: 'TEST', note: 'TEST', calls });
+    expect(JSON.parse(await (await replay(INFO, sent(read))).text())).toEqual([]);
+    await replay(EXCHANGE, sent(write));
+    expect(JSON.parse(await (await replay(INFO, sent(read))).text())).toEqual([{ orderType: 'Take Profit Market' }]);
+    expect(replay.misses).toEqual([]);
+  });
+
+  it('keeps what came back during a write that got no answer, after it, and passes the failure on', async () => {
+    const calls: HlRecordedCall[] = [];
+    let fail: (err: Error) => void = () => {};
+    const fetch = recordingFetch(async (url) => {
+      if (new URL(url).pathname === '/exchange') return new Promise((_, reject) => (fail = reject));
+      return reply([]);
+    }, calls);
+    const placing = fetch(EXCHANGE, sent(write));
+    await fetch(INFO, sent(read));
+    expect(calls).toEqual([]);
+    fail(new Error('timeout'));
+    await expect(placing).rejects.toThrow('timeout');
+    expect(calls.map((c) => c.path)).toEqual(['/info']);
+  });
+});

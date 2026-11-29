@@ -433,11 +433,12 @@ impl OrderBook {
             if !amended.accepted {
                 continue;
             }
+            // The amend moved the book, whether the stop still rests or fired across the last trade and left the
+            // stops (#10360): either way the mark is journalled, so a cold start replays the same fill.
+            changed = true;
             if !self.note_stop_peak(&order_id, peak) {
                 self.triggers.trail_rows.retain(|id| *id != order_id);
-                continue;
             }
-            changed = true;
         }
         MarkWalk {
             refused: None,
