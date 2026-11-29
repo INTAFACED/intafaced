@@ -931,6 +931,11 @@ export const isAutoRevert = (pr, repo) =>
 
 // ── refresh: an open revert's red checks run again on main's newer rules ──────
 
+/** The GraphQL mutation that rebases a pull request's branch onto its base, checked against the head it was read at:
+ *  `refresh` here and the held pass (journeys-revive.mjs heldTick) rebase main-bisect's revert with it. */
+export const REBASE_QUERY =
+  'mutation($id: ID!, $oid: GitObjectID!) { updatePullRequestBranch(input: { pullRequestId: $id, expectedHeadOid: $oid, updateMethod: REBASE }) { pullRequest { headRefOid } } }';
+
 /** At most this many rebases of one revert by `refresh`: one per merge into main while its checks stay red. */
 export const REFRESH_MAX = 4;
 /** The workflows whose newest run on a revert's head decides a refresh, with the event each runs on. */
@@ -943,12 +948,19 @@ export const REFRESH_WORKFLOWS = [
  * Whether `refresh` rebases this open pull request onto main, or why not. Pure. Only main-bisect's own revert (its
  * revert/auto- branch in this repository, opened by the App as a Bot, not a draft); only when the newest run of a
  * REFRESH_WORKFLOWS workflow on its head failed and started before main's head commit (`mainAt`, ms), with none of them
- * still going; at most REFRESH_MAX times (`rebased`: its earlier rebases, the timeline's head_ref_force_pushed events).
+ * still going, or whenever it holds more than its one commit (`commits`); at most REFRESH_MAX times (`rebased`: its
+ * earlier rebases, the timeline's head_ref_force_pushed events).
  * A re-run can't do it: a pull_request run's re-run keeps its merge commit and that commit's workflow file, so it
  * never reads main's newer check (intafaced #8138 after #8166: its re-run guard couldn't import exact-revert.mjs).
  */
-export function refreshWhy(pr, { repo, runs, mainAt, rebased }) {
+export function refreshWhy(pr, { repo, runs, mainAt, rebased, commits = 1 }) {
   if (!isAutoRevert(pr, repo)) return { refresh: false, why: "not main-bisect's revert" };
+  // A merge of main on its branch ("Update branch") leaves it more than its one revert commit, which every revert proof
+  // needs (exact-revert.mjs autoRevert): a rebase drops the merge (intafaced #11548, issue #11559).
+  if (commits > 1)
+    return rebased >= REFRESH_MAX
+      ? { refresh: false, why: `rebased ${rebased} times already, the most` }
+      : { refresh: true, why: `it holds ${commits} commits, not its one revert` };
   const newest = REFRESH_WORKFLOWS.map(
     ({ file, event }) =>
       (runs[file] ?? []).filter((r) => r.event === event && r.conclusion !== 'skipped').sort((a, b) => b.run_number - a.run_number)[0],
@@ -985,7 +997,8 @@ async function refresh(env) {
         [];
     const events = (await read('GET', `/repos/${repo}/issues/${pr.number}/timeline?per_page=100`)).json ?? [];
     const rebased = events.filter((e) => e.event === 'head_ref_force_pushed').length;
-    const d = refreshWhy(pr, { repo, runs, mainAt, rebased });
+    const commits = ((await read('GET', `/repos/${repo}/pulls/${pr.number}/commits?per_page=2`)).json ?? []).length || 1;
+    const d = refreshWhy(pr, { repo, runs, mainAt, rebased, commits });
     lines.push(`- #${pr.number}: ${d.refresh ? 'rebase' : 'left'} (${d.why})`);
     if (d.refresh) picked.push(pr);
   }
@@ -999,8 +1012,7 @@ async function refresh(env) {
     try {
       for (const pr of picked) {
         const r = await gh('POST', `${API}/graphql`, {
-          query:
-            'mutation($id: ID!, $oid: GitObjectID!) { updatePullRequestBranch(input: { pullRequestId: $id, expectedHeadOid: $oid, updateMethod: REBASE }) { pullRequest { headRefOid } } }',
+          query: REBASE_QUERY,
           variables: { id: pr.node_id, oid: pr.head.sha },
         });
         const head = r.json?.data?.updatePullRequestBranch?.pullRequest?.headRefOid;
