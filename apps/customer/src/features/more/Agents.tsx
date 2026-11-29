@@ -43,6 +43,7 @@ import { AGENTS_USAGE_CURRENT } from '@intafaced/contracts/agents-usage-procedur
 import { AGENTS_COACH_SESSION } from '@intafaced/contracts/agents-coach-procedures';
 import { AGENTS_NAVIGATOR_ASK } from '@intafaced/contracts/agents-navigator-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 const uuid = z.string().guid();
 const routeSchema = z.object({
   task: z.string(),
@@ -1176,11 +1177,14 @@ function Activity({ rows }: { rows: z.infer<typeof actionSchema>[] }) {
 }
 
 function sessionTime(at: string, preferences: ReturnType<typeof usePreferences>) {
-  return new Intl.DateTimeFormat(preferences.language, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
-  }).format(new Date(at));
+  return dateTimeFormatter(
+    {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
+    },
+    preferences.language,
+  ).format(new Date(at));
 }
 function SessionHistory({ rows }: { rows: AgentAction[] }) {
   const preferences = usePreferences();

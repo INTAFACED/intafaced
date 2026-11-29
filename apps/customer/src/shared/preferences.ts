@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { UI_ACTIVE_PROFILE_PATTERN, UI_DISPLAY_CURRENCIES } from '@intafaced/contracts/ui-view-preferences';
-import { setDisplayLocale } from '@intafaced/i18n/display';
+import { dateTimeFormatter, setDisplayLocale } from '@intafaced/i18n/display';
 import { canonicalUiLocale } from './locale';
 
 const fields = z.object({
@@ -30,7 +30,7 @@ const fields = z.object({
     .transform((value, context) => {
       try {
         if (!/^[A-Za-z_+-]+(?:\/[A-Za-z0-9_+-]+)*$/.test(value.trim())) throw new Error();
-        return new Intl.DateTimeFormat('en', { timeZone: value.trim() }).resolvedOptions().timeZone;
+        return dateTimeFormatter({ timeZone: value.trim() }, 'en').resolvedOptions().timeZone;
       } catch {
         context.addIssue({ code: z.ZodIssueCode.custom, message: 'Unsupported time zone' });
         return z.NEVER;

@@ -19,6 +19,7 @@ import { StepUpInline } from '../bank-settings/StepUpInline';
 import { cardDepthCopy } from '../card-depth-copy';
 import { cardSecretsCopy } from '../card-secrets-copy';
 import { withPlainRefusal } from '../money-refusal-copy';
+import { localeTime } from '@intafaced/i18n/display';
 
 /**
  * A card's details, PIN and phone wallets (J-bank-14 #3 #4; BK-cctl-03, BK-cctl-04). Each reveal and each new PIN needs
@@ -60,7 +61,7 @@ function useDropAt(expiresAt: string | null, drop: () => void) {
   }, [expiresAt]);
 }
 
-const timeOf = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const timeOf = (iso: string) => localeTime(new Date(iso), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 /** The full card number, expiry and security code, after a fresh confirmation each time. */
 export function CardDetailsReveal({ card, offered }: { card: CardRecord; offered: Offered | null }) {

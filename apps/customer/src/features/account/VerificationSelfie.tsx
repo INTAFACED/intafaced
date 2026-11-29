@@ -20,6 +20,7 @@ import {
   IDENTITY_KYC_SELFIE_HANDOFF_CHECK,
 } from '@intafaced/contracts/identity-kyc-procedures';
 import { callAs } from '../../shared/api';
+import { localeTime } from '@intafaced/i18n/display';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Problem = { kind: 'copy'; text: string } | { kind: 'failure'; result: Refusal; retry?: () => void };
@@ -351,10 +352,7 @@ export function VerificationSelfie({ recordsKey, disabled }: { recordsKey: strin
                       </a>
                     </p>
                     <p className="lt-muted" data-testid="verification__selfie-link-until">
-                      <Copy
-                        k="phoneUntil"
-                        params={{ time: new Date(handoff.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }}
-                      />
+                      <Copy k="phoneUntil" params={{ time: localeTime(new Date(handoff.until), { hour: '2-digit', minute: '2-digit' }) }} />
                     </p>
                   </>
                 )}

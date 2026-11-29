@@ -27,6 +27,7 @@ import {
   type Marker,
 } from './chart-data';
 import { boxColours } from '../../../shared/box-colours';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 // The library's own objects, as the chart seam types them (charts/chart-host.ts): the same ones `onHost` hands out.
 type SeriesApi = ChartSeries;
@@ -112,7 +113,7 @@ interface Zone {
   timeZone: string | undefined;
 }
 const stamp = (seconds: number, zone: Zone, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat(zone.language, { ...options, ...(zone.timeZone ? { timeZone: zone.timeZone } : {}) }).format(seconds * 1000);
+  dateTimeFormatter({ ...options, ...(zone.timeZone ? { timeZone: zone.timeZone } : {}) }, zone.language).format(seconds * 1000);
 
 /** Crosshair label on the time axis: "14 Oct, 02:15". */
 export const axisTime = (seconds: number, zone: Zone): string =>
@@ -150,14 +151,17 @@ export function PriceChart({ candles, mode, interval, resetKey, tickSize, orderL
   const formatTime = useMemo(
     () => (seconds: number) =>
       // Day before month ("14 Oct"), like every other time in the app: plain "en" would write "Oct 14".
-      new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : language, {
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23',
-        ...(timeZone ? { timeZone } : {}),
-      }).format(seconds * 1000),
+      dateTimeFormatter(
+        {
+          day: 'numeric',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+          hourCycle: 'h23',
+          ...(timeZone ? { timeZone } : {}),
+        },
+        language === 'en' ? 'en-GB' : language,
+      ).format(seconds * 1000),
     [language, timeZone],
   );
   // The axis labels are drawn by the library, which reads UTC unless told otherwise (critic M3). The chart is created

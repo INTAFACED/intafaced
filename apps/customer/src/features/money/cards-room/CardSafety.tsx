@@ -15,6 +15,7 @@ import { Refusal } from './CardJourney';
 import { DeclineReason } from './CardBlocks';
 import { cardSafetyCopy } from '../card-safety-copy';
 import { withPlainRefusal } from '../money-refusal-copy';
+import { localeTime } from '@intafaced/i18n/display';
 
 /**
  * A card's 3D Secure checks and its fraud report (J-bank-14 #5 #7; BK-cpay-01). A check is the card partner asking the
@@ -27,7 +28,7 @@ import { withPlainRefusal } from '../money-refusal-copy';
 type CardRecord = z.infer<typeof cardSchema>;
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-const timeOf = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+const timeOf = (iso: string) => localeTime(new Date(iso), { hour: '2-digit', minute: '2-digit' });
 
 export function CardThreeDSPanel({ card }: { card: CardRecord }) {
   const { t } = cardSafetyCopy.useCopy();

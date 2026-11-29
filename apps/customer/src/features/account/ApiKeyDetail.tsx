@@ -22,6 +22,7 @@ import {
   setDeveloperKeyExpiry,
   type Factor,
 } from './developer-keys-api';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** The key id in `/uc/safe/api-keys/:keyId`, or null when the path names none. */
 export function keyIdFromPath(path: string): string | null {
@@ -109,7 +110,7 @@ export function ApiKeyDetail({ keyId }: { keyId: string }) {
   const { resource, reload } = useResource((signal) => readDeveloperKey(api, keyId, signal), `developer-key:${userId}:${keyId}`);
   const [updated, setUpdated] = useState<Detail | null>(null);
   const when = useMemo(
-    () => new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }),
+    () => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, requestedLocale),
     [requestedLocale],
   );
   const at = (iso: string) => `${when.format(new Date(iso))} UTC`;

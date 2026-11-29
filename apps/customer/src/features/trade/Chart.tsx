@@ -40,6 +40,7 @@ import { PriceAlerts } from './PriceAlerts';
 import { utc8DailyStart } from './daily-history';
 import { currentRoute, subscribeRoute } from '../../shared/route-watch';
 import { boxColours } from '../../shared/box-colours';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** A trade print the chart accepts: a positive price and quantity. */
 const printSchema = tradePrintSchema.extend({
@@ -669,11 +670,14 @@ export function MarketChart({
             timeScale: { ...appearance.chart.timeScale, timeVisible: true },
             localization: {
               timeFormatter: (timestamp: number) =>
-                new Intl.DateTimeFormat(preferences.language, {
-                  dateStyle: 'short',
-                  timeStyle: 'short',
-                  ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
-                }).format(new Date(timestamp * 1000)),
+                dateTimeFormatter(
+                  {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                    ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
+                  },
+                  preferences.language,
+                ).format(new Date(timestamp * 1000)),
             },
             crosshair: { mode: 0 },
           });
@@ -1397,11 +1401,14 @@ export function SecondaryChart({
             timeScale: { ...appearance.chart.timeScale, timeVisible: true },
             localization: {
               timeFormatter: (timestamp: number) =>
-                new Intl.DateTimeFormat(preferences.language, {
-                  dateStyle: 'short',
-                  timeStyle: 'short',
-                  ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
-                }).format(new Date(timestamp * 1000)),
+                dateTimeFormatter(
+                  {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                    ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
+                  },
+                  preferences.language,
+                ).format(new Date(timestamp * 1000)),
             },
           });
           session.chart = chart;

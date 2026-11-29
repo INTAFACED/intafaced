@@ -22,6 +22,7 @@ import { noteEmbeddedWalletMade } from './EmbeddedWalletAnnouncer';
 import { embeddedWalletClient, type ClientFailure } from './provider-client';
 import { VenueDeposit } from './VenueDeposit';
 import { TradingSession } from './TradingSession';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * /wallet/embedded (J-wallet-22, OWNER 237), on the flow template: the signed-in person gets their own self-custody
@@ -277,7 +278,7 @@ export function EmbeddedWalletRoom() {
     return { kind: 'ready' };
   }, [userId, status.resource, refusal, t]);
 
-  const time = (iso: string) => new Date(iso).toLocaleString();
+  const time = (iso: string) => localeDateTime(new Date(iso));
   const current = wallet ? 2 : busy ? 1 : 0;
 
   return (

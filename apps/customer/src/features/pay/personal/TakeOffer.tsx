@@ -33,6 +33,7 @@ import {
   type TakeFailure,
   type TakeRequest,
 } from './p2p-model';
+import { localeTime } from '@intafaced/i18n/display';
 
 type CopyT = ReturnType<typeof p2pDepth.useCopy>['t'];
 
@@ -286,7 +287,7 @@ type QuoteState = { key: string; result: ApiResult<TakeQuote> | 'loading' } | nu
 
 const FIAT_TEXT = /^\d{1,18}(\.\d{1,18})?$/;
 
-const clock = (at: Date) => at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const clock = (at: Date) => localeTime(at, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 /**
  * How long the service holds the reviewed quote, to the second. Once it ends the order cannot be placed from it: the

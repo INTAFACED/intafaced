@@ -3,23 +3,27 @@ import { Panel } from '../../shared/ui';
 import { t as copyText } from './copy';
 import { analysisCopy } from './quant-analysis-copy';
 import { HYPOTHESIS_COPY, MODEL_COPY, type HistoricalSnapshot } from './quant-analysis';
+import { dateTimeFormatter, numberFormatter } from '@intafaced/i18n/display';
 export function QuantHistoricalRecord({ snapshot, view }: { snapshot: HistoricalSnapshot | null; view: object }) {
   const { Copy, t, requestedLocale, languageFor, directionFor } = analysisCopy.useCopy();
   const record = snapshot?.view === view ? snapshot : null;
   const modelName = (kind: string) => (kind in MODEL_COPY ? t(MODEL_COPY[kind as keyof typeof MODEL_COPY]) : kind);
-  const count = new Intl.NumberFormat(requestedLocale, { maximumFractionDigits: 0 });
+  const count = numberFormatter({ maximumFractionDigits: 0 }, requestedLocale);
   const time = (value: string) => (
     <time dateTime={value} lang={requestedLocale}>
-      {new Intl.DateTimeFormat(requestedLocale, {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23',
-        timeZone: 'UTC',
-        timeZoneName: 'short',
-      }).format(new Date(value))}
+      {dateTimeFormatter(
+        {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hourCycle: 'h23',
+          timeZone: 'UTC',
+          timeZoneName: 'short',
+        },
+        requestedLocale,
+      ).format(new Date(value))}
     </time>
   );
   return (

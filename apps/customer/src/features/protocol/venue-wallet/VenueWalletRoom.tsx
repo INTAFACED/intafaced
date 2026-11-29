@@ -32,6 +32,7 @@ import {
 import { venueWalletCopy, type VenueWalletCopyKey } from './venue-wallet-copy';
 import { ProfitLock, type ProfitLockSign } from './ProfitLock';
 import { sleep as pause } from '@intafaced/contracts/sleep';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * /wallet/venue (J-wallet-09), on the flow template: the signed-in person connects the wallet in this browser to their
@@ -736,7 +737,7 @@ export function VenueWalletRoom() {
   }, [userId, status.resource, refusal, t]);
 
   const current = connection && !expired && !blocked ? 2 : message ? 1 : 0;
-  const time = (iso: string) => new Date(iso).toLocaleString();
+  const time = (iso: string) => localeDateTime(new Date(iso));
 
   return (
     <FlowTemplate
