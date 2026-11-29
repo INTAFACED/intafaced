@@ -19,7 +19,10 @@ const PARSEABLE = /^(#[0-9a-f]+|(rgba?|hsla?)\(.*\)|[a-z]+)$/i;
 
 let painter: CanvasRenderingContext2D | null | undefined;
 
-/** One pixel painted with the colour and read back, as the browser itself resolves it; the value unchanged with no canvas. */
+/**
+ * One pixel painted with the colour and read back, as the browser itself resolves it; the value unchanged with no canvas,
+ * or when the canvas rejects it (a rejected value leaves the fill as it was, so set over two different fills it reads back as each).
+ */
 function chartColour(value: string): string {
   if (value === '' || PARSEABLE.test(value)) return value;
   if (painter === undefined) {
@@ -32,8 +35,13 @@ function chartColour(value: string): string {
     }
   }
   if (!painter) return value;
-  painter.clearRect(0, 0, 1, 1);
+  painter.fillStyle = '#000';
   painter.fillStyle = value;
+  const overBlack = painter.fillStyle;
+  painter.fillStyle = '#fff';
+  painter.fillStyle = value;
+  if (painter.fillStyle !== overBlack) return value;
+  painter.clearRect(0, 0, 1, 1);
   painter.fillRect(0, 0, 1, 1);
   const [r, g, b, a] = painter.getImageData(0, 0, 1, 1).data;
   return `rgba(${r}, ${g}, ${b}, ${Math.round(((a ?? 0) / 255) * 1000) / 1000})`;
