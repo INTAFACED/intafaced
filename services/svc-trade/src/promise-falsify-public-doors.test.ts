@@ -263,6 +263,8 @@ describe('D26-P2-01a refuse-closed defaults (no invent)', () => {
       const svc = partial<Parameters<typeof createTwap>[0]>({
         algoEnabled: true,
         spotEnabled: true,
+        // The missing mark is the refusal under test: the bot verification level is let through.
+        botVerification: { mode: 'off' },
         replayStoredAlgo: async () => null,
         requireMarket: async () => market,
         platformPauses: async () => NO_PAUSES,
