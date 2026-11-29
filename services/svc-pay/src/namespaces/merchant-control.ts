@@ -110,7 +110,6 @@ export function createMerchantControlRouter(control?: ControlService) {
    * session, never the maker). It moves no money: sending stays the owner's, under `pay:payout`.
    */
   const teamMember = teamMemberCheck(() => control.db);
-  const decide = anyScopeProcedure(PAY_OR_ONBOARD, { module: 'pay', check: teamMember });
 
   return router({
     merchantControl: router({
