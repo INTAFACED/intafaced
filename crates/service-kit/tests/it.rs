@@ -4,6 +4,8 @@
 
 #[path = "counts_as_money.rs"]
 mod counts_as_money;
+#[path = "extreme_input_fails_closed.rs"]
+mod extreme_input_fails_closed;
 #[path = "integer_aliases.rs"]
 mod integer_aliases;
 #[path = "metrics_golden.rs"]
