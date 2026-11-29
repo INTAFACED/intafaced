@@ -3,67 +3,31 @@
 // and parses tolerantly (unknown keys ignored, an array and a page both accepted).
 import { z } from 'zod';
 import { amount, asset, id, linkSchema } from '../../schemas';
-import { evidenceFileSchema } from '@intafaced/contracts/pay-merchant-ops-procedures';
+import {
+  evidenceFileSchema,
+  invoiceStatuses,
+  invoiceLineSchema,
+  invoiceSchema,
+  invoiceLinkSchema,
+  invoiceSentSchema,
+  timestamp,
+} from '@intafaced/contracts/pay-merchant-ops-procedures';
 
-const timestamp = z.string().datetime({ offset: true });
-
-export const invoiceStatuses = ['draft', 'sent', 'paid', 'void'] as const;
 export type InvoiceStatus = (typeof invoiceStatuses)[number];
 /** What a list and a filter can say. Overdue is not stored: it is a sent invoice whose due date has passed. */
 export const invoiceDisplayStatuses = ['draft', 'sent', 'overdue', 'paid', 'void'] as const;
 export type InvoiceDisplayStatus = (typeof invoiceDisplayStatuses)[number];
 
-const signedDecimal = z.string().regex(/^-?\d+(\.\d{1,18})?$/);
-/** One line of an invoice. A credit is stored with a negative `amount`; quantity and unit price are positive. */
-const invoiceLineSchema = z.object({
-  kind: z.enum(['charge', 'credit']),
-  description: z.string(),
-  quantity: amount,
-  unitAmount: amount,
-  amount: signedDecimal,
-});
 export type InvoiceLine = z.infer<typeof invoiceLineSchema>;
 
-/**
- * `merchantOps.invoices.*` on main (services/svc-pay/src/merchant-ops/invoices.ts, #4828; due date, customer email and
- * line items #4919). The customer email arrives masked unless the signed-in person is the owner.
- */
-export const invoiceSchema = z.object({
-  id,
-  status: z.enum(invoiceStatuses),
-  assetId: asset,
-  amount,
-  customerRef: z.string().nullable(),
-  customerEmail: z.string().nullable(),
-  description: z.string().nullable(),
-  dueAt: timestamp.nullable(),
-  lineItems: z.array(invoiceLineSchema),
-  paymentLinkId: z.string().nullable(),
-  paymentId: z.string().nullable(),
-  sentAt: timestamp.nullable(),
-  voidedAt: timestamp.nullable(),
-  paidAt: timestamp.nullable(),
-  createdAt: timestamp,
-  updatedAt: timestamp,
-});
 export type Invoice = z.infer<typeof invoiceSchema>;
 
-/** What the payment link looks like after a send or a re-issue. The token is shown once, on the call that minted it. */
-const invoiceLinkSchema = z.object({
-  id: z.string(),
-  prefix: z.string(),
-  expiresAt: timestamp.nullable(),
-  maxUses: z.number().int().nullable(),
-  token: z.string().nullable(),
-  alreadyIssued: z.boolean(),
-});
 export type InvoiceLink = z.infer<typeof invoiceLinkSchema>;
 
-export const invoiceSentSchema = z.object({ invoice: invoiceSchema, paymentLink: invoiceLinkSchema.nullable() });
 export type InvoiceSent = z.infer<typeof invoiceSentSchema>;
 
 // mirrors origin/feat/pay-portal-be-reads-money:packages/contracts/src/pay-portal-reads.ts (payment.refunds.list); import from @intafaced/contracts after merge
-export const paymentRefundRowSchema = z.object({
+const paymentRefundRowSchema = z.object({
   id,
   refundId: z.string(),
   paymentId: id,
@@ -147,3 +111,4 @@ const checkoutSettingsSchema = z.discriminatedUnion('status', [
   }),
 ]);
 export type CheckoutSettings = z.infer<typeof checkoutSettingsSchema>;
+export { invoiceSchema };

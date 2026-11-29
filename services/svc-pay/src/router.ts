@@ -30,8 +30,8 @@ import {
 import { z } from 'zod';
 import type { Sql } from 'postgres';
 import { AuthError, hasScope, requireMfa } from '@intafaced/auth';
-import { payPageSchema, paySettlementDetailViewSchema, paySettlementViewSchema } from '@intafaced/contracts/pay-merchant-reads';
-import { payDestinationAddOutputSchema, payRefundItemSchema, payRefundListInputSchema } from '@intafaced/contracts/pay-portal-reads';
+import { paySettlementDetailViewSchema, paySettlementViewSchema } from '@intafaced/contracts/pay-merchant-reads';
+import { payDestinationAddOutputSchema } from '@intafaced/contracts/pay-portal-reads';
 import { router, scopedProcedure, publicProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { merchantPortalExtensions } from './merchant-portal/router.js';
 import type { MerchantTermsConfig } from './merchant-portal/terms.js';
@@ -124,6 +124,7 @@ import {
   PAY_PAYMENT_CREATE,
   PAY_PAYMENT_REFUNDS_GET,
   PAY_PAYMENT_REFUND,
+  PAY_PAYMENT_REFUNDS_LIST,
 } from '@intafaced/contracts/pay-payment-procedures';
 import {
   PAY_MERCHANT_STARTER_FEE,
@@ -1105,15 +1106,15 @@ export function createPayRouter(
 
       /** Account-wide refund projection. The write stays on `payment.refund`. */
       refunds: router({
-        list: ownMerchantRead()
-          .input(payRefundListInputSchema)
-          .output(payPageSchema(payRefundItemSchema))
-          .query(({ ctx, input }) =>
+        list: mountRecord(
+          PAY_PAYMENT_REFUNDS_LIST,
+          ({ ctx, input }) =>
             wrap(async () => {
               await assertRead(ctx.principal?.userId, input.merchantId, 'trpc.payment.refunds.list', 'payments.read');
               return pay.listRefunds(input);
             }),
-          ),
+          payRefusal,
+        ),
 
         get: mountRecord(
           PAY_PAYMENT_REFUNDS_GET,

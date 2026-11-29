@@ -19,6 +19,7 @@ import {
   type ResolvedAddress,
   type WebhookResolver,
 } from './webhook-url-guard.js';
+import { MERCHANT_WEBHOOK_EVENT_TYPES } from '@intafaced/contracts/pay-merchant-ops-procedures';
 
 /**
  * Outbound merchant webhooks — `pay.public-api` step 3.
@@ -38,8 +39,6 @@ import {
  * way to get HMAC right. This module does not move value.
  */
 
-/** Every public event type, in the catalogue's order (merchant-ops/webhook-catalogue.ts publishes each one's payload). */
-export const MERCHANT_WEBHOOK_EVENT_TYPES = ['payment.authorized', 'payment.captured', 'payment.refunded', 'payment.failed'] as const;
 export type MerchantWebhookEventType = (typeof MERCHANT_WEBHOOK_EVENT_TYPES)[number];
 
 export type WebhookEndpointStatus = 'active' | 'disabled';
@@ -1120,3 +1119,4 @@ export class MerchantWebhookService {
     return { delivered, failed, unknown, disabled };
   }
 }
+export { MERCHANT_WEBHOOK_EVENT_TYPES };

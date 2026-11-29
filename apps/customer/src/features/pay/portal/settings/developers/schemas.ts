@@ -19,12 +19,8 @@ const keySchema = z.object({
 });
 export type ApiKey = z.infer<typeof keySchema>;
 export type Endpoint = z.infer<typeof endpointSchema>;
-export const createdEndpointSchema = z.object({ endpoint: endpointSchema, secret: z.string() });
-export const rotatedEndpointSchema = z.object({ endpoint: endpointSchema, secret: z.string().nullable(), rotated: z.boolean() });
 
 export type Delivery = z.infer<typeof deliverySchema>;
-export const retriedSchema = z.object({ retried: z.boolean(), delivery: deliverySchema });
-export const recoveredSchema = z.object({ recovered: z.boolean(), queued: z.number().int().min(0) });
 
 export type Attempts = z.infer<typeof attemptsSchema>;
 
@@ -40,4 +36,4 @@ export type Catalogue = z.infer<typeof catalogueSchema>;
 export type Guide = z.infer<typeof guideSchema>;
 
 export type Health = z.infer<typeof healthSchema>;
-export { endpointSchema, deliveryStatuses };
+export { deliveryStatuses };
