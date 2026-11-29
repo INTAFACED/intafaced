@@ -15,7 +15,14 @@ import {
   merchantProfileSecondApprovalInputSchema,
   merchantProfileSecondApprovalResultSchema,
 } from './merchant-portal.js';
-import { assetIdSchema, amountSchema, onboardingDraftSchema, onboardingDraftSaveInputSchema } from './pay-call-schemas.js';
+import {
+  assetIdSchema,
+  amountSchema,
+  onboardingDraftSchema,
+  onboardingDraftSaveInputSchema,
+  MAX_FEE_BPS,
+  merchantNameInputSchema,
+} from './pay-call-schemas.js';
 import {
   payLinkListInputSchema,
   payLinkListPageSchema,
@@ -535,5 +542,41 @@ export const PAY_MERCHANT_CHECKOUT_SETTINGS_GET = defineProcedure({
   samples: [
     { verdict: 'accept', input: { merchantId: '11111111-1111-4111-8111-111111111111' } },
     { verdict: 'refuse', input: 42 },
+  ],
+});
+
+/**
+ * Ownership: userId is always the authenticated principal. Body userId
+ * was dropped so a caller with pay:write cannot create a merchant under
+ * another account (full audit L2-1).
+ * Door is pay:onboard. Client mode and pricing are ignored: the server
+ * starter fee and gateway mode are the only account this door opens.
+ */
+export const PAY_MERCHANT_CREATE = defineProcedure({
+  ...base,
+  name: 'pay.merchant.create',
+  kind: 'mutation',
+  path: 'merchant.create',
+  access: { caller: 'scope', scope: 'pay:onboard', module: 'pay' },
+  refusals: {},
+  input: z.object({
+    mode: z.enum(['gateway', 'psp', 'payfac']).default('gateway'),
+    pricing: z.object({ feeBps: z.number().int().min(0).max(MAX_FEE_BPS) }),
+    settlementPrefs: z.record(z.string(), jsonValueSchema).optional(),
+    /** Optional names (0071). Stored once, for the signed-in principal's own merchant only. */
+    displayName: merchantNameInputSchema.optional(),
+    legalName: merchantNameInputSchema.optional(),
+  }),
+  checks: {
+    merchant_name_input_holds: {
+      at: ['input.displayName', 'input.legalName'],
+      says: 'A name must be 1 to 120 characters with no control characters',
+    },
+  },
+  output: z.object({ id: z.string().guid(), userId: z.string().guid(), mode: z.string(), feeBps: z.number().nullable() }),
+  samples: [
+    { verdict: 'accept', input: { pricing: { feeBps: 0 } } },
+    { verdict: 'refuse', input: 42 },
+    { verdict: 'refuse', by: 'merchant_name_input_holds', input: { pricing: { feeBps: 0 }, displayName: '' } },
   ],
 });

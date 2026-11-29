@@ -5757,6 +5757,12 @@
             "accountId": {
               "type": "string"
             },
+            "makerUserId": {
+              "type": "string"
+            },
+            "checkerUserId": {
+              "type": ["string", "null"]
+            },
             "makerHandle": {
               "type": ["string", "null"]
             },
@@ -5821,6 +5827,8 @@
           "required": [
             "id",
             "accountId",
+            "makerUserId",
+            "checkerUserId",
             "makerHandle",
             "makerHandleReason",
             "receiverOwnerHandle",
