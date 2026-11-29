@@ -770,7 +770,11 @@ impl OrderBook {
             if effective.tif == Tif::Moc && viability.code == "moc_would_take" {
                 self.accepted_ids.insert(order.order_id.clone());
             }
-            return SubmitResult::refused(viability);
+            // Orders that expired in this step left the book: their holds are released with the refusal (#10359).
+            return SubmitResult {
+                cancellations: expired,
+                ..SubmitResult::refused(viability)
+            };
         }
 
         let displaced = self.displace_reduce_only(&order);
