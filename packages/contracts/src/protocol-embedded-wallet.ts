@@ -131,7 +131,7 @@ export const protocolEmbeddedWalletOutcomeInputSchema = z.object({
  */
 export const protocolEmbeddedWalletSpendInputSchema = z.object({
   address: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
-  key: z.string().min(1).max(300),
+  actionKey: z.string().min(1).max(300),
 });
 export const protocolEmbeddedWalletSpendOutputSchema = z.object({
   /** False when the wallet is not the person's own at the owner's paid provider, so it costs nothing and is not counted. */

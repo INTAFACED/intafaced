@@ -10591,13 +10591,13 @@
             "type": "string",
             "pattern": "^0x[0-9a-fA-F]{40}$"
           },
-          "key": {
+          "actionKey": {
             "type": "string",
             "minLength": 1,
             "maxLength": 300
           }
         },
-        "required": ["address", "key"]
+        "required": ["address", "actionKey"]
       },
       "output": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -10615,21 +10615,21 @@
           "verdict": "accept",
           "input": {
             "address": "0x00000000000000000000000000000000000a11ce",
-            "key": "venue:owner:approve-agent:1"
+            "actionKey": "venue:owner:approve-agent:1"
           }
         },
         {
           "verdict": "refuse",
           "input": {
             "address": "0x12",
-            "key": "venue:owner:approve-agent:1"
+            "actionKey": "venue:owner:approve-agent:1"
           }
         },
         {
           "verdict": "refuse",
           "input": {
             "address": "0x00000000000000000000000000000000000a11ce",
-            "key": ""
+            "actionKey": ""
           }
         }
       ]

@@ -677,9 +677,9 @@ export const PROTOCOL_EMBEDDED_WALLET_SPEND = defineProcedure({
   input: protocolEmbeddedWalletSpendInputSchema,
   output: protocolEmbeddedWalletSpendOutputSchema,
   samples: [
-    { verdict: 'accept', input: { address: ADDRESS, key: 'venue:owner:approve-agent:1' } },
-    { verdict: 'refuse', input: { address: '0x12', key: 'venue:owner:approve-agent:1' } },
-    { verdict: 'refuse', input: { address: ADDRESS, key: '' } },
+    { verdict: 'accept', input: { address: ADDRESS, actionKey: 'venue:owner:approve-agent:1' } },
+    { verdict: 'refuse', input: { address: '0x12', actionKey: 'venue:owner:approve-agent:1' } },
+    { verdict: 'refuse', input: { address: ADDRESS, actionKey: '' } },
   ],
 });
 

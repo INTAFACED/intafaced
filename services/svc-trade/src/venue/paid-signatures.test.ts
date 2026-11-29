@@ -125,7 +125,7 @@ describe('the gate over svc-protocol', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe('http://127.0.0.1:4019/trpc/embeddedWallet.spend');
     expect(calls[0]!.headers).toMatchObject({ 'x-intafaced-principal': 'TEST-principal', 'x-intafaced-region': 'DE' });
-    expect(JSON.parse(calls[0]!.body)).toEqual({ address: ADDRESS, key: 'order:1' });
+    expect(JSON.parse(calls[0]!.body)).toEqual({ address: ADDRESS, actionKey: 'order:1' });
   });
 
   it('a spent month is the typed error with svc-protocol’s plain words; an unreadable answer or no person refuses', async () => {

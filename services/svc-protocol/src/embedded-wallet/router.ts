@@ -126,7 +126,7 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
       }),
     ),
     spend: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_SPEND, ({ ctx, input }) =>
-      guarded(() => spendPaidSignature(paid, { userId: ctx.principal.userId, address: input.address, key: input.key, now: now() })),
+      guarded(() => spendPaidSignature(paid, { userId: ctx.principal.userId, address: input.address, key: input.actionKey, now: now() })),
     ),
     outcome: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_OUTCOME, ({ ctx, input }) =>
       guarded(async () => ({ recorded: await recordProviderOutcome(deps, { userId: ctx.principal.userId, ...input, now: now() }) })),

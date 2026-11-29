@@ -41,7 +41,7 @@ export function createPaidSignatureGate(protocolUrl: string, fetcher: typeof fet
     async spend(principal, address, key) {
       const forwarded = requestsOf.get(principal);
       if (!forwarded) throw unavailable();
-      const sent = trpcRecordRequest(PROTOCOL_EMBEDDED_WALLET_SPEND, protocolUrl, { address, key });
+      const sent = trpcRecordRequest(PROTOCOL_EMBEDDED_WALLET_SPEND, protocolUrl, { address, actionKey: key });
       let res: Response;
       try {
         res = await fetcher(sent.url, {
