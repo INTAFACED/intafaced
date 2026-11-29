@@ -3,7 +3,7 @@ import type { ActionApproval, ActionApprovalConsumeInput } from '@intafaced/cont
 import { MemoryCommandLog } from '../preferences/account.js';
 import { MemoryNoticeStore, NoticeBoard, type NoticeApprovalConsumer } from './board.js';
 
-/** #10277: an approval spent to publish a notice has to be an approval to publish a notice, not any action with the same binding. */
+/** An approval spent to publish a notice has to be an approval to publish a notice, not any action with the same binding. */
 
 const AUTHOR = '11111111-1111-4111-8111-111111111111';
 const APPROVER = '22222222-2222-4222-8222-222222222222';

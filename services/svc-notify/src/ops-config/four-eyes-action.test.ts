@@ -8,7 +8,7 @@ import { OPS_CONFIG_ACTION } from './four-eyes.js';
 import { MemoryTemplateStore, MessageTemplates } from './templates.js';
 
 /**
- * #10277: an owner-side configuration change spends only an approval for a configuration change. An approval for
+ * An owner-side configuration change spends only an approval for a configuration change. An approval for
  * another action (a notice or postmortem publish) with the same target, version and hash changes nothing.
  */
 
