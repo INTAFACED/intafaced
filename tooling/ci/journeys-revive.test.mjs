@@ -18,6 +18,7 @@ import {
   issueTitle,
   mainInputOnly,
   nameRefusal,
+  notUpdated,
   prCandidates,
   prTick,
   rowStep,
@@ -859,6 +860,23 @@ test('22 Nov replayed (project-state #3718): the held pass reads on the job toke
       'GET /repos/INTAFACED/intafaced/actions/jobs/7/logs Bearer job-token',
       'PUT /repos/INTAFACED/intafaced/pulls/9700/update-branch Bearer app-token',
     ]);
+    // main-bisect's revert: a rebase on the same App token, on the head it was read at (#11559).
+    asked.length = 0;
+    const head = 'b'.repeat(40);
+    globalThis.fetch = async (url, init) => {
+      asked.push(`${init.method} ${new URL(url).pathname} ${init.headers.authorization} ${JSON.parse(init.body).variables.oid}`);
+      return new Response(JSON.stringify({ data: { updatePullRequestBranch: { pullRequest: { headRefOid: 'c'.repeat(40) } } } }), {
+        status: 200,
+      });
+    };
+    assert.equal((await io.rebaseBranch({ number: 11548, node_id: 'PR_1', head: { sha: head } })).ok, true);
+    assert.deepEqual(asked, [`POST /graphql Bearer app-token ${head}`]);
+    globalThis.fetch = async () => new Response(JSON.stringify({ data: null, errors: [{ message: 'merge conflict' }] }), { status: 200 });
+    const refused = await io.rebaseBranch({ number: 11548, node_id: 'PR_1', head: { sha: head } });
+    assert.deepEqual(
+      [refused.ok, refused.status, notUpdated(refused)],
+      [false, 422, notUpdated({ status: 422, message: 'merge conflict' })],
+    );
   } finally {
     globalThis.fetch = realFetch;
     if (realToken === undefined) delete process.env.GH_TOKEN;
