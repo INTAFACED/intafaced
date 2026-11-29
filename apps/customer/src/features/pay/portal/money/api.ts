@@ -1,9 +1,8 @@
 import { type PayCap } from '@intafaced/contracts/merchant-control';
 import { payDestinationAddOutputSchema, type PayExportKind } from '@intafaced/contracts/pay-portal-reads';
 import type { ProcedureInput } from '@intafaced/contracts/procedure';
-import * as p from '../schemas';
 import { type PortalTools } from '../api-tools';
-import { PAY_PAYMENT_REFUNDS_GET, PAY_PAYMENT_REFUNDS_LIST } from '@intafaced/contracts/pay-payment-procedures';
+import { PAY_PAYMENT_LIST, PAY_PAYMENT_REFUNDS_GET, PAY_PAYMENT_REFUNDS_LIST } from '@intafaced/contracts/pay-payment-procedures';
 import {
   PAY_MERCHANT_CONTROL_GET,
   PAY_MERCHANT_CONTROL_RESERVE,
@@ -48,7 +47,7 @@ import { PAY_MERCHANT_ANALYTICS_FEES } from '@intafaced/contracts/pay-merchant-a
 export type ListQuery = { status?: string; assetId?: string; from?: string; to?: string; search?: string };
 const only = (q: ListQuery) => Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== ''));
 
-export const moneyApi = ({ query, mutate, queryRecord, mutateRecord }: PortalTools) => ({
+export const moneyApi = ({ mutate, queryRecord, mutateRecord }: PortalTools) => ({
   // ---- reads that were here first ------------------------------------------------------------------
   settlement: (settlementId: string, signal?: AbortSignal) => queryRecord(PAY_SETTLEMENT_GET, { settlementId }, signal),
   control: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_CONTROL_GET, { merchantId }, signal),
@@ -111,7 +110,7 @@ export const moneyApi = ({ query, mutate, queryRecord, mutateRecord }: PortalToo
     queryRecord(PAY_MERCHANT_CONTROL_APPROVALS_LIST, { merchantId, limit: 50, ...only(q), ...(cursor ? { cursor } : {}) }, signal),
   /** The payments that can be refunded, found by the words a merchant remembers (customer, reference), not by an id. */
   refundablePayments: (merchantId: string, search: string, signal?: AbortSignal) =>
-    query('payment.list', { merchantId, limit: 10, ...(search ? { search } : {}) }, p.page(p.paymentSchema), signal),
+    queryRecord(PAY_PAYMENT_LIST, { merchantId, limit: 10, ...(search ? { search } : {}) }, signal),
 
   // ---- payout: ask, or send ------------------------------------------------------------------------
   /** Asks for a second person's approval. The service answers `approval_not_required` below the approval limit. */
