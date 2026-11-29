@@ -42,9 +42,10 @@
  *     content), exactly as `verify launch` readies a journeys shard.
  *   - TEST funds only, shown by a check, not by a name: every process the stack started is read for every address in
  *     its environment, and one that names anything but this machine (127.0.0.1, localhost, ::1) or the beta's own
- *     public host (BETA_OWN_HOSTS: the tunnel brings it back to this stack) is a finding. The one route off the
- *     machine is the trade desks' venue, Hyperliquid's test network (BETA_USER_VENUE; its host is fixed in the adapter,
- *     never set by the environment); no service can reach a real chain, venue, bank or card rail. The page must carry the
+ *     public host (BETA_OWN_HOSTS: the tunnel brings it back to this stack) or the TEST wallet provider's node on the
+ *     venue's network (BETA_ROUND_HOSTS) is a finding. The routes off the machine are the trade desks' venue,
+ *     Hyperliquid's test network (BETA_USER_VENUE; its host is fixed in the adapter, never set by the environment), and
+ *     that network's Arbitrum Sepolia node; no service can reach a real chain, venue, bank or card rail. The page must carry the
  *     stack's TEST banner. A failed check stops the stack: it fails closed, never open.
  *   - It never sets or invents a sanctions screening list. Without the owner's TEST screening file in the beta state
  *     folder (screening.local.json, the file local-test-stack.mjs reads), Edge refuses every call; the round then
@@ -61,8 +62,11 @@ import { PUBLIC_ORIGIN } from './beta-front.mjs';
 import { INVITED_RECENT_MS, invitedPaths, readInvited, recordInvited } from './beta-invited.mjs';
 import { limitsLine, limitsReport, readLimits } from './beta-limits.mjs';
 import { liveDeps } from './beta-testnet.mjs';
+import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
+import { ghDeps } from './beta-reports.mjs';
 import { LAUNCH_CUSTODY_LAYER } from '../scripts/launch-custody.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
+import { HL_TESTNET_WALLET_NODE } from '../scripts/local-test-venue.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SELF = fileURLToPath(import.meta.url);
@@ -315,6 +319,13 @@ const NO_HOSTS = new Set();
  * official-channel list, J-identity-13 #1). Any other host, a sibling name on the same domain included, still fails.
  */
 export const BETA_OWN_HOSTS = Object.freeze(new Set([new URL(PUBLIC_ORIGIN).host]));
+
+/**
+ * What this box's beta round passes off the machine: its own public host, and the one node its TEST wallet provider reads
+ * the venue's network on (local-test-venue.mjs HL_TESTNET_WALLET_NODE, set on the live test network only, #11353). Each by
+ * exact match. Without the node every main after #11360 was refused and stopped (#11417).
+ */
+export const BETA_ROUND_HOSTS = Object.freeze(new Set([...BETA_OWN_HOSTS, new URL(HL_TESTNET_WALLET_NODE.url).host]));
 
 /**
  * The public test networks' hosts a hosted beta may reach (#10208), each exactly: the Hyperliquid test network's API
@@ -873,7 +884,7 @@ function ensureCheckout(paths) {
 const roundIo = {
   git,
   run,
-  check: (state, link) => checkStack(state, link, BETA_OWN_HOSTS, BETA_CUSTODY),
+  check: (state, link) => checkStack(state, link, BETA_ROUND_HOSTS, BETA_CUSTODY),
   readied: readiedNow,
   anvil: ensureAnvil,
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
@@ -1064,7 +1075,9 @@ export async function round(paths = betaPaths(), io = {}) {
   async function goBack(failed, updatedAt) {
     // A held commit that fails stands as it is: going back would serve the commit that broke testers.
     if (failed.state === 'up' || held || !good || good === target) return failed;
-    refused = { sha: target, reason: failed.reason, at: new Date(now()).toISOString() };
+    // The check's findings name keys and hosts, never a value (fundsCheck): the refusal's issue quotes them (beta-refused.mjs).
+    const findings = (failed.check ?? []).filter((l) => l.startsWith('FAIL'));
+    refused = { sha: target, reason: failed.reason, at: new Date(now()).toISOString(), ...(findings.length ? { findings } : {}) };
     record();
     log(paths, `back: main ${target.slice(0, 9)} did not come up (${failed.reason}); back to the last good commit ${good.slice(0, 9)}`);
     updating(`main ${target.slice(0, 9)} failed its check; going back to ${good.slice(0, 9)}`, target, good);
@@ -1158,6 +1171,12 @@ async function serve(paths) {
       await round(paths);
     } catch (err) {
       finish(paths, { state: 'down', reason: `round threw: ${err.message}` });
+    }
+    try {
+      for (const line of refusedPass({ status: readJson(paths.status, {}), file: refusedIssuePath(paths.root), deps: ghDeps() }))
+        log(paths, line);
+    } catch (err) {
+      log(paths, `refused issue: ${err.message}`);
     }
     try {
       await recordLimits(paths);
@@ -1346,7 +1365,7 @@ async function main(argv) {
     const marker = readJson(path.join(state, 'LOCAL-TEST-STACK.json'), {});
     const link = state === paths.state || !marker.ports?.customer ? BETA_LINK : `http://127.0.0.1:${marker.ports.customer}/`;
     const h = rest.indexOf('--hosted');
-    const allow = h >= 0 ? hostedAllowList(rest[h + 1]) : state === paths.state ? BETA_OWN_HOSTS : NO_HOSTS;
+    const allow = h >= 0 ? hostedAllowList(rest[h + 1]) : state === paths.state ? BETA_ROUND_HOSTS : NO_HOSTS;
     // The beta's own stack runs custody as launch does (BETA_CUSTODY); another stack's switch is its own.
     const c = await checkStack(state, link, allow, state === paths.state ? BETA_CUSTODY : null);
     for (const l of c.lines) console.log(l);

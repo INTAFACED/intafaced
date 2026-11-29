@@ -152,6 +152,40 @@ test("the beta's own round passes the stack's TEST official-channel list, which 
   }
 });
 
+test("#11417: the beta's own round passes its TEST wallet provider's node on the venue's network, and no other test network", async () => {
+  // From 01:55 UTC on 29 Nov 2026 every main after #11360 was refused: the stack gives test-wallet-provider the Arbitrum
+  // Sepolia node (walletProviderNodes), and the round's check allowed only the beta's own host, so it stopped the stack.
+  const { BETA_ROUND_HOSTS } = await import('./beta-host.mjs');
+  const beta = stackEnv(betaPaths('/home/x'), {});
+  const provider = {
+    TEST_WALLET_PROVIDER_RPC_URLS: walletProviderNodes(userVenueKind(beta.LOCAL_STACK_USER_VENUE), beta),
+    EDGE_URL: 'http://127.0.0.1:17500',
+  };
+  const records = { 'test-wallet-provider': { pid: 51 } };
+  const pass = fundsCheck({ records, readEnviron: () => environ(provider), page: PAGE, allow: BETA_ROUND_HOSTS });
+  assert.equal(pass.ok, true, pass.lines.join('\n'));
+  assert.deepEqual(
+    pass.lines.filter((l) => l.startsWith('FAIL')),
+    [],
+  );
+  // Exactly the beta's own host and that one node: the hosted list's other networks, a mainnet node and a look-alike fail.
+  assert.deepEqual([...BETA_ROUND_HOSTS].sort(), ['beta.intafaced.com', new URL(HL_TESTNET_WALLET_NODE.url).host].sort());
+  for (const off of [
+    'https://sepolia.base.org',
+    'https://arb1.arbitrum.io/rpc',
+    'https://sepolia-rollup.arbitrum.io.evil.xyz/rpc',
+    'https://evil.sepolia-rollup.arbitrum.io/rpc',
+  ]) {
+    const r = fundsCheck({
+      records,
+      readEnviron: () => environ({ ...provider, TEST_WALLET_PROVIDER_RPC_URLS: JSON.stringify({ 421614: off }) }),
+      page: PAGE,
+      allow: BETA_ROUND_HOSTS,
+    });
+    assert.equal(r.ok, false, off);
+  }
+});
+
 test("the beta's stack runs the custody layer off, as launch does, and its check fails any process that runs it otherwise (#11019)", async () => {
   // The beta's settings start every carrier off together (local-test-state.mjs startCustodyLayer), and win over a shell.
   assert.equal(BETA_CUSTODY, 'off');
