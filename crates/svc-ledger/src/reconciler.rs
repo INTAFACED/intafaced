@@ -469,15 +469,20 @@ pub fn tick(
                 options.max_consecutive_incomplete,
             )?,
             Ok(SnapshotRun::Ok { .. }) => state.consecutive_incomplete = 0,
-            // Already frozen by the run. The page is this line.
-            Ok(SnapshotRun::Mismatch { report, .. }) => log.log(
-                "fatal",
-                vec![
-                    ("report", report.json()),
-                    ("snapshotted", Json::Bool(false)),
-                ],
-                FROZEN_LOG,
-            ),
+            // Already frozen by the run. The page is this line. A recorded mismatch is a completed proof, so it
+            // ends the incomplete streak as the durable count does (INCIDENT-MONEY-PATH-RUNBOOK: "The streak clears
+            // when an `ok` or `mismatch` run is recorded").
+            Ok(SnapshotRun::Mismatch { report, .. }) => {
+                state.consecutive_incomplete = 0;
+                log.log(
+                    "fatal",
+                    vec![
+                        ("report", report.json()),
+                        ("snapshotted", Json::Bool(false)),
+                    ],
+                    FROZEN_LOG,
+                );
+            }
             Ok(SnapshotRun::Incomplete {
                 phase,
                 error_code,
