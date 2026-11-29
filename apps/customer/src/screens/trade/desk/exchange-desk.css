@@ -446,7 +446,7 @@
   align-items: center;
   gap: 0;
 }
-.xd [data-testid='venue-close'] .lt-field > span {
+.xd [data-testid='venue-close'] .lt-field > label {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
