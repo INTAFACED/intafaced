@@ -2081,6 +2081,42 @@ test("portable: a refine whose words are a const, in its file or imported, is na
   assert.match(written, /code_holds: \{ at: "input\.code", says: "a code is short" \}/);
 });
 
+test("portable: a refine whose words are a template is named in them, a helper's parameters filled from each call (svc-pay's words(3, 2000))", async () => {
+  const { plan } = await import('./portable.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'call-records-portable-'));
+  writeFileSync(
+    join(dir, 'kyb.ts'),
+    [
+      "import { z } from 'zod';",
+      'const MAX = 120;',
+      'const words = (min: number, max: number) =>',
+      '  z.string().trim().refine((t) => t.length >= min && t.length <= max, `${min} to ${max} characters`);',
+      'export const nameSchema = z.string().refine((v) => v.length <= MAX, { message: `A name must be 1 to ${MAX} characters` });',
+      'export const inputSchema = z.object({ text: words(3, 2000), note: words(1, 2000).nullish(), name: nameSchema });',
+      '',
+    ].join('\n'),
+  );
+  const record = join(dir, 'kyb-procedures.ts');
+  writeFileSync(
+    record,
+    [
+      "import { inputSchema } from './kyb.js';",
+      "export const R = defineProcedure({ name: 'x.ask', input: inputSchema, output: NO_INPUT, samples: [] });",
+      '',
+    ].join('\n'),
+  );
+  const refine = '(.refine/.superRefine (a TypeScript predicate the export drops))';
+  const { edits, left } = plan(
+    { r: `x.ask.input cannot be exported without losing meaning: input.text ${refine}; input.note ${refine}; input.name ${refine}` },
+    [record],
+  );
+  assert.deepEqual(left, []);
+  const written = [...edits.get(record).edits.values()].map((e) => e.text).join('');
+  assert.match(written, /text_holds: \{ at: "input\.text", says: "3 to 2000 characters" \}/);
+  assert.match(written, /note_holds: \{ at: "input\.note", says: "1 to 2000 characters" \}/);
+  assert.match(written, /name_holds: \{ at: "input\.name", says: "A name must be 1 to 120 characters" \}/);
+});
+
 test("portable: a refinement under .nullable() is the wrapped schema's, named once however many findings sit there", async () => {
   const { plan } = await import('./portable.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'call-records-portable-'));
