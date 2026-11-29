@@ -581,7 +581,15 @@ export class SupportService implements SupportContract {
       if (!prior) throw new SupportError('that command is still in progress', 'support.idempotency_conflict');
       return prior;
     }
-    const value = await run();
+    let value: T;
+    try {
+      value = await run();
+    } catch (err) {
+      // A typed refusal changed nothing, so the key is freed: a retry is judged afresh and answers its own refusal,
+      // never a key held with no answer. Any other failure keeps the key, as a crash would.
+      if (err instanceof SupportError) await this.staff.release(key, fingerprint);
+      throw err;
+    }
     await this.staff.save(key, value);
     return value;
   }
