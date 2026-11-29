@@ -618,6 +618,18 @@ export const venueAccountModeSchema = z.object({
   spot: z.array(venueBalanceSchema).nullable(),
   perps: z.array(venueBalanceSchema).nullable(),
   actions: z.object({ usedToday: z.number().int().nonnegative(), dailyLimit: z.number().int().positive().nullable() }).nullable(),
+  /** The venue's portfolio-margin rule and this account against it, its own figures (J-derivatives-25 #13 #14); absent: none. */
+  portfolioMargin: z
+    .object({
+      rule: z.string(),
+      minAccountValue: decimalSchema.nullable(),
+      asset: z.string(),
+      accountValue: decimalSchema.nullable(),
+      blocking: z.array(z.string()),
+      eligible: z.boolean(),
+    })
+    .nullable()
+    .optional(),
 });
 export type VenueAccountModeRead = z.infer<typeof venueAccountModeSchema>;
 export type VenueAccountMode = NonNullable<VenueAccountModeRead['mode']>;

@@ -1082,6 +1082,26 @@ export interface UserVenueAccountMode {
   readonly spot: readonly UserVenueBalance[] | null;
   readonly perps: readonly UserVenueBalance[] | null;
   readonly actions: { readonly usedToday: number; readonly dailyLimit: number | null } | null;
+  /**
+   * The venue's portfolio-margin rule and how this account stands against it (J-derivatives-25 #13 #14), each figure the
+   * venue's own; absent or `null` where the venue reports none, and the app hard-codes no rule of its own.
+   */
+  readonly portfolioMargin?: UserVenuePortfolioMarginRule | null;
+}
+
+/** The venue's portfolio-margin rule as it states it, and this account against it (J-derivatives-25 #13 #14). */
+export interface UserVenuePortfolioMarginRule {
+  /** The rule in the venue's own words. */
+  readonly rule: string;
+  /** The account value the rule asks for: more than `minAccountValue` of `asset`; `null` where the venue names none. */
+  readonly minAccountValue: Amount | null;
+  readonly asset: string;
+  /** The account's value as the venue counts it for the rule; `null` where it reports none. */
+  readonly accountValue: Amount | null;
+  /** What the venue says holds this account back now, each in its own words; empty when it may switch. */
+  readonly blocking: readonly string[];
+  /** The venue's own verdict: the account may switch to portfolio margin now. */
+  readonly eligible: boolean;
 }
 
 // ── Liquidation and its aftermath, as the venue reports them (J-derivatives-07) ─────────────────────────────────────
