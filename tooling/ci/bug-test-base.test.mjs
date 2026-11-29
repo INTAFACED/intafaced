@@ -71,6 +71,7 @@ test('test paths stay at the head; everything else goes back to the base', () =>
     'tooling/ci/z.test.mjs',
     'apps/customer/tests/real-app/J-bank-01.pw.mjs',
     'crates/svc-tax/tests/it.rs',
+    'services/svc-protocol/test/forge/X.t.sol',
     'packages/a/src/__snapshots__/x.test.ts.snap',
     'tooling/ci/fixtures/case.json',
   ])
@@ -93,6 +94,8 @@ test('how each test runs here, and the kinds named as a gap', () => {
   );
   assert.match(kindOf('apps/customer/tests/real-app/J-x.pw.mjs', '', {}).gap, /real-app journey test/);
   assert.match(kindOf('crates/a/tests/it.rs', '', {}).gap, /Rust/);
+  assert.match(kindOf('services/svc-protocol/test/forge/X.t.sol', '', {}).gap, /forge test.*CI's forge job runs it on the head/);
+  assert.equal(kindOf('services/svc-protocol/contracts/X.sol', '', {}), null);
   assert.match(kindOf('apps/invitation/a.test.js', '', { scripts: { test: 'node a.golden.js' } }).gap, /neither vitest nor node:test/);
   assert.equal(kindOf('tooling/ci/fixtures/case.json', '', {}), null);
   assert.deepEqual(vitestConfigs('node ../../tooling/vitest/run-all.mjs vite.config.ts vitest.render.config.ts'), [
