@@ -115,6 +115,56 @@ if (!available) {
       }
     });
 
+    // Retries that overlap the first call race on two unique keys (restore_no and idempotency_key) at once.
+    it('returns the one stored run to every retry of a start that races, with one outbox row', async () => {
+      const opened = await open();
+      try {
+        const store = createPgRestoreRunStore(opened.sql);
+        const fp = runFingerprint({ restoreNo: run.restoreNo, cutOff: run.cutOff });
+        for (let round = 0; round < 20; round++) {
+          const restoreNo = `R-race-${round}`;
+          const body = { ...run, restoreNo };
+          const event = { ...started, idempotencyKey: `ops:restore:started:${restoreNo}` };
+          const results = await Promise.allSettled(Array.from({ length: 8 }, () => store.start(`race-key-${round}`, fp, body, event)));
+          const failed = results.filter((r) => r.status === 'rejected');
+          expect(failed.map((r) => String((r as PromiseRejectedResult).reason))).toEqual([]);
+          const runs = results.map((r) => JSON.stringify((r as PromiseFulfilledResult<unknown>).value));
+          expect(new Set(runs).size).toBe(1);
+        }
+        expect(await opened.sql`SELECT 1 FROM ops.restore_runs`).toHaveLength(20);
+        expect(await opened.sql`SELECT 1 FROM ops.restore_outbox`).toHaveLength(20);
+      } finally {
+        await opened.close();
+      }
+    });
+
+    it('refuses, with the conflict code, a racing retry of a key whose body names another run', async () => {
+      const opened = await open();
+      try {
+        const store = createPgRestoreRunStore(opened.sql);
+        for (let round = 0; round < 20; round++) {
+          const results = await Promise.allSettled(
+            Array.from({ length: 8 }, (_, i) => {
+              const restoreNo = `R-${round}-${i}`;
+              return store.start(
+                `race-key-${round}`,
+                runFingerprint({ restoreNo, cutOff: run.cutOff }),
+                { ...run, restoreNo },
+                { ...started, idempotencyKey: `ops:restore:started:${restoreNo}` },
+              );
+            }),
+          );
+          expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+          for (const r of results.filter((x) => x.status === 'rejected')) {
+            expect((r as PromiseRejectedResult).reason).toMatchObject({ code: OPS_IDEMPOTENCY_CONFLICT });
+          }
+        }
+        expect(await opened.sql`SELECT 1 FROM ops.restore_runs`).toHaveLength(20);
+      } finally {
+        await opened.close();
+      }
+    });
+
     it('stores one step row when the same step races, and refuses to edit or delete one', async () => {
       const opened = await open();
       try {
