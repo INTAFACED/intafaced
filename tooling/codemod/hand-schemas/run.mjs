@@ -68,7 +68,7 @@ export function homeOf(file) {
 }
 
 /** The rule's findings: `{ file, offset, line }`, from oxlint with the root config. */
-export function findings(paths = [APP], repo = REPO) {
+function findings(paths = [APP], repo = REPO) {
   const run = spawnSync(join(repo, 'node_modules', '.bin', 'oxlint'), ['-c', '.oxlintrc.json', '--format', 'json', ...paths], {
     cwd: repo,
     encoding: 'utf8',
@@ -181,7 +181,7 @@ const declNames = (stmt) => {
  * The plan: for each app file, the top-level statements that move and the names they need from elsewhere. Iterates
  * until stable, since a schema may read one another file moves.
  */
-export function plan(found, stored = false) {
+function plan(found, stored = false) {
   const byFile = new Map();
   for (const f of found) {
     if (!f.file.startsWith(join(REPO, APP))) continue;
@@ -324,7 +324,7 @@ const importLine = (from, specs, typeOnly = false) => `import ${typeOnly ? 'type
 const spec = (imported, local) => (imported === local ? local : `${imported} as ${local}`);
 
 /** The edits for one file: its new text and its home's. */
-export function rewrite(entry, stored = false) {
+function rewrite(entry, stored = false) {
   const { file, p, moves, needs } = entry;
   const order = [...moves].sort((a, b) => a.start - b.start);
   const movedNames = order.flatMap(declNames);
