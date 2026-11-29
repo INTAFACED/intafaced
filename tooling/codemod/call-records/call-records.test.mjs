@@ -3905,17 +3905,29 @@ test('samples: distinct uuids, prefixed regex, multi-nullable object, duplicate 
   });
   assert.match(prefixed, /"id":"announcement:[0-9a-f]{16}"/);
   assert.match(prefixed, /"snapshot":"[a-f0-9]{64}"/);
-  // A credential-named `key` field whose pattern cannot carry a self-declaring placeholder gets no sample,
-  // so the codemod never writes a literal that trips tooling/ci/secret-scan.mjs.
-  assert.throws(
-    () =>
-      samplesFor({
-        name: 'ops.announcements.save',
-        path: 'announcements.save',
-        input: z.object({ key: z.string().regex(/^announcement:[0-9a-f]{16,64}$/) }),
-      }),
-    /no accepted input found/,
-  );
+  // A `key` business key gets the one value tooling/ci/secret-scan.mjs reads as empty: its prefix and one digit repeated.
+  const businessKey = samplesFor({
+    name: 'ops.announcements.save',
+    path: 'announcements.save',
+    input: z.object({ key: z.string().regex(/^announcement:[0-9a-f]{16,64}$/) }),
+  });
+  assert.match(businessKey, /"key":"announcement:0{16}"/);
+  // A credential-named field whose pattern cannot carry a self-declaring placeholder or that empty form gets no sample,
+  // so the codemod never writes a literal that trips the secret scan.
+  for (const [field, pattern] of [
+    ['key', /^[0-9a-f]{64}$/],
+    ['secret', /^announcement:[0-9a-f]{16,64}$/],
+    ['key', /^correct-horse-battery-staple-more-words:[0-9a-f]{8}$/],
+  ])
+    assert.throws(
+      () =>
+        samplesFor({
+          name: 'ops.announcements.save',
+          path: 'announcements.save',
+          input: z.object({ [field]: z.string().regex(pattern) }),
+        }),
+      /no accepted input found/,
+    );
 
   const multiNullable = samplesFor({
     name: 'ops.stage',
