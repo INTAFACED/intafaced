@@ -24,6 +24,7 @@ import { callAs } from '../../shared/api';
 import { IDENTITY_LIST_PASSKEYS } from '@intafaced/contracts/identity-list-passkeys-procedures';
 import { IDENTITY_SET_PASSKEY_PURPOSES } from '@intafaced/contracts/identity-set-passkey-purposes-procedures';
 import { IDENTITY_SET_PASSKEY_SECOND_STEP } from '@intafaced/contracts/identity-set-passkey-second-step-procedures';
+import { IDENTITY_RENAME_PASSKEY } from '@intafaced/contracts/identity-rename-passkey-procedures';
 
 type Editing = { kind: 'rename' | 'purposes'; credentialId: string } | { kind: 'secondStep' } | null;
 
@@ -96,12 +97,13 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
 
   function rename(credentialId: string, method: 'code' | 'passkey', element: HTMLFormElement) {
     const label = cleanName(String(new FormData(element).get('name') ?? ''));
+    if (!label) return setProblem('invalidName');
     return confirmed(
       element,
       method,
-      (requestId) => (label ? renameStepUp(credentialId, label, requestId) : null),
+      (requestId) => renameStepUp(credentialId, label, requestId),
       (requestId, stepUpApprovalId) =>
-        api.mutate('identity', 'renamePasskey', { credentialId, label, clientRequestId: requestId, stepUpApprovalId }, renamed),
+        callAs(api, IDENTITY_RENAME_PASSKEY, { credentialId, label, clientRequestId: requestId, stepUpApprovalId }, renamed),
       t('saved'),
     );
   }

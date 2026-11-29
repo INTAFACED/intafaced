@@ -5,7 +5,8 @@
 // imports, `z.object`, `z.array`, unions, records, `.extend`) to the node it names:
 //
 //   - `z.unknown()`, on the wire, is any JSON value (an absent key is refused, as zod 4 reads a key): it becomes
-//     `jsonValueSchema` (`z.json()`, which the export writes whole), its `.optional()` or `.nullable()` kept as written.
+//     `jsonValueSchema` (`z.json()`, which the export writes whole), its `.optional()` or `.nullable()` kept as written;
+//     a required one `jsonValueSchema.optional().nonoptional()`, which refuses an absent key in z.unknown()'s words.
 //   - `/^(?!-)[a-z0-9-]+.../` (a lookahead that only bars the first character of the class after it) becomes the same
 //     language without the lookahead: `/^[a-z0-9][a-z0-9-]*.../`.
 //
@@ -303,8 +304,14 @@ function fix(target, construct) {
     if (!(start?.type === 'CallExpression' && text(q, start.callee) === 'z.unknown' && start.arguments.length === 0))
       return { why: 'its z.unknown() is not written here as z.unknown()' };
     if (methods.some((m) => !WRAPPERS.includes(m))) return { why: `its z.unknown() carries ${methods.join(', ')}` };
-    // zod 4: a key `z.unknown()` is required (absent is refused), so `jsonValueSchema` with the same chain is exact.
-    return { q, edit: { start: start.start, end: start.end, text: 'jsonValueSchema' }, needs: 'jsonValueSchema' };
+    // zod 4: a key `z.unknown()` is required (absent is refused), so `jsonValueSchema` with the same chain accepts the
+    // same values. An absent key's refusal is in zod's own words, which a 400 sends: `z.unknown()` accepts undefined and
+    // the object then refuses it as `expected nonoptional`, where `z.json()` refuses it as a union of six kinds. Unless
+    // its chain lets the key be absent, it becomes `jsonValueSchema.optional().nonoptional()`, which refuses it in the
+    // same words (and the export writes as `jsonValueSchema`, required), so the service's wire replay reads no difference.
+    const absent = methods.includes('optional') || methods.includes('nullish');
+    const json = absent ? 'jsonValueSchema' : 'jsonValueSchema.optional().nonoptional()';
+    return { q, edit: { start: start.start, end: start.end, text: json }, needs: 'jsonValueSchema' };
   }
   if (construct === DATE) {
     const { start, methods } = chainStart(node);
