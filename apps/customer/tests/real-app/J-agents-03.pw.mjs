@@ -342,15 +342,28 @@ test(`${J} #5 opens the identity page: owner, scopes and expiry of the agent's o
   const frozen = await staffFreeze(agents.account());
   expect(frozen).toBe(ownerId);
   try {
+    // At once, before identity's announcement need have landed: refused, by the owner's freeze or by the revoke.
+    const answer = async () => {
+      const r = await agentCall(secret);
+      return { status: r.status, code: r.body?.error?.message ?? null };
+    };
+    const refusals = [
+      { status: 403, code: 'agents.identity.owner_frozen' },
+      { status: 401, code: 'agents.identity.token_revoked' },
+    ];
+    const seen = [await answer()];
+    expect(refusals).toContainEqual(seen[0]);
+    // Then revoked by the freeze, every answer on the way a refusal.
     await expect
       .poll(
         async () => {
-          const r = await agentCall(secret);
-          return { status: r.status, code: r.body?.error?.message ?? null };
+          seen.push(await answer());
+          return seen.at(-1);
         },
-        { timeout: 30_000, message: "the frozen owner's token still answered" },
+        { timeout: 30_000, message: "the frozen owner's token was not revoked" },
       )
-      .toEqual({ status: 401, code: 'agents.identity.token_revoked' });
+      .toEqual(refusals[1]);
+    expect(seen.filter((a) => !refusals.some((r) => r.status === a.status && r.code === a.code))).toEqual([]);
   } finally {
     await staffRestore(frozen);
   }
