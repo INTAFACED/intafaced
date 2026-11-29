@@ -2164,6 +2164,71 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
       'Refused for every key (403 trade.api_withdraw_not_allowed): no API key or bot can withdraw; you withdraw from the venue with your own wallet, and nothing moves',
   },
   {
+    name: 'fetchRecurringBuys',
+    method: 'GET',
+    path: '/api/v1/recurring',
+    product: 'spot',
+
+    summary: 'This account’s recurring buys, newest first',
+  },
+  {
+    name: 'fetchRecurringBuy',
+    method: 'GET',
+    path: '/api/v1/recurring/:id',
+    product: 'spot',
+
+    summary: 'One recurring buy, with its basket, runs and result',
+  },
+  {
+    name: 'fetchRecurringBuyRuns',
+    method: 'GET',
+    path: '/api/v1/recurring/:id/runs',
+    product: 'spot',
+
+    summary: 'A recurring buy’s runs in order, each with its status and venue orders',
+  },
+  {
+    name: 'createRecurringBuy',
+    method: 'POST',
+    path: '/api/v1/recurring',
+    product: 'spot',
+
+    summary: 'Save a recurring buy of a basket on your own venue account; the same clientId returns the same rule',
+  },
+  {
+    name: 'submitRecurringBuyPermission',
+    method: 'POST',
+    path: '/api/v1/recurring/:id/permission',
+    product: 'spot',
+
+    summary: 'Send the recurring-buy agent permission your wallet signed; it can place and cancel orders and never withdraw',
+  },
+  {
+    name: 'amendRecurringBuy',
+    method: 'PATCH',
+    path: '/api/v1/recurring/:id',
+    product: 'spot',
+
+    summary: 'Change what the next runs spend and the most to invest; runs already made keep their amount',
+  },
+  {
+    name: 'topUpRecurringBuy',
+    method: 'POST',
+    path: '/api/v1/recurring/:id/top-up',
+    product: 'spot',
+
+    summary:
+      'Raise what a recurring buy may invest in all, once per clientId; past the cap refused (trade.recurring_topup_cap), and nothing moves',
+  },
+  {
+    name: 'stopRecurringBuy',
+    method: 'POST',
+    path: '/api/v1/recurring/:id/stop',
+    product: 'spot',
+
+    summary: 'End a recurring buy; what it bought is sold back to the quote once',
+  },
+  {
     name: 'fetchAlgoOrders',
     method: 'GET',
     path: '/api/v1/algo',

@@ -86,6 +86,9 @@ export type RecurringErrorCode =
   | 'trade.recurring_not_found'
   | 'trade.recurring_not_signing'
   | 'trade.recurring_ended'
+  | 'trade.recurring_topup_no_max'
+  | 'trade.recurring_topup_cap'
+  | 'trade.recurring_topup_cap_unset'
   | 'trade.bots_paused_by_platform';
 
 export class RecurringError extends Error {
@@ -116,6 +119,11 @@ export interface RecurringBuysDeps {
   readonly freeze: AccountFreezeRead | null;
   readonly notices?: RecurringNotices;
   readonly platformPauses?: () => Promise<PauseSnapshot>;
+  /**
+   * The owner's cap on what one rule may invest in all once topped up, per quote asset (TRADE_RECURRING_TOPUP_CAP,
+   * recurring/policy.ts). An asset that is absent has no cap set, and its top-ups refuse.
+   */
+  readonly topUpCap?: ReadonlyMap<string, Amount>;
   readonly now: () => Date;
 }
 
@@ -468,6 +476,74 @@ export class RecurringBuys {
         throw new RecurringError('This recurring buy has ended; nothing was changed', 'trade.recurring_ended');
       }
       await this.deps.store.setTerms(rule.ruleId, { amount, maxInvestment }, this.deps.now());
+      return this.view(principal, await this.stored(rule.ruleId));
+    });
+  }
+
+  /**
+   * A top-up (J-copy-bots-otc-19 #6, CB-bots-api-signal-12): what the rule may invest in all rises by `amount`, once per
+   * key, and nothing moves: each run still spends its own amount, from the person's own venue account. Refused past the
+   * owner's cap (`trade.recurring_topup_cap`, naming the cap) or with it blank; a rule with no most-to-invest already
+   * buys with no limit, so there is nothing to top up. The same key again answers what it did; with another amount, a
+   * conflict.
+   */
+  async topUp(principal: Principal, input: { ruleId: string; clientId: string; amount?: string | null }): Promise<RecurringView> {
+    assertBotVerification(this.deps.verification(), principal.tier);
+    const rule = await this.own(principal, input.ruleId);
+    if (!REQUEST_KEY.test(input.clientId)) {
+      throw new RecurringError('clientId must be 8 to 120 letters, digits or : . _ -', 'trade.recurring_field_invalid', {
+        field: 'clientId',
+      });
+    }
+    const amount = requiredAmount(input.amount, 'Amount');
+    return this.locked(rule.ruleId, async () => {
+      const done = await this.deps.store.findTopUp(rule.ruleId, input.clientId);
+      if (done) {
+        if (compare(done.amount, amount) !== 0)
+          throw new RecurringError('This top-up key already topped up a different amount', 'trade.recurring_request_conflict');
+        return this.view(principal, await this.stored(rule.ruleId));
+      }
+      const now = await this.stored(rule.ruleId);
+      if (now.status === 'terminated' || now.status === 'completed') {
+        throw new RecurringError('This recurring buy has ended; nothing was topped up', 'trade.recurring_ended');
+      }
+      if (now.maxInvestment === null) {
+        throw new RecurringError(
+          'This recurring buy has no most to invest set, so it already buys with no limit: there is nothing to top up',
+          'trade.recurring_topup_no_max',
+          { field: 'Most to invest' },
+        );
+      }
+      const cap = this.deps.topUpCap?.get(now.quoteAsset);
+      if (cap === undefined) {
+        throw new RecurringError(
+          `No top-up cap is set for ${now.quoteAsset} (owner value blank), so no recurring buy can be topped up`,
+          'trade.recurring_topup_cap_unset',
+          { asset: now.quoteAsset },
+        );
+      }
+      const after = add(now.maxInvestment, amount);
+      if (compare(after, cap) > 0) {
+        throw new RecurringError(
+          `A top-up may take what one recurring buy invests to ${formatAmount(cap)} ${now.quoteAsset} at most; this one would take it to ${formatAmount(after)}. Nothing was topped up.`,
+          'trade.recurring_topup_cap',
+          { cap: formatAmount(cap), maxInvestment: formatAmount(now.maxInvestment), asset: now.quoteAsset },
+        );
+      }
+      const saved = await this.deps.store.topUp({
+        ruleId: now.ruleId,
+        clientId: input.clientId,
+        amount,
+        maxBefore: now.maxInvestment,
+        maxAfter: after,
+        at: this.deps.now(),
+      });
+      if (!saved) {
+        throw new RecurringError(
+          'The recurring buy changed while it was topped up; nothing was topped up, send it again',
+          'trade.recurring_request_conflict',
+        );
+      }
       return this.view(principal, await this.stored(rule.ruleId));
     });
   }
