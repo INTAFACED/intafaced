@@ -257,5 +257,17 @@ if (!url) {
       expect(assigned.status).toBe('ok');
       if (assigned.status === 'ok') expect(assigned.ticket.assigneeId).toBe(LEAD);
     });
+
+    it('an assign that moves open to pending writes status_changed in the same transaction', async () => {
+      const store = new PostgresSupportStore(db.sql);
+      const ticket = await store.createTicket({ userId: USER, category: 'account', subject: 'Stuck', body: 'Please look' });
+      const assigned = await store.assignTicket({ ticketId: ticket.id, operatorId: LEAD, assigneeId: AGENT });
+      expect(assigned).toMatchObject({ status: 'ok', ticket: { status: 'pending', assigneeId: AGENT } });
+      const trail = await store.listEvents(ticket.id);
+      expect(trail.map((e) => e.kind)).toEqual(['opened', 'assigned', 'status_changed']);
+      expect(trail[2]).toMatchObject({ actorId: LEAD, actorRole: 'operator', fromStatus: 'open', toStatus: 'pending' });
+      await store.assignTicket({ ticketId: ticket.id, operatorId: LEAD, assigneeId: LEAD });
+      expect((await store.listEvents(ticket.id)).map((e) => e.kind)).toEqual(['opened', 'assigned', 'status_changed', 'assigned']);
+    });
   });
 }

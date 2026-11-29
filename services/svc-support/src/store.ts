@@ -1391,6 +1391,17 @@ export class MemorySupportStore implements SupportStore {
       note: `assign:${input.assigneeId}`,
       at: updated.updatedAt,
     });
+    if (ticket.status !== updated.status) {
+      this.record({
+        ticketId: ticket.id,
+        kind: 'status_changed',
+        actorId: input.operatorId,
+        actorRole: 'operator',
+        fromStatus: ticket.status,
+        toStatus: updated.status,
+        at: updated.updatedAt,
+      });
+    }
     return { status: 'ok', ticket: updated };
   }
 
@@ -2516,6 +2527,17 @@ export class PostgresSupportStore implements SupportStore {
         actorRole: 'operator',
         note: `assign:${assigneeId}`,
       });
+      // fromStatus comes from the locked row, as in claimTicket.
+      if (existing.status !== assigned[0].status) {
+        await insertEvent(tx, {
+          ticketId: input.ticketId,
+          kind: 'status_changed',
+          actorId: operatorId,
+          actorRole: 'operator',
+          fromStatus: existing.status,
+          toStatus: assigned[0].status,
+        });
+      }
       return { status: 'ok', ticket: ticketFromPg(assigned[0]) };
     });
   }
