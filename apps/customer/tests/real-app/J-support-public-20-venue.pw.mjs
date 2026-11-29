@@ -15,6 +15,7 @@ import {
   signPrepared,
   testDeposit,
   venueBalance,
+  venueAccount,
   venueForThisFile,
   venueRecord,
 } from './venue.mjs';
@@ -595,6 +596,11 @@ async function venueWithdrawalOf(who, walletKey, tag) {
   );
   expect(sent.outcome, JSON.stringify(sent.outcome).slice(0, 300)).toMatchObject({ definite: true, accepted: true });
   const nonce = prepared.prepared.nonce;
+  // The account was funded by the TEST venue's deposit control, so no tokens on the TEST chain stand behind it and the
+  // venue's chain payer never pays it (packages/venue-sim/src/chain-deposits.ts): the venue's own TEST settle control
+  // settles this one withdrawal, and no other journey's (a no-op if the chain payer already paid it).
+  const settled = await testVenue('/test/settle-withdrawals', { account: await venueAccount(owner), nonce });
+  expect(settled.status, JSON.stringify(settled.body)).toBe(200);
   await expect
     .poll(async () => (await venueRecord(owner, '/withdrawal', { nonce })).value?.status, { timeout: 60_000, intervals: [2_000] })
     .toBe('done');
