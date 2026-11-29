@@ -102,8 +102,12 @@ export const LAUNCH_ORDER = 1;
  * J-cex-spot-15-algo left it once #6's algo order ran on the person's own venue account: a TWAP our engine holds and
  * would send slice by slice under the person's agent permission (svc-trade venue/venue-algo.ts), nothing on our ledger.
  * Its check of the algo order on our own book moved to J-cex-spot-15-algo-custodial.pw.mjs (CUSTODIAL_PART).
+ * J-support-public-20 left it once #1 linked the customer's own venue order, venue withdrawal and venue deposit through
+ * svc-trade (support/venue-reads.ts venueLinks), ranking by a venue order whose answer was lost, and #2 read their venue
+ * balance; J-support-public-20.pw.mjs, its #1 on our own ledger, moved into J-support-public-20-custodial.pw.mjs
+ * (CUSTODIAL_PART). The list is empty: every launch-desk file runs custody off.
  */
-export const NOT_YET_OFF = new Set(['J-support-public-20']);
+export const NOT_YET_OFF = new Set([]);
 
 /** A launch-desk part file of custodial checks (custody on by design): `<journey>-custodial.pw.mjs` keeps today's switch. */
 export const CUSTODIAL_PART = /-custodial\.pw\.mjs$/;
