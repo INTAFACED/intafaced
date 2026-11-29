@@ -3,7 +3,7 @@
  * CSS: import `@intafaced/ui/lit/lit.css` after `@intafaced/ui/theme/tokens.css`.
  */
 export * from './contracts.js';
-export { flat, lit, litLight, solid, pro, litType, renderLitCss } from './tokens.js';
+export { flat, lit, litLight, limeA, solid, pro, litType, renderLitCss } from './tokens.js';
 export * from './components/index.js';
 export * from './components/b2-controls.js';
 export * from './components/b2-values.js';

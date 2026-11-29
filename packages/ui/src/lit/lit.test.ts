@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { roleNames, roleVar, templateSlots, templates, typeRoles } from './contracts.js';
 import { formattedLitCss } from './format.js';
 import { looks } from '../theme/tokens.js';
-import { flat, flatTypeMap, lit, litLight, pro } from './tokens.js';
+import { flat, flatTypeMap, limeA, lit, litLight, pro } from './tokens.js';
 import { contrastRatio, deltaE2000, hue, toHex } from './colour.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -419,5 +419,76 @@ describe("Volt's material is the owner's pick (1A, 2B, 3A)", () => {
     expect(pro['solid-bg']).toBe('#0D0E0E');
     expect(pro['radius-panel']).toBe('6px');
     expect(pro['solid-rim']).toMatch(/,\s*0\)$/);
+  });
+});
+
+describe("Lime A: the new perp desk's palette, scoped to the desk (intafaced issue 11365)", () => {
+  const m = { ...lit, ...limeA };
+  const scope = (() => {
+    const start = css.indexOf("[data-palette='lime-a'] {");
+    expect(start, 'the Lime A scope is in lit.css').toBeGreaterThan(-1);
+    return css.slice(start, css.indexOf('}', start));
+  })();
+
+  it("holds the owner's palette table exactly", () => {
+    expect([m.page, m['solid-bg'], m['solid-bg-raised']]).toEqual(['#07080C', '#0F1117', '#1A1D26']);
+    expect([m.line, m['line-strong'], m['grid-line']]).toEqual(['#232734', '#323848', '#171A22']);
+    expect([m['text-1'], m['text-2'], m['text-3']]).toEqual(['#EDF0F7', '#AAB1C2', '#8D95A8']);
+    expect([m['primary-bg'], m['accent-fill'], m.up, m['up-text']]).toEqual(['#A6D94E', '#A6D94E', '#A6D94E', '#A6D94E']);
+    expect([m['primary-fg'], m['on-accent']]).toEqual(['#0E1206', '#0E1206']);
+    expect([m.down, m['down-text'], m['warn-text']]).toEqual(['#FF4D6A', '#FF4D6A', '#F2C14E']);
+    expect([m['link-1'], m['link-2'], m['link-3'], m['link-4']]).toEqual(['#A6D94E', '#D99BFF', '#F2C14E', '#FF94B0']);
+    expect([m['top-glow'], m['header-tint']]).toEqual(['#1C2410', '#171B10']);
+  });
+
+  it('meets its contrast floors on panel and raised, and text on the key', () => {
+    const floors: [keyof typeof m, number, number][] = [
+      ['text-1', 16.5, 14.8],
+      ['text-2', 8.8, 7.8],
+      ['text-3', 6.3, 5.6],
+      ['up-text', 11.4, 10.1],
+      ['down-text', 5.9, 5.2],
+    ];
+    // The table rounds to one decimal: a value within 0.05 under its printed floor rounds to it.
+    for (const [t, panel, raised] of floors) {
+      expect(contrast(m[t], m['solid-bg']), `${t} on panel`).toBeGreaterThanOrEqual(panel - 0.05);
+      expect(contrast(m[t], m['solid-bg-raised']), `${t} on raised`).toBeGreaterThanOrEqual(raised - 0.05);
+    }
+    expect(contrast(m['primary-fg'], m['primary-bg'])).toBeGreaterThanOrEqual(11.4 - 0.05);
+    expect(contrast(m['on-accent'], m['accent-fill'])).toBeGreaterThanOrEqual(11.4 - 0.05);
+  });
+
+  it('keeps every text role at 4.5:1 on every solid surface it re-values', () => {
+    const texts = [
+      'text-1',
+      'text-2',
+      'text-3',
+      'text-disabled',
+      'accent-text',
+      'up-text',
+      'down-text',
+      'warn-text',
+      'error-text',
+    ] as const;
+    for (const t of texts)
+      for (const s of ['solid-bg', 'solid-bg-raised', 'solid-bg-sunken', 'page'] as const)
+        expect(contrast(m[t], m[s]), `${t} on ${s}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('re-values only known roles and is emitted only inside its scope, never on the root', () => {
+    const known = new Set<string>(roleNames);
+    for (const k of Object.keys(limeA)) expect(known.has(k), k).toBe(true);
+    expect(css).toContain(":where([data-look='lit']) [data-palette='lime-a'] {");
+    for (const role of roleNames) {
+      const value = limeA[role];
+      if (value) expect(scope, role).toContain(`${roleVar(role)}: ${value.toLowerCase()};`);
+    }
+    // Volt still holds the root: the look's page stays black outside the scope.
+    expect(css).toMatch(/:root:where\(\[data-look='lit'\]\) \{\n {2}--lit-page: #000000;/);
+  });
+
+  it("re-declares today's names inside the scope, so a widget written on --if-* draws Lime A, not Volt", () => {
+    for (const name of ['--if-bg', '--if-panel', '--if-raised', '--if-fg', '--if-fg-2', '--if-line', '--if-lime', '--color-surface'])
+      expect(scope, name).toMatch(new RegExp(`\\n {2}${name}: `));
   });
 });
