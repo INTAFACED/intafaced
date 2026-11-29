@@ -625,7 +625,7 @@ test(`${J} #7 opens Collateral: USDC and BTC with the venue's haircuts and each 
   await openAccount(page);
   const panel = trading(page).getByTestId('cross-collateral');
   await panel.getByRole('button', { name: 'Collateral', exact: true }).click();
-  await expect(panel.getByRole('heading', { name: 'Collateral' })).toBeVisible();
+  await expect(panel.getByRole('heading', { name: 'Collateral', exact: true })).toBeVisible();
   await expect(panel).toContainText(`What ${venueName} counts as this account’s collateral, at its own haircuts`);
   // The room's rows equal the venue's, cell by cell, as it reports them now.
   await expect
