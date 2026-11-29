@@ -143,7 +143,7 @@ function fakeVenue(): Fake {
 }
 
 function venueWith(fake: Fake, timeoutMs = 50) {
-  return new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), timeoutMs });
+  return new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: fake.fetch, clock: () => new Date(NOW), timeoutMs, cancelReadGapMs: 1 });
 }
 
 function order(extra: Partial<PlaceUserOrderIntent> = {}): PlaceUserOrderIntent {
@@ -1011,6 +1011,76 @@ describe('outcome classification', () => {
       expect(outcome.order).toBeNull();
       expect(outcome.venueRef).toBe('77');
     }
+  });
+
+  it('a cancel the venue answered "success" reads the record again while it lags, so the answer names the cancel (#11504)', async () => {
+    // On the daily live run (2026-11-29, run 46238387638 attempt 1) the venue answered J-cex-spot-01 #10's cancel
+    // "success", but the one read-back still listed the order open, so the desk said only "The venue accepted it."
+    // and never "Cancelled on the venue; its lock is released.". The record that catches up after two lagging reads
+    // is the answer; it is read no more once it does.
+    const fake = fakeVenue();
+    const base = fake.info.orderStatus!;
+    let reads = 0;
+    fake.info.orderStatus = (b) => {
+      reads += 1;
+      const r = base(b) as { order: { status: string } };
+      if (reads > 2) r.order.status = 'canceled';
+      return r;
+    };
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, {
+      kind: 'cancel_order',
+      symbol: 'ETH-PERP',
+      clientOrderKey: 'order:test-user:desk:1',
+    });
+    fake.exchange.push(ok({ type: 'cancel', data: { statuses: ['success'] } }));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted cancel, got ${JSON.stringify(outcome)}`);
+    expect(outcome.order?.status).toBe('canceled');
+    expect(outcome.order?.venueClientOrderId).toBe(prepared.venueClientOrderId);
+    expect(outcome.venueRef).toBe('77');
+    expect(reads).toBe(3);
+  });
+
+  it('a cancel answered "success" reads a lagging record back at most five times, then leaves the detail to the next read', async () => {
+    const fake = fakeVenue();
+    const base = fake.info.orderStatus!;
+    let reads = 0;
+    fake.info.orderStatus = (b) => {
+      reads += 1;
+      return base(b);
+    };
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, {
+      kind: 'cancel_order',
+      symbol: 'ETH-PERP',
+      clientOrderKey: 'order:test-user:desk:1',
+    });
+    fake.exchange.push(ok({ type: 'cancel', data: { statuses: ['success'] } }));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted cancel, got ${JSON.stringify(outcome)}`);
+    expect(outcome.order).toBeNull();
+    expect(reads).toBe(5);
+  });
+
+  it('a cancel of an order already gone reads its record once: only a "success" waits for a lagging record', async () => {
+    const fake = fakeVenue();
+    const base = fake.info.orderStatus!;
+    let reads = 0;
+    fake.info.orderStatus = (b) => {
+      reads += 1;
+      return base(b);
+    };
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, {
+      kind: 'cancel_order',
+      symbol: 'ETH-PERP',
+      clientOrderKey: 'order:test-user:desk:1',
+    });
+    fake.exchange.push(orderStatus({ error: 'Order was never placed, already canceled, or filled.' }));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    expect(!outcome.definite || outcome.accepted ? null : outcome.refusal.code).toBe('order_final');
+    expect(reads).toBe(1);
   });
 });
 

@@ -204,6 +204,10 @@ function statusLine(response: Json): StatusLine {
   throw new Error('venue answer: an order status with neither resting, filled nor error');
 }
 
+/** How many times, at most, a cancel answered "success" reads the venue's record back while it still lists the order live. */
+const CANCEL_READ_BACKS = 5;
+const LIVE_STATUSES: ReadonlySet<string> = new Set(['open', 'partially_filled']);
+
 /**
  * A cancel the venue answered "success", or answered that the order is gone: the venue's record of the order, read
  * back by its client id, is the answer. Shared by a single cancel and each leg of a batch cancel.
@@ -213,15 +217,24 @@ async function cancelAnswer({
   read,
   line,
   asOf,
+  pause,
 }: {
   readonly venueId: string;
   readonly read: () => Promise<UserVenueOrder | null>;
   readonly line: StatusLine;
   readonly asOf: Date;
+  /** The wait between read-backs while the venue's record lags a cancel it answered "success" (`CANCEL_READ_BACKS`). */
+  readonly pause: () => Promise<void>;
 }): Promise<VenueLegOutcome> {
   let order: UserVenueOrder | null;
   try {
     order = await read();
+    // The venue said success, but its record still lists the order live: the record lags the cancel. Read it again a
+    // few times, so the answer names the cancel from the venue's own record, never only "accepted".
+    for (let n = 1; n < CANCEL_READ_BACKS && line.kind === 'accepted' && order !== null && LIVE_STATUSES.has(order.status); n++) {
+      await pause();
+      order = await read();
+    }
   } catch {
     if (line.kind === 'accepted') return { definite: true, accepted: true, venueRef: null, order: null, asOf };
     return { definite: true, accepted: false, refusal: { venueId, code: 'venue_rejected', detail: line.text }, asOf };
@@ -237,9 +250,9 @@ async function cancelAnswer({
     };
   }
   if (order.status === 'canceled') return { definite: true, accepted: true, venueRef: order.venueOrderId, order, asOf };
-  // The venue said success, but its record still lists the order live: the read lags the cancel. Never hand
-  // that back as the answer, which would read "Open" after Cancel; the next read of the venue has the detail.
-  if (line.kind === 'accepted' && (order.status === 'open' || order.status === 'partially_filled'))
+  // Still live after every read-back: the record lags the cancel. Never hand that back as the answer, which would read
+  // "Open" after Cancel; the next read of the venue has the detail.
+  if (line.kind === 'accepted' && LIVE_STATUSES.has(order.status))
     return { definite: true, accepted: true, venueRef: order.venueOrderId, order: null, asOf };
   if (line.kind === 'accepted') return { definite: true, accepted: true, venueRef: order.venueOrderId, order, asOf };
   return {
@@ -333,6 +346,8 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
   constructor(options: HyperliquidTestnetOptions) {
     super(options);
   }
+
+  private readonly pauseForCancelRead = () => new Promise<void>((r) => setTimeout(r, this.cancelReadGapMs));
 
   /**
    * What an order would lock and cost now, read from the venue (its book, the account's fee rates and leverage) with
@@ -840,6 +855,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
             read: async () => (await this.orderByClientId(prepared.account, cloid)).value,
             line: { kind: 'error', text },
             asOf,
+            pause: this.pauseForCancelRead,
           }),
       });
     }
@@ -867,6 +883,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
           read: async () => (await this.orderByClientId(prepared.account, prepared.venueClientOrderId!)).value,
           line,
           asOf,
+          pause: this.pauseForCancelRead,
         });
       return classifyVenueError(venueId, line.text, asOf);
     }

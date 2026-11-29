@@ -192,6 +192,11 @@ export interface HyperliquidTestnetOptions {
   /** How long a request may take before it counts as a timeout. */
   readonly timeoutMs?: number;
   /**
+   * The pause between read-backs of an order the venue answered a cancel "success" for while its record still lists it
+   * live (`CANCEL_READ_BACKS` in venue.ts). Defaults to 500ms.
+   */
+  readonly cancelReadGapMs?: number;
+  /**
    * Where nonces come from. Defaults to an `InMemoryNonceSource` of this
    * instance's own, which is safe for one instance in one process only: pass
    * one shared source to every instance that signs for the same wallet.
@@ -313,6 +318,7 @@ export abstract class HyperliquidCore {
   protected readonly fetchImpl: FetchLike;
   protected readonly clock: () => Date;
   protected readonly timeoutMs: number;
+  protected readonly cancelReadGapMs: number;
   protected readonly nonceSource: HyperliquidNonceSource;
   private marketsCache: { index: MarketIndex; loadedAtMs: number } | null = null;
   /** Until when no read is sent: set by a 429 (`READ_HOLD_MS`). */
@@ -370,6 +376,7 @@ export abstract class HyperliquidCore {
     this.fetchImpl = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
     this.clock = options.clock ?? (() => new Date());
     this.timeoutMs = options.timeoutMs ?? 10_000;
+    this.cancelReadGapMs = options.cancelReadGapMs ?? 500;
     this.nonceSource = options.nonceSource ?? new InMemoryNonceSource();
     const chainId = options.walletChainId ?? WALLET_CHAIN_ID;
     if (!Number.isSafeInteger(chainId) || chainId <= 0) throw new Error(`wallet chain ${String(chainId)} is not a chain id`);
