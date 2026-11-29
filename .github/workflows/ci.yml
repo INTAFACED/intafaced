@@ -466,15 +466,7 @@ jobs:
       # full_page_writes), which no test exercises: a test can't crash the server. Each database test makes and migrates
       # its own database, and those writes waited on the disk: locally svc-ledger's freeze_pg took 61s with it, 2.6s without.
       - name: Test Postgres skips crash durability
-        run: |
-          psql "$TEST_DATABASE_URL" -qc 'ALTER SYSTEM SET fsync = off' -c 'ALTER SYSTEM SET synchronous_commit = off' \
-            -c 'ALTER SYSTEM SET full_page_writes = off' -tAc 'SELECT pg_reload_conf()'
-          for _ in 1 2 3 4 5; do
-            got=$(psql "$TEST_DATABASE_URL" -tAc "SELECT string_agg(name || '=' || setting, ' ' ORDER BY name) FROM pg_settings WHERE name IN ('fsync', 'synchronous_commit', 'full_page_writes')")
-            [ "$got" = 'fsync=off full_page_writes=off synchronous_commit=off' ] && { echo "$got"; exit 0; }
-            sleep 1
-          done
-          echo "::error::Postgres settings did not change: $got"; exit 1
+        run: bash tooling/ci/postgres-skip-durability.sh "$TEST_DATABASE_URL"
       # Format, clippy and the unit tests first, so a red one is named about two minutes into the job, before the database
       # suites below take their 5 to 10 (the pre-push hook ran rust:check before each push until 22 Nov, project-state
       # #3676). rust:check then runs everything, reusing what this step built.

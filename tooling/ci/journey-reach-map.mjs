@@ -1119,11 +1119,13 @@ export function pathReach(map, path, subscribesHere = false, head = null) {
 
 /**
  * The journey files the map can't speak for, which run with every change: its `full` journeys and every journey file at
- * the head (`atHead`, a Set of names) it doesn't know. Read only from a map mapProblem passes.
+ * the head (`atHead`, a Set of names) it doesn't know, each one a file the head holds: a map built on a newer main may
+ * name a journey file the head never had (#11139: run 46006107912's Plan threw on J-cex-spot-01-hl-venue.pw.mjs). Read
+ * only from a map mapProblem passes.
  */
 export function alwaysRun(map, atHead) {
   const known = new Set(map?.journeys ?? []);
-  return [...Object.keys(map?.full ?? {}), ...[...atHead].filter((f) => !known.has(f))];
+  return [...Object.keys(map?.full ?? {}).filter((f) => atHead.has(f)), ...[...atHead].filter((f) => !known.has(f))];
 }
 
 /**

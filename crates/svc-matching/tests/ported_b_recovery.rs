@@ -30,6 +30,8 @@
     reason = "a test: a failure is the point"
 )]
 
+use crate::spawned;
+
 use std::cell::Cell;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -683,14 +685,6 @@ fn fake_nats() -> u16 {
     port
 }
 
-fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
-}
-
 fn health(port: u16) -> Option<u16> {
     let mut s = TcpStream::connect(("127.0.0.1", port)).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
@@ -725,7 +719,6 @@ fn two_signals_share_one_drain_and_cannot_close_the_journal_before_http_drains()
     let journal_before = fs::read(&path).unwrap();
 
     let nats = fake_nats();
-    let port = free_port();
     let mut child = Command::new(env!("CARGO_BIN_EXE_svc-matching"))
         .env_clear()
         .env("NODE_ENV", "test")
@@ -742,12 +735,13 @@ fn two_signals_share_one_drain_and_cannot_close_the_journal_before_http_drains()
         .env("MATCHING_JOURNAL_PATH", &path)
         .env("NATS_URL", format!("nats://127.0.0.1:{nats}"))
         .env("HTTP_HOST", "127.0.0.1")
-        .env("HTTP_PORT", port.to_string())
-        .env("LOG_LEVEL", "error")
-        .stdout(Stdio::null())
+        .env("HTTP_PORT", "0")
+        .env("LOG_LEVEL", "info")
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
+    let port = spawned::bound_port(&mut child);
     let deadline = Instant::now() + Duration::from_secs(20);
     while health(port) != Some(200) {
         assert!(

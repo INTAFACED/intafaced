@@ -101,6 +101,12 @@ runs:
           echo 'INDEXER_REORG_RPC_URL=http://127.0.0.1:8546'
         } >> "$GITHUB_ENV"
 
+    # The service database goes with the job, so it skips crash durability, as the Rust job's does: with it on, svc-pay's
+    # per-test TRUNCATE resets waited on a slow runner's disk past their 30 s hook budget (#10680).
+    - name: Test Postgres skips crash durability
+      shell: bash
+      run: bash tooling/ci/postgres-skip-durability.sh postgres://intafaced:intafaced@127.0.0.1:5432/intafaced
+
     - name: Bootstrap service schemas and roles
       shell: bash
       run: |

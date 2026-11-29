@@ -42,16 +42,18 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('independent prepared arc
   let source: TestDatabase, receiverDb: TestDatabase, restored: TestDatabase;
   let server: Awaited<ReturnType<typeof createArchiveReceiver>>;
   const secret = randomBytes(40).toString('base64url');
+  // Three databases, made side by side, with their own setup budget: creating and migrating them one after another can
+  // outlast the 30 s hook budget on a busy shared Postgres.
   beforeAll(async () => {
-    source = await createTestDatabase({ service: 'ops' });
-    receiverDb = await createTestDatabase({ service: 'ops' });
-    restored = await createTestDatabase({ service: 'ops' });
-    await migrateOutreach(source.sql);
-    await migrateOutreach(restored.sql);
-    await migrateArchiveReceiver(receiverDb.sql);
+    [source, receiverDb, restored] = await Promise.all([
+      createTestDatabase({ service: 'ops' }),
+      createTestDatabase({ service: 'ops' }),
+      createTestDatabase({ service: 'ops' }),
+    ]);
+    await Promise.all([migrateOutreach(source.sql), migrateOutreach(restored.sql), migrateArchiveReceiver(receiverDb.sql)]);
     server = await createArchiveReceiver({ sql: receiverDb.sql, key: randomBytes(32), secret });
     await server.listen({ host: '127.0.0.1', port: 0 });
-  });
+  }, 120_000);
   afterAll(async () => {
     await server?.close();
     await source?.drop();

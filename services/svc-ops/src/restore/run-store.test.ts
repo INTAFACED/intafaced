@@ -182,6 +182,34 @@ if (!available) {
       }
     });
 
+    it('returns the stored step to every overlapping retry of one key, never a 23505 on its idempotency key (#8913)', async () => {
+      const opened = await open();
+      try {
+        const store = createPgRestoreRunStore(opened.sql);
+        const fp = runFingerprint({ step: 'validate' });
+        for (let round = 0; round < 40; round += 1) {
+          const row = { ...stepRow('validate'), restoreNo: `R-race-${round}` };
+          await store.start(
+            `start-race-${round}`,
+            'fp',
+            { ...run, restoreNo: row.restoreNo },
+            {
+              ...started,
+              idempotencyKey: `ops:restore:started:${row.restoreNo}`,
+            },
+          );
+          const settled = await Promise.allSettled(Array.from({ length: 4 }, () => store.appendStep(`step-race-${round}`, fp, row, null)));
+          const refused = settled.filter((s) => s.status === 'rejected').map((s) => String((s as PromiseRejectedResult).reason));
+          expect(refused).toEqual([]);
+          const rows = settled.map((s) => JSON.stringify((s as PromiseFulfilledResult<unknown>).value));
+          expect(new Set(rows).size).toBe(1);
+          expect(await store.steps(row.restoreNo)).toHaveLength(1);
+        }
+      } finally {
+        await opened.close();
+      }
+    });
+
     it('refuses to roll back while a run exists, and reverses cleanly when none does', async () => {
       const opened = await open();
       try {

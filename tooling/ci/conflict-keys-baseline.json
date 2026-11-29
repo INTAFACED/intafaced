@@ -166,15 +166,6 @@
       "why": "Under the exclusive 'ops.crm.privacy' lock (restore-privacy.ts:173); notification request_ids are randomUUID() per row at creation (privacy.ts:330), so a restored value belongs only to its own (intent, submission), which is pre-read at :220-222."
     },
     {
-      "file": "services/svc-ops/src/restore/run-store.ts",
-      "table": "restore_steps",
-      "target": "(restore_no, step)",
-      "constraint": "restore_steps_idempotency_key_key",
-      "verdict": "race",
-      "issue": 8913,
-      "why": "Same pattern: the client's idempotency key (desk.ts:232, :280) is checked then inserted with no lock (run-store.ts:177-186); two overlapping retries of one step both insert and the loser raises 23505 restore_steps_idempotency_key_key instead of returning the stored step."
-    },
-    {
       "file": "services/svc-p2p/src/p2p-service.ts",
       "table": "offer_share_links",
       "target": "(id)",
