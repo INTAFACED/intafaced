@@ -102,12 +102,17 @@ import type { EmailProofSource } from '../spot/email-proof.js';
  */
 export function assertInteractive(principal: Principal, kind: VenueIntent['kind']): void {
   if (!OWNER_ONLY_INTENTS.has(kind)) return;
-  if (isApiKeyPrincipal(principal) || principal.sub_account) {
+  if (!isInteractive(principal)) {
     throw new AuthError(
       `a venue ${kind} needs the person's own signed-in session and cannot be made from an API key or a sub-account`,
       'scope.interactive_only',
     );
   }
+}
+
+/** The person's own signed-in session: neither an API key nor a sub-account token, so it may grant authority. */
+export function isInteractive(principal: Principal): boolean {
+  return !isApiKeyPrincipal(principal) && !principal.sub_account;
 }
 
 /**

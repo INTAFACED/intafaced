@@ -244,6 +244,7 @@ import { SqlGridStore } from './grid/store.js';
 import { VenueGrid } from './grid/venue-grid.js';
 import { SqlVenueGridStore } from './grid/venue-grid-store.js';
 import { RecurringBuys } from './recurring/recurring-buys.js';
+import { loadRecurringTopUpCap } from './recurring/policy.js';
 import { busRecurringNotices } from './recurring/notices.js';
 import { SqlRecurringStore, ageRecurringBuy } from './recurring/store.js';
 import { SqlCopyFollowStore } from './copy/follow-store.js';
@@ -1003,6 +1004,7 @@ const recurringBuys = userVenue
       freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
       notices: busRecurringNotices(bus, (message, fields) => app.log.warn(fields, message)),
       platformPauses: readPlatformPauses,
+      topUpCap: loadRecurringTopUpCap(process.env),
       now: () => new Date(),
     })
   : null;
@@ -2181,6 +2183,7 @@ registerPrivateRest(app, {
   leadOrderGate: leadOrderGate((userId) => leaderDirectory.leadListing(userId)),
   leadTrading: leadDesk.trading,
   grid,
+  recurring: recurringBuys,
   userVenue: userVenueRouter,
   agentAccounts,
   agentOrders,
