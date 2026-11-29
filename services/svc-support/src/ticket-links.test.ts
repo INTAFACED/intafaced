@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SupportTicket } from '@intafaced/contracts';
-import { MemoryLinkBook, TicketLinks, type PayOwnership, type VenueLinkOwner } from './ticket-links.js';
+import { MemoryLinkBook, TicketLinks, type PayOwnership } from './ticket-links.js';
 import { rankOperatorQueue, RECOVERY_LINK_WEIGHT, CATEGORY_WEIGHT } from './operator-queue.js';
 import type { TicketOrderReadResult, TicketOrderSource } from './ticket-order.js';
 
@@ -243,6 +243,12 @@ describe('with the custody layer off, a withdrawal is the customer’s own venue
 });
 
 describe('with the custody layer off, an order or a deposit is one on the customer’s own venue account', () => {
+  /** svc-trade's venue links door, as TicketLinks takes it (ticket-links.ts VenueLinkOwner). */
+  type VenueLinkOwner = (ask: {
+    userId: string;
+    kind: 'order' | 'deposit';
+    ids: string[];
+  }) => Promise<Array<{ id: string; recoveryRequired: boolean }> | null>;
   const ORDER = '0x0123456789abcdef0123456789abcdef';
   const LOST = '0xfedcba9876543210fedcba9876543210';
   const DEPOSIT = 'deposit:0xabc:1';
@@ -282,7 +288,8 @@ describe('with the custody layer off, an order or a deposit is one on the custom
 
   it('links the customer’s own venue order and deposit on svc-trade’s word, never asking our book or svc-pay', async () => {
     const { links, asked, venueAsked } = offLinks('mine');
-    const order = await links.link(OPERATOR, { ticketId: ticket().id, kind: 'order', recordId: ORDER });
+    // A refusal is caught, so code that refuses it fails on this check, not by throwing.
+    const order = await links.link(OPERATOR, { ticketId: ticket().id, kind: 'order', recordId: ORDER }).catch((err: unknown) => err);
     expect(order).toMatchObject({ kind: 'order', recordId: ORDER, recoveryRequired: false });
     const lost = await links.link(OPERATOR, { ticketId: ticket().id, kind: 'order', recordId: LOST });
     expect(lost).toMatchObject({ kind: 'order', recordId: LOST, recoveryRequired: true });
