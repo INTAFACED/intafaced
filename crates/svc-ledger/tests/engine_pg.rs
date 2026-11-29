@@ -1125,7 +1125,8 @@ fn ledger_reads_keep_database_order_when_serializing_columns_as_text() {
 fn historical_chain_walk_keeps_the_sequence_prefix() {
     let Some(b) = book() else { return };
     const CUT: i64 = 1_795_000_000_001;
-    let posts: [(&str, fn() -> i64); 3] = [
+    type Clock = fn() -> i64;
+    let posts: [(&str, Clock); 3] = [
         ("pl.neg.deposit", || CUT - 1),
         ("pl.ba.deposit", || CUT + 1),
         ("pl.precision.deposit", || CUT),
