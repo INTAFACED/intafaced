@@ -200,6 +200,7 @@ describe('top-bar menus link rooms that open', () => {
       'Spot',
       'Buy and sell',
       'Convert',
+      'Trading account',
       'Margin',
       'Futures',
       'Options',
