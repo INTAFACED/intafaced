@@ -557,8 +557,12 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return this.asOf(list);
   }
 
-  async orderByClientId(account: UserVenueAccount, cloid: string): Promise<AsOf<UserVenueOrder | null>> {
-    const answer = obj(await this.info({ type: 'orderStatus', user: this.user(account), oid: cloid.toLowerCase() }), 'orderStatus');
+  /** `fresh`: past a kept answer, to the venue (`info`). */
+  async orderByClientId(account: UserVenueAccount, cloid: string, opts: { fresh?: boolean } = {}): Promise<AsOf<UserVenueOrder | null>> {
+    const answer = obj(
+      await this.info({ type: 'orderStatus', user: this.user(account), oid: cloid.toLowerCase() }, { fresh: opts.fresh === true }),
+      'orderStatus',
+    );
     if (answer.status === 'unknownOid') return this.asOf(null);
     const wrapped = obj(answer.order, 'orderStatus.order');
     const venueStatus = str(wrapped.status, 'order status');
