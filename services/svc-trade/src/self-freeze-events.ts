@@ -66,3 +66,20 @@ export async function subscribeSupportAccountFreeze(
     { durable: 'trade-support-account-freeze' },
   );
 }
+
+/**
+ * A founder froze the customer's account on the console (J-ops-console-04 #1, `staffAccountFrozen`, svc-identity's
+ * event). The same revokes as the owner's own freeze, idempotent by the event's business key
+ * (`identity.staff_account_freeze.frozen:<freezeId>`). Nothing is restored when two founders lift it. Moves no money.
+ */
+export async function subscribeStaffAccountFreeze(
+  bus: EventBus,
+  consumers: SelfFreezeConsumers,
+  store: SeenStore = new MemorySeenStore(),
+): Promise<Subscription> {
+  return bus.subscribe(
+    'staffAccountFrozen',
+    idempotent(async (payload) => applySelfFreeze(consumers, payload.userId), store, 'svc-trade'),
+    { durable: 'trade-staff-account-freeze' },
+  );
+}
