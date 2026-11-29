@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { UI_ACTIVE_PROFILE_PATTERN, UI_DISPLAY_CURRENCIES } from '@intafaced/contracts/ui-view-preferences';
+import { setDisplayLocale } from '@intafaced/i18n/display';
 import { canonicalUiLocale } from './locale';
 
 const fields = z.object({
@@ -77,6 +78,7 @@ try {
 } catch {
   /* Device storage is optional. */
 }
+setDisplayLocale(snapshot.language);
 const listeners = new Set<() => void>();
 let dailyEpoch = 0;
 let preferenceObservation = 0;
@@ -146,6 +148,7 @@ if (typeof window !== 'undefined') {
       return;
     }
     snapshot = next;
+    setDisplayLocale(snapshot.language);
     notifyChanges();
   });
 }
@@ -153,6 +156,7 @@ export type PreferencePersistence = 'device' | 'visit';
 export function savePreferences(patch: Partial<Preferences>): PreferencePersistence {
   snapshot = schema.parse({ ...snapshot, ...patch, ...(patch.timeZone !== undefined ? { timeZoneChosen: true } : {}) });
   observeDaily(snapshot);
+  setDisplayLocale(snapshot.language);
   let persistence: PreferencePersistence = 'visit';
   try {
     const raw = JSON.stringify(snapshot);

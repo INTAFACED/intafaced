@@ -4,7 +4,6 @@ import { displayLocale } from '@intafaced/i18n/display';
 import { savePreferences } from '../shared/preferences';
 import { fmtUsd } from './format';
 
-// #9327: the kit and a room write one money figure the same way, in the language the person chose.
 describe('money in the chosen language', () => {
   afterEach(() => {
     savePreferences({ language: 'en' });
