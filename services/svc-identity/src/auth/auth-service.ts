@@ -2895,7 +2895,7 @@ export class AuthService {
   async confirmWebauthnAuthentication(
     identifier: string,
     response: AuthenticationResponseJSON,
-    options: { device?: string; ip?: string } = {},
+    options: { device?: string; ip?: string; deviceKey?: string | null } = {},
   ): Promise<SessionTokens> {
     const rows = PasskeyUserRow.array().parse(
       await this.sql`SELECT id, status, webauthn_creds FROM users WHERE handle = ${identifier} OR email = ${identifier}`,
@@ -2911,7 +2911,14 @@ export class AuthService {
     const held = await this.challenges.take(clientChallenge, 'authentication');
     if (!held || held.userId !== user.id) return refuse();
     await this.verifyAssertionAndAdvanceCounter(user.id, held.challenge, response, refuse, 'signin');
-    return this.issueSession(user.id, { device: options.device, ip: options.ip, mfa: true });
+    const device = await this.gateDevice(user.id, true, options.deviceKey);
+    const session = await this.issueSession(user.id, {
+      device: options.device,
+      ip: options.ip,
+      mfa: true,
+      trustedDeviceId: device.trustedDeviceId,
+    });
+    return device.deviceKey ? { ...session, deviceKey: device.deviceKey } : session;
   }
 
   /**

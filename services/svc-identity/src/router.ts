@@ -2423,13 +2423,17 @@ export function createIdentityRouter(
               }),
               clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
             }),
+            deviceKey: z.string().min(16).max(128).optional(),
           }),
         )
         .output(sessionOutput)
         .mutation(async ({ input, ctx }) => {
           if (!webauthnEnabled) throw new TRPCError({ code: 'FORBIDDEN', message: 'WebAuthn is disabled' });
           try {
-            const session = await auth.confirmWebauthnAuthentication(input.identifier, input.credential);
+            const session = await auth.confirmWebauthnAuthentication(input.identifier, input.credential, {
+              ip: requestIpAls.getStore(),
+              deviceKey: presentedDeviceKey(ctx, input.deviceKey),
+            });
             return sessionWire(ctx, session);
           } catch (err) {
             throw toTrpcError(err);
