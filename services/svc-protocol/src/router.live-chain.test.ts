@@ -214,6 +214,13 @@ describe.skipIf(!reachable)('svc-protocol against a real chain', () => {
     // A deployed account whose owner granted this key nothing.
     await expect(isLive(account, sessionKey)).resolves.toBe(false);
 
+    // The chain's clock runs ahead of the wall clock whenever an earlier suite on
+    // the same node called `evm_increaseTime` (it is process-global), and on a
+    // long-lived local node it drifts by hours. Put this chain two hours
+    // ahead so the grant below meets that case on every run, not only on a stale node.
+    await clients.publicClient.request({ method: 'evm_increaseTime', params: [7_200] } as never);
+    await clients.publicClient.request({ method: 'evm_mine', params: [] } as never);
+
     const validUntil = Math.floor(Date.now() / 1000) + 3_600;
     const grant = await anonCaller.buildSessionGrant({
       account,
