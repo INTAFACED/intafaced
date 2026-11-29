@@ -15,6 +15,9 @@ import {
   kybRequestFileInputSchema,
   kybRequestsListInputSchema,
   kybRequestsViewSchema,
+  kybRequestCreateInputSchema,
+  kybRequestResultSchema,
+  kybRequestCloseInputSchema,
 } from './kyb-information-requests.js';
 import { kybEntityTypesViewSchema } from './kyb-entity-types.js';
 import {
@@ -261,5 +264,53 @@ export const PAY_KYB_DOCUMENTS_REVIEW = defineProcedure({
         reason: '',
       },
     },
+  ],
+});
+
+/** For compliance: ask a merchant for more, with a due date in the future. The request key makes it idempotent. */
+export const PAY_KYB_REQUESTS_CREATE = defineProcedure({
+  ...base,
+  name: 'pay.kyb.requests.create',
+  kind: 'mutation',
+  path: 'kyb.requests.create',
+  access: { caller: 'scope', scope: 'admin:compliance', module: 'pay' },
+  refusals: {},
+  input: kybRequestCreateInputSchema,
+  checks: { text_holds: { at: 'input.text', says: '3 to 2000 characters' } },
+  output: kybRequestResultSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        merchantId: '11111111-1111-4111-8111-111111111111',
+        requestKey: 'AAAAAAAA',
+        text: 'USDC',
+        dueAt: '2026-01-01T00:00:00.000Z',
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+    {
+      verdict: 'refuse',
+      by: 'text_holds',
+      input: { merchantId: '11111111-1111-4111-8111-111111111111', requestKey: 'AAAAAAAA', text: 'to', dueAt: '2026-01-01T00:00:00.000Z' },
+    },
+  ],
+});
+
+/** For compliance: close an open or answered request with a note the business reads. */
+export const PAY_KYB_REQUESTS_CLOSE = defineProcedure({
+  ...base,
+  name: 'pay.kyb.requests.close',
+  kind: 'mutation',
+  path: 'kyb.requests.close',
+  access: { caller: 'scope', scope: 'admin:compliance', module: 'pay' },
+  refusals: {},
+  input: kybRequestCloseInputSchema,
+  checks: { note_holds: { at: 'input.note', says: '3 to 1000 characters' } },
+  output: kybRequestResultSchema,
+  samples: [
+    { verdict: 'accept', input: { requestId: '11111111-1111-4111-8111-111111111111', note: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+    { verdict: 'refuse', by: 'note_holds', input: { requestId: '11111111-1111-4111-8111-111111111111', note: 'to' } },
   ],
 });

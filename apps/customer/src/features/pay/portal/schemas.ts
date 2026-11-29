@@ -91,7 +91,6 @@ export type Snapshot = MerchantMetricsSnapshot;
 export type Series = MerchantMetricsSeries;
 
 export type KybEvent = z.infer<typeof kybEventSchema>;
-export const merchantCreatedSchema = z.object({ id: z.string(), userId: z.string(), mode: z.string(), feeBps: z.number().nullable() });
 export const destinationSchema = z.object({ kind: z.string(), ref: z.string(), railId: z.string() });
 
 /** svc-pay `merchant.onboardingDraft`: the business step's saved fields, or null when nothing is saved. */

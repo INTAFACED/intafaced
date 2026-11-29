@@ -7,12 +7,7 @@ import {
   kybApplicationViewSchema,
 } from '@intafaced/contracts/kyb-application';
 import { kybRequirementsReadInputSchema, kybRequirementsViewSchema } from '@intafaced/contracts/kyb-entity-types';
-import {
-  kybRequestAnswerInputSchema,
-  kybRequestCloseInputSchema,
-  kybRequestCreateInputSchema,
-  kybRequestResultSchema,
-} from '@intafaced/contracts/kyb-information-requests';
+import { kybRequestAnswerInputSchema, kybRequestResultSchema } from '@intafaced/contracts/kyb-information-requests';
 import { kybDecisionBindingSchema } from '@intafaced/contracts/merchant-portal';
 import { router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { DualControlError } from './dual-control.js';
@@ -47,6 +42,8 @@ import {
   PAY_KYB_DOCUMENTS_UPLOAD,
   PAY_KYB_REQUESTS_LIST,
   PAY_KYB_DOCUMENTS_REVIEW,
+  PAY_KYB_REQUESTS_CREATE,
+  PAY_KYB_REQUESTS_CLOSE,
 } from '@intafaced/contracts/pay-kyb-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from './record-refusal.js';
@@ -415,26 +412,26 @@ export function createKybPspRouter(
         ),
 
         /** For compliance: ask a merchant for more, with a due date in the future. The request key makes it idempotent. */
-        create: scopedProcedure('admin:compliance', { module: 'pay' })
-          .input(kybRequestCreateInputSchema)
-          .output(kybRequestResultSchema)
-          .mutation(({ ctx, input }) =>
+        create: mountRecord(
+          PAY_KYB_REQUESTS_CREATE,
+          ({ ctx, input }) =>
             wrap(async () => {
               requireMfa(ctx.principal);
               return { request: await requestService().create({ ...input, actorId: ctx.principal.userId }) };
             }),
-          ),
+          payRefusal,
+        ),
 
         /** For compliance: close an open or answered request with a note the business reads. */
-        close: scopedProcedure('admin:compliance', { module: 'pay' })
-          .input(kybRequestCloseInputSchema)
-          .output(kybRequestResultSchema)
-          .mutation(({ ctx, input }) =>
+        close: mountRecord(
+          PAY_KYB_REQUESTS_CLOSE,
+          ({ ctx, input }) =>
             wrap(async () => {
               requireMfa(ctx.principal);
               return { request: await requestService().close({ ...input, actorId: ctx.principal.userId }) };
             }),
-          ),
+          payRefusal,
+        ),
 
         /** For compliance: the decrypted bytes of an answer's file. Each read is recorded. */
         file: mountRecord(
