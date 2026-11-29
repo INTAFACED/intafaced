@@ -1769,6 +1769,35 @@ console.log('local-test-stack: customer folder override checks passed');
     assert.equal(await startNewAnvil({}, '/bin/anvil', { ...io, alive: () => false }), true, 'a new anvil is renewed');
     assert.deepEqual(did, ['drop record', 'start anvil'], "the old node's record goes before the new node starts");
   }
+  // #9873: on a slow runner the chain first answers after 30 s; the start waits for it to a deadline, and stops at once,
+  // naming its log, when the chain process has died. A fake clock moves 500 ms per pause, as the real one does.
+  {
+    const { waitForChain, CHAIN_START_BUDGET_MS } = await import('./local-test-stack.mjs');
+    const clock = () => {
+      let t = 0;
+      return { now: () => t, pause: async (ms) => void (t += ms) };
+    };
+    const stop = (msg) => {
+      throw new Error(msg);
+    };
+    const slow = clock();
+    const answersAt = (ms) => async () => (slow.now() >= ms ? '0x14a34' : null);
+    await waitForChain({ ...slow, ask: answersAt(35_000), alive: () => true, stop });
+    assert.equal(slow.now(), 35_000, 'a chain that first answers at 35 s (a slow runner, #9873) is waited for');
+    const dead = clock();
+    let asked = 0;
+    await assert.rejects(
+      waitForChain({ ...dead, ask: async () => (asked++, null), alive: () => asked < 3, stop }),
+      /the TEST chain stopped before it answered chain id 0x14a34 on http:\/\/127\.0\.0\.1:\d+ \(see .*chain\.log\)/,
+    );
+    assert.equal(dead.now(), 1_000, 'a chain whose process died fails at once, not at the deadline');
+    const never = clock();
+    await assert.rejects(
+      waitForChain({ ...never, ask: async () => '0x1', alive: () => true, stop }),
+      /the TEST chain never answered chain id 0x14a34 on .* in 120 s \(see .*chain\.log\)/,
+    );
+    assert.equal(never.now(), CHAIN_START_BUDGET_MS, 'a chain that never answers fails at the deadline');
+  }
   // A failed seed stops the start before anything is forgotten; a seeded new chain forgets; a running chain never does.
   const stopped = (msg) => {
     throw new Error(msg);

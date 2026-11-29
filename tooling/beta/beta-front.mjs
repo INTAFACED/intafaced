@@ -23,10 +23,12 @@
  *     TEST addresses that start with it, so each person sees only the codes for the accounts they created (owner
  *     decision project-state#3903). No Access token, no mailbox. The tunnel already refused any request whose Access
  *     token its app did not sign (cloudflared's `originRequest.access`), so the token's email is read, not re-checked.
- *   - A sign-up (`auth.signUpStart`) from a viewer the Access token names, with any address but one of that viewer's
- *     TEST addresses (the token, or the token, a dot and more, at local-test.invalid), is refused here, before the stack
- *     sees it: no other address's code ever reaches the viewer's mailbox, and no other account is approved or funded
- *     (beta-invited.mjs invitedOwner). The refusal names the address to use and the mailbox (#11217).
+ *   - Every identity call a viewer the Access token names makes for their own account that names an address (sign-up,
+ *     code and password sign-in, the password reset, an email change: ADDRESS_CALLS, which the test checks against
+ *     svc-identity's router), with any address but one of that viewer's TEST addresses (the token, or the token, a dot
+ *     and more, at local-test.invalid), is refused here, before the stack sees it: no other address's code ever reaches
+ *     the viewer's mailbox, no other account is approved or funded (beta-invited.mjs invitedOwner), and nobody is told a
+ *     code is on its way that never comes. The refusal names the address to use and the mailbox (#11217, #11578).
  * Only the public name and this front's own loopback names are served (DNS rebinding stays closed).
  *
  * While the beta updates (beta-host.mjs writes `updating` to its status file from before the checkout moves until the new
@@ -87,9 +89,32 @@ export function viewerFromAccess(headers) {
 
 /** The only domain a viewer's TEST addresses use (beta-invited.mjs INVITED_DOMAIN). */
 const TEST_DOMAIN = 'local-test.invalid';
-const SIGN_UP_PATH = '/api/identity/trpc/auth.signUpStart';
-/** The most of a sign-up body the front reads to check its address; a longer one is refused by size. */
-const SIGN_UP_MAX_BYTES = 16 * 1024;
+const IDENTITY_TRPC = '/api/identity/trpc/';
+/**
+ * Every svc-identity call a viewer makes for their own account that names an address, and how its refusal words it
+ * (beta-front.test.mjs reads svc-identity's router and fails when one is missing). Scoped and service calls name
+ * someone else (a payee search), not the viewer's own account, and are not here.
+ */
+export const ADDRESS_CALLS = Object.freeze({
+  'auth.signUpStart': 'sign-up',
+  'auth.register': 'sign-up',
+  'auth.registerFounder': 'sign-up',
+  'auth.loginCodeRequest': 'code',
+  'auth.login': 'sign-in',
+  'webauthn.authOptions': 'sign-in',
+  'webauthn.authVerify': 'sign-in',
+  'auth.requestPasswordReset': 'other',
+  'auth.completePasswordReset': 'other',
+  'auth.requestHandleRecovery': 'other',
+  'mfaReset.start': 'other',
+  'accountAppeal.submitSignedOut': 'other',
+  'account.email.begin': 'other',
+  'waitlist.enroll': 'other',
+});
+/** The input fields, at any depth, that hold an address. An `identifier` with no @ is a handle, not an address. */
+export const ADDRESS_FIELDS = Object.freeze(['email', 'newEmail', 'identifier']);
+/** The most of a body the front reads to check its address; a longer one is refused by size. */
+const ADDRESS_CALL_MAX_BYTES = 16 * 1024;
 
 /** Whether `email` is one of `token`'s TEST addresses: the token, or the token, a dot and more, at local-test.invalid. */
 function viewerAddress(email, token) {
@@ -103,21 +128,61 @@ function viewerAddress(email, token) {
 }
 
 /**
- * The front's refusal of a sign-up body from `token`'s viewer, as the stack's tRPC refusals are shaped (the app shows
- * its message), or null when it may pass: a body that is not JSON, or names no email, is left to the stack to answer.
+ * The address-taking calls a request names, in order, or [] when it names none: a batch names each call it carries
+ * (`a,b?batch=1`), and a name is read decoded, as tRPC reads it.
  */
-function signUpRefusal(text, token) {
+function addressCallsOf(method, url) {
+  const [pathname] = String(url ?? '').split('?');
+  if (method !== 'POST' || !pathname.startsWith(IDENTITY_TRPC)) return [];
+  let names;
+  try {
+    names = decodeURIComponent(pathname.slice(IDENTITY_TRPC.length));
+  } catch {
+    return ['unreadable'];
+  }
+  return names.split(',').filter((name) => Object.hasOwn(ADDRESS_CALLS, name));
+}
+
+/** Whether any address field anywhere in `input` names an address other than `token`'s TEST addresses. */
+function namesOtherAddress(input, token) {
+  if (!input || typeof input !== 'object') return false;
+  if (!Array.isArray(input) && input.channel === 'email' && input.email == null) return true;
+  return Object.entries(input).some(([key, value]) => {
+    if (ADDRESS_FIELDS.includes(key) && value != null) {
+      const handle = key === 'identifier' && typeof value === 'string' && !value.includes('@');
+      if (!handle && !viewerAddress(value, token)) return true;
+    }
+    return namesOtherAddress(value, token);
+  });
+}
+
+const REFUSAL_COPY = {
+  'sign-up': (token) =>
+    `On the beta, sign up with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), not your own email: its code arrives only in your TEST mailbox, ${MAILBOX_URL}`,
+  code: (token) =>
+    `On the beta, sign in with the TEST address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}), not your own email: its code arrives only in your TEST mailbox, ${MAILBOX_URL}`,
+  'sign-in': (token) =>
+    `On the beta, sign in with the TEST address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}) or your handle, not your own email. Your codes arrive only in your TEST mailbox, ${MAILBOX_URL}`,
+  other: (token) =>
+    `On the beta, use the TEST address you signed up with (${token}.1@${TEST_DOMAIN}, or ${token}, a dot and anything, @${TEST_DOMAIN}), not your own email: every code and link arrives only in your TEST mailbox, ${MAILBOX_URL}`,
+};
+
+/**
+ * The front's refusal of an address-taking call's body from `token`'s viewer, as the stack's tRPC refusals are shaped
+ * (the app shows its message), or null when it may pass. A body the front cannot read is refused too: the stack reads
+ * some bodies JSON.parse does not (a byte-order mark), so passing it on would let an address past the check.
+ */
+function addressRefusal(calls, text, token) {
   let input;
   try {
-    input = JSON.parse(text);
+    input = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch {
-    return null;
+    input = undefined;
   }
-  const email = input && typeof input === 'object' ? input.email : undefined;
-  if (input?.channel !== 'email' && email === undefined) return null;
-  if (viewerAddress(email, token)) return null;
-  const message = `On the beta, sign up with ${token}.1@${TEST_DOMAIN} (or ${token}, a dot and anything, @${TEST_DOMAIN}), not your own email: its code arrives only in your TEST mailbox, ${MAILBOX_URL}`;
-  return JSON.stringify({ error: { message, code: -32600, data: { code: 'beta.signup_address_not_yours', httpStatus: 400 } } });
+  if (input !== undefined && !namesOtherAddress(input, token)) return null;
+  const kind = ADDRESS_CALLS[calls[0]] ?? 'other';
+  const code = kind === 'sign-up' ? 'beta.signup_address_not_yours' : 'beta.address_not_yours';
+  return JSON.stringify({ error: { message: REFUSAL_COPY[kind](token), code: -32600, data: { code, httpStatus: 400 } } });
 }
 
 function withoutAccessCookie(cookie) {
@@ -292,7 +357,8 @@ export function frontApp({ upstream = APP.upstream, statusFile = STATUS_FILE, ch
     const page = wantsPage(req);
     const hold = holdOf(status());
     if (page && hold) return sendHold(req, res, hold);
-    const viewer = req.method === 'POST' && pathname === SIGN_UP_PATH ? viewerFromAccess(req.headers) : null;
+    const calls = addressCallsOf(req.method, req.url);
+    const viewer = calls.length > 0 ? viewerFromAccess(req.headers) : null;
     const headers = appRequestHeaders(req.headers, { peer: req.socket.remoteAddress });
     if (page) delete headers['accept-encoding']; // the page comes back plain, so the watch script can be added
     const forward = () => {
@@ -324,17 +390,17 @@ export function frontApp({ upstream = APP.upstream, statusFile = STATUS_FILE, ch
       return up;
     };
     if (!viewer) return void req.pipe(forward());
-    // A viewer's sign-up: read the body whole, check its address, then send it on unchanged or refuse it here.
+    // A viewer's address-taking call: read the body whole, check its addresses, then send it on unchanged or refuse it.
     const chunks = [];
     let size = 0;
     req.on('data', (c) => {
       size += c.length;
-      if (size <= SIGN_UP_MAX_BYTES) chunks.push(c);
+      if (size <= ADDRESS_CALL_MAX_BYTES) chunks.push(c);
     });
     req.on('end', () => {
-      if (size > SIGN_UP_MAX_BYTES) return refuse(res, 413, 'sign-up too large');
+      if (size > ADDRESS_CALL_MAX_BYTES) return refuse(res, 413, 'request too large');
       const body = Buffer.concat(chunks);
-      const refusal = signUpRefusal(body.toString('utf8'), viewer);
+      const refusal = addressRefusal(calls, body.toString('utf8'), viewer);
       if (!refusal) return void forward().end(body);
       send(res, 400, 'application/json; charset=utf-8', refusal);
     });

@@ -1216,6 +1216,74 @@ mod gtd_amend_clock {
         assert!(recovered_bus.emitted("orderFilled").is_empty());
     }
 
+    /// #11543: the cancel an amend causes (here the expired maker it cleared) is announced again on a cold start under
+    /// its original key, as fills, triggers and hold cancels are: a crash after the amend is journalled and before it is
+    /// emitted must not lose the `orderCancelled` for good. The second engine reads the same journal with a bus that
+    /// heard nothing, which is that crash.
+    #[test]
+    fn a_cold_start_announces_again_the_cancel_an_amend_caused_11543() {
+        set_now(BEFORE);
+        let (mut live, live_bus) = engine_with(MemoryJournal::new(), now_clock);
+        live.submit(MARKET, &maker(Tif::Gtd), None).unwrap();
+        live.submit(MARKET, &bid(), None).unwrap();
+        set_now(AFTER);
+        live.amend(MARKET, &reprice(), None).unwrap();
+        let live_cancels = live_bus.emitted("orderCancelled");
+        assert_eq!(live_cancels.len(), 1);
+
+        let (mut recovered, recovered_bus) = engine_with(same_journal(&live), after_clock);
+        recovered.recover().unwrap();
+        let cancels = recovered_bus.emitted("orderCancelled");
+        let keyed = |events: &[Published]| -> Vec<(String, String, String)> {
+            events
+                .iter()
+                .map(|e| {
+                    (
+                        e.key.clone(),
+                        text(&e.payload, "orderId"),
+                        text(&e.payload, "reason"),
+                    )
+                })
+                .collect()
+        };
+        assert_eq!(keyed(&cancels), keyed(&live_cancels));
+        assert_eq!(text(&cancels[0].payload, "orderId"), MAKER);
+        assert_eq!(text(&cancels[0].payload, "reason"), "expired");
+    }
+
+    /// #11543, the same class on a submit: the expired order a submit cleared is announced again on a cold start.
+    #[test]
+    fn a_cold_start_announces_again_the_cancel_a_submit_caused_11543() {
+        set_now(BEFORE);
+        let (mut live, live_bus) = engine_with(MemoryJournal::new(), now_clock);
+        live.submit(MARKET, &maker(Tif::Gtd), None).unwrap();
+        set_now(AFTER);
+        live.submit(MARKET, &bid(), None).unwrap();
+        let live_cancels = live_bus.emitted("orderCancelled");
+        assert_eq!(
+            payload_pairs(&live_cancels, "orderId", "reason"),
+            vec![(MAKER.to_owned(), "expired".to_owned())]
+        );
+
+        let (mut recovered, recovered_bus) = engine_with(same_journal(&live), after_clock);
+        recovered.recover().unwrap();
+        let keys = |events: &[Published]| -> Vec<String> {
+            events.iter().map(|e| e.key.clone()).collect()
+        };
+        assert_eq!(
+            keys(&recovered_bus.emitted("orderCancelled")),
+            keys(&live_cancels)
+        );
+        assert_eq!(
+            payload_pairs(
+                &recovered_bus.emitted("orderCancelled"),
+                "orderId",
+                "reason"
+            ),
+            vec![(MAKER.to_owned(), "expired".to_owned())]
+        );
+    }
+
     #[test]
     fn an_amend_after_expire_at_does_not_print_the_expired_gtd_and_does_not_leave_it_resting() {
         an_amend_after_expire_at_does_not_print_the_expired_order_and_does_not_leave_it_resting(
@@ -1995,6 +2063,124 @@ fn trailing_mark_triggering_stop_is_journalled_and_replays_10360() {
     let mut recovered = mk(copy);
     recovered.recover().unwrap();
     assert_eq!(recovered.serialize(), live.serialize());
+}
+
+/// #11518: a trailing-stop mark that fires the stop across the last trade announces the fill and the trigger, live and
+/// on a cold start, each under the same key, as an amend that fires a stop does.
+#[test]
+fn trailing_mark_that_fires_the_stop_announces_its_fill_and_trigger_11518() {
+    fn clock() -> i64 {
+        1_700_000_000_000
+    }
+    let (mut live, live_bus) = engine_with(MemoryJournal::new(), clock);
+    let limit = |id: &str, account: &str, side: Side, qty: &str| {
+        EngineOrder::new(
+            id,
+            account,
+            OrderType::Limit,
+            side,
+            a(qty),
+            Some(a("100")),
+            Tif::Gtc,
+        )
+    };
+    // A last trade at 100, then a 2 BTC bid at 100 for the stop to hit.
+    live.submit(
+        MARKET,
+        &limit(
+            "11111111-1111-4111-8111-111111111111",
+            "mm",
+            Side::Sell,
+            "1",
+        ),
+        None,
+    )
+    .unwrap();
+    live.submit(
+        MARKET,
+        &limit(
+            "22222222-2222-4222-8222-222222222222",
+            "warm",
+            Side::Buy,
+            "1",
+        ),
+        None,
+    )
+    .unwrap();
+    const BID: &str = "33333333-3333-4333-8333-333333333333";
+    live.submit(MARKET, &limit(BID, "mm", Side::Buy, "2"), None)
+        .unwrap();
+    const TRAIL: &str = "44444444-4444-4444-8444-444444444444";
+    let mut trail = EngineOrder::new(
+        TRAIL,
+        "desk",
+        OrderType::Stop,
+        Side::Sell,
+        a("2"),
+        None,
+        Tif::Gtc,
+    );
+    trail.trail = Opt::Some(a("5"));
+    trail.mark = Opt::Some(a("100"));
+    assert!(live.submit(MARKET, &trail, None).unwrap().resting.is_some());
+    let fills_before = live_bus.emitted("orderFilled").len();
+    let triggers_before = live_bus.emitted("orderTriggered").len();
+
+    // The mark walks the stop to 105, above the last trade at 100: it fires and sells 2 into the bid.
+    let marked = live.mark_trailing_stops(MARKET, "110").unwrap();
+    assert!(marked.applied);
+    assert_eq!(live.net_position(MARKET, "desk"), -a("2"));
+
+    let fills = live_bus.emitted("orderFilled");
+    let new_fills: Vec<(String, String, String, String)> = fills[fills_before..]
+        .iter()
+        .map(|e| {
+            (
+                text(&e.payload, "makerOrderId"),
+                text(&e.payload, "takerOrderId"),
+                text(&e.payload, "price"),
+                text(&e.payload, "qty"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        new_fills,
+        vec![(
+            BID.to_owned(),
+            TRAIL.to_owned(),
+            "100".to_owned(),
+            "2".to_owned()
+        )],
+        "the mark's fill is announced"
+    );
+    let triggers = live_bus.emitted("orderTriggered");
+    let new_triggers: Vec<(String, String)> = triggers[triggers_before..]
+        .iter()
+        .map(|e| (text(&e.payload, "orderId"), text(&e.payload, "stopPrice")))
+        .collect();
+    assert_eq!(
+        new_triggers,
+        vec![(TRAIL.to_owned(), "105".to_owned())],
+        "the stop the mark fired is announced"
+    );
+
+    // A cold start announces every fill and trigger again under its original key, the mark's included.
+    let (mut recovered, recovered_bus) = engine_with(same_journal(&live), clock);
+    recovered.recover().unwrap();
+    assert_eq!(recovered.serialize(), live.serialize());
+    let keys = |bus: &Bus, name: &str| -> Vec<String> {
+        let mut k: Vec<String> = bus.emitted(name).iter().map(|e| e.key.clone()).collect();
+        k.sort();
+        k
+    };
+    assert_eq!(
+        keys(&recovered_bus, "orderFilled"),
+        keys(&live_bus, "orderFilled")
+    );
+    assert_eq!(
+        keys(&recovered_bus, "orderTriggered"),
+        keys(&live_bus, "orderTriggered")
+    );
 }
 
 #[test]

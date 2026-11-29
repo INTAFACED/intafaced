@@ -5,13 +5,13 @@ import {
   assertAdminOrigin,
   assertCurrentFounder,
   founderCookie,
-  founderEdgeCall,
+  founderEdgeRecordSend,
   newFounderSession,
   sealFounderSession,
   founderEdgeRecordCall,
 } from '@/lib/founder-session';
 import { readAdminJson } from '@/lib/admin-json';
-import { IDENTITY_WEBAUTHN_AUTH_OPTIONS } from '@intafaced/contracts/identity-webauthn-procedures';
+import { IDENTITY_WEBAUTHN_AUTH_OPTIONS, IDENTITY_WEBAUTHN_AUTH_VERIFY } from '@intafaced/contracts/identity-webauthn-procedures';
 import { IDENTITY_AUTH_LOGOUT } from '@intafaced/contracts/identity-auth-procedures';
 
 export const dynamic = 'force-dynamic';
@@ -34,7 +34,7 @@ export async function POST(request: Request) {
     }
     if (input.action !== 'authenticate' || !input.credential || typeof input.credential !== 'object' || Array.isArray(input.credential))
       throw new AdminSessionError('admin.login_input', 400);
-    const raw = await founderEdgeCall(config, 'identity', 'webauthn.authVerify', 'POST', {
+    const raw = await founderEdgeRecordSend(config, IDENTITY_WEBAUTHN_AUTH_VERIFY, {
       identifier: input.identifier,
       credential: input.credential,
     });

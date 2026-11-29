@@ -71,6 +71,8 @@ test('test paths stay at the head; everything else goes back to the base', () =>
     'tooling/ci/z.test.mjs',
     'apps/customer/tests/real-app/J-bank-01.pw.mjs',
     'crates/svc-tax/tests/it.rs',
+    'services/svc-protocol/test/forge/X.t.sol',
+    'services/svc-fix/src/test/java/io/intafaced/fix/FixAcceptorSessionTest.java',
     'packages/a/src/__snapshots__/x.test.ts.snap',
     'tooling/ci/fixtures/case.json',
   ])
@@ -93,6 +95,14 @@ test('how each test runs here, and the kinds named as a gap', () => {
   );
   assert.match(kindOf('apps/customer/tests/real-app/J-x.pw.mjs', '', {}).gap, /real-app journey test/);
   assert.match(kindOf('crates/a/tests/it.rs', '', {}).gap, /Rust/);
+  assert.match(kindOf('services/svc-protocol/test/forge/X.t.sol', '', {}).gap, /forge test.*CI's forge job runs it on the head/);
+  assert.equal(kindOf('services/svc-protocol/contracts/X.sol', '', {}), null);
+  // #7232: a JUnit test is a test, named as a gap; Java code outside src/test/java is not.
+  assert.match(
+    kindOf('services/svc-fix/src/test/java/io/intafaced/fix/FixAcceptorSessionTest.java', '', {}).gap,
+    /Java test.*Maven on the head/,
+  );
+  assert.equal(kindOf('packages/sbe-codec/src/main/java/io/intafaced/sbe/SbeCodec.java', '', {}), null);
   assert.match(kindOf('apps/invitation/a.test.js', '', { scripts: { test: 'node a.golden.js' } }).gap, /neither vitest nor node:test/);
   assert.equal(kindOf('tooling/ci/fixtures/case.json', '', {}), null);
   assert.deepEqual(vitestConfigs('node ../../tooling/vitest/run-all.mjs vite.config.ts vitest.render.config.ts'), [
@@ -133,6 +143,38 @@ test("vitest: only a test's own expect failing counts; a missing module, a TypeE
   // A config that does not hold the file reports nothing for it; another file whose path holds this one's is not it.
   assert.equal(judgeVitest(vitestFile, [null, { testResults: [] }, passes]).state, 'passes');
   assert.equal(judgeVitest(vitestFile, [{ testResults: [{ ...caught.testResults[0], name: `${vitestFile}x` }] }]).state, 'no-tests');
+});
+
+// Vitest's own words for a failed `rejects`/`resolves` matcher (vitest 4.1.12, #11484): the stack is the one
+// `__VITEST_REJECTS__`/`__VITEST_RESOLVES__` made, so its first line says `Error:` whatever the matcher threw.
+const asyncFail = (line, frame) =>
+  `${line}\n    at _Assertion.${frame} (file:///n/@vitest/expect/dist/index.js:1747:17)\n    at a.test.ts:3:9`;
+
+test("vitest: a failed rejects or resolves matcher is the test's own check; a promise that rejects where it should resolve is not", () => {
+  const one = (msg) =>
+    judgeVitest(vitestFile, [report({ assertionResults: [{ fullName: 'r', status: 'failed', failureMessages: [msg] }] })]);
+  const rejects = asyncFail(
+    "Error: expected TradeError: A venue file is not corrected { code: 'a' } to match object { code: 'b' }",
+    '__VITEST_REJECTS__',
+  );
+  assert.deepEqual(one(rejects), {
+    state: 'caught',
+    why: "r: Error: expected TradeError: A venue file is not corrected { code: 'a' } to match object { code: 'b' }",
+  });
+  assert.equal(one(asyncFail("Error: expected [Function] to throw error including 'y' but got 'x'", '__VITEST_REJECTS__')).state, 'caught');
+  assert.equal(one(asyncFail('Error: promise resolved "1" instead of rejecting', '__VITEST_REJECTS__')).state, 'caught');
+  assert.equal(one(asyncFail('Error: expected 1 to be 2 // Object.is equality', '__VITEST_RESOLVES__')).state, 'caught');
+  // The code under test threw where the test awaited a value: judged as a thrown error is, not as the check.
+  assert.equal(
+    one(asyncFail('Error: promise rejected "TypeError: b is not a function" instead of resolving', '__VITEST_RESOLVES__')).state,
+    'other-error',
+  );
+  // A plain Error, or a bad use of rejects, is not the check: only `Error:` with the matcher's own frame first counts.
+  assert.equal(one('Error: boom\n    at a.test.ts:3:9\n    at _Assertion.__VITEST_REJECTS__ (x.js:1:1)').state, 'other-error');
+  assert.equal(
+    one(asyncFail("TypeError: You must provide a Promise to expect() when using .rejects, not 'number'.", '__VITEST_REJECTS__')).state,
+    'other-error',
+  );
 });
 
 test('node:test: an assertion counts; a file that fails to load, a thrown error and a describe failing with its test do not', () => {
@@ -351,6 +393,23 @@ test('a fix whose every changed file is a test passes without a base run; one th
     assert.doesNotMatch(only.stdout, /passes on the code before this fix/);
     assert.match(only.stdout, /Not run on the base: the fix is in the tests\./);
     assert.doesNotMatch(only.stdout, /[Ss]hown failing/);
+    // #7232: a fix whose only change is a JUnit test passes the same way, not as "no test file".
+    const java = 'services/svc-fix/src/test/java/io/intafaced/fix/FixAcceptorSessionTest.java';
+    r.commit({ [java]: 'class FixAcceptorSessionTest {}\n' }, 'fix the java test');
+    const javaOnly = r.run();
+    assert.equal(javaOnly.status, 0, javaOnly.stdout);
+    assert.match(javaOnly.stdout, /::notice::every file this fix for #9 changes is a test \(`services\/svc-fix\/src\/test\/java\//);
+    // A JUnit test beside a code change passes with the gap named: this job does not run Maven.
+    r.commit(
+      { [java]: 'class FixAcceptorSessionTest { int a; }\n', 'lib/sum.mjs': 'export const sum = (a, b) => b + a + 1;\n' },
+      'java test and code',
+    );
+    const javaMixed = r.run();
+    assert.equal(javaMixed.status, 0, javaMixed.stdout);
+    assert.match(
+      javaMixed.stdout,
+      /::warning::`services\/svc-fix\/src\/test\/java\/io\/intafaced\/fix\/FixAcceptorSessionTest\.java` is not run on the base here: a Java test/,
+    );
     // One changed file that is not a test brings the base run back: a test that passes there still fails the job.
     r.commit({ ...FIX, 'lib/sum.test.mjs': `${header}test('two', () => assert.equal(2 + 0, 2));\n` }, 'fix the code too');
     const mixed = r.run();

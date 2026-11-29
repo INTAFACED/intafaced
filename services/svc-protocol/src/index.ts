@@ -32,6 +32,8 @@ import { PostgresVenueConnectionStore } from './venue-wallet/connection.pg.js';
 import { embeddedWalletFromSetting } from './embedded-wallet/provider.js';
 import { gasSponsorFromSetting } from './embedded-wallet/gas-sponsor.js';
 import { PostgresEmbeddedWalletStore } from './embedded-wallet/embedded.pg.js';
+import { PostgresPaidSignatureStore } from './embedded-wallet/paid-signatures.pg.js';
+import { monthOf, paidSignatureCeilingFromSetting } from './embedded-wallet/paid-signatures.js';
 import { challengeTtlFromSetting } from './listing/ownership.js';
 import { PostgresListingStore } from './listing/ownership.pg.js';
 import { chainIsMainnet, loadNetworkRegistry, networksRegistryPathFromSetting } from './networks/registry.js';
@@ -162,6 +164,18 @@ const embeddedWalletSetting = embeddedWalletFromSetting(
   process.env.INTAFACED_BETA_POSTURE,
   env.IDENTITY_URL,
 );
+const paidSignatureCeiling = paidSignatureCeilingFromSetting(env.PROTOCOL_PAID_SIGNATURES_PER_MONTH);
+const paidSignatureStore = new PostgresPaidSignatureStore(db.sql);
+const writeLine = (line: object) => process.stdout.write(`${JSON.stringify(line)}\n`);
+if (paidSignatureCeiling !== null) {
+  const month = monthOf(new Date());
+  void paidSignatureStore
+    .count(month)
+    .then((count) =>
+      writeLine({ msg: 'protocol.paid_signatures', month, count, ceiling: paidSignatureCeiling, at: new Date().toISOString() }),
+    )
+    .catch(() => undefined);
+}
 // The gas-sponsor setting (J-wallet-24 #2): blank is unset, so no sponsored deposit; any value refuses to boot.
 const gasSponsor = gasSponsorFromSetting(env.PROTOCOL_GAS_SPONSOR);
 // The network registry networks.list serves: the owner's file, or on the local test stack a TEST one (refuses to boot elsewhere).
@@ -247,6 +261,9 @@ export const appRouter = createProtocolRouter({
     gasSponsor,
     // One line a signature outcome at the person's wallet provider, which the beta's status counts.
     outcomes: (line) => process.stdout.write(`${JSON.stringify(line)}\n`),
+    paid: paidSignatureStore,
+    paidCeiling: () => paidSignatureCeiling,
+    paidLog: writeLine,
   },
   peers: createPeers({
     indexer: { url: env.INDEXER_URL, timeoutMs: env.PROTOCOL_PEER_TIMEOUT_MS },

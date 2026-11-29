@@ -20,13 +20,15 @@ import type { ApiClient, ApiResult } from '../../shared/api';
 import { requestPasskeyAssertion } from '../session';
 import type { StepUpBegin } from '../account';
 import { type TypedDataDocument, withDomainTypes } from '../protocol';
+import { callAs } from '../../shared/api';
+import { IDENTITY_DEVELOPER_KEYS_CREATE } from '@intafaced/contracts/identity-developer-keys-records';
 
 const decimal = z.string().regex(/^-?[0-9]+(\.[0-9]+)?$/);
 
-export const agentPermissionSchema = z.object({ venue: z.string(), reach: z.enum(['own_account_only', 'owner_accounts']) }).passthrough();
+const agentPermissionSchema = z.object({ venue: z.string(), reach: z.enum(['own_account_only', 'owner_accounts']) }).passthrough();
 export type AgentPermission = z.infer<typeof agentPermissionSchema>;
 
-export const agentTermsSchema = z
+const agentTermsSchema = z
   .object({
     /** The owner's ceiling for any agent account's cap; null is blank and refuses every create. */
     ceiling: decimal.nullable(),
@@ -44,7 +46,7 @@ const typedDataSchema = z.object({
   message: z.record(z.string(), z.unknown()),
 });
 
-export const agentNextSchema = z
+const agentNextSchema = z
   .object({
     actionKey: z.string(),
     step: z.string(),
@@ -54,7 +56,7 @@ export const agentNextSchema = z
   .passthrough();
 export type AgentNext = z.infer<typeof agentNextSchema>;
 
-export const agentAccountSchema = z
+const agentAccountSchema = z
   .object({
     accountId: z.string(),
     status: z.string(),
@@ -77,7 +79,7 @@ export const agentAccountSchema = z
   .passthrough();
 export type AgentAccount = z.infer<typeof agentAccountSchema>;
 
-export const agentConnectionSchema = z
+const agentConnectionSchema = z
   .object({
     keyId: z.string(),
     accountId: z.string(),
@@ -257,9 +259,9 @@ export async function createAssistantKey(
   const assertion = await requestPasskeyAssertion(api, signal);
   if (!assertion.ok) return assertion;
   const input = { ...asked, kind: 'agent' as const };
-  return api.mutate(
-    'identity',
-    'developerKeys.create',
+  return callAs(
+    api,
+    IDENTITY_DEVELOPER_KEYS_CREATE,
     { ...input, requestId: apiKeyCreateRequestId(userId, listed, input), factorProof: { webauthn: assertion.data } },
     apiKeyCreateOutputSchema,
     { signal, keepSessionFor: ['auth.mfa_invalid', 'auth.webauthn_invalid'] },

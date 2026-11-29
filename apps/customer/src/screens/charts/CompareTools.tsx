@@ -16,6 +16,7 @@ import type { ChartHost, ChartSeries } from './chart-host';
 import { firstHeldValue, percentBase, rebasePoints, type ChartStyle, type DrawnPoint } from './chart-style';
 import { chartsCopy } from './copy';
 import { OWNER_VALUE_UNSET, ownerValue, useChartOwnerValues } from './owner-values';
+import { boxColours } from '../../shared/box-colours';
 
 const COMPARE_TOKENS = ['--if-ma-1', '--if-ma-2', '--if-ma-3'] as const;
 export const PUBLISH_UNAVAILABLE = 'trade.chart.publish_unavailable' as const;
@@ -50,7 +51,7 @@ function CompareLine({
   const read = useChartCandles(symbol, interval);
   const series = useRef<ChartSeries | null>(null);
   useEffect(() => {
-    const color = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
+    const color = boxColours(host.element)(token);
     const line = host.chart.addSeries(host.lib.LineSeries, { color, lineWidth: 2, priceLineVisible: false, title: symbol }, 0);
     series.current = line;
     return () => {

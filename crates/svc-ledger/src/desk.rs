@@ -955,12 +955,11 @@ pub fn delete_account_metadata(
     );
     let revision = revision_of(&cmd);
     let next = revision + 1;
+    let same_delete = |p: &Change| {
+        p.action == "delete" && p.reason == reason && p.approval_id.as_deref() == Some(approval_id)
+    };
     let replay = || -> Result<Option<Change>, StoreError> {
-        Ok(change_at_now(store, account_id, key, next)?.filter(|p| {
-            p.action == "delete"
-                && p.reason == reason
-                && p.approval_id.as_deref() == Some(approval_id)
-        }))
+        Ok(change_at_now(store, account_id, key, next)?.filter(same_delete))
     };
     if let Some(prior) = replay()? {
         return Ok(changed(account_id, &prior));
@@ -991,6 +990,11 @@ pub fn delete_account_metadata(
         // The approval is spent now: a freeze or a write that landed since the check refuses with its own code.
         spent_if_refused(refuse_while_frozen(tx))?;
         lock_account(tx, account_id)?;
+        // An overlapping retry with this approval, whose first attempt committed while identity answered us, finds
+        // that change under the account lock and answers it instead of refusing on the revision it moved.
+        if let Some(prior) = change_at(tx, account_id, key, next)?.filter(same_delete) {
+            return Ok(prior);
+        }
         let before = spent_if_refused(holds_value_at(tx, account_id, key, revision, true))?;
         tx.execute(
             "UPDATE account_metadata SET value = NULL, revision = $3, updated_at = now(), updated_by = $4

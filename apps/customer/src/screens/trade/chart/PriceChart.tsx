@@ -26,6 +26,7 @@ import {
   type FillMark,
   type Marker,
 } from './chart-data';
+import { boxColours } from '../../../shared/box-colours';
 
 // The library's own objects, as the chart seam types them (charts/chart-host.ts): the same ones `onHost` hands out.
 type SeriesApi = ChartSeries;
@@ -59,9 +60,8 @@ const hasEmptyColour = (c: Colors) =>
     .flat()
     .some((value) => value === '');
 
-function readColors(): Colors {
-  const css = getComputedStyle(document.documentElement);
-  const v = (name: string) => css.getPropertyValue(name).trim();
+function readColors(box: Element | null): Colors {
+  const v = boxColours(box);
   return {
     bg: v('--if-bg'),
     text: v('--if-fg-2'),
@@ -173,7 +173,7 @@ export function PriceChart({ candles, mode, interval, resetKey, tickSize, orderL
     void import('../../../features/trade/vendor/lightweight-charts.standalone.production.js').then(() => {
       const lib = engineOf();
       if (closed || !host.current || !lib) return;
-      const c = readColors();
+      const c = readColors(host.current);
       // A colour token that reads empty (the page's styles not applied, as under a test DOM) would make the library throw
       // "Failed to parse color" outside any caller; with no colours there is nothing honest to draw, so the frame stays empty.
       if (hasEmptyColour(c)) return;
@@ -243,7 +243,7 @@ export function PriceChart({ candles, mode, interval, resetKey, tickSize, orderL
     const lib = engine.current;
     const api = chart.current;
     if (!lib || !api) return;
-    const c = readColors();
+    const c = readColors(host.current);
     if (main.current) api.removeSeries(main.current);
     markers.current = null;
     lines.current = [];
@@ -271,7 +271,7 @@ export function PriceChart({ candles, mode, interval, resetKey, tickSize, orderL
     const series = main.current;
     const vol = volume.current;
     if (!series || !vol || candles.length === 0) return;
-    const c = readColors();
+    const c = readColors(host.current);
     const plan = planUpdate(shown.current, candles);
     const point = (mode === 'line' ? toLinePoint : toBar) as (c: Candle) => unknown;
     const volColors = { up: c.volUp, down: c.volDown };
@@ -301,7 +301,7 @@ export function PriceChart({ candles, mode, interval, resetKey, tickSize, orderL
   useEffect(() => {
     const series = main.current;
     if (!series) return;
-    const c = readColors();
+    const c = readColors(host.current);
     lines.current.forEach((line) => series.removePriceLine(line));
     lines.current = orderLines.map((order) =>
       series.createPriceLine({
@@ -320,7 +320,7 @@ export function PriceChart({ candles, mode, interval, resetKey, tickSize, orderL
     const series = main.current;
     const lib = engine.current;
     if (!series || !lib) return;
-    const c = readColors();
+    const c = readColors(host.current);
     const next = fillMarkers(
       fills,
       candles,
@@ -336,7 +336,7 @@ export function PriceChart({ candles, mode, interval, resetKey, tickSize, orderL
   useEffect(() => {
     const series = main.current;
     if (!series) return;
-    const c = readColors();
+    const c = readColors(host.current);
     series.applyOptions(
       mode === 'line' ? { color: c.accent } : { upColor: c.up, downColor: c.down, wickUpColor: c.up, wickDownColor: c.down },
     );

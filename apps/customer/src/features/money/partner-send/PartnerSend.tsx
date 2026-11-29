@@ -47,6 +47,21 @@ type Quote = ProcedureOutput<typeof BANK_RAMPS_PARTNER_SEND_QUOTE>;
 type Sent = ProcedureOutput<typeof BANK_RAMPS_PARTNER_SEND_START>;
 type Refused = Extract<ApiResult<unknown>, { ok: false }>;
 
+/**
+ * One ask's request id, the business key of its send at the partner, and the terms it was first sent with (`null` until a
+ * send under it has been tried). A retry of those terms keeps the id, so the partner answers the send it may have made
+ * after a lost reply; other terms are another ask, under a new id.
+ */
+type Request = { id: string; terms: string | null };
+
+const newRequest = (): Request => ({ id: crypto.randomUUID(), terms: null });
+
+/** The request to send these terms under: the one in hand for its first try or a retry of its terms, else a new one. */
+function requestFor(request: Request, send: Quote): Request {
+  const terms = [send.assetId, send.networkId, send.address.toLowerCase(), send.amount].join(' ');
+  return request.terms === null || request.terms === terms ? { id: request.id, terms } : { ...newRequest(), terms };
+}
+
 const EVM_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const AMOUNT = /^\d+(\.\d{1,18})?$/;
 
@@ -72,8 +87,7 @@ export function PartnerSend() {
   const [asking, setAsking] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [sent, setSent] = useState<Sent | null>(null);
-  // One request id per ask, kept while its answer is unknown, so a retry is the same send at the partner.
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const [request, setRequest] = useState<Request>(newRequest);
 
   if (holds.resource.status === 'loading' || catalogue.resource.status === 'loading') return <Loading />;
   if (holds.resource.status === 'failed') return <Failure result={holds.resource.failure} retry={holds.reload} />;
@@ -100,8 +114,13 @@ export function PartnerSend() {
     setWrongAmount(false);
     if (sent) {
       setSent(null);
-      setRequestId(crypto.randomUUID());
+      setRequest(newRequest());
     }
+  };
+  const requestIdFor = (send: Quote) => {
+    const next = requestFor(request, send);
+    setRequest(next);
+    return next.id;
   };
   const ask = { assetId: asset, networkId: network, address: address.trim(), amount: amount.trim() };
 
@@ -262,7 +281,7 @@ export function PartnerSend() {
             const answer = await api.call(
               BANK_RAMPS_PARTNER_SEND_START,
               {
-                requestId,
+                requestId: requestIdFor(quote),
                 assetId: quote.assetId,
                 networkId: quote.networkId,
                 address: quote.address,

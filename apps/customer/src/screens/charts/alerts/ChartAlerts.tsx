@@ -23,6 +23,7 @@ import { chartsCopy } from '../copy';
 import { samePrice, snapToTick } from '../trading/chart-orders';
 import { pricePane } from '../trading/ChartTrading';
 import { alertsOnMarket, ALERTS_PAGE } from './chart-alerts';
+import { boxColours } from '../../../shared/box-colours';
 
 type Note = { tone: 'good' | 'bad'; text: string };
 
@@ -103,7 +104,7 @@ export function ChartAlerts({
   const lineKey = shown.map((alert) => `${alert.id}:${alert.targetPrice}:${alert.status}`).join(',');
   useEffect(() => {
     if (!host || !levels) return;
-    const colour = getComputedStyle(document.documentElement).getPropertyValue('--if-fg').trim();
+    const colour = boxColours(host.element)('--if-fg');
     const lines = shown.map((alert) =>
       host.main.createPriceLine({
         price: chartValue(alert.targetPrice),

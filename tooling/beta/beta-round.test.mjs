@@ -27,9 +27,15 @@ import {
 import { frontApp, holdOf } from './beta-front.mjs';
 
 const OLD = 'a'.repeat(40);
-/** The marker a launch on the beta's own settings writes (BETA_STACK_SETTINGS). */
-const SETTINGS =
-  'LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=test LOCAL_STACK_CUSTODY_LAYER=off LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600';
+/**
+ * The paid-signature ceiling these rounds run under (`round`'s io `paidCeiling`), so each test names its wallet provider
+ * rather than reading the live setting: set, new wallets are made at the owner's provider; the walkers' stay on TEST.
+ */
+const CEILING = 400;
+/** The marker a launch on the beta's own settings writes (BETA_STACK_SETTINGS) under `ceiling`; blank, the TEST provider. */
+const settingsFor = (ceiling) =>
+  `LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=${ceiling === null ? 'test' : 'turnkey'} LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda${ceiling === null ? '' : ` LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=${ceiling}`} LOCAL_STACK_CUSTODY_LAYER=off LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600`;
+const SETTINGS = settingsFor(CEILING);
 const NEW = 'b'.repeat(40);
 const PASS = { ok: true, lines: ['ok   the Customer page carries the TEST banner ("TEST FUNDS")'] };
 
@@ -49,7 +55,17 @@ const readStatus = (paths) => JSON.parse(fs.readFileSync(paths.status, 'utf8'));
 /** Fakes for one round. `seen` records the status file and what the front shows at every outside step. */
 function fakes(
   paths,
-  { head = OLD, target = NEW, check = PASS, checkFor = () => check, launch = 0, readyAfter = 0, warmBefore = true, chainNew = false } = {},
+  {
+    head = OLD,
+    target = NEW,
+    check = PASS,
+    checkFor = () => check,
+    launch = 0,
+    readyAfter = 0,
+    warmBefore = true,
+    chainNew = false,
+    paidCeiling = CEILING,
+  } = {},
 ) {
   let clock = Date.parse('2026-11-23T09:00:00Z');
   let current = head;
@@ -60,6 +76,7 @@ function fakes(
     seen.push({ step, state: s?.state ?? null, shown: holdOf(s) ?? 'app' });
   };
   const io = {
+    paidCeiling,
     git: (_cwd, ...args) => {
       if (args[0] === 'rev-parse') return { status: 0, stdout: `${args[1] === 'HEAD' ? head : target}\n`, stderr: '' };
       if (args[0] === 'checkout') {
@@ -435,22 +452,46 @@ test('a stack running every service is stopped and started whole on the launch d
   assert.equal(fs.readFileSync(paths.settings, 'utf8'), `${SETTINGS}\n`);
 });
 
-test("a stack on the owner's wallet provider is stopped and started whole on the TEST provider until testers are invited (#11092)", async () => {
+test("a stack on the owner's wallet provider is stopped and started whole on the TEST provider while the paid-signature ceiling is blank (#11092, #11567)", async () => {
   const paths = home();
   // The marker the beta wrote while it made new wallets at the owner's provider, whose free signatures our walks spent.
-  fs.writeFileSync(paths.settings, `${SETTINGS.replace('EMBEDDED_WALLET=test', 'EMBEDDED_WALLET=turnkey')}\n`);
+  fs.writeFileSync(paths.settings, `${settingsFor(CEILING)}\n`);
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-27T06:00:00Z' }));
-  const { io, seen } = fakes(paths, { head: OLD, target: OLD });
+  const { io, seen } = fakes(paths, { head: OLD, target: OLD, paidCeiling: null });
   const end = await round(paths, io);
   assert.equal(end.state, 'up');
   assert.ok(
     seen.some((s) => s.step === 'stop'),
     'a marker with LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=turnkey restarts the stack',
   );
-  assert.equal(fs.readFileSync(paths.settings, 'utf8'), `${SETTINGS}\n`);
+  assert.equal(
+    fs.readFileSync(paths.settings, 'utf8'),
+    `${settingsFor(null)}\n`,
+    'a blank ceiling starts the TEST provider, no ceiling set',
+  );
   const status = JSON.parse(fs.readFileSync(paths.status, 'utf8'));
   assert.equal(status.walletProvider, 'test', 'status.json names the provider on');
   assert.match(status.invitesRefused, /TEST wallet provider/);
+});
+
+test("a stack on the TEST provider is stopped and started whole on the owner's wallet provider once the paid-signature ceiling is set; invites open (#11092, #11567)", async () => {
+  const paths = home();
+  fs.writeFileSync(paths.settings, `${settingsFor(null)}\n`);
+  fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-27T06:00:00Z' }));
+  const { io, seen } = fakes(paths, { head: OLD, target: OLD, paidCeiling: CEILING });
+  const end = await round(paths, io);
+  assert.equal(end.state, 'up');
+  assert.ok(
+    seen.some((s) => s.step === 'stop'),
+    'a marker with LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=test restarts the stack',
+  );
+  const marker = fs.readFileSync(paths.settings, 'utf8');
+  assert.equal(marker, `${settingsFor(CEILING)}\n`);
+  assert.match(marker, / LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda /, "the walkers' wallets stay on the TEST provider");
+  assert.match(marker, / LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=400 /, 'the ceiling reaches the stack');
+  const status = JSON.parse(fs.readFileSync(paths.status, 'utf8'));
+  assert.equal(status.walletProvider, 'turnkey', 'status.json names the provider on');
+  assert.equal(status.invitesRefused, null);
 });
 
 test('a stack on localhost passkeys is stopped and started whole on the public name, so passkeys work there', async () => {

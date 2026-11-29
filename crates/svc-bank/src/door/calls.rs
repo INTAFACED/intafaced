@@ -85,7 +85,7 @@ impl Slice {
     }
 }
 
-/// The 532 calls.
+/// The 535 calls.
 pub static CALLS: [Call; 535] = [
     Call {
         path: "accountDetails.get",

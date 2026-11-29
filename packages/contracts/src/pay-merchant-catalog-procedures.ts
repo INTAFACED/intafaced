@@ -27,6 +27,10 @@ import {
   catalogCopySchema,
   priceQuoteInputSchema,
   priceQuoteSchema,
+  priceChoicesInputSchema,
+  priceChoicesSchema,
+  productListInputSchema,
+  productListSchema,
 } from './merchant-catalog.js';
 import { productAvailabilitySchema, productAvailabilitySetInputSchema } from './merchant-stores.js';
 
@@ -352,5 +356,35 @@ export const PAY_MERCHANT_CATALOG_PRICES_QUOTE = defineProcedure({
       by: 'price_quote_input_holds',
       input: { priceId: '11111111-1111-4111-8111-111111111111', storeId: '11111111-1111-4111-8111-111111111111' },
     },
+  ],
+});
+
+export const PAY_MERCHANT_CATALOG_PRICES_CHOICES = defineProcedure({
+  ...base,
+  name: 'pay.merchantCatalog.prices.choices',
+  kind: 'query',
+  path: 'merchantCatalog.prices.choices',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: priceChoicesInputSchema,
+  output: priceChoicesSchema,
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_CATALOG_PRODUCTS_LIST = defineProcedure({
+  ...base,
+  name: 'pay.merchantCatalog.products.list',
+  kind: 'query',
+  path: 'merchantCatalog.products.list',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: productListInputSchema,
+  output: productListSchema,
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
   ],
 });

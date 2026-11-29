@@ -30,6 +30,7 @@ import {
   copyFollowPositionsAnswer,
   copyCopiedPositionsAnswer,
   copyFlattenOutput,
+  refusedAlwaysAnswer,
 } from './trade-call-schemas.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
@@ -525,4 +526,30 @@ export const TRADE_COPY_FLATTEN = defineProcedure({
     { verdict: 'accept', input: { followId: 'USDC' } },
     { verdict: 'refuse', input: 42 },
   ],
+});
+
+/** A profit pre-deduction or profit-share ratio: refused `trade.copy_pnl_fee_forbidden` whatever is sent (J-copy-bots-otc-06 #4). It reads no input. */
+export const TRADE_COPY_SET_PROFIT_SHARE = defineProcedure({
+  ...base,
+  name: 'trade.copy.setProfitShare',
+  kind: 'mutation',
+  path: 'copy.setProfitShare',
+  access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: { 'trade.copy_pnl_fee_forbidden': 'FORBIDDEN' },
+  input: NO_INPUT,
+  output: refusedAlwaysAnswer,
+  samples: [{ verdict: 'accept' }],
+});
+
+/** A maximum ratio: refused `trade.copy_pnl_fee_forbidden` whatever is sent (J-copy-bots-otc-06 #5). It reads no input. */
+export const TRADE_COPY_SET_MAX_RATIO = defineProcedure({
+  ...base,
+  name: 'trade.copy.setMaxRatio',
+  kind: 'mutation',
+  path: 'copy.setMaxRatio',
+  access: { caller: 'scope', scope: 'trade:write', module: 'trade' },
+  refusals: { 'trade.copy_pnl_fee_forbidden': 'FORBIDDEN' },
+  input: NO_INPUT,
+  output: refusedAlwaysAnswer,
+  samples: [{ verdict: 'accept' }],
 });

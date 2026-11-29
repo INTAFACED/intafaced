@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { parseKycRequirementsByLevel, parseKycReviewHoursByLevel } from './kyc/levels.js';
 import { extraControlsFor } from './account/safety.js';
 import { parseKycRejectReasons, relayKycCaseEvents } from './kyc/cases.js';
@@ -121,6 +122,7 @@ import { createPasskeyManageRouter } from './passkey-manage-router.js';
 import { createFactorStatusRouter } from './factor-status-router.js';
 import { createEmbeddedWalletRouter } from './embedded-wallet/router.js';
 import { turnkeyFromSettings } from './embedded-wallet/turnkey.js';
+import { embeddedWalletRouteFor, embeddedWalletRouteFromSettings } from './embedded-wallet/route.js';
 import { createSigninMethodsRouter } from './signin-methods-router.js';
 import { createWorkItemsRouter } from './work-items.js';
 import { createServerTimeRouter } from './server-time-router.js';
@@ -783,6 +785,14 @@ const embeddedWalletMaker = turnkeyFromSettings({
   apiPublicKey: env.TURNKEY_API_PUBLIC_KEY,
   apiPrivateKey: env.TURNKEY_API_PRIVATE_KEY,
 });
+const embeddedWalletRoute = embeddedWalletRouteFromSettings(env.IDENTITY_EMBEDDED_WALLET_WALKERS, env.IDENTITY_EMBEDDED_WALLET_OWNER_WALK);
+const embeddedWalletRouteOf = async (userId: string) => {
+  const [row] = z
+    .object({ email: z.string().nullable() })
+    .array()
+    .parse(await sql`SELECT email::text AS email FROM users WHERE id = ${userId}`);
+  return embeddedWalletRouteFor(embeddedWalletRoute, row?.email ?? null);
+};
 export const appRouter = mergeRouters(
   createIdentityRouter(auth, rank, {
     registrationOpen: env.REGISTRATION_OPEN,
@@ -963,7 +973,7 @@ export const appRouter = mergeRouters(
   ),
   createPasskeyManageRouter(sql, securityStepUp, { maxPerAccount: env.PASSKEY_MAX_PER_ACCOUNT }),
   createFactorStatusRouter(sql),
-  createEmbeddedWalletRouter(embeddedWalletMaker),
+  createEmbeddedWalletRouter(embeddedWalletMaker, embeddedWalletRouteOf),
   createSigninMethodsRouter(sql, securityStepUp, { wallet: auth.walletConfig(), social, phone: { sms } }),
   createWorkItemsRouter(sql),
   createServerTimeRouter(),

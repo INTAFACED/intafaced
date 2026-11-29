@@ -108,6 +108,7 @@ import {
   stackRecords,
   stackRecordsFile,
   writeStackRecords,
+  LOCAL_TEST_DEVICE_KEY,
 } from './local-test-facts.mjs';
 import { reduceMaps } from './journey-reach.mjs';
 import { agentStart, memoryShort, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
@@ -140,6 +141,7 @@ import edge from './local-stack-services/edge.mjs';
 import execution from './local-stack-services/execution.mjs';
 import fix from './local-stack-services/fix.mjs';
 import identity, { confirmLocalFounderEmails } from './local-stack-services/identity.mjs';
+import { RETRUST_DONE_FILE, retrustDecision, retrustOldTestAccountsSql } from './local-test-retrust.mjs';
 import indexer from './local-stack-services/indexer.mjs';
 import ledger from './local-stack-services/ledger.mjs';
 import market from './local-stack-services/market.mjs';
@@ -306,6 +308,8 @@ const PNPM_PATH = [path.dirname(process.execPath), '/opt/homebrew/bin', '/usr/lo
 // ── Small helpers ───────────────────────────────────────────────────────────
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** How long a new TEST chain may take to answer (waitForChain). */
+export const CHAIN_START_BUDGET_MS = 120_000;
 const say = (line = '') => process.stdout.write(`${line}\n`);
 const fail = (msg, code = 1) => {
   process.stderr.write(`\nlocal-test-stack: ${msg}\n`);
@@ -2002,13 +2006,7 @@ async function startTestChain(secrets) {
     return [];
   }
   renewed = await startNewAnvil(procs, bin);
-  const want = `0x${TEST_CHAIN_ID.toString(16)}`;
-  for (let i = 0; i < 60; i++) {
-    const answer = await rpcChainId();
-    if (answer === want) break;
-    if (i === 59) fail(`the TEST chain never answered chain id ${want} on ${GATE_URL} (see ${path.join(P.logs, 'chain.log')})`);
-    await sleep(500);
-  }
+  await waitForChain();
   if ((await chainStatus()).gate !== 'open') fail('the TEST chain gate is closed; a journey left it shut (local-test-chain.mjs gate open)');
   // The TEST bridge token on both TEST chains (D-bridge-chain-03): only its code, so it costs no block.
   await installTestBridge().catch((err) => fail(`installing the TEST bridge failed: ${err.message}`));
@@ -2048,6 +2046,33 @@ export async function startNewAnvil(
   dropRecord();
   start();
   return true;
+}
+
+/**
+ * Waits until the TEST chain answers its chain id through the gate. On a runner with a slow disk the anvil image takes a
+ * minute or more to pull and its containers as long to start, so a fixed 30 s wait failed shards whose chain was only
+ * slow (#9873: every failure pulled the image in 56 s or more, against 5 to 13 s on the shards that passed). The wait
+ * runs to a deadline instead, and stops at once when the chain's process has exited, since then no answer will come.
+ * The collaborators are the script's own (a test passes its own).
+ */
+export async function waitForChain({
+  ask = rpcChainId,
+  alive = () => ownedAlive(readProcs().chain),
+  pause = sleep,
+  now = Date.now,
+  budgetMs = CHAIN_START_BUDGET_MS,
+  stop = fail,
+} = {}) {
+  const want = `0x${TEST_CHAIN_ID.toString(16)}`;
+  const log = path.join(P.logs, 'chain.log');
+  const deadline = now() + budgetMs;
+  for (;;) {
+    if ((await ask()) === want) return;
+    if (!alive()) return stop(`the TEST chain stopped before it answered chain id ${want} on ${GATE_URL} (see ${log})`);
+    if (now() >= deadline)
+      return stop(`the TEST chain never answered chain id ${want} on ${GATE_URL} in ${budgetMs / 1000} s (see ${log})`);
+    await pause(500);
+  }
 }
 
 /** A failed seed stops the start; only a new chain that answers and is seeded forgets the old one's rows, so a start that
@@ -2239,6 +2264,34 @@ function retireLostAccountFiles() {
 }
 
 /**
+ * LOCAL TEST ONLY. An account made before identity's new-device check never had a trusted device, so on a state folder
+ * from before it every sign-in from the stack's TEST browser was refused (#6419). Trust that browser once for exactly
+ * those accounts, as production's check being off trusts the browsers people already use (local-test-retrust.mjs). Once
+ * per state folder, and never on the hosted beta, where the TEST browser key is public.
+ */
+function retrustOldTestAccounts() {
+  const doneFile = path.join(STATE, RETRUST_DONE_FILE);
+  const decision = retrustDecision({
+    publicOrigin: publicOrigin(),
+    durable: process.env.LOCAL_STACK_PG_DURABLE === '1',
+    done: fs.existsSync(doneFile),
+  });
+  if (decision !== 'run') return;
+  const secrets = readJson(P.secrets);
+  const trusted = psql(secrets, retrustOldTestAccountsSql(LOCAL_TEST_DEVICE_KEY), {
+    db: DB_NAME,
+    user: 'svc_identity',
+    password: secrets.pgService,
+    tuples: true,
+  })
+    .split('\n')
+    .filter((line) => /^[0-9a-f-]{36}$/.test(line.trim()));
+  writePrivate(doneFile, `${JSON.stringify({ at: new Date().toISOString(), trusted: trusted.length })}\n`);
+  if (trusted.length > 0)
+    say(`  accounts: ${trusted.length} account(s) from before the new-device check now trust this stack's TEST browser (LOCAL TEST)`);
+}
+
+/**
  * Seed local_test_founder_a and local_test_founder_b on this stack's identity and
  * pin IDENTITY_FOUNDER_* to those two ids. No-op when identity or edge is not up.
  */
@@ -2249,6 +2302,7 @@ async function ensureLocalTestFounders() {
     say('  founders: identity or edge is not up, so the local test founder pair was not enrolled on this run');
     return;
   }
+  retrustOldTestAccounts();
   retireLostAccountFiles();
   const marker = readJson(P.marker);
   const edgeUrl = urlOf('edge');

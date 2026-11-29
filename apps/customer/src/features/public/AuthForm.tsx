@@ -55,6 +55,7 @@ import {
   IDENTITY_AUTH_REGISTER,
   IDENTITY_AUTH_WALLET_CHALLENGE,
   IDENTITY_AUTH_WALLET_SIGN_IN,
+  IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
 } from '@intafaced/contracts/identity-auth-procedures';
 import { IDENTITY_ACCOUNT_STATUS_MINE } from '@intafaced/contracts/identity-account-status-procedures';
 
@@ -378,7 +379,7 @@ export function AuthForm({ register }: { register: boolean }) {
             return;
           }
           if (!save('secondStep')) return;
-          answer = await original.api.mutate('identity', 'auth.loginSecondStepPasskey', { credential: assertion.data }, sessionSchema, {
+          answer = await callAs(original.api, IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY, { credential: assertion.data }, sessionSchema, {
             signal: controller.signal,
           });
         } else if (kind === 'wallet') {

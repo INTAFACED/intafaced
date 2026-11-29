@@ -20,9 +20,10 @@
  * "`<test>` passes on the code before this fix, so it does not catch #N. Make it fail on the base."
  *
  * Not run here, and named as a gap on the run: a real-app journey test (`*.pw.mjs`, which needs the whole stack: the
- * Real-app journeys run proves it on the head), a Rust test and any file whose package runs neither vitest nor
- * node:test. A change whose only tests are of those kinds passes with that warning. A change that touches no test file
- * fails.
+ * Real-app journeys run proves it on the head), a Rust test, a Foundry forge test (`*.t.sol`, which CI's forge job
+ * runs on the head; this job has no forge), a Java test under a Maven `src/test/java/` folder (its package's own test
+ * script runs Maven on the head; this job has no Maven run, #7232) and any file whose package runs neither vitest nor node:test. A change
+ * whose only tests are of those kinds passes with that warning. A change that touches no test file fails.
  *
  * A change whose every changed file is a test (the bug was in a test, as in #11305) has no code before the fix: nothing
  * goes back to the base, so the base run would be the head run and could never fail. It is not run there; it passes
@@ -50,9 +51,16 @@ const REPORTER = fileURLToPath(new URL('./bug-test-base-reporter.mjs', import.me
 /** A test file by its name. Helper files in test folders (fixtures, snapshots) stay at the head but are not run. */
 export const TEST_NAME = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const JOURNEY = /\.pw\.[cm]?[jt]s$/;
+/** A Java test in a Maven layout (`services/svc-fix/src/test/java/...Test.java`, #7232). */
+const JAVA_TEST = /(?:^|\/)src\/test\/java\/.+\.java$/;
 const TEST_DIRS = new Set(['__tests__', '__fixtures__', '__snapshots__', 'fixtures', 'tests', 'test']);
 /** The errors that are a test's own check failing. */
 export const OWN_CHECK = /^(?:AssertionError|TestingLibraryElementError)\b/;
+// Vitest re-stacks a failed `rejects`/`resolves` matcher on the Error its getter made, so the first line says `Error:`
+// and the first frame is that getter (#11484). A promise that rejected where the test awaited a value is the code
+// throwing, judged as a thrown error is.
+const ASYNC_MATCHER = /^\s*at \S*__VITEST_(?:REJECTS|RESOLVES)__\b/;
+const REJECTED_NOT_RESOLVED = /^Error: promise rejected .* instead of resolving$/;
 /** The compiler's words for an import the base does not have: no such module, no such export. */
 export const IMPORT_CODES = new Set([2305, 2307, 2459, 2460, 2614, 2724, 2792]);
 
@@ -81,6 +89,9 @@ export function kindOf(path, text, pkg) {
   if (JOURNEY.test(path))
     return { gap: 'a real-app journey test: it needs the whole stack, and the Real-app journeys run proves it on the head' };
   if (path.endsWith('.rs')) return { gap: 'a Rust test, not run on the base here' };
+  if (path.endsWith('.t.sol')) return { gap: "a forge test, not run on the base here: CI's forge job runs it on the head" };
+  if (JAVA_TEST.test(path))
+    return { gap: "a Java test, not run on the base here: its package's test script runs it with Maven on the head" };
   if (!TEST_NAME.test(path)) return null;
   if (/from\s+['"]node:test['"]|require\(\s*['"]node:test['"]\s*\)/.test(text)) return 'node';
   const script = String(pkg?.scripts?.test ?? '');
@@ -105,6 +116,17 @@ const firstLine = (s) =>
     .find((l) => l.trim() !== '')
     ?.trim() ?? '';
 
+/** A vitest failure message that is the test's own check: an assertion, a query, or a `rejects`/`resolves` matcher. */
+export function ownVitestCheck(message) {
+  const lines = String(message ?? '')
+    .split('\n')
+    .filter((l) => l.trim() !== '');
+  const first = lines[0]?.trim() ?? '';
+  if (OWN_CHECK.test(first)) return true;
+  const frame = lines.find((l) => /^\s*at /.test(l));
+  return first.startsWith('Error: ') && !REJECTED_NOT_RESOLVED.test(first) && ASYNC_MATCHER.test(frame ?? '');
+}
+
 /**
  * One test file's outcome on the base from vitest's JSON reports (one per config the file may belong to).
  * States: caught (failed by its own check), passes, not-loaded, other-error, no-tests.
@@ -114,9 +136,8 @@ export function judgeVitest(absFile, reports) {
   if (!entries.length) return { state: 'no-tests', why: 'no vitest config of its package ran it' };
   const tests = entries.flatMap((e) => e.assertionResults ?? []);
   const failed = tests.filter((t) => t.status === 'failed');
-  const caught = failed.find((t) => (t.failureMessages ?? []).some((m) => OWN_CHECK.test(firstLine(m))));
-  if (caught)
-    return { state: 'caught', why: `${caught.fullName}: ${firstLine(caught.failureMessages.find((m) => OWN_CHECK.test(firstLine(m))))}` };
+  const caught = failed.find((t) => (t.failureMessages ?? []).some(ownVitestCheck));
+  if (caught) return { state: 'caught', why: `${caught.fullName}: ${firstLine(caught.failureMessages.find(ownVitestCheck))}` };
   const fileError = entries.map((e) => firstLine(e.message)).find(Boolean);
   if (fileError && !tests.length) return { state: 'not-loaded', why: fileError };
   if (failed.length)

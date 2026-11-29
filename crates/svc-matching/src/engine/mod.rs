@@ -1735,9 +1735,17 @@ impl MatchingEngine {
             self.append(Json::obj([
                 ("kind", Json::str("mark")),
                 ("marketId", Json::str(market_id)),
-                ("at", Json::str(at)),
+                ("at", Json::str(at.clone())),
                 ("mark", Json::str(mark)),
             ]))?;
+            // Each amend the walk made announces what it caused, as an amend does: a stop that fired is a trade
+            // svc-trade and settlement must hear (#11518).
+            let events: Vec<Pending> = walked
+                .amended
+                .iter()
+                .flat_map(|r| events_for_amend(market_id, r, &at))
+                .collect();
+            self.emit(events)?;
         }
         Ok(MarkResult {
             accepted: true,
@@ -1749,7 +1757,7 @@ impl MatchingEngine {
     // ── cold start ──────────────────────────────────────────────────────
 
     /// Rebuild every book and mode from the journal alone, then announce again what replay printed (the fills, the
-    /// hold cancels and the stops that fired), each under its original key. Stops at a record this port cannot
+    /// cancels and the stops that fired), each under its original key. Stops at a record this port cannot
     /// rebuild, and at state a later slice owns.
     pub fn recover(&mut self) -> Result<Recovered, EngineError> {
         // Read from disk for this start alone, and dropped when it ends: the journal keeps none in memory (#9577). After
@@ -1849,7 +1857,7 @@ impl MatchingEngine {
         for (market, at, fill) in &into.fills {
             announced.push(fill_event(market, fill, at));
         }
-        for (market, c) in &into.hold_cancels {
+        for (market, c) in into.hold_cancels.iter().chain(&into.cancels) {
             announced.push(cancelled_event(market, c));
         }
         for (market, at, order_id, sequence, t) in &into.triggers {
@@ -2107,6 +2115,9 @@ struct Rebuild {
     books: HashMap<String, OrderBook>,
     fills: Vec<(String, String, Fill)>,
     hold_cancels: Vec<(String, CancelledRef)>,
+    /// The cancels a submit, amend or mark caused (an expired order it cleared, a reduce-only it displaced, a stop's OCO
+    /// sibling), announced again as the live call announced them (#11543).
+    cancels: Vec<(String, CancelledRef)>,
     triggers: Vec<(String, String, String, u64, TriggerFact)>,
     /// The first record that does not rebuild here; replay goes no further once it is set.
     error: Option<WireError>,
@@ -2123,14 +2134,27 @@ impl Rebuild {
         }
     }
 
-    /// `collectFills`: each fill once, in sequence order, and each stop that fired.
+    /// `collectFills`: each fill once, in sequence order, each cancel once, and each stop that fired.
     fn collect(
         &mut self,
         market_id: &str,
         at: &str,
         fills: &[Fill],
+        cancels: &[CancelledRef],
         triggered: &[crate::book::types::TriggerOutcome],
     ) {
+        // An amend that fires its own stop reports that stop's cancels on the result and on its trigger outcome: each
+        // key once, as `events_for_amend` keeps it.
+        let mut seen = HashSet::new();
+        let mut add_cancel = |c: &CancelledRef| {
+            if seen.insert(c.sequence) {
+                self.cancels.push((market_id.to_owned(), c.clone()));
+            }
+        };
+        cancels.iter().for_each(&mut add_cancel);
+        for t in triggered {
+            t.cancellations.iter().for_each(&mut add_cancel);
+        }
         let mut chunk: Vec<Fill> = Vec::new();
         let mut add = |f: &Fill| {
             if !chunk.contains(f) {
@@ -2192,7 +2216,13 @@ impl ReplayBooks for Rebuild {
             return;
         }
         let at = js_string(record.field("at"));
-        self.collect(market_id, &at, &result.fills, &result.triggered);
+        self.collect(
+            market_id,
+            &at,
+            &result.fills,
+            &result.cancellations,
+            &result.triggered,
+        );
         self.drop_if_never_traded(market_id);
     }
 
@@ -2224,12 +2254,18 @@ impl ReplayBooks for Rebuild {
         };
         let result = book.amend(&cmd, clock);
         let at = js_string(record.field("at"));
-        self.collect(market_id, &at, &result.fills, &result.triggered);
+        self.collect(
+            market_id,
+            &at,
+            &result.fills,
+            &result.cancellations,
+            &result.triggered,
+        );
         self.drop_if_never_traded(market_id);
     }
 
-    /// `applyMark(existing, parseAmount(record.mark))`: the walk prints nothing replay collects, as the live mark
-    /// announces nothing.
+    /// `applyMark(existing, parseAmount(record.mark))`: each amend the walk made is collected as `amend` collects it,
+    /// so a stop the mark fired is announced again under its original key, as the live mark announced it (#11518).
     fn mark(&mut self, market_id: &str, record: &JournalRecord) {
         if self.error.is_some() {
             return;
@@ -2247,8 +2283,13 @@ impl ReplayBooks for Rebuild {
                 return;
             }
         };
-        if let Some(book) = self.books.get_mut(market_id) {
-            book.apply_mark(Some(mark));
+        let Some(book) = self.books.get_mut(market_id) else {
+            return;
+        };
+        let walked = book.apply_mark(Some(mark));
+        let at = js_string(record.field("at"));
+        for r in &walked.amended {
+            self.collect(market_id, &at, &r.fills, &r.cancellations, &r.triggered);
         }
     }
 

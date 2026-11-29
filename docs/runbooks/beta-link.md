@@ -95,10 +95,13 @@ Blank prices and limits refuse, as on every test stack. Every rail is a TEST sta
    `alice-gmail-com-1a2b3c4d5e.2@local-test.invalid`), a handle, a password of your choice, a country, "No, I am not a
    US person", and a birth date. Tap **Create account**. Any other address, your own email included, is refused by the
    beta's front with the address to use and the mailbox's link (`tooling/beta/beta-front.mjs`, #11217): its code
-   could never reach you, and it would never be approved or funded.
+   could never reach you, and it would never be approved or funded. The same holds for every other call that takes an
+   address (code and password sign-in, the password reset, an email change; #11578): sign in with your TEST address or
+   your handle.
 3. The app asks for the code from the email. The mailbox tab shows the newest code for your address. Type it in and tap **Confirm and open my account**. A new browser signing in
    later is asked for a device code: it is in the same mailbox.
-4. You are on Home, in Volt, dark. To unlock the rooms that need a verified person, open **Verification**, request
+4. You are on Home, in the kit's look, dark (its values are Volt's until the new palette lands). To unlock the
+   rooms that need a verified person, open **Verification**, request
    **Full**, enter any country code, and submit. Within a minute the stack's TEST approvers approve it and 1000 TEST
    USDT reach the account, with nobody in the loop (below). The open app reloads by itself once it is approved and
    once the funds land, so it shows Full and the balance with no sign-out (#11217); then trade.

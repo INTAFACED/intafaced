@@ -13,7 +13,7 @@ import type { ApiClient, ApiResult } from './api';
 import { canonicalUiLocale, type UiLocale } from './locale';
 import type { ViewSyncStatus } from './view-sync';
 import { callAs } from './api';
-import { IDENTITY_PREFERENCES_GET } from '@intafaced/contracts/identity-preferences-procedures';
+import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 
 export const ACCOUNT_DISPLAY_NAMESPACE = 'account.display' as const;
 
@@ -86,9 +86,9 @@ export function createLanguageSync(options: {
     for (let attempt = 0; attempt < 2; attempt++) {
       const language = local();
       if (language === agreed) return 'synced';
-      const result = await options.api().mutate(
-        'identity',
-        'preferences.set',
+      const result = await callAs(
+        options.api(),
+        IDENTITY_PREFERENCES_SET,
         {
           namespace: ACCOUNT_DISPLAY_NAMESPACE,
           value: { locale: language, displayCurrency: record?.displayCurrency ?? null },
