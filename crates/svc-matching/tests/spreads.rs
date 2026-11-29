@@ -1590,6 +1590,8 @@ mod property {
             for (market, fill) in &replayed.fills {
                 expect_whole_spread(fill, &instruments[market.as_str()]);
             }
+            // #11465: so does a cold start from a durable snapshot after any record, then the records after it.
+            crate::snapshot_oracle::holds(&built.engine, fixed_clock);
         }
     }
 }

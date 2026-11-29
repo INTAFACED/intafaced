@@ -109,6 +109,7 @@ mod wire_replay;
 
 // The helpers the files share: `use crate::<helper>;`, never a `mod` of their own.
 mod ported_c_common;
+mod snapshot_oracle;
 mod spawned;
 
 /// A `tests/*.rs` or `tests/*/main.rs` file this root does not list would never run.
