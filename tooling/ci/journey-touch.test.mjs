@@ -1961,6 +1961,21 @@ test('pullPick: a pick within the bound stands; a full change runs its changed a
   for (const f of CANARY) assert.ok(bare.files.includes(f), f);
 });
 
+// #11139: PR #11136's second run on an unchanged head (run 46006107912) read a map built on a newer main, whose `full`
+// journeys held J-cex-spot-01-hl-venue.pw.mjs, added to main after the head (62be92b2a5, #11135); the bounded set asked
+// for it, and journey-shards.mjs's Plan threw "not a journey file under apps/customer/tests/real-app".
+test('pullPick: the bounded set never asks for a journey file the map names but the head does not hold (#11139)', async () => {
+  const { targetFiles } = await import('../scripts/journey-shards.mjs');
+  const newer = { ...BOUND_MAP, full: { ...BOUND_MAP.full, 'J-cex-spot-01-hl-venue.pw.mjs': 'no run speaks for it' } };
+  const paths = ['tooling/scripts/local-test-market.mjs'];
+  const pick = pullPick(paths, journeyTouch(paths), { reach: { ...boundReach, map: newer } });
+  assert.equal(pick.mode, 'files');
+  assert.ok(!pick.files.includes('J-cex-spot-01-hl-venue.pw.mjs'), pick.files.join(' '));
+  assert.ok(pick.files.includes('J-agents-12.pw.mjs'), 'a full journey the head holds still runs');
+  // The Plan step's own check on the head's journey files: it plans, never throws.
+  assert.deepEqual(targetFiles(pick.files.join(' '), [...BOUND_HEAD]), pick.files);
+});
+
 test('pullPick: a pick past PR_MAX_FILES runs the bounded set, and keeps the journeys it names', () => {
   assert.equal(PR_MAX_FILES, 100);
   const many = Array.from({ length: PR_MAX_FILES + 1 }, (_, i) => `J-many-${String(i).padStart(3, '0')}.pw.mjs`);
