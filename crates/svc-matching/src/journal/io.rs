@@ -1,8 +1,9 @@
 //! Where the journal lives (`journal-io.ts`): in memory for tests, or an append-only newline-delimited JSON file,
-//! fsynced per record, with one writer.
+//! fsynced per record, with one writer. The file journal keeps no record in memory: it knows its length, and reads its
+//! records from disk when a cold start asks for them, so the process does not grow with the history (#9577).
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write as _};
+use std::io::{self, BufRead as _, BufReader, Write as _};
 use std::path::{Path, PathBuf};
 
 use service_kit::json;
@@ -16,7 +17,8 @@ use super::record::{JournalCommand, JournalRecord};
 pub trait EngineJournal {
     /// Append and make durable. Returns the record with its position.
     fn append(&mut self, command: &JournalCommand) -> Result<JournalRecord, JournalError>;
-    fn read(&self) -> &[JournalRecord];
+    /// Every durable record, in order. The file journal reads them from disk each time: only a cold start needs them.
+    fn read(&self) -> Result<Vec<JournalRecord>, JournalError>;
     fn len(&self) -> usize;
     fn is_empty(&self) -> bool {
         self.len() == 0
@@ -43,8 +45,8 @@ impl EngineJournal for MemoryJournal {
         Ok(record)
     }
 
-    fn read(&self) -> &[JournalRecord] {
-        &self.records
+    fn read(&self) -> Result<Vec<JournalRecord>, JournalError> {
+        Ok(self.records.clone())
     }
 
     fn len(&self) -> usize {
@@ -63,35 +65,46 @@ pub struct FileJournal {
     path: PathBuf,
     file: Option<File>,
     lock: WriterLock,
-    records: Vec<JournalRecord>,
+    /// How many records are durable: the next one's `seq` is one more. The records themselves stay on disk.
+    len: usize,
     io_unknown: bool,
     closed: bool,
 }
 
 impl FileJournal {
-    /// Take the one writer lock, read what the file holds, and rewrite it as exactly its durable records before any
-    /// append. The lock comes first so a second process cannot rewrite under this one. A crash mid-write can leave a
-    /// torn last line; [`decode_all`] skips it, and the rewrite drops it from disk, so the next append is not glued to
-    /// the tear.
+    /// Take the one writer lock, count what the file holds, and make sure it is exactly its durable records before any
+    /// append. The lock comes first so a second process cannot rewrite under this one. A file already exactly its
+    /// records, each line as [`encode`] writes it, is read a line at a time and left in place, fsynced; any other is
+    /// rewritten. A crash mid-write can leave a torn last line; [`decode_all`] skips it, and the rewrite drops it from
+    /// disk, so the next append is not glued to the tear.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, JournalError> {
         let path = path.as_ref().to_path_buf();
         let lock = lock::acquire(&path)?;
-        let opened = (|| -> Result<(Vec<JournalRecord>, File), JournalError> {
-            let records = if path.exists() {
-                decode_all(&String::from_utf8_lossy(&fs::read(&path)?))?
-            } else {
-                Vec::new()
+        let opened = (|| -> Result<(usize, File), JournalError> {
+            let len = match clean_len(&path)? {
+                Some(len) => len,
+                None => {
+                    let records = if path.exists() {
+                        decode_all(&String::from_utf8_lossy(&fs::read(&path)?))?
+                    } else {
+                        Vec::new()
+                    };
+                    rewrite_clean(&path, &records)?;
+                    records.len()
+                }
             };
-            rewrite_clean(&path, &records)?;
             let file = OpenOptions::new().append(true).create(true).open(&path)?;
-            Ok((records, file))
+            // A record written but not yet fsynced when the last writer died is read back by the cold start: make it
+            // durable before the book moves on it, as the rewrite did.
+            file.sync_all()?;
+            Ok((len, file))
         })();
         match opened {
-            Ok((records, file)) => Ok(FileJournal {
+            Ok((len, file)) => Ok(FileJournal {
                 path,
                 file: Some(file),
                 lock,
-                records,
+                len,
                 io_unknown: false,
                 closed: false,
             }),
@@ -118,7 +131,7 @@ impl EngineJournal for FileJournal {
         let Some(file) = self.file.as_mut() else {
             return Err(JournalError::Closed);
         };
-        let record = command.with_seq(self.records.len() + 1);
+        let record = command.with_seq(self.len + 1);
         let line = format!("{}\n", encode(&record)?);
         let expected = line.len();
         let offset = file.metadata()?.len();
@@ -149,16 +162,16 @@ impl EngineJournal for FileJournal {
             self.io_unknown = true;
             return Err(e.into());
         }
-        self.records.push(record.clone());
+        self.len += 1;
         Ok(record)
     }
 
-    fn read(&self) -> &[JournalRecord] {
-        &self.records
+    fn read(&self) -> Result<Vec<JournalRecord>, JournalError> {
+        decode_all(&String::from_utf8_lossy(&fs::read(&self.path)?))
     }
 
     fn len(&self) -> usize {
-        self.records.len()
+        self.len
     }
 
     fn close(&mut self) -> Result<(), JournalError> {
@@ -182,6 +195,42 @@ fn parent_dir(path: &Path) -> PathBuf {
     match path.parent() {
         Some(dir) if !dir.as_os_str().is_empty() => dir.to_path_buf(),
         _ => PathBuf::from("."),
+    }
+}
+
+/// How many records the file holds, when it is already exactly them: every line ends in a newline and is one record as
+/// [`encode`] writes it. `None` when it is anything else (no file, a torn or blank line, a line written another way),
+/// for the open to rewrite. Reads one line at a time, so a long journal is never in memory whole.
+fn clean_len(path: &Path) -> Result<Option<usize>, JournalError> {
+    let file = match File::open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e.into()),
+    };
+    let mut reader = BufReader::new(file);
+    let mut line = Vec::new();
+    let mut len = 0;
+    loop {
+        line.clear();
+        if reader.read_until(b'\n', &mut line)? == 0 {
+            return Ok(Some(len));
+        }
+        let Some(body) = line.strip_suffix(b"\n") else {
+            return Ok(None);
+        };
+        let Ok(body) = std::str::from_utf8(body) else {
+            return Ok(None);
+        };
+        if js_blank(body) {
+            return Ok(None);
+        }
+        let Ok(value) = json::parse(body) else {
+            return Ok(None);
+        };
+        match encode(&JournalRecord(value)) {
+            Ok(encoded) if encoded == body => len += 1,
+            _ => return Ok(None),
+        }
     }
 }
 

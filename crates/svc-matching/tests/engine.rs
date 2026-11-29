@@ -210,7 +210,7 @@ fn same_journal(records: &[JournalRecord]) -> MemoryJournal {
     for r in records {
         journal.append(&JournalCommand(r.0.clone())).unwrap();
     }
-    assert_eq!(journal.read(), records);
+    assert_eq!(journal.read().unwrap(), records);
     journal
 }
 
@@ -223,13 +223,14 @@ fn recovery_engine(records: &[JournalRecord]) -> (MatchingEngine, Bus) {
 }
 
 fn records(engine: &MatchingEngine) -> Vec<JournalRecord> {
-    engine.journal().read().to_vec()
+    engine.journal().read().unwrap().to_vec()
 }
 
 fn kinds(engine: &MatchingEngine) -> Vec<String> {
     engine
         .journal()
         .read()
+        .unwrap()
         .iter()
         .map(|r| r.kind().unwrap().to_owned())
         .collect()
@@ -516,8 +517,8 @@ impl EngineJournal for ExplodingJournal {
     fn append(&mut self, _command: &JournalCommand) -> Result<JournalRecord, JournalError> {
         Err(std::io::Error::other("disk full").into())
     }
-    fn read(&self) -> &[JournalRecord] {
-        &[]
+    fn read(&self) -> Result<Vec<JournalRecord>, JournalError> {
+        Ok(Vec::new())
     }
     fn len(&self) -> usize {
         0
@@ -1893,6 +1894,7 @@ fn refuses_a_clockless_gtd_gtt_before_the_journal_and_recover_does_not_match_a_s
     let submitted: Vec<String> = live
         .journal()
         .read()
+        .unwrap()
         .iter()
         .filter(|r| r.kind() == Some("submit"))
         .map(|r| text(r.field("order").unwrap(), "orderId"))

@@ -174,6 +174,7 @@ fn submits(engine: &MatchingEngine) -> usize {
     engine
         .journal()
         .read()
+        .unwrap()
         .iter()
         .filter(|r| r.kind() == Some("submit"))
         .count()
@@ -408,7 +409,7 @@ fn an_append_whose_outcome_is_unknown_cannot_admit_a_second_input_at_the_same_jo
     );
 
     let mut reopened = FileJournal::open(&path).unwrap();
-    let records = reopened.read();
+    let records = reopened.read().unwrap();
     assert_eq!(records.len(), 1);
     assert_eq!(records[0].seq(), Some(1));
     assert_eq!(records[0].field("orderId"), Some(&Json::str("first")));

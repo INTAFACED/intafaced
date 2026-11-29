@@ -68,7 +68,12 @@ fn temp_dir(prefix: &str) -> PathBuf {
 }
 
 fn seqs(journal: &impl EngineJournal) -> Vec<i64> {
-    journal.read().iter().map(|r| r.seq().unwrap()).collect()
+    journal
+        .read()
+        .unwrap()
+        .iter()
+        .map(|r| r.seq().unwrap())
+        .collect()
 }
 
 // ── decodeAll — crash mid-write residual ─────────────────────────────────────────────────────────────────────────
@@ -110,7 +115,7 @@ fn opens_and_reads_past_a_partial_tail_without_dying() {
     fs::write(&path, format!("{}\n{PARTIAL_TAIL}", complete_line())).unwrap();
     let mut journal = FileJournal::open(&path).unwrap();
     assert_eq!(journal.len(), 1);
-    assert_eq!(journal.read()[0].seq(), Some(1));
+    assert_eq!(journal.read().unwrap()[0].seq(), Some(1));
     journal.close().unwrap();
 }
 
@@ -191,21 +196,8 @@ fn opening_a_long_journal_holds_none_of_its_records_in_memory() {
     let mut body = String::new();
     for seq in 1..=records {
         let order_id = format!("00000000-0000-4000-8000-{seq:012}");
-        let command = JournalCommand(json::parse(&complete_line()).unwrap());
-        let mut record = command.with_seq(seq);
-        if let Json::Object(fields) = &mut record.0 {
-            for (key, value) in fields.iter_mut() {
-                if key == "order" {
-                    if let Json::Object(order) = value {
-                        for (k, v) in order.iter_mut() {
-                            if k == "orderId" {
-                                *v = Json::str(order_id.clone());
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        let line = complete_line().replace("00000000-0000-4000-8000-000000000001", &order_id);
+        let record = JournalCommand(json::parse(&line).unwrap()).with_seq(seq);
         body.push_str(&encode(&record).unwrap());
         body.push('\n');
     }
@@ -231,6 +223,9 @@ fn opening_a_long_journal_holds_none_of_its_records_in_memory() {
     assert!(
         grew < file_kib / 4,
         "the open grew the process by {grew} KiB on a {file_kib} KiB journal"
+    );
+    eprintln!(
+        "journal memory: the open grew the process by {grew} KiB on a {file_kib} KiB journal"
     );
 }
 
@@ -391,6 +386,15 @@ fn journal_child() {
         }
         // #9577: open a long journal and append to it, and report the process's peak memory before and after.
         "memory" => {
+            // Run every path the measure takes once first, on a small journal, so the code pages it first touches
+            // are not counted as the open's memory.
+            let warm = path.with_extension("warm.ndjson");
+            for _ in 0..2 {
+                let mut journal = FileJournal::open(&warm).unwrap();
+                journal.append(&cancel(AT, "warm")).unwrap();
+                journal.read().unwrap();
+                journal.close().unwrap();
+            }
             let before = peak_kib();
             let mut journal = FileJournal::open(&path).unwrap();
             for i in 0..10 {
@@ -532,6 +536,10 @@ fn leaves_the_live_journal_untouched_when_the_replacement_write_is_not_durable()
     setup.append(&command).unwrap();
     let admitted = setup.len();
     setup.close().unwrap();
+    // A torn tail, so the open must rewrite: a clean journal is left in place (#9577).
+    let mut torn = fs::read(&path).unwrap();
+    torn.extend_from_slice(PARTIAL_TAIL.as_bytes());
+    fs::write(&path, &torn).unwrap();
     let original = fs::read(&path).unwrap();
     let before = fs::metadata(&path).unwrap();
     let limit = 1024;
@@ -560,7 +568,7 @@ fn leaves_the_live_journal_untouched_when_the_replacement_write_is_not_durable()
 
     let mut journal = FileJournal::open(&path).unwrap();
     assert_eq!(journal.len(), admitted);
-    let first = &journal.read()[0];
+    let first = &journal.read().unwrap()[0];
     for key in ["kind", "marketId", "at", "orderId"] {
         assert_eq!(first.field(key), command.0.get(key));
     }
@@ -611,7 +619,7 @@ fn refuses_a_second_open_with_journal_locked_and_still_appends_and_fsyncs_on_the
 
     let mut next = FileJournal::open(&path).unwrap();
     assert_eq!(next.len(), 1);
-    assert_eq!(next.read()[0].seq(), Some(1));
+    assert_eq!(next.read().unwrap()[0].seq(), Some(1));
     next.close().unwrap();
 }
 
