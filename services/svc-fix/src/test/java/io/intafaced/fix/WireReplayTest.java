@@ -3,7 +3,6 @@ package io.intafaced.fix;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -155,18 +154,19 @@ class WireReplayTest {
     }
 
     private Map<String, String> env(String config) throws Exception {
+        int[] ports = TestPorts.distinct(3);
         Map<String, String> env = new LinkedHashMap<>();
         env.put(FixAcceptorConfig.BEGIN_STRING_ENV, "FIX.4.4");
         env.put(FixAcceptorConfig.SENDER_COMP_ID_ENV, "INTAFACED-TEST");
         env.put(FixAcceptorConfig.TARGET_COMP_ID_ENV, "TEST-CLIENT");
-        env.put(FixAcceptorConfig.SOCKET_ACCEPT_PORT_ENV, Integer.toString(freePort()));
+        env.put(FixAcceptorConfig.SOCKET_ACCEPT_PORT_ENV, Integer.toString(ports[0]));
         env.put(FixAcceptorConfig.HEARTBTINT_ENV, "30");
         env.put(FixDropCopyConfig.BEGIN_STRING_ENV, "FIX.4.4");
         env.put(FixDropCopyConfig.SENDER_COMP_ID_ENV, "INTAFACED-TEST-DC");
         env.put(FixDropCopyConfig.TARGET_COMP_ID_ENV, "TEST-CLIENT-DC");
-        env.put(FixDropCopyConfig.SOCKET_ACCEPT_PORT_ENV, Integer.toString(freePort()));
+        env.put(FixDropCopyConfig.SOCKET_ACCEPT_PORT_ENV, Integer.toString(ports[1]));
         env.put(FixDropCopyConfig.HEARTBTINT_ENV, "30");
-        env.put(DropCopyIngestConfig.PORT_ENV, Integer.toString(freePort()));
+        env.put(DropCopyIngestConfig.PORT_ENV, Integer.toString(ports[2]));
         // Nothing listens here: no request in the matrix reaches matching.
         env.put(MatchingSubmitPort.BASE_URL_ENV, "http://127.0.0.1:9");
         env.put(ServiceAuth.SECRET_ENV, FLEET_SECRET);
@@ -290,12 +290,5 @@ class WireReplayTest {
             out.put(key.substring(1, key.length() - 1).replace("\\\"", "\"").replace("\\\\", "\\"), m.group(2));
         }
         return out;
-    }
-
-    private static int freePort() throws Exception {
-        try (ServerSocket socket = new ServerSocket(0)) {
-            socket.setReuseAddress(true);
-            return socket.getLocalPort();
-        }
     }
 }

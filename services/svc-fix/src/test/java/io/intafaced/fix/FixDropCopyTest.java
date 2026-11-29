@@ -746,8 +746,9 @@ class FixDropCopyTest {
         }
 
         static Dual start() throws Exception {
-            int orderPort = Pair.freePort();
-            int dropPort = Pair.freePort();
+            int[] ports = TestPorts.distinct(2);
+            int orderPort = ports[0];
+            int dropPort = ports[1];
             SessionConfigResult order = FixAcceptorConfig.fromOwner(
                     FixVersions.BEGINSTRING_FIX44, "INTAFACED", "CLIENT", Integer.toString(orderPort), "5", "");
             SessionConfigResult drop = FixDropCopyConfig.fromOwner(
