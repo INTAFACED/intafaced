@@ -4903,6 +4903,7 @@
       },
       "refusals": {
         "ops.announcement_not_found": "NOT_FOUND",
+        "ops.announcement_storage_unconfigured": "PRECONDITION_FAILED",
         "ops.announcement_withdrawn": "PRECONDITION_FAILED",
         "ops.banner_conflict": "CONFLICT",
         "ops.banner_window_invalid": "PRECONDITION_FAILED"
@@ -5104,7 +5105,9 @@
         "module": "core-ops",
         "plane": "fiat"
       },
-      "refusals": {},
+      "refusals": {
+        "ops.announcement_storage_unconfigured": "PRECONDITION_FAILED"
+      },
       "input": null,
       "output": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
