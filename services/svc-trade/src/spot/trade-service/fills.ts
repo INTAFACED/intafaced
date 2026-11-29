@@ -1004,43 +1004,33 @@ export type DropCopyFillNotice = Omit<DropCopyFillWire, 'source' | 'cumQty' | 'l
 /**
  * After ledger settle. Drop-copy is evidence — ingest failure must not unwind money.
  * Source is explicit (rfq) or proveable from the order (rest). Session-only omits.
- * CumQty, LeavesQty and AvgPx are the order's own, from the book after this fill (#11610); an order whose totals the
- * book cannot give is not sent, since svc-fix refuses a report without them.
+ * CumQty, LeavesQty and AvgPx are the order's own, from the book after this fill; an order whose totals the book
+ * cannot give is not sent, since svc-fix refuses a report without them.
  */
 export async function notifyDropCopyFill(svc: TradeServiceInternal, input: DropCopyFillNotice): Promise<void> {
   const source = input.source ?? (input.order !== undefined ? dropCopySourceForBookOrder(input.order) : null);
   if (source === null) return;
-  let totals: OrderFillTotals | null;
-  try {
-    totals = input.totals ?? (await loadOrderFillTotals(svc.sql, input.orderId));
-  } catch (err) {
-    console.warn(
-      `svc-trade: drop-copy order totals unreadable fillId=${input.fillId} — fill already settled`,
-      err instanceof Error ? err.message : String(err),
-    );
-    return;
-  }
-  if (totals === null) {
-    console.warn(`svc-trade: drop-copy fill not sent fillId=${input.fillId} — the book has no totals for order ${input.orderId}`);
-    return;
-  }
-  await fireDropCopyFill(svc.dropCopyIngest, {
-    cumQty: totals.cumQty,
-    leavesQty: totals.leavesQty,
-    avgPx: totals.avgPx,
-    fillId: input.fillId,
-    orderId: input.orderId,
-    userId: input.userId,
-    marketId: input.marketId,
-    side: input.side,
-    price: input.price,
-    qty: input.qty,
-    quoteAmount: input.quoteAmount,
-    feeAsset: input.feeAsset,
-    feeAmount: input.feeAmount,
-    sequence: input.sequence,
-    ts: input.ts,
-    source,
+  await fireDropCopyFill(svc.dropCopyIngest, input.fillId, async () => {
+    const totals = input.totals ?? (await loadOrderFillTotals(svc.sql, input.orderId));
+    if (totals === null) throw new Error(`the book has no totals for order ${input.orderId}`);
+    return {
+      fillId: input.fillId,
+      orderId: input.orderId,
+      userId: input.userId,
+      marketId: input.marketId,
+      side: input.side,
+      price: input.price,
+      qty: input.qty,
+      quoteAmount: input.quoteAmount,
+      feeAsset: input.feeAsset,
+      feeAmount: input.feeAmount,
+      cumQty: totals.cumQty,
+      leavesQty: totals.leavesQty,
+      avgPx: totals.avgPx,
+      sequence: input.sequence,
+      ts: input.ts,
+      source,
+    };
   });
 }
 

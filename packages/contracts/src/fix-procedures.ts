@@ -84,7 +84,7 @@ export const FIX_DROP_COPY_FILL = defineProcedure({
     quoteAmount: decimal,
     feeAsset: text,
     feeAmount: decimal,
-    /** The order's own totals after this fill, from svc-trade's book; a FIX ExecutionReport requires them (#11610). */
+    /** The order's own totals after this fill, from svc-trade's book; a FIX ExecutionReport requires them. */
     cumQty: decimal,
     leavesQty: decimal,
     avgPx: decimal,

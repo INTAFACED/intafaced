@@ -207,7 +207,6 @@ export async function convertExecuteFor(
         feeAmount: '0',
         ts: settledAt.toISOString(),
         source: DROP_COPY_SOURCE_RFQ,
-        // A convert is one whole fill of its quote: all of it filled at this one price, nothing left (#11610).
         totals: {
           cumQty: formatAmount(bound.quote.filledQty),
           leavesQty: '0',

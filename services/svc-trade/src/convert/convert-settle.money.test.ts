@@ -298,7 +298,7 @@ describe('svc-trade convert-settle (H8a PG-hard)', () => {
       expect(typeof dropCopySeen[0]!.qty).toBe('string');
       expect(typeof dropCopySeen[0]!.quoteAmount).toBe('string');
       expect(typeof dropCopySeen[0]!.feeAmount).toBe('string');
-      // A convert is one whole fill: the order's totals are this fill, nothing left (#11610).
+      // A convert is one whole fill: the order's totals are this fill, nothing left.
       expect(dropCopySeen[0]!.cumQty).toBe(dropCopySeen[0]!.qty);
       expect(dropCopySeen[0]!.cumQty).toBe('1');
       expect(dropCopySeen[0]!.leavesQty).toBe('0');
