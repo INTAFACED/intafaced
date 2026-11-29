@@ -170,6 +170,18 @@ describe('bridge transfers: start', () => {
       state: 'awaiting_burn',
     });
   });
+
+  it('preserves the waiting count when two tabs start a transfer at once (#10030)', async () => {
+    const w = world();
+    for (let i = 0; i < MAX_WAITING_PER_WALLET - 1; i++) await startTransfer(w.deps, { ...START, clientKey: `bridge-fill-${i}` });
+    const results = await Promise.allSettled([
+      startTransfer(w.deps, { ...START, clientKey: 'bridge-tab-one' }),
+      startTransfer(w.deps, { ...START, clientKey: 'bridge-tab-two', amount: '2' }),
+    ]);
+    expect(await w.store.countWaiting(WALLET)).toBe(MAX_WAITING_PER_WALLET);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(results).toContainEqual({ status: 'rejected', reason: refusal(BRIDGE_TOO_MANY_WAITING) });
+  });
 });
 
 describe('bridge transfers: the burn, the attestation and the mint', () => {
