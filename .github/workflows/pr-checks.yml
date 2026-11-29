@@ -122,8 +122,8 @@ jobs:
           plant="$RUNNER_TEMP/gitleaks-plant"
           check() { # <label> <want exit> <line>
             rm -rf "$plant" && mkdir -p "$plant" && printf '%s\n' "$3" > "$plant/plant.ts"
-            ./gitleaks detect --source "$plant" --no-git --config .gitleaks.toml --redact --no-banner >/dev/null 2>&1
-            got=$?
+            got=0 # Actions runs this under bash -e, so the exit code is caught here, not left to end the step
+            ./gitleaks detect --source "$plant" --no-git --config .gitleaks.toml --redact --no-banner >/dev/null 2>&1 || got=$?
             if [ "$got" -ne "$2" ]; then echo "::error::$1: gitleaks exited $got, wanted $2"; fail=1; else echo "ok: $1"; fi
           }
           fail=0
