@@ -301,12 +301,10 @@ export const features: readonly Feature[] = [
     id: 'bank-loans',
     label: 'Loans',
     paths: ['/bank/loans'],
-    status: 'live',
-    reason: 'Loan products and their terms come from svc-bank; on a test stack they are the labelled TEST products of the TEST seed',
-    unlock: 'already live',
+    status: 'blocked',
+    reason: 'Loan terms are set by operators, and loan accrual and the risk sweep are switched off on the local stack',
+    unlock: 'operator loan terms, then a proof run of this room',
     tab: 'money',
-    checked:
-      "Real-app journeys run 46289041521 on main at 1fffa44 (2026-11-29): J-bank-09 #1 opens Loans and applies for a seeded TEST product with the bank's own limits and rate, and J-bank-11 #1 to #6 open a loan from Loans, repay it and close it.",
   },
   {
     id: 'bank-cards',
