@@ -16,6 +16,13 @@ const TOKEN_B: Address = '0x7777777777777777777777777777777777777777';
 const edgeContext = createEdgeContext({ secret: 'a-liquidity-slippage-test-secret-length', serviceName: 'svc-protocol' });
 const anonymous = () => edgeContext({ headers: { 'x-intafaced-region': 'DE' }, id: 'req-anon' });
 
+/** The call's answer or its refusal, so a built call fails the `expect` and shows what was built. */
+const settle = (call: Promise<unknown>) =>
+  call.then(
+    (built) => ({ built }),
+    (refused: unknown) => ({ refused }),
+  );
+
 describe('liquidity builders enforce the 5000 bps slippage cap', () => {
   const client = {
     getBlockNumber: async () => 10n,
@@ -67,7 +74,7 @@ describe('liquidity builders enforce the 5000 bps slippage cap', () => {
   const api = createProtocolRouter(deps as ProtocolRouterDeps).createCaller(anonymous());
 
   it('buildAddLiquidity refuses PROTOCOL_SWAP_SLIPPAGE_BPS=10000 instead of emitting amount0Min=0', async () => {
-    await expect(
+    const outcome = await settle(
       api.amm.buildAddLiquidity({
         owner: OWNER,
         pool: POOL,
@@ -75,22 +82,22 @@ describe('liquidity builders enforce the 5000 bps slippage cap', () => {
         amount1Desired: '10000',
         minShares: '1',
       }),
-    ).rejects.toMatchObject({
-      code: 'PRECONDITION_FAILED',
-      message: expect.stringContaining('protocol.swap_slippage_unset'),
+    );
+    expect(outcome).toMatchObject({
+      refused: { code: 'PRECONDITION_FAILED', message: expect.stringContaining('protocol.swap_slippage_unset') },
     });
   });
 
   it('buildRemoveLiquidity refuses PROTOCOL_SWAP_SLIPPAGE_BPS=10000 instead of emitting amount0Min=0', async () => {
-    await expect(
+    const outcome = await settle(
       api.amm.buildRemoveLiquidity({
         owner: OWNER,
         pool: POOL,
         shares: '10000',
       }),
-    ).rejects.toMatchObject({
-      code: 'PRECONDITION_FAILED',
-      message: expect.stringContaining('protocol.swap_slippage_unset'),
+    );
+    expect(outcome).toMatchObject({
+      refused: { code: 'PRECONDITION_FAILED', message: expect.stringContaining('protocol.swap_slippage_unset') },
     });
   });
 });
