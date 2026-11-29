@@ -1,7 +1,7 @@
 // World: restart
 import { test, expect } from './journey.mjs';
 import { draftNotice, publishNotice, publishedNotices } from './notices.mjs';
-import { configureStatusPage, findSubscriber, recordReading, statusDefinition } from './status-page.mjs';
+import { configureStatusPage, failingNonce, findSubscriber, recordReading, statusDefinition } from './status-page.mjs';
 import { ORIGIN, restartWith, restartWithSetting, statusMail } from './stack.mjs';
 
 // J-support-public-07, in the running app (docs/roadmap/journeys.json): a signed-out visitor checks /status and sees
@@ -306,11 +306,12 @@ test(`${J} #6 subscribe to status updates by email: proof of work in the browser
   await configureStatusPage({ components: COMPONENTS, ...TEST_VALUES, ...TEST_SAFEGUARDS });
   // A request whose proof of work does not hold is refused, and no subscriber or confirmation is stored for it.
   const challenge = await publicMutate('statusPage.subscriptions.challenge');
-  const token = challenge.json.result.data.token;
+  const { token, bits } = challenge.json.result.data;
+  expect(bits).toBe(TEST_SAFEGUARDS.challengeBits);
   const refused = await publicMutate('statusPage.subscriptions.subscribe', {
     email: SUBSCRIBER,
     componentIds: null,
-    challenge: { token, nonce: 'zzzzzzzz' },
+    challenge: { token, nonce: failingNonce(token, bits) },
   });
   expect(refused.status).toBe(400);
   expect(JSON.stringify(refused.json)).toContain('status.challenge_failed');
