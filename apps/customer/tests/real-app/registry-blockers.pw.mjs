@@ -27,16 +27,13 @@ const SWEEP = {
   'bank-recovery-claim': { proof: 'its reason is that its journey does not yet prove the claim' },
   'bank-direct-debits': { at: '/bank/direct-debits', shows: 'not a scheme, not a creditor anyone knows' },
   'bank-rules': { at: '/bank/rules', shows: 'Not connected in this build, so nothing is sent here.' },
-  'bank-loan-apply': {
-    silent:
-      'the page as opened shows only the loan picker; the unset rate tiers, term and fee read "not set" only once a product is picked',
-  },
+  'bank-loan-apply': { at: '/bank/loans/apply', shows: 'The bank has published no rate tiers and no fixed terms' },
   'bank-loan-detail': {
     proof: 'a loan detail names its unset payoff fee only for an open loan, and none can be opened (bank-loan-apply, bank-loans)',
   },
   'bank-statements': { silent: 'the past-balance refusal shows only after Download is pressed' },
   'bank-calendar': { at: '/bank/calendar', shows: 'no bill payment partner is connected' },
-  'bank-loans': { silent: 'the room lists the seeded TEST products but does not say that their rate tiers are unset' },
+  'bank-loans': { at: '/bank/loans', shows: 'The bank has published no rate tiers and no fixed terms' },
   'bank-cards': { at: '/bank/cards', shows: 'no live card issuer is connected' },
   'bank-ramps': { at: '/bank/ramps', shows: 'No payment provider is connected.' },
   'bank-analytics': { proof: 'its reason is that no journey proves the room' },
