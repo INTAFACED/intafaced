@@ -1,3 +1,4 @@
+import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { z, type ZodType } from 'zod';
 import {
@@ -40,7 +41,7 @@ const UNKNOWN = 'reply.unknown';
  * (the same write path as the account's watchlists, `rebaseAndWrite`): a change runs on the list as read, and on a conflict
  * on the newer list once more. Only the signed-in account's own list is ever read.
  */
-function useAccountList<T>(
+function useAccountList<T extends JsonValue>(
   namespace: Namespace,
   schema: ZodType<{ version: number; value: T[] | null }>,
   stored: ZodType<{ version: number; value: T[] | null }>,

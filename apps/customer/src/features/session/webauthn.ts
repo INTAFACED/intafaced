@@ -4,6 +4,8 @@ import { sessionSchema, type Session } from './session';
 import { IDENTITY_AUTH_STEP_UP_OPTIONS } from '@intafaced/contracts/identity-auth-procedures';
 import { IDENTITY_WEBAUTHN_AUTH_OPTIONS, IDENTITY_WEBAUTHN_REGISTER_OPTIONS } from '@intafaced/contracts/identity-webauthn-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
+import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
+import { extensionResults } from '../../shared/passkey-extensions';
 
 function bytes(value: string): ArrayBuffer {
   const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
@@ -94,7 +96,7 @@ export async function signInWithPasskey(
             signature: base64url(response.signature),
             userHandle: response.userHandle ? base64url(response.userHandle) : null,
           },
-          clientExtensionResults: credential.getClientExtensionResults(),
+          clientExtensionResults: extensionResults(credential),
         },
       },
       sessionSchema,
@@ -141,7 +143,7 @@ export async function enrollPasskey(api: ApiClient): Promise<ApiResult<{ credent
           attestationObject: base64url(response.attestationObject),
           transports: response.getTransports(),
         },
-        clientExtensionResults: credential.getClientExtensionResults(),
+        clientExtensionResults: extensionResults(credential),
       },
       z.object({ credentialId: z.string() }),
     );
@@ -158,7 +160,7 @@ export type PasskeyAssertion = {
   rawId: string;
   type: 'public-key';
   response: { clientDataJSON: string; authenticatorData: string; signature: string; userHandle: string | null };
-  clientExtensionResults: Record<string, unknown>;
+  clientExtensionResults: Record<string, JsonValue>;
 };
 type Failed = Extract<ApiResult<never>, { ok: false }>;
 const passkeyFailure = (code: string, reason: Failed['reason'] = 'error'): Failed => ({ ok: false, reason, message: code, code });
@@ -220,7 +222,7 @@ export async function signAssertion(
           signature: base64url(response.signature),
           userHandle: response.userHandle ? base64url(response.userHandle) : null,
         },
-        clientExtensionResults: credential.getClientExtensionResults() as Record<string, unknown>,
+        clientExtensionResults: extensionResults(credential),
       },
     };
   } catch (error) {

@@ -4,6 +4,7 @@
  * runs on the record as read, and on a conflict once more on the newer record. Only the signed-in account's own record is
  * ever read.
  */
+import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ZodType } from 'zod';
 import { useSession } from '../session';
@@ -24,7 +25,7 @@ export const REPLY_UNKNOWN = 'reply.unknown';
 const isConflict = (result: Failure) => result.status === 409 || result.code === 'CONFLICT' || result.message.includes(CONFLICT);
 const isUncertain = (result: Failure) => result.reason === 'uncertain' || result.reason === 'unreachable';
 
-export function useAccountRecord<T>(options: {
+export function useAccountRecord<T extends JsonValue>(options: {
   namespace: string;
   schema: ZodType<{ version: number; value: T | null }>;
   /** The reply to a stored write: the schema with `outcome: 'stored'`. */

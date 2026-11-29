@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
 import {
   KYC_PROFILE_STEPS,
   kycProfileDraftExactSchema,
@@ -256,7 +257,7 @@ function GuidedStep({
   caps: KycProfileUploadCaps | null;
   busy: boolean;
   onProblem: (problem: Problem | null) => void;
-  onSave: (step: KycProfileFieldStep, fields: Record<string, unknown>) => void;
+  onSave: (step: KycProfileFieldStep, fields: Record<string, JsonValue>) => void;
   onUpload: (file: File) => void;
   onSend: () => void;
 }) {
@@ -287,7 +288,7 @@ function GuidedStep({
   );
   const trimmed = (key: string) => (values[key] ?? '').trim();
   const optional = (key: string) => trimmed(key) || null;
-  const submit = (event: FormEvent, fields: Record<string, unknown>) => {
+  const submit = (event: FormEvent, fields: Record<string, JsonValue>) => {
     event.preventDefault();
     onSave(step as KycProfileFieldStep, fields);
   };

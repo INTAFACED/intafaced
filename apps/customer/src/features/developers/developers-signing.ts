@@ -6,6 +6,6 @@ import type { ApiClient, ApiResult } from '../../shared/api';
  * and one TEST request signed by the service's own signer. Public: the pages read it before anyone signs in, so the
  * window a page names is the one the server enforces, never a number written here.
  */
-export function readSigningPolicy(api: Pick<ApiClient, 'query'>, signal?: AbortSignal): Promise<ApiResult<RequestSigningPolicy>> {
+export function readSigningPolicy(api: Pick<ApiClient, 'query' | 'call'>, signal?: AbortSignal): Promise<ApiResult<RequestSigningPolicy>> {
   return api.query('identity', 'requestSigningPolicy', undefined, requestSigningPolicySchema, signal ? { signal } : {});
 }

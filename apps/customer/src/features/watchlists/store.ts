@@ -7,6 +7,7 @@
  * never an empty record that a write would then overwrite from version 0.
  * A refusal from the owner's caps (or a blank cap) comes back with its identity code, so the screen can say why nothing was saved.
  */
+import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { z, type ZodType } from 'zod';
 import {
@@ -49,7 +50,7 @@ export function refusalCode(message: string | undefined): string {
 }
 
 /** One account record (a namespace), read and written with compare-and-set. `read` checks a get; `stored` checks a set's reply. */
-export function useAccountRecord<T>(
+export function useAccountRecord<T extends JsonValue>(
   namespace: string,
   schemas: { read: ZodType<{ version: number; value: T | null }>; stored: ZodType<{ version: number; value: T | null }> },
   requestId: (userId: string, ifVersion: number, value: T) => string,

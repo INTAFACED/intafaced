@@ -1,6 +1,6 @@
 import { stepUpTokenSchema } from '@intafaced/contracts/identity-account-room';
 import type { ApiClient, ApiResult } from '../../shared/api';
-import { requestPasskeyAssertion } from '../session';
+import { requestPasskeyAssertion, type PasskeyAssertion } from '../session';
 
 /** What the person answers with: a 6-digit authenticator code, a recovery code, or a passkey. */
 export type WithdrawStepUpMethod = { code: string } | { passkey: true };
@@ -19,7 +19,7 @@ export async function mintWithdrawToken(
   method: WithdrawStepUpMethod,
   signal?: AbortSignal,
 ): Promise<ApiResult<WithdrawToken>> {
-  let proof: { totpCode: string } | { webauthn: unknown };
+  let proof: { totpCode: string } | { webauthn: PasskeyAssertion };
   if ('code' in method) {
     const code = method.code.trim();
     if (!CODE.test(code)) return { ok: false, reason: 'invalid_response', message: 'stepUp.code_malformed', code: 'stepUp.code_malformed' };

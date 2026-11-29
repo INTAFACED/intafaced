@@ -96,10 +96,11 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
 
   function rename(credentialId: string, method: 'code' | 'passkey', element: HTMLFormElement) {
     const label = cleanName(String(new FormData(element).get('name') ?? ''));
+    if (!label) return setProblem('invalidName');
     return confirmed(
       element,
       method,
-      (requestId) => (label ? renameStepUp(credentialId, label, requestId) : null),
+      (requestId) => renameStepUp(credentialId, label, requestId),
       (requestId, stepUpApprovalId) =>
         api.mutate('identity', 'renamePasskey', { credentialId, label, clientRequestId: requestId, stepUpApprovalId }, renamed),
       t('saved'),

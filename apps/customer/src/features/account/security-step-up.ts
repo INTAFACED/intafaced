@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { signAssertion } from '../session';
+import type { SamePersonActionType } from '@intafaced/contracts/action-approval';
 
 const begun = z
   .object({
@@ -24,7 +25,13 @@ const approved = z.object({ stepUpApprovalId: z.string().min(1) }).passthrough()
 
 // `target` is left out for a door that names none (the anti-phishing code is never sent as a target).
 // `amount` is sent for a door that binds one (a send's amount), exactly as the fields carry it.
-export type StepUpBegin = { scope: string; purpose: string; target?: string; amount?: string; fields: Record<string, string> };
+export type StepUpBegin = {
+  scope: SamePersonActionType;
+  purpose: string;
+  target?: string;
+  amount?: string;
+  fields: Record<string, string>;
+};
 export type StepUpMethod = { totpCode: string } | { passkey: true };
 
 /**
