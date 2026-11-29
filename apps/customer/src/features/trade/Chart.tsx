@@ -177,12 +177,12 @@ type Engine = {
   HistogramSeries: unknown;
 };
 function chartAppearance(box: Element | null) {
-  const v = boxColours(box),
-    up = v('--chart-up') || v('--color-positive') || '#c8f64a',
-    down = v('--chart-down') || v('--color-negative') || '#f05a68',
-    background = v('--color-shell') || '#111111',
-    text = v('--color-muted') || '#a3a3a3',
-    divider = v('--color-divider') || '#262626';
+  const css = { getPropertyValue: boxColours(box) },
+    up = css.getPropertyValue('--chart-up').trim() || css.getPropertyValue('--color-positive').trim() || '#c8f64a',
+    down = css.getPropertyValue('--chart-down').trim() || css.getPropertyValue('--color-negative').trim() || '#f05a68',
+    background = css.getPropertyValue('--color-shell').trim() || '#111111',
+    text = css.getPropertyValue('--color-muted').trim() || '#a3a3a3',
+    divider = css.getPropertyValue('--color-divider').trim() || '#262626';
   return {
     chart: {
       layout: { background: { color: background }, textColor: text },
