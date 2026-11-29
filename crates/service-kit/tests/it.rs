@@ -6,6 +6,8 @@
 mod access_kid;
 #[path = "counts_as_money.rs"]
 mod counts_as_money;
+#[path = "envelope_accept.rs"]
+mod envelope_accept;
 #[path = "extreme_input_fails_closed.rs"]
 mod extreme_input_fails_closed;
 #[path = "integer_aliases.rs"]
