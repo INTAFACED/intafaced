@@ -1,3 +1,4 @@
+-- intafaced:destructive history_datasets.market_id drops NOT NULL: a venue market's file names venue_id instead; the new history_datasets_one_source_ck requires exactly one of the two, so no file loses its source
 -- Historical market data downloads on the launch desk (RC-cex-spot-05; J-cex-spot-15 #10): with our own book off, the
 -- files are the venue's public prints and book on a market we list, as svc-trade read them (src/spot/venue-history.ts).
 -- Public market data only: no account identifier, no order id.
