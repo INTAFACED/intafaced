@@ -146,20 +146,20 @@ const BETA_CADENCE_SECONDS = 300;
 const BETA_USER_VENUE = 'hl-testnet';
 
 /**
- * The beta's ceiling on signatures at the owner's paid wallet provider in one calendar month (UTC): the owner's number,
- * blank until he sets it. Blank, svc-protocol refuses every signature there (`wallet.paid_signature_ceiling_unset`) and
- * the beta stays on the TEST provider (BETA_WALLET_PROVIDER).
+ * The beta's ceiling on signatures at the owner's paid wallet provider in one calendar month (UTC): 400, inside the
+ * owner's recorded monthly budget for one beta service (project-state#4094). Blank (null), svc-protocol refuses every
+ * signature there (`wallet.paid_signature_ceiling_unset`) and the beta stays on the TEST provider (BETA_WALLET_PROVIDER).
  */
-export const BETA_PAID_SIGNATURES_PER_MONTH = null;
+export const BETA_PAID_SIGNATURES_PER_MONTH = 400;
 
 /**
  * Where the beta makes each new tester's wallet, and the one place to switch it (#11092). `test`: the labelled TEST
  * provider the stack runs on loopback, which spends nothing outside. `turnkey`: the owner's wallet provider, with his
  * keys from the box's sealed vendors.local.json (a start without that file refuses, naming it). Its free plan's 25
- * signatures a month went on our own walks, so until testers are invited the beta runs the TEST provider, and while it
- * does the TEST mailbox refuses every new invitee (invitesRefused), so wave 0 cannot start on the stand-in. The owner
- * buys the paid plan right before testers are invited (project-state#4094, 27 Nov); then this reads `turnkey`, and one
- * walk passes on it before the first invite. A tester's existing wallet keeps signing where it was made, which
+ * signatures a month went on our own walks, so the beta ran the TEST provider until the paid-signature ceiling was set,
+ * and while it does the TEST mailbox refuses every new invitee (invitesRefused), so wave 0 cannot start on the stand-in.
+ * With the ceiling set this reads `turnkey`, on the owner's paid plan (project-state#4094), and one walk passes on it
+ * before the first invite. A tester's existing wallet keeps signing where it was made, which
  * svc-protocol's status names for that wallet. `beta-host.mjs status` names the provider on.
  *
  * On `turnkey` only invited testers' new wallets are made there (#11567): an account an automated walker signs up
@@ -169,7 +169,12 @@ export const BETA_PAID_SIGNATURES_PER_MONTH = null;
  * calendar month's (UTC) BETA_PAID_SIGNATURES_PER_MONTH; past it svc-protocol and svc-trade prepare nothing. The beta
  * runs `turnkey` only once that ceiling is set: blank, it stays on the TEST provider and spends nothing there.
  */
-export const BETA_WALLET_PROVIDER = BETA_PAID_SIGNATURES_PER_MONTH === null ? 'test' : 'turnkey';
+export const BETA_WALLET_PROVIDER = walletProviderFor(BETA_PAID_SIGNATURES_PER_MONTH);
+
+/** The provider the beta runs under a paid-signature `ceiling`: blank (null), the TEST provider; set, the owner's. */
+function walletProviderFor(ceiling) {
+  return ceiling === null ? 'test' : 'turnkey';
+}
 
 /** Why a new invitee is refused on `provider`, or null when invites are open (the owner's provider is on). */
 export function invitesRefused(provider = BETA_WALLET_PROVIDER) {
@@ -204,20 +209,22 @@ const PROVIDER_WORDS = { test: 'the TEST provider', turnkey: "the owner's wallet
  * `LOCAL_STACK_CHAIN_HISTORY=3600` keeps the TEST chain's last hour of block states (it mines one a second) instead of
  * every block's: unbounded, the chain held 26 GB of the box's memory after 21 hours (local-test-chain.mjs anvilArgs).
  */
-const BETA_STACK_SETTINGS = Object.freeze({
-  LOCAL_STACK_PUBLIC_ORIGIN: PUBLIC_ORIGIN,
-  LOCAL_STACK_USER_VENUE: BETA_USER_VENUE,
-  // The stack reaches the live test network only with this beside hl-testnet; builders' stacks on this box lack it (#11061).
-  LOCAL_STACK_LIVE_TEST_NETWORK: 'on',
-  LOCAL_STACK_TEST_MARKETS: 'off',
-  LOCAL_STACK_VALUATION_PRICES: 'test',
-  LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: BETA_WALLET_PROVIDER,
-  LOCAL_STACK_EMBEDDED_WALLET_WALKERS: AGENTS_INVITE_PREFIX,
-  ...(BETA_PAID_SIGNATURES_PER_MONTH === null ? {} : { LOCAL_STACK_PAID_SIGNATURES_PER_MONTH: String(BETA_PAID_SIGNATURES_PER_MONTH) }),
-  LOCAL_STACK_CUSTODY_LAYER: LAUNCH_CUSTODY_LAYER,
-  LOCAL_STACK_PROFILE: 'launch-desk',
-  LOCAL_STACK_CHAIN_HISTORY: '3600',
-});
+const betaStackSettings = (ceiling) =>
+  Object.freeze({
+    LOCAL_STACK_PUBLIC_ORIGIN: PUBLIC_ORIGIN,
+    LOCAL_STACK_USER_VENUE: BETA_USER_VENUE,
+    // The stack reaches the live test network only with this beside hl-testnet; builders' stacks on this box lack it (#11061).
+    LOCAL_STACK_LIVE_TEST_NETWORK: 'on',
+    LOCAL_STACK_TEST_MARKETS: 'off',
+    LOCAL_STACK_VALUATION_PRICES: 'test',
+    LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: walletProviderFor(ceiling),
+    LOCAL_STACK_EMBEDDED_WALLET_WALKERS: AGENTS_INVITE_PREFIX,
+    ...(ceiling === null ? {} : { LOCAL_STACK_PAID_SIGNATURES_PER_MONTH: String(ceiling) }),
+    LOCAL_STACK_CUSTODY_LAYER: LAUNCH_CUSTODY_LAYER,
+    LOCAL_STACK_PROFILE: 'launch-desk',
+    LOCAL_STACK_CHAIN_HISTORY: '3600',
+  });
+const BETA_STACK_SETTINGS = betaStackSettings(BETA_PAID_SIGNATURES_PER_MONTH);
 /** The custody switch every process of the beta stack runs (BETA_STACK_SETTINGS), as launch does. */
 export const BETA_CUSTODY = BETA_STACK_SETTINGS.LOCAL_STACK_CUSTODY_LAYER;
 /**
@@ -242,14 +249,18 @@ function walkerEmail(raw) {
   return email.startsWith(AGENTS_INVITE_PREFIX) && /^[a-z0-9._-]{1,120}@local-test\.invalid$/.test(email) ? email : null;
 }
 
-/** BETA_STACK_SETTINGS, with the opted-in walk's email when there is one: a change of it restarts the stack whole. */
-export function stackSettings(paths) {
+/**
+ * BETA_STACK_SETTINGS (under the paid-signature `ceiling`), with the opted-in walk's email when there is one: a change of
+ * it restarts the stack whole.
+ */
+export function stackSettings(paths, ceiling = BETA_PAID_SIGNATURES_PER_MONTH) {
+  const settings = betaStackSettings(ceiling);
   const email = ownerWalkEmail(paths);
-  return email ? { ...BETA_STACK_SETTINGS, LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK: email } : BETA_STACK_SETTINGS;
+  return email ? { ...settings, LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK: email } : settings;
 }
 
-const settingsLine = (paths) =>
-  Object.entries(stackSettings(paths))
+const settingsLine = (paths, ceiling) =>
+  Object.entries(stackSettings(paths, ceiling))
     .map(([k, v]) => `${k}=${v}`)
     .join(' ');
 
@@ -259,7 +270,7 @@ const settingsLine = (paths) =>
  * reach, and its TEST market re-quotes and its lake captures every BETA_CADENCE_SECONDS. Its database keeps crash
  * durability, so a box restart keeps the testers' accounts (#10352).
  */
-export const stackEnv = (paths, env = process.env, hasAnvil = fs.existsSync(paths.anvil)) => ({
+export const stackEnv = (paths, env = process.env, hasAnvil = fs.existsSync(paths.anvil), ceiling = BETA_PAID_SIGNATURES_PER_MONTH) => ({
   ...env,
   ...(hasAnvil && !env.LOCAL_STACK_ANVIL_BIN ? { LOCAL_STACK_ANVIL_BIN: paths.anvil } : {}),
   LOCAL_STACK_SLOT: String(BETA_SLOT),
@@ -273,7 +284,7 @@ export const stackEnv = (paths, env = process.env, hasAnvil = fs.existsSync(path
   LOCAL_STACK_QUANT_LAKE_CAPTURE_SECONDS: String(BETA_CADENCE_SECONDS),
   // The beta's Customer build shows only rooms finished in Volt (apps/customer/src/app/beta-volt.ts).
   INTAFACED_BETA_VOLT_ONLY: '1',
-  ...stackSettings(paths),
+  ...stackSettings(paths, ceiling),
 });
 
 /**
@@ -281,9 +292,9 @@ export const stackEnv = (paths, env = process.env, hasAnvil = fs.existsSync(path
  * launch that exits 0) names other settings or none. A stack update restarts svc-trade only when backend source moved,
  * so a changed setting alone would never reach it.
  */
-function settingsChanged(paths) {
+function settingsChanged(paths, ceiling) {
   try {
-    return fs.readFileSync(paths.settings, 'utf8').trim() !== settingsLine(paths);
+    return fs.readFileSync(paths.settings, 'utf8').trim() !== settingsLine(paths, ceiling);
   } catch {
     return true;
   }
@@ -737,12 +748,12 @@ function log(paths, line) {
   } catch {}
 }
 
-function writeStatus(paths, status) {
+function writeStatus(paths, status, provider = BETA_WALLET_PROVIDER) {
   fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
   const tmp = `${paths.status}.${process.pid}.tmp`;
   fs.writeFileSync(
     tmp,
-    `${JSON.stringify({ link: BETA_LINK, mailbox: MAILBOX_LINK, at: new Date().toISOString(), walletProvider: BETA_WALLET_PROVIDER, invitesRefused: invitesRefused(), ...status }, null, 2)}\n`,
+    `${JSON.stringify({ link: BETA_LINK, mailbox: MAILBOX_LINK, at: new Date().toISOString(), walletProvider: provider, invitesRefused: invitesRefused(provider), ...status }, null, 2)}\n`,
   );
   fs.renameSync(tmp, paths.status);
 }
@@ -943,12 +954,16 @@ const roundIo = {
   anvil: ensureAnvil,
   sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   now: () => Date.now(),
+  /** The month's paid-signature ceiling the round starts the stack under; its provider follows (walletProviderFor). */
+  paidCeiling: BETA_PAID_SIGNATURES_PER_MONTH,
   /** Whether the checkout now holds another supervisor than the one running (its settings may differ from this copy's). */
   newer: (paths) => SELF.startsWith(paths.checkout + path.sep) && selfHash() !== LOADED,
 };
 
 export async function round(paths = betaPaths(), io = {}) {
-  const { git, run, check: checkWith, readied: readiedWith, anvil, sleep, now, newer } = { ...roundIo, ...io };
+  const { git, run, check: checkWith, readied: readiedWith, anvil, sleep, now, newer, paidCeiling } = { ...roundIo, ...io };
+  const provider = walletProviderFor(paidCeiling);
+  const finish = (p, status) => finishRound(p, status, provider);
   fs.mkdirSync(paths.state, { recursive: true, mode: 0o700 });
   const noCheckout = ensureCheckout(paths);
   if (noCheckout) return finish(paths, { state: 'down', reason: noCheckout });
@@ -1016,9 +1031,9 @@ export async function round(paths = betaPaths(), io = {}) {
   };
   const chain = anvil(paths);
   log(paths, chain.line);
-  const settingsNew = settingsChanged(paths);
+  const settingsNew = settingsChanged(paths, paidCeiling);
   const otherCustody = bookOnOtherCustody(paths);
-  const env = stackEnv(paths);
+  const env = stackEnv(paths, process.env, fs.existsSync(paths.anvil), paidCeiling);
   const mainAt = mainTarget;
   // A tester never meets the stack half-built (#10299): from before the checkout moves until the stack is readied, the
   // status reads `updating`, and the front shows its updating page instead of the app. A launch on a stack that was up and
@@ -1026,15 +1041,19 @@ export async function round(paths = betaPaths(), io = {}) {
   const warm =
     !chain.fresh && !settingsNew && !otherCustody && step === 'launch' && prev.state === 'up' && (await readiedWith(BETA_LINK)).ok;
   const updating = (reason, from, to) =>
-    writeStatus(paths, {
-      state: 'updating',
-      reason,
-      sha: from,
-      target: to,
-      since: new Date(now()).toISOString(),
-      updatedAt: prev.updatedAt,
-      mainAt,
-    });
+    writeStatus(
+      paths,
+      {
+        state: 'updating',
+        reason,
+        sha: from,
+        target: to,
+        since: new Date(now()).toISOString(),
+        updatedAt: prev.updatedAt,
+        mainAt,
+      },
+      provider,
+    );
   if (!warm)
     updating(
       step !== 'update' ? 'starting what is down' : held ? `going back to ${target.slice(0, 9)}` : `moving to main ${target.slice(0, 9)}`,
@@ -1058,7 +1077,7 @@ export async function round(paths = betaPaths(), io = {}) {
     }
     const stackCli = path.join(paths.checkout, 'tooling', 'scripts', 'local-test-stack.mjs');
     const launched = await run(paths, 'node', [stackCli, 'start', 'verify', 'launch'], { cwd: paths.checkout, env });
-    if (launched === 0) fs.writeFileSync(paths.settings, `${settingsLine(paths)}\n`);
+    if (launched === 0) fs.writeFileSync(paths.settings, `${settingsLine(paths, paidCeiling)}\n`);
     const check = await checkWith(paths.state, BETA_LINK);
     for (const l of check.lines) log(paths, `check: ${l}`);
     if (!check.ok) {
@@ -1085,7 +1104,7 @@ export async function round(paths = betaPaths(), io = {}) {
 
   if (chain.fresh) log(paths, 'anvil: new or changed, so the stack is stopped and started whole on its TEST chain');
   else if (settingsNew || otherCustody)
-    log(paths, `settings: ${settingsLine(paths)} are new, so the stack is stopped and started whole on them`);
+    log(paths, `settings: ${settingsLine(paths, paidCeiling)} are new, so the stack is stopped and started whole on them`);
   const whole = chain.fresh || settingsNew || Boolean(otherCustody);
   if (step === 'update') {
     // Stop before the move only when the stack must start whole; otherwise the launch after the move restarts what moved.
@@ -1146,8 +1165,8 @@ export async function round(paths = betaPaths(), io = {}) {
   }
 }
 
-function finish(paths, status) {
-  writeStatus(paths, status);
+function finishRound(paths, status, provider) {
+  writeStatus(paths, status, provider);
   log(paths, `round: ${status.state}${status.reason ? `: ${status.reason}` : ''}`);
   return status;
 }
@@ -1224,7 +1243,7 @@ async function serve(paths) {
     try {
       await round(paths);
     } catch (err) {
-      finish(paths, { state: 'down', reason: `round threw: ${err.message}` });
+      finishRound(paths, { state: 'down', reason: `round threw: ${err.message}` });
     }
     try {
       for (const line of refusedPass({ status: readJson(paths.status, {}), file: refusedIssuePath(paths.root), deps: ghDeps() }))
