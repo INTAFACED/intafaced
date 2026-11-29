@@ -148,11 +148,12 @@ impl Reconciler<'_> {
         let Some(d) = report.balances.drift.first() else {
             return Ok(());
         };
-        // The catalogue's check of the payload (`validatePayload`).
+        // The catalogue's check of the payload (`validatePayload`). Every amount is signed: a treasury account stands
+        // for the outside world and may sit below zero (docs/adr/2026-11-10-launch-money-model.md).
         let valid = guid(&d.account_id)
             && (1..=16).contains(&d.asset_id.chars().count())
-            && decimal(&d.cached, false)
-            && decimal(&d.replayed, false)
+            && decimal(&d.cached, true)
+            && decimal(&d.replayed, true)
             && decimal(&d.difference, true);
         if !valid {
             return Err(StoreError::new(
@@ -642,7 +643,11 @@ mod tests {
             corrupt_amount_fields: Vec::new(),
         };
         let published = reconciler.publish_drift(&report);
-        assert!(published.is_ok(), "{:?}", published.err().map(|e| e.message));
+        assert!(
+            published.is_ok(),
+            "{:?}",
+            published.err().map(|e| e.message)
+        );
         let pages = bus.emitted(DRIFT_SUBJECT);
         assert_eq!(pages.len(), 1);
     }
