@@ -30,6 +30,8 @@ mod journal_codec;
 mod journal_file;
 #[path = "journal_replay.rs"]
 mod journal_replay;
+#[path = "journal_snapshot.rs"]
+mod journal_snapshot;
 #[path = "liquidity_book.rs"]
 mod liquidity_book;
 #[path = "liquidity_doors.rs"]
