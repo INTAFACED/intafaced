@@ -71,10 +71,10 @@ export class OperationIdentityDecisions {
     if ('account_id' in row && row.account_id !== null && row.account_id !== subject.subAccountId)
       return { subject, expiresAt: row.expires_at, refusal: 'auth.sub_account_denied' };
     if (subject.subAccountId) {
-      const [sub] = await tx<Array<{ parent_user_id: string; revoked: boolean }>>`
-        SELECT parent_user_id, revoked FROM sub_accounts WHERE id = ${subject.subAccountId} FOR SHARE
+      const [sub] = await tx<Array<{ parent_user_id: string; revoked: boolean; frozen: number | string }>>`
+        SELECT parent_user_id, revoked, frozen FROM sub_accounts WHERE id = ${subject.subAccountId} FOR SHARE
       `;
-      if (!sub || sub.parent_user_id !== subject.userId || sub.revoked)
+      if (!sub || sub.parent_user_id !== subject.userId || sub.revoked || Number(sub.frozen) !== 0)
         return { subject, expiresAt: row.expires_at, refusal: 'auth.sub_account_denied' };
     }
     return { subject, expiresAt: row.expires_at, refusal: null };
