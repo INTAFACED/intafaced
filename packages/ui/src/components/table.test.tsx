@@ -182,6 +182,11 @@ describe('Table virtualisation', () => {
     expect(html()).not.toContain('min-width');
   });
 
+  it('an empty selectable table that scrolls sideways still lets the keyboard reach its scroller', () => {
+    const out = html({ minWidth: 640, rows: [], selection: 'single' });
+    expect(out).toMatch(/data-slot="table-scroll" role="region" aria-label="Test rows" tabindex="0"/);
+  });
+
   it('dense rows fit more rows in the same height', () => {
     const count = (density: 'dense' | 'comfortable') =>
       html({ rows: many, virtualize: true, maxHeight: 300, density }).match(/data-slot="table-row"/g)!.length;
