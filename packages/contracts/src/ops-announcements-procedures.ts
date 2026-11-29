@@ -30,7 +30,7 @@ export const OPS_ANNOUNCEMENTS_LIST = defineProcedure({
   kind: 'query',
   path: 'announcements.list',
   access: { caller: 'scope', scope: 'admin:read', module: 'core-ops', plane: 'fiat' },
-  refusals: {},
+  refusals: { 'ops.announcement_storage_unconfigured': 'PRECONDITION_FAILED' },
   input: NO_INPUT,
   output: announcementsListOutputSchema,
   samples: [{ verdict: 'accept' }],
@@ -44,6 +44,7 @@ export const OPS_ANNOUNCEMENTS_CHANGE = defineProcedure({
   access: { caller: 'scope', scope: 'admin:write', module: 'core-ops', plane: 'fiat' },
   refusals: {
     'ops.announcement_not_found': 'NOT_FOUND',
+    'ops.announcement_storage_unconfigured': 'PRECONDITION_FAILED',
     'ops.announcement_withdrawn': 'PRECONDITION_FAILED',
     'ops.banner_conflict': 'CONFLICT',
     'ops.banner_window_invalid': 'PRECONDITION_FAILED',
