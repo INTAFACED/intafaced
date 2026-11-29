@@ -10,7 +10,6 @@ import { AuthService } from './auth-service.js';
 import { TrustedDeviceError } from './trusted-devices.js';
 import { RankService } from '../rank/rank-service.js';
 import { LOCAL_TEST_DEVICE_KEY } from '../../../../tooling/scripts/local-test-device.mjs';
-import { retrustOldTestAccountsSql } from '../../../../tooling/scripts/local-test-retrust.mjs';
 
 /**
  * An existing LOCAL TEST state folder after an update (intafaced#6419). Accounts made before the new-device check
@@ -19,7 +18,7 @@ import { retrustOldTestAccountsSql } from '../../../../tooling/scripts/local-tes
  * would have trusted it ("sign-in"), and for no other account. Every value here is a TEST fixture.
  */
 
-const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@127.0.0.1:15491/intafaced_test';
+const DB_URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@127.0.0.1:15491/intafaced_test';
 const PASSWORD = 'a long enough sign-in passphrase';
 
 const drizzleDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
@@ -37,7 +36,14 @@ const tokenConfig = {
 };
 const webauthnConfig = { rpID: 'localhost', rpName: 'INTAFACED', origin: 'http://localhost:3000' };
 
-const available = await postgresAvailable(URL);
+const available = await postgresAvailable(DB_URL);
+
+/**
+ * The stack's re-trust step, loaded at run time so that on the code before the fix this file still loads and fails by
+ * its own `expect` (the step is missing), not by an import.
+ */
+const RETRUST_MODULE = new URL('../../../../tooling/scripts/local-test-retrust.mjs', import.meta.url).href;
+const stackStep = (await import(RETRUST_MODULE).catch(() => ({}))) as { retrustOldTestAccountsSql?: (schema: string) => string };
 
 if (!available) {
   describe.skip('local test re-trust (Postgres unavailable)', () => {
@@ -46,7 +52,7 @@ if (!available) {
 } else {
   const db: TestDb = await createTestDb({
     service: 'identity',
-    url: URL,
+    url: DB_URL,
     migrations: migrations.map((body) => (schema: string) => rewriteSchemaSql(body, 'identity', schema)),
   });
   const bus = new MemoryEventBus('svc-identity');
@@ -91,7 +97,10 @@ if (!available) {
     expect(err).toBeInstanceOf(TrustedDeviceError);
     return (err as TrustedDeviceError).code;
   };
-  const retrust = async () => (await db.sql.unsafe<Array<{ user_id: string }>>(retrustOldTestAccountsSql(db.schema))).map((r) => r.user_id);
+  const retrust = async () => {
+    expect(typeof stackStep.retrustOldTestAccountsSql, 'the stack has a step that re-trusts its TEST browser').toBe('function');
+    return (await db.sql.unsafe<Array<{ user_id: string }>>(stackStep.retrustOldTestAccountsSql!(db.schema))).map((r) => r.user_id);
+  };
 
   beforeEach(async () => {
     bus.reset();
