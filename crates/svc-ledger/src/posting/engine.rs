@@ -5,7 +5,8 @@
 //! the isolation level, totally orders posts, makes the hash chain a chain, and makes concurrent spends impossible to
 //! interleave into an overdraft; READ COMMITTED is therefore enough, and a serialization failure or deadlock is retried
 //! (`transaction(..., { maxAttempts: 10 })`). The freeze and the clock-skew bound are read under that same lock, after
-//! the key: a retry of a post that already committed gets the original back even while frozen.
+//! the key: a retry of a post that already committed gets the original back even while frozen. The freeze row is read `FOR SHARE`,
+//! so a freeze (which takes it `FOR UPDATE`) waits for every post that passed its check, and stops every post after.
 
 use postgres::{GenericClient, IsolationLevel};
 use service_kit::json::{self, Json};
@@ -621,9 +622,10 @@ fn locked(
         return replay_of(claimed, r, o.conflict, mismatches);
     }
     refuse_on_clock_skew(tx, o)?;
+    // Held shared until this post commits, so a freeze waits for a post that passed this check (#10096).
     let freeze = tx
         .query(
-            "SELECT frozen, reason FROM ledger.posting_freeze WHERE id = true",
+            "SELECT frozen, reason FROM ledger.posting_freeze WHERE id = true FOR SHARE",
             &[],
         )
         .map_err(StoreError::from)?;

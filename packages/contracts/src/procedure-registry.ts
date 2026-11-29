@@ -1943,6 +1943,8 @@ import {
   PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_UNFREEZE,
   PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_MARK_COUNTERPARTY_PENDING,
   PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_RELEASE,
+  PAY_FOUNDER_ADMIN_CATEGORY_POLICY_PREVIEW,
+  PAY_FOUNDER_ADMIN_CATEGORY_POLICY_SET,
 } from './pay-founder-admin-procedures.js';
 
 import { PAY_FRAUD_LIST_OPEN_REVIEWS } from './pay-fraud-procedures.js';
@@ -1966,6 +1968,7 @@ import {
   PAY_KYB_REQUESTS_CLOSE,
   PAY_KYB_APPLICATION_START,
   PAY_KYB_APPLICATION_CHANGE_TYPE,
+  PAY_KYB_REQUESTS_ANSWER,
 } from './pay-kyb-procedures.js';
 
 import { PAY_MANDATE_LIST, PAY_MANDATE_CANCEL, PAY_MANDATE_GET } from './pay-mandate-procedures.js';
@@ -1998,7 +2001,7 @@ import {
 
 import { PAY_MERCHANT_CHECKOUT_METHODS_PREVIEW } from './pay-merchant-checkout-methods-procedures.js';
 
-import { PAY_MERCHANT_CHECKOUT_BRANDING_GET } from './pay-merchant-checkout-procedures.js';
+import { PAY_MERCHANT_CHECKOUT_BRANDING_GET, PAY_MERCHANT_CHECKOUT_BRANDING_SAVE } from './pay-merchant-checkout-procedures.js';
 
 import {
   PAY_MERCHANT_CONTROL_GET,
@@ -2120,7 +2123,12 @@ import {
   PAY_MERCHANT_RECEIVING_WALLET_SAVE,
 } from './pay-merchant-receiving-wallet-procedures.js';
 
-import { PAY_MERCHANT_STORES_ARCHIVE, PAY_MERCHANT_STORES_REOPEN, PAY_MERCHANT_STORES_LIST } from './pay-merchant-stores-procedures.js';
+import {
+  PAY_MERCHANT_STORES_ARCHIVE,
+  PAY_MERCHANT_STORES_REOPEN,
+  PAY_MERCHANT_STORES_LIST,
+  PAY_MERCHANT_STORES_CREATE,
+} from './pay-merchant-stores-procedures.js';
 
 import { PAY_PAY_HALTS_STATUS } from './pay-pay-halts-procedures.js';
 
@@ -4815,6 +4823,8 @@ const part_pay_founder_admin_procedures: readonly ProcedureRecord[] = [
   PAY_FOUNDER_ADMIN_DEPOSIT_FREEZES_UNFREEZE,
   PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_MARK_COUNTERPARTY_PENDING,
   PAY_FOUNDER_ADMIN_DEPOSIT_TRAVEL_RULE_RELEASE,
+  PAY_FOUNDER_ADMIN_CATEGORY_POLICY_PREVIEW,
+  PAY_FOUNDER_ADMIN_CATEGORY_POLICY_SET,
 ];
 
 const part_pay_fraud_procedures: readonly ProcedureRecord[] = [PAY_FRAUD_LIST_OPEN_REVIEWS];
@@ -4843,6 +4853,7 @@ const part_pay_kyb_procedures: readonly ProcedureRecord[] = [
   PAY_KYB_REQUESTS_CLOSE,
   PAY_KYB_APPLICATION_START,
   PAY_KYB_APPLICATION_CHANGE_TYPE,
+  PAY_KYB_REQUESTS_ANSWER,
 ];
 
 const part_pay_mandate_procedures: readonly ProcedureRecord[] = [PAY_MANDATE_LIST, PAY_MANDATE_CANCEL, PAY_MANDATE_GET];
@@ -4875,7 +4886,10 @@ const part_pay_merchant_catalog_procedures: readonly ProcedureRecord[] = [
 
 const part_pay_merchant_checkout_methods_procedures: readonly ProcedureRecord[] = [PAY_MERCHANT_CHECKOUT_METHODS_PREVIEW];
 
-const part_pay_merchant_checkout_procedures: readonly ProcedureRecord[] = [PAY_MERCHANT_CHECKOUT_BRANDING_GET];
+const part_pay_merchant_checkout_procedures: readonly ProcedureRecord[] = [
+  PAY_MERCHANT_CHECKOUT_BRANDING_GET,
+  PAY_MERCHANT_CHECKOUT_BRANDING_SAVE,
+];
 
 const part_pay_merchant_control_procedures: readonly ProcedureRecord[] = [
   PAY_MERCHANT_CONTROL_GET,
@@ -5001,6 +5015,7 @@ const part_pay_merchant_stores_procedures: readonly ProcedureRecord[] = [
   PAY_MERCHANT_STORES_ARCHIVE,
   PAY_MERCHANT_STORES_REOPEN,
   PAY_MERCHANT_STORES_LIST,
+  PAY_MERCHANT_STORES_CREATE,
 ];
 
 const part_pay_pay_halts_procedures: readonly ProcedureRecord[] = [PAY_PAY_HALTS_STATUS];

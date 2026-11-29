@@ -436,6 +436,17 @@ const BOOKKEEPING: &str = "kind NOT IN ('session_open', 'session_close', 'usage_
 
 /// \`closeSession\`: closed once; a repeat answers the closed session and appends nothing.
 pub fn close_session(x: &Rt<'_>, session_id: &str) -> Result<SessionRecord, RunError> {
+    close_session_if(x, session_id, false)?
+        .ok_or_else(|| RunError::Other("session left open".to_owned()))
+}
+
+/// The close's one transaction. With \`settled\`, a window still open under the session's lock (a completion that
+/// committed after the settle) leaves the session open and answers \`None\`, so the caller settles again.
+fn close_session_if(
+    x: &Rt<'_>,
+    session_id: &str,
+    settled: bool,
+) -> Result<Option<SessionRecord>, RunError> {
     db::transaction_retrying(x.pool, IsolationLevel::ReadCommitted, 5, |tx| {
         let rows = tx.query(
             &format!(
@@ -454,7 +465,14 @@ pub fn close_session(x: &Rt<'_>, session_id: &str) -> Result<SessionRecord, RunE
         };
         let current = session_of(row)?;
         if current.status == "closed" {
-            return Ok(current);
+            return Ok(Some(current));
+        }
+        if settled
+            && !meter::open_windows_in(tx, session_id)
+                .map_err(StoreError::from)?
+                .is_empty()
+        {
+            return Ok(None);
         }
         let updated = tx.query(
             &format!(
@@ -489,23 +507,34 @@ pub fn close_session(x: &Rt<'_>, session_id: &str) -> Result<SessionRecord, RunE
                 .first()
                 .ok_or_else(|| RunError::Other("no session row".to_owned()))?,
         )
+        .map(Some)
     })
 }
 
 /// \`closeSettled\`: the session's windows settled, then the session closed. A window the ledger refuses for funds, or
 /// one owed and not collected, stays unpaid on its key and the session stays open, refused \`agents.window_unpaid\`.
+/// The close takes the session's lock and finds no window open, or settles again: a completion that committed
+/// between the settle and the close is settled before the session closes (a completion after the close is refused
+/// in its own transaction). With metering off a leftover window stays open and the session closes (D26-P1-A6).
 pub fn close_settled(x: &Rt<'_>, session_id: &str) -> Result<SessionRecord, RunError> {
-    match settle::settle_session(x.m, x.pool, session_id, x.now) {
-        Ok(_) => {}
-        Err(MeterError::Ledger(l)) if l.code.as_deref() == Some("ledger.insufficient_funds") => {
-            return Err(window_unpaid(session_id));
+    for _ in 0..3 {
+        match settle::settle_session(x.m, x.pool, session_id, x.now) {
+            Ok(_) => {}
+            Err(MeterError::Ledger(l))
+                if l.code.as_deref() == Some("ledger.insufficient_funds") =>
+            {
+                return Err(window_unpaid(session_id));
+            }
+            Err(MeterError::Agent(a)) if a.code == "agents.window_unpaid" => {
+                return Err(window_unpaid(session_id));
+            }
+            Err(e) => return Err(e.into()),
         }
-        Err(MeterError::Agent(a)) if a.code == "agents.window_unpaid" => {
-            return Err(window_unpaid(session_id));
+        if let Some(closed) = close_session_if(x, session_id, x.m.enabled)? {
+            return Ok(closed);
         }
-        Err(e) => return Err(e.into()),
     }
-    close_session(x, session_id)
+    Err(window_unpaid(session_id))
 }
 
 fn window_unpaid(session_id: &str) -> RunError {
@@ -1470,12 +1499,30 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
     let committed = db::transaction_retrying(x.pool, IsolationLevel::ReadCommitted, 5, |tx| {
         let mut recorded = false;
         let mut window = None;
+        // A metered completion takes the session's lock and finds it still open: a close that committed while the
+        // provider ran has settled its windows, and a window opened now would never be settled.
+        if should_meter {
+            let live = tx
+                .query(
+                    "SELECT status::text FROM agents.agent_sessions WHERE id = $1::text::uuid FOR UPDATE",
+                    &[&s.id],
+                )
+                .map_err(StoreError::from)?;
+            let status: Option<String> = live
+                .first()
+                .map(|r| r.try_get(0))
+                .transpose()
+                .map_err(StoreError::from)?;
+            if status.as_deref().is_none_or(|v| v == "closed") {
+                return Err(TxError::Run(RunError::Agent(denied(
+                    "agents.session_closed",
+                    "agents.refused.session_closed",
+                    format!("Session {} is closed", s.id),
+                    vec![],
+                ))));
+            }
+        }
         if let (true, Some(cap)) = (should_meter, ceiling) {
-            tx.query(
-                "SELECT id FROM agents.agent_sessions WHERE id = $1::text::uuid FOR UPDATE",
-                &[&s.id],
-            )
-            .map_err(StoreError::from)?;
             let spent = meter::session_spend(tx, &s.id).map_err(RunError::from)?;
             if spent + cost > cap {
                 return Err(TxError::Ceiling(cap));
