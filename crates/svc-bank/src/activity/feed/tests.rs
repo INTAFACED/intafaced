@@ -2808,6 +2808,17 @@ fn the_partners_history_is_its_own_record_whole_moves_per_page_and_refuses_what_
             other => panic!("{other:?}"),
         }
     }
+    // The tax year is refused by name, as the ledger's history refuses it, even with oldest first asked too.
+    assert_eq!(
+        f.list(
+            ALICE,
+            &Query {
+                tax_year: Some(2026),
+                ..asc(5)
+            }
+        ),
+        Err(FeedError::TaxYearUnset)
+    );
     assert_eq!(
         f.list(
             ALICE,
@@ -2952,5 +2963,78 @@ fn the_router_answers_each_refusal_as_activity_failure_does() {
             "BAD_REQUEST",
             "Saved filter page size is required; blank is not 50 (bank.activity_filter_limit_unset)"
         )
+    );
+}
+
+#[test]
+fn the_partners_history_keeps_a_utc_calendar_year_to_the_millisecond() {
+    let y2027 = Instant::start_of_year(2027).0;
+    let book = Book(vec![
+        mv(
+            "move-oct",
+            (crate::partner::PAY_INS_OWNER, None),
+            (ALICE, None),
+            "1",
+            0,
+        ),
+        mv(
+            "move-last",
+            (crate::partner::PAY_INS_OWNER, None),
+            (ALICE, None),
+            "2",
+            y2027 - 1 - OCT1,
+        ),
+        mv(
+            "move-first",
+            (crate::partner::PAY_INS_OWNER, None),
+            (ALICE, None),
+            "3",
+            y2027 - OCT1,
+        ),
+    ]);
+    let spaces = rent();
+    let f = Feed {
+        partner: Some(&book),
+        ..feed(&Down, &spaces)
+    };
+    let ids = |year: i64| -> Vec<String> {
+        f.list(
+            ALICE,
+            &Query {
+                year: Some(year),
+                ..q()
+            },
+        )
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|i| i.id)
+        .collect()
+    };
+    assert_eq!(ids(2027), vec!["move-first.in"]);
+    assert_eq!(ids(2026), vec!["move-last.in", "move-oct.in"]);
+    assert!(ids(2025).is_empty());
+    // A range that ends just before the year, or starts just after it, leaves nothing of it: refused as the ledger's is.
+    let ranged = |from: Option<&str>, to: Option<&str>| {
+        f.list(
+            ALICE,
+            &Query {
+                year: Some(2027),
+                from: from.map(str::to_owned),
+                to: to.map(str::to_owned),
+                ..q()
+            },
+        )
+        .map(|p| p.items.len())
+    };
+    assert_eq!(
+        ranged(None, Some("2026-12-31T23:59:59.999Z")),
+        Err(FeedError::Range)
+    );
+    assert_eq!(ranged(None, Some("2027-01-01T00:00:00.000Z")), Ok(1));
+    assert_eq!(ranged(Some("2027-12-31T23:59:59.999Z"), None), Ok(0));
+    assert_eq!(
+        ranged(Some("2028-01-01T00:00:00.000Z"), None),
+        Err(FeedError::Range)
     );
 }

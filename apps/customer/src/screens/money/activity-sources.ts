@@ -2,7 +2,7 @@ import { formatUnits } from 'viem';
 import { formatAmount, parseAmount } from '../../shared/money';
 import type { ActivityItem } from '../../data/activity';
 import type { Preferences } from '../../shared/preferences';
-import { inRange, type ActivityFilters } from './activity-filter';
+import { ADDRESS_MIN, inRange, type ActivityFilters, type LineType } from './activity-filter';
 
 type Zone = Preferences['timeZone'];
 
@@ -33,8 +33,7 @@ export type LineKind =
   | 'order_cancelled'
   | 'other';
 
-/** The type a line is filed under (J-portfolio-03 #1: trade, deposit, withdrawal, convert, transfer, other). */
-export type LineType = 'trade' | 'deposit' | 'withdrawal' | 'convert' | 'transfer' | 'other';
+export type { LineType } from './activity-filter';
 
 const TYPE_OF: Record<LineKind, LineType> = {
   trade: 'trade',
@@ -112,6 +111,8 @@ export interface SourceLine {
    * they have written one. Absent on a wallet or venue line, which the bank keeps no line, and so no note, for.
    */
   entry?: { id: string; noted: boolean };
+  /** The other party's address of a wallet transfer, as the transfer names it: where it went, or where it came from. */
+  counterparty?: string;
 }
 
 export interface IndexedTx {
@@ -122,6 +123,8 @@ export interface IndexedTx {
   status: 'success' | 'failed';
   transfers: readonly {
     token: { address: string; symbol: string | null; decimals: number | null };
+    from: string;
+    to: string;
     amount: string;
     direction: 'in' | 'out' | 'self';
   }[];
@@ -154,9 +157,10 @@ export function walletLines(rows: readonly IndexedTx[], network: string): Source
         at: new Date(row.timestamp * 1000).toISOString(),
         ref: row.hash.toLowerCase(),
         state: row.status === 'success' ? 'completed' : 'failed',
-        // The indexer's transfer names no other party (a token transfer's transaction is sent to the token's contract), so
-        // none is shown rather than the contract's address.
+        // The other party is the transfer's own (a token transfer's transaction is sent to the token's contract, so the
+        // transaction's `to` is not it); no detail line shows it, and the address filter reads it.
         detail: null,
+        counterparty: (incoming ? transfer.from : transfer.to).toLowerCase(),
       });
     });
   }
@@ -464,9 +468,21 @@ export function oneList(lines: readonly SourceLine[], sort: 'desc' | 'asc' = 'de
   return [...lines].sort((a, b) => sign * (Date.parse(a.at) - Date.parse(b.at)) || a.id.localeCompare(b.id));
 }
 
+/** An account filter value naming one source's account on the launch model: the wallet or the venue account. */
+export const WALLET_ACCOUNT = 'source:wallet';
+export const VENUE_ACCOUNT = 'source:venue';
+
 /**
- * The filters every source's line can answer: words, direction, dates (in the viewer's clock, as the bank's list reads
- * them), the coin, and a note (the person's own, which the bank keeps on its line behind a partner line). `words` is the row's own text, so what is searched is what is read.
+ * The filters, each answered from what the line's own source reports (J-portfolio-03 #2 on the launch model):
+ * - words, direction, dates (in the viewer's clock, as the bank's list reads them), the coin and a note (the person's own,
+ *   which the bank keeps on its line behind a partner line);
+ * - the type, one of the six #1 files every line under;
+ * - the account: the wallet, the venue account, or one of the person's accounts at the partner (`main` or a named
+ *   account), which the bank answers itself (SourceActivity asks it with `accountId`), so only partner lines stay;
+ * - the year: the UTC calendar year the source gives the movement;
+ * - a withdrawal address: part of the address a line went out to, ignoring case, from the bank's minimum length; only a
+ *   wallet transfer names one.
+ * `words` is the row's own text, so what is searched is what is read.
  */
 export function keepLine(line: SourceLine, f: ActivityFilters, zone: Zone, asset: string | null, words: string): boolean {
   if (
@@ -479,6 +495,11 @@ export function keepLine(line: SourceLine, f: ActivityFilters, zone: Zone, asset
   if (f.dir !== 'all' && line.direction !== f.dir) return false;
   if (!inRange(line.at, f, zone)) return false;
   if (f.hasNote && !line.entry?.noted) return false;
+  if (f.type && typeOf(line.kind) !== f.type) return false;
+  if (f.accountId && line.source !== accountSource(f.accountId)) return false;
+  if (/^\d{4}$/.test(f.year) && new Date(line.at).getUTCFullYear() !== Number(f.year)) return false;
+  const address = f.address.trim().toLowerCase();
+  if (address.length >= ADDRESS_MIN && !(line.direction === 'out' && line.counterparty?.includes(address))) return false;
   const needle = f.q.trim().toLowerCase();
   if (!needle) return true;
   const hay = [words, line.asset, line.amount, line.ref, line.sourceName, line.detail?.kind === 'space' ? line.detail.name : '']
@@ -487,18 +508,14 @@ export function keepLine(line: SourceLine, f: ActivityFilters, zone: Zone, asset
   return needle.split(/\s+/).every((word) => hay.includes(word));
 }
 
-/**
- * The filters no source's own record can answer here: an account, a UTC year and a withdrawal address are fields of
- * our own ledger's lines. With any of them set the list says so and lists nothing, rather than a
- * list that silently ignored it.
- */
-export function unanswerable(f: ActivityFilters): Array<'account' | 'year' | 'address'> {
-  return [
-    ...(f.accountId ? (['account'] as const) : []),
-    ...(f.year ? (['year'] as const) : []),
-    ...(f.address.trim() ? (['address'] as const) : []),
-  ];
+/** The source whose lines an account filter keeps: the wallet, the venue, or else an account at the partner. */
+function accountSource(accountId: string): SourceKind {
+  return accountId === WALLET_ACCOUNT ? 'wallet' : accountId === VENUE_ACCOUNT ? 'venue' : 'partner';
 }
+
+/** The account the bank is asked for: one of the person's accounts at the partner, never the wallet or the venue's. */
+export const partnerAccount = (accountId: string): string | undefined =>
+  accountId && accountSource(accountId) === 'partner' ? accountId : undefined;
 
 /** The venue's own record of one order, as its by-client-id read answers it. */
 export interface VenueOrderRead {

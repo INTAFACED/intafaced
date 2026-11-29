@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { createWalletClient, encodeFunctionData, http, parseAbi, parseUnits } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { api, journeyState } from './stack.mjs';
+import { api, journeyState, ORIGIN } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { CHAIN_ID, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
@@ -11,10 +11,13 @@ import { fundAtPartner, holdAtPartner, setPartner, withPartner } from './partner
 import { ownSpotMarket } from './own-market.mjs';
 import { otherTraderKey, otherTraderRun, testVenue, venueAccount, venueForThisFile, venueInfo, venueRecord } from './venue.mjs';
 
-// J-portfolio-03 #1, #3, #4, #5, #6, #7 and #8 on the launch model (OWNER 226; docs/roadmap/journeys.json; project-state
+// J-portfolio-03 #1 to #8 on the launch model (OWNER 226; docs/roadmap/journeys.json; project-state
 // operation-zero/modules/portfolio/acceptance/journeys.md). #1: "Opens /money/activity" / "Every movement from the wallet,
 // venues and partner in one list (trade, deposit, withdrawal, convert, transfer, other), each labelled with its source, in
-// plain words with signed amounts and local time". #3: "Reads a traded order" / "The lines of one order share one row; a
+// plain words with signed amounts and local time". #2: "Filters by date, asset, type, account, address and year, and sorts;
+// tries the tax year" / "The list narrows, the year filter by UTC calendar year; an asset filter shows a removable chip and
+// an unknown coin reads as empty; the tax year is offered and refused by name (`portfolio.tax_year_start_unset`) while its
+// start date is unset", each account being one place that holds the money. #3: "Reads a traded order" / "The lines of one order share one row; a
 // cancelled order is one row; a resting order shows as 'Set aside'". #4: "Opens an entry" / "Both legs of a venue fill,
 // and any hold and release, as one linked group by the venue's reference; from a purchase, a link to /coin/:asset". #5:
 // "Opens Trades" / "One row per trade with price, total and fee; partial fills grouped by order and order type shown".
@@ -27,8 +30,8 @@ import { otherTraderKey, otherTraderRun, testVenue, venueAccount, venueForThisFi
 // svc-trade's user-venue door on for this file (venueForThisFile), the list is what each place holding it reports, and
 // every expected line is read from that place's own record, never from the page: the TEST chain's indexer for the wallet,
 // the stack's TEST venue simulator for the venue account, and the TEST partner bank's record (svc-bank `activity.list`,
-// the lines carrying the partner's name). The other step (#2), and #1, #3, #4, #5, #6, #7, #8 on our own ledger's feed
-// (the custodial branch, "Later" in the journey's Money line), are J-portfolio-03.pw.mjs's.
+// the lines carrying the partner's name). #2 also runs on our own ledger's feed, and #1, #3, #4, #5, #6, #7 and #8 do
+// there as the custodial branch ("Later" in the journey's Money line), in J-portfolio-03.pw.mjs.
 //
 // TEST setup (beforeAll, not a step), so every source has moved money:
 // - wallet: TEST USD minted into the TEST wallet on the TEST chain (`fund <address> venue`), then a TEST USD transfer
@@ -502,6 +505,198 @@ test(`${J} #1 opens /money/activity on the launch model: every movement from the
   const partnerSum = sum(await amountsOf('partner'));
   expect(partnerSum.USDT).toBe(partner.reduce((acc, p) => acc + (p.direction === 'in' ? 1n : -1n) * units(p.amount), 0n));
   expect(await (await api(who)).balances()).toEqual(ledgerStart);
+});
+
+/** The partner's own record for this person, with the bank asked for a filter (`accountId`, `taxYear`): status and body. */
+async function partnerAsked(who, filter) {
+  const session = await api(who);
+  const input = encodeURIComponent(JSON.stringify({ limit: 200, ...filter }));
+  return session.get(`/api/bank/trpc/activity.list?input=${input}`);
+}
+
+test(`${J} #2 filters by date, asset, type, account, address and year on the launch model, and sorts; tries the tax year: the list narrows, the year by UTC calendar year, an asset chip is removable and an unknown coin reads as empty, the tax year is refused by name`, async ({
+  browser,
+  stepPicture,
+}) => {
+  test.setTimeout(240_000);
+  const { account: who, walletKey, owner, txHash } = state();
+  // A zone 13 hours ahead of UTC, so a local year would not pass for the UTC one.
+  const page = await (await browser.newContext({ baseURL: ORIGIN, timezoneId: 'Pacific/Auckland' })).newPage();
+  const session = await api(who);
+  const door = await session.get('/api/v1/venue/status');
+  expect(door.status, JSON.stringify(door.body)).toBe(200);
+  const depositAddress = door.body.deposit.address.toLowerCase();
+
+  // Each source's own record. The wallet's one transfer out went to the venue's deposit address: the chain's indexer
+  // names each transfer's own parties, which is what the address filter reads.
+  const chain = await walletRecord(who, owner);
+  const outs = chain.rows.flatMap((row) => row.transfers.filter((t) => t.direction === 'out').map((t) => ({ row, t })));
+  expect(outs.map(({ row, t }) => [row.hash.toLowerCase(), t.from?.toLowerCase(), t.to?.toLowerCase()])).toEqual([
+    [txHash, owner, depositAddress],
+  ]);
+  const deposits = (await venueRecord(owner, '/deposits')).value;
+  const partner = await partnerRecord(who);
+  expect(partner).toHaveLength(3);
+  // The bank's own answer for the partner's main account is the partner's three lines: this person has no other account.
+  const main = await partnerAsked(who, { accountId: 'main' });
+  expect(main.status, JSON.stringify(main.body).slice(0, 300)).toBe(200);
+  expect(main.body.result.data.items.map((i) => i.txId).sort()).toEqual(partner.map((p) => p.txId).sort());
+
+  await installTestWallet(page, { chainId: CHAIN_ID, privateKey: walletKey, rpcUrl: testChain().gateUrl });
+  await signIn(page, who);
+  await page.goto('/money/activity');
+  const list = page.getByTestId('activity-by-source');
+  await expect(list).toBeVisible({ timeout: 30_000 });
+  await connectWhenAsked(page, page.getByTestId('venue-wallet-address'));
+  const rows = list.locator('tbody tr[data-testid="money-act"]');
+  const empty = list.locator('[data-slot="state-block"][data-kind="empty"]');
+  const seen = () =>
+    rows.evaluateAll((els) =>
+      els.map((el) => ({
+        key: `${el.getAttribute('data-source')}:${el.getAttribute('data-ref')}`,
+        source: el.getAttribute('data-source'),
+        type: el.getAttribute('data-type'),
+        at: el.querySelector('time')?.getAttribute('datetime') ?? '',
+        amount: el.querySelector('[data-testid="money-act__amount"] [data-direction]')?.textContent ?? '',
+      })),
+    );
+  const keys = async () => (await seen()).map((r) => r.key).sort();
+  // Every source read: the wallet's two transfers, the venue's lines and the partner's three.
+  await expect(list.locator('[data-testid="money-act"][data-source="wallet"]')).toHaveCount(2, { timeout: 30_000 });
+  await expect(list.locator('[data-testid="money-act"][data-source="partner"]')).toHaveCount(3, { timeout: 30_000 });
+  await expect(list.locator('[data-testid="money-act"][data-source="venue"]')).not.toHaveCount(0);
+  const everything = await seen();
+  const all = everything.map((r) => r.key).sort();
+  const bar = page.getByRole('search', { name: 'Search activity', exact: true });
+  const clear = async () => {
+    await bar.getByRole('button', { name: 'Clear filters', exact: true }).click();
+    await expect.poll(keys).toEqual(all);
+  };
+
+  // Type: deposits keeps exactly the venue's deposit and the partner's pay-in.
+  await bar.getByRole('combobox', { name: 'Type', exact: true }).selectOption('deposit');
+  await expect
+    .poll(keys)
+    .toEqual(
+      [
+        ...deposits.map((d) => `venue:${d.txHash.toLowerCase()}`),
+        ...partner.filter((p) => p.kind === 'deposit').map((p) => `partner:${p.txId}`),
+      ].sort(),
+    );
+  for (const row of await seen()) expect(row.type).toBe('deposit');
+  await clear();
+  // Money out keeps only what went out.
+  await bar.getByRole('combobox', { name: 'Money in or out', exact: true }).selectOption('out');
+  await expect.poll(keys).toEqual(
+    everything
+      .filter((r) => r.amount.startsWith('−'))
+      .map((r) => r.key)
+      .sort(),
+  );
+  await clear();
+
+  // Date: from tomorrow, nothing; from today, everything (days in this device's clock, as the list reads them).
+  const day = (days) => page.evaluate((d) => new Date(Date.now() + d * 86_400_000).toLocaleDateString('en-CA'), days);
+  await bar.getByLabel('From', { exact: true }).fill(await day(1));
+  await expect(empty).toContainText('No matches');
+  await expect(rows).toHaveCount(0);
+  await bar.getByLabel('From', { exact: true }).fill(await day(0));
+  await expect.poll(keys).toEqual(all);
+  await clear();
+
+  // Sort: oldest first puts the earliest line at the top, newest first at the bottom.
+  const times = everything.map((r) => Date.parse(r.at));
+  const order = bar.getByRole('combobox', { name: 'Order', exact: true });
+  await order.selectOption('asc');
+  await expect.poll(async () => (await seen()).map((r) => Date.parse(r.at))).toEqual([...times].sort((a, b) => a - b));
+  await order.selectOption('desc');
+  await expect.poll(async () => (await seen()).map((r) => Date.parse(r.at))).toEqual([...times].sort((a, b) => b - a));
+
+  // Account: each of the person's accounts keeps only its own lines; the partner account's are the bank's answer for it.
+  const account = bar.getByRole('combobox', { name: 'Account', exact: true });
+  const bySource = (source) =>
+    everything
+      .filter((r) => r.source === source)
+      .map((r) => r.key)
+      .sort();
+  await account.selectOption({ label: 'Your wallet' });
+  await expect.poll(keys).toEqual(bySource('wallet'));
+  await account.selectOption({ label: 'Your venue account' });
+  await expect.poll(keys).toEqual(bySource('venue'));
+  const askedMain = page.waitForRequest(
+    (r) => r.url().includes('activity.list') && decodeURIComponent(r.url()).includes('"accountId":"main"'),
+  );
+  await account.selectOption({ label: 'Your partner account' });
+  await askedMain;
+  await expect.poll(keys).toEqual(main.body.result.data.items.map((i) => `partner:${i.txId}`).sort());
+  await account.selectOption('');
+  await expect.poll(keys).toEqual(all);
+
+  // Year: a UTC calendar year. The screen asks the bank for the partner's lines of one year by number, and keeps the
+  // wallet's and the venue's by the UTC year each source gives; the bank keeps exactly the partner lines whose UTC year it
+  // is, in every year asked.
+  const thisYear = new Date().getUTCFullYear();
+  for (const r of everything) expect(new Date(r.at).getUTCFullYear(), `${r.key} moved this UTC year`).toBe(thisYear);
+  for (const asked of [thisYear, thisYear - 1, thisYear + 1]) {
+    const kept = await partnerAsked(who, { year: asked });
+    expect(kept.status, JSON.stringify(kept.body).slice(0, 300)).toBe(200);
+    const want = partner.filter((p) => new Date(p.postedAt).getUTCFullYear() === asked).map((p) => p.id);
+    expect(kept.body.result.data.items.map((i) => i.id).sort(), `UTC year ${asked}`).toEqual(want.sort());
+  }
+  // The year's edges are the UTC ones, to the millisecond, on the partner's record too: a range that ends just before
+  // 1 January 00:00 UTC, or starts at the next one, leaves nothing of the year and is refused; a range that touches the
+  // first or the last millisecond of the UTC year is answered. A year in any other zone moves at least one edge.
+  const edge = async (range) => (await partnerAsked(who, { year: thisYear, ...range })).status;
+  expect(await edge({ to: `${thisYear - 1}-12-31T23:59:59.999Z` }), 'ends before the UTC year').toBe(400);
+  expect(await edge({ to: `${thisYear}-01-01T00:00:00.000Z` }), 'touches its first UTC millisecond').toBe(200);
+  expect(await edge({ from: `${thisYear}-12-31T23:59:59.999Z` }), 'touches its last UTC millisecond').toBe(200);
+  expect(await edge({ from: `${thisYear + 1}-01-01T00:00:00.000Z` }), 'starts after the UTC year').toBe(400);
+  const askedFor = (y) =>
+    page.waitForRequest((r) => r.url().includes('activity.list') && decodeURIComponent(r.url()).includes(`"year":${y}`));
+  const year = bar.getByRole('combobox', { name: 'Year', exact: true });
+  const asks = askedFor(thisYear);
+  await year.selectOption(String(thisYear));
+  await asks;
+  await expect.poll(keys).toEqual(all);
+  const asksLast = askedFor(thisYear - 1);
+  await year.selectOption(String(thisYear - 1));
+  await asksLast;
+  await expect(empty).toContainText('No matches');
+  await expect(rows).toHaveCount(0);
+  // The tax year is offered and refused by name while its start date is unset: disabled on the screen, and the bank
+  // refuses it by name for this person, whose record is the partner's, so the disabled option is not the only guard.
+  await expect(year.locator('option', { hasText: 'Tax year (not set up)' })).toHaveAttribute('disabled', '');
+  const taxYear = await partnerAsked(who, { taxYear: thisYear });
+  expect(taxYear.status, JSON.stringify(taxYear.body).slice(0, 300)).toBe(412);
+  expect(JSON.stringify(taxYear.body)).toContain('portfolio.tax_year_start_unset');
+  await year.selectOption('');
+  await expect.poll(keys).toEqual(all);
+
+  // Address: part of the venue's deposit address, in capitals, keeps the one transfer the wallet sent there; an address
+  // nothing went to keeps nothing.
+  const part = depositAddress.slice(6, 22);
+  await bar.getByLabel('Withdrawal address', { exact: true }).fill(part.toUpperCase());
+  await expect.poll(keys).toEqual([`wallet:${txHash}`]);
+  await expect(rows.first().getByTestId('money-act__title')).toHaveText('Sent from your wallet');
+  await bar.getByLabel('Withdrawal address', { exact: true }).fill('0xabcdef0123456789');
+  await expect(empty).toContainText('No matches');
+  await clear();
+
+  // Asset: a removable chip; a coin the person never held reads as empty, not as an error.
+  await page.goto('/money/activity?tab=all&asset=BTC');
+  await connectWhenAsked(page, page.getByTestId('venue-wallet-address'));
+  await expect(rows).not.toHaveCount(0, { timeout: 30_000 });
+  for (const r of await seen()) expect(r.source, 'only the venue moved BTC').toBe('venue');
+  expect((await seen()).length).toBe(everything.filter((r) => r.source === 'venue' && r.type !== 'deposit').length);
+  await page.getByRole('button', { name: 'Remove BTC filter', exact: true }).click();
+  await expect(page).not.toHaveURL(/asset=/);
+  await page.goto('/money/activity?tab=all&asset=ZZZ');
+  await connectWhenAsked(page, page.getByTestId('venue-wallet-address'));
+  await expect(empty).toContainText('No matches', { timeout: 30_000 });
+  await expect(list.locator('[data-slot="state-block"][data-kind="error"]')).toHaveCount(0);
+  await expect(rows).toHaveCount(0);
+  await stepPicture(page);
+  await page.context().close();
 });
 
 test(`${J} #4 opens an entry on the launch model: both legs of a venue fill, and any hold and release, as one linked group by the venue's reference, and from a purchase a link to the coin`, async ({

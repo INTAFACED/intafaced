@@ -15,7 +15,7 @@ import { ActivityList, ActivityRow, Amount, AssetIcon, Button, StateBlock, Tag }
 import { coinHref, fmtAmount, isHiddenPath, refusalCopy, useActivity } from './deps';
 import { buyHref } from './links';
 import { stamp } from './time';
-import type { ActivityFilters } from './activity-filter';
+import { hasFilters, type ActivityFilters } from './activity-filter';
 import {
   keepLine,
   fillParts,
@@ -24,7 +24,7 @@ import {
   partnerLines,
   typeOf,
   type FillPartKind,
-  unanswerable,
+  partnerAccount,
   venueLines,
   walletLines,
   type SourceKind,
@@ -39,12 +39,6 @@ type T = ReturnType<typeof sourcesCopy.useCopy>['t'];
 
 /** A figure exactly as its source reports it, to every place it has: a source's fee of 0.000000175 is never shown rounded. */
 const exact = (value: string) => fmtAmount(value, { places: 18 });
-
-const FILTER_WORD = {
-  account: 'filter account',
-  year: 'filter year',
-  address: 'filter address',
-} as const;
 
 /** The kit's colour for an amount, by the way the money went. */
 const AMOUNT_TONE = { in: 'lt-up', out: 'lt-down' } as const;
@@ -182,7 +176,13 @@ function Sources({
     `activity:venue:${owner ?? 'none'}:${includeOrders ? 'orders' : 'records'}`,
     READ_EVERY_MS,
   );
-  const bank = useActivity({});
+  // An account at the partner (its main account or a named one) and a UTC calendar year are the bank's to answer for the
+  // partner's lines, to the millisecond of the year's UTC edges (J-portfolio-03 #2); the wallet's and the venue's lines
+  // are kept by the same UTC year here (keepLine).
+  const bank = useActivity({
+    accountId: partnerAccount(filters.accountId),
+    year: /^\d{4}$/.test(filters.year) ? Number(filters.year) : undefined,
+  });
 
   const walletPart: Part = owner
     ? partOf(wallet, (page) => ({
@@ -210,7 +210,6 @@ function Sources({
             ? { state: 'read', lines: partner, note: t('Partner read', { name: partnerName ?? '' }) }
             : { state: 'off' };
 
-  const blocked = unanswerable(filters);
   const parts = { wallet: walletPart, venue: venuePart, partner: partnerPart } as const;
   const asked = source ? [parts[source]] : [walletPart, venuePart, partnerPart];
   const all = oneList(
@@ -218,7 +217,7 @@ function Sources({
     filters.sort,
   );
   const shown = all.filter((line) => keepLine(line, filters, timeZone, asset, titleOf(line, t)));
-  const narrowed = asset !== null || filters.q.trim() !== '' || filters.dir !== 'all' || filters.from !== '' || filters.to !== '';
+  const narrowed = asset !== null || hasFilters({ ...filters, sort: 'desc' });
   const anyReading = asked.some((part) => part.state === 'reading');
   // J-portfolio-03 #8: a source that refused or failed is never read as "nothing has moved".
   const refusal = asked.find((part): part is Extract<Part, { state: 'refused' }> => part.state === 'refused') ?? null;
@@ -277,14 +276,7 @@ function Sources({
       </div>
       {/* J-portfolio-03 #7 on the launch model: the list's types grouped by tax effect, by the bank's map, as the ledger list does. */}
       {!source ? <TaxEffects /> : null}
-      {blocked.length > 0 ? (
-        <StateBlock
-          kind="refused"
-          testId="money-state"
-          title={t('No matches')}
-          body={t('Filters unanswerable', { names: blocked.map((name) => t(FILTER_WORD[name])).join(', ') })}
-        />
-      ) : shown.length === 0 && !anyReading && refusal ? (
+      {shown.length === 0 && !anyReading && refusal ? (
         <RefusedBlock code={refusal.code} />
       ) : shown.length === 0 && !anyReading && anyUnread ? (
         <StateBlock kind="error" testId="money-state" title={t('Couldn’t load')} onRetry={retry} retryLabel={t('Try again')} />
