@@ -8,9 +8,9 @@ import { awayBid, confirm, deskPath, fundedTrader, held, openOrders, reviewLimit
 // annotate it". One test per step, titled "J-portfolio-03 #<n>", run in order on one TEST account funded with TEST 1000
 // USDT. Every row is checked against the bank's own activity read and the ledger balances, never against fixtures.
 // On the launch model, where INTAFACED holds none of the customer's money, steps #1, #3, #4, #5 and #8 read each place
-// that holds the money, not our ledger: those steps, and #7, are J-portfolio-03-venue.pw.mjs's. The tests here keep #1's,
-// #3's, #4's, #5's, #7's and #8's ledger branch (the custodial layer, kept and switched off) as it is, titled for the door
-// off; #2 and #6 stay steps of this file.
+// that holds the money, not our ledger: those steps, and #6 and #7, are J-portfolio-03-venue.pw.mjs's. The tests here keep
+// #1's, #3's, #4's, #5's, #6's, #7's and #8's ledger branch (the custodial layer, kept and switched off) as it is, titled for
+// the door off; #2 stays a step of this file.
 //
 // The kinds this stack can make: a deposit (the TEST welcome funds), a trade, a conversion (Convert, settled from the
 // house's TEST inventory), an order set aside, a cancelled order and a move to one of the person's own spaces. Earn has no rate configured on the stack (`earn.pools` refuses, a blank setting
@@ -583,7 +583,9 @@ test(`${J}, with the user-venue door off, on our own ledger (the custodial branc
   await expect(table.locator(`tbody tr[data-fill][data-of="${partial}"]`)).toHaveCount(ofSale.length);
 });
 
-test(`${J} #6 adds a note to an entry and presses save twice: one note, shown on reload and in the notes filter`, async ({ page }) => {
+test(`${J}, with the user-venue door off, on our own ledger (the custodial branch): adds a note to an entry and presses save twice: one note, shown on reload and in the notes filter`, async ({
+  page,
+}) => {
   const who = account();
   await signIn(page, who);
   const lines = await allLines(who);

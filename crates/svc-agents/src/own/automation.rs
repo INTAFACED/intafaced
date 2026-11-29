@@ -505,6 +505,8 @@ pub trait Pause: Sync {
     fn claim_committed(&self, _event_id: &str) {}
     /// The run under `request_id` is about to ask the engine.
     fn before_think(&self, _request_id: &str) {}
+    /// Schedule worker `worker` (from 0) of a tick has read what is due, before the next worker reads.
+    fn worker_woke(&self, _worker: u32) {}
 }
 
 /// Where an automatic run's fault is told: a message and its detail.
@@ -801,21 +803,39 @@ fn claim_due(pool: &Pool, due: &[(String, i64)]) -> Result<Vec<String>, OwnError
     Ok(claimed)
 }
 
-/// `dueSchedules`: the active schedules due now, with the ordinal each is on.
-fn due_schedules(pool: &Pool, limit: i64) -> Result<Vec<(String, i64)>, OwnError> {
-    let rows = db::with_client(pool, |c| {
-        Ok(c.query(
-            "SELECT id::text, next_ordinal FROM agents.own_agent_schedules
-              WHERE state = 'active' AND next_due_at <= now()
-              ORDER BY next_due_at, id
-              LIMIT $1",
-            &[&limit],
-        )?)
-    })?;
-    Ok(rows
-        .iter()
-        .map(|r| Ok((r.try_get(0)?, i64::from(r.try_get::<_, i32>(1)?))))
-        .collect::<Result<_, postgres::Error>>()?)
+/// `dueSchedules`: what each of a tick's `workers` woke for, the active schedules due now with the ordinal each is on.
+/// The workers wake together: every read is in one snapshot at one `now()`, so a schedule created or come due while
+/// they read is woken for by all of them or, on the next tick, by all of them, never by some (#10991).
+fn due_schedules(
+    pool: &Pool,
+    workers: u32,
+    limit: i64,
+    pause: Option<&dyn Pause>,
+) -> Result<Vec<Vec<(String, i64)>>, OwnError> {
+    Ok(db::transaction(
+        pool,
+        IsolationLevel::RepeatableRead,
+        |tx| {
+            (0..workers.max(1))
+                .map(|worker| {
+                    let rows = tx.query(
+                        "SELECT id::text, next_ordinal FROM agents.own_agent_schedules
+                          WHERE state = 'active' AND next_due_at <= now()
+                          ORDER BY next_due_at, id
+                          LIMIT $1",
+                        &[&limit],
+                    )?;
+                    if let Some(p) = pause {
+                        p.worker_woke(worker);
+                    }
+                    rows.iter()
+                        .map(|r| Ok((r.try_get(0)?, i64::from(r.try_get::<_, i32>(1)?))))
+                        .collect::<Result<Vec<_>, postgres::Error>>()
+                        .map_err(Into::into)
+                })
+                .collect()
+        },
+    )?)
 }
 
 /// What one tick did.
@@ -825,8 +845,8 @@ pub struct Tick {
     pub resumed: usize,
 }
 
-/// `tickSchedules`: one tick of the due-run workers. Every worker wakes and reads what is due before any of them
-/// claims, as workers on separate machines would; each then claims under the schedule's lock and runs what it claimed,
+/// `tickSchedules`: one tick of the due-run workers. Every worker wakes and reads what is due, all in one snapshot,
+/// before any of them claims, as workers on separate machines would; each then claims under the schedule's lock and runs what it claimed,
 /// the workers side by side. Claimed runs a crash left behind past their lease are taken over and resumed first.
 pub fn tick_schedules(deps: &AutoRuns<'_>, workers: u32) -> Result<Tick, OwnError> {
     let pool = deps.x.pool;
@@ -845,9 +865,7 @@ pub fn tick_schedules(deps: &AutoRuns<'_>, workers: u32) -> Result<Tick, OwnErro
     for id in &stale {
         execute_auto_run(deps, id)?;
     }
-    let woke = (0..workers.max(1))
-        .map(|_| due_schedules(pool, 20))
-        .collect::<Result<Vec<_>, _>>()?;
+    let woke = due_schedules(pool, workers, 20, deps.pause)?;
     let claimed = std::thread::scope(|scope| {
         let handles: Vec<_> = woke
             .iter()

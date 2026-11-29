@@ -107,6 +107,11 @@ export interface SourceLine {
     /** A partner's send out to an outside address: where it went. */
     | { kind: 'sent_to'; address: string }
     | null;
+  /**
+   * The bank's own line behind a partner line (J-portfolio-03 #6): its id, whose page keeps the person's note, and whether
+   * they have written one. Absent on a wallet or venue line, which the bank keeps no line, and so no note, for.
+   */
+  entry?: { id: string; noted: boolean };
 }
 
 export interface IndexedTx {
@@ -446,6 +451,7 @@ export function partnerLines(items: readonly ActivityItem[]): SourceLine[] {
               : item.spaceName
                 ? { kind: 'space' as const, name: item.spaceName }
                 : null,
+            entry: { id: item.id, noted: item.privateNote !== undefined || item.reportDescription !== undefined },
           },
         ]
       : [],
@@ -460,7 +466,7 @@ export function oneList(lines: readonly SourceLine[], sort: 'desc' | 'asc' = 'de
 
 /**
  * The filters every source's line can answer: words, direction, dates (in the viewer's clock, as the bank's list reads
- * them) and the coin. `words` is the row's own text, so what is searched is what is read.
+ * them), the coin, and a note (the person's own, which the bank keeps on its line behind a partner line). `words` is the row's own text, so what is searched is what is read.
  */
 export function keepLine(line: SourceLine, f: ActivityFilters, zone: Zone, asset: string | null, words: string): boolean {
   if (
@@ -472,6 +478,7 @@ export function keepLine(line: SourceLine, f: ActivityFilters, zone: Zone, asset
     return false;
   if (f.dir !== 'all' && line.direction !== f.dir) return false;
   if (!inRange(line.at, f, zone)) return false;
+  if (f.hasNote && !line.entry?.noted) return false;
   const needle = f.q.trim().toLowerCase();
   if (!needle) return true;
   const hay = [words, line.asset, line.amount, line.ref, line.sourceName, line.detail?.kind === 'space' ? line.detail.name : '']
@@ -481,13 +488,12 @@ export function keepLine(line: SourceLine, f: ActivityFilters, zone: Zone, asset
 }
 
 /**
- * The filters no source's own record can answer here: a note is ours, and an account, a UTC year and a withdrawal
- * address are fields of our own ledger's lines. With any of them set the list says so and lists nothing, rather than a
+ * The filters no source's own record can answer here: an account, a UTC year and a withdrawal address are fields of
+ * our own ledger's lines. With any of them set the list says so and lists nothing, rather than a
  * list that silently ignored it.
  */
-export function unanswerable(f: ActivityFilters): Array<'note' | 'account' | 'year' | 'address'> {
+export function unanswerable(f: ActivityFilters): Array<'account' | 'year' | 'address'> {
   return [
-    ...(f.hasNote ? (['note'] as const) : []),
     ...(f.accountId ? (['account'] as const) : []),
     ...(f.year ? (['year'] as const) : []),
     ...(f.address.trim() ? (['address'] as const) : []),

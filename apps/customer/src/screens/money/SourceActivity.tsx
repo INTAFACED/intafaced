@@ -32,6 +32,7 @@ import {
 } from './activity-sources';
 import { sourcesCopy } from './activity-sources-copy';
 import { CopiedFees } from './CopiedFees';
+import { detailHref } from './activity-detail';
 import { TaxEffects } from './TaxEffects';
 
 type T = ReturnType<typeof sourcesCopy.useCopy>['t'];
@@ -40,7 +41,6 @@ type T = ReturnType<typeof sourcesCopy.useCopy>['t'];
 const exact = (value: string) => fmtAmount(value, { places: 18 });
 
 const FILTER_WORD = {
-  note: 'filter note',
   account: 'filter account',
   year: 'filter year',
   address: 'filter address',
@@ -597,6 +597,11 @@ function LineRow({
                     {titleOf(line, t)}
                   </Button>
                 </span>
+              ) : line.entry ? (
+                // J-portfolio-03 #6 on the launch model: a partner line opens the bank's line behind it, where its note is kept.
+                <a data-testid="money-act__title" className="lt-link lt-strong" href={detailHref(line.entry)}>
+                  {titleOf(line, t)}
+                </a>
               ) : (
                 <span data-testid="money-act__title" className="lt-strong">
                   {titleOf(line, t)}
