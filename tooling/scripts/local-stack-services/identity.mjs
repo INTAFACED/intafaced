@@ -158,7 +158,7 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
     // refusal and still send five in an hour), and five wrong codes inside the hour hold the codes (J-identity-01 #7).
     IDENTITY_EMAIL_CONFIRM_RESEND_SECONDS: '10',
     // The TEST age door (packages/service-kit test-age.ts): a journey makes one person's confirmation requests older, so
-    // the interval between two mails passes without being waited out (J-identity-01 #5 #7b). svc-identity refuses to
+    // the interval between two mails passes without being waited out (J-identity-01 #6 #7b). svc-identity refuses to
     // start with it outside APP_ENV dev/test or under NODE_ENV=production.
     TEST_AGE_DOOR: 'on',
     IDENTITY_EMAIL_CONFIRM_CODE_MAX_ATTEMPTS: '5',
