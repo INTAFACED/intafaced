@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { createWalletClient, encodeFunctionData, http, parseAbi, parseUnits } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { api, journeyState } from './stack.mjs';
+import { api, journeyState, ORIGIN } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { CHAIN_ID, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
@@ -30,8 +30,8 @@ import { otherTraderKey, otherTraderRun, testVenue, venueAccount, venueForThisFi
 // svc-trade's user-venue door on for this file (venueForThisFile), the list is what each place holding it reports, and
 // every expected line is read from that place's own record, never from the page: the TEST chain's indexer for the wallet,
 // the stack's TEST venue simulator for the venue account, and the TEST partner bank's record (svc-bank `activity.list`,
-// the lines carrying the partner's name). Every step on our own ledger's feed (the custodial branch, "Later" in the
-// journey's Money line) is J-portfolio-03-custodial.pw.mjs's.
+// the lines carrying the partner's name). #2 also runs on our own ledger's feed, and #1, #3, #4, #5, #6, #7 and #8 do
+// there as the custodial branch ("Later" in the journey's Money line), in J-portfolio-03.pw.mjs.
 //
 // TEST setup (beforeAll, not a step), so every source has moved money:
 // - wallet: TEST USD minted into the TEST wallet on the TEST chain (`fund <address> venue`), then a TEST USD transfer
@@ -515,11 +515,13 @@ async function partnerAsked(who, filter) {
 }
 
 test(`${J} #2 filters by date, asset, type, account, address and year on the launch model, and sorts; tries the tax year: the list narrows, the year by UTC calendar year, an asset chip is removable and an unknown coin reads as empty, the tax year is refused by name`, async ({
-  page,
+  browser,
   stepPicture,
 }) => {
   test.setTimeout(240_000);
   const { account: who, walletKey, owner, txHash } = state();
+  // A zone 13 hours ahead of UTC, so a local year would not pass for the UTC one.
+  const page = await (await browser.newContext({ baseURL: ORIGIN, timezoneId: 'Pacific/Auckland' })).newPage();
   const session = await api(who);
   const door = await session.get('/api/v1/venue/status');
   expect(door.status, JSON.stringify(door.body)).toBe(200);
@@ -630,13 +632,35 @@ test(`${J} #2 filters by date, asset, type, account, address and year on the lau
   await account.selectOption('');
   await expect.poll(keys).toEqual(all);
 
-  // Year: a UTC calendar year. Every line here moved this UTC year, so this year keeps them all and last year none.
+  // Year: a UTC calendar year. The screen asks the bank for the partner's lines of one year by number, and keeps the
+  // wallet's and the venue's by the UTC year each source gives; the bank keeps exactly the partner lines whose UTC year it
+  // is, in every year asked.
   const thisYear = new Date().getUTCFullYear();
   for (const r of everything) expect(new Date(r.at).getUTCFullYear(), `${r.key} moved this UTC year`).toBe(thisYear);
+  for (const asked of [thisYear, thisYear - 1, thisYear + 1]) {
+    const kept = await partnerAsked(who, { year: asked });
+    expect(kept.status, JSON.stringify(kept.body).slice(0, 300)).toBe(200);
+    const want = partner.filter((p) => new Date(p.postedAt).getUTCFullYear() === asked).map((p) => p.id);
+    expect(kept.body.result.data.items.map((i) => i.id).sort(), `UTC year ${asked}`).toEqual(want.sort());
+  }
+  // The year's edges are the UTC ones, to the millisecond, on the partner's record too: a range that ends just before
+  // 1 January 00:00 UTC, or starts at the next one, leaves nothing of the year and is refused; a range that touches the
+  // first or the last millisecond of the UTC year is answered. A year in any other zone moves at least one edge.
+  const edge = async (range) => (await partnerAsked(who, { year: thisYear, ...range })).status;
+  expect(await edge({ to: `${thisYear - 1}-12-31T23:59:59.999Z` }), 'ends before the UTC year').toBe(400);
+  expect(await edge({ to: `${thisYear}-01-01T00:00:00.000Z` }), 'touches its first UTC millisecond').toBe(200);
+  expect(await edge({ from: `${thisYear}-12-31T23:59:59.999Z` }), 'touches its last UTC millisecond').toBe(200);
+  expect(await edge({ from: `${thisYear + 1}-01-01T00:00:00.000Z` }), 'starts after the UTC year').toBe(400);
+  const askedFor = (y) =>
+    page.waitForRequest((r) => r.url().includes('activity.list') && decodeURIComponent(r.url()).includes(`"year":${y}`));
   const year = bar.getByRole('combobox', { name: 'Year', exact: true });
+  const asks = askedFor(thisYear);
   await year.selectOption(String(thisYear));
+  await asks;
   await expect.poll(keys).toEqual(all);
+  const asksLast = askedFor(thisYear - 1);
   await year.selectOption(String(thisYear - 1));
+  await asksLast;
   await expect(empty).toContainText('No matches');
   await expect(rows).toHaveCount(0);
   // The tax year is offered and refused by name while its start date is unset: disabled on the screen, and the bank
@@ -671,7 +695,8 @@ test(`${J} #2 filters by date, asset, type, account, address and year on the lau
   await expect(empty).toContainText('No matches', { timeout: 30_000 });
   await expect(list.locator('[data-slot="state-block"][data-kind="error"]')).toHaveCount(0);
   await expect(rows).toHaveCount(0);
-  await stepPicture();
+  await stepPicture(page);
+  await page.context().close();
 });
 
 test(`${J} #4 opens an entry on the launch model: both legs of a venue fill, and any hold and release, as one linked group by the venue's reference, and from a purchase a link to the coin`, async ({

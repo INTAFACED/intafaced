@@ -176,8 +176,13 @@ function Sources({
     `activity:venue:${owner ?? 'none'}:${includeOrders ? 'orders' : 'records'}`,
     READ_EVERY_MS,
   );
-  // An account at the partner (its main account or a named one) is the bank's to answer (J-portfolio-03 #2).
-  const bank = useActivity({ accountId: partnerAccount(filters.accountId) });
+  // An account at the partner (its main account or a named one) and a UTC calendar year are the bank's to answer for the
+  // partner's lines, to the millisecond of the year's UTC edges (J-portfolio-03 #2); the wallet's and the venue's lines
+  // are kept by the same UTC year here (keepLine).
+  const bank = useActivity({
+    accountId: partnerAccount(filters.accountId),
+    year: /^\d{4}$/.test(filters.year) ? Number(filters.year) : undefined,
+  });
 
   const walletPart: Part = owner
     ? partOf(wallet, (page) => ({
