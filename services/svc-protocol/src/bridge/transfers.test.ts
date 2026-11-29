@@ -39,9 +39,10 @@ function memoryStore(): BridgeTransferStore & { rows: BridgeTransferRecord[] } {
   let n = 0;
   return {
     rows,
-    async insert(row) {
+    async insert(row, maxWaiting) {
       const prior = rows.find((r) => r.wallet === row.wallet && r.key === row.key);
       if (prior) return { ...prior };
+      if (rows.filter((r) => r.wallet === row.wallet && r.state === 'awaiting_burn').length >= maxWaiting) return 'full';
       const stored: BridgeTransferRecord = {
         ...row,
         id: `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
