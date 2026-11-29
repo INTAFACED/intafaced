@@ -80,4 +80,15 @@ describe('bestPath blocklist gate on intermediate hops', () => {
     expect(out.pools).toEqual([POOL_3, POOL_4]);
     expect(out.amountOut).toBe('970');
   });
+
+  it('a blocked token on no path between the two leaves the refusal dex.route.no_path', async () => {
+    const offPath = deps(
+      [
+        { pool: POOL_1, token0: TOKEN_A, token1: BLOCKED_MID },
+        { pool: POOL_3, token0: CLEAN_MID, token1: TOKEN_C },
+      ],
+      () => 980n,
+    );
+    await expect(bestPath(offPath, INPUT)).rejects.toThrow(/^dex\.route\.no_path: /);
+  });
 });
