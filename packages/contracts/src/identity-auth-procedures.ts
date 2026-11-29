@@ -741,7 +741,7 @@ export const IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY = defineProcedure({
  * Input: `{ merchantId, scopes: ('pay:refund' | 'pay:payout')[], factorProof }`.
  * `factorProof` is exactly one of `{ totpCode }`, `{ webauthn }`,
  * or `{ proofId }` from a factor verified in the last five minutes
- * (`proveFreshFactor`, STEPUP #4880). A passkey assertion is signed over
+ * (`proveFreshFactor`). A passkey assertion is signed over
  * the single-use challenge from `auth.stepUpOptions`.
  * Output: `{ accessToken, expiresAt, scopes, refreshable: false }`.
  * Refusals: `auth.step_up_required`, `auth.step_up_expired`, `pay.role_not_allowed`.
