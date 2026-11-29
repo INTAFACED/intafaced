@@ -295,6 +295,18 @@ describe('event catalog', () => {
       }),
     ).not.toThrow();
 
+    // A treasury account may sit below zero, so its drift page carries negative balances.
+    expect(() =>
+      validatePayload('ledgerReconciliationFailed', {
+        accountId: uid(),
+        assetId: 'USDT',
+        snapshotBalance: '-9',
+        replayBalance: '-10',
+        drift: '1',
+        module: 'ledger',
+      }),
+    ).not.toThrow();
+
     const loss = validatePayload('positionUpdated', {
       ...position,
       unrealizedPnl: '-137.5',

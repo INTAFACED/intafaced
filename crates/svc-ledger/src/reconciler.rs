@@ -600,4 +600,50 @@ mod tests {
         assert!(guid("55555555-5555-4555-8555-555555555555"));
         assert!(!guid("55555555-5555-4555-8555-55555555555"));
     }
+
+    /// A treasury account stands for the outside world and may sit below zero
+    /// (docs/adr/2026-11-10-launch-money-model.md), so its drift page carries negative balances.
+    #[test]
+    fn a_treasury_drift_below_zero_still_pages() {
+        let store = Store::Down("unused".to_owned());
+        let bus = crate::freeze::MemoryBus::default();
+        let reconciler = Reconciler {
+            store: &store,
+            relay: FreezeRelay {
+                bus: &bus,
+                producer: "svc-ledger".to_owned(),
+                now_ms: || 1_700_000_000_000,
+            },
+            custody: CustodyLayer::Off,
+            statement_timeout_ms: reconcile::DEFAULT_STATEMENT_TIMEOUT_MS,
+            now_ms: || 1_700_000_000_000,
+            controls: None,
+        };
+        let report = Report {
+            ok: false,
+            ran_at_ms: 1_700_000_000_000,
+            balances: crate::reconcile::Balances {
+                ok: false,
+                drift: vec![crate::reconcile::Drift {
+                    account_id: "55555555-5555-4555-8555-555555555555".to_owned(),
+                    asset_id: "USDT".to_owned(),
+                    cached: "-9".to_owned(),
+                    replayed: "-10".to_owned(),
+                    difference: "1".to_owned(),
+                }],
+                accounts_checked: 2,
+            },
+            chain: crate::reconcile::Chain::Ok { length: 1 },
+            totals: vec![("USDT".to_owned(), "1".to_owned())],
+            unbalanced_assets: vec!["USDT".to_owned()],
+            result: crate::reconcile::ProofWord::Mismatch,
+            customer_balances: None,
+            incomplete_checks: Vec::new(),
+            corrupt_amount_fields: Vec::new(),
+        };
+        let published = reconciler.publish_drift(&report);
+        assert!(published.is_ok(), "{:?}", published.err().map(|e| e.message));
+        let pages = bus.emitted(DRIFT_SUBJECT);
+        assert_eq!(pages.len(), 1);
+    }
 }
