@@ -14,7 +14,7 @@ import type { ChannelStatus } from '../channels/registry.js';
 import { ChannelRefusal, type OutOfAppChannel, type OutboundMessage, type NotificationChannel } from '../channels/channel.js';
 import type { CommandLog } from '../preferences/account.js';
 import type { NoticeApprovalConsumer } from '../notices/board.js';
-import { OpsConfigError, payloadHashOf, spendFourEyes } from './four-eyes.js';
+import { OPS_CONFIG_ACTION, OpsConfigError, payloadHashOf, spendFourEyes } from './four-eyes.js';
 import { TEMPLATE_KEYS } from '@intafaced/contracts/notify-call-schemas';
 
 export type TemplateKey = (typeof TEMPLATE_KEYS)[number];
@@ -220,6 +220,7 @@ export class MessageTemplates {
     const copy = validateTemplateCopy(input.key, input.subject, input.body);
     const version = (await this.store.history(copy.key)).length;
     return {
+      actionType: OPS_CONFIG_ACTION,
       targetId: copy.key,
       expectedVersion: String(version),
       payloadHash: payloadHashOf({ key: copy.key, subject: copy.subject, body: copy.body, version }),

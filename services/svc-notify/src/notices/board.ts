@@ -974,6 +974,7 @@ export class NoticeBoard {
     } catch {
       return fail('notify.notice_approval_spent');
     }
+    if (approval.actionType !== NOTICE_PUBLISH_ACTION) return fail('notify.notice_approval_spent');
     if (fourEyesRefused(approval, publisherId)) {
       await this.store.recordApproval(input.approvalId, row.id, publisherId, 'refused_same_operator');
       return fail('notify.notice_publish_same_operator');

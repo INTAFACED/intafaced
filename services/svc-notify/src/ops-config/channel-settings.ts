@@ -12,7 +12,7 @@ import type { ChannelStatus } from '../channels/registry.js';
 import { OUT_OF_APP_CHANNELS, type OutOfAppChannel } from '../channels/channel.js';
 import type { CommandLog } from '../preferences/account.js';
 import type { NoticeApprovalConsumer } from '../notices/board.js';
-import { OpsConfigError, payloadHashOf, spendFourEyes } from './four-eyes.js';
+import { OPS_CONFIG_ACTION, OpsConfigError, payloadHashOf, spendFourEyes } from './four-eyes.js';
 
 export type ChannelSettingRow = {
   readonly channel: OutOfAppChannel;
@@ -124,6 +124,7 @@ export class ChannelSettings {
     const current = (await this.store.all()).find((r) => r.channel === input.channel);
     const version = current?.version ?? 0;
     return {
+      actionType: OPS_CONFIG_ACTION,
       targetId: input.channel,
       expectedVersion: String(version),
       payloadHash: payloadHashOf({ channel: input.channel, enabled: input.enabled, adapter, version }),

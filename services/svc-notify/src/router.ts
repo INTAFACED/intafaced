@@ -83,7 +83,7 @@ import { CategoryPrefError } from './preferences/categories.js';
 import { QuietHoursError } from './preferences/quiet-hours.js';
 import { RecentDeliveriesError } from './preferences/recent.js';
 import { NoticeError, NOTICES_LIST_LIMIT_MAX } from './notices/board.js';
-import { OpsConfigError } from './ops-config/four-eyes.js';
+import { OPS_CONFIG_ACTION, OpsConfigError } from './ops-config/four-eyes.js';
 import { RecipientHealthError } from './recipient-health.js';
 import { CONTACT_CHANNELS } from './ops-config/contact-policy.js';
 import {
@@ -348,6 +348,9 @@ function ownerValuesOrRefuse(alerts: AlertService | undefined): AlertOwnerValues
   if (!values) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'notify.alert_owner_values_unwired' });
   return values;
 }
+
+/** What a second person approves for an owner-side configuration change, its action type included. */
+const opsConfigProposalOutput = proposalOutput.extend({ actionType: z.literal(OPS_CONFIG_ACTION) });
 
 export function createNotifyRouter(
   notify: NotifyService,
@@ -1112,7 +1115,7 @@ export function createNotifyRouter(
       /** The hash, target and version the second person's approval has to carry for this exact change. */
       channelSettingProposal: scopedProcedure('admin:read', { module: 'notify' })
         .input(z.object({ channel: outOfAppChannelSchema, enabled: z.boolean(), adapter: z.string().max(64).nullable().optional() }))
-        .output(proposalOutput)
+        .output(opsConfigProposalOutput)
         .query(async ({ input }) => {
           if (!notify.channelSettings) return typedUnavailable('channel_settings');
           try {
@@ -1153,7 +1156,7 @@ export function createNotifyRouter(
 
       contactPolicyProposal: scopedProcedure('admin:read', { module: 'notify' })
         .input(z.object(contactPolicyInput))
-        .output(proposalOutput)
+        .output(opsConfigProposalOutput)
         .query(async ({ input }) => {
           if (!notify.contactPolicy) return typedUnavailable('contact_policy');
           try {
@@ -1213,7 +1216,7 @@ export function createNotifyRouter(
 
       templateProposal: scopedProcedure('admin:read', { module: 'notify' })
         .input(z.object(templateCopyInput))
-        .output(proposalOutput)
+        .output(opsConfigProposalOutput)
         .query(async ({ input }) => {
           if (!notify.templates) return typedUnavailable('templates');
           try {
