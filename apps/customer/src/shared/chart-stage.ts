@@ -14,6 +14,7 @@
  * - `useCentredBar`: moves the view so an asked bar is in the middle, keeping the zoom.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
+import { boxColours } from './box-colours';
 
 export interface LogicalRange {
   from: number;
@@ -167,7 +168,7 @@ export interface SeriesLineSpec {
  */
 export function useMainSeriesLines<S extends StageSeries>(
   main: RefObject<S | null>,
-  host: unknown,
+  host: { element: Element } | null,
   lines: readonly SeriesLineSpec[],
   key: string,
   onDrawn?: (drawn: unknown[]) => void,
@@ -179,11 +180,11 @@ export function useMainSeriesLines<S extends StageSeries>(
     const series = main.current;
     if (!series) return;
     if (drawn.current && drawn.current.series === series) for (const line of drawn.current.lines) series.removePriceLine(line);
-    const css = getComputedStyle(document.documentElement);
+    const colour = boxColours(host?.element);
     const made = latest.current.lines.map((line) =>
       series.createPriceLine({
         price: line.price,
-        color: css.getPropertyValue(line.token).trim(),
+        color: colour(line.token),
         lineWidth: line.lineWidth,
         lineStyle: line.lineStyle,
         axisLabelVisible: true,

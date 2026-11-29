@@ -39,6 +39,7 @@ import { TIMEFRAMES } from './trade-api';
 import { PriceAlerts } from './PriceAlerts';
 import { utc8DailyStart } from './daily-history';
 import { currentRoute, subscribeRoute } from '../../shared/route-watch';
+import { boxColours } from '../../shared/box-colours';
 
 /** A trade print the chart accepts: a positive price and quantity. */
 const printSchema = tradePrintSchema.extend({
@@ -175,13 +176,13 @@ type Engine = {
   LineSeries: unknown;
   HistogramSeries: unknown;
 };
-function chartAppearance() {
-  const css = getComputedStyle(document.documentElement),
-    up = css.getPropertyValue('--chart-up').trim() || css.getPropertyValue('--color-positive').trim() || '#c8f64a',
-    down = css.getPropertyValue('--chart-down').trim() || css.getPropertyValue('--color-negative').trim() || '#f05a68',
-    background = css.getPropertyValue('--color-shell').trim() || '#111111',
-    text = css.getPropertyValue('--color-muted').trim() || '#a3a3a3',
-    divider = css.getPropertyValue('--color-divider').trim() || '#262626';
+function chartAppearance(box: Element | null) {
+  const v = boxColours(box),
+    up = v('--chart-up') || v('--color-positive') || '#c8f64a',
+    down = v('--chart-down') || v('--color-negative') || '#f05a68',
+    background = v('--color-shell') || '#111111',
+    text = v('--color-muted') || '#a3a3a3',
+    divider = v('--color-divider') || '#262626';
   return {
     chart: {
       layout: { background: { color: background }, textColor: text },
@@ -241,7 +242,7 @@ function ema(values: number[], period: number) {
     return current;
   });
 }
-function addStudies(chart: ChartApi, engine: Engine, bars: Bar[], studies: Study[]) {
+function addStudies(chart: ChartApi, engine: Engine, bars: Bar[], studies: Study[], box: Element) {
   const updates: ((bars: Bar[]) => void)[] = [];
   let nextPane = 1;
   const line = (calculate: (bars: Bar[]) => (number | null)[], color: string, pane = 0) => {
@@ -267,9 +268,9 @@ function addStudies(chart: ChartApi, engine: Engine, bars: Bar[], studies: Study
   if (studies.includes('Volume')) {
     const series = chart.addSeries(engine.HistogramSeries, { priceFormat: { type: 'volume' }, priceLineVisible: false }, nextPane++);
     updates.push((rows) => {
-      const css = getComputedStyle(document.documentElement),
-        up = css.getPropertyValue('--chart-up').trim() || css.getPropertyValue('--color-positive').trim(),
-        down = css.getPropertyValue('--chart-down').trim() || css.getPropertyValue('--color-negative').trim();
+      const v = boxColours(box),
+        up = v('--chart-up') || v('--color-positive'),
+        down = v('--chart-down') || v('--color-negative');
       series.setData(rows.map((row) => ({ time: row.time, value: row.volume, color: row.close >= row.open ? up : down })));
     });
   }
@@ -657,7 +658,7 @@ export function MarketChart({
       ready: () => resource.status === 'ready' && resource.data.rows.length > 0 && history.current(),
       admit: () => history.current() && comparison.current(),
       build: (engine: Engine, element: HTMLElement, session: ChartSession<ChartApi>) => {
-        const appearance = chartAppearance();
+        const appearance = chartAppearance(element);
         try {
           const bars = chartBars(barHistory.current, type);
           rawPrice.current = new Map(barHistory.current.map((row) => [Math.floor(row[0] / 1000), row[4]]));
@@ -682,7 +683,7 @@ export function MarketChart({
             borderVisible: false,
           });
           series.setData(type === 'Line' ? bars.map((bar) => ({ time: bar.time, value: bar.close })) : bars);
-          studyUpdate.current = addStudies(chart, engine, chartBars(barHistory.current, 'Candles'), studies);
+          studyUpdate.current = addStudies(chart, engine, chartBars(barHistory.current, 'Candles'), studies, element);
           if (phone) chart.panes().forEach((pane, index) => pane.setStretchFactor(index === 0 ? 4 : 1));
           orderLines.current = [];
           fillLines.current = [];
@@ -730,7 +731,7 @@ export function MarketChart({
         studyUpdate.current = null;
       },
       restyle: () => {
-        const appearance = chartAppearance();
+        const appearance = chartAppearance(host.current);
         chartRef.current?.applyOptions(appearance.chart);
         seriesRef.current?.applyOptions(appearance.series);
         studyUpdate.current?.(chartBars(barHistory.current, 'Candles'));
@@ -771,13 +772,12 @@ export function MarketChart({
     () => {
       const lines: Record<string, unknown>[] = [];
       if (preferences.showFills && fills.resource.status === 'ready') {
-        const css = getComputedStyle(document.documentElement);
+        const v = boxColours(host.current);
         for (const fill of fills.resource.data)
           lines.push({
             price: chartValue(fill.price),
             color:
-              css.getPropertyValue(fill.side === 'buy' ? '--chart-up' : '--chart-down').trim() ||
-              css.getPropertyValue(fill.side === 'buy' ? '--color-positive' : '--color-negative').trim(),
+              v(fill.side === 'buy' ? '--chart-up' : '--chart-down') || v(fill.side === 'buy' ? '--color-positive' : '--color-negative'),
             lineStyle: 3,
             lineWidth: 1,
             title: copy.t('chartFill', { id: fill.id.slice(0, 6) }),
@@ -809,7 +809,7 @@ export function MarketChart({
             !Number.isFinite(chartValue(value))
           )
             continue;
-          const resolvedColor = getComputedStyle(document.documentElement).getPropertyValue(color.slice(4, -1)).trim();
+          const resolvedColor = boxColours(host.current)(color.slice(4, -1));
           lines.push({
             price: chartValue(value),
             color: resolvedColor,
@@ -1390,7 +1390,7 @@ export function SecondaryChart({
       admit: () => result.current(),
       build: (engine: Engine, element: HTMLElement, session: ChartSession<ChartApi>) => {
         try {
-          const appearance = chartAppearance();
+          const appearance = chartAppearance(element);
           const chart = engine.createChart(element, {
             autoSize: true,
             ...appearance.chart,
@@ -1424,7 +1424,7 @@ export function SecondaryChart({
         seriesRef.current = null;
       },
       restyle: () => {
-        const appearance = chartAppearance();
+        const appearance = chartAppearance(host.current);
         chartRef.current?.applyOptions(appearance.chart);
         seriesRef.current?.applyOptions(appearance.series);
       },

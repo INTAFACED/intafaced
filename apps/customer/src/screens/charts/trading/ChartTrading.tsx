@@ -32,6 +32,7 @@ import { chartsCopy } from '../copy';
 import { OWNER_VALUE_UNSET } from '../owner-values';
 import { onTick, protectionCheck, samePrice, snapToTick } from './chart-orders';
 import './chart-trading.css';
+import { boxColours } from '../../../shared/box-colours';
 
 type Side = 'buy' | 'sell';
 type Note = { tone: 'good' | 'bad'; text: string; code?: string };
@@ -172,8 +173,8 @@ export function ChartTrading({
   const lineKey = `${projected ?? ''}|${side}|${lineOrders.map((o) => `${o.id}:${o.price}:${o.remaining}`).join(',')}`;
   useEffect(() => {
     if (!host) return;
-    const css = getComputedStyle(document.documentElement);
-    const colour = (s: Side) => css.getPropertyValue(s === 'buy' ? '--if-up' : '--if-down').trim();
+    const read = boxColours(host.element);
+    const colour = (s: Side) => read(s === 'buy' ? '--if-up' : '--if-down');
     const lines: unknown[] = [];
     if (projected)
       lines.push(
