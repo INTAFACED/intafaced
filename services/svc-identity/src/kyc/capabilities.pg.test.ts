@@ -228,6 +228,18 @@ if (!available) {
       expect(await states(userId)).toMatchObject({ custody_crypto: 'pending', custody_fiat: 'unrequested' });
     });
 
+    it('marks a renewed capability pending after its recorded approval expires', async () => {
+      const userId = await person();
+      const first = await auth.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' });
+      await approve(first.id, await person());
+      expect(await states(userId)).toMatchObject({ custody_crypto: 'active' });
+
+      await db.sql`UPDATE kyc_records SET expires_at = now() - interval '1 minute' WHERE id = ${first.id}`;
+      const renewal = await auth.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' });
+      expect(renewal.status).toBe('pending');
+      expect(await states(userId)).toMatchObject({ custody_crypto: 'pending' });
+    });
+
     it('a reject puts back only what its own request made pending', async () => {
       const userId = await person();
       const operator = await person();

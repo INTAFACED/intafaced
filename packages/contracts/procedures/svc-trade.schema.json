@@ -78,8 +78,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
           },
           "expectedVersion": {
             "type": "string",
@@ -88,8 +87,7 @@
           },
           "approvalId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
           }
         },
         "required": ["requestId", "target", "action", "reason", "expectedVersion"],
@@ -169,8 +167,7 @@
               },
               "reason": {
                 "type": "string",
-                "minLength": 3,
-                "maxLength": 500
+                "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
               },
               "occurredAt": {
                 "type": "string",
@@ -416,8 +413,7 @@
               },
               "reason": {
                 "type": "string",
-                "minLength": 3,
-                "maxLength": 500
+                "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
               },
               "occurredAt": {
                 "type": "string",
@@ -663,8 +659,7 @@
               },
               "reason": {
                 "type": "string",
-                "minLength": 3,
-                "maxLength": 500
+                "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
               },
               "occurredAt": {
                 "type": "string",
@@ -869,8 +864,7 @@
               },
               "reason": {
                 "type": "string",
-                "minLength": 3,
-                "maxLength": 500
+                "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
               },
               "occurredAt": {
                 "type": "string",
@@ -1317,8 +1311,7 @@
                 },
                 "reason": {
                   "type": "string",
-                  "minLength": 3,
-                  "maxLength": 500
+                  "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
                 },
                 "occurredAt": {
                   "type": "string",
@@ -1564,8 +1557,7 @@
                 },
                 "reason": {
                   "type": "string",
-                  "minLength": 3,
-                  "maxLength": 500
+                  "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
                 },
                 "occurredAt": {
                   "type": "string",
@@ -1811,8 +1803,7 @@
                 },
                 "reason": {
                   "type": "string",
-                  "minLength": 3,
-                  "maxLength": 500
+                  "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
                 },
                 "occurredAt": {
                   "type": "string",
@@ -2017,8 +2008,7 @@
                 },
                 "reason": {
                   "type": "string",
-                  "minLength": 3,
-                  "maxLength": 500
+                  "pattern": "^\\s*(?:\\S[\\s\\S]{1,498}\\S)\\s*$"
                 },
                 "occurredAt": {
                   "type": "string",
@@ -3631,8 +3621,7 @@
           },
           "clientAlgoId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 48
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,46}\\S)\\s*$"
           },
           "subAccountId": {
             "type": "string",

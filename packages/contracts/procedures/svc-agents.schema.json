@@ -531,8 +531,7 @@
         "properties": {
           "question": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 2000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
           },
           "lessonSlug": {
             "type": "string",
@@ -2243,8 +2242,7 @@
           },
           "text": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 200000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,199998}\\S)\\s*$"
           }
         },
         "required": ["sessionId", "requestId", "text"]
@@ -3149,8 +3147,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 80
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
           },
           "measure": {
             "type": "string",
@@ -3167,8 +3164,7 @@
           },
           "agentId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 120
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
           }
         },
         "required": ["name", "measure", "windowMinutes"]
@@ -16070,8 +16066,7 @@
           },
           "text": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 20000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,19998}\\S)\\s*$"
           }
         },
         "required": ["runId", "text"],
@@ -16888,8 +16883,7 @@
           },
           "ask": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 20000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,19998}\\S)\\s*$"
           },
           "steps": {
             "type": "integer",
@@ -18631,8 +18625,7 @@
           },
           "memberUserId": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
           },
           "role": {
             "type": "string",
@@ -18745,8 +18738,7 @@
               "properties": {
                 "memberUserId": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 128
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
                 },
                 "amount": {
                   "anyOf": [
@@ -18898,8 +18890,7 @@
             "type": "array",
             "items": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 128
+              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,126}\\S)\\s*$"
             }
           },
           "seq": {

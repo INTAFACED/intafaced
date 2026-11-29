@@ -192,6 +192,21 @@ describe('TEST venue funding (J-derivatives-08)', () => {
     expect(paid).toBe(a('-200'));
   });
 
+  it('a period whose payer is capped at its margin shares only what was paid, and books no row for nothing paid (#11726)', async () => {
+    const w = await world();
+    w.sim.setMark('XFND-PERP', a('110'));
+    // 10 × 110 × 0.04 = 44 a period against the long's 200 of margin: four full periods, a fifth capped at 24, then none.
+    const closed = Array.from({ length: 6 }, () => w.sim.settleFunding('XFND-PERP').payments);
+    expect(closed).toEqual([2, 2, 2, 2, 2, 0]);
+    const paid = (await w.sim.fundingPayments(w.main, w.since)).value.map((f) => formatAmount(f.amount));
+    const received = (await w.sim.fundingPayments(w.makerAccount, w.since)).value.map((f) => formatAmount(f.amount));
+    expect(paid).toEqual(['-44', '-44', '-44', '-44', '-24']);
+    expect(received).toEqual(['44', '44', '44', '44', '24']);
+    // The venue's booked funding on the market nets to zero in every period, the capped one included.
+    const all = [...paid, ...received].map((x) => a(x)).reduce((sum, x) => add(sum, x), a('0'));
+    expect(all).toBe(a('0'));
+  });
+
   it('refuses funding controls on a market that settles none', async () => {
     const w = await world();
     expect(() => w.sim.settleFunding('BTC-PERP')).toThrow(VenueRefusalError);

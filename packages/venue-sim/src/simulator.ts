@@ -327,7 +327,9 @@ export interface SimMarketConfig {
    * the mark sits from the index, `(mark − index) / index`, to eight places toward zero) plus `interestRate`, held within
    * `rateCap` either way, and `rate` is unused. It publishes those inputs with the rate, and closes a period on the TEST
    * control `settleFunding`, booking one payment per open position: size × mark × rate, to six places toward zero, paid
-   * by longs and received by shorts on a positive rate (the other way on a negative one), on the position's margin.
+   * by longs and received by shorts on a positive rate (the other way on a negative one), on the position's margin. A
+   * payer pays at most the margin its position holds; receivers then share only what was paid, pro rata to what each was
+   * due, so the period nets to zero, and a position that pays or receives nothing books no payment.
    */
   readonly funding?: {
     readonly rate: Amount;
@@ -1286,15 +1288,29 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     if (!state.published) return { periodAt, rate: null, payments: 0 };
     const { rate, inputs } = this.builtRate(market);
     const mark = inputs.markPrice;
-    let payments = 0;
+    const rows: { account: AccountState; p: PositionState; amount: Amount }[] = [];
     for (const account of this.accounts.values()) {
       const p = account.positions.get(symbol);
       if (!p || p.size === ZERO) continue;
       const owed = truncate(mul(mul(p.size, mark), rate), 12);
       // A positive rate: longs pay shorts. A negative one: shorts pay longs.
       const due = p.side === 'long' ? sub(ZERO, owed) : owed;
-      const payableFromMargin = compare(add(p.margin, due), ZERO) < 0 ? sub(ZERO, p.margin) : due;
-      const amount = payableFromMargin;
+      const amount = compare(add(p.margin, due), ZERO) < 0 ? sub(ZERO, p.margin) : due;
+      rows.push({ account, p, amount });
+    }
+    const paid = rows.reduce((total, r) => (r.amount < ZERO ? sub(total, r.amount) : total), ZERO);
+    const receivers = rows.filter((r) => r.amount > ZERO);
+    const dueToReceivers = receivers.reduce((total, r) => add(total, r.amount), ZERO);
+    if (compare(paid, dueToReceivers) < 0) {
+      let shared = ZERO;
+      receivers.forEach((r, i) => {
+        r.amount = i === receivers.length - 1 ? sub(paid, shared) : (r.amount * paid) / dueToReceivers;
+        shared = add(shared, r.amount);
+      });
+    }
+    let payments = 0;
+    for (const { account, p, amount } of rows) {
+      if (amount === ZERO) continue;
       p.margin = add(p.margin, amount);
       const balance = this.lockBalance(
         account,

@@ -306,7 +306,9 @@ test(`${J} #6 a business customer's chat becomes a request carrying the business
   expect(closed.status, JSON.stringify(closed.body).slice(0, 300)).toBe(200);
   const ticketId = closed.body.result.data.ticketId;
   expect(ticketId).toBeTruthy();
-  expect(await desk('agent', 'query', 'requestSource', { ticketId })).toMatchObject({
+  // No agent accepted this chat, so its request has no assignee and no group: once any journey on the stack has made a
+  // desk group, only the lead may read it (SP-desk-04; services/svc-support/src/desk-groups.test.ts).
+  expect(await desk('lead', 'query', 'requestSource', { ticketId })).toMatchObject({
     ticketId,
     source: 'chat',
     sessionId,

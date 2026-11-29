@@ -1498,8 +1498,7 @@
                     },
                     "name": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 60
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                     }
                   },
                   "required": ["id", "name"],
@@ -3067,8 +3066,7 @@
                   },
                   "name": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 60
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                   }
                 },
                 "required": ["id", "name"],
@@ -3613,8 +3611,7 @@
                             },
                             "name": {
                               "type": "string",
-                              "minLength": 1,
-                              "maxLength": 60
+                              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                             }
                           },
                           "required": ["id", "name"],
@@ -3804,8 +3801,7 @@
                             },
                             "name": {
                               "type": "string",
-                              "minLength": 1,
-                              "maxLength": 60
+                              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                             }
                           },
                           "required": ["id", "name"],
@@ -4002,8 +3998,7 @@
                         },
                         "name": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 60
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                         }
                       },
                       "required": ["id", "name"],
@@ -4434,8 +4429,7 @@
                   },
                   "name": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 60
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                   }
                 },
                 "required": ["id", "name"],
@@ -4759,8 +4753,7 @@
                     },
                     "name": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 60
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                     }
                   },
                   "required": ["id", "name"],
@@ -4981,8 +4974,7 @@
                         },
                         "name": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 60
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                         }
                       },
                       "required": ["id", "name"],
@@ -5175,8 +5167,7 @@
                         },
                         "name": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 60
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                         }
                       },
                       "required": ["id", "name"],
@@ -5497,8 +5488,7 @@
                     },
                     "name": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 60
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                     }
                   },
                   "required": ["id", "name"],
@@ -5967,8 +5957,7 @@
                   },
                   "name": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 60
+                    "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                   }
                 },
                 "required": ["id", "name"],
@@ -6956,8 +6945,7 @@
                         },
                         "name": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 60
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                         }
                       },
                       "required": ["id", "name"],
@@ -7732,15 +7720,13 @@
                 },
                 "name": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 80
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                 },
                 "group": {
                   "anyOf": [
                     {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 80
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                     },
                     {
                       "type": "null"
@@ -7751,8 +7737,7 @@
                   "anyOf": [
                     {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 80
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                     },
                     {
                       "type": "null"
@@ -7839,8 +7824,7 @@
                     },
                     "name": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 60
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                     }
                   },
                   "required": ["id", "name"],
@@ -7859,8 +7843,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["expectedRevision", "reason"],
@@ -7965,8 +7948,7 @@
                     },
                     "name": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 60
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                     }
                   },
                   "required": ["id", "name"],
@@ -8197,8 +8179,7 @@
                     },
                     "name": {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 60
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
                     }
                   },
                   "required": ["id", "name"],
@@ -9194,8 +9175,7 @@
           },
           "source": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 80
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
           }
         },
         "required": ["componentId", "state", "observedAt", "source"],
