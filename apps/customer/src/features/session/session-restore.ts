@@ -529,11 +529,11 @@ export function createSessionController(
     // Another tab refreshed: this browser's sign-in was refreshed now.
     if (message.data.type === 'session') refreshedAt = now();
     const current = state.session;
-    if (!current) return;
     if (message.data.type === 'logout') {
-      signOut(null);
+      if (current || state.restoring) signOut(null);
       return;
     }
+    if (!current) return;
     const rotated = message.data.session;
     const known = latestMain ?? current;
     // No sub-account token is ever shared, and a tab never adopts a different user's session or an older token.
