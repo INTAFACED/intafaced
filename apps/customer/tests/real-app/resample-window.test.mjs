@@ -93,11 +93,17 @@ describe('J-algo-dev-01 #5 window', () => {
   });
 
   it('is not fixed while the sale is signalled only on the last bar, which fills nothing', () => {
-    expect(fixes(tape(['100', '99', '100', '101', '100']))).toBe(false);
+    expect(fixes(tape(['100', '99', '98', '97', '96', '99', '101', '100']))).toBe(false);
   });
 
-  it('is fixed once a buy is closed by a sale that fills', () => {
+  it('is not fixed on a round trip in fewer than the 8 closed bars #6 waits for on the same window', () => {
     const bars = tape(['100', '99', '100', '101', '100', '100']);
+    expect(roundTrips(bars)).toBe(1);
+    expect(fixes(bars)).toBe(false);
+  });
+
+  it('is fixed once 8 closed bars hold a buy closed by a sale that fills', () => {
+    const bars = tape(['100', '99', '100', '101', '100', '100', '100', '100']);
     expect(roundTrips(bars)).toBe(1);
     expect(fixes(bars)).toBe(true);
   });
