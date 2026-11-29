@@ -18746,7 +18746,9 @@
         "scope": "trade:write",
         "module": "trade"
       },
-      "refusals": {},
+      "refusals": {
+        "trade.copy_pnl_fee_forbidden": "FORBIDDEN"
+      },
       "input": null,
       "output": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -18769,7 +18771,9 @@
         "scope": "trade:write",
         "module": "trade"
       },
-      "refusals": {},
+      "refusals": {
+        "trade.copy_pnl_fee_forbidden": "FORBIDDEN"
+      },
       "input": null,
       "output": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
