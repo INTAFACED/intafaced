@@ -373,24 +373,61 @@ async function startRevert(gh, repo, { good, bad, steps, redRun, confirm = false
   const covered = confirm || settle ? new Set() : coveredSteps(titles, bad);
   const left = steps.filter((x) => !covered.has(x));
   if (!left.length) return [];
-  const inputs = bisectDispatches({ good, bad, steps: left, redRun, confirm, revertPr, settle })[0];
-  const r = await gh('POST', `/repos/${repo}/actions/workflows/main-bisect.yml/dispatches`, { ref: 'main', inputs });
-  return r.status === 204 || r.status === 0 ? left : null;
+  // One run a batch that fits GitHub's group limit (bisectDispatches); a batch that fails to start is left out of the
+  // steps returned, and null only when none started.
+  const started = [];
+  for (const inputs of bisectDispatches({ good, bad, steps: left, redRun, confirm, revertPr, settle })) {
+    const r = await gh('POST', `/repos/${repo}/actions/workflows/main-bisect.yml/dispatches`, { ref: 'main', inputs });
+    if (r.status === 204 || r.status === 0) started.push(...inputs.journeys.split(','));
+  }
+  return started.length ? started : null;
 }
 
-/** The main-bisect.yml dispatches (their inputs) that start the journeys revert for `steps`. Pure. */
+/** GitHub starts no run whose concurrency group passes this many characters: the run ends `failure` with no jobs
+ *  (#9261, runs 44768303533 and 44768324557). */
+export const BISECT_GROUP_MAX = 400;
+
+/** main-bisect.yml's concurrency group for a journeys run's inputs (workflow-concurrency.test.mjs holds it to the
+ *  workflow's own expression). Pure. */
+export const bisectGroup = ({ confirm = '', base, bad, journeys }) =>
+  `main-bisect-journeys${confirm === 'true' ? '-confirm' : confirm === 'settle' ? '-settle' : ''}-${base}-${bad}-${journeys}`;
+
+/** The main-bisect.yml dispatches (their inputs) that start the journeys revert for `steps`: as few as fit, each
+ *  within BISECT_GROUP_MAX, since the group holds its steps and an expression can neither measure nor hash them (#9283).
+ *  A journey's steps stay in one run, so a settle opens one issue per journey; two runs that name the same culprit
+ *  open one revert (its revert/auto- branch exists for the second). Pure. */
 export function bisectDispatches({ good, bad, steps, redRun, confirm = false, revertPr = null, settle = false }) {
-  return [
-    {
-      good,
-      bad,
-      journeys: steps.join(','),
-      red_run: String(redRun),
-      base: 'main',
-      ...(confirm ? { confirm: 'true', revert_pr: String(revertPr) } : {}),
-      ...(settle ? { confirm: 'settle' } : {}),
-    },
-  ];
+  const inputs = (list) => ({
+    good,
+    bad,
+    journeys: list.join(','),
+    red_run: String(redRun),
+    base: 'main',
+    ...(confirm ? { confirm: 'true', revert_pr: String(revertPr) } : {}),
+    ...(settle ? { confirm: 'settle' } : {}),
+  });
+  const fits = (list) => bisectGroup(inputs(list)).length <= BISECT_GROUP_MAX;
+  // Whole journeys, in order of first mention; one too long for a run alone is split by step.
+  const journeyOf = (step) => String(step).split('#')[0];
+  const order = [...new Set(steps.map(journeyOf))];
+  const parts = order.flatMap((j) => {
+    const own = steps.filter((x) => journeyOf(x) === j);
+    if (fits(own)) return [own];
+    const split = [];
+    for (const x of own) {
+      const last = split.at(-1);
+      if (last && fits([...last, x])) last.push(x);
+      else split.push([x]);
+    }
+    return split;
+  });
+  const batches = [];
+  for (const part of parts) {
+    const last = batches.at(-1);
+    if (last && fits([...last, ...part])) last.push(...part);
+    else batches.push([...part]);
+  }
+  return batches.map(inputs);
 }
 
 /** A red no single merge explains is settled by running its steps alone on main's head (main-bisect.yml, confirm:
@@ -671,20 +708,23 @@ async function settle(env) {
   const reason = String(env.REASON);
   const steps = parseSteps(env.STEPS);
   const started = await startSettle(client(env.GH_TOKEN), repo, { steps, redRun: env.RED_RUN });
-  if (started?.length)
-    return summary([
-      '### Journeys revert: the steps run alone on main',
-      '',
-      reason,
-      '',
-      `Started the settle run: ${steps.join(', ')} run alone on main's head. Passing, each gets a \`flaky\` issue unless the probe names a merge; failing again, its journey gets a \`regression\` issue.`,
-    ]);
+  const ran = `Started the settle run: ${(started ?? []).join(', ')} run alone on main's head. Passing, each gets a \`flaky\` issue unless the probe names a merge; failing again, its journey gets a \`regression\` issue.`;
+  // The steps whose run did not start (all of them, or a batch: bisectDispatches) get their break issues now.
+  const unstarted = steps.filter((x) => !(started ?? []).includes(x));
+  if (!unstarted.length) return summary(['### Journeys revert: the steps run alone on main', '', reason, '', ran]);
   const notes = breakIssueNotes({
-    steps,
+    steps: unstarted,
     reason: `${reason.slice(0, 300)}; and the run of the steps alone on main's head did not start`,
     redRunUrl: `https://github.com/${repo}/actions/runs/${env.RED_RUN}`,
   }).map((n) => ({ ...n, opens: true }));
-  summary(['### Journeys revert: the steps run alone on main', '', reason, '', ...(await noteBreakIssues(env.GH_TOKEN, repo, notes))]);
+  summary([
+    '### Journeys revert: the steps run alone on main',
+    '',
+    reason,
+    '',
+    ...(started?.length ? [ran, ''] : []),
+    ...(await noteBreakIssues(env.GH_TOKEN, repo, notes)),
+  ]);
   return 1;
 }
 

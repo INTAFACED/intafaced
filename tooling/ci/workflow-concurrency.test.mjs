@@ -36,7 +36,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BUILD_JOB, DEFER_MARK, DISPATCH_MARK, PLAN_JOB, RELEASE_JOB } from './main-first.mjs';
 import { DISPATCH_GROUP_MAX, dispatchBatches, dispatchGroup } from './journey-touch.mjs';
-import { bisectDispatches } from './journeys-revert.mjs';
+import { BISECT_GROUP_MAX, bisectDispatches, bisectGroup } from './journeys-revert.mjs';
 
 const DIR = join(process.cwd(), '.github', 'workflows');
 const read = (f) => readFileSync(join(DIR, f), 'utf8');
@@ -959,6 +959,7 @@ test("Main bisect: every run a journeys red starts fits GitHub's group limit, an
   const steps = journeys.flatMap((j) => [`${j}#2`, `${j}#11`, `${j}#14`]);
   const bad = 'b'.repeat(40);
   const group = (inputs) => resolve(t, bisectRun(inputs)).group;
+  assert.equal(BISECT_GROUP_MAX, DISPATCH_GROUP_MAX);
   for (const mode of [{}, { confirm: true, revertPr: 11599 }, { settle: true }]) {
     const runs = bisectDispatches({ good: 'a'.repeat(40), bad, steps, redRun: 46268415359, ...mode });
     const label = JSON.stringify(mode);
@@ -970,6 +971,7 @@ test("Main bisect: every run a journeys red starts fits GitHub's group limit, an
       `${label}: every step once, in order`,
     );
     for (const r of runs) {
+      assert.equal(bisectGroup(r), group(r), `${label}: bisectGroup is not the workflow's group`);
       assert.ok(group(r).length <= DISPATCH_GROUP_MAX, `${label}: ${group(r).length}`);
       assert.deepEqual({ ...r, journeys: '' }, { ...runs[0], journeys: '' }, `${label}: every run keeps the other inputs`);
     }

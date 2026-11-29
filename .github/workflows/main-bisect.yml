@@ -78,7 +78,9 @@ concurrency:
   # The unit-test bisect keeps its one group; each journeys red gets its own, keyed on its steps too, so one red never
   # waits behind or replaces another's. Two breaks in one main run (J-cex-spot-17#8 and J-wallet-22#8 on 11e685d27,
   # 13 Nov) shared a group: the second waited behind the first one's probe, and a third would have cancelled it.
-  # workflow-concurrency.test.mjs rule 7 holds it.
+  # workflow-concurrency.test.mjs rule 7 holds it. GitHub starts no run whose group passes 400 characters, and an expression
+  # can neither measure nor hash the steps, so journeys-revert.mjs bisectDispatches splits a long list into runs that each
+  # fit, a journey's steps together (#9283).
   group: ${{ inputs.journeys != '' && format('main-bisect-journeys{0}-{1}-{2}-{3}', inputs.confirm == 'true' && '-confirm' || inputs.confirm == 'settle' && '-settle' || '', inputs.base, inputs.bad, inputs.journeys) || 'main-bisect' }}
   cancel-in-progress: false
 
