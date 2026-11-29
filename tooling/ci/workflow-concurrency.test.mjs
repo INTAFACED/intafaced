@@ -963,7 +963,7 @@ const WIDE_STEPS = WIDE_JOURNEYS.flatMap((j) => [`${j}#2`, `${j}#11`, `${j}#14`]
 
 /** The main-bisect.yml dispatches `journeys-revert.mjs settle` makes for `steps`, run as its job runs it, with GitHub
  *  answered by a stub (main's head, and 204 to every dispatch). */
-function settleDispatches(steps) {
+function settleDispatches(steps, { failAfter = Infinity } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'bisect-groups-'));
   const stub = join(dir, 'stub.mjs');
   writeFileSync(
@@ -972,6 +972,8 @@ function settleDispatches(steps) {
       const u = String(url);
       if (u.endsWith('/commits/main')) return new Response(JSON.stringify({ sha: '${'c'.repeat(40)}' }), { status: 200 });
       if (u.includes('/main-bisect.yml/dispatches')) {
+        globalThis.sent = (globalThis.sent ?? 0) + 1;
+        if (globalThis.sent > ${failAfter}) return new Response('{}', { status: 500 });
         process.stderr.write('DISPATCH ' + init.body + '\\n');
         return new Response(null, { status: 204 });
       }
@@ -983,6 +985,7 @@ function settleDispatches(steps) {
     encoding: 'utf8',
   });
   const err = String(run.stderr ?? '');
+  settleDispatches.last = run;
   return err
     .split('\n')
     .filter((l) => l.startsWith('DISPATCH '))
@@ -998,6 +1001,15 @@ test("Main bisect: a wide red's settle starts runs that each fit GitHub's group 
   assert.ok(group({ ...runs[0], journeys: WIDE_STEPS.join(',') }).length > DISPATCH_GROUP_MAX);
   for (const r of runs) assert.ok(group(r).length <= DISPATCH_GROUP_MAX, `a run's group is ${group(r).length} characters`);
   assert.deepEqual(runs.flatMap((r) => r.journeys.split(',')).sort(), [...WIDE_STEPS].sort(), 'every step once');
+});
+
+test('Main bisect: a settle whose second run fails to start names the steps that did start and fails its job', () => {
+  const runs = settleDispatches(WIDE_STEPS, { failAfter: 1 });
+  const { status, stdout } = settleDispatches.last;
+  assert.equal(runs.length, 1);
+  assert.ok(runs[0].journeys.split(',').length < WIDE_STEPS.length, 'the wide list is one run: nothing was left to fail');
+  assert.match(stdout, new RegExp(`Started the settle run: ${runs[0].journeys.split(',').join(', ').replace(/[#]/g, '\\$&')} run alone`));
+  assert.equal(status, 1, 'a step whose run did not start fails the job');
 });
 
 test("Main bisect: every run a journeys red starts fits GitHub's group limit, a journey's steps together, as few as fit", () => {
