@@ -72,6 +72,7 @@ test('test paths stay at the head; everything else goes back to the base', () =>
     'apps/customer/tests/real-app/J-bank-01.pw.mjs',
     'crates/svc-tax/tests/it.rs',
     'services/svc-protocol/test/forge/X.t.sol',
+    'services/svc-fix/src/test/java/io/intafaced/fix/FixAcceptorSessionTest.java',
     'packages/a/src/__snapshots__/x.test.ts.snap',
     'tooling/ci/fixtures/case.json',
   ])
@@ -96,6 +97,12 @@ test('how each test runs here, and the kinds named as a gap', () => {
   assert.match(kindOf('crates/a/tests/it.rs', '', {}).gap, /Rust/);
   assert.match(kindOf('services/svc-protocol/test/forge/X.t.sol', '', {}).gap, /forge test.*CI's forge job runs it on the head/);
   assert.equal(kindOf('services/svc-protocol/contracts/X.sol', '', {}), null);
+  // #7232: a JUnit test is a test, named as a gap; Java code outside src/test/java is not.
+  assert.match(
+    kindOf('services/svc-fix/src/test/java/io/intafaced/fix/FixAcceptorSessionTest.java', '', {}).gap,
+    /Java test.*Maven on the head/,
+  );
+  assert.equal(kindOf('packages/sbe-codec/src/main/java/io/intafaced/sbe/SbeCodec.java', '', {}), null);
   assert.match(kindOf('apps/invitation/a.test.js', '', { scripts: { test: 'node a.golden.js' } }).gap, /neither vitest nor node:test/);
   assert.equal(kindOf('tooling/ci/fixtures/case.json', '', {}), null);
   assert.deepEqual(vitestConfigs('node ../../tooling/vitest/run-all.mjs vite.config.ts vitest.render.config.ts'), [
@@ -386,6 +393,23 @@ test('a fix whose every changed file is a test passes without a base run; one th
     assert.doesNotMatch(only.stdout, /passes on the code before this fix/);
     assert.match(only.stdout, /Not run on the base: the fix is in the tests\./);
     assert.doesNotMatch(only.stdout, /[Ss]hown failing/);
+    // #7232: a fix whose only change is a JUnit test passes the same way, not as "no test file".
+    const java = 'services/svc-fix/src/test/java/io/intafaced/fix/FixAcceptorSessionTest.java';
+    r.commit({ [java]: 'class FixAcceptorSessionTest {}\n' }, 'fix the java test');
+    const javaOnly = r.run();
+    assert.equal(javaOnly.status, 0, javaOnly.stdout);
+    assert.match(javaOnly.stdout, /::notice::every file this fix for #9 changes is a test \(`services\/svc-fix\/src\/test\/java\//);
+    // A JUnit test beside a code change passes with the gap named: this job does not run Maven.
+    r.commit(
+      { [java]: 'class FixAcceptorSessionTest { int a; }\n', 'lib/sum.mjs': 'export const sum = (a, b) => b + a + 1;\n' },
+      'java test and code',
+    );
+    const javaMixed = r.run();
+    assert.equal(javaMixed.status, 0, javaMixed.stdout);
+    assert.match(
+      javaMixed.stdout,
+      /::warning::`services\/svc-fix\/src\/test\/java\/io\/intafaced\/fix\/FixAcceptorSessionTest\.java` is not run on the base here: a Java test/,
+    );
     // One changed file that is not a test brings the base run back: a test that passes there still fails the job.
     r.commit({ ...FIX, 'lib/sum.test.mjs': `${header}test('two', () => assert.equal(2 + 0, 2));\n` }, 'fix the code too');
     const mixed = r.run();
