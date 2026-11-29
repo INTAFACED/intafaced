@@ -454,11 +454,16 @@ export const GENERATED_ID = String.raw`[:«»]|^(?:base-ui|radix)-|^_r_\w*_$`;
 export function focusState(generatedId) {
   const el = document.activeElement;
   if (!el || el === document.body) return null;
-  const r = el.getBoundingClientRect();
+  const box = el.getBoundingClientRect();
   const tops = [...document.querySelectorAll('[data-obscures="top"]')].map((b) => b.getBoundingClientRect().bottom);
   const bottoms = [...document.querySelectorAll('[data-obscures="bottom"]')].map((b) => b.getBoundingClientRect().top);
   const top = Math.max(0, ...tops);
   const bottom = Math.min(innerHeight, ...bottoms);
+  // A box taller than the space between the bars can't clear both: the app keeps its top in view (focusScroll,
+  // packages/ui/src/a11y/focus.ts), and WCAG 2.4.11 asks that it not be entirely hidden. Its first 24 px (the target
+  // floor, 2.5.8) are judged, wherever it sits. Judged whole, its tail under the dock failed or passed by where the
+  // middle of that tail fell, on or below the screen: /money's 945 px table at 200% text (#11127).
+  const r = box.height > bottom - top ? { left: box.left, right: box.right, width: box.width, top: box.top, bottom: box.top + 24 } : box;
   const under = (tops.length || bottoms.length) && (r.top < top - 0.5 || r.bottom > bottom + 0.5) && !el.closest('[data-obscures]');
   // Under a bar's band is not yet hidden: the bar must paint over it there. A control stacked above the bar (the skip
   // link, fixed at z-index 100) stays seen.
@@ -466,9 +471,10 @@ export function focusState(generatedId) {
   // layers, so a bar must take pointer events over the part that hides a control (the kit's bars do).
   const inset = Math.min(2, r.width / 4);
   const xs = [r.left + inset, (r.left + r.right) / 2, r.right - inset];
+  // Each overlap as far as the screen shows it, so its middle is never a point off the screen.
   const ys = [
-    ...(r.top < top ? [(r.top + Math.min(r.bottom, top)) / 2] : []),
-    ...(r.bottom > bottom ? [(Math.max(r.top, bottom) + r.bottom) / 2] : []),
+    ...(r.top < top ? [(Math.max(r.top, 0) + Math.min(r.bottom, top)) / 2] : []),
+    ...(r.bottom > bottom ? [(Math.max(r.top, bottom) + Math.min(r.bottom, innerHeight)) / 2] : []),
   ];
   const covered =
     under &&

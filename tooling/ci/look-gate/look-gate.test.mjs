@@ -247,6 +247,37 @@ test('focus: a control a fixed bar paints over fails; one clear of it passes', {
   assert.equal(await at(100), false, 'clear of the bar');
 });
 
+test(
+  'focus: a box taller than the space between the bars is judged by its top, and an overlap running off the screen is still seen',
+  { skip },
+  async () => {
+    // #11127: /money's table region (945 px at 200% text) kept its top clear and its tail under the dock; the finding came
+    // and went with whether the middle of that tail fell on the screen or below it.
+    const dock = '<nav data-obscures="bottom" style="position:fixed;inset:auto 0 0 0;height:80px;background:#000"></nav>';
+    const band = '<header data-obscures="top" style="position:fixed;inset:0 0 auto 0;height:60px;background:#000"></header>';
+    const covered = async (top, height, bars = dock) => {
+      const { page, close } = await pageOf(
+        `<div id="box" tabindex="0" style="position:absolute;top:${top}px;left:20px;width:200px;height:${height}px;background:#eee"></div>${bars}`,
+      );
+      try {
+        await page.focus('#box');
+        // The box is placed where the walk would find it: no scroll moves it.
+        await page.evaluate(() => window.scrollTo(0, 0));
+        return (await page.evaluate(focusState, GENERATED_ID)).covered;
+      } finally {
+        await close();
+      }
+    };
+    // Its tail's middle on the screen (370 px) and below it (470 px): one verdict for both, its top being clear.
+    assert.equal(await covered(20, 400), false, 'tall, top clear, tail ending on the screen');
+    assert.equal(await covered(20, 600), false, 'tall, top clear, tail running off the screen');
+    assert.equal(await covered(340, 600), true, 'tall, its top under the dock');
+    assert.equal(await covered(30, 600, dock + band), true, 'tall, its top under the top bar');
+    // A box that fits, under the dock and past the screen's edge: its overlap's middle (405 px) was off the screen.
+    assert.equal(await covered(390, 30), true, 'a short box under the dock, running off the screen');
+  },
+);
+
 test('font: text whose first family is no loaded web font fails; the same in a closed section is not judged', { skip }, async () => {
   const text = '<p style="font-family:NoSuchWebFont,sans-serif">Drawn in a fallback</p>';
   const fonts = async (html) => {
