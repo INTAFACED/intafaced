@@ -56,6 +56,8 @@ mod own_testing_pg;
 mod own_tools_pg;
 #[path = "readme_counts.rs"]
 mod readme_counts;
+#[path = "readme_paths.rs"]
+mod readme_paths;
 #[path = "runs_admit_race_pg.rs"]
 mod runs_admit_race_pg;
 #[path = "runtime_act_pg.rs"]

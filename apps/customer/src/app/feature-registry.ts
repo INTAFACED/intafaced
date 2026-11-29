@@ -302,8 +302,9 @@ export const features: readonly Feature[] = [
     label: 'Loans',
     paths: ['/bank/loans'],
     status: 'blocked',
-    reason: 'Loan terms are set by operators, and loan accrual and the risk sweep are switched off on the local stack',
-    unlock: 'operator loan terms, then a proof run of this room',
+    reason:
+      "Loan terms are set by operators; the TEST stack seeds labelled TEST products, which the room lists, but no journey proves this room yet: J-bank-09 #1 waits on the owner's rate tiers (BK-loan-02), and the loan risk sweep is switched off on the local stack",
+    unlock: 'J-bank-09 #1 passing on main, then a proof run of this room',
     tab: 'money',
   },
   {
