@@ -520,9 +520,11 @@ if (!available) {
           ...who,
         });
         expect(await store.groupingSend(input)).toEqual(first);
-        await expect(store.groupingSend({ ...input, ruleId: 'rule-2', labels: { team: 'payments' } })).rejects.toMatchObject({
-          code: OPS_IDEMPOTENCY_CONFLICT,
-        });
+        const reused = await store.groupingSend({ ...input, ruleId: 'rule-2', labels: { team: 'payments' } }).then(
+          (receipt) => ({ receipt }),
+          (error: unknown) => ({ error }),
+        );
+        expect(reused).toMatchObject({ error: { code: OPS_IDEMPOTENCY_CONFLICT } });
         expect(await store.groupingSend(input)).toEqual(first);
       } finally {
         await sql.end();
