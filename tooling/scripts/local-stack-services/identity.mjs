@@ -157,6 +157,10 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
     // LOCAL TEST ONLY, not owner decisions: another confirmation mail after 10 s (short, so a journey can see the early
     // refusal and still send five in an hour), and five wrong codes inside the hour hold the codes (J-identity-01 #7).
     IDENTITY_EMAIL_CONFIRM_RESEND_SECONDS: '10',
+    // The TEST age door (packages/service-kit test-age.ts): a journey makes one person's confirmation requests older, so
+    // the interval between two mails passes without being waited out (J-identity-01 #6 #7b). svc-identity refuses to
+    // start with it outside APP_ENV dev/test or under NODE_ENV=production.
+    TEST_AGE_DOOR: 'on',
     IDENTITY_EMAIL_CONFIRM_CODE_MAX_ATTEMPTS: '5',
     // LOCAL TEST ONLY. Sign-up refuses until the owner publishes its numbers (I-signin-sessions-18,
     // I-kyc-compliance-06). These are for this stack, not owner decisions: a code lives 10 minutes, five wrong

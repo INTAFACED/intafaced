@@ -214,6 +214,8 @@ import { createNavigatorSessionStore } from './agents/navigator-session-store.js
 import { registerNavigatorSessionRoutes } from './agents/navigator-session-routes.js';
 import { subscribeBlueprintProfileEvents, subscribeXpEvents } from './events.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { registerTestAgeDoor, testAgeDoorOpen } from '@intafaced/service-kit';
+import { ageEmailConfirmation } from './test-age-door.js';
 
 // §9 — register the TracerProvider before the first span is created.
 // `@opentelemetry/api` alone is a no-op: without this call every span in
@@ -250,6 +252,7 @@ if (env.IDENTITY_BREACHED_PASSWORDS_FILE) {
   const listPath = resolvePath(fileURLToPath(new URL('..', import.meta.url)), env.IDENTITY_BREACHED_PASSWORDS_FILE);
   useBreachedPasswords(parseBreachedPasswords(readFileSync(listPath, 'utf8')));
 }
+const testAgeDoor = testAgeDoorOpen(process.env);
 // Request-signing secrets must not sit plaintext in prod or staging.
 assertSigningEncKey(env);
 const signingEncKey = parseTotpSecretKey(env.API_KEY_SIGNING_ENC_KEY);
@@ -1127,6 +1130,14 @@ registerAffiliateProducerPayout(app, {
   programmeDepth,
   ledger,
   // Accrue already installed retainRawBody on this instance.
+  installRawBody: false,
+});
+
+registerTestAgeDoor(app, {
+  open: testAgeDoor,
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  subjects: { email_confirmation: ageEmailConfirmation(sql) },
   installRawBody: false,
 });
 
