@@ -146,6 +146,13 @@ const BETA_CADENCE_SECONDS = 300;
 const BETA_USER_VENUE = 'hl-testnet';
 
 /**
+ * The beta's ceiling on signatures at the owner's paid wallet provider in one calendar month (UTC): the owner's number,
+ * blank until he sets it. Blank, svc-protocol refuses every signature there (`wallet.paid_signature_ceiling_unset`) and
+ * the beta stays on the TEST provider (BETA_WALLET_PROVIDER).
+ */
+export const BETA_PAID_SIGNATURES_PER_MONTH = null;
+
+/**
  * Where the beta makes each new tester's wallet, and the one place to switch it (#11092). `test`: the labelled TEST
  * provider the stack runs on loopback, which spends nothing outside. `turnkey`: the owner's wallet provider, with his
  * keys from the box's sealed vendors.local.json (a start without that file refuses, naming it). Its free plan's 25
@@ -159,12 +166,10 @@ const BETA_USER_VENUE = 'hl-testnet';
  * (its email starts with AGENTS_INVITE_PREFIX, beta-invited.mjs) gets its wallet at the TEST provider, which keeps
  * serving, so our own walks spend nothing at the paid provider; `beta-host.mjs owner-walk <email>` opts the one walker
  * account with that email in to the owner's provider. Every signature prepared for a wallet there spends one of the
- * calendar month's (UTC) BETA_PAID_SIGNATURES_PER_MONTH; past it svc-protocol and svc-trade prepare nothing.
+ * calendar month's (UTC) BETA_PAID_SIGNATURES_PER_MONTH; past it svc-protocol and svc-trade prepare nothing. The beta
+ * runs `turnkey` only once that ceiling is set: blank, it stays on the TEST provider and spends nothing there.
  */
-export const BETA_WALLET_PROVIDER = 'turnkey';
-
-/** The beta's ceiling on signatures at the owner's paid wallet provider in one calendar month (UTC). */
-export const BETA_PAID_SIGNATURES_PER_MONTH = 400;
+export const BETA_WALLET_PROVIDER = BETA_PAID_SIGNATURES_PER_MONTH === null ? 'test' : 'turnkey';
 
 /** Why a new invitee is refused on `provider`, or null when invites are open (the owner's provider is on). */
 export function invitesRefused(provider = BETA_WALLET_PROVIDER) {
@@ -208,7 +213,7 @@ const BETA_STACK_SETTINGS = Object.freeze({
   LOCAL_STACK_VALUATION_PRICES: 'test',
   LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: BETA_WALLET_PROVIDER,
   LOCAL_STACK_EMBEDDED_WALLET_WALKERS: AGENTS_INVITE_PREFIX,
-  LOCAL_STACK_PAID_SIGNATURES_PER_MONTH: String(BETA_PAID_SIGNATURES_PER_MONTH),
+  ...(BETA_PAID_SIGNATURES_PER_MONTH === null ? {} : { LOCAL_STACK_PAID_SIGNATURES_PER_MONTH: String(BETA_PAID_SIGNATURES_PER_MONTH) }),
   LOCAL_STACK_CUSTODY_LAYER: LAUNCH_CUSTODY_LAYER,
   LOCAL_STACK_PROFILE: 'launch-desk',
   LOCAL_STACK_CHAIN_HISTORY: '3600',
