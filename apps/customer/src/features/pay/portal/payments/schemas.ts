@@ -27,7 +27,7 @@ export type InvoiceLink = z.infer<typeof invoiceLinkSchema>;
 export type InvoiceSent = z.infer<typeof invoiceSentSchema>;
 
 // mirrors origin/feat/pay-portal-be-reads-money:packages/contracts/src/pay-portal-reads.ts (payment.refunds.list); import from @intafaced/contracts after merge
-export const paymentRefundRowSchema = z.object({
+const paymentRefundRowSchema = z.object({
   id,
   refundId: z.string(),
   paymentId: id,

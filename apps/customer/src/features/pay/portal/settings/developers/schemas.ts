@@ -1,13 +1,5 @@
 import { z } from 'zod';
-import {
-  endpointSchema,
-  deliveryStatuses,
-  deliverySchema,
-  createdEndpointSchema,
-  rotatedEndpointSchema,
-  retriedSchema,
-  recoveredSchema,
-} from '@intafaced/contracts/pay-merchant-ops-procedures';
+import { endpointSchema, deliveryStatuses, deliverySchema } from '@intafaced/contracts/pay-merchant-ops-procedures';
 import { healthSchema, attemptsSchema, policySchema, guideSchema } from '@intafaced/contracts/pay-merchant-ops-procedures';
 
 // Authorities on main: services/identity apiKeys.*, setApiKeyRequestSigning, rotateSigningSecret, bind/unbindApiKeyIpAllowlist,
@@ -44,4 +36,4 @@ export type Catalogue = z.infer<typeof catalogueSchema>;
 export type Guide = z.infer<typeof guideSchema>;
 
 export type Health = z.infer<typeof healthSchema>;
-export { endpointSchema, deliveryStatuses };
+export { deliveryStatuses };
