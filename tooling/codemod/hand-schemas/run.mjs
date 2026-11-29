@@ -40,7 +40,7 @@ const APP = 'apps/customer/src/';
  * tab's sessionStorage choice, a BroadcastChannel message, a link's query). They are not a wire schema, so they do not go
  * to contracts: each moves to its file's sibling `<name>-stored.ts`, which holds zod alone and calls no service.
  */
-export const BROWSER_HELD = {
+const BROWSER_HELD = {
   'features/more/more-action-journal.ts': ['pending'],
   'features/public/invitation-guards.ts': ['recordSchema'],
   'features/account/promotions-guards.ts': ['original'],
