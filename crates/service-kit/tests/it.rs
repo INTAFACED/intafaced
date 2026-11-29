@@ -22,6 +22,8 @@ mod nats_live;
 mod one_outbox;
 #[path = "outbox_db.rs"]
 mod outbox_db;
+#[path = "refuse_redirect.rs"]
+mod refuse_redirect;
 #[path = "server_connections.rs"]
 mod server_connections;
 #[path = "server_reply.rs"]
