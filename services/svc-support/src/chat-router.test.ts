@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Principal } from '@intafaced/auth';
+import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
 import { router } from '@intafaced/contracts/trpc';
 import type { SupportChat } from './chat.js';
@@ -7,7 +7,7 @@ import { chatProcedures } from './chat-router.js';
 import { mapError } from './router.js';
 
 /**
- * #9351: a signed caller without `support:write` on a customer chat door is refused 403 FORBIDDEN with `scope.denied`,
+ * A signed caller without `support:write` on a customer chat door is refused 403 FORBIDDEN with `scope.denied`,
  * as the scoped doors refuse it, never a 500. The chat is never reached.
  */
 
@@ -15,14 +15,21 @@ const USER = '11111111-1111-4111-8111-111111111111';
 const SESSION_ID = '33333333-3333-4333-8333-333333333333';
 const ACCESS = `${'a'.repeat(42)}A`;
 
+// Every member of this chat throws, so a door that reaches the chat fails the test.
 const unreached = new Proxy({} as SupportChat, {
   get: () => () => {
     throw new Error('the chat was reached');
   },
 });
 
-const scopeless = { sub: USER, userId: USER, sid: 'sid', scopes: [], tier: 'none', mfa: true } as unknown as Principal;
-const ctx: Context = { principal: scopeless, service: null, region: 'DE', requestId: 'req-chat-scope' };
+const authConfig = {
+  secret: 'a-support-chat-scope-test-secret-long-enough',
+  issuer: 'intafaced',
+  audience: 'intafaced.api',
+  accessTtlSeconds: 900,
+};
+const { token } = await issueAccessToken({ userId: USER, sessionId: SESSION_ID, scopes: [], tier: 'none', mfa: true }, authConfig);
+const ctx: Context = { principal: await verifyAccessToken(token, authConfig), service: null, region: 'DE', requestId: 'req-chat-scope' };
 const caller = router(chatProcedures(unreached, mapError)).createCaller(ctx);
 
 const doors: Array<[string, () => Promise<unknown>]> = [
