@@ -25,6 +25,8 @@ import {
   kybApplicationViewSchema,
   kybApplicationRestartInputSchema,
   kybApplicationSubmitInputSchema,
+  kybApplicationStartInputSchema,
+  kybApplicationChangeTypeInputSchema,
 } from './kyb-application.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
@@ -312,5 +314,39 @@ export const PAY_KYB_REQUESTS_CLOSE = defineProcedure({
     { verdict: 'accept', input: { requestId: '11111111-1111-4111-8111-111111111111', note: 'USDC' } },
     { verdict: 'refuse', input: 42 },
     { verdict: 'refuse', by: 'note_holds', input: { requestId: '11111111-1111-4111-8111-111111111111', note: 'to' } },
+  ],
+});
+
+/** Start the merchant's draft for a published entity type and a country it is offered in. Same type again returns the same draft. */
+export const PAY_KYB_APPLICATION_START = defineProcedure({
+  ...base,
+  name: 'pay.kyb.application.start',
+  kind: 'mutation',
+  path: 'kyb.application.start',
+  access: { caller: 'scope', scope: 'pay:onboard', module: 'pay' },
+  refusals: {},
+  input: kybApplicationStartInputSchema,
+  output: kybApplicationViewSchema,
+  outputChecks: { kyb_application_section_data_holds: { at: 'output.sections[].data', says: 'a section holds at most 100 fields' } },
+  samples: [
+    { verdict: 'accept', input: { merchantId: '11111111-1111-4111-8111-111111111111', entityType: 'private_company', country: 'AA' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+/** Change the draft's entity type or country: the sections clear and what is needed is listed again for the new type. */
+export const PAY_KYB_APPLICATION_CHANGE_TYPE = defineProcedure({
+  ...base,
+  name: 'pay.kyb.application.changeType',
+  kind: 'mutation',
+  path: 'kyb.application.changeType',
+  access: { caller: 'scope', scope: 'pay:onboard', module: 'pay' },
+  refusals: {},
+  input: kybApplicationChangeTypeInputSchema,
+  output: kybApplicationViewSchema,
+  outputChecks: { kyb_application_section_data_holds: { at: 'output.sections[].data', says: 'a section holds at most 100 fields' } },
+  samples: [
+    { verdict: 'accept', input: { applicationId: '11111111-1111-4111-8111-111111111111', entityType: 'private_company', country: 'AA' } },
+    { verdict: 'refuse', input: 42 },
   ],
 });

@@ -1,6 +1,5 @@
 import type { Sql } from 'postgres';
-import { productListInputSchema, productListSchema } from '@intafaced/contracts/merchant-catalog';
-import { storeCreateInputSchema, storeListInputSchema, storeListSchema, storeSchema } from '@intafaced/contracts/merchant-stores';
+import { storeCreateInputSchema, storeSchema } from '@intafaced/contracts/merchant-stores';
 import { anyScopeProcedure, router } from '@intafaced/contracts/trpc';
 import { z } from 'zod';
 import { MerchantOpsError, wrapOps } from '../merchant-ops/errors.js';
@@ -35,10 +34,15 @@ import {
   PAY_MERCHANT_CATALOG_AVAILABILITY_SET,
   PAY_MERCHANT_CATALOG_PRICES_QUOTE,
   PAY_MERCHANT_CATALOG_PRICES_CHOICES,
+  PAY_MERCHANT_CATALOG_PRODUCTS_LIST,
 } from '@intafaced/contracts/pay-merchant-catalog-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../record-refusal.js';
-import { PAY_MERCHANT_STORES_ARCHIVE, PAY_MERCHANT_STORES_REOPEN } from '@intafaced/contracts/pay-merchant-stores-procedures';
+import {
+  PAY_MERCHANT_STORES_ARCHIVE,
+  PAY_MERCHANT_STORES_REOPEN,
+  PAY_MERCHANT_STORES_LIST,
+} from '@intafaced/contracts/pay-merchant-stores-procedures';
 
 export interface CatalogMountDeps {
   readonly sql: Sql;
@@ -73,10 +77,11 @@ export function createMerchantCatalogRouter(deps: CatalogMountDeps | undefined) 
   return router({
     merchantCatalog: router({
       products: router({
-        list: read
-          .input(productListInputSchema)
-          .output(productListSchema)
-          .query(({ ctx, input }) => wrapOps(async () => need().catalog.list(await callerOf(ctx), input))),
+        list: mountRecord(
+          PAY_MERCHANT_CATALOG_PRODUCTS_LIST,
+          ({ ctx, input }) => wrapOps(async () => need().catalog.list(await callerOf(ctx), input)),
+          payRefusal,
+        ),
         get: mountRecord(
           PAY_MERCHANT_CATALOG_PRODUCTS_GET,
           ({ ctx, input }) => wrapOps(async () => need().catalog.get(await callerOf(ctx), input.productId)),
@@ -187,10 +192,11 @@ export function createMerchantCatalogRouter(deps: CatalogMountDeps | undefined) 
     }),
     // M-adv-org-access-05: the business's stores, where its products are sold (`merchantCatalog.availability`).
     merchantStores: router({
-      list: read
-        .input(storeListInputSchema)
-        .output(storeListSchema)
-        .query(({ ctx, input }) => wrapOps(async () => need().stores.list(await callerOf(ctx), input))),
+      list: mountRecord(
+        PAY_MERCHANT_STORES_LIST,
+        ({ ctx, input }) => wrapOps(async () => need().stores.list(await callerOf(ctx), input)),
+        payRefusal,
+      ),
       create: write
         .input(storeCreateInputSchema)
         .output(z.object({ store: storeSchema, replayed: z.boolean() }).strict())

@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import {
-  productSchema,
   type PriceCreateInput,
   type PricedProduct,
   type PriceReplaceInput,
@@ -31,8 +30,13 @@ import {
   PAY_MERCHANT_CATALOG_AVAILABILITY_SET,
   PAY_MERCHANT_CATALOG_PRICES_QUOTE,
   PAY_MERCHANT_CATALOG_PRICES_CHOICES,
+  PAY_MERCHANT_CATALOG_PRODUCTS_LIST,
 } from '@intafaced/contracts/pay-merchant-catalog-procedures';
-import { PAY_MERCHANT_STORES_ARCHIVE, PAY_MERCHANT_STORES_REOPEN } from '@intafaced/contracts/pay-merchant-stores-procedures';
+import {
+  PAY_MERCHANT_STORES_ARCHIVE,
+  PAY_MERCHANT_STORES_REOPEN,
+  PAY_MERCHANT_STORES_LIST,
+} from '@intafaced/contracts/pay-merchant-stores-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 
 // The product catalogue and its prices (J-merchant-03 steps 1 to 6, M-catalogue-01 and -02, M-adv-payments-core-20 and -21): svc-pay `merchantCatalog.*`, parsed with the
@@ -46,12 +50,11 @@ export const LINK_PRICE_PAGES = 10;
 
 const storeCreated = z.object({ store: storeSchema, replayed: z.boolean() }).strict();
 
-export const catalogApi = ({ mutate, list, queryRecord, listRecord, mutateRecord }: PortalTools) => ({
+export const catalogApi = ({ mutate, queryRecord, listRecord, mutateRecord }: PortalTools) => ({
   /** One catalogue's products: live, or test when `mode` says so. */
   products: (status: ListedStatus | undefined, cursor: string | undefined, signal?: AbortSignal, mode: CatalogMode = 'live') =>
-    list(
-      'merchantCatalog.products.list',
-      productSchema,
+    listRecord(
+      PAY_MERCHANT_CATALOG_PRODUCTS_LIST,
       { ...(mode === 'test' ? { mode } : {}), ...(status ? { status } : {}), ...(cursor ? { cursor } : {}) },
       signal,
     ),
@@ -103,7 +106,7 @@ export const catalogApi = ({ mutate, list, queryRecord, listRecord, mutateRecord
   },
   /** The business's stores (M-adv-org-access-05): open ones, or archived ones when `status` says so. */
   stores: (status: ListedStatus | undefined, cursor: string | undefined, signal?: AbortSignal) =>
-    list('merchantStores.list', storeSchema, { ...(status ? { status } : {}), ...(cursor ? { cursor } : {}) }, signal),
+    listRecord(PAY_MERCHANT_STORES_LIST, { ...(status ? { status } : {}), ...(cursor ? { cursor } : {}) }, signal),
   createStore: (input: StoreCreateInput) => mutate('merchantStores.create', input, storeCreated),
   archiveStore: (storeId: string) => mutateRecord(PAY_MERCHANT_STORES_ARCHIVE, { storeId }),
   reopenStore: (storeId: string) => mutateRecord(PAY_MERCHANT_STORES_REOPEN, { storeId }),

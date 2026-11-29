@@ -1,11 +1,6 @@
 import { z } from 'zod';
 import { AuthError, requireMfa } from '@intafaced/auth';
-import {
-  kybApplicationChangeTypeInputSchema,
-  kybApplicationSaveSectionInputSchema,
-  kybApplicationStartInputSchema,
-  kybApplicationViewSchema,
-} from '@intafaced/contracts/kyb-application';
+import { kybApplicationSaveSectionInputSchema, kybApplicationViewSchema } from '@intafaced/contracts/kyb-application';
 import { kybRequirementsReadInputSchema, kybRequirementsViewSchema } from '@intafaced/contracts/kyb-entity-types';
 import { kybRequestAnswerInputSchema, kybRequestResultSchema } from '@intafaced/contracts/kyb-information-requests';
 import { kybDecisionBindingSchema } from '@intafaced/contracts/merchant-portal';
@@ -44,6 +39,8 @@ import {
   PAY_KYB_DOCUMENTS_REVIEW,
   PAY_KYB_REQUESTS_CREATE,
   PAY_KYB_REQUESTS_CLOSE,
+  PAY_KYB_APPLICATION_START,
+  PAY_KYB_APPLICATION_CHANGE_TYPE,
 } from '@intafaced/contracts/pay-kyb-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from './record-refusal.js';
@@ -236,15 +233,15 @@ export function createKybPspRouter(
 
       application: router({
         /** Start the merchant's draft for a published entity type and a country it is offered in. Same type again returns the same draft. */
-        start: scopedProcedure('pay:onboard', { module: 'pay' })
-          .input(kybApplicationStartInputSchema)
-          .output(kybApplicationViewSchema)
-          .mutation(({ ctx, input }) =>
+        start: mountRecord(
+          PAY_KYB_APPLICATION_START,
+          ({ ctx, input }) =>
             wrap(async () => {
               await assertMerchantOwnership(merchants, ctx.principal.userId, input.merchantId);
               return applicationService().start({ ...input, actorId: ctx.principal.userId });
             }),
-          ),
+          payRefusal,
+        ),
 
         /** The merchant's open draft, or its latest submitted application; null when none was started. */
         current: mountRecord(
@@ -280,15 +277,15 @@ export function createKybPspRouter(
         ),
 
         /** Change the draft's entity type or country: the sections clear and what is needed is listed again for the new type. */
-        changeType: scopedProcedure('pay:onboard', { module: 'pay' })
-          .input(kybApplicationChangeTypeInputSchema)
-          .output(kybApplicationViewSchema)
-          .mutation(({ ctx, input }) =>
+        changeType: mountRecord(
+          PAY_KYB_APPLICATION_CHANGE_TYPE,
+          ({ ctx, input }) =>
             wrap(async () => {
               await ownedApplication(ctx.principal.userId, input.applicationId);
               return applicationService().changeType({ ...input, actorId: ctx.principal.userId });
             }),
-          ),
+          payRefusal,
+        ),
 
         /** Submit once every required section is complete (`pay.kyb_incomplete` names the rest). Moves KYB to pending. */
         submit: mountRecord(

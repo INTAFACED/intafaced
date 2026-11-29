@@ -9,6 +9,8 @@ import {
   PAY_KYB_APPLICATION_SUBMIT,
   PAY_KYB_DOCUMENTS_CHECKLIST,
   PAY_KYB_DOCUMENTS_UPLOAD,
+  PAY_KYB_APPLICATION_START,
+  PAY_KYB_APPLICATION_CHANGE_TYPE,
 } from '@intafaced/contracts/pay-kyb-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 
@@ -28,9 +30,9 @@ export const applicationApi = ({ mutate, queryRecord, mutateRecord }: PortalTool
   kybEntityTypes: (signal?: AbortSignal) => queryRecord(PAY_KYB_ENTITY_TYPES_READ, undefined, signal),
   kybApplication: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_KYB_APPLICATION_CURRENT, { merchantId }, signal),
   kybApplicationStart: (merchantId: string, entityType: EntityKind, country: string) =>
-    mutate('kyb.application.start', { merchantId, entityType, country }, kybApplicationViewSchema),
+    mutateRecord(PAY_KYB_APPLICATION_START, { merchantId, entityType, country }),
   kybApplicationChangeType: (applicationId: string, entityType: EntityKind, country: string) =>
-    mutate('kyb.application.changeType', { applicationId, entityType, country }, kybApplicationViewSchema),
+    mutateRecord(PAY_KYB_APPLICATION_CHANGE_TYPE, { applicationId, entityType, country }),
   kybApplicationSave: (applicationId: string, section: ApplicationSection, expectedVersion: number, complete: boolean, data: Answers) =>
     mutate('kyb.application.saveSection', { applicationId, section, expectedVersion, complete, data }, kybApplicationViewSchema),
   kybApplicationRestart: (applicationId: string) => mutateRecord(PAY_KYB_APPLICATION_RESTART, { applicationId, confirm: true }),

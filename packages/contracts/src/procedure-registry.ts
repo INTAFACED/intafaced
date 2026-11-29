@@ -1950,6 +1950,8 @@ import {
   PAY_KYB_DOCUMENTS_REVIEW,
   PAY_KYB_REQUESTS_CREATE,
   PAY_KYB_REQUESTS_CLOSE,
+  PAY_KYB_APPLICATION_START,
+  PAY_KYB_APPLICATION_CHANGE_TYPE,
 } from './pay-kyb-procedures.js';
 
 import { PAY_MANDATE_LIST, PAY_MANDATE_CANCEL, PAY_MANDATE_GET } from './pay-mandate-procedures.js';
@@ -1977,6 +1979,7 @@ import {
   PAY_MERCHANT_CATALOG_AVAILABILITY_SET,
   PAY_MERCHANT_CATALOG_PRICES_QUOTE,
   PAY_MERCHANT_CATALOG_PRICES_CHOICES,
+  PAY_MERCHANT_CATALOG_PRODUCTS_LIST,
 } from './pay-merchant-catalog-procedures.js';
 
 import { PAY_MERCHANT_CHECKOUT_METHODS_PREVIEW } from './pay-merchant-checkout-methods-procedures.js';
@@ -2064,6 +2067,7 @@ import {
   PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER,
+  PAY_MERCHANT_OPS_DISPUTES_LIST,
 } from './pay-merchant-ops-procedures.js';
 
 import {
@@ -2102,7 +2106,7 @@ import {
   PAY_MERCHANT_RECEIVING_WALLET_SAVE,
 } from './pay-merchant-receiving-wallet-procedures.js';
 
-import { PAY_MERCHANT_STORES_ARCHIVE, PAY_MERCHANT_STORES_REOPEN } from './pay-merchant-stores-procedures.js';
+import { PAY_MERCHANT_STORES_ARCHIVE, PAY_MERCHANT_STORES_REOPEN, PAY_MERCHANT_STORES_LIST } from './pay-merchant-stores-procedures.js';
 
 import { PAY_PAY_HALTS_STATUS } from './pay-pay-halts-procedures.js';
 
@@ -4813,6 +4817,8 @@ const part_pay_kyb_procedures: readonly ProcedureRecord[] = [
   PAY_KYB_DOCUMENTS_REVIEW,
   PAY_KYB_REQUESTS_CREATE,
   PAY_KYB_REQUESTS_CLOSE,
+  PAY_KYB_APPLICATION_START,
+  PAY_KYB_APPLICATION_CHANGE_TYPE,
 ];
 
 const part_pay_mandate_procedures: readonly ProcedureRecord[] = [PAY_MANDATE_LIST, PAY_MANDATE_CANCEL, PAY_MANDATE_GET];
@@ -4840,6 +4846,7 @@ const part_pay_merchant_catalog_procedures: readonly ProcedureRecord[] = [
   PAY_MERCHANT_CATALOG_AVAILABILITY_SET,
   PAY_MERCHANT_CATALOG_PRICES_QUOTE,
   PAY_MERCHANT_CATALOG_PRICES_CHOICES,
+  PAY_MERCHANT_CATALOG_PRODUCTS_LIST,
 ];
 
 const part_pay_merchant_checkout_methods_procedures: readonly ProcedureRecord[] = [PAY_MERCHANT_CHECKOUT_METHODS_PREVIEW];
@@ -4927,6 +4934,7 @@ const part_pay_merchant_ops_procedures: readonly ProcedureRecord[] = [
   PAY_MERCHANT_OPS_WEBHOOKS_ROTATE_SECRET,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER,
+  PAY_MERCHANT_OPS_DISPUTES_LIST,
 ];
 
 const part_pay_merchant_procedures: readonly ProcedureRecord[] = [
@@ -4965,7 +4973,11 @@ const part_pay_merchant_receiving_wallet_procedures: readonly ProcedureRecord[] 
   PAY_MERCHANT_RECEIVING_WALLET_SAVE,
 ];
 
-const part_pay_merchant_stores_procedures: readonly ProcedureRecord[] = [PAY_MERCHANT_STORES_ARCHIVE, PAY_MERCHANT_STORES_REOPEN];
+const part_pay_merchant_stores_procedures: readonly ProcedureRecord[] = [
+  PAY_MERCHANT_STORES_ARCHIVE,
+  PAY_MERCHANT_STORES_REOPEN,
+  PAY_MERCHANT_STORES_LIST,
+];
 
 const part_pay_pay_halts_procedures: readonly ProcedureRecord[] = [PAY_PAY_HALTS_STATUS];
 

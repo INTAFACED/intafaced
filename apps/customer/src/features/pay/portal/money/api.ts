@@ -26,6 +26,7 @@ import {
   PAY_SETTLEMENT_LIFECYCLE,
   PAY_SETTLEMENT_PAYOUT,
   PAY_SETTLEMENT_GET,
+  PAY_SETTLEMENT_LIST,
 } from '@intafaced/contracts/pay-settlement-procedures';
 import {
   PAY_MERCHANT_STATEMENT_LIST,
@@ -76,7 +77,7 @@ export const moneyApi = ({ query, mutate, queryRecord, mutateRecord }: PortalToo
 
   // ---- pages (a server cursor each) ----------------------------------------------------------------
   settlementPage: (merchantId: string, q: ListQuery, cursor: string | undefined, signal?: AbortSignal) =>
-    query('settlement.list', { merchantId, limit: 25, ...only(q), ...(cursor ? { cursor } : {}) }, p.page(p.settlementSchema), signal),
+    queryRecord(PAY_SETTLEMENT_LIST, { merchantId, limit: 25, ...only(q), ...(cursor ? { cursor } : {}) }, signal),
   settlementLines: (settlementId: string, cursor: string | undefined, signal?: AbortSignal) =>
     queryRecord(PAY_SETTLEMENT_LINES, { settlementId, limit: 25, ...(cursor ? { cursor } : {}) }, signal),
   /** RC-merchant-10: captured payments the rail has not made available yet, with the day it named. */
