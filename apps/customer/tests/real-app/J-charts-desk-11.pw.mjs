@@ -296,20 +296,41 @@ test(`${J} #5 opens a symbol's details: statistics and market rules, with a stat
   await row(page, 'BTC/USDT').getByRole('button', { name: 'Details for BTC/USDT' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: 'BTC/USDT details' })).toBeVisible();
-  const ticker = await publicTicker('BTC/USDT');
-  await expect(dialog.getByRole('definition').first()).toHaveText(ticker.last ? ticker.last : 'not served');
   await expect(dialog.locator('dl[aria-label="Statistics"]')).toContainText('not served (spot market)');
-  // The market rules are the service's own: the price step, amount step and minimum amount Edge publishes for BTC/USDT,
-  // and trading open while the market is active.
-  const market = await publicMarket('BTC/USDT');
-  // Orderable when the service's market row says so and the lifecycle it carries is open, as the desk reads it.
-  const orderable = market.orderable === true && (market.lifecycle ? market.lifecycle.state === 'OPEN' : true);
-  expect(await definitions(dialog.locator('dl[aria-label="Market rules"]'))).toEqual({
-    'Price step': market.precision.price ?? 'not served',
-    'Amount step': market.precision.amount ?? 'not served',
-    'Minimum amount': market.limits?.amount?.min ?? 'not served',
-    Trading: orderable ? 'Orderable' : 'Not orderable',
+  // The last price and the market rules are the service's own: the last price Edge serves, and the price step, amount step
+  // and minimum amount Edge publishes for BTC/USDT, with trading open while the market is active. Both are live, so each
+  // round reads Edge and the dialog afresh and the two must agree: Edge's lifecycle is worked out on every read, and main's
+  // run 45698039471 read it as not orderable once, seconds after the page's own read said orderable (its retry agreed).
+  const shown = async () => ({
+    last: await dialog.getByRole('definition').first().innerText(),
+    rules: await definitions(dialog.locator('dl[aria-label="Market rules"]')),
   });
+  const served = async () => {
+    const [ticker, market] = await Promise.all([publicTicker('BTC/USDT'), publicMarket('BTC/USDT')]);
+    // Orderable when the service's market row says so and the lifecycle it carries is open, as the desk reads it.
+    const orderable = market.orderable === true && (market.lifecycle ? market.lifecycle.state === 'OPEN' : true);
+    return {
+      last: ticker.last ? ticker.last : 'not served',
+      rules: {
+        'Price step': market.precision.price ?? 'not served',
+        'Amount step': market.precision.amount ?? 'not served',
+        'Minimum amount': market.limits?.amount?.min ?? 'not served',
+        Trading: orderable ? 'Orderable' : 'Not orderable',
+      },
+    };
+  };
+  let last = { shown: null, served: null };
+  await expect
+    .poll(
+      async () => {
+        last = { shown: await shown(), served: await served() };
+        return JSON.stringify(last.shown) === JSON.stringify(last.served);
+      },
+      { message: 'the dialog shows the last price and market rules Edge serves', timeout: 30_000, intervals: [1_000] },
+    )
+    .toBe(true)
+    .catch(() => {});
+  expect(last.shown).toEqual(last.served);
   await page.keyboard.press('Escape');
 });
 
