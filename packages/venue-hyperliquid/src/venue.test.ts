@@ -1050,6 +1050,78 @@ describe('outcome classification', () => {
   });
 });
 
+describe('a placed order is read back until the venue record shows what its answer named (#11528)', () => {
+  // The daily venue run (2026-11-29 09:32 UTC, run 46245834602): the venue answered the TEST market long "filled", but the
+  // one read-back did not show it filled yet, so the stored answer held no order and the desk said "The venue accepted
+  // it." instead of "Filled on the venue."
+  const lagged = (fake: Fake, answers: readonly ('unknown' | 'open' | 'filled')[]) => {
+    const base = fake.info.orderStatus!;
+    let reads = 0;
+    fake.info.orderStatus = (b) => {
+      const at = answers[Math.min(reads, answers.length - 1)]!;
+      reads += 1;
+      if (at === 'unknown') return { status: 'unknownOid' };
+      const r = base(b) as { order: { status: string; order: { sz: string } } };
+      if (at === 'filled') {
+        r.order.status = 'filled';
+        r.order.order.sz = '0.0';
+      }
+      return r;
+    };
+    return () => reads;
+  };
+
+  it('answered filled: read again while the record lists nothing or the order open, then the filled order', async () => {
+    const fake = fakeVenue();
+    const reads = lagged(fake, ['unknown', 'open', 'filled']);
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, order());
+    fake.exchange.push(orderStatus({ filled: { totalSz: '0.5', avgPx: '2000', oid: 77, cloid: prepared.venueClientOrderId } }));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted order, got ${JSON.stringify(outcome)}`);
+    expect(outcome.order?.status).toBe('filled');
+    expect(outcome.venueRef).toBe('77');
+    expect(reads(), 'read until the record caught up, no further').toBe(3);
+  });
+
+  it('answered resting: an open record is the answer, read once', async () => {
+    const fake = fakeVenue();
+    const reads = lagged(fake, ['open']);
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, order());
+    fake.exchange.push(orderStatus({ resting: { oid: 77, cloid: prepared.venueClientOrderId } }));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted order, got ${JSON.stringify(outcome)}`);
+    expect(outcome.order?.status).toBe('open');
+    expect(reads()).toBe(1);
+  });
+
+  it('a record that never catches up stops after its read-backs: accepted, the detail left to the next read', async () => {
+    const fake = fakeVenue();
+    const reads = lagged(fake, ['unknown']);
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, order());
+    fake.exchange.push(orderStatus({ filled: { totalSz: '0.5', avgPx: '2000', oid: 77, cloid: prepared.venueClientOrderId } }));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted order, got ${JSON.stringify(outcome)}`);
+    expect(outcome.order).toBeNull();
+    expect(outcome.venueRef).toBe('77');
+    expect(reads()).toBe(7);
+  });
+
+  it('answered filled, the record still open after every read-back: no order is handed back, never "Open" after a fill', async () => {
+    const fake = fakeVenue();
+    const reads = lagged(fake, ['open']);
+    const venue = venueWith(fake);
+    const prepared = await venue.prepare(account, ownerSigner, order());
+    fake.exchange.push(orderStatus({ filled: { totalSz: '0.5', avgPx: '2000', oid: 77, cloid: prepared.venueClientOrderId } }));
+    const outcome = await venue.submit(prepared, await sign(ownerKey, prepared));
+    if (!outcome.definite || !outcome.accepted) throw new Error(`expected an accepted order, got ${JSON.stringify(outcome)}`);
+    expect(outcome.order).toBeNull();
+    expect(reads()).toBe(7);
+  });
+});
+
 describe('reads: the venue record, decimal strings to scaled bigints', () => {
   it('balances: spot free is total less hold; the perp account apart, as the venue reports it', async () => {
     const fake = fakeVenue();
