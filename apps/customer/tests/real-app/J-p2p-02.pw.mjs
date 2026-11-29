@@ -5,7 +5,17 @@ import { api, fromUnits, fund, journeyState, tool, toUnits } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
 import { draftNotice, openNotices, publishNotice, publishedNotices } from './notices.mjs';
-import { METHOD, browserHoldsPasskey, p2p, readyTaker, refusalCode, restorePasskey, testInstrument, testPasskey } from './p2p.mjs';
+import {
+  METHOD,
+  browserHoldsPasskey,
+  p2p,
+  readyTaker,
+  refusalCode,
+  restorePasskey,
+  sweepP2p,
+  testInstrument,
+  testPasskey,
+} from './p2p.mjs';
 
 // J-p2p-02, in the running app (docs/roadmap/journeys.json): I sell crypto, confirm the money arrived outside, and
 // release. One test per step part, titled "J-p2p-02 #<n>", run in order on one verified TEST seller with TEST 50 USDT,
@@ -98,8 +108,10 @@ test('J-p2p-02 #1 the buyer marks the order paid and the seller gets one inbox r
   await signIn(page, seller);
   await page.goto('/notifications');
   await expect(page.getByText('The buyer marked the order paid').first()).toBeVisible();
-  // Still one after the next svc-p2p sweep (every 30 s on the stack) has had its chance to hand it over again.
-  await page.waitForTimeout(35_000);
+  // Still one after svc-p2p's next sweep has had its chance to hand it over again: a whole pass, run now, hands nothing
+  // for this order.
+  const pass = await sweepP2p();
+  expect(pass.handed.fiatSentNotices).not.toContain(trade.id);
   expect(await notices()).toHaveLength(1);
 });
 
