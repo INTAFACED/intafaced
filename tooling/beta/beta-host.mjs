@@ -36,6 +36,9 @@
  *   node tooling/beta/beta-host.mjs install   write and start the systemd user service that runs `serve`
  *   node tooling/beta/beta-host.mjs invited-test [--checkout <dir>] [--root <dir>] [--watch]
  *                                             the journey-style test of invited testers (beta-invited.journey.mjs)
+ *   node tooling/beta/beta-host.mjs owner-walk <email> | --clear   opt the one walker account with that TEST email in
+ *                                             to the owner's wallet provider, for the walk that must pass there before
+ *                                             invites open, or take it back; the next round restarts the stack (#11567)
  *
  * What it keeps (AGENTS.md floor 1, 7 and 8):
  *   - It moves no money and posts nothing: the stack's own start readies it (TEST gates, TEST market maker, TEST
@@ -58,7 +61,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PUBLIC_ORIGIN } from './beta-front.mjs';
-import { INVITED_RECENT_MS, invitedPaths, readInvited, recordInvited } from './beta-invited.mjs';
+import { AGENTS_INVITE_PREFIX, INVITED_RECENT_MS, invitedPaths, readInvited, recordInvited } from './beta-invited.mjs';
 import { limitsLine, limitsReport, readLimits } from './beta-limits.mjs';
 import { liveDeps } from './beta-testnet.mjs';
 import { LAUNCH_CUSTODY_LAYER } from '../scripts/launch-custody.mjs';
@@ -120,6 +123,8 @@ export function betaPaths(home = os.homedir()) {
     moveNow: path.join(root, 'move-now'),
     /** Present while a move back is asked for (`beta-host.mjs back`): the commit and the bad one; the next round uses it once. */
     backTo: path.join(root, 'back-to.json'),
+    /** Present while one walk is opted in to the owner's wallet provider (`beta-host.mjs owner-walk <email>`): that email. */
+    ownerWalk: path.join(root, 'owner-walk'),
   };
 }
 
@@ -145,8 +150,17 @@ const BETA_USER_VENUE = 'hl-testnet';
  * buys the paid plan right before testers are invited (project-state#4094, 27 Nov); then this reads `turnkey`, and one
  * walk passes on it before the first invite. A tester's existing wallet keeps signing where it was made, which
  * svc-protocol's status names for that wallet. `beta-host.mjs status` names the provider on.
+ *
+ * On `turnkey` only invited testers' new wallets are made there (#11567): an account an automated walker signs up
+ * (its email starts with AGENTS_INVITE_PREFIX, beta-invited.mjs) gets its wallet at the TEST provider, which keeps
+ * serving, so our own walks spend nothing at the paid provider; `beta-host.mjs owner-walk <email>` opts the one walker
+ * account with that email in to the owner's provider. Every signature prepared for a wallet there spends one of the
+ * calendar month's (UTC) BETA_PAID_SIGNATURES_PER_MONTH; past it svc-protocol and svc-trade prepare nothing.
  */
-export const BETA_WALLET_PROVIDER = 'test';
+export const BETA_WALLET_PROVIDER = 'turnkey';
+
+/** The beta's ceiling on signatures at the owner's paid wallet provider in one calendar month (UTC). */
+export const BETA_PAID_SIGNATURES_PER_MONTH = 400;
 
 /** Why a new invitee is refused on `provider`, or null when invites are open (the owner's provider is on). */
 export function invitesRefused(provider = BETA_WALLET_PROVIDER) {
@@ -189,14 +203,44 @@ const BETA_STACK_SETTINGS = Object.freeze({
   LOCAL_STACK_TEST_MARKETS: 'off',
   LOCAL_STACK_VALUATION_PRICES: 'test',
   LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET: BETA_WALLET_PROVIDER,
+  LOCAL_STACK_EMBEDDED_WALLET_WALKERS: AGENTS_INVITE_PREFIX,
+  LOCAL_STACK_PAID_SIGNATURES_PER_MONTH: String(BETA_PAID_SIGNATURES_PER_MONTH),
   LOCAL_STACK_CUSTODY_LAYER: LAUNCH_CUSTODY_LAYER,
   LOCAL_STACK_PROFILE: 'launch-desk',
   LOCAL_STACK_CHAIN_HISTORY: '3600',
 });
 /** The custody switch every process of the beta stack runs (BETA_STACK_SETTINGS), as launch does. */
 export const BETA_CUSTODY = BETA_STACK_SETTINGS.LOCAL_STACK_CUSTODY_LAYER;
-const settingsLine = () =>
-  Object.entries(BETA_STACK_SETTINGS)
+/**
+ * The one walker account opted in to the owner's wallet provider: the email in paths.ownerWalk, which must be an
+ * automated walker's (it starts with AGENTS_INVITE_PREFIX) at local-test.invalid. Null when none is opted in.
+ */
+export function ownerWalkEmail(paths) {
+  let raw;
+  try {
+    raw = fs.readFileSync(paths.ownerWalk, 'utf8');
+  } catch {
+    return null;
+  }
+  return walkerEmail(raw);
+}
+
+/** `raw` as a walker's TEST email, lowercased, or null when it is not one. */
+function walkerEmail(raw) {
+  const email = String(raw ?? '')
+    .trim()
+    .toLowerCase();
+  return email.startsWith(AGENTS_INVITE_PREFIX) && /^[a-z0-9._-]{1,120}@local-test\.invalid$/.test(email) ? email : null;
+}
+
+/** BETA_STACK_SETTINGS, with the opted-in walk's email when there is one: a change of it restarts the stack whole. */
+export function stackSettings(paths) {
+  const email = ownerWalkEmail(paths);
+  return email ? { ...BETA_STACK_SETTINGS, LOCAL_STACK_EMBEDDED_WALLET_OWNER_WALK: email } : BETA_STACK_SETTINGS;
+}
+
+const settingsLine = (paths) =>
+  Object.entries(stackSettings(paths))
     .map(([k, v]) => `${k}=${v}`)
     .join(' ');
 
@@ -220,7 +264,7 @@ export const stackEnv = (paths, env = process.env, hasAnvil = fs.existsSync(path
   LOCAL_STACK_QUANT_LAKE_CAPTURE_SECONDS: String(BETA_CADENCE_SECONDS),
   // The beta's Customer build shows only rooms finished in Volt (apps/customer/src/app/beta-volt.ts).
   INTAFACED_BETA_VOLT_ONLY: '1',
-  ...BETA_STACK_SETTINGS,
+  ...stackSettings(paths),
 });
 
 /**
@@ -230,7 +274,7 @@ export const stackEnv = (paths, env = process.env, hasAnvil = fs.existsSync(path
  */
 function settingsChanged(paths) {
   try {
-    return fs.readFileSync(paths.settings, 'utf8').trim() !== settingsLine();
+    return fs.readFileSync(paths.settings, 'utf8').trim() !== settingsLine(paths);
   } catch {
     return true;
   }
@@ -701,7 +745,12 @@ const limitPaths = (paths) => ({
  * is a line in round.log, once until it changes.
  */
 export async function recordLimits(paths, deps = {}) {
-  const limits = await readLimits(limitPaths(paths), { spotFree: liveDeps().spotFree, walletProvider: BETA_WALLET_PROVIDER, ...deps });
+  const limits = await readLimits(limitPaths(paths), {
+    spotFree: liveDeps().spotFree,
+    walletProvider: BETA_WALLET_PROVIDER,
+    paidCeiling: BETA_PAID_SIGNATURES_PER_MONTH,
+    ...deps,
+  });
   const s = readJson(paths.status, null);
   if (s) {
     const said = new Set((s.limits ?? []).filter((l) => l.state === 'warn').map((l) => l.line));
@@ -993,7 +1042,7 @@ export async function round(paths = betaPaths(), io = {}) {
     }
     const stackCli = path.join(paths.checkout, 'tooling', 'scripts', 'local-test-stack.mjs');
     const launched = await run(paths, 'node', [stackCli, 'start', 'verify', 'launch'], { cwd: paths.checkout, env });
-    if (launched === 0) fs.writeFileSync(paths.settings, `${settingsLine()}\n`);
+    if (launched === 0) fs.writeFileSync(paths.settings, `${settingsLine(paths)}\n`);
     const check = await checkWith(paths.state, BETA_LINK);
     for (const l of check.lines) log(paths, `check: ${l}`);
     if (!check.ok) {
@@ -1020,7 +1069,7 @@ export async function round(paths = betaPaths(), io = {}) {
 
   if (chain.fresh) log(paths, 'anvil: new or changed, so the stack is stopped and started whole on its TEST chain');
   else if (settingsNew || otherCustody)
-    log(paths, `settings: ${settingsLine()} are new, so the stack is stopped and started whole on them`);
+    log(paths, `settings: ${settingsLine(paths)} are new, so the stack is stopped and started whole on them`);
   const whole = chain.fresh || settingsNew || Boolean(otherCustody);
   if (step === 'update') {
     // Stop before the move only when the stack must start whole; otherwise the launch after the move restarts what moved.
@@ -1355,7 +1404,11 @@ async function main(argv) {
   if (cmd === 'status') {
     const s = readJson(paths.status);
     // Each outside limit, read now rather than at the last round (#11063).
-    const limits = await readLimits(limitPaths(paths), { spotFree: liveDeps().spotFree, walletProvider: BETA_WALLET_PROVIDER });
+    const limits = await readLimits(limitPaths(paths), {
+      spotFree: liveDeps().spotFree,
+      walletProvider: BETA_WALLET_PROVIDER,
+      paidCeiling: BETA_PAID_SIGNATURES_PER_MONTH,
+    });
     console.log(`${limitsLine(limits)}\n${limitsReport(limits)}`);
     console.log(s ? `${statusLine(s)}\n${JSON.stringify(s, null, 2)}` : `no round yet (${paths.status})`);
     return;
@@ -1392,6 +1445,21 @@ async function main(argv) {
     return;
   }
   if (cmd === 'stop') process.exit(await stopStack(paths));
+  if (cmd === 'owner-walk') {
+    // One walk opted in to the owner's wallet provider (#11567): the walker account with this email gets its wallet
+    // there; `--clear` takes the opt-in back. Either restarts the stack whole in the next round (stackSettings).
+    if (rest[0] === '--clear') {
+      fs.rmSync(paths.ownerWalk, { force: true });
+      console.log('owner-walk: cleared; walkers get the TEST provider again from the next round');
+      return;
+    }
+    const email = walkerEmail(rest[0]);
+    if (!email) throw new Error(`owner-walk needs a walker's TEST email: ${AGENTS_INVITE_PREFIX}…@local-test.invalid`);
+    fs.mkdirSync(paths.root, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(paths.ownerWalk, `${email}\n`);
+    console.log(`owner-walk: ${email} gets its wallet at the owner's provider from the next round, which restarts the stack`);
+    return;
+  }
   // The journey-style test of the invited testers' approval and funds (#10243); it reads its own flags.
   if (cmd === 'invited-test') return void (await import('./beta-invited.journey.mjs'));
   if (cmd === 'install') {
@@ -1414,7 +1482,7 @@ async function main(argv) {
     return;
   }
   console.error(
-    'usage: beta-host.mjs serve | round | move | back [<sha>] | check [--state <dir>] [--hosted <beta-host>] | status | testers [--json] | stop | install | invited-test [--watch]',
+    'usage: beta-host.mjs serve | round | move | back [<sha>] | check [--state <dir>] [--hosted <beta-host>] | status | testers [--json] | stop | install | invited-test [--watch] | owner-walk <email> | owner-walk --clear',
   );
   process.exit(2);
 }

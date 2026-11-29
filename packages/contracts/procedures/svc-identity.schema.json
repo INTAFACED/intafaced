@@ -22349,6 +22349,37 @@
         }
       ]
     },
+    "identity.embeddedWallet.route": {
+      "service": "svc-identity",
+      "module": "identity",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "embeddedWallet.route",
+      "access": {
+        "caller": "scope",
+        "scope": "identity:read",
+        "person": true
+      },
+      "refusals": {},
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "enum": ["owner", "test"]
+          }
+        },
+        "required": ["at"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
     "identity.factorStatus": {
       "service": "svc-identity",
       "module": "identity",

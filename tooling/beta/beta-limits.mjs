@@ -10,6 +10,8 @@
  *     ("over its allotted quota", #11083), and any one of them in the hour is `warn`. What is left of the quota is not
  *     read: the provider answers it only to a stamped request, and the one stamp the box could make is the owner's API
  *     key, which a signature would spend.
+ *   - this calendar month's signatures at the owner's paid wallet provider against the beta's ceiling
+ *     (BETA_PAID_SIGNATURES_PER_MONTH, #11567), from svc-protocol's `protocol.paid_signatures` lines in protocol.log.
  *   - the testnet funder's free TEST USDC and how many testers' grants (beta-testnet.mjs TESTNET_GRANT) it still covers,
  *     read on the testnet's public read door; the funder is the one testnet-funded.json names.
  *   - the venue's request weight in the last full minute against Hyperliquid's 1,200 a minute per IP, from the
@@ -91,6 +93,53 @@ export function walletProviderLimit({ provider = 'turnkey', outcomes, now = Date
     return { name, state: 'warn', line: `wallet provider: ${where}${tally}; the last quota refusal at ${hhmm(last.at)} UTC` };
   }
   return { name, state: 'ok', line: `wallet provider: ${where}${tally}; ${left}` };
+}
+
+/** How much of the end of protocol.log is read for the last paid-signature count: svc-protocol writes one at each boot. */
+const PAID_LOG_TAIL_BYTES = 8 * 1024 * 1024;
+/** The paid signatures warn at this share of the month's ceiling. */
+const PAID_SIGNATURES_WARN_SHARE = 0.8;
+
+/** The last `protocol.paid_signatures` line in a log text, as { month, count, ceiling }, or null when there is none. */
+function lastPaidSignatures(text) {
+  let last = null;
+  for (const raw of String(text ?? '').split('\n')) {
+    if (!raw.includes('protocol.paid_signatures')) continue;
+    let row;
+    try {
+      row = JSON.parse(raw);
+    } catch {
+      continue;
+    }
+    if (row?.msg !== 'protocol.paid_signatures' || !/^\d{4}-\d{2}$/.test(row.month) || !Number.isInteger(row.count)) continue;
+    last = { month: row.month, count: row.count, ceiling: Number.isInteger(row.ceiling) ? row.ceiling : null };
+  }
+  return last;
+}
+
+/**
+ * This calendar month's (UTC) signatures at the owner's paid wallet provider against the ceiling (#11567), from the
+ * `protocol.paid_signatures` line svc-protocol writes at boot and on each counted or refused signature. `last` from
+ * lastPaidSignatures, or undefined when the stack's protocol.log could not be read. A last line from an earlier month is
+ * 0 this month. `provider` where new wallets are made: on the TEST provider nothing new is paid.
+ */
+export function paidSignaturesLimit({ last, ceiling, provider = 'turnkey', now = Date.now() }) {
+  const name = 'paid-signatures';
+  const month = new Date(now).toISOString().slice(0, 7);
+  if (last === undefined)
+    return { name, state: 'unread', line: `paid signatures this month: unread of ${ceiling}: the stack has no protocol.log` };
+  if (last === null)
+    return provider === 'test'
+      ? { name, state: 'ok', line: `paid signatures this month: 0 of ${ceiling} (new wallets at the TEST provider)` }
+      : {
+          name,
+          state: 'unread',
+          line: `paid signatures this month: unread of ${ceiling}: svc-protocol has written no count since its log began`,
+        };
+  const count = last.month === month ? last.count : 0;
+  const state = count >= Math.ceil(ceiling * PAID_SIGNATURES_WARN_SHARE) ? 'warn' : 'ok';
+  const full = count >= ceiling ? '; further signatures are refused until the 1st (UTC)' : '';
+  return { name, state, line: `paid signatures this month: ${count} of ${ceiling}${full}` };
 }
 
 /** `free` the funder's free TEST USDC (decimal string) or null when unread, with `error` saying why. */
@@ -252,7 +301,10 @@ const readJson = (file) => {
  * test-venue.log), protocolLog (the stack's protocol.log). `deps.spotFree(address)` the funder's free TEST USDC (beta-testnet.mjs liveDeps), `deps.seatLimit`
  * BETA_ACCESS_SEATS as set.
  */
-export async function readLimits(paths, { spotFree, seatLimit = process.env.BETA_ACCESS_SEATS, now = Date.now(), walletProvider } = {}) {
+export async function readLimits(
+  paths,
+  { spotFree, seatLimit = process.env.BETA_ACCESS_SEATS, now = Date.now(), walletProvider, paidCeiling = null } = {},
+) {
   const funder = readJson(paths.testnet)?.funder ?? null;
   let free = null;
   let error = null;
@@ -274,6 +326,19 @@ export async function readLimits(paths, { spotFree, seatLimit = process.env.BETA
       })(),
       now,
     }),
+    ...(paidCeiling
+      ? [
+          paidSignaturesLimit({
+            last: (() => {
+              const text = paths.protocolLog ? tail(paths.protocolLog, PAID_LOG_TAIL_BYTES) : null;
+              return text == null ? undefined : lastPaidSignatures(text);
+            })(),
+            ceiling: paidCeiling,
+            provider: walletProvider,
+            now,
+          }),
+        ]
+      : []),
     funderLimit({ funder, free, error }),
     venueLimit({ minutes: log == null ? null : venueMinutes(log), now }),
     seatsLimit({ seen: Object.keys(readJson(paths.invited)?.tokens ?? {}).length, limit: seats || null }),
