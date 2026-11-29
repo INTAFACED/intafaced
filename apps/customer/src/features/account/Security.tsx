@@ -58,7 +58,7 @@ import {
   IDENTITY_WEBAUTHN_REGISTER_OPTIONS,
   IDENTITY_WEBAUTHN_LIST,
 } from '@intafaced/contracts/identity-webauthn-procedures';
-import { IDENTITY_TOTP_ENROL } from '@intafaced/contracts/identity-totp-procedures';
+import { IDENTITY_TOTP_ENROL, IDENTITY_TOTP_CONFIRM } from '@intafaced/contracts/identity-totp-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { IDENTITY_AUTH_LOGOUT_ALL } from '@intafaced/contracts/identity-auth-procedures';
 import { callAs } from '../../shared/api';
@@ -454,9 +454,9 @@ export function Security() {
       }
       const record = makeRecord(intent, 'confirm', undefined, prepared.record.requestId);
       if (!save(intent, record)) return;
-      const answer = await intent.client.mutate(
-        'identity',
-        'totp.confirm',
+      const answer = await callAs(
+        intent.client,
+        IDENTITY_TOTP_CONFIRM,
         { secret: prepared.data.secret, code: entered },
         totpConfirmedSchema,
         // A wrong code is this form's answer, not the end of the sign-in.

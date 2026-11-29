@@ -23,7 +23,9 @@ import {
   IDENTITY_TOTP_MANAGE_REPLACE_START,
   IDENTITY_TOTP_MANAGE_DISABLE,
   IDENTITY_TOTP_MANAGE_RENAME,
+  IDENTITY_TOTP_MANAGE_REPLACE_CONFIRM,
 } from '@intafaced/contracts/identity-totp-manage-procedures';
+import { callAs } from '../../shared/api';
 
 type Mode =
   | { kind: 'idle' }
@@ -155,9 +157,9 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
     if (!isSixDigits(newCode)) return setProblem('invalidCode');
     if (!isProof(proof)) return setProblem('invalidProof');
     await run(async () => {
-      const answer = await api.mutate(
-        'identity',
-        'totpManage.replaceConfirm',
+      const answer = await callAs(
+        api,
+        IDENTITY_TOTP_MANAGE_REPLACE_CONFIRM,
         { secret: step.secret, newCode, currentCode: proof, clientRequestId: step.requestId, stepUpApprovalId: step.approvalId },
         replacedAnswer,
         { keepSessionFor: ['auth.mfa_invalid'] },

@@ -179,6 +179,7 @@ import {
   IDENTITY_AUTH_LOGOUT,
   IDENTITY_AUTH_WALLET_CHALLENGE,
   IDENTITY_AUTH_WALLET_SIGN_IN,
+  IDENTITY_AUTH_CONFIRM_EMAIL_CODE,
 } from '@intafaced/contracts/identity-auth-procedures';
 import {
   IDENTITY_WAITLIST_WAVES_LIST,
@@ -242,7 +243,7 @@ import {
   IDENTITY_WEBAUTHN_REGISTER_OPTIONS,
   IDENTITY_WEBAUTHN_LIST,
 } from '@intafaced/contracts/identity-webauthn-procedures';
-import { IDENTITY_TOTP_ENROL } from '@intafaced/contracts/identity-totp-procedures';
+import { IDENTITY_TOTP_ENROL, IDENTITY_TOTP_CONFIRM } from '@intafaced/contracts/identity-totp-procedures';
 import {
   IDENTITY_API_KEYS_REVOKE,
   IDENTITY_API_KEYS_CREATE,
@@ -2112,17 +2113,9 @@ export function createIdentityRouter(
        * Email confirmation by the six-digit code from the same mail, typed by the signed-in person on Account (J-identity-01
        * #7). Only the newest mailed code counts; wrong codes are counted against the owner's limit.
        */
-      confirmEmailCode: protectedProcedure
-        .input(
-          z.object({
-            code: z
-              .string()
-              .trim()
-              .regex(/^\d{6}$/),
-          }),
-        )
-        .output(z.object({ confirmed: z.literal(true) }))
-        .mutation(async ({ ctx, input }) => {
+      confirmEmailCode: mountRecord(
+        IDENTITY_AUTH_CONFIRM_EMAIL_CODE,
+        async ({ ctx, input }) => {
           if (ctx.principal.kid) {
             throw new TRPCError({ code: 'FORBIDDEN', message: 'Email confirmation needs a signed-in session' });
           }
@@ -2132,7 +2125,9 @@ export function createIdentityRouter(
           } catch (err) {
             throw toTrpcError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /**
        * Email confirmation, step 2. The token is the proof. A link that ran out or was already used is refused by name
@@ -2336,17 +2331,18 @@ export function createIdentityRouter(
         kycProfileRefusal,
       ),
 
-      confirm: protectedProcedure
-        .input(z.object({ secret: z.string().min(16), code: z.string().regex(/^\d{6}$/) }))
-        .output(z.object({ ok: z.literal(true) }))
-        .mutation(async ({ ctx, input }) => {
+      confirm: mountRecord(
+        IDENTITY_TOTP_CONFIRM,
+        async ({ ctx, input }) => {
           try {
             await auth.confirmTotpEnrolment(ctx.principal.userId, factorActor(ctx.principal, privilegedUserIds), input.secret, input.code);
             return { ok: true as const };
           } catch (err) {
             throw toFactorError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
     }),
 
     /**

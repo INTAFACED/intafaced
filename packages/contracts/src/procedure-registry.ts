@@ -1234,6 +1234,7 @@ import {
   IDENTITY_AUTH_LOGOUT,
   IDENTITY_AUTH_WALLET_CHALLENGE,
   IDENTITY_AUTH_WALLET_SIGN_IN,
+  IDENTITY_AUTH_CONFIRM_EMAIL_CODE,
 } from './identity-auth-procedures.js';
 
 import { IDENTITY_BIND_API_KEY_IP_ALLOWLIST } from './identity-bind-api-key-ip-allowlist-procedures.js';
@@ -1427,9 +1428,10 @@ import {
   IDENTITY_TOTP_MANAGE_REPLACE_START,
   IDENTITY_TOTP_MANAGE_DISABLE,
   IDENTITY_TOTP_MANAGE_RENAME,
+  IDENTITY_TOTP_MANAGE_REPLACE_CONFIRM,
 } from './identity-totp-manage-procedures.js';
 
-import { IDENTITY_TOTP_ENROL } from './identity-totp-procedures.js';
+import { IDENTITY_TOTP_ENROL, IDENTITY_TOTP_CONFIRM } from './identity-totp-procedures.js';
 
 import { IDENTITY_TRADING_RESTRICTION } from './identity-trading-restriction-procedures.js';
 
@@ -3997,6 +3999,7 @@ const part_identity_auth_procedures: readonly ProcedureRecord[] = [
   IDENTITY_AUTH_LOGOUT,
   IDENTITY_AUTH_WALLET_CHALLENGE,
   IDENTITY_AUTH_WALLET_SIGN_IN,
+  IDENTITY_AUTH_CONFIRM_EMAIL_CODE,
 ];
 
 const part_identity_bind_api_key_ip_allowlist_procedures: readonly ProcedureRecord[] = [IDENTITY_BIND_API_KEY_IP_ALLOWLIST];
@@ -4208,9 +4211,10 @@ const part_identity_totp_manage_procedures: readonly ProcedureRecord[] = [
   IDENTITY_TOTP_MANAGE_REPLACE_START,
   IDENTITY_TOTP_MANAGE_DISABLE,
   IDENTITY_TOTP_MANAGE_RENAME,
+  IDENTITY_TOTP_MANAGE_REPLACE_CONFIRM,
 ];
 
-const part_identity_totp_procedures: readonly ProcedureRecord[] = [IDENTITY_TOTP_ENROL];
+const part_identity_totp_procedures: readonly ProcedureRecord[] = [IDENTITY_TOTP_ENROL, IDENTITY_TOTP_CONFIRM];
 
 const part_identity_trading_restriction_procedures: readonly ProcedureRecord[] = [IDENTITY_TRADING_RESTRICTION];
 

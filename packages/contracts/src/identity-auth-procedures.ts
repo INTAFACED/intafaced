@@ -622,3 +622,27 @@ export const IDENTITY_AUTH_WALLET_SIGN_IN = defineProcedure({
     { verdict: 'refuse', input: 42 },
   ],
 });
+
+/**
+ * Email confirmation by the six-digit code from the same mail, typed by the signed-in person on Account (J-identity-01
+ * #7). Only the newest mailed code counts; wrong codes are counted against the owner's limit.
+ */
+export const IDENTITY_AUTH_CONFIRM_EMAIL_CODE = defineProcedure({
+  ...base,
+  name: 'identity.auth.confirmEmailCode',
+  kind: 'mutation',
+  path: 'auth.confirmEmailCode',
+  access: { caller: 'signedIn' },
+  refusals: {},
+  input: z.object({
+    code: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/),
+  }),
+  output: z.object({ confirmed: z.literal(true) }),
+  samples: [
+    { verdict: 'accept', input: { code: '000000' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});

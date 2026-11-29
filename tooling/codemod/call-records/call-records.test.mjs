@@ -4036,3 +4036,38 @@ test('ownersOf: a screen calling createRoomApi whose error names one method leav
   });
   assert.deepEqual([...owners.get(screen).keys()], ['rfq.quote']);
 });
+
+test("samples: a digit pattern (`^\\d{6}$`, an alternation's first branch) and a refine wanting one optional field each get an accepted input", async () => {
+  const { z } = await contractsZod();
+  // svc-identity's auth.confirmEmailCode and totp.confirm: a six-digit code the class-only pattern sampler never wrote.
+  const code = samplesFor({
+    name: 'identity.auth.confirmEmailCode',
+    path: 'p',
+    input: z.object({
+      code: z
+        .string()
+        .trim()
+        .regex(/^\d{6}$/),
+    }),
+  });
+  assert.match(code, /verdict: 'accept', input: \{"code":"000000"\}/);
+  const either = samplesFor({ name: 'x.either', path: 'p', input: z.object({ c: z.string().regex(/^(\d{6}|[0-9A-F]{5}-[0-9A-F]{5})$/) }) });
+  assert.match(either, /"c":"000000"/);
+  // svc-identity's stepUp.complete: exactly one of its optional factors, so `{ challengeId }` alone is refused.
+  const one = samplesFor({
+    name: 'identity.stepUp.complete',
+    path: 'p',
+    input: z
+      .object({
+        challengeId: z.string().guid(),
+        totpCode: z
+          .string()
+          .regex(/^\d{6}$/)
+          .optional(),
+        recoveryCode: z.string().min(6).optional(),
+      })
+      .strict()
+      .refine((v) => [v.totpCode, v.recoveryCode].filter(Boolean).length === 1),
+  });
+  assert.match(one, /verdict: 'accept', input: \{"challengeId":"[0-9a-f-]{36}","totpCode":"000000"\}/);
+});
