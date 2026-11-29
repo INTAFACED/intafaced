@@ -1938,6 +1938,9 @@ importers:
       '@intafaced/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@intafaced/service-kit':
+        specifier: workspace:*
+        version: link:../../packages/service-kit
       '@intafaced/telemetry':
         specifier: workspace:*
         version: link:../../packages/telemetry

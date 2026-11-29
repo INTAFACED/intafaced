@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test, expect } from './journey.mjs';
 import { asDesk, clearOfGuestWindowEdge, ensureDeskGroup } from './help-centre.mjs';
+import { agePast } from './test-age.mjs';
 import { makeContext } from '../../../../tooling/scripts/local-test-gates.mjs';
 import { journeyState, ORIGIN, restartService, ROOT, STACK_PORTS, stackFile } from './stack.mjs';
 
@@ -74,7 +75,7 @@ async function storedGuestRequests(subject) {
     onnotice: () => {},
   });
   try {
-    return await sql`SELECT id, subject, status, ticket_id FROM support.guest_requests WHERE subject LIKE ${`${subject}%`} ORDER BY created_at`;
+    return await sql`SELECT id, subject, status, ticket_id, token_expires_at FROM support.guest_requests WHERE subject LIKE ${`${subject}%`} ORDER BY created_at`;
   } finally {
     await sql.end();
   }
@@ -236,34 +237,30 @@ test(`${J} #6 the guest reads and replies through the link on that one request; 
 });
 
 test(`${J} #7 an expired link is refused as expired, with a way back to the form`, async ({ browser }) => {
-  test.setTimeout(240_000);
   const email = address('expired');
-  // Links last one minute for this step only.
-  await restartService('support', { LOCAL_STACK_SUPPORT_GUEST_LINK_TTL: '1' });
-  try {
-    const page = await guest(browser);
-    const subject = `TEST ${J} ${RUN} expired`;
-    await sendRequest(page, { email, subject });
-    await expect(page.getByTestId('support-guest-check-email')).toBeVisible();
-    const link = await mailedLink(email);
-    await page.waitForTimeout(65_000);
-    await page.goto(link);
-    await page.getByRole('button', { name: 'Open my request' }).click();
-    const dead = page.getByTestId('support-guest-link-dead');
-    await expect(page.getByRole('heading', { name: 'This link has expired' })).toBeVisible();
-    await expect(dead).toHaveAttribute('data-code', 'support.guest_link_expired');
-    // A refusal: no request was opened from the expired link, and the stored guest request is still unverified.
-    expect(await deskRequests(subject)).toHaveLength(0);
-    const kept = await storedGuestRequests(subject);
-    expect(kept).toHaveLength(1);
-    expect(kept[0].ticket_id).toBeNull();
-    expect(kept[0].status).not.toBe('verified');
-    await page.getByTestId('support-guest-back').click();
-    await expect(page).toHaveURL(/\/support\/new$/);
-    await expect(page.getByTestId('support-guest-new')).toBeVisible();
-  } finally {
-    await restartService('support');
-  }
+  const page = await guest(browser);
+  const subject = `TEST ${J} ${RUN} expired`;
+  await sendRequest(page, { email, subject });
+  await expect(page.getByTestId('support-guest-check-email')).toBeVisible();
+  const link = await mailedLink(email);
+  const [sent] = await storedGuestRequests(subject);
+  // The link's lifetime passes on this one request, through the TEST age door, instead of being waited out.
+  const aged = await agePast('support', 'guest_link', sent.id, sent.token_expires_at.toISOString());
+  expect(Date.parse(aged.linkExpiresAt)).toBeLessThan(Date.now());
+  await page.goto(link);
+  await page.getByRole('button', { name: 'Open my request' }).click();
+  const dead = page.getByTestId('support-guest-link-dead');
+  await expect(page.getByRole('heading', { name: 'This link has expired' })).toBeVisible();
+  await expect(dead).toHaveAttribute('data-code', 'support.guest_link_expired');
+  // A refusal: no request was opened from the expired link, and the stored guest request is still unverified.
+  expect(await deskRequests(subject)).toHaveLength(0);
+  const kept = await storedGuestRequests(subject);
+  expect(kept).toHaveLength(1);
+  expect(kept[0].ticket_id).toBeNull();
+  expect(kept[0].status).not.toBe('verified');
+  await page.getByTestId('support-guest-back').click();
+  await expect(page).toHaveURL(/\/support\/new$/);
+  await expect(page.getByTestId('support-guest-new')).toBeVisible();
 });
 
 test(`${J} #8 a fraud report lands in the compliance group, not in the general queue`, async ({ browser }) => {
