@@ -1890,3 +1890,325 @@ mod slice_s20 {
         assert_eq!(ask_ids(&book), vec![RO.to_owned()]);
     }
 }
+
+/// #10360: a mark that tightens a trailing stop across the last trade fires it; the book moved, so the mark is
+/// journalled and reported applied, and a cold start replays the same book.
+#[test]
+fn trailing_mark_triggering_stop_is_journalled_and_replays_10360() {
+    use service_kit::money::parse_amount;
+    use svc_matching::book::types::{EngineOrder, Opt, OrderType, Side, Tif};
+    use svc_matching::engine::{EngineParts, MatchingEngine, MemoryEventBus};
+    use svc_matching::journal::replay::MemorySnapshotSink;
+    use svc_matching::journal::{EngineJournal, JournalCommand, MemoryJournal};
+
+    fn clock() -> i64 {
+        1_700_000_000_000
+    }
+    let mk = |journal: MemoryJournal| {
+        MatchingEngine::new(EngineParts {
+            journal: Box::new(journal),
+            bus: Box::new(MemoryEventBus::default()),
+            clock,
+            expiry_clock: false,
+            snapshot_every: 0,
+            sink: Box::new(MemorySnapshotSink::default()),
+            enabled: true,
+            spread_fills: true,
+        })
+    };
+
+    let mut live = mk(MemoryJournal::new());
+    let s1 = EngineOrder::new(
+        "11111111-1111-4111-8111-111111111111",
+        "mm",
+        OrderType::Limit,
+        Side::Sell,
+        parse_amount("1").unwrap(),
+        Some(parse_amount("100").unwrap()),
+        Tif::Gtc,
+    );
+    let b1 = EngineOrder::new(
+        "22222222-2222-4222-8222-222222222222",
+        "warm",
+        OrderType::Limit,
+        Side::Buy,
+        parse_amount("1").unwrap(),
+        Some(parse_amount("100").unwrap()),
+        Tif::Gtc,
+    );
+    live.submit("BTC/USDT", &s1, None).unwrap();
+    live.submit("BTC/USDT", &b1, None).unwrap();
+
+    let bid = EngineOrder::new(
+        "33333333-3333-4333-8333-333333333333",
+        "mm",
+        OrderType::Limit,
+        Side::Buy,
+        parse_amount("2").unwrap(),
+        Some(parse_amount("100").unwrap()),
+        Tif::Gtc,
+    );
+    live.submit("BTC/USDT", &bid, None).unwrap();
+
+    let mut trail = EngineOrder::new(
+        "44444444-4444-4444-8444-444444444444",
+        "desk",
+        OrderType::Stop,
+        Side::Sell,
+        parse_amount("2").unwrap(),
+        None,
+        Tif::Gtc,
+    );
+    trail.trail = Opt::Some(parse_amount("5").unwrap());
+    trail.mark = Opt::Some(parse_amount("100").unwrap());
+    assert!(
+        live.submit("BTC/USDT", &trail, None)
+            .unwrap()
+            .resting
+            .is_some()
+    );
+
+    let marked = live.mark_trailing_stops("BTC/USDT", "110").unwrap();
+    assert!(live.resting_orders(Some("BTC/USDT")).is_empty());
+    assert_eq!(
+        live.net_position("BTC/USDT", "desk"),
+        -parse_amount("2").unwrap()
+    );
+
+    assert!(
+        marked.applied,
+        "mark tightened and fired the stop, so applied must be true"
+    );
+    assert!(
+        live.journal()
+            .read()
+            .unwrap()
+            .iter()
+            .any(|r| r.kind() == Some("mark")),
+        "mark that fired a trailing stop must be journalled"
+    );
+
+    let mut copy = MemoryJournal::new();
+    for r in live.journal().read().unwrap() {
+        copy.append(&JournalCommand(r.0.clone())).unwrap();
+    }
+    let mut recovered = mk(copy);
+    recovered.recover().unwrap();
+    assert_eq!(recovered.serialize(), live.serialize());
+}
+
+/// #11518: a trailing-stop mark that fires the stop across the last trade announces the fill and the trigger, live and
+/// on a cold start, each under the same key, as an amend that fires a stop does.
+#[test]
+fn trailing_mark_that_fires_the_stop_announces_its_fill_and_trigger_11518() {
+    fn clock() -> i64 {
+        1_700_000_000_000
+    }
+    let (mut live, live_bus) = engine_with(MemoryJournal::new(), clock);
+    let limit = |id: &str, account: &str, side: Side, qty: &str| {
+        EngineOrder::new(
+            id,
+            account,
+            OrderType::Limit,
+            side,
+            a(qty),
+            Some(a("100")),
+            Tif::Gtc,
+        )
+    };
+    // A last trade at 100, then a 2 BTC bid at 100 for the stop to hit.
+    live.submit(
+        MARKET,
+        &limit(
+            "11111111-1111-4111-8111-111111111111",
+            "mm",
+            Side::Sell,
+            "1",
+        ),
+        None,
+    )
+    .unwrap();
+    live.submit(
+        MARKET,
+        &limit(
+            "22222222-2222-4222-8222-222222222222",
+            "warm",
+            Side::Buy,
+            "1",
+        ),
+        None,
+    )
+    .unwrap();
+    const BID: &str = "33333333-3333-4333-8333-333333333333";
+    live.submit(MARKET, &limit(BID, "mm", Side::Buy, "2"), None)
+        .unwrap();
+    const TRAIL: &str = "44444444-4444-4444-8444-444444444444";
+    let mut trail = EngineOrder::new(
+        TRAIL,
+        "desk",
+        OrderType::Stop,
+        Side::Sell,
+        a("2"),
+        None,
+        Tif::Gtc,
+    );
+    trail.trail = Opt::Some(a("5"));
+    trail.mark = Opt::Some(a("100"));
+    assert!(live.submit(MARKET, &trail, None).unwrap().resting.is_some());
+    let fills_before = live_bus.emitted("orderFilled").len();
+    let triggers_before = live_bus.emitted("orderTriggered").len();
+
+    // The mark walks the stop to 105, above the last trade at 100: it fires and sells 2 into the bid.
+    let marked = live.mark_trailing_stops(MARKET, "110").unwrap();
+    assert!(marked.applied);
+    assert_eq!(live.net_position(MARKET, "desk"), -a("2"));
+
+    let fills = live_bus.emitted("orderFilled");
+    let new_fills: Vec<(String, String, String, String)> = fills[fills_before..]
+        .iter()
+        .map(|e| {
+            (
+                text(&e.payload, "makerOrderId"),
+                text(&e.payload, "takerOrderId"),
+                text(&e.payload, "price"),
+                text(&e.payload, "qty"),
+            )
+        })
+        .collect();
+    assert_eq!(
+        new_fills,
+        vec![(
+            BID.to_owned(),
+            TRAIL.to_owned(),
+            "100".to_owned(),
+            "2".to_owned()
+        )],
+        "the mark's fill is announced"
+    );
+    let triggers = live_bus.emitted("orderTriggered");
+    let new_triggers: Vec<(String, String)> = triggers[triggers_before..]
+        .iter()
+        .map(|e| (text(&e.payload, "orderId"), text(&e.payload, "stopPrice")))
+        .collect();
+    assert_eq!(
+        new_triggers,
+        vec![(TRAIL.to_owned(), "105".to_owned())],
+        "the stop the mark fired is announced"
+    );
+
+    // A cold start announces every fill and trigger again under its original key, the mark's included.
+    let (mut recovered, recovered_bus) = engine_with(same_journal(&live), clock);
+    recovered.recover().unwrap();
+    assert_eq!(recovered.serialize(), live.serialize());
+    let keys = |bus: &Bus, name: &str| -> Vec<String> {
+        let mut k: Vec<String> = bus.emitted(name).iter().map(|e| e.key.clone()).collect();
+        k.sort();
+        k
+    };
+    assert_eq!(
+        keys(&recovered_bus, "orderFilled"),
+        keys(&live_bus, "orderFilled")
+    );
+    assert_eq!(
+        keys(&recovered_bus, "orderTriggered"),
+        keys(&live_bus, "orderTriggered")
+    );
+}
+
+#[test]
+fn gtd_expiry_not_dropped_on_fok_refusal() {
+    use service_kit::json::Json;
+    use service_kit::money::parse_amount;
+    use service_kit::time::zod_datetime;
+    use std::sync::atomic::{AtomicI64, Ordering};
+    use std::sync::{Arc, Mutex};
+    use svc_matching::book::types::{CancelReason, EngineOrder, OrderType, Side, Tif};
+    use svc_matching::engine::{EngineParts, EventBus, MatchingEngine, Published};
+    use svc_matching::journal::io::MemoryJournal;
+    use svc_matching::journal::replay::MemorySnapshotSink;
+
+    static NOW: AtomicI64 = AtomicI64::new(0);
+    fn clock() -> i64 {
+        NOW.load(Ordering::SeqCst)
+    }
+    struct SharedBus(Arc<Mutex<Vec<Published>>>);
+    impl EventBus for SharedBus {
+        fn publish(&mut self, name: &str, payload: &Json, key: &str) -> Result<(), String> {
+            self.0.lock().unwrap().push(Published {
+                name: name.to_owned(),
+                payload: payload.clone(),
+                key: key.to_owned(),
+            });
+            Ok(())
+        }
+    }
+
+    let before = zod_datetime("2026-06-01T00:00:00.000Z", false).unwrap().0;
+    let expire = "2026-06-02T00:00:00.000Z";
+    let after = zod_datetime("2026-06-03T00:00:00.000Z", false).unwrap().0;
+    NOW.store(before, Ordering::SeqCst);
+
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let mut engine = MatchingEngine::new(EngineParts {
+        journal: Box::new(MemoryJournal::new()),
+        bus: Box::new(SharedBus(events.clone())),
+        clock,
+        expiry_clock: true,
+        snapshot_every: 0,
+        sink: Box::new(MemorySnapshotSink::default()),
+        enabled: true,
+        spread_fills: true,
+    });
+
+    let gtd_id = "11111111-1111-4111-8111-111111111111";
+    let mut gtd = EngineOrder::new(
+        gtd_id,
+        "maker",
+        OrderType::Limit,
+        Side::Sell,
+        parse_amount("1").unwrap(),
+        Some(parse_amount("100").unwrap()),
+        Tif::Gtd,
+    );
+    gtd.expire_at = Some(expire.to_owned());
+    assert!(
+        engine
+            .submit("BTC/USDT", &gtd, None)
+            .unwrap()
+            .resting
+            .is_some()
+    );
+
+    NOW.store(after, Ordering::SeqCst);
+    let fok = EngineOrder::new(
+        "22222222-2222-4222-8222-222222222222",
+        "taker",
+        OrderType::Limit,
+        Side::Buy,
+        parse_amount("5").unwrap(),
+        Some(parse_amount("100").unwrap()),
+        Tif::Fok,
+    );
+    let res = engine.submit("BTC/USDT", &fok, None).unwrap();
+    assert!(!res.accepted);
+    assert_eq!(
+        res.rejected.as_ref().map(|r| r.code.as_str()),
+        Some("fok_unfillable")
+    );
+    assert!(engine.resting_orders(Some("BTC/USDT")).is_empty());
+    assert!(
+        res.cancellations
+            .iter()
+            .any(|c| c.order_id == gtd_id && c.reason == CancelReason::Expired),
+        "expired GTD order left the book without a CancelledRef"
+    );
+    assert!(
+        events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|e| e.name == "orderCancelled"
+                && e.payload.get("orderId") == Some(&Json::str(gtd_id))),
+        "expired GTD order left the book without an orderCancelled event"
+    );
+}

@@ -3937,6 +3937,7 @@
       },
       "refusals": {
         "support.client_request_id_required": "BAD_REQUEST",
+        "support.comment_secret_refused": "BAD_REQUEST",
         "support.feedback_comment_too_long": "BAD_REQUEST",
         "support.feedback_rate_exceeded": "TOO_MANY_REQUESTS",
         "support.feedback_rate_limit_unset": "PRECONDITION_FAILED",
@@ -5942,7 +5943,8 @@
       "refusals": {
         "support.merge_not_allowed": "PRECONDITION_FAILED",
         "support.merge_same_ticket": "PRECONDITION_FAILED",
-        "support.not_found": "NOT_FOUND"
+        "support.not_found": "NOT_FOUND",
+        "support.settle.refused": "PRECONDITION_FAILED"
       },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -7337,8 +7339,8 @@
                   "properties": {
                     "withdrawalId": {
                       "type": "string",
-                      "format": "uuid",
-                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                      "minLength": 3,
+                      "maxLength": 200
                     },
                     "destination": {
                       "type": "object",

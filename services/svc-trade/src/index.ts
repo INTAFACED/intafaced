@@ -81,6 +81,7 @@ import { listFuturesExecutions } from './futures/futures-executions.js';
 import { listPayoutsForUser } from './futures/futures-payouts.js';
 import { presentAccountFees, presentCcxtBalances, registerPrivateRest } from './private-rest.js';
 import { registerSupportBalanceRead } from './support/balance-read.js';
+import { registerSupportVenueLinks, registerSupportVenueWithdrawals, venueBalances } from './support/venue-reads.js';
 import { bindExpireAt, withGtdGttPlace } from './spot/gtd-gtt-place.js';
 import { bindReduceOnly, withReduceOnlyPlace } from './spot/reduce-only-place.js';
 import { attachBoundClosePosition, withClosePosition } from './spot/close-position.js';
@@ -397,13 +398,6 @@ registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS
 // A signal provider's own fills, for svc-market's provider criteria (CB-bots-api-signal-05).
 registerTrackRecord(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
 registerSupportOrderRead(app, { read: (orderId) => readSupportOrder(sql, orderId), secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
-// A customer's balance for svc-support, under the customer's own grant (J-support-public-20 #2): the same projection of
-// the ledger their own balance read gives.
-registerSupportBalanceRead(app, {
-  balances: async (userId) => presentCcxtBalances(await ledger.balances('user', userId)).balances,
-  secret: env.INTERNAL_SERVICE_SECRET,
-  s2s: doorS2s,
-});
 // Matching's depth read carries no timestamp, so the read time is the observation time: the book was read from the
 // live engine at this moment. A stale, one-sided or thin book still gives no mark.
 const trailingMarkSource = markSourceFromDepth(async (marketId) => ({
@@ -578,6 +572,34 @@ const {
   venueConverts,
   dailyLossStore,
 } = userVenueWiring;
+// A customer's balance for svc-support, under the customer's own grant (J-support-public-20 #2). Custody on, the same
+// projection of the ledger their own balance read gives; custody off, as launch runs, their own venue accounts' balances
+// read from the venue (support/venue-reads.ts), and with the door off no answer (503). The venue withdrawals their own
+// wallet signed, for support to link and, under the grant, to read where they went.
+registerSupportBalanceRead(app, {
+  balances:
+    env.LEDGER_CUSTODY_LAYER === 'on'
+      ? async (userId) => presentCcxtBalances(await ledger.balances('user', userId)).balances
+      : async (userId) => {
+          if (!userVenue) throw new Error('the user-venue door is off');
+          return venueBalances({ venue: () => userVenue.venue(), store: userVenueStore }, userId);
+        },
+  secret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+});
+registerSupportVenueWithdrawals(app, { store: userVenue ? userVenueStore : null, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
+// The customer's own venue orders and deposits, for support to link to a request (J-support-public-20 #1).
+registerSupportVenueLinks(app, {
+  source: userVenue
+    ? {
+        venue: () => userVenue.venue(),
+        store: userVenueStore,
+        orderState: (userId, actionKey) => userVenue.ownOrderState(userId, actionKey),
+      }
+    : null,
+  secret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+});
 // The agents beside the door, each off with it (src/venue/agents-wire.ts).
 const { agentAccountStore, agentAccountValues, agentAccounts, agentOrders, agentActivity, agentDesk, ownAgentTrading, ownAgentRebalance } =
   wireVenueAgents({

@@ -794,7 +794,7 @@ pub fn reserve(pool: &Pool, input: &ReserveInput<'_>) -> Result<Reservation, Hol
             let (owed_all, sealed_unpaid) = exposure(tx, input.user_id, asset_id)?;
             let grace = input.overage_grace.unwrap_or(Amount::ZERO);
             let owed = owed_all - sealed_unpaid.min(grace);
-            let read = funds.available(pool, input.user_id, asset_id, agent, input.session_id);
+            let read = funds.available(tx, input.user_id, asset_id, agent, input.session_id);
             let worst = format_amount(amount);
             let reading = match read {
                 Err(unread) => {

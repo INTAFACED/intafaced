@@ -7,15 +7,46 @@ import { OWN_AGENT, createOwnAgent } from './agents.mjs';
 import { body200 } from './answers.mjs';
 import { TOKEN_USD, fundOnTestChain } from './dex.mjs';
 import { testWalletKey } from './test-wallet.mjs';
-import { chainBalance, openVenuePage, testDeposit, venueBalance, venueForThisFile, venueRecord } from './venue.mjs';
+import {
+  chainBalance,
+  doorOk,
+  openVenuePage,
+  sameDecimal,
+  signPrepared,
+  testDeposit,
+  testVenue,
+  venueBalance,
+  venueForThisFile,
+  venueRecord,
+} from './venue.mjs';
+import { confirmStepUp, testPasskey } from './p2p.mjs';
+import { ADMIN } from './admin.mjs';
 import { ownSpotMarket } from './own-market.mjs';
-import { claimedRequest, guestRequest, openOnDesk, openOwnRequest, supportDb, supportQuery as query, visitor } from './support-request.mjs';
+import {
+  claimedRequest,
+  guestRequest,
+  openOnDesk,
+  openOwnRequest,
+  openRequest,
+  supportDb,
+  supportQuery as query,
+  visitor,
+} from './support-request.mjs';
 import { api, toUnits } from './stack.mjs';
 
 // J-support-public-20 on the venue model (docs/roadmap/journeys.json): a support agent handles a customer's "my deposit
 // or withdrawal is missing" request without moving money, lifting a restriction or reading what they are not entitled
-// to. This file proves #3 to #8 custody off, as launch runs; J-support-public-20.pw.mjs keeps #1 and #2, and the
-// Later step #9 is J-support-public-20-custodial.pw.mjs's.
+// to. This file proves #1 to #8 custody off, as launch runs; the Later step #9 is J-support-public-20-custodial.pw.mjs's.
+//
+// #1: the records a request links to are the customer's own on the launch desk, each named by its key and checked with
+// svc-trade (support/venue-reads.ts venueLinks): an order and a withdrawal their own wallet signed on their venue account
+// through our door, and a deposit the venue credited into it. An order whose outcome is not known (sent, the venue's
+// answer lost, and the venue not answering for the account since) ranks its request above a withdrawal request of the
+// same age; once the venue answers again, the order read settles it and the request ranks by age again.
+//
+// #2: the desk's balance read is the customer's own venue accounts' balances, read from the venue, and the withdrawal it
+// links and reads the destination of is one their own wallet signed on their venue account (svc-trade
+// support/venue-reads.ts).
 //
 // #7: a support agent asks, from a customer's request, that the customer's account be frozen. svc-identity records it as
 // the account's trading restriction with an audit row; the app refuses the customer's new orders and their agent
@@ -81,6 +112,173 @@ const restingIntent = (symbol, clientOrderKey) => ({
   reduceOnly: false,
   clientOrderKey,
   builderFee: null,
+});
+
+/**
+ * One TEST order of `who`'s on their own venue account, placed through our door and signed by their own wallet: the
+ * prepared action's key (what the desk links it by), its venue client id, and the venue's answer to the send.
+ */
+async function venueOrderOf(who, walletKey, symbol, tag) {
+  const session = await api(who);
+  const key = privateKeyToAccount(walletKey);
+  const owner = key.address.toLowerCase();
+  const prepared = doorOk(
+    await session.post('/api/v1/venue/prepare', {
+      owner,
+      signer: { role: 'owner', address: owner },
+      intent: restingIntent(symbol, `order:${owner}:jsp:j20${tag}${RUN}`),
+    }),
+  );
+  const sent = doorOk(
+    await session.post('/api/v1/venue/submit', { actionKey: prepared.actionKey, signature: await signPrepared(key, prepared.prepared) }),
+  );
+  return { actionKey: prepared.actionKey, cloid: prepared.prepared.venueClientOrderId, outcome: sent.outcome };
+}
+
+/** One TEST switch on this owner's TEST venue account only (packages/venue-sim `/test/account-switches`). */
+async function accountSwitch(owner, body) {
+  const res = await testVenue('/test/account-switches', { owner, ...body });
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+}
+
+/** Where the two requests sit in the desk's queue, and their scores. */
+async function queueOrder(plainId, flaggedId) {
+  const res = await asDesk('lead', 'query', 'listQueue', { limit: 500 });
+  const entries = res.json?.result?.data?.entries;
+  expect(Array.isArray(entries), `listQueue: ${res.text.slice(0, 300)}`).toBe(true);
+  const at = (id) => {
+    const i = entries.findIndex((e) => e.ticketId === id);
+    expect(i, `${id} is not in the queue`).toBeGreaterThanOrEqual(0);
+    return { at: i, score: entries[i].score };
+  };
+  return { plain: at(plainId), flagged: at(flaggedId) };
+}
+
+test(`${J} #1 only a record that already belongs to the ticket's customer can be linked to it, and a request linked to a recovery-required order ranks above a withdrawal request of the same age`, async ({
+  page,
+  browser,
+  founders,
+  stepPicture,
+}) => {
+  test.setTimeout(360_000);
+  // Its own customer, verified, holding TEST 50 USDC on their own TEST venue account (credited by the venue's TEST
+  // deposit, under its own id) and nothing on our ledger, with their own TEST wallet connected in the app.
+  const who = await signUp(page, 'j20l');
+  await verify(page, who);
+  const walletKey = testWalletKey();
+  const owner = privateKeyToAccount(walletKey).address.toLowerCase();
+  const depositRef = `deposit:${J}:${owner}:${RUN}:link`;
+  expect(await testDeposit(owner, 'USDC', '50', depositRef)).toBe(true);
+  await openVenuePage(page, who, '/trade/convert', walletKey);
+  const client = await api(who);
+  const runs = { label: `${J} ${RUN} link`, key: `j20l:${RUN}` };
+  const ticket = await openRequest(who, runs, 'linked');
+  await lead('mutation', 'claim', { ticketId: ticket.id }).catch(() => null);
+  const link = (kind, recordId, ticketId = ticket.id) => asDesk('lead', 'mutation', 'linkRecord', { ticketId, kind, recordId });
+
+  // The customer's own order: it rests on the file's own TEST market, on their own venue account, signed by their wallet.
+  const { symbol } = await ownSpotMarket(J, 'JSP', 'L');
+  const own = await venueOrderOf(who, walletKey, symbol, 'lo');
+  expect(own.outcome, JSON.stringify(own.outcome).slice(0, 300)).toMatchObject({ definite: true, accepted: true });
+  expect((await venueRecord(owner, '/open-orders')).value.map((o) => o.venueClientOrderId)).toContain(own.cloid);
+  // Their own withdrawal, signed by their wallet, and the venue's own id for the deposit that credited their account.
+  const { withdrawalKey } = await venueWithdrawalOf(who, walletKey, 'lw');
+  const arrivals = (await venueRecord(owner, '/arrivals')).value;
+  expect(arrivals.map((a) => [a.arrivalId, a.kind])).toContainEqual([depositRef, 'deposit']);
+
+  // Each links, as svc-trade answers it is theirs; none is marked recovery-required; linking again is the same link.
+  const mine = [];
+  for (const [kind, recordId] of [
+    ['order', own.actionKey],
+    ['withdrawal', withdrawalKey],
+    ['deposit', depositRef],
+  ]) {
+    const res = await link(kind, recordId);
+    expect(res.status, `linkRecord ${kind}: ${res.text.slice(0, 300)}`).toBe(200);
+    expect(res.json.result.data).toMatchObject({ ticketId: ticket.id, kind, recordId, recoveryRequired: false });
+    expect((await link(kind, recordId)).json.result.data).toEqual(res.json.result.data);
+    mine.push(res.json.result.data);
+  }
+
+  // Another customer's real order, withdrawal and deposit, on their own venue account, and keys that hold nothing, are
+  // refused the same way; nothing is linked for them.
+  const other = await visitor(browser);
+  const stranger = await signUp(other, 'j20m');
+  await verify(other, stranger);
+  const strangerKey = testWalletKey();
+  const strangerOwner = privateKeyToAccount(strangerKey).address.toLowerCase();
+  const strangerDeposit = `deposit:${J}:${strangerOwner}:${RUN}:link`;
+  expect(await testDeposit(strangerOwner, 'USDC', '50', strangerDeposit)).toBe(true);
+  await openVenuePage(other, stranger, '/trade/convert', strangerKey);
+  await other.context().close();
+  const theirs = await venueOrderOf(stranger, strangerKey, symbol, 'mo');
+  expect(theirs.outcome).toMatchObject({ definite: true, accepted: true });
+  const theirWithdrawal = (await venueWithdrawalOf(stranger, strangerKey, 'mw')).withdrawalKey;
+  for (const [kind, recordId] of [
+    ['order', theirs.actionKey],
+    ['withdrawal', theirWithdrawal],
+    ['deposit', strangerDeposit],
+    ['order', `order:${owner}:jsp:j20none${RUN}`],
+    ['withdrawal', `withdraw:${owner}:j20none${RUN}`],
+    ['deposit', `deposit:${J}:${owner}:${RUN}:none`],
+    // The customer's own withdrawal named as an order, and their own order named as a deposit: of no such kind.
+    ['order', withdrawalKey],
+    ['deposit', own.actionKey],
+  ]) {
+    const res = await link(kind, recordId);
+    expect(res.status, `linkRecord ${kind}: ${res.text.slice(0, 300)}`).not.toBe(404);
+    expect(res.json?.result?.data, res.text.slice(0, 300)).toBeUndefined();
+    expect(res.text, `${kind} ${recordId}`).toContain('support.link_record_not_owned');
+  }
+  const links = await asDesk('lead', 'query', 'ticketLinks', { ticketId: ticket.id });
+  expect(links.json?.result?.data, links.text.slice(0, 300)).toHaveLength(mine.length);
+  expect(links.json.result.data).toEqual(expect.arrayContaining(mine));
+
+  // The ranking half. Two unclaimed withdrawal requests from the customer, the plain one made first: on age alone it is
+  // read first. The later one is linked to an order whose outcome is not known, made for real: the venue applies the
+  // send and its answer is lost on the way back (a timeout), and then stops answering for this account, so the order
+  // read can learn neither way whether the order is live.
+  const plain = await openRequest(who, runs, 'plain');
+  const flagged = await openRequest(who, runs, 'flagged');
+  let down = false;
+  try {
+    await accountSwitch(owner, { loseAnswers: 1 });
+    const lost = await venueOrderOf(who, walletKey, symbol, 'lu');
+    // Marked first, so a switch that fails after it landed still brings the account back.
+    down = true;
+    await accountSwitch(owner, { down: true });
+    expect(lost.outcome, JSON.stringify(lost.outcome).slice(0, 300)).toMatchObject({ definite: false });
+    const order = doorOk(await client.get(`/api/v1/venue/orders/by-key?actionKey=${encodeURIComponent(lost.actionKey)}`));
+    expect(order.state, JSON.stringify(order).slice(0, 300)).toBe('unknown');
+    const flaggedLink = await lead('mutation', 'linkRecord', { ticketId: flagged.id, kind: 'order', recordId: lost.actionKey });
+    expect(flaggedLink).toMatchObject({ ticketId: flagged.id, kind: 'order', recordId: lost.actionKey, recoveryRequired: true });
+
+    // Same category, same age band: the request linked to the unresolved order is read before the older plain one.
+    const ranked = await queueOrder(plain.id, flagged.id);
+    expect(ranked.flagged.score, JSON.stringify(ranked)).toBeGreaterThan(ranked.plain.score);
+    expect(ranked.flagged.at, JSON.stringify(ranked)).toBeLessThan(ranked.plain.at);
+    // On the support desk in the console, the lead's queue of this customer's requests shows it first.
+    const { page: desk } = await founders.console('a');
+    await desk.goto(`${ADMIN}/support?q=${encodeURIComponent(client.userId)}`);
+    const rows = desk.getByRole('region', { name: 'Support queue', exact: true }).locator('tbody tr');
+    const subjects = async () => (await rows.locator('td').allTextContents()).filter((t) => t === plain.subject || t === flagged.subject);
+    await expect.poll(subjects, { timeout: 30_000 }).toEqual([flagged.subject, plain.subject]);
+    await stepPicture(desk);
+  } finally {
+    if (down) await accountSwitch(owner, { down: false });
+  }
+
+  // Once the venue answers again, the order read finds the order live and settles it, and the queue, which reads each
+  // linked order again as it ranks, stops ranking the linked request first: the plain one is read first again.
+  await expect
+    .poll(
+      async () => {
+        const now = await queueOrder(plain.id, flagged.id);
+        return now.plain.at < now.flagged.at && now.plain.score === now.flagged.score;
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true);
 });
 
 test(`${J} #7 an account freeze asked from the request is recorded by the identity service with an audit row; the customer's new orders are refused and their agent permissions stopped; their own funds are untouched; a status change never lifts it`, async ({
@@ -544,4 +742,183 @@ test(`${J} #8 the customer reads a plain status, no promised time and no staff-o
   expect(JSON.stringify(read.body)).not.toContain(note);
   expect(JSON.stringify(read.body)).not.toMatch(/"(dueAt|due_at|target|promisedAt|slaDue)"/);
   await page.context().close();
+});
+
+/**
+ * One TEST venue withdrawal of `who`'s own, through our door as the app makes it: confirmed with their TEST passkey
+ * (identity's step-up for `trade.step_up.venue.withdraw`), prepared, signed by their own wallet and sent, to their own
+ * wallet. Its key and the venue's nonce for it, once the venue reports it done.
+ */
+async function venueWithdrawalOf(who, walletKey, tag) {
+  const session = await api(who);
+  const key = privateKeyToAccount(walletKey);
+  const owner = key.address.toLowerCase();
+  const withdrawalKey = `withdraw:${owner}:j20${tag}${RUN}`;
+  const fields = { withdrawalKey, owner, subAccount: '', asset: 'USDC', amount: '5', destination: owner };
+  const passkey = await testPasskey(session);
+  const stepUpApprovalId = await confirmStepUp(session, passkey, {
+    scope: 'trade.step_up.venue.withdraw',
+    purpose: 'venue.withdraw',
+    target: withdrawalKey,
+    amount: '5',
+    fields,
+  });
+  const prepared = doorOk(
+    await session.post('/api/v1/venue/prepare', {
+      owner,
+      subAccount: null,
+      signer: { role: 'owner', address: owner },
+      intent: { kind: 'withdraw', asset: 'USDC', amount: '5', destination: owner, withdrawalKey },
+      stepUpApprovalId,
+    }),
+  );
+  expect(prepared.actionKey).toBe(withdrawalKey);
+  const sent = doorOk(
+    await session.post('/api/v1/venue/submit', { actionKey: withdrawalKey, signature: await signPrepared(key, prepared.prepared) }),
+  );
+  expect(sent.outcome, JSON.stringify(sent.outcome).slice(0, 300)).toMatchObject({ definite: true, accepted: true });
+  const nonce = prepared.prepared.nonce;
+  await expect
+    .poll(async () => (await venueRecord(owner, '/withdrawal', { nonce })).value?.status, { timeout: 60_000, intervals: [2_000] })
+    .toBe('done');
+  return { withdrawalKey, nonce };
+}
+
+test(`${J} #2 reading the customer's balance or withdrawal destination is refused until the customer grants support a read for a set time; each read is then listed to the customer`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(300_000);
+  const { lead: leadId } = await deskPeople();
+  // Its own customer, verified, holding TEST 50 USDC on their own TEST venue account and nothing on our ledger, with
+  // their own TEST wallet connected in the app (signed in on `page`).
+  const who = await signUp(page, 'j20g');
+  await verify(page, who);
+  const walletKey = testWalletKey();
+  const owner = privateKeyToAccount(walletKey).address.toLowerCase();
+  await testDeposit(owner, 'USDC', '50', `deposit:${J}:${owner}:${RUN}:read-grant`);
+  await openVenuePage(page, who, '/trade/convert', walletKey);
+  const client = await api(who);
+  // Their withdrawal that "has not arrived": TEST 5 USDC from their venue account to their own wallet, signed by it.
+  const { withdrawalKey, nonce } = await venueWithdrawalOf(who, walletKey, 'g');
+  const subject = `TEST ${J} ${RUN} where did my withdrawal go`;
+  const made = await client.post('/api/support/trpc/create', {
+    category: 'deposit_withdraw',
+    subject,
+    body: 'TEST My withdrawal has not arrived. What address did it go to?',
+    clientRequestId: `j20:${RUN}:read-grant`,
+  });
+  expect(made.status, JSON.stringify(made.body).slice(0, 300)).toBe(200);
+  const ticket = made.body.result.data;
+  await lead('mutation', 'claim', { ticketId: ticket.id });
+  // The desk links it by its key: svc-trade answers that the customer's own wallet signed it.
+  expect(await lead('mutation', 'linkRecord', { ticketId: ticket.id, kind: 'withdrawal', recordId: withdrawalKey })).toMatchObject({
+    ticketId: ticket.id,
+    kind: 'withdrawal',
+    recordId: withdrawalKey,
+    recoveryRequired: false,
+  });
+  const access = async () => {
+    const res = await client.get(query('readAccess', { ticketId: ticket.id }));
+    expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
+    return res.body.result.data;
+  };
+  const refusedFor = async (procedure, input) => {
+    const res = await asDesk('lead', 'query', procedure, input);
+    expect(res.json?.result?.data, `${procedure} was answered: ${res.text.slice(0, 300)}`).toBeUndefined();
+    return res;
+  };
+
+  // Before any grant: both reads are refused as needing the customer's grant, and nothing is listed to the customer.
+  for (const [procedure, input] of [
+    ['customerBalance', { ticketId: ticket.id }],
+    ['readDisclosure', { ticketId: ticket.id, kind: 'balance' }],
+    ['readDisclosure', { ticketId: ticket.id, kind: 'destination' }],
+  ]) {
+    const res = await refusedFor(procedure, input);
+    expect(res.text, `${procedure} ${JSON.stringify(input)}`).toContain('support.read_grant_required');
+  }
+  expect(await access()).toEqual({ ticketId: ticket.id, grant: null, reads: [] });
+
+  // The customer, in the app, grants support a read for one hour from their own request, opened from Help.
+  await openOwnRequest(page, subject);
+  await expect(page).toHaveURL(new RegExp(`/support/tickets/${ticket.id}$`));
+  const section = page.getByTestId('support-read-access');
+  await expect(section.getByTestId('support-read-grant')).toHaveAttribute('data-state', 'none');
+  await expect(section.getByText('Nothing has been read', { exact: true })).toBeVisible();
+  await section.getByLabel('Allow for', { exact: true }).selectOption('3600');
+  await section.getByRole('button', { name: 'Review allowing support to read', exact: true }).click();
+  const before = Date.now();
+  await page.getByRole('button', { name: 'Allow', exact: true }).click();
+  await expect(page.getByText('Support may now read them for the time you picked', { exact: true })).toBeVisible();
+  const line = section.getByTestId('support-read-grant');
+  await expect(line).toHaveAttribute('data-state', 'active');
+  const granted = await access();
+  expect(granted.grant).toMatchObject({ ticketId: ticket.id, active: true });
+  // For the set time the customer picked: one hour from when they allowed it.
+  expect(Date.parse(granted.grant.expiresAt) - Date.parse(granted.grant.grantedAt)).toBe(3_600_000);
+  expect(Date.parse(granted.grant.grantedAt)).toBeGreaterThanOrEqual(before - 5_000);
+  await expect(line).toHaveAttribute('data-expires-at', granted.grant.expiresAt);
+  expect(granted.reads).toEqual([]);
+
+  // With the grant live, the desk reads the balance, which is what the TEST venue itself reports on the customer's own
+  // account (INTAFACED holds none of it), and where the linked withdrawal went: the customer's own wallet, as the venue's
+  // own record of that withdrawal says.
+  const balance = await lead('query', 'customerBalance', { ticketId: ticket.id });
+  expect(balance).toMatchObject({ kind: 'balance', grantExpiresAt: granted.grant.expiresAt });
+  const held = (await venueRecord(owner, '/balances')).value;
+  expect(Object.keys(balance.balances).sort()).toEqual(held.map((b) => b.asset).sort());
+  for (const b of held) {
+    const read = balance.balances[b.asset];
+    expect(
+      sameDecimal(read.free, b.free) && sameDecimal(read.used, b.locked) && sameDecimal(read.total, b.total),
+      JSON.stringify({ read, b }),
+    ).toBe(true);
+  }
+  // 50 in, 5 and the venue's fee out.
+  expect(toUnits(balance.balances.USDC.total)).toBeGreaterThan(0n);
+  expect(toUnits(balance.balances.USDC.total)).toBeLessThanOrEqual(toUnits('45'));
+  const destination = await lead('query', 'readDisclosure', { ticketId: ticket.id, kind: 'destination' });
+  expect(destination).toMatchObject({ kind: 'destination', grantExpiresAt: granted.grant.expiresAt });
+  const venueWithdrawal = (await venueRecord(owner, '/withdrawal', { nonce })).value;
+  expect(venueWithdrawal.destination.toLowerCase()).toBe(owner);
+  expect(destination.withdrawals).toEqual([{ withdrawalId: withdrawalKey, destination: { kind: 'wallet', ref: owner } }]);
+
+  // Each read is listed to the customer: what was read, who read it and when, newest first.
+  const listed = await access();
+  expect(listed.reads.map((r) => [r.kind, r.readBy])).toEqual([
+    ['destination', leadId],
+    ['balance', leadId],
+  ]);
+  expect(listed.reads[1].readAt).toBe(balance.readAt);
+  expect(listed.reads[0].readAt).toBe(destination.readAt);
+  await section.getByRole('button', { name: 'Check again', exact: true }).click();
+  const rows = section.getByTestId('support-read-row');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toHaveAttribute('data-kind', 'destination');
+  await expect(rows.nth(0)).toContainText('Where your withdrawals go');
+  await expect(rows.nth(1)).toHaveAttribute('data-kind', 'balance');
+  await expect(rows.nth(1)).toContainText('Your balance');
+  for (const i of [0, 1]) {
+    await expect(rows.nth(i)).toHaveAttribute('data-read-by', leadId);
+    await expect(rows.nth(i)).toContainText(leadId);
+  }
+  await stepPicture(page);
+
+  // The grant is for a set time: a new, shortest grant replaces it, and once it has ended every read is refused again
+  // and nothing more is listed.
+  const short = await client.post('/api/support/trpc/grantRead', { ticketId: ticket.id, seconds: 30 });
+  expect(short.status, JSON.stringify(short.body).slice(0, 300)).toBe(200);
+  const shortGrant = short.body.result.data;
+  expect(Date.parse(shortGrant.expiresAt) - Date.parse(shortGrant.grantedAt)).toBe(30_000);
+  await expect.poll(async () => (await access()).grant.active, { timeout: 60_000, intervals: [2_000] }).toBe(false);
+  for (const kind of ['balance', 'destination']) {
+    const res = await refusedFor('readDisclosure', { ticketId: ticket.id, kind });
+    expect(res.text, kind).toContain('support.read_grant_required');
+    expect(res.text, kind).toContain('expired');
+  }
+  expect((await access()).reads).toEqual(listed.reads);
+  await section.getByRole('button', { name: 'Check again', exact: true }).click();
+  await expect(line).toHaveAttribute('data-state', 'ended');
+  await expect(rows).toHaveCount(2);
 });
