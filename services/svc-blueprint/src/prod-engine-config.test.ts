@@ -178,6 +178,18 @@ describe('env load — prod refuses unpublished URL, not only an explicit mock',
     await expect(loadEnvModule({ APP_ENV: 'prod', BLUEPRINT_ENGINE_MODE: 'http' })).rejects.toThrow(/BLUEPRINT_ENGINE_URL/);
   });
 
+  it('refuses for the engine, not the runner, when the CI branch name holds a placeholder word (#11312)', async () => {
+    // A pull request's branch name reaches the runner as GITHUB_HEAD_REF; this file must not depend on it.
+    const before = process.env.GITHUB_HEAD_REF;
+    process.env.GITHUB_HEAD_REF = 't3/bug-test-base-test-only-fix';
+    try {
+      await expect(loadEnvModule({ APP_ENV: 'prod', BLUEPRINT_ENGINE_MODE: 'http' })).rejects.toThrow(/BLUEPRINT_ENGINE_URL/);
+    } finally {
+      if (before === undefined) delete process.env.GITHUB_HEAD_REF;
+      else process.env.GITHUB_HEAD_REF = before;
+    }
+  });
+
   it('still boots APP_ENV=dev + mock with unpublished URL', async () => {
     const mod = (await loadEnvModule({ APP_ENV: 'dev', BLUEPRINT_ENGINE_MODE: 'mock' })) as {
       env: { APP_ENV: string; BLUEPRINT_ENGINE_MODE: string; BLUEPRINT_ENGINE_URL?: string };
