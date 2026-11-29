@@ -12,7 +12,7 @@ describe('reconcileOrder: recovery_required + live on engine + zero hold', () =>
     const marketId = '22222222-2222-4222-8222-222222222201';
     const userId = '33333333-3333-4333-8333-333333333301';
 
-    const order: OrderRecord = {
+    const order = partial<OrderRecord>({
       id: orderId,
       userId,
       marketId,
@@ -34,8 +34,7 @@ describe('reconcileOrder: recovery_required + live on engine + zero hold', () =>
       recoveryReason: 'RECONCILIATION_REQUIRED',
       reconciliationKey: `trade.order.reconcile:${orderId}:RECONCILIATION_REQUIRED`,
       createdAt: new Date('2026-11-20T00:00:00Z'),
-      updatedAt: new Date('2026-11-20T00:00:00Z'),
-    };
+    });
 
     const ledger = new MemoryLedger();
     const matching = new StubMatching().scriptLive(orderId, marketId, '2', 1, userId);
