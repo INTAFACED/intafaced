@@ -10,6 +10,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { ChartValue } from './chart-value';
+import { boxColours } from './box-colours';
 
 export interface CrosshairPoint {
   point?: { x: number; y: number };
@@ -100,11 +101,11 @@ export function useChartPriceLines(host: OverlayHost | null, lines: readonly Pri
   useEffect(() => {
     if (!host) return;
     const specs = latest.current;
-    const css = getComputedStyle(document.documentElement);
+    const colour = boxColours(host.element);
     const drawn = specs.map((line) =>
       host.main.createPriceLine({
         price: line.price,
-        color: css.getPropertyValue(line.token).trim(),
+        color: colour(line.token),
         lineWidth: line.lineWidth,
         lineStyle: line.lineStyle,
         axisLabelVisible: true,

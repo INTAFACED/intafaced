@@ -207,6 +207,11 @@ export async function convertExecuteFor(
         feeAmount: '0',
         ts: settledAt.toISOString(),
         source: DROP_COPY_SOURCE_RFQ,
+        totals: {
+          cumQty: formatAmount(bound.quote.filledQty),
+          leavesQty: '0',
+          avgPx: formatAmount(bound.fillPrice),
+        },
       });
       span.setAttribute('intafaced.fill_id', ids.fillId);
       return presentBoundConvertFill(bound, { ...ids, settledAt: settledAt.toISOString() });

@@ -795,3 +795,23 @@ export const IDENTITY_AUTH_STEP_UP_PAY = defineProcedure({
     { verdict: 'refuse', input: 42 },
   ],
 });
+
+/**
+ * Sign-up, step 2: the right code makes the account, marks the email proved and opens the first session.
+ * A wrong code counts toward the owner's lockout; a used code is refused. `accountType` tells the app
+ * whether to open business verification next.
+ */
+export const IDENTITY_AUTH_SIGN_UP_CONFIRM = defineProcedure({
+  ...base,
+  name: 'identity.auth.signUpConfirm',
+  kind: 'mutation',
+  path: 'auth.signUpConfirm',
+  access: { caller: 'public' },
+  refusals: {},
+  input: z.object({ flowId: z.string().guid(), code: z.string().trim().min(1).max(12) }),
+  output: sessionOutput.extend({ accountType: z.enum(ACCOUNT_TYPES) }),
+  samples: [
+    { verdict: 'accept', input: { flowId: '11111111-1111-4111-8111-111111111111', code: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});

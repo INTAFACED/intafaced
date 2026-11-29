@@ -3,6 +3,7 @@ import { sessionSchema, type Session } from './session';
 import { IDENTITY_AUTH_STEP_UP_OPTIONS } from '@intafaced/contracts/identity-auth-procedures';
 import {
   IDENTITY_WEBAUTHN_AUTH_OPTIONS,
+  IDENTITY_WEBAUTHN_AUTH_VERIFY,
   IDENTITY_WEBAUTHN_REGISTER_OPTIONS,
   IDENTITY_WEBAUTHN_REGISTER_VERIFY,
 } from '@intafaced/contracts/identity-webauthn-procedures';
@@ -84,9 +85,9 @@ export async function signInWithPasskey(
       return authoredRefusal('error', { key: 'passkeyAssertion' });
     const response = credential.response;
     if (!intent.beforeVerify() || !active()) return changed();
-    return api.mutate(
-      'identity',
-      'webauthn.authVerify',
+    return callAs(
+      api,
+      IDENTITY_WEBAUTHN_AUTH_VERIFY,
       {
         identifier,
         credential: {

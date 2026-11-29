@@ -220,11 +220,42 @@ function fromEntriesValue(q, n, name) {
   const param = fn?.params[0]?.type === 'Identifier' ? fn.params[0].name : undefined;
   if (pair?.type !== 'ArrayExpression' || pair.elements.length !== 2 || unwrap(pair.elements[0])?.type !== 'Identifier') return undefined;
   if (unwrap(pair.elements[0]).name !== param) return undefined;
-  const keys = follow(q, map.callee.object);
-  if (keys?.n?.type !== 'ArrayExpression') return undefined;
-  const names = keys.n.elements.map((e) => literal(e));
-  if (names.some((k) => typeof k !== 'string') || !names.includes(name)) return undefined;
-  return { q, n: pair.elements[1] };
+  const names = keyList(q, map.callee.object);
+  if (!names || names.some((k) => typeof k !== 'string') || !names.includes(name)) return undefined;
+  return keyedValue(q, pair.elements[1], param, name) ?? { q, n: pair.elements[1] };
+}
+
+/** A closed list of keys: an array literal, its spreads of other such lists followed (`[...A, ...B] as const`). */
+function keyList(q, n, depth = 0) {
+  const f = depth < 5 ? follow(q, n) : undefined;
+  if (f?.n?.type !== 'ArrayExpression') return undefined;
+  const out = [];
+  for (const e of f.n.elements) {
+    if (e?.type !== 'SpreadElement') {
+      out.push(literal(e));
+      continue;
+    }
+    const inner = keyList(f.q, e.argument, depth + 1);
+    if (!inner) return undefined;
+    out.push(...inner);
+  }
+  return out;
+}
+
+/**
+ * `MAP[k]` (under `.nullable()` and the like) for the key `name`: MAP's own schema for it, an object literal's property
+ * (`customerDetailValueSchemas[key].nullable()`). The wrapper is dropped, as `down` drops it on the way to a deeper step.
+ */
+function keyedValue(q, value, param, name) {
+  let n = unwrap(value);
+  while (n?.type === 'CallExpression' && n.callee.type === 'MemberExpression' && WRAPPERS.includes(n.callee.property?.name))
+    n = unwrap(n.callee.object);
+  if (n?.type !== 'MemberExpression' || !n.computed || unwrap(n.property)?.type !== 'Identifier' || unwrap(n.property).name !== param)
+    return undefined;
+  const map = follow(q, n.object);
+  if (map?.n?.type !== 'ObjectExpression') return undefined;
+  const prop = map.n.properties.find((pr) => pr.type === 'Property' && keyOf(pr) === name);
+  return prop ? { q: map.q, n: prop.value, prop } : undefined;
 }
 
 /** A key of an object shape (spreads of another shape followed), with the file it is in. */

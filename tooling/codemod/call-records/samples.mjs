@@ -20,6 +20,9 @@ const { z } = await import(pathToFileURL(createRequire(join(REPO, 'packages/cont
 const PLACEHOLDER =
   /samples: \[\s*\{ verdict: 'accept', input: \{\} \},\s*\{ verdict: 'refuse', input: 42 \}(?:,\s*\{ verdict: 'refuse', input: 42, by: '[\w.]+' \})*,?\s*\]/;
 
+/** The nil uuid: a credential-named uuid's sample, which says nothing. */
+export const NIL_UUID = '00000000-0000-0000-0000-000000000000';
+
 const STRINGS = [
   'USDC',
   'x',
@@ -145,7 +148,8 @@ function candidates(schema, depth = 0, key = '') {
   if ('const' in schema) return [schema.const];
   if (schema.enum) return schema.enum.slice(0, 3);
   if ('default' in schema && depth > 0) return [undefined, schema.default];
-  for (const k of ['anyOf', 'oneOf']) if (schema[k]) return schema[k].flatMap((s) => candidates(s, depth + 1, key)).slice(0, 8);
+  // Each option's first few, so every option (a nullable's null) is among the eight.
+  for (const k of ['anyOf', 'oneOf']) if (schema[k]) return schema[k].flatMap((s) => candidates(s, depth + 1, key).slice(0, 6)).slice(0, 8);
   if (schema.allOf) return candidates(Object.assign({}, ...schema.allOf), depth + 1, key);
   const type = Array.isArray(schema.type) ? (schema.type.find((t) => t !== 'null') ?? 'null') : schema.type;
   switch (type) {
@@ -156,7 +160,10 @@ function candidates(schema, depth = 0, key = '') {
       for (const k of req) base[k] = candidates(props[k], depth + 1, k)[0];
       const out = [base];
       // A second try per field: its next candidate, for a field whose first one the schema's own checks refuse.
-      for (const k of req) for (const alt of candidates(props[k], depth + 1, k).slice(1, 4)) out.push({ ...base, [k]: alt });
+      // Every candidate a field has, so a string a refine wants (an exact instant) is reached past the first few.
+      for (const k of req) for (const alt of candidates(props[k], depth + 1, k).slice(1)) out.push({ ...base, [k]: alt });
+      // And with each optional field set, for a nested object whose refine wants one (`at least one detail`).
+      for (const k of Object.keys(props).filter((k) => !req.includes(k))) out.push({ ...base, [k]: candidates(props[k], depth + 1, k)[0] });
       // Also try with every nullable required field set to null (and single-field non-null swaps), for cross-field
       // refinements where one branch requires a group of fields to be null together (e.g. open vs closed stage).
       const nullable = req.filter((k) => candidates(props[k], depth + 1, k).includes(null));
@@ -174,10 +181,10 @@ function candidates(schema, depth = 0, key = '') {
       return n === 0 ? [[], [item[0]]] : [Array.from({ length: n }, (_, i) => item[i % item.length])];
     }
     case 'string': {
-      // A uuid can't say it is a placeholder, so a credential-named one gets no sample: the secret scan would read the
-      // literal as a committed credential, and its call stays by name (no accepted input) rather than land one.
+      // A uuid can't say it is a placeholder, so a credential-named one gets the nil uuid, which carries nothing (the
+      // secret scan lets it through in a record's schema file, as it does a business key of one repeated digit).
       if (schema.format === 'uuid')
-        return CREDENTIAL_KEY.test(key) ? [] : ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];
+        return CREDENTIAL_KEY.test(key) ? [NIL_UUID] : ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];
       if (schema.format === 'date-time') return ['2026-01-01T00:00:00.000Z'];
       if (schema.format === 'date') return ['2026-01-01'];
       if (schema.format === 'email') return ['a@example.com'];
@@ -197,7 +204,9 @@ function candidates(schema, depth = 0, key = '') {
       }
       if (list.length === 0) list = ['x'.repeat(Math.max(1, min))];
       if (CREDENTIAL_KEY.test(key)) {
-        const fake = `placeholder${'x'.repeat(Math.max(0, min - 11))}`;
+        // Padded to the least length the field takes, its own or its pattern's (`^[A-Za-z0-9_-]{43}$`).
+        const least = Math.max(min, (schema.pattern && sampleFromRegex(schema.pattern)?.length) || 0);
+        const fake = `placeholder${'x'.repeat(Math.max(0, least - 11))}`;
         const fits = fake.length <= max && (!schema.pattern || new RegExp(schema.pattern, 'u').test(fake));
         if (fits) return [fake];
         // A pattern that cannot carry a self-declaring placeholder gets no sample, so a run never writes a
@@ -211,7 +220,7 @@ function candidates(schema, depth = 0, key = '') {
             (key === 'key' && /^(?=[a-z._-]{1,24}:)[a-z]+(?:[._-][a-z]+)*:([0-9a-f])\1{7,63}$/.test(s)),
         );
       }
-      return list.slice(0, 6);
+      return list;
     }
     case 'integer':
     case 'number': {
@@ -328,6 +337,13 @@ function schemaStep(schema, step) {
   return schema.properties?.[step];
 }
 
+/** The shortest string a field's pattern matches, its non-null branch's, as a list (empty without one). */
+function patternOf(schema) {
+  const pattern = schema?.pattern ?? (schema?.anyOf ?? schema?.oneOf ?? []).find((s) => s?.pattern)?.pattern;
+  const sample = pattern && sampleFromRegex(pattern);
+  return sample === undefined || sample === '' || !pattern ? [] : [sample];
+}
+
 /** Ensures every parent container along `steps` exists in `v`, filling missing optional/null parents from `schema`. */
 function ensurePath(v, schema, steps) {
   if (steps.length <= 1 || !schema) return v;
@@ -373,13 +389,16 @@ function checkRefusals(record, bases, json) {
     let found;
     for (const at of typeof check.at === 'string' ? [check.at] : check.at) {
       const steps = stepsOf(at);
+      // The plainest string the field's own pattern takes (`0000-00-00` for `^\d{4}-\d{2}-\d{2}$`), which a refine on a
+      // pattern-checked field (a real date of birth) is most likely to refuse alone.
+      const shaped = patternOf(steps.reduce((sch, step) => schemaStep(sch, step), json));
       const tries = steps.length
         ? bases.flatMap((b) => {
             const filled = ensurePath(b, json, steps);
             const target = filled ?? b;
             const cur = getAt(target, steps);
             const dup = Array.isArray(cur) && cur.length > 0 ? [[cur[0], cur[0]]] : [];
-            return [...dup, ...saysWords, ...CHECK_TRIES].map((t) => setAt(target, steps, t));
+            return [...dup, ...shaped, ...saysWords, ...CHECK_TRIES].map((t) => setAt(target, steps, t));
           })
         : [...bases, ...bases.flatMap((b) => withoutOptional(json, b)), ...optionalCombos(json, bases[0])];
       found = tries.find((v) => v !== undefined && alone(v, steps));
@@ -485,13 +504,16 @@ export function samplesFor(record, doorValid) {
       break;
     }
   }
+  // An input any JSON value fits (svc-identity's `staff.invite`, whose handler reads the body itself) refuses only a call
+  // sent with none.
   const refuse = REFUSALS.find((v) => !ok(v));
-  if (refuse === undefined) throw new Error(`${record.name}: no refused input among ${JSON.stringify(REFUSALS)}`);
+  if (refuse === undefined && ok(undefined)) throw new Error(`${record.name}: no refused input among ${JSON.stringify(REFUSALS)}`);
   if (accept === undefined && (doorValid || !ok(undefined)))
     throw new Error(`${record.name}: no accepted input found${doorValid ? ' the door lets through' : ''}; write its samples by hand`);
   const a = accept === undefined ? "{ verdict: 'accept' }" : `{ verdict: 'accept', input: ${JSON.stringify(accept)} }`;
   const byCheck = checkRefusals(record, [...(accept === undefined ? [] : [accept]), ...tries.filter((v) => v !== undefined)], json);
-  return `[${[a, `{ verdict: 'refuse', input: ${JSON.stringify(refuse)} }`, ...byCheck].join(', ')}]`;
+  const r = refuse === undefined ? "{ verdict: 'refuse' }" : `{ verdict: 'refuse', input: ${JSON.stringify(refuse)} }`;
+  return `[${[a, r, ...byCheck].join(', ')}]`;
 }
 
 /** The records a file holds at HEAD: none for a file the run created. */

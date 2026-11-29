@@ -18,6 +18,7 @@ import { planUpdate, priceFormat, toLinePoint } from '../trade/chart/chart-data'
 import { axisTime, tickMark } from '../trade/chart/PriceChart';
 import { fmtPrice, type Candle } from './deps';
 import { highLow, type Direction } from './coin-math';
+import { boxColours } from '../../shared/box-colours';
 
 interface SeriesApi {
   setData(data: unknown[]): void;
@@ -58,9 +59,8 @@ interface Engine {
 }
 const engineOf = (): Engine | undefined => (window as unknown as { LightweightCharts?: Engine }).LightweightCharts;
 
-function readColors() {
-  const css = getComputedStyle(document.documentElement);
-  const v = (name: string) => css.getPropertyValue(name).trim();
+function readColors(box: Element | null) {
+  const v = boxColours(box);
   return {
     panel: v('--if-panel'),
     text: v('--if-fg-2'),
@@ -114,7 +114,7 @@ export function CoinChart({ candles, resetKey, tickSize, direction, timeZone, la
     void import('../../features/trade/vendor/lightweight-charts.standalone.production.js').then(() => {
       const lib = engineOf();
       if (closed || !host.current || !lib) return;
-      const c = readColors();
+      const c = readColors(host.current);
       // A colour token that reads empty (the page's styles not applied, as under a test DOM) would make the library throw
       // "Failed to parse color" outside any caller; with no colours there is nothing honest to draw, so the frame stays empty.
       if (Object.values(c).some((value) => value === '')) return;
@@ -189,7 +189,7 @@ export function CoinChart({ candles, resetKey, tickSize, direction, timeZone, la
   // Colour: green or red by the range's direction, and again when "red for up" is switched.
   useEffect(() => {
     if (!line.current) return;
-    const c = readColors();
+    const c = readColors(host.current);
     line.current.applyOptions({ color: direction === 'down' ? c.down : c.up });
   }, [direction, upColor, ready]);
 
@@ -223,7 +223,7 @@ export function CoinChart({ candles, resetKey, tickSize, direction, timeZone, la
     const series = line.current;
     const lib = engine.current;
     if (!series || !lib) return;
-    const c = readColors();
+    const c = readColors(host.current);
     const extremes = highLow(candles);
     const next: Marker[] = extremes
       ? [

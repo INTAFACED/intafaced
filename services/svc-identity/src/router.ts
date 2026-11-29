@@ -18,7 +18,6 @@ import { KycProfileError, type KycProfileDesk } from './kyc/profile.js';
 import { TradingCheckError, type TradingChecksDesk } from './kyc/trading-checks.js';
 import { KycPoaError, type KycPoaDesk } from './kyc/proof-of-address.js';
 import { KycSelfieError, type KycSelfieDesk } from './kyc/selfie.js';
-import { kycSelfieHandoffCheckInputSchema, kycSelfieHandoffCheckSchema } from '@intafaced/contracts/identity-kyc-selfie';
 import {
   IDENTITY_KYC_DOCUMENT_TYPES_READ,
   IDENTITY_KYC_PROFILE_READ,
@@ -32,7 +31,7 @@ import { rankPerksSchema, rankStateSchema } from '@intafaced/contracts/identity'
 import { callFounderControl, type FounderControlsPort } from './controls/founder-controls-router.js';
 import { AuthError as GuardError, requireMfa } from '@intafaced/auth';
 import { requestIpAls } from './auth/auth-service-ip.js';
-import { ACCOUNT_TYPES, SignUpError } from './auth/sign-up.js';
+import { SignUpError } from './auth/sign-up.js';
 import { breachedPasswordScreening } from './auth/passwords.js';
 import { LoginCodeError } from './auth/login-code.js';
 import { TrustedDeviceError } from './auth/trusted-devices.js';
@@ -182,6 +181,7 @@ import {
   IDENTITY_AUTH_STEP_UP,
   IDENTITY_AUTH_LOGIN_SECOND_STEP_PASSKEY,
   IDENTITY_AUTH_STEP_UP_PAY,
+  IDENTITY_AUTH_SIGN_UP_CONFIRM,
 } from '@intafaced/contracts/identity-auth-procedures';
 import {
   IDENTITY_WAITLIST_WAVES_LIST,
@@ -214,6 +214,7 @@ import {
   IDENTITY_KYC_GET_DOCUMENT,
   IDENTITY_KYC_STATUS,
   IDENTITY_KYC_PROFILE_SAVE_STEP,
+  IDENTITY_KYC_SELFIE_HANDOFF_CHECK,
 } from '@intafaced/contracts/identity-kyc-procedures';
 import {
   IDENTITY_SUB_ACCOUNTS_CREATE,
@@ -239,10 +240,13 @@ import {
   IDENTITY_AFFILIATES_MY_REBIND,
   IDENTITY_AFFILIATES_WITHDRAW_REBIND,
   IDENTITY_AFFILIATES_SHARE_TAG_HIT,
+  IDENTITY_AFFILIATES_SHARE_HITS,
+  IDENTITY_AFFILIATES_REQUEST_REBIND,
 } from '@intafaced/contracts/identity-affiliates-procedures';
 import {
   IDENTITY_WEBAUTHN_REMOVE,
   IDENTITY_WEBAUTHN_AUTH_OPTIONS,
+  IDENTITY_WEBAUTHN_AUTH_VERIFY,
   IDENTITY_WEBAUTHN_REGISTER_OPTIONS,
   IDENTITY_WEBAUTHN_LIST,
   IDENTITY_WEBAUTHN_REGISTER_VERIFY,
@@ -1584,10 +1588,9 @@ export function createIdentityRouter(
        * A wrong code counts toward the owner's lockout; a used code is refused. `accountType` tells the app
        * whether to open business verification next.
        */
-      signUpConfirm: publicProcedure
-        .input(z.object({ flowId: z.string().guid(), code: z.string().trim().min(1).max(12) }))
-        .output(sessionOutput.and(z.object({ accountType: z.enum(ACCOUNT_TYPES) })))
-        .mutation(async ({ input, ctx }) => {
+      signUpConfirm: mountRecord(
+        IDENTITY_AUTH_SIGN_UP_CONFIRM,
+        async ({ input, ctx }) => {
           assertRegistrationOpen();
           try {
             const done = await auth.signUpConfirm({
@@ -1611,7 +1614,9 @@ export function createIdentityRouter(
           } catch (err) {
             throw signUpTrpcError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /**
        * Is the founder enrolment door open? True only while the founder pair is not
@@ -2322,26 +2327,9 @@ export function createIdentityRouter(
         kycProfileRefusal,
       ),
 
-      authVerify: publicProcedure
-        .input(
-          z.object({
-            identifier: z.string().min(1),
-            credential: z.object({
-              id: z.string().min(1),
-              rawId: z.string().min(1),
-              type: z.literal('public-key'),
-              response: z.object({
-                clientDataJSON: z.string().min(1),
-                authenticatorData: z.string().min(1),
-                signature: z.string().min(1),
-                userHandle: z.string().nullish(),
-              }),
-              clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
-            }),
-          }),
-        )
-        .output(sessionOutput)
-        .mutation(async ({ input, ctx }) => {
+      authVerify: mountRecord(
+        IDENTITY_WEBAUTHN_AUTH_VERIFY,
+        async ({ input, ctx }) => {
           if (!webauthnEnabled) throw new TRPCError({ code: 'FORBIDDEN', message: 'WebAuthn is disabled' });
           try {
             const session = await auth.confirmWebauthnAuthentication(input.identifier, input.credential);
@@ -2349,7 +2337,9 @@ export function createIdentityRouter(
           } catch (err) {
             throw toTrpcError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /** Limit required — omit never dumps credentials. */
       list: mountRecord(
@@ -2668,16 +2658,17 @@ export function createIdentityRouter(
             },
             kycProfileRefusal,
           ),
-          check: scopedProcedure('identity:read')
-            .input(kycSelfieHandoffCheckInputSchema)
-            .output(kycSelfieHandoffCheckSchema)
-            .query(async ({ ctx, input }) => {
+          check: mountRecord(
+            IDENTITY_KYC_SELFIE_HANDOFF_CHECK,
+            async ({ ctx, input }) => {
               try {
                 return await requireKycSelfie().checkHandoff(ctx.principal.userId, input.token);
               } catch (err) {
                 throw toTrpcError(err);
               }
-            }),
+            },
+            kycProfileRefusal,
+          ),
         }),
         listFor: mountRecord(
           IDENTITY_KYC_SELFIE_LIST_FOR,
@@ -3579,10 +3570,9 @@ export function createIdentityRouter(
        * attribute via the same `affiliates.attribute` path (one tree).
        * Revoked / gone profile: named refuse, no later attribute.
        */
-      shareHits: publicProcedure
-        .input(z.object({ token: z.string().guid() }))
-        .output(z.object({ hits: z.number().int(), attributed: z.boolean() }))
-        .mutation(async ({ ctx, input }) => {
+      shareHits: mountRecord(
+        IDENTITY_AFFILIATES_SHARE_HITS,
+        async ({ ctx, input }) => {
           try {
             // The link owner opening their own link is refused before it counts as a visit.
             if (ctx.principal && (await requireShare().referrerOf(input.token)) === ctx.principal.userId) {
@@ -3607,7 +3597,9 @@ export function createIdentityRouter(
           } catch (err) {
             throw toTrpcError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       myReferrer: mountRecord(
         IDENTITY_AFFILIATES_MY_REFERRER,
@@ -3685,10 +3677,9 @@ export function createIdentityRouter(
        * person gives a reason, and a second person decides. Only when a link attach cannot apply (window closed or
        * unset, or a referrer is already set). Asking again for the same link returns the open request.
        */
-      requestRebind: scopedProcedure('identity:write')
-        .input(z.object({ token: z.string().uuid(), reason: z.string().min(3).max(500) }))
-        .output(rebindForCustomer)
-        .mutation(async ({ ctx, input }) => {
+      requestRebind: mountRecord(
+        IDENTITY_AFFILIATES_REQUEST_REBIND,
+        async ({ ctx, input }) => {
           try {
             const toReferrerId = await requireShare().referrerOf(input.token);
             if (!toReferrerId) throw new ShareError('This invitation link is revoked or unknown [share.revoked]', 'share.revoked');
@@ -3696,7 +3687,9 @@ export function createIdentityRouter(
           } catch (err) {
             throw toTrpcError(err);
           }
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /** This person's latest referrer change request and its state, or null. */
       myRebind: mountRecord(
