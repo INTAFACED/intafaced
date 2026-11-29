@@ -520,6 +520,10 @@ pub struct MatchingEngine {
     /// start. A durable snapshot would drop the records whose replay announces it again, so none is cut until a cold
     /// start has replayed them.
     unannounced: bool,
+    /// Durable snapshot cuts that failed since the start, and the last one's error, for `/health` (#11505). A cut that
+    /// keeps failing (a full disk, a permission error) would otherwise show only as a journal that keeps growing.
+    failed_cuts: u64,
+    last_cut_error: Option<String>,
 }
 
 impl MatchingEngine {
@@ -548,6 +552,8 @@ impl MatchingEngine {
             startup_sleep: Box::new(|ms| std::thread::sleep(std::time::Duration::from_millis(ms))),
             carry: durable::Carry::default(),
             unannounced: false,
+            failed_cuts: 0,
+            last_cut_error: None,
         }
     }
 
@@ -1200,7 +1206,8 @@ impl MatchingEngine {
 
     /// At the owner's cadence: the snapshot to the sink and, where the journal keeps a durable one, the whole engine
     /// state beside it and the journal cut there (#11465). A cut that fails leaves the journal whole, and the next
-    /// cadence tries again; a cut whose outcome is unknown stops the journal admitting more.
+    /// cadence tries again; a cut whose outcome is unknown stops the journal admitting more. Each failure is counted
+    /// with its error for `/health` ([`failed_cuts`](Self::failed_cuts)).
     fn maybe_snapshot(&mut self) {
         let through = self.journal.len();
         if snapshot_due(through, self.snapshot_every) {
@@ -1208,9 +1215,17 @@ impl MatchingEngine {
             self.sink.write(snapshot);
             if !self.unannounced {
                 let state = durable::write(through, &self.books, &self.carry);
-                let _ = self.journal.compact(&state, through);
+                if let Err(e) = self.journal.compact(&state, through) {
+                    self.failed_cuts = self.failed_cuts.saturating_add(1);
+                    self.last_cut_error = Some(e.to_string());
+                }
             }
         }
+    }
+
+    /// Durable snapshot cuts that failed since the start, with the last one's error; `(0, None)` when none has.
+    pub fn failed_cuts(&self) -> (u64, Option<&str>) {
+        (self.failed_cuts, self.last_cut_error.as_deref())
     }
 
     /// `beginInFlight`: an `in_flight` record for a live order before its cancel or amend.
