@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Address } from 'viem';
 import { createEdgeContext } from '@intafaced/contracts';
 import { parseSwapSlippageBps } from '../amm/slippage.js';
+import { ProtocolChain } from '../chain/client.js';
 import { createProtocolRouter, type ProtocolRouterDeps } from '../router.js';
 
 const ZERO: Address = '0x0000000000000000000000000000000000000000';
@@ -47,15 +48,23 @@ describe('liquidity builders enforce the 5000 bps slippage cap', () => {
     },
   };
 
-  const api = createProtocolRouter({
-    chain: { config: { chainId: 31337, rpcUrl: 'http://localhost:8545', factory: ZERO, implementation: ZERO }, client },
-    relay: {},
+  const chain = new ProtocolChain({
+    chainId: 31337,
+    rpcUrl: 'http://localhost:8545',
+    entryPoint: ZERO,
+    factory: ZERO,
+    implementation: ZERO,
+  });
+  (chain as { client: unknown }).client = client;
+  const deps: Partial<ProtocolRouterDeps> = {
+    chain,
     relayEnabled: () => true,
     ammFactoryAddress: () => FACTORY,
     liquidityRouter: () => LIQ_ROUTER,
     swapQuoteTtlSeconds: () => 300,
     swapSlippageBps: () => parseSwapSlippageBps('10000'),
-  } as ProtocolRouterDeps).createCaller(anonymous());
+  };
+  const api = createProtocolRouter(deps as ProtocolRouterDeps).createCaller(anonymous());
 
   it('buildAddLiquidity refuses PROTOCOL_SWAP_SLIPPAGE_BPS=10000 instead of emitting amount0Min=0', async () => {
     await expect(
