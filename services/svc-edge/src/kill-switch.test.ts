@@ -165,6 +165,17 @@ describe('a killed market still lets users out through the REST contract', () =>
     });
   });
 
+  it('allows cancelling one futures order so a kill does not trap it (#10017)', () => {
+    expect(state().decide('/api/v1/futures/orders/8f3c1d2e-0000-4000-8000-000000000042', 'DELETE')).toMatchObject({
+      module: 'trade',
+      refused: false,
+      reason: 'lets-the-user-out',
+    });
+    // Placing a futures order, split or not, is still new risk.
+    expect(state().decide('/api/v1/futures/orders', 'POST')).toMatchObject({ refused: true, reason: 'module-killed' });
+    expect(state().decide('/api/v1/futures/orders/split', 'POST')).toMatchObject({ refused: true, reason: 'module-killed' });
+  });
+
   it('refuses POST /api/v1/positions — new risk under kill', () => {
     expect(state().decide('/api/v1/positions', 'POST')).toMatchObject({ module: 'trade', refused: true, reason: 'module-killed' });
   });
