@@ -110,8 +110,9 @@ describe('what the team reads return', () => {
       receiverOwnerName: 'Zed Z',
     };
     // `api.call` reads the reply through the record first, then through the room's own schema.
-    const read = pendingApprovalsSchema.parse(BANK_BUSINESS_PENDING.output.parse([waiting]));
-    expect(read[0]).toMatchObject({ makerUserId: 'u1', checkerUserId: null });
+    const viaRecord = BANK_BUSINESS_PENDING.output.parse([waiting]);
+    expect(viaRecord[0]).toMatchObject({ makerUserId: 'u1', checkerUserId: null });
+    expect(pendingApprovalsSchema.safeParse(viaRecord).success).toBe(true);
   });
   it('reads a role as one of the three the bank has', () => {
     expect(myRoleSchema.parse({ role: 'maker' })).toEqual({ role: 'maker' });
