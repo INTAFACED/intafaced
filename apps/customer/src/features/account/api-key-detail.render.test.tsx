@@ -275,10 +275,10 @@ describe('the key detail', () => {
   });
 
   it('shows the end date as its last day, idle expiry not set, and the IP policy', async () => {
-    world.queries['developerKeys.get'] = [detail({ ...live, expiresAt: '2026-11-29T00:00:00.000Z' })];
+    world.queries['developerKeys.get'] = [detail({ ...live, expiresAt: '2099-01-01T00:00:00.000Z' })];
     await render(<ApiKeyDetail keyId={KEY} />);
     const region = host.querySelector('section[aria-label="Key detail"]')!;
-    expect(region.textContent).toContain('Works through 2026-11-28 (UTC)');
+    expect(region.textContent).toContain('Works through 2098-12-31 (UTC)');
     expect(region.textContent).toMatch(/Idle expiry\s*not set/);
     expect(region.textContent).toContain('IP policy');
     expect(region.textContent).toContain('Only from 203.0.113.7');
