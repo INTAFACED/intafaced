@@ -12,7 +12,7 @@ import { SUPPORTED_LOCALES } from '@intafaced/i18n/locales';
 import { WATCHLISTS_NAMESPACE } from '@intafaced/contracts/watchlists-preferences';
 import { getPreferences, PreferencesError, setPreferences, type PreferenceSettings, type PreferenceView } from './preferences.js';
 import { PREFERENCES_VERSION_CONFLICT } from './trade-views.js';
-import { IDENTITY_PREFERENCES_GET, stored, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
+import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from '../record-refusal.js';
 
