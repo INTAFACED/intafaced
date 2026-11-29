@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { postgresAvailable, rewriteSchemaSql } from '@intafaced/db';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { MemoryAccrualStore, SqlAccrualStore, type AccrualStore } from './accrual-store.js';
@@ -85,6 +85,9 @@ if (!(await postgresAvailable(URL))) {
   });
   beforeEach(async () => {
     await db.truncateAll();
+  });
+  afterAll(async () => {
+    await db.drop();
   });
   contract('SqlAccrualStore', async () => new SqlAccrualStore(db.sql));
 }
