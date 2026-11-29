@@ -114,7 +114,7 @@ export class SqlAccrualStore implements AccrualStore {
           ${r.feeAmount}, ${r.commissionAmount}, ${r.asset}, ${r.accruedAt},
           ${r.sourceModule}
         )
-        ON CONFLICT (fee_event_id, hop) DO NOTHING
+        ON CONFLICT DO NOTHING
         RETURNING id
       `;
       if (result.count > 0) inserted += 1;
