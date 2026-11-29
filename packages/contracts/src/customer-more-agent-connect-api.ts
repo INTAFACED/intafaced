@@ -69,3 +69,5 @@ export const walletDomain = z
     verifyingContract: z.string().optional(),
   })
   .passthrough();
+export const agentAccountsSchema = z.object({ accounts: z.array(agentAccountSchema) });
+export const agentConnectionsSchema = z.object({ connections: z.array(agentConnectionSchema) });

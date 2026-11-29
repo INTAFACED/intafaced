@@ -27,10 +27,11 @@ export const ACTIVITY_KINDS = [
 ] as const;
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 export const KNOWN = new Set<string>(ACTIVITY_KINDS);
+const isActivityKind = (kind: string): kind is ActivityKind => KNOWN.has(kind);
 export const itemSchema = z
   .object({
     id: z.string(),
-    kind: z.string().transform((kind): ActivityKind => (KNOWN.has(kind) ? (kind as ActivityKind) : 'other')),
+    kind: z.string().transform((kind): ActivityKind => (isActivityKind(kind) ? kind : 'other')),
     direction: z.enum(['in', 'out']),
     asset: z.string(),
     amount: z.string(),

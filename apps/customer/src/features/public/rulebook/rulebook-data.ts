@@ -1,4 +1,3 @@
-// hand-declared-ok: svc-trade's GET /api/v1/rulebook(/versions) pass svc-matching's answer through; no contracts schema
 /**
  * The published trading rulebook (RC-cex-spot-08): svc-matching's owner versions, read through svc-trade's public
  * `GET /api/v1/rulebook` (the version in force, section by section) and `GET /api/v1/rulebook/versions` (every version,

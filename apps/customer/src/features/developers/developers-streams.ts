@@ -1,5 +1,3 @@
-// hand-declared-ok: svc-trade's stream-hosts answer and svc-ws's GET /streams and GET /policy have no browser-safe schema in
-// packages/contracts; these mirror services/svc-trade/src/developer-portal-rest.ts and services/svc-ws/src/routes.ts
 /**
  * The WebSocket page's live reads (J-developer-09): the stream endpoint hosts the owner publishes on svc-trade
  * (`/api/trade/developer-portal/stream-hosts`), and from svc-ws itself, through the Customer server's `/ws` upstream, its

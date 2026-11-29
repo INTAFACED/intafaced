@@ -1,4 +1,3 @@
-// hand-declared-ok: svc-trade's GET /api/v1/account/fee-tier has no schema in packages/contracts; this mirrors its answer
 /**
  * The signed-in person's own fee tier (`GET /api/v1/account/fee-tier`, svc-trade, SP-fees-vip-03): the tier their next
  * order is charged at, the volume counted toward the next snapshot, the owner's thresholds, and their snapshot rows.

@@ -20,3 +20,4 @@ export const vipApplicationsSchema = z.object({
   closed: z.enum(['vip.application_unset', 'vip.proof_key_unset']).nullable(),
   applications: z.array(applicationSchema),
 });
+export const vipApplicationReplySchema = z.object({ application: applicationSchema });

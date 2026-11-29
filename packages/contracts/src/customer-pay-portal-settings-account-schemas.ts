@@ -3,6 +3,7 @@
  * answer with contracts' schema (moved by tooling/codemod/hand-schemas/run.mjs). Browser-safe: zod and contracts only.
  */
 import { z } from 'zod';
+import { assetIdSchema } from './asset-id.js';
 
 export const timestamp = z.string().datetime({ offset: true });
 export const status = z.enum(['pending', 'active', 'suspended', 'closed']);
@@ -105,7 +106,7 @@ export const subSummarySchema = subMerchantSchema.extend({
     .nullable(),
   recentPayments: z
     .object({
-      items: z.array(z.object({ id: z.string(), status: z.string(), amount: z.string(), assetId: z.string(), createdAt: timestamp })),
+      items: z.array(z.object({ id: z.string(), status: z.string(), amount: z.string(), assetId: assetIdSchema, createdAt: timestamp })),
       nextCursor: z.string().nullable(),
     })
     .nullable(),

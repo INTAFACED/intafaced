@@ -3,7 +3,9 @@
  * answer with contracts' schema (moved by tooling/codemod/hand-schemas/run.mjs). Browser-safe: zod and contracts only.
  */
 import { z } from 'zod';
+import { assetIdSchema } from './asset-id.js';
 import { unsignedAmountSchema as decimalSchema } from './wire-amount.js';
+import { researchProvenanceSchema } from './agents-research.js';
 
 export const uuid = z.string().guid();
 export const routeSchema = z.object({
@@ -13,7 +15,7 @@ export const routeSchema = z.object({
   /** Null when the deployment publishes no rate for the task: every run of it refuses. */
   inputPerMillion: decimalSchema.nullable(),
   outputPerMillion: decimalSchema.nullable(),
-  assetId: z.string().min(1),
+  assetId: assetIdSchema.min(1),
 });
 export const definition = z.object({
   agentId: z.string(),
@@ -62,4 +64,15 @@ export const actionSchema = z.object({
   messageKey: z.string(),
   messageParams: z.record(z.string(), z.union([z.string(), z.number()])),
   occurredAt: z.string().datetime({ offset: true }),
+});
+/** A completed run (`run.complete`): the answer, its metered cost and the action it recorded. */
+export const runCompleteSchema = z.object({
+  text: z.string(),
+  inputTokens: z.number().int(),
+  outputTokens: z.number().int(),
+  cost: decimalSchema,
+  assetId: assetIdSchema,
+  metered: z.boolean(),
+  action: actionSchema,
+  provenance: researchProvenanceSchema.nullable(),
 });

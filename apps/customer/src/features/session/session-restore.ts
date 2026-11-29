@@ -181,12 +181,7 @@ export async function requestSubAccountSession(
 
 /** Ask the server to end this browser's session. The cookie rides along (credentials included) and the reply clears it. */
 export function requestLogout(options: { fetch?: typeof fetch } = {}) {
-  return callAs(
-    createApiClient({ credentials: 'include', ...(options.fetch ? { fetch: options.fetch } : {}) }),
-    IDENTITY_AUTH_LOGOUT,
-    {},
-    z.object({ ok: z.literal(true) }),
-  );
+  return createApiClient({ credentials: 'include', ...(options.fetch ? { fetch: options.fetch } : {}) }).call(IDENTITY_AUTH_LOGOUT, {});
 }
 
 export type SessionState = {

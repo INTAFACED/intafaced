@@ -9,8 +9,6 @@ import { liveRunCopy } from './live-run-copy';
 import { runSchema, detailSchema, manualSchema, liquidateSchema } from '@intafaced/contracts/customer-quant-liverun';
 export { listSchema } from '@intafaced/contracts/customer-quant-liverun';
 
-// hand-declared-ok: svc-trade's live-run answers (src/quant/live-run/rest.ts) have no browser-safe schema in @intafaced/contracts; the venue rows reuse trade/venue-api's.
-
 type Detail = z.infer<typeof detailSchema>;
 
 const BASE = '/quant/live-runs';

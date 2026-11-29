@@ -1,4 +1,3 @@
-// hand-declared-ok: svc-trade's /api/v1/venue/agent-accounts routes (src/venue/agent-account-rest.ts) have no schema in packages/contracts; this mirrors their answers, tolerant of extra keys
 /**
  * The person's agent accounts and their assistant's connection (J-agents-21, AG-outside-01, AG-outside-02), through
  * svc-trade's user-venue door. The venue is the record for every balance; amounts are decimal strings, never numbers.
@@ -25,7 +24,9 @@ import {
   agentTermsSchema,
   agentNextSchema,
   agentAccountSchema,
+  agentAccountsSchema,
   agentConnectionSchema,
+  agentConnectionsSchema,
   walletDomain,
 } from '@intafaced/contracts/customer-more-agent-connect-api';
 
@@ -56,11 +57,11 @@ export function readAgentTerms(api: ApiClient, signal?: AbortSignal): Promise<Ap
 }
 
 export function readAgentAccounts(api: ApiClient, signal?: AbortSignal): Promise<ApiResult<{ accounts: AgentAccount[] }>> {
-  return api.rest(BASE, z.object({ accounts: z.array(agentAccountSchema) }), { signal });
+  return api.rest(BASE, agentAccountsSchema, { signal });
 }
 
 export function readAgentConnections(api: ApiClient, signal?: AbortSignal): Promise<ApiResult<{ connections: AgentConnection[] }>> {
-  return api.rest(`${BASE}/connections`, z.object({ connections: z.array(agentConnectionSchema) }), { signal });
+  return api.rest(`${BASE}/connections`, agentConnectionsSchema, { signal });
 }
 
 export function readKeys(api: ApiClient, signal?: AbortSignal): Promise<ApiResult<ApiKeyList>> {

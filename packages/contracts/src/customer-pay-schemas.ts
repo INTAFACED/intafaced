@@ -33,7 +33,14 @@ export const sendOutput = z
     amount,
   })
   .refine((data) => (data.ledgerTxId === null) !== (data.partnerMove == null), 'A send names one ledger transaction or one partner move')
-  .transform((data) => ({ ledgerTxId: data.ledgerTxId ?? data.partnerMove!.id, amount: data.amount }));
+  .transform((data, ctx) => {
+    const ledgerTxId = data.ledgerTxId ?? data.partnerMove?.id;
+    if (ledgerTxId === undefined) {
+      ctx.addIssue({ code: 'custom', message: 'A send names one ledger transaction or one partner move' });
+      return z.NEVER;
+    }
+    return { ledgerTxId, amount: data.amount };
+  });
 export const merchantSchema = z.object({
   id,
   userId: id,
@@ -231,4 +238,35 @@ export const webhookDeliverySchema = z.object({
   lastError: z.string().nullable(),
   createdAt: z.string(),
   deliveredAt: z.string().nullable(),
+});
+/** A subscription create as the portal sends it (`subscription.create`): the mandate, a named charge path, a catalogue price. */
+export const subscriptionCreateInputSchema = z.object({
+  mandateId: id,
+  path: z.enum(['crypto_invoice', 'card', 'card_mandate']),
+  priceId: id.optional(),
+});
+/** A refund as the merchant sends it (`payment.refund`): an amount above zero, under the caller's own refund id. */
+export const refundInputSchema = z.object({ paymentId: id, amount: positiveAmount, refundId: z.string().min(1).max(200) });
+/** A payment link as the portal asks for one (`merchant.createLink`). */
+export const linkCreateInputSchema = z.object({
+  merchantId: id,
+  label: z.string().min(1).max(120),
+  amount: positiveAmount.optional(),
+  currency: asset.optional(),
+  profileId: id.optional(),
+  expiresAt: z.string().datetime({ offset: true }).optional(),
+});
+/** One settlement window run for one asset (`settlement.run`). */
+export const settlementRunInputSchema = z.object({ merchantId: id, window: z.string().min(1), assetId: asset });
+/** A settlement paid out on a rail to the account's saved destination (`settlement.payout`). */
+export const settlementPayoutInputSchema = z.object({ settlementId: id, railId: z.string().min(1) });
+/** A webhook endpoint's answer once it is turned off. */
+export const webhookDisabledSchema = z.object({ disabled: z.boolean() });
+/** What a checkout opens with: the link's token, the payer's country and method, and the amount or asset a link leaves open. */
+export const checkoutOpenInputSchema = z.object({
+  token: z.string().min(8).max(200),
+  geoCountry: z.string().length(2),
+  method: z.enum(['card', 'crypto']),
+  amount: positiveAmount.optional(),
+  assetId: asset.optional(),
 });

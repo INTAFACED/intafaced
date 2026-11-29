@@ -28,3 +28,9 @@ export const verificationRecord = z.object({
   expiresAt: verificationInstant.nullable(),
   createdAt: verificationInstant,
 });
+export const verificationStatusSchema = z.object({
+  tier: verificationTier,
+  // `tradingOnly`: the level was cleared by the trading checks alone (J-cex-spot-01 #3), so it is for trading.
+  tradingOnly: z.boolean().optional(),
+  records: z.array(verificationRecord),
+});

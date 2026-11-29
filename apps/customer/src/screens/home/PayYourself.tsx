@@ -6,7 +6,6 @@
  * source last reported it: the venue's withdrawal, the partner's credit, the card. INTAFACED holds none of it and the
  * ledger posts nothing. A weekly rule prepares a move that waits for the same one signature; nothing moves without it.
  */
-// hand-declared-ok: svc-bank's cards.list and cards.partnerHeld answers have no browser-safe schema in packages/contracts; this narrows them
 import { useId, useMemo, useState } from 'react';
 import { Info } from 'lucide-react';
 import { Button, Field } from '@intafaced/ui/lit';

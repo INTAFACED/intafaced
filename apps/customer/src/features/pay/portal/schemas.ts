@@ -50,7 +50,7 @@ import {
   permissionCatalogueSchema,
 } from '@intafaced/contracts/pay-merchant-ops-procedures';
 import { onboardingDraftFieldsSchema, merchantRecordSchema } from '@intafaced/contracts/customer-pay-portal-schemas';
-export { merchantCreatedSchema, destinationSchema } from '@intafaced/contracts/customer-pay-portal-schemas';
+export { merchantCreatedSchema, destinationSchema, page } from '@intafaced/contracts/customer-pay-portal-schemas';
 
 export { paymentEventSchema };
 
@@ -58,7 +58,6 @@ export { paymentEventSchema };
 // Authorities: packages/contracts/src/merchant-metrics.ts, svc-pay/src/merchant-ops/*.
 // Money is always a decimal string here. Nothing in this folder converts it to a JS number.
 
-export const page = <T extends z.ZodTypeAny>(item: T) => z.object({ items: z.array(item), nextCursor: z.string().nullable() });
 export type Page<T> = { items: T[]; nextCursor: string | null };
 
 // ---- fields added to payments, settlements and approvals (all optional: an older service simply omits them) -----------
@@ -149,7 +148,7 @@ export type Approval = PayoutApproval;
 
 export type HaltScope = PayHaltScope;
 export type HaltStatus = PayHaltStatus;
-export { teamRoles, memberRoleSchema, evidenceKinds, customerSummarySchema, kybCurrentSchema, notificationKinds, preferenceSchema };
+export { teamRoles, evidenceKinds, customerSummarySchema, kybCurrentSchema, notificationKinds, preferenceSchema };
 export { preferenceChangeSchema };
 export { disputeSummarySchema, disputeStatuses, disputeSchema };
 export { permissionCatalogueSchema };

@@ -1,4 +1,3 @@
-// hand-declared-ok: svc-trade's GET /api/v1/fees/published has no schema in packages/contracts; this mirrors its answer
 /**
  * The public trading fee schedule (`GET /api/v1/fees/published`, svc-trade), signed in or not. Rates are basis points
  * of the traded value; nothing here invents one. A pair group the owner named but gave no row for a tier has no row in

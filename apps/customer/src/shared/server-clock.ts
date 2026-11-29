@@ -1,4 +1,3 @@
-// hand-declared-ok: svc-trade's `GET /api/v1/time` answer has no browser-safe schema in packages/contracts.
 import type { ApiClient, ApiResult } from './api';
 import { serverTimeSchema } from '@intafaced/contracts/customer-shared-server-clock';
 

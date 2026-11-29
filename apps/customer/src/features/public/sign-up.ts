@@ -3,8 +3,6 @@ import type { ApiResult } from '../../shared/api';
 import { sessionSchema } from '../session';
 import { signUpAcceptedSchema } from '@intafaced/contracts/customer-public-sign-up';
 
-// hand-declared-ok: svc-identity's sign-up answers (auth.signUpStart, auth.signUpConfirm) have no browser-safe schema in packages/contracts yet
-
 export type SignUpAccepted = z.infer<typeof signUpAcceptedSchema>;
 
 /** `auth.signUpConfirm`: the first session, and which account type was chosen so business accounts go to verification. */

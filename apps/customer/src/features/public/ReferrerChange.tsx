@@ -14,7 +14,6 @@ import { rebindSchema } from '@intafaced/contracts/customer-public-referrerchang
 
 // The person's reviewed referrer change (CM-referral-01, J-campaigns-05 #5 and #6): the latest request and its state,
 // and, after a link attach was refused, the offer to ask for one. A second person decides; this screen never does.
-// hand-declared-ok: svc-identity's affiliates procedures have no browser-safe schema in packages/contracts yet
 type Rebind = z.infer<typeof rebindSchema>;
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 

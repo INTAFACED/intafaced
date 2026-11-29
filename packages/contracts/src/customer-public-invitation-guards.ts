@@ -25,3 +25,8 @@ export const attachWindowSchema = z.object({
   /** Set when an earlier relationship lapsed: the window runs from then, not from sign-up. */
   reopenedAt: invitationInstant.nullable().optional(),
 });
+export const currentReferrerSchema = z.object({
+  userId: z.string().guid(),
+  referrerId: z.string().guid(),
+  attributedAt: invitationInstant,
+});

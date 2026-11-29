@@ -4,7 +4,6 @@ import { discoverWallets, firstAddress, parseChainId, type Eip1193Provider } fro
 import { walletChallengeSchema } from '@intafaced/contracts/customer-session-browser-wallet';
 export { walletChallengeSchema } from '@intafaced/contracts/customer-session-browser-wallet';
 
-// hand-declared-ok: svc-identity's wallet challenge answer has no browser-safe schema in packages/contracts yet
 export type WalletChallenge = z.infer<typeof walletChallengeSchema>;
 
 /** A wallet's answer: the challenge it answered and its own signature over the message. */

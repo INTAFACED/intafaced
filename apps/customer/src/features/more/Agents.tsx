@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { useApi, useSession } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
-import { decimalSchema, displayAmount, parseAmount } from '../../shared/money';
+import { displayAmount, parseAmount } from '../../shared/money';
 import type { ApiResult } from '../../shared/api';
 import { Button, Field, Select, TextArea } from '@intafaced/ui/lit';
 import { SectionTabs } from '@intafaced/ui/lit/templates';
@@ -22,7 +22,7 @@ import { preservePaperHref } from './trade-context';
 import { type NavigatorOrder } from '@intafaced/contracts/agents-onchain';
 import { BackgroundRunStart } from './AgentRun';
 import { ResearchProvenance, ResearchReply } from './ResearchProvenance';
-import { researchProvenanceSchema, type ResearchProvenance as ResearchProvenanceShape } from '@intafaced/contracts/agents-research';
+import { type ResearchProvenance as ResearchProvenanceShape } from '@intafaced/contracts/agents-research';
 import { NavigatorCapLine, NavigatorOrderView, NavigatorOrders, NavigatorTradeRefusalView, useNavigatorTrading } from './NavigatorOrders';
 import { AgentsActivity, AgentsDashboard, AgentsUsage, RunTraces } from './AgentsReview';
 import { agentsReviewCopy } from './agents-review-copy';
@@ -43,7 +43,7 @@ import { AGENTS_USAGE_CURRENT } from '@intafaced/contracts/agents-usage-procedur
 import { AGENTS_COACH_SESSION } from '@intafaced/contracts/agents-coach-procedures';
 import { AGENTS_NAVIGATOR_ASK } from '@intafaced/contracts/agents-navigator-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
-import { routeSchema, definition, sessionSchema, actionSchema } from '@intafaced/contracts/customer-more-agents';
+import { routeSchema, definition, sessionSchema, actionSchema, runCompleteSchema } from '@intafaced/contracts/customer-more-agents';
 import { inspectionSchema } from './Agents-stored';
 type PricedRoute = z.infer<typeof routeSchema> & { inputPerMillion: string; outputPerMillion: string };
 type SessionDetail = NonNullable<ProcedureOutput<typeof AGENTS_SESSION_DETAIL>>;
@@ -387,35 +387,24 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
             messages: [{ role: 'user', content: ask }],
             maxOutputTokens: Math.min(defs.limits.maxOutputTokensPerCall, selectedRoute.maxOutputTokens),
           },
-          z
-            .object({
-              text: z.string(),
-              inputTokens: z.number().int(),
-              outputTokens: z.number().int(),
-              cost: decimalSchema,
-              assetId: z.string(),
-              metered: z.boolean(),
-              action: actionSchema,
-              provenance: researchProvenanceSchema.nullable(),
-            })
-            .refine(
-              (row) =>
-                row.assetId === selectedRoute.assetId &&
-                row.action.sessionId === active.id &&
-                row.action.agentId === agent &&
-                row.action.task === selectedRoute.task &&
-                row.action.kind === 'completion' &&
-                row.action.status === 'executed' &&
-                Number.isSafeInteger(row.inputTokens) &&
-                row.inputTokens >= 0 &&
-                Number.isSafeInteger(row.outputTokens) &&
-                row.outputTokens >= 0 &&
-                BigInt(row.inputTokens) === BigInt(row.action.inputTokens) &&
-                BigInt(row.outputTokens) === BigInt(row.action.outputTokens) &&
-                parseAmount(row.cost) === parseAmount(row.action.cost) &&
-                (row.metered || parseAmount(row.cost) === 0n),
-              copyText('agents.engine.response.does.not.match.this.session'),
-            ),
+          runCompleteSchema.refine(
+            (row) =>
+              row.assetId === selectedRoute.assetId &&
+              row.action.sessionId === active.id &&
+              row.action.agentId === agent &&
+              row.action.task === selectedRoute.task &&
+              row.action.kind === 'completion' &&
+              row.action.status === 'executed' &&
+              Number.isSafeInteger(row.inputTokens) &&
+              row.inputTokens >= 0 &&
+              Number.isSafeInteger(row.outputTokens) &&
+              row.outputTokens >= 0 &&
+              BigInt(row.inputTokens) === BigInt(row.action.inputTokens) &&
+              BigInt(row.outputTokens) === BigInt(row.action.outputTokens) &&
+              parseAmount(row.cost) === parseAmount(row.action.cost) &&
+              (row.metered || parseAmount(row.cost) === 0n),
+            copyText('agents.engine.response.does.not.match.this.session'),
+          ),
         );
         setRuns((current) =>
           current.map((entry) =>

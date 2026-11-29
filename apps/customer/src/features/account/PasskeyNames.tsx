@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { z } from 'zod';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -126,13 +125,7 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
       element,
       method,
       (requestId) => secondStepStepUp(on, requestId),
-      (requestId, stepUpApprovalId) =>
-        callAs(
-          api,
-          IDENTITY_SET_PASSKEY_SECOND_STEP,
-          { on, clientRequestId: requestId, stepUpApprovalId },
-          z.object({ secondStep: z.boolean() }),
-        ),
+      (requestId, stepUpApprovalId) => api.call(IDENTITY_SET_PASSKEY_SECOND_STEP, { on, clientRequestId: requestId, stepUpApprovalId }),
       t('secondStepSaved'),
     );
   }

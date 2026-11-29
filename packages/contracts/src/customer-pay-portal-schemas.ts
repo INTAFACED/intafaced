@@ -32,3 +32,5 @@ export const merchantRecordSchema = z
       .optional(),
   })
   .nullable();
+/** One page of a list read: its items and the cursor to continue from. */
+export const page = <T extends z.ZodTypeAny>(item: T) => z.object({ items: z.array(item), nextCursor: z.string().nullable() });

@@ -1,4 +1,3 @@
-// hand-declared-ok: svc-notify has no browser-safe response schema in packages/contracts; these mirror its router outputs exactly
 /**
  * The reads of svc-notify shared by the developer pages, the public notices and status pages, funding notices and risk control (module `notify`, tRPC through the edge). All three are public procedures, so
  * they work signed out. Shapes mirror `services/svc-notify/src/router.ts` (`statusFeedOutput`, `noticeWireOutput`,

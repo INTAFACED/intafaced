@@ -12,7 +12,15 @@ export const termsSchema = z.object({
   products: z.array(
     z.object({
       product: z.enum(DATA_PRODUCTS),
-      terms: z.object(Object.fromEntries(DATA_TERMS.map((term) => [term, z.string().min(1)])) as Record<Term, z.ZodString>).nullable(),
+      terms: z
+        .object({
+          entitlement: z.string().min(1),
+          redistribution: z.string().min(1),
+          retention: z.string().min(1),
+          privacy: z.string().min(1),
+          commercial: z.string().min(1),
+        } satisfies Record<Term, z.ZodString>)
+        .nullable(),
     }),
   ),
 });

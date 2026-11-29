@@ -1,5 +1,3 @@
-// hand-declared-ok: svc-trade's developer-portal answers have no browser-safe schema in packages/contracts; these mirror
-// services/svc-trade/src/developer-portal-rest.ts exactly
 /**
  * The owner's published developer values, read from svc-trade (`/api/trade/developer-portal/*`, signed out): the API
  * hosts per protocol and environment, and the market data terms per product. A blank setting refuses with its one

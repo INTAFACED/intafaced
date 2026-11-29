@@ -1,4 +1,3 @@
-// hand-declared-ok: svc-identity's receiveContacts answers have no schema in packages/contracts.
 /**
  * The caller's own ways to receive (PP-send-request-03, J-pay-03 #6): extra email addresses and phone numbers people
  * can pay them by, each proved with the code sent to it. svc-identity `receiveContacts.list`, `add`, `verify` and

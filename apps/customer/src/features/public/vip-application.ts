@@ -1,4 +1,3 @@
-// hand-declared-ok: svc-trade's /api/v1/vip/applications has no schema in packages/contracts; this mirrors its answer
 /**
  * The signed-in person's VIP applications (`/api/v1/vip/applications`, svc-trade, SP-fees-vip-04): the owner's rules
  * for the proof file (accepted types and largest size, or none: applications are not open) and the person's own
@@ -7,7 +6,7 @@
 import { z } from 'zod';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import type { Fetcher } from '../../data/poll';
-import { applicationSchema, vipApplicationsSchema } from '@intafaced/contracts/customer-public-vip-application';
+import { applicationSchema, vipApplicationReplySchema, vipApplicationsSchema } from '@intafaced/contracts/customer-public-vip-application';
 export { vipApplicationsSchema } from '@intafaced/contracts/customer-public-vip-application';
 
 export type VipApplications = z.infer<typeof vipApplicationsSchema>;
@@ -50,7 +49,7 @@ export async function sendVipApplication(
   note: string,
   after: string,
 ): Promise<ApiResult<{ application: VipApplication }>> {
-  return api.rest(VIP_APPLICATIONS, z.object({ application: applicationSchema }), {
+  return api.rest(VIP_APPLICATIONS, vipApplicationReplySchema, {
     method: 'POST',
     body: {
       requestId: await vipRequestId(file.bytes, file.name, note, after),

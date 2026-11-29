@@ -1,4 +1,3 @@
-// hand-declared-ok: the subAccounts.delete answers are declared in svc-identity, not in packages/contracts yet
 import type { ApiResult } from '../../shared/api';
 import type { StepUpBegin } from './security-step-up';
 export { deleteResult } from '@intafaced/contracts/customer-account-sub-account-delete';

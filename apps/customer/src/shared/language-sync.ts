@@ -7,7 +7,6 @@
  * sign-in. A refused or unsent write leaves the device copy as it is and reports `not-saved`. An account with no language chosen
  * changes nothing on this device, and the display currency the account holds is sent back as it was read.
  */
-// hand-declared-ok: svc-identity declares the account.display answer in its router, and packages/contracts has no browser-safe schema for it
 import { z } from 'zod';
 import type { ApiClient, ApiResult } from './api';
 import { canonicalUiLocale, type UiLocale } from './locale';

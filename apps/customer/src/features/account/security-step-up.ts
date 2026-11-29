@@ -1,4 +1,3 @@
-// hand-declared-ok: the step-up begin and complete answers are declared in svc-identity, not in packages/contracts yet
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { signAssertion } from '../session';
 import type { SamePersonActionType } from '@intafaced/contracts/action-approval';

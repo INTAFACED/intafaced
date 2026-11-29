@@ -1,4 +1,3 @@
-// hand-declared-ok: svc-bank's `holds.*` answers are declared in its router (services/svc-bank/src/holds/holds.router.ts).
 /**
  * Payments from people not in the caller's contacts (PP-money-balance-05, J-pay-03 #5): the caller's rule (pay them in,
  * or hold them to accept), and the payments waiting for an answer. svc-bank `holds.rule`, `holds.setRule`,

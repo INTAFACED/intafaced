@@ -1,4 +1,3 @@
-// hand-declared-ok: the markets answer adds `lifecycle`, which the exchange-contract market schema does not carry
 import { z } from 'zod';
 import { marketSchema } from '@intafaced/exchange-contract/schemas';
 import type { ApiClient, ApiResult } from '../../shared/api';
@@ -22,7 +21,11 @@ import { maintenanceOf, upcomingMaintenanceSchema, type MaintenanceWindowSoon } 
 import { contractProcedure, readContract } from '../../shared/contract-call';
 import { venueDoorOff, venueModeOf, type VenueMarketStates } from '../../data/venue-market-states';
 import type { Loadable } from '../../data/types';
-import { publishedPostmortemSchema } from '@intafaced/contracts/customer-public-status';
+import {
+  publishedPostmortemSchema,
+  publishedPostmortemsInputSchema,
+  statusLifecycleSchema,
+} from '@intafaced/contracts/customer-public-status';
 
 export type MaintenanceWindow = StatusFeed['maintenance'][number];
 
@@ -46,7 +49,7 @@ export interface MarketMode {
 }
 
 const statusListingSchema = marketSchema.pick({ symbol: true, spot: true, paper: true }).extend({
-  lifecycle: z.object({ state: z.string(), reasonCode: z.string().nullish(), observedAt: z.string().nullish() }).passthrough().nullish(),
+  lifecycle: statusLifecycleSchema.nullish(),
   upcomingMaintenance: upcomingMaintenanceSchema,
 });
 
@@ -128,11 +131,10 @@ export function statusPageFetcher(api: ApiClient): Fetcher<StatusPage> {
   return (signal) => api.call(NOTIFY_STATUS_PAGE_READ, undefined, { signal });
 }
 
-// hand-declared-ok: svc-notify's published postmortem output (statusPage.postmortems.published), not in contracts yet
 export type PublishedPostmortem = z.infer<typeof publishedPostmortemSchema>;
 
 const statusPostmortemsRead = contractProcedure('notify', 'statusPage.postmortems.published', {
-  input: z.object({ limit: z.number().int() }),
+  input: publishedPostmortemsInputSchema,
   output: z.array(publishedPostmortemSchema),
 });
 

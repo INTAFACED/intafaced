@@ -9,8 +9,6 @@ import { IDENTITY_AUTH_REQUEST_EMAIL_CONFIRMATION, IDENTITY_AUTH_CONFIRM_EMAIL_C
 import { callAs } from '../../shared/api';
 import { confirmedSchema } from '@intafaced/contracts/customer-account-verifyemail';
 
-// hand-declared-ok: svc-identity's auth.requestEmailConfirmation and auth.confirmEmailCode answers have no browser-safe schema in packages/contracts yet
-
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Status = 'unknown' | 'verified' | 'unverified';
 

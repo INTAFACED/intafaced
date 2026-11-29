@@ -1,14 +1,11 @@
 import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
-import { invitationInstant, attachWindowSchema } from '@intafaced/contracts/customer-public-invitation-guards';
-import { uuid, recordSchema } from './invitation-guards-stored';
+import { attachWindowSchema, currentReferrerSchema } from '@intafaced/contracts/customer-public-invitation-guards';
+import { recordSchema } from './invitation-guards-stored';
 export { invitationReply } from '@intafaced/contracts/customer-public-invitation-guards';
 
 export function currentReferrerFor(owner: string) {
-  return z
-    .object({ userId: uuid, referrerId: uuid, attributedAt: invitationInstant })
-    .refine((row) => row.userId === owner && row.referrerId !== owner)
-    .nullable();
+  return currentReferrerSchema.refine((row) => row.userId === owner && row.referrerId !== owner).nullable();
 }
 /** Referral refusals that come after the visit counted: the visit is recorded, no relationship is attached. */
 export const REFERRAL_REFUSALS = [

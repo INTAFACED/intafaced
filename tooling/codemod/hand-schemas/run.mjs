@@ -52,6 +52,8 @@ export const BROWSER_HELD = {
   'features/session/session-restore.ts': ['channelMessage', 'tabChoice'],
   'features/more/blueprint-shared-card-contract.ts': ['sharedCardSelection'],
   'features/public/public-auth-guards.ts': ['recordSchema'],
+  // Built inside a function, so moved by hand (weed project-state#4190): the refund journal's original.
+  'features/pay/merchant-refund-api.ts': ['refundOriginalSchema'],
 };
 const heldIn = (file) => BROWSER_HELD[relative(join(REPO, APP), file)] ?? [];
 
