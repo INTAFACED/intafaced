@@ -461,8 +461,8 @@ export const ledgerReconciliationFailed = defineEvent(
   z.object({
     accountId: z.string().guid(),
     assetId: assetIdSchema,
-    snapshotBalance: amountSchema,
-    replayBalance: amountSchema,
+    snapshotBalance: signedAmountSchema,
+    replayBalance: signedAmountSchema,
     drift: signedAmountSchema,
     module: z.string(),
   }),
