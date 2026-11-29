@@ -8,7 +8,10 @@ import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isTestPath, kindOf } from '../ci/bug-test-base.mjs';
+import { NEEDS_BUILD } from './tooling-tests.mjs';
 import {
+  bugTestRefusal,
   formatExtensions,
   partOfFile,
   pickRecordings,
@@ -17,6 +20,7 @@ import {
   plan,
   registriesOf,
   renderPattern,
+  toolingTestsOf,
 } from './pre-push-changed.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -158,7 +162,7 @@ test('the parts picked are those that show what the change touches, rarer pieces
 
 // The real hook and the real script on a planted repo, pushing to a local bare remote; prettier planted.
 const BUILDER = Object.fromEntries(Object.entries(process.env).filter(([k]) => !['CI', 'GITHUB_ACTIONS', 'NODE_TEST_CONTEXT'].includes(k)));
-function plant(prettier) {
+function plant(prettier, { copy = [], base = {}, change = { 'notes.md': '# notes\n' }, branch = 'feat', gh, worktree = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'pre-push-changed-'));
   const work = join(dir, 'work');
   const git = (...a) => execFileSync('git', a, { cwd: work, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -166,10 +170,17 @@ function plant(prettier) {
   execFileSync('git', ['init', '-q', '-b', 'main', work]);
   git('config', 'user.email', 't@example.invalid');
   git('config', 'user.name', 't');
-  for (const f of ['.githooks/pre-push', 'tooling/scripts/pre-push-changed.mjs']) {
+  for (const f of ['.githooks/pre-push', 'tooling/scripts/pre-push-changed.mjs', ...copy]) {
     mkdirSync(dirname(join(work, f)), { recursive: true });
     copyFileSync(join(ROOT, f), join(work, f));
   }
+  const put = (files) => {
+    for (const [f, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(work, f)), { recursive: true });
+      writeFileSync(join(work, f), text);
+    }
+  };
+  put(base);
   chmodSync(join(work, '.githooks/pre-push'), 0o755);
   writeFileSync(join(work, 'package.json'), JSON.stringify({ scripts: { 'format:check': 'prettier --check "**/*.{ts,md}"' } }));
   writeFileSync(join(work, '.gitignore'), 'node_modules\n');
@@ -182,15 +193,32 @@ function plant(prettier) {
   mkdirSync(join(work, 'node_modules', '.bin'), { recursive: true });
   writeFileSync(join(work, 'node_modules', '.bin', 'prettier'), `#!/bin/sh\n${prettier}\n`);
   chmodSync(join(work, 'node_modules', '.bin', 'prettier'), 0o755);
-  git('checkout', '-q', '-b', 'feat');
-  writeFileSync(join(work, 'notes.md'), '# notes\n');
+  git('checkout', '-q', '-b', branch);
+  put(change);
   git('add', '-A');
   git('commit', '-q', '-m', 'change');
+  // A planted `gh` that answers the issue the bug test asks about, first on the PATH.
+  const env = { ...BUILDER };
+  // A push from a linked worktree (every builder's) hands its hook GIT_DIR; a plain clone's push does not.
+  if (worktree) env.GIT_DIR = join(work, '.git');
+  if (gh !== undefined) {
+    mkdirSync(join(dir, 'bin'));
+    writeFileSync(join(dir, 'bin', 'gh'), `#!/bin/sh\necho "$*" >> "${join(dir, 'gh-calls')}"\n${gh}\n`);
+    chmodSync(join(dir, 'bin', 'gh'), 0o755);
+    env.PATH = `${join(dir, 'bin')}:${process.env.PATH}`;
+  }
   const push = () => {
-    const r = spawnSync('git', ['push', 'origin', 'HEAD:refs/heads/feat'], { cwd: work, encoding: 'utf8', env: BUILDER });
+    const r = spawnSync('git', ['push', 'origin', `HEAD:refs/heads/${branch}`], { cwd: work, encoding: 'utf8', env });
     return { code: r.status, out: `${r.stdout}${r.stderr}` };
   };
-  return { push, done: () => rmSync(dir, { recursive: true, force: true }) };
+  const ghCalls = () => {
+    try {
+      return readFileSync(join(dir, 'gh-calls'), 'utf8');
+    } catch {
+      return '';
+    }
+  };
+  return { push, ghCalls, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
 test('an unformatted pushed file refuses the push, named, with the command that formats it; a formatted one goes through', () => {
@@ -209,6 +237,172 @@ test('an unformatted pushed file refuses the push, named, with the command that 
     const r = green.push();
     assert.equal(r.code, 0, r.out);
     assert.match(r.out, /changed-file checks: format pass/);
+  } finally {
+    green.done();
+  }
+});
+
+// ── #11485: the tooling tests beside a change, and a bug fix with no test file ─────────────────────────────────────
+
+test("the tooling tests a push runs: each changed tooling test and each changed tooling file's own test, never one that reads a build", () => {
+  const there = new Set([
+    'tooling/ci/a.test.mjs',
+    'tooling/ci/b.test.mjs',
+    'tooling/lint/deep-entries.test.mjs',
+    'tooling/ci/gone.test.mjs',
+  ]);
+  const has = (f) => there.has(f);
+  assert.deepEqual(
+    toolingTestsOf(
+      [
+        'tooling/ci/a.mjs', // its own test is there
+        'tooling/ci/b.test.mjs', // a changed test
+        'tooling/ci/c.mjs', // no test of its own
+        'tooling/ci/gone.mjs', // deleted, its test still there: CI runs it, so the push does
+        'tooling/lint/deep-entries.mjs', // its test reads the Customer app's build: CI's build job runs it
+        'tooling/ci/x.test.mjs', // a deleted test
+        'tooling/pay-sim/node_modules/y.mjs',
+        'apps/customer/src/a.test.mjs',
+      ],
+      has,
+      NEEDS_BUILD,
+    ),
+    ['tooling/ci/a.test.mjs', 'tooling/ci/b.test.mjs', 'tooling/ci/gone.test.mjs'],
+  );
+  const [check] = plan({ changed: ['tooling/ci/a.mjs'], present: [], formatExts: [], registries: [], has });
+  assert.deepEqual(check.cmd, ['node', '--test', '--test-concurrency=1', 'tooling/ci/a.test.mjs']);
+  assert.match(check.fix, /node --test tooling\/ci\/a\.test\.mjs$/);
+  // A test marked to run alone (it takes the checkout's index lock) is left to CI.
+  assert.deepEqual(plan({ changed: ['tooling/ci/a.mjs'], present: [], formatExts: [], registries: [], has, runsAlone: () => true }), []);
+});
+
+test("a fix with no test file is refused as CI's Bug test on the base refuses it; any test, journey or Rust test clears it", () => {
+  const judge = (changedStatus) => bugTestRefusal({ issue: 7, changedStatus, isTestPath, kindOf });
+  assert.match(
+    judge([
+      { status: 'M', path: 'services/svc-pay/src/a.ts' },
+      { status: 'D', path: 'services/svc-pay/src/a.test.ts' }, // a deleted test shows nothing
+      { status: 'A', path: 'services/svc-pay/src/__fixtures__/a.json' }, // a helper in a test folder is not run
+    ]),
+    /this fix for #7 adds or changes no test file/,
+  );
+  for (const path of [
+    'services/svc-pay/src/a.test.ts',
+    'apps/customer/tests/real-app/J-x-01.pw.mjs',
+    'crates/svc-tax/tests/a.rs',
+    'tooling/ci/a.test.mjs',
+  ])
+    assert.equal(
+      judge([
+        { status: 'M', path: 'services/svc-pay/src/a.ts' },
+        { status: 'A', path },
+      ]),
+      null,
+      path,
+    );
+});
+
+const BUG_TEST = [
+  'tooling/ci/bug-test-base.mjs',
+  'tooling/vitest/run-all.mjs',
+  'tooling/ci/github-fetch.mjs',
+  'tooling/ci/api-budget.mjs',
+  'tooling/ci/api-count.mjs',
+];
+const issueAnswer = (labels) => `echo '${JSON.stringify({ number: 123, labels: labels.map((name) => ({ name })) })}'`;
+
+test('a fix/<n> push for a bug issue that changes no test file is refused, named, with its fix; a test file in it lets it through', () => {
+  const red = plant('exit 0', {
+    copy: BUG_TEST,
+    branch: 'fix/123',
+    change: { 'src/a.mjs': 'export const a = 1;\n' },
+    gh: issueAnswer(['bug']),
+  });
+  try {
+    const r = red.push();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /✖ bug test failed — push refused/);
+    assert.match(r.out, /this fix for #123 adds or changes no test file/);
+    assert.match(r.out, /Fix: add the test that fails on the code before this fix/);
+    assert.match(r.out, /- bug test\n/);
+    assert.match(red.ghCalls(), /repos\/INTAFACED\/intafaced\/issues\/123/);
+  } finally {
+    red.done();
+  }
+  const green = plant('exit 0', {
+    copy: BUG_TEST,
+    branch: 'fix/123',
+    change: { 'src/a.mjs': 'export const a = 1;\n', 'src/a.test.mjs': "import 'node:test';\n" },
+    gh: issueAnswer(['bug']),
+  });
+  try {
+    const r = green.push();
+    assert.equal(r.code, 0, r.out);
+    // With a test file there, GitHub is not asked.
+    assert.equal(green.ghCalls(), '');
+  } finally {
+    green.done();
+  }
+});
+
+test('a fix/<n> push whose issue is not a bug, or a branch that names no issue, is not held to a test file', () => {
+  for (const [branch, gh] of [
+    ['fix/123', issueAnswer(['enhancement'])],
+    ['feat/no-issue', issueAnswer(['bug'])],
+  ]) {
+    const p = plant('exit 0', { copy: BUG_TEST, branch, change: { 'src/a.mjs': 'export const a = 1;\n' }, gh });
+    try {
+      const r = p.push();
+      assert.equal(r.code, 0, `${branch}: ${r.out}`);
+      assert.doesNotMatch(r.out, /bug test/);
+    } finally {
+      p.done();
+    }
+  }
+});
+
+test('a push that changes a tooling file runs its own test, and a red one refuses the push, named; the slow rest stays in CI', () => {
+  const base = {
+    'tooling/ci/rule.test.mjs': "import { RULE } from './rule.mjs';\nif (RULE !== 1) throw new Error('planted: the rule moved');\n",
+    'tooling/ci/rule.mjs': 'export const RULE = 1;\n',
+    'tooling/ci/other.test.mjs': "console.log('other test ran'); process.exit(1);\n",
+  };
+  const red = plant('exit 0', {
+    copy: ['tooling/scripts/tooling-tests.mjs'],
+    base,
+    change: { 'tooling/ci/rule.mjs': 'export const RULE = 2;\n' },
+  });
+  try {
+    const r = red.push();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /✖ tooling tests failed — push refused/);
+    assert.match(r.out, /planted: the rule moved/);
+    assert.match(r.out, /Fix: make each failing test named above pass.*node --test tooling\/ci\/rule\.test\.mjs/);
+    assert.doesNotMatch(r.out, /other test ran/);
+  } finally {
+    red.done();
+  }
+  // The test makes a repo of its own, as pre-push-hook.test.mjs does: inside the hook it must not reach the pushing one.
+  const nested = [
+    "import { execFileSync } from 'node:child_process';",
+    "import { mkdtempSync, realpathSync } from 'node:fs';",
+    "import { tmpdir } from 'node:os';",
+    "const d = realpathSync(mkdtempSync(tmpdir() + '/nested-'));",
+    "execFileSync('git', ['init', '-q', d]);",
+    "const gitDir = execFileSync('git', ['rev-parse', '--absolute-git-dir'], { cwd: d, encoding: 'utf8' }).trim();",
+    "if (gitDir !== d + '/.git') throw new Error('planted: git in the test reached ' + gitDir);",
+    "console.log('nested repo ok');",
+  ].join('\n');
+  const green = plant('exit 0', {
+    copy: ['tooling/scripts/tooling-tests.mjs'],
+    base: { ...base, 'tooling/ci/rule.test.mjs': `${nested}\n` },
+    change: { 'tooling/ci/rule.mjs': 'export const RULE = 1; // same\n' },
+    worktree: true,
+  });
+  try {
+    const r = green.push();
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /tooling tests pass/);
   } finally {
     green.done();
   }
