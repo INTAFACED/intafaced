@@ -666,10 +666,9 @@
     },
     "@intafaced/svc-p2p#typecheck": {
       "outputs": [],
-      "dependsOn": ["^build", "@intafaced/service-kit#build"],
+      "dependsOn": ["^build"],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/service-kit/**",
         "$TURBO_ROOT$/services/svc-identity/**",
         "!$TURBO_ROOT$/**/{node_modules,dist,.next,.turbo,coverage}/**",
         "!$TURBO_ROOT$/**/*.tsbuildinfo"

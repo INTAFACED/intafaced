@@ -327,7 +327,9 @@ export interface SimMarketConfig {
    * the mark sits from the index, `(mark − index) / index`, to eight places toward zero) plus `interestRate`, held within
    * `rateCap` either way, and `rate` is unused. It publishes those inputs with the rate, and closes a period on the TEST
    * control `settleFunding`, booking one payment per open position: size × mark × rate, to six places toward zero, paid
-   * by longs and received by shorts on a positive rate (the other way on a negative one), on the position's margin.
+   * by longs and received by shorts on a positive rate (the other way on a negative one), on the position's margin. A
+   * payer pays at most the margin its position holds; receivers then share only what was paid, pro rata to what each was
+   * due, so the period nets to zero, and a position that pays or receives nothing books no payment.
    */
   readonly funding?: {
     readonly rate: Amount;
@@ -1286,13 +1288,29 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     if (!state.published) return { periodAt, rate: null, payments: 0 };
     const { rate, inputs } = this.builtRate(market);
     const mark = inputs.markPrice;
-    let payments = 0;
+    const rows: { account: AccountState; p: PositionState; amount: Amount }[] = [];
     for (const account of this.accounts.values()) {
       const p = account.positions.get(symbol);
       if (!p || p.size === ZERO) continue;
       const owed = truncate(mul(mul(p.size, mark), rate), 12);
       // A positive rate: longs pay shorts. A negative one: shorts pay longs.
-      const amount = p.side === 'long' ? sub(ZERO, owed) : owed;
+      const due = p.side === 'long' ? sub(ZERO, owed) : owed;
+      const amount = compare(add(p.margin, due), ZERO) < 0 ? sub(ZERO, p.margin) : due;
+      rows.push({ account, p, amount });
+    }
+    const paid = rows.reduce((total, r) => (r.amount < ZERO ? sub(total, r.amount) : total), ZERO);
+    const receivers = rows.filter((r) => r.amount > ZERO);
+    const dueToReceivers = receivers.reduce((total, r) => add(total, r.amount), ZERO);
+    if (compare(paid, dueToReceivers) < 0) {
+      let shared = ZERO;
+      receivers.forEach((r, i) => {
+        r.amount = i === receivers.length - 1 ? sub(paid, shared) : (r.amount * paid) / dueToReceivers;
+        shared = add(shared, r.amount);
+      });
+    }
+    let payments = 0;
+    for (const { account, p, amount } of rows) {
+      if (amount === ZERO) continue;
       p.margin = add(p.margin, amount);
       const balance = this.lockBalance(
         account,
@@ -4669,7 +4687,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       if (order.order.remaining === ZERO || !isLive(order)) break;
       // A fill can close a position and cancel its other reduce-only orders: one cancelled meanwhile is not traded.
       if (!isLive(maker)) continue;
-      const qty = min(order.order.remaining, maker.order.remaining);
+      const qty = min(order.order.remaining, this.fillable(maker));
+      if (qty === ZERO) continue;
       this.fill(market, maker, order, qty, maker.order.price);
     }
 
@@ -4909,6 +4928,18 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     }
   }
 
+  /**
+   * What `o` may still fill now: its remaining, and for a reduce-only order no more than its position still holds on the
+   * side it closes (nothing once that position is gone or turned). A triggered stop limit resting on the book was sized
+   * when it fired (`fire`); a fill since may have shrunk the position, and it never closes more than is there.
+   */
+  private fillable(o: OrderState): Amount {
+    if (!o.order.reduceOnly) return o.order.remaining;
+    const p = o.account.positions.get(o.order.symbol);
+    if (!p || p.size === ZERO || (p.side === 'long') !== (o.order.side === 'sell')) return ZERO;
+    return min(o.order.remaining, p.size);
+  }
+
   /** Every live reduce-only order of `state` on `symbol`, waiting triggers included, cancelled `position_closed`. */
   private cancelProtections(state: AccountState, symbol: string, except: OrderState): void {
     for (const o of [...state.orders.values()]) {
@@ -5062,7 +5093,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   /**
    * One trigger order's source crossed its price: sent as the order it carries, for no more than the position holds
    * (and the entry filled), against other traders' resting orders. A market order that finds nothing at or better than
-   * its worst price fails, in the venue's words, and closes nothing; a limit rests on the book at its price.
+   * its worst price fails, in the venue's words, and closes nothing; a limit outside the published price band fails the
+   * same way, and one inside it rests on the book at its price.
    */
   private fire(o: OrderState): void {
     const state = o.account;
@@ -5091,6 +5123,14 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       trigger: { ...o.order.trigger!, state: 'triggered', triggeredAt: at },
     };
     const sell = o.order.side === 'sell';
+    const band = o.order.type === 'limit' ? this.priceBandOf(market) : { known: false as const };
+    if (band.known && (compare(o.order.price, band.value.bandLow) < 0 || compare(o.order.price, band.value.bandHigh) > 0)) {
+      this.failTrigger(
+        o,
+        `${market.symbol} takes limit prices from ${formatAmount(band.value.bandLow)} to ${formatAmount(band.value.bandHigh)} ${market.quoteAsset} right now, so the triggered order at ${formatAmount(o.order.price)} ${market.quoteAsset} did not rest`,
+      );
+      return;
+    }
     const ordered = this.bookOf(market.symbol)
       .filter((m) => m.account !== state && m.order.side !== o.order.side)
       .filter((m) => (sell ? compare(m.order.price, o.order.price) >= 0 : compare(m.order.price, o.order.price) <= 0))
@@ -5098,7 +5138,9 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     for (const maker of ordered) {
       if (o.order.remaining === ZERO || !isLive(o)) break;
       if (!isLive(maker)) continue;
-      this.fill(market, maker, o, min(o.order.remaining, maker.order.remaining), maker.order.price);
+      const qty = min(this.fillable(o), this.fillable(maker));
+      if (qty === ZERO) continue;
+      this.fill(market, maker, o, qty, maker.order.price);
     }
     if (o.order.remaining === ZERO || !isLive(o)) return;
     if (o.order.type === 'limit') {
@@ -5107,18 +5149,21 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       return;
     }
     if (o.order.filled === ZERO) {
-      this.release(o, 'rejected');
-      o.order = {
-        ...o.order,
-        trigger: {
-          ...o.order.trigger!,
-          state: 'failed',
-          failure: `no ${sell ? 'buy' : 'sell'} order rests at or ${sell ? 'above' : 'below'} the worst price ${formatAmount(o.order.price)} ${market.quoteAsset}, so the triggered order did not fill`,
-        },
-      };
+      this.failTrigger(
+        o,
+        `no ${sell ? 'buy' : 'sell'} order rests at or ${sell ? 'above' : 'below'} the worst price ${formatAmount(o.order.price)} ${market.quoteAsset}, so the triggered order did not fill`,
+      );
       return;
     }
     this.release(o, 'canceled');
+  }
+
+  /** A fired trigger order that could not be sent: rejected, its lock freed, its failure in the venue's words. */
+  private failTrigger(o: OrderState, failure: string): void {
+    this.release(o, 'rejected');
+    const trigger = o.order.trigger;
+    if (!trigger) throw new Error('TEST simulator invariant: only a trigger order fails as one');
+    o.order = { ...o.order, trigger: { ...trigger, state: 'failed', failure } };
   }
 
   /**

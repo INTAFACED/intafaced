@@ -3522,7 +3522,17 @@ export class AuthService {
       const heldTier = levels
         .filter((r) => r.status === 'approved')
         .reduce<KycTier>((best, r) => (TIER_ORDER[r.tier] > TIER_ORDER[best] ? r.tier : best), 'none');
-      await markRequested(tx, this.kycCapabilities, { userId: record.userId, tier: record.tier, heldTier, caseId, at: record.createdAt });
+      // A live trading clear keeps its trading capabilities active while the bank's request is reviewed.
+      const tradingCleared = existing.some((r) => r.status === 'approved' && r.reviewed_by === TRADING_CHECKS_REVIEWER);
+      const alsoHeld = tradingCleared ? TRADING_CAPABILITIES : [];
+      await markRequested(tx, this.kycCapabilities, {
+        userId: record.userId,
+        tier: record.tier,
+        heldTier,
+        caseId,
+        at: record.createdAt,
+        alsoHeld,
+      });
       return record;
     });
   }

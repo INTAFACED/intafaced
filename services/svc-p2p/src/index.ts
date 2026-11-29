@@ -7,6 +7,8 @@ import { JetStreamEventBus } from '@intafaced/events';
 import { env } from './env.js';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { installP2pS2sRawBody, p2pInternalServiceOf } from './s2s-auth.js';
+import { registerTestAgeDoor, testAgeDoorOpen } from '@intafaced/service-kit';
+import { ageTakeQuote } from './test-age-door.js';
 import { registerClosureCheck } from './closure/closure-check.js';
 import {
   P2pService,
@@ -70,6 +72,7 @@ registerProcessHooks(
 
 // Local-test stand-ins refuse unless APP_ENV is exactly dev/test. Unset is not dev.
 assertNoLocalTestFixtures(process.env);
+const testAgeDoor = testAgeDoorOpen(process.env);
 
 /**
  * svc-p2p — peer-to-peer trading with escrow (§6.2).
@@ -292,6 +295,13 @@ const edgeContext = buildEdgeContext(env);
 const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
 installP2pS2sRawBody(app);
 registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
+registerTestAgeDoor(app, {
+  open: testAgeDoor,
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  subjects: { take_quote: ageTakeQuote(sql) },
+  installRawBody: false,
+});
 
 const moderationPublic = moderationOnPublicDoor(isModerationConfigured(moderatorUserIds));
 

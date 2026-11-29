@@ -616,11 +616,16 @@ test(`${J} #7b asking for more confirmation emails than the hour allows says how
     // Before each ask the interval between two mails has passed, so only the hourly budget refuses the sixth.
     if (i > 0) await intervalPassed(who);
     await banner.getByRole('button', { name: 'Send confirmation email', exact: true }).click();
+    // "On its way" stays up from the first mail, so the outbox, not the banner, says this ask was answered before the
+    // next ages the requests (an ask still in flight would be written after the ageing and refuse the next as too soon).
+    await expect.poll(() => mailedConfirmLinks(who.email).length, { timeout: 15_000 }).toBe(i + 1);
     await expect(banner.getByRole('status')).toContainText('on its way');
+    // The status stays up from the last ask, so this ask's own mail is awaited: aging the requests before it is
+    // written would leave it inside the interval, and the next ask would be refused as too soon.
+    await expect.poll(() => mailedConfirmLinks(who.email).length).toBe(i + 1);
     await expect(banner.getByRole('alert')).toHaveCount(0);
   }
   await intervalPassed(who);
-  await expect.poll(() => mailedConfirmLinks(who.email).length).toBe(5);
   await banner.getByRole('button', { name: 'Send confirmation email', exact: true }).click();
   await expect(banner.getByRole('alert')).toContainText(/You can ask again in \d+ min\./);
   await expect(banner.getByRole('alert')).toContainText('auth.email_confirm_rate_limited');

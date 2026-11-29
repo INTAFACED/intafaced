@@ -13851,8 +13851,7 @@
           },
           "remark": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 280
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,278}\\S)\\s*$"
           }
         },
         "required": ["caseId", "tradeId", "remark"]
