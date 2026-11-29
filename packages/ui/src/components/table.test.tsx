@@ -187,7 +187,7 @@ describe('Table virtualisation', () => {
     expect(out).toMatch(/data-slot="table-scroll" role="region" aria-label="Test rows" tabindex="0"/);
   });
 
-  it('a sideways-scrolling table keeps its empty and error states within the visible width (#11489)', () => {
+  it('a sideways-scrolling table keeps its empty and error states within the visible width', () => {
     // The scroller is the size container; the state sits pinned to its start, as wide as what shows, so it wraps, never cuts off.
     const pinned = /data-slot="table-state-pin" class="[^"]*sticky start-0 w-\[100cqi\]/;
     const empty = html({ minWidth: 960, rows: [], emptyState: <p>No positions loaded: nothing has been read</p> });
