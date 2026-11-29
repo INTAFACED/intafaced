@@ -141,7 +141,7 @@ import edge from './local-stack-services/edge.mjs';
 import execution from './local-stack-services/execution.mjs';
 import fix from './local-stack-services/fix.mjs';
 import identity, { confirmLocalFounderEmails } from './local-stack-services/identity.mjs';
-import { retrustOldTestAccountsSql } from './local-test-retrust.mjs';
+import { RETRUST_DONE_FILE, retrustDecision, retrustOldTestAccountsSql } from './local-test-retrust.mjs';
 import indexer from './local-stack-services/indexer.mjs';
 import ledger from './local-stack-services/ledger.mjs';
 import market from './local-stack-services/market.mjs';
@@ -2243,9 +2243,17 @@ function retireLostAccountFiles() {
 /**
  * LOCAL TEST ONLY. An account made before identity's new-device check never had a trusted device, so on a state folder
  * from before it every sign-in from the stack's TEST browser was refused (#6419). Trust that browser once for exactly
- * those accounts, as production's check being off trusts the browsers people already use (local-test-retrust.mjs).
+ * those accounts, as production's check being off trusts the browsers people already use (local-test-retrust.mjs). Once
+ * per state folder, and never on the hosted beta, where the TEST browser key is public.
  */
 function retrustOldTestAccounts() {
+  const doneFile = path.join(STATE, RETRUST_DONE_FILE);
+  const decision = retrustDecision({
+    publicOrigin: publicOrigin(),
+    durable: process.env.LOCAL_STACK_PG_DURABLE === '1',
+    done: fs.existsSync(doneFile),
+  });
+  if (decision !== 'run') return;
   const secrets = readJson(P.secrets);
   const trusted = psql(secrets, retrustOldTestAccountsSql(LOCAL_TEST_DEVICE_KEY), {
     db: DB_NAME,
@@ -2255,6 +2263,7 @@ function retrustOldTestAccounts() {
   })
     .split('\n')
     .filter((line) => /^[0-9a-f-]{36}$/.test(line.trim()));
+  writePrivate(doneFile, `${JSON.stringify({ at: new Date().toISOString(), trusted: trusted.length })}\n`);
   if (trusted.length > 0)
     say(`  accounts: ${trusted.length} account(s) from before the new-device check now trust this stack's TEST browser (LOCAL TEST)`);
 }
