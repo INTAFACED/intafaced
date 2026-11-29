@@ -4,7 +4,7 @@ import {
   type PriceReplaceInput,
   type ProductCreateInput,
 } from '@intafaced/contracts/merchant-catalog';
-import { storeSchema, type SaleChannel, type StoreCreateInput } from '@intafaced/contracts/merchant-stores';
+import type { SaleChannel, StoreCreateInput } from '@intafaced/contracts/merchant-stores';
 import type { ApiResult } from '../../../../shared/api';
 import type { PortalTools } from '../api-tools';
 import './refusals';
