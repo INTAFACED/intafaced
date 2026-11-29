@@ -213,7 +213,7 @@ export class StaffHoldDesk {
       h.amount === amount &&
       h.reason === input.reason &&
       h.placedBy === requesterId &&
-      (h.expiresAt === null) === (hours === null);
+      (h.expiresAt === null ? hours === null : hours !== null && Date.parse(h.expiresAt) - Date.parse(h.placedAt) === hours * 3_600_000);
     // A retry answers from the stored hold, even if the owner's longest expiry has changed since it was placed.
     const prior = await store.findByRequestKey(placeKey);
     if (prior) {
