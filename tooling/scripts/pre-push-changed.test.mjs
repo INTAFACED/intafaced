@@ -111,6 +111,22 @@ test('every refusal names its fix command', () => {
   assert.match(checks.find((c) => c.id === 'render record').fix, /^pnpm --filter @intafaced\/customer render:record/);
 });
 
+test("each test check runs its package's own vitest from that package, with no pnpm held beside it (project-state#3674)", () => {
+  const checks = plan({
+    changed: ['apps/customer/src/a.tsx', 'packages/ui/src/theme/t.ts', 'apps/admin/src/lib/c.ts'],
+    present: ['apps/customer/src/a.tsx'],
+    formatExts: EXTS,
+    registries: REGISTRIES,
+    has: all,
+  });
+  const where = Object.fromEntries(checks.filter((c) => c.cmd?.[1] === 'run').map((c) => [c.id, [c.cwd, ...c.cmd.slice(0, 3)]]));
+  assert.deepEqual(where, {
+    'recorded calls': ['apps/customer', 'node_modules/.bin/vitest', 'run', 'src/app/recorded-calls.test.ts'],
+    'ui tokens': ['packages/ui', 'node_modules/.bin/vitest', 'run', 'src/theme/tokens.test.ts'],
+    'ops-desk catalog': ['apps/admin', 'node_modules/.bin/vitest', 'run', 'src/lib/ops-desk/catalog.test.ts'],
+  });
+});
+
 test('a recording names its part as render.compare names it', () => {
   assert.equal(partOfFile('root.html'), '/');
   assert.equal(partOfFile('trade__spot__BTC-USDT.html'), '/trade/spot/BTC-USDT');

@@ -244,3 +244,49 @@ test('loading: the gate waits out the app\'s "Opening room…" panel, not only a
   assert.equal(await stillLoading('<section aria-busy="true"></section>'), true, 'a busy region');
   assert.equal(await stillLoading('<main><h1>Open your account</h1><form></form></main>'), false, 'a settled room');
 });
+
+test('loading: a room still behind its loader after the wait fails as not settled, and is not judged (#10999)', { skip }, async () => {
+  // check() and picture() call roomLoaded(page, row) before they shoot; read through the module so this file still
+  // runs where it is missing.
+  const { roomLoaded } = await import('./look-gate.mjs');
+  assert.equal(typeof roomLoaded, 'function', 'the gate has a room-loaded check');
+  const panel = '<div class="lt-room room-loading" role="status"><span class="room-loading__words">Opening room…</span></div>';
+  // A lazy room: its loader stands until the room's code arrives `arrives` ms later (never, when undefined).
+  const run = async (html, arrives) => {
+    const { page, close } = await pageOf(html);
+    try {
+      if (arrives !== undefined)
+        await page.evaluate(
+          (ms) =>
+            setTimeout(
+              () =>
+                document
+                  .querySelector('.room-loading, .loading--room')
+                  .replaceWith(Object.assign(document.createElement('main'), { textContent: 'Sign in' })),
+              ms,
+            ),
+          arrives,
+        );
+      const row = { findings: {}, notes: [] };
+      return { loaded: await roomLoaded(page, row, 1_000), row };
+    } finally {
+      await close();
+    }
+  };
+  const slow = await run(`<header>INTAFACED</header>${panel}`);
+  assert.equal(slow.loaded, false, 'a planted slow import: the room never arrives within the wait');
+  assert.deepEqual(Object.keys(slow.row.findings), ['settled']);
+  assert.match(slow.row.findings.settled[0], /^not settled: the room's loader \(\.room-loading\) still drawn after 1 s/);
+  const line = await run('<div class="loading loading--room" role="status">Loading…</div>');
+  assert.equal(line.loaded, false, "the room's loading line (shared/ui.tsx Loading room)");
+  assert.match(line.row.findings.settled[0], /\(\.loading--room\)/);
+  const lazy = await run(panel, 200);
+  assert.deepEqual(
+    [lazy.loaded, lazy.row.findings, lazy.row.notes],
+    [true, {}, []],
+    'a lazy room that arrives in time is shot as the room',
+  );
+  // A part's own busy region that stays is the room's real state: noted, still judged.
+  const busy = await run('<main><h1>Orders</h1><section aria-busy="true"></section></main>');
+  assert.deepEqual([busy.loaded, busy.row.findings, busy.row.notes], [true, {}, ['still loading after 1 s']]);
+});

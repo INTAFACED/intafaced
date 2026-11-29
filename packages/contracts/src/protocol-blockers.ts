@@ -22,9 +22,20 @@ export const KNOWN_NETWORKS: Readonly<Record<number, { name: string; note: strin
   84532: { name: 'Base Sepolia test network', note: 'Testnet only.' },
   31337: { name: 'Local test chain', note: 'Used for automated checks only.' },
 };
+/**
+ * Test networks the app names but its explorer does not search: the venue's network (421614), which the person's wallet
+ * switches to for the venue and Money reads it on. Kept apart from KNOWN_NETWORKS, the explorer's own list.
+ */
+const NAMED_NETWORKS: Readonly<Record<number, { name: string; note: string }>> = {
+  421614: { name: 'Arbitrum Sepolia test network', note: 'Testnet only.' },
+};
 export function networkLabel(chainId: number | null | undefined): { name: string; note: string; known: boolean } {
   if (chainId === null || chainId === undefined) return { name: 'No chain reported', note: 'Not confirmed as INTACHAIN.', known: false };
-  const known = Object.hasOwn(KNOWN_NETWORKS, chainId) ? KNOWN_NETWORKS[chainId] : undefined;
+  const known = Object.hasOwn(KNOWN_NETWORKS, chainId)
+    ? KNOWN_NETWORKS[chainId]
+    : Object.hasOwn(NAMED_NETWORKS, chainId)
+      ? NAMED_NETWORKS[chainId]
+      : undefined;
   return known ? { ...known, known: true } : { name: 'Unrecognised network', note: 'Not confirmed as INTACHAIN.', known: false };
 }
 

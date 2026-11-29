@@ -184,6 +184,13 @@ describe('network label', () => {
     expect(label.known).toBe(true);
   });
 
+  it('#11353 names the venue’s network (421614) as the Arbitrum Sepolia test network, not INTACHAIN', () => {
+    const label = networkLabel(421614);
+    expect(label.name).toBe('Arbitrum Sepolia test network');
+    expect(label.known).toBe(true);
+    expect(`${label.name} ${label.note}`).not.toMatch(/INTACHAIN mainnet|mainnet/i);
+  });
+
   it('never labels an unknown or missing chain as INTACHAIN or mainnet', () => {
     for (const id of [1, 8453, 999999, null, undefined]) {
       const label = networkLabel(id);
