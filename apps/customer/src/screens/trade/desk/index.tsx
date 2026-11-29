@@ -408,7 +408,7 @@ export default function TradeDeskScreen(props: ScreenProps) {
   if (venue.mode === 'checking') return <DeskSkeleton />;
   const today = <TodayDeskScreen {...props} />;
   if (venue.mode !== 'on') return today;
-  return <VenueSpotGate mode={venue} pair={normalizePair(props.params.pair ?? defaultDeskPair)} fallback={today} />;
+  return <VenueSpotGate mode={venue} pair={normalizePair(props.params.pair ?? defaultDeskPair)} search={props.search} fallback={today} />;
 }
 
 function TodayDeskScreen({ params, search }: ScreenProps) {
