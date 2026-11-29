@@ -318,8 +318,7 @@ export function createMemoryNotify(): AlertNotifyStore {
       assertAuthExclusive(integration);
       let id = again[0]?.notificationId;
       if (!id) {
-        const ordinal =
-          (notes.filter((row) => row.contactId === input.contactId && row.integrationId === input.integrationId).at(-1)?.ordinal ?? 0) + 1;
+        const ordinal = (notes.filter((row) => row.contactId === input.contactId).at(-1)?.ordinal ?? 0) + 1;
         id = notificationId(input.contactId, ordinal);
         notes.push({ id, contactId: input.contactId, integrationId: input.integrationId, ordinal });
       }
@@ -986,7 +985,7 @@ async function pgSend(sql: Sql, input: SendOf, action: 'channel.tested' | 'group
     let id = rows[0]?.notification_id ?? noted?.notification_id ?? null;
     if (!id) {
       const [max] = await tx<{ ordinal: number }[]>`
-        SELECT ordinal FROM ops.alert_notifications WHERE contact_id = ${input.contactId} AND integration_id = ${input.integrationId} ORDER BY ordinal DESC LIMIT 1`;
+        SELECT ordinal FROM ops.alert_notifications WHERE contact_id = ${input.contactId} ORDER BY ordinal DESC LIMIT 1`;
       const ordinal = (max?.ordinal ?? 0) + 1;
       id = notificationId(input.contactId, ordinal);
       await tx`INSERT INTO ops.alert_notifications (notification_id, contact_id, integration_id, ordinal, idempotency_key)
