@@ -241,3 +241,52 @@ export const SUPPORT_VENUE_WITHDRAWALS_READ = defineProcedure({
     { verdict: 'refuse', input: { userId: USER, withdrawalIds: [] } },
   ],
 });
+
+/** The launch-desk records a request links to besides a withdrawal: an order and a deposit on the customer's own venue account. */
+export const SUPPORT_VENUE_LINK_KINDS = ['order', 'deposit'] as const;
+
+/** One linked venue record svc-trade answered is the customer's own, and whether its outcome is not known yet. */
+export const supportVenueLinkSchema = z
+  .object({
+    recordId: supportWithdrawalIdSchema,
+    /**
+     * An order sent through our door that the venue has given no definite answer about and does not show yet (svc-trade's
+     * `unknown` order state): whether it is live nobody knows. Always false for a deposit.
+     */
+    unresolved: z.boolean(),
+  })
+  .strict();
+export type SupportVenueLink = z.infer<typeof supportVenueLinkSchema>;
+
+/**
+ * svc-trade's signed door for linking a launch-desk order or deposit (custody off, J-support-public-20 #1): of these
+ * keys, the ones that are this customer's own. An order is one their own wallet signed through our door, named by its
+ * key, and answered with whether its outcome is unresolved (read from the venue as the order read does). A deposit is a
+ * credit the venue records into one of the venue accounts their own wallet signed for, named by the venue's own id for
+ * it. A key that is missing, unsigned, of another kind or another customer's is left out, the same way, so the door tells
+ * nobody whether a key exists or whose it is. svc-support asks it to link a record and, as the queue ranks, whether a
+ * linked order is still unresolved. Only svc-support may call it, as a service. It reads; it never writes, signs or sends.
+ */
+export const SUPPORT_VENUE_LINKS_READ = defineProcedure({
+  name: 'trade.support.venueLinks',
+  service: 'svc-trade',
+  transport: 'http',
+  method: 'POST',
+  path: '/internal/support/venue-links',
+  access: { caller: 'service', callers: ['svc-support'] },
+  refusals: doorRefusals('trade'),
+  input: z
+    .object({
+      userId: z.string().guid(),
+      kind: z.enum(SUPPORT_VENUE_LINK_KINDS),
+      recordIds: z.array(supportWithdrawalIdSchema).min(1).max(SUPPORT_READ_DESTINATIONS_MAX),
+    })
+    .strict(),
+  output: z.object({ records: z.array(supportVenueLinkSchema).max(SUPPORT_READ_DESTINATIONS_MAX) }).strict(),
+  samples: [
+    { verdict: 'accept', input: { userId: USER, kind: 'order', recordIds: ['order:0xabc:jsp:1'] } },
+    { verdict: 'accept', input: { userId: USER, kind: 'deposit', recordIds: ['42161:0xabc:0'] } },
+    { verdict: 'refuse', input: { userId: USER, kind: 'withdrawal', recordIds: ['withdraw:0xabc:draft1'] } },
+    { verdict: 'refuse', input: { userId: USER, kind: 'order', recordIds: [] } },
+  ],
+});
