@@ -3937,6 +3937,7 @@
       },
       "refusals": {
         "support.client_request_id_required": "BAD_REQUEST",
+        "support.comment_secret_refused": "BAD_REQUEST",
         "support.feedback_comment_too_long": "BAD_REQUEST",
         "support.feedback_rate_exceeded": "TOO_MANY_REQUESTS",
         "support.feedback_rate_limit_unset": "PRECONDITION_FAILED",

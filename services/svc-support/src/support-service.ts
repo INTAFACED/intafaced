@@ -171,8 +171,8 @@ const scanRefused = (): SupportError => new SupportError('attachment did not pas
 export const SUPPORT_COMMENT_CAP_KEY = 'support.comment_cap';
 
 /**
- * Text a person writes onto a request (its subject and body, a reply, a staff note, a status note, an escalation summary)
- * that holds a card number or a recovery phrase is refused before anything is stored.
+ * Text a person writes onto a request (its subject and body, a reply, a staff note, a status note, an escalation summary,
+ * an article feedback comment) that holds a card number or a recovery phrase is refused before anything is stored.
  */
 export function refuseCommentSecret(body: string): void {
   const found = findCommentSecret(body);
@@ -2648,6 +2648,8 @@ export class SupportService implements SupportContract {
       if (comment.length > FEEDBACK_COMMENT_MAX) {
         throw new SupportError('feedback comment is too long', 'support.feedback_comment_too_long');
       }
+      // The comment is stored with the vote and copied into the request it opens.
+      if (comment) refuseCommentSecret(comment);
       // A vote on an article the reader may not see answers like a vote on a missing one.
       const article = await this.store.getPublishedKb(input.id);
       if (article && !kbAudienceVisibleTo(article.audience, input.viewer ?? ANONYMOUS_KB_VIEWER)) {
