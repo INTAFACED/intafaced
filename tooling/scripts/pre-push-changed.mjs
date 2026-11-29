@@ -190,7 +190,7 @@ export function toolingTestsOf(changed, has, needsBuild = {}) {
 /**
  * The refusal CI's Bug test on the base gives before it runs anything (bug-test-base.mjs `verdict`): a fix for a `bug`
  * issue whose change adds or changes no test file. `changedStatus` is git's `--name-status` against the base; a path is a
- * test as that job reads it (`isTestPath`, and `kindOf` not null: a test, a journey, a Rust or a forge test). Null: nothing to refuse.
+ * test as that job reads it (`isTestPath`, and `kindOf` not null: a test, a journey, a Rust, a forge or a Java test). Null: nothing to refuse.
  */
 export function bugTestRefusal({ issue, changedStatus, isTestPath, kindOf }) {
   const tests = changedStatus.filter((c) => c.status !== 'D' && isTestPath(c.path) && kindOf(c.path, '', {}) !== null);
