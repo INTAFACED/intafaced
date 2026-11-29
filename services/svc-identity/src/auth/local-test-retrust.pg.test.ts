@@ -96,6 +96,8 @@ if (!available) {
   beforeEach(async () => {
     bus.reset();
     auth.usePasswordResetPolicy({ subjectKey: 'test-only-flow-subject-key-0123456789abcdef' });
+    // As the stack runs: the check on and the LOCAL-TEST mail sender in place.
+    auth.usePasswordResetMail({ async send() {} });
     auth.useNewDevicePolicy({ check: true, flowTtlSeconds: 600, maxAttempts: 3 });
     await db.truncateAll();
     await rank.seedTiers();
@@ -107,7 +109,8 @@ if (!available) {
   describe('an existing TEST state folder after an update (#6419)', () => {
     it('an account from before the check is refused on the TEST browser, then signs in once the stack re-trusts it', async () => {
       const old = await fromBeforeTheCheck();
-      expect(await refusal(old)).toBe('auth.device_authorisation_required');
+      // No trusted device and no confirmed address: nothing can approve this browser, so the folder had to be wiped.
+      expect(await refusal(old)).toBe('auth.device_approval_unavailable');
 
       expect(await retrust()).toEqual([old.userId]);
 
@@ -129,7 +132,7 @@ if (!available) {
       expect(await retrust()).toEqual([]);
 
       // A person who removed every device is still asked, as the check means; the current account is untouched.
-      expect(await refusal(removedAll)).toBe('auth.device_authorisation_required');
+      expect(await refusal(removedAll)).toBe('auth.device_approval_unavailable');
       expect((await signIn(current)).userId).toBe(current.userId);
       const [n] = await db.sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM trusted_devices WHERE user_id = ${current.userId}`;
       expect(n!.n).toBe(1);
