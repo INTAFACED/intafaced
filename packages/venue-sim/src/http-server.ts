@@ -81,7 +81,8 @@ import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketCon
  *                                                         `refuseClose` {symbol,reason} refuses every reduce-only order
  *                                                         on that market definitely, in the reason's words, applying
  *                                                         nothing (null: takes them again; J-derivatives-33 #4)
- *        /test/settle-withdrawals, /test/set-mark {symbol,price}   the mark moves; a trigger order it crosses fires
+ *        /test/settle-withdrawals [{account,nonce}]: every pending withdrawal (or only that one) is done
+ *        /test/set-mark {symbol,price}   the mark moves; a trigger order it crosses fires
  *        /test/set-index {symbol,price}                   a perpetual's TEST index (oracle) price, as the venue publishes it
  *        /test/market-triggers {symbol,sources}           the prices a perpetual's trigger orders may be judged on ([]: none)
  *        /test/pull-ladder {symbol,side: 'bid'|'ask'}     the TEST makers cancel that side of the market's seeded ladder
@@ -893,6 +894,9 @@ async function route(
     case '/test/builder-claim':
       return { claims: sim.claimBuilderFees(str(body, 'builder')), label: 'TEST' };
     case '/test/settle-withdrawals':
+      // With an `account` and a `nonce`, only that withdrawal settles (`done`), so one journey never settles another's.
+      if (body.nonce !== undefined)
+        return { settled: sim.settleWithdrawal(account(body), str(body, 'nonce'), 'done') ? 1 : 0, label: 'TEST' };
       return { settled: sim.settleWithdrawals(), label: 'TEST' };
     case '/test/set-mark': {
       const price = body.price;
