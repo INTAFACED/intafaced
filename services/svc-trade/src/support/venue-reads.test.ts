@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import type { UserVenueAccount } from '@intafaced/venue-contracts';
+import type { AsOf, UserVenueAccount, UserVenueArrival, UserVenueDeposit } from '@intafaced/venue-contracts';
 import { venueBalances, venueLinks, venueWithdrawals, type SupportDepositVenue, type SupportVenue } from './venue-reads.js';
 
 /**
@@ -101,22 +101,29 @@ describe("the customer's own venue orders and deposits, for a request's links (J
     placedOrder: async (userId: string, id: string) => (placed.get(`${userId}|${id}`) ?? null) as never,
     ownerSignedAccounts: async (userId: string) => (userId === USER ? [{ owner: A, subAccount: null }] : []),
   };
+  const dated = <T>(value: T): AsOf<T> => ({ venueId: 'test-venue', value, asOf: at });
+  const credits: UserVenueArrival[] = [
+    { arrivalId: 'credited-1', kind: 'deposit', asset: 'USDC', amount: parseAmount('5'), arrivedAt: at },
+    { arrivalId: 'in-1', kind: 'transfer_in', asset: 'USDC', amount: parseAmount('5'), arrivedAt: at },
+  ];
+  const seen: UserVenueDeposit[] = [
+    {
+      depositRef: '1:0xabc:0',
+      txHash: '0xabc',
+      asset: 'USDC',
+      amount: parseAmount('5'),
+      status: 'confirming',
+      confirmations: 1,
+      required: 6,
+      reason: null,
+      seenAt: at,
+      explorerUrl: null,
+    },
+  ];
   const venue = (over: Partial<SupportDepositVenue> = {}): SupportDepositVenue => ({
     venue: { id: 'test-venue' },
-    arrivals: async (account) => ({
-      value:
-        account.owner === A
-          ? [
-              { arrivalId: 'credited-1', kind: 'deposit', asset: 'USDC', amount: parseAmount('5'), arrivedAt: at },
-              { arrivalId: 'in-1', kind: 'transfer_in', asset: 'USDC', amount: parseAmount('5'), arrivedAt: at },
-            ]
-          : [],
-      asOf: at,
-    }),
-    deposits: async (account) => ({
-      value: account.owner === A ? [{ depositRef: '1:0xabc:0', status: 'confirming' } as never] : [],
-      asOf: at,
-    }),
+    arrivals: async (account) => dated(account.owner === A ? credits : []),
+    deposits: async (account) => dated(account.owner === A ? seen : []),
     ...over,
   });
 
