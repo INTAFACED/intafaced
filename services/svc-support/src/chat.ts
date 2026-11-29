@@ -86,6 +86,8 @@ export interface ChatTicketDesk {
     body: string;
     clientRequestId: string;
   }): Promise<SupportTicket>;
+  /** Refuses as not found a ticket outside the viewer's desk groups; a missing ticket is left to the caller. */
+  assertDeskVisible(viewerId: string, ticketId: string): Promise<void>;
 }
 
 /** The profile type of an account, read from svc-identity per chat; null when identity could not answer. */
@@ -908,7 +910,9 @@ export class SupportChat {
     return this.book.enquiries(sessionId, limit);
   }
 
-  async requestSource(ticketId: string): Promise<SupportRequestSource | null> {
+  /** Desk scope first: a ticket the operator may not see answers not found, as on every operator door. */
+  async requestSource(operatorId: string, ticketId: string): Promise<SupportRequestSource | null> {
+    await this.desk.assertDeskVisible(operatorId, ticketId);
     const s = await this.book.sourceOf(ticketId);
     if (!s) return null;
     return {
