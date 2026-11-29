@@ -603,6 +603,8 @@ interface AccountState {
   readonly spot: Map<string, { free: Amount; locked: Amount }>;
   /** Every signed action the venue received on the account today, accepted or refused (its daily action count). */
   actionsToday: number;
+  /** The venue-clock day (UTC, TEST rule) `actionsToday` counts; a new day starts the count again at 0. */
+  actionsDay: string;
   /** TEST switches (J-derivatives-29 #7 #11): the mode not reported, and a mode switch the venue refuses, in its words. */
   modeTest: { unreported: boolean; refuseSwitch: string | null };
   /** The perpetuals the owner's signed `set_position_mode` put in hedge mode (J-derivatives-05 #3); every other is one-way. */
@@ -2344,7 +2346,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     }
 
     // Every signed action the venue receives counts toward the account's day (J-derivatives-29 #9 #10).
-    this.account(prepared.account).actionsToday += 1;
+    this.actionsOf(prepared.account).actionsToday += 1;
     const outcome = this.apply(prepared);
     // A fill moves the mark and the last price: any trigger order they now cross fires before the answer goes back.
     this.runTriggers();
@@ -2871,7 +2873,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
    */
   async accountMode(account: UserVenueAccount): Promise<AsOf<UserVenueAccountMode>> {
     this.up();
-    const state = this.account(account);
+    const state = this.actionsOf(account);
     if (state.modeTest.unreported) return this.asOf({ mode: null, spot: null, perps: null, actions: null, portfolioMargin: null });
     const standard = state.mode === 'standard';
     const spot = [...state.spot.entries()]
@@ -2900,7 +2902,10 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       if ([...state.orders.values()].some(isLive)) throw new VenueWireError('TEST: cancel the open orders before the mode changes');
       this.changeMode(state, set.mode);
     }
-    if (set.actionsToday !== undefined) state.actionsToday = set.actionsToday;
+    if (set.actionsToday !== undefined) {
+      state.actionsToday = set.actionsToday;
+      state.actionsDay = this.venueDay();
+    }
     if (set.unreported !== undefined) state.modeTest.unreported = set.unreported;
     if (set.refuseSwitch !== undefined) state.modeTest.refuseSwitch = set.refuseSwitch;
   }
@@ -3765,6 +3770,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         mode: 'unified',
         spot: new Map(),
         actionsToday: 0,
+        actionsDay: this.venueDay(),
         modeTest: { unreported: false, refuseSwitch: null },
         hedged: new Set(),
         vaults: new Map(),
@@ -4048,6 +4054,22 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     return { definite: true, accepted: true, venueRef: null, order: null, legs: [cancel, leg], asOf: now };
   }
 
+  /** The venue's day on its own clock (UTC, TEST rule), the day the daily action count belongs to. */
+  private venueDay(): string {
+    return this.clock().toISOString().slice(0, 10);
+  }
+
+  /** The account with its daily action count for today: a count from an earlier day starts again at 0. */
+  private actionsOf(account: UserVenueAccount): AccountState {
+    const state = this.account(account);
+    const today = this.venueDay();
+    if (state.actionsDay !== today) {
+      state.actionsToday = 0;
+      state.actionsDay = today;
+    }
+    return state;
+  }
+
   /** Several cancels signed once: each order answered on its own, in the order named. */
   private applyCancels(prepared: PreparedVenueAction, intent: CancelUserOrdersIntent): VenueSubmitOutcome {
     const refusal = this.refusalAtSubmit(prepared);
@@ -4060,7 +4082,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private apply(prepared: PreparedVenueAction): VenueSubmitOutcome {
     // The venue's daily action limit for the account's mode (J-derivatives-29 #10): an order past it is refused in the
     // venue's words, and nothing is placed. `submit` has already counted this action.
-    const counted = this.account(prepared.account);
+    const counted = this.actionsOf(prepared.account);
     const limit = this.dailyActionLimit(counted.mode);
     const kind = prepared.intent.kind;
     if ((kind === 'place_order' || kind === 'place_orders' || kind === 'replace_order') && limit !== null && counted.actionsToday > limit)
