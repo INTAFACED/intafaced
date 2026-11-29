@@ -103,9 +103,17 @@ describe('feature registry (UI-SPEC 3.4)', () => {
     }
     expect(rowFor('/bank/ramps/new')?.status, '/bank/ramps/new').toBe('live');
     expect(rowFor('/uc/assets')?.status, '/uc/assets').toBe('live');
+    // The TEST seed (local-test-seed.mjs) loads Earn pools and Loan products on every journeys stack, so both
+    // rooms load real data with no refusal, proven by their journeys on main.
+    for (const [path, journey] of [
+      ['/bank/earn', /J-bank-08 #1/],
+      ['/bank/loans', /J-bank-09 #1/],
+    ] as const) {
+      expect(rowFor(path)?.status, path).toBe('live');
+      expect(rowFor(path)?.checked, path).toMatch(/Real-app journeys run \d+ /);
+      expect(rowFor(path)?.checked, path).toMatch(journey);
+    }
     for (const [path, blocker] of [
-      ['/bank/earn', /operators/],
-      ['/bank/loans', /operators/],
       ['/bank/cards', /bank\.no_card_issuer/],
       ['/bank/ramps', /rail\.bank/],
       ['/bank/analytics', /proves this room/],
