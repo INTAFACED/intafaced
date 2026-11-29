@@ -1963,3 +1963,121 @@ fn router_omitted_mark_is_fine_do_not_require_a_mark() {
     assert_eq!(body.get("accepted"), Some(&Json::Bool(true)));
     assert_eq!(engine_bids(&door), lv(&[("99", "2")]));
 }
+
+#[test]
+fn a_duplicate_retry_moves_no_due_option_off_the_book_without_a_journal_record() {
+    use service_kit::json::Json;
+    use service_kit::money::parse_amount;
+    use service_kit::time::v8_date_parse;
+    use std::sync::atomic::{AtomicI64, Ordering};
+    use std::sync::{Arc, Mutex};
+    use svc_matching::book::types::{EngineOrder, Opt, OrderType, Side, Tif};
+    use svc_matching::engine::{EngineParts, EventBus, MatchingEngine, MemoryEventBus, Published};
+    use svc_matching::journal::io::{EngineJournal, MemoryJournal};
+    use svc_matching::journal::record::JournalCommand;
+    use svc_matching::journal::replay::MemorySnapshotSink;
+
+    static NOW: AtomicI64 = AtomicI64::new(0);
+    fn clock() -> i64 {
+        NOW.load(Ordering::SeqCst)
+    }
+    struct SharedBus(Arc<Mutex<Vec<Published>>>);
+    impl EventBus for SharedBus {
+        fn publish(&mut self, name: &str, payload: &Json, key: &str) -> Result<(), String> {
+            self.0.lock().unwrap().push(Published {
+                name: name.to_owned(),
+                payload: payload.clone(),
+                key: key.to_owned(),
+            });
+            Ok(())
+        }
+    }
+
+    let before = v8_date_parse("2026-06-01T00:00:00.000Z").unwrap();
+    let expiry = "2026-09-01T00:00:00.000Z";
+    let after = v8_date_parse("2026-10-01T00:00:00.000Z").unwrap();
+    NOW.store(before, Ordering::SeqCst);
+
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let mut live = MatchingEngine::new(EngineParts {
+        journal: Box::new(MemoryJournal::new()),
+        bus: Box::new(SharedBus(events.clone())),
+        clock,
+        expiry_clock: true,
+        snapshot_every: 0,
+        sink: Box::new(MemorySnapshotSink::default()),
+        enabled: true,
+        spread_fills: true,
+    });
+
+    let opt_id = "11111111-1111-4111-8111-111111111111";
+    let mut opt = EngineOrder::new(
+        opt_id,
+        "writer",
+        OrderType::Limit,
+        Side::Sell,
+        parse_amount("1").unwrap(),
+        Some(parse_amount("99").unwrap()),
+        Tif::Gtc,
+    );
+    opt.strike = Opt::Some(parse_amount("100").unwrap());
+    opt.expiry = Opt::Some(expiry.to_owned());
+    assert!(
+        live.submit("BTC/USDT", &opt, None)
+            .unwrap()
+            .resting
+            .is_some()
+    );
+
+    let plain = EngineOrder::new(
+        "22222222-2222-4222-8222-222222222222",
+        "buyer",
+        OrderType::Limit,
+        Side::Buy,
+        parse_amount("1").unwrap(),
+        Some(parse_amount("90").unwrap()),
+        Tif::Gtc,
+    );
+    assert!(
+        live.submit("BTC/USDT", &plain, None)
+            .unwrap()
+            .resting
+            .is_some()
+    );
+
+    NOW.store(after, Ordering::SeqCst);
+    let records = live.journal().read().unwrap().len();
+    let published = events.lock().unwrap().len();
+    let retry = live.submit("BTC/USDT", &plain, None).unwrap();
+    assert!(!retry.accepted);
+    assert_eq!(
+        retry.rejected.as_ref().map(|r| r.code.as_str()),
+        Some("duplicate_order_id")
+    );
+    // The retry is not journalled, so it moves nothing: the due option stays until a journalled input pulls it.
+    assert_eq!(live.journal().read().unwrap().len(), records);
+    assert_eq!(events.lock().unwrap().len(), published);
+    assert!(
+        live.resting_orders(Some("BTC/USDT"))
+            .iter()
+            .any(|o| o.order_id == opt_id),
+        "a duplicate retry removed the due option from the live book with no journal record"
+    );
+
+    let mut copy = MemoryJournal::new();
+    for r in live.journal().read().unwrap() {
+        copy.append(&JournalCommand(r.0.clone())).unwrap();
+    }
+    let mut recovered = MatchingEngine::new(EngineParts {
+        journal: Box::new(copy),
+        bus: Box::new(MemoryEventBus::default()),
+        clock,
+        expiry_clock: true,
+        snapshot_every: 0,
+        sink: Box::new(MemorySnapshotSink::default()),
+        enabled: true,
+        spread_fills: true,
+    });
+    recovered.recover().unwrap();
+    assert_eq!(recovered.serialize(), live.serialize());
+}
