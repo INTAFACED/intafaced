@@ -39,9 +39,10 @@ function memoryStore(): BridgeTransferStore & { rows: BridgeTransferRecord[] } {
   let n = 0;
   return {
     rows,
-    async insert(row) {
+    async insert(row, maxWaiting) {
       const prior = rows.find((r) => r.wallet === row.wallet && r.key === row.key);
       if (prior) return { ...prior };
+      if (rows.filter((r) => r.wallet === row.wallet && r.state === 'awaiting_burn').length >= maxWaiting) return 'full';
       const stored: BridgeTransferRecord = {
         ...row,
         id: `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
@@ -169,6 +170,18 @@ describe('bridge transfers: start', () => {
     await expect(startTransfer(w.deps, { ...START, wallet: OTHER, clientKey: 'bridge-key-over' })).resolves.toMatchObject({
       state: 'awaiting_burn',
     });
+  });
+
+  it('preserves the waiting count when two tabs start a transfer at once (#10030)', async () => {
+    const w = world();
+    for (let i = 0; i < MAX_WAITING_PER_WALLET - 1; i++) await startTransfer(w.deps, { ...START, clientKey: `bridge-fill-${i}` });
+    const results = await Promise.allSettled([
+      startTransfer(w.deps, { ...START, clientKey: 'bridge-tab-one' }),
+      startTransfer(w.deps, { ...START, clientKey: 'bridge-tab-two', amount: '2' }),
+    ]);
+    expect(await w.store.countWaiting(WALLET)).toBe(MAX_WAITING_PER_WALLET);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(results).toContainEqual({ status: 'rejected', reason: refusal(BRIDGE_TOO_MANY_WAITING) });
   });
 });
 
