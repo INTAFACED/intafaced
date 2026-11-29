@@ -90,6 +90,7 @@ test("J-ops-console-04 #1 freezes an account with a reason: identity records it 
   const reason = `LOCAL TEST J-ops-console-04 freeze ${tag}`;
   await page.getByRole('textbox', { name: 'Reason', exact: true }).fill(reason);
   await page.getByLabel(/I reviewed this account/).check();
+  const frozenAt = Date.now();
   await page.getByRole('button', { name: 'Restrict access' }).click();
   await expect(page.getByRole('status')).toContainText('Account restricted.');
   await expect(page.getByRole('heading', { name: 'Restricted' })).toBeVisible();
@@ -136,12 +137,20 @@ test("J-ops-console-04 #1 freezes an account with a reason: identity records it 
   await expect(page.getByText(FUNDS, { exact: true })).toBeVisible();
   await stepPicture(page);
 
-  // Every agent permission stored for the customer is revoked and their scheduled agent order stopped: two founders lift
-  // the freeze, which restores neither, and the customer's own sign-in reads both from svc-agents. svc-agents applies
-  // identity's announcement of the freeze, so it is read until it lands.
+  // Every agent permission stored for the customer is revoked and their scheduled agent order stopped by the freeze: two
+  // founders lift it, which restores neither, and the customer's own sign-in reads both from svc-agents, polled until
+  // identity's announcement has landed. svc-agents revokes the consent and cancels the schedule in one transaction, and
+  // the consent's own revoke time falls after the freeze and before the lift, so the freeze did it, not the lift.
+  const liftAt = Date.now();
   await staffRestoreCurrent(userId, `LOCAL TEST J-ops-console-04 lift ${tag}`);
   const after = await api(who);
   await expect
     .poll(() => held(after), { timeout: 30_000, message: 'the freeze left an agent permission or a scheduled agent order live' })
     .toEqual({ consents: [{ dataClass: 'own_data', state: 'withdrawn' }], schedules: [{ state: 'cancelled', nextDueAt: null }] });
+  const [revoked] = body200(
+    await after.get(`/api/agents/trpc/own.consents.list?input=${encodeURIComponent(JSON.stringify({ id: agentId }))}`),
+  ).result.data;
+  const revokedAt = Date.parse(revoked.revokedAt);
+  expect(revokedAt, 'the consent was revoked after the freeze').toBeGreaterThanOrEqual(frozenAt - 1_000);
+  expect(revokedAt, 'the consent was revoked while the account was frozen, before the lift').toBeLessThan(liftAt);
 });
