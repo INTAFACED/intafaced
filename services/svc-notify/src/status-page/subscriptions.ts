@@ -403,7 +403,11 @@ export class StatusSubscriptions {
         subject: `Scheduled maintenance: ${notice.title}`,
         text: `${notice.title}\n\nScheduled to start at ${notice.startsAt?.toISOString() ?? 'a time not set'} (UTC).\n\nChoose what you get: ${this.deps.mailer.origin}/status/manage?token=${token}\nStop these updates: ${this.deps.mailer.origin}/status/unsubscribe?token=${token}`,
       });
-      if (outcome && (outcome.status === 'failed' || (outcome.status === 'refused' && outcome.code === 'vendor.email'))) undelivered += 1;
+      if (
+        outcome === 'busy' ||
+        (outcome && (outcome.status === 'failed' || (outcome.status === 'refused' && outcome.code === 'vendor.email')))
+      )
+        undelivered += 1;
     }
     return { undelivered };
   }
@@ -431,14 +435,19 @@ export class StatusSubscriptions {
     }
   }
 
-  private async deliverEmail(subscriber: Subscriber, event: string, mail: { subject: string; text: string }): Promise<MailOutcome | null> {
+  /** `null`: the row is already settled; `'busy'`: another send holds its lease, so it is not settled yet. */
+  private async deliverEmail(
+    subscriber: Subscriber,
+    event: string,
+    mail: { subject: string; text: string },
+  ): Promise<MailOutcome | 'busy' | null> {
     const key = deliveryKey(event, subscriber, 'email');
     const at = this.now();
     const row = await this.deps.store.claimDelivery({ key, subscriberId: subscriber.id, event, channel: 'email' }, at);
     if (row.status === 'accepted' || row.status === 'refused') return null;
     // Another fan-out of the same event is sending this row now: it settles it.
     const lease = new Date(at.getTime() + DELIVERY_LEASE_MS);
-    if (!(await this.deps.store.takeDelivery(key, at, lease))) return null;
+    if (!(await this.deps.store.takeDelivery(key, at, lease))) return 'busy';
     let outcome: MailOutcome;
     try {
       outcome = await this.deps.mailer.send({ to: subscriber.email, ...mail, key });
