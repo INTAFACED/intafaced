@@ -128,6 +128,8 @@ export const JOURNEY_CI = [
   // Every shard's stack setup, which the journeys revert's probes run too (project-state#4151).
   'tooling/ci/journey-shard.sh',
   'tooling/ci/journey-shard.test.mjs',
+  // test-infra runs it on every shard's Postgres before the schemas are made (#10680).
+  'tooling/ci/postgres-skip-durability.sh',
   // Which earlier commits' journeys runs count for a head (#11076): the seal and the touch job read it.
   'tooling/ci/journey-carry.mjs',
   'tooling/ci/journey-carry.test.mjs',
