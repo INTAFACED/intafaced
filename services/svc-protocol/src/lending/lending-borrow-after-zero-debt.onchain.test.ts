@@ -119,7 +119,12 @@ describe('IsolatedLendingMarket: a borrow after all debt is repaid (#10332)', ()
     await a.publicClient.request({ method: 'evm_increaseTime' as never, params: [365 * 24 * 3600] as never });
     await a.publicClient.request({ method: 'evm_mine' as never, params: [] as never });
 
-    await send(a, bor, tokenAbi, 'mint', [alice.deployer, PRINCIPAL]);
+    // Interest runs on the shared chain's clock, which other suites may have moved on: fund the repay from the debt
+    // actually owed (twice it, so the next block's interest is covered), not from a fixed year's figure.
+    await send(a, market, marketAbi, 'accrue', []);
+    const aliceOwes = await read('debtOf', [alice.deployer]);
+    expect(aliceOwes).toBeGreaterThan(PRINCIPAL);
+    await send(a, bor, tokenAbi, 'mint', [alice.deployer, 2n * aliceOwes]);
     await send(alice, bor, tokenAbi, 'approve', [market, MAX]);
     await send(alice, market, marketAbi, 'repay', [MAX]);
 
