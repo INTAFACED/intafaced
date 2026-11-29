@@ -22,7 +22,7 @@ import { NO_PAUSES, botOrdersHalted, newBotPausedReason, type PauseSnapshot } fr
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertPlaceEligible } from '../spot/place-eligibility.js';
 import { engineActor } from '../venue/protections.js';
-import { UserVenueDoorError, type UserVenueDoor } from '../venue/user-venue-door.js';
+import { isInteractive, UserVenueDoorError, type UserVenueDoor } from '../venue/user-venue-door.js';
 import { floorTo } from '../grid/plan.js';
 import type {
   BasketRow,
@@ -884,7 +884,7 @@ export class RecurringBuys {
   private async view(principal: Principal, rule: RecurringRule, withNext = true): Promise<RecurringView> {
     const venue = await this.deps.door.venue();
     let next: RecurringNext | null = null;
-    if (rule.status === 'signing' && withNext) {
+    if (rule.status === 'signing' && withNext && isInteractive(principal)) {
       const answer = await this.deps.door.prepare(principal, {
         owner: rule.owner,
         signer: { role: 'owner', address: rule.owner },

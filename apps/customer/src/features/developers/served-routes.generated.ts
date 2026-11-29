@@ -228,7 +228,6 @@ export const SERVED_ROUTES: readonly string[] = [
   'POST /api/v1/quant/live-runs/:id/submit private trade:write',
   'POST /api/v1/quant/live-runs/:id/test/kill-process private trade:write',
   'POST /api/v1/recurring private trade:write',
-  'POST /api/v1/recurring/:id/permission private trade:write',
   'POST /api/v1/recurring/:id/stop private trade:write',
   'POST /api/v1/recurring/:id/top-up private trade:write',
   'POST /api/v1/signals/webhook/:webhookId public trade:write',

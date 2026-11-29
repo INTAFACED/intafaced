@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { journeyState, stepState, toUnits } from './stack.mjs';
+import { api, journeyState, stepState, toUnits } from './stack.mjs';
 import { keyHolder, makeKey, withKey } from './developer.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { otherTraderKey, otherTraderRun, testDeposit, venueBalance, venueForThisFile, venueRecord } from './venue.mjs';
@@ -25,6 +25,7 @@ const run = journeyState(`${J}-venue-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 const DAY = 86_400_000;
 const MAKER = 'jrv-maker';
 const TOPUP_CAP = '100';
+const RULES = '/api/trade/trpc/bots.recurring';
 
 test.describe.configure({ mode: 'default' });
 test.use({ actionTimeout: 15_000 });
@@ -156,16 +157,25 @@ test(`${J} #6 creates a recurring buy rule twice with one key and tops up past t
   expect(other.status, said(other)).toBe(409);
   expect(other.body.intafacedCode).toBe('trade.recurring_request_conflict');
 
-  // The wallet signs the recurring-buy agent permission once, on the venue's own typed data; the rule starts and its
-  // first run buys at once, under the run's own key.
-  const t = a.body.next.typedData;
+  // No key can grant authority over the venue account: the key's rule waits for the person, and is never asked to sign.
+  expect([a.body.status, a.body.next]).toEqual(['signing', null]);
+  expect(a.body.approve).toMatch(/your own signed-in session/);
+
+  // The person approves the recurring-buy agent permission with their wallet in their own signed-in session, as Manage
+  // does (setup for the runs: the step's words start from the rule being made); its first run buys at once.
+  const web = await api(state('who'));
+  const read = await web.get(`${RULES}.get?input=${encodeURIComponent(JSON.stringify({ ruleId: id }))}`);
+  expect(read.status, JSON.stringify(read.body).slice(0, 300)).toBe(200);
+  const next = read.body.result.data.next;
+  const t = next.typedData;
   const wallet = privateKeyToAccount(state('walletKey'));
   const signature = await wallet.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
-  const signed = await call('POST', `/api/v1/recurring/${id}/permission`, {
-    actionKey: a.body.next.actionKey,
-    signature: { digest: a.body.next.digest, signature, signedBy: owner },
+  const signed = await web.post(`${RULES}.submitPermission`, {
+    ruleId: id,
+    actionKey: next.actionKey,
+    signature: { digest: next.digest, signature, signedBy: owner },
   });
-  expect(signed.status, said(signed)).toBe(200);
+  expect(signed.status, JSON.stringify(signed.body).slice(0, 300)).toBe(200);
   await expect.poll(async () => (await rule(id)).status).toBe('active');
   await runsUntil(id, 1);
   // A day goes by: the second run.

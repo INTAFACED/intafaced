@@ -347,6 +347,31 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     expect(done.slots.map((s) => s.outcome)).toEqual(['bought', 'skipped_not_permitted']);
   });
 
+  it('made by an API key, the rule waits in signing and is never asked to sign: the person signs in their own session', async () => {
+    await approveBuilder();
+    const viaKey = { ...person, kid: 'key-recurring-0001' } as Principal;
+    const made = await recurring.create(
+      viaKey,
+      {
+        clientRequestId: `recurring-${id('k')}`,
+        owner,
+        funding: 'venue',
+        basket: [{ symbol: SYMS[0]!, weightPct: '100' }],
+        amount: '10',
+        frequency: 'daily',
+        maxInvestment: null,
+      },
+      REGION,
+    );
+    expect([made.status, made.next]).toEqual(['signing', null]);
+    expect((await recurring.get(viaKey, made.ruleId)).next).toBeNull();
+    // Nothing was prepared for the key to sign: the door holds no agent permission for this rule yet.
+    expect(await door.stored(person, recurringAgentKey(owner, made.venue.agentAddress))).toBeNull();
+    const active = await sign(await recurring.get(person, made.ruleId));
+    expect(active.status).toBe('active');
+    expect(active.slots.map((s) => s.outcome)).toEqual(['bought']);
+  });
+
   it('tops up once per key: the most to invest rises by the amount, the same key again raises nothing, and the next slot runs', async () => {
     await approveBuilder();
     const rule = await sign(await create({ maxInvestment: '15' }));

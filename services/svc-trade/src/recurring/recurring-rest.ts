@@ -2,13 +2,13 @@
  * The recurring buy's public API (CB-bots-api-signal-12; J-copy-bots-otc-19 #6): the same `RecurringBuys` the web's
  * `trade.bots.recurring.*` doors call, so a key gets the web's rules, codes and idempotency. The rule trades only on the
  * person's own venue account, under the recurring-buy agent permission their wallet signs; INTAFACED holds and moves
- * nothing, and no key can withdraw.
+ * nothing, and no key can withdraw. A rule made by a key waits in `signing` until the person approves that permission in
+ * their own signed-in session: no key may grant authority over the venue account (user-venue-door.ts assertInteractive).
  *
  *   GET   /api/v1/recurring                 scope: trade:read + jurisdiction(module=trade)  (the caller's rules, newest first)
  *   GET   /api/v1/recurring/:id             scope: trade:read + jurisdiction
  *   GET   /api/v1/recurring/:id/runs        scope: trade:read + jurisdiction  (each run in order, with its status and orders)
  *   POST  /api/v1/recurring                 scope: trade:write + jurisdiction  (idempotent on clientId)
- *   POST  /api/v1/recurring/:id/permission  scope: trade:write + jurisdiction  (the wallet's signed agent permission)
  *   PATCH /api/v1/recurring/:id             scope: trade:write + jurisdiction  (the next runs' amount, the most to invest)
  *   POST  /api/v1/recurring/:id/top-up      scope: trade:write + jurisdiction  (idempotent on clientId; the owner's cap)
  *   POST  /api/v1/recurring/:id/stop        scope: trade:write + jurisdiction  (ends it; what it bought is sold once)
@@ -47,15 +47,6 @@ const createBody = z.object({
   maxInvestment: typed,
 });
 
-const permissionBody = z.object({
-  actionKey: z.string().min(3).max(200),
-  signature: z.object({
-    digest: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
-    signature: z.string().regex(/^0x[0-9a-fA-F]+$/),
-    signedBy: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
-  }),
-});
-
 const amendBody = z.object({ amount: typed, maxInvestment: typed });
 const topUpBody = z.object({ clientId: z.string().max(120), amount: typed });
 
@@ -68,8 +59,11 @@ const HTTP_STATUS: Record<string, [number, string]> = {
 };
 
 /** A rule as the API reads it: `id` first, then every field the web's view carries. */
+const SIGN_IN_SESSION =
+  'Approve the recurring-buy agent permission with your wallet in your own signed-in session (Recurring buys, Manage): no API key can grant it. Until then the rule buys nothing.';
+
 function presentRecurringRule(view: RecurringView) {
-  return { id: view.ruleId, ...view };
+  return { id: view.ruleId, ...view, ...(view.status === 'signing' ? { approve: SIGN_IN_SESSION } : {}) };
 }
 
 /** The rule's runs in order, each with its number, status, what it spent and its venue orders. */
@@ -154,14 +148,6 @@ export function attachRecurringRestRoutes(app: FastifyInstance, recurring: Recur
     return answer(reply, async (r) =>
       presentRecurringRule(await r.create(principal, { clientRequestId: clientId, funding: 'venue', ...rest }, deps.regionOf(req) ?? '')),
     );
-  });
-
-  app.post<{ Params: { id: string } }>('/api/v1/recurring/:id/permission', privateWrite, async (req, reply) => {
-    const principal = admit(req, reply, 'trade:write');
-    if (!principal) return;
-    const body = permissionBody.safeParse(req.body);
-    if (!body.success) return malformed(reply, 'agent permission', body.error);
-    return answer(reply, async (r) => presentRecurringRule(await r.submitPermission(principal, { ruleId: req.params.id, ...body.data })));
   });
 
   app.patch<{ Params: { id: string } }>('/api/v1/recurring/:id', privateWrite, async (req, reply) => {

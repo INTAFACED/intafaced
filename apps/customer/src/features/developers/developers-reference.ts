@@ -2193,15 +2193,8 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     path: '/api/v1/recurring',
     product: 'spot',
 
-    summary: 'Save a recurring buy of a basket on your own venue account; the same clientId returns the same rule',
-  },
-  {
-    name: 'submitRecurringBuyPermission',
-    method: 'POST',
-    path: '/api/v1/recurring/:id/permission',
-    product: 'spot',
-
-    summary: 'Send the recurring-buy agent permission your wallet signed; it can place and cancel orders and never withdraw',
+    summary:
+      'Save a recurring buy of a basket on your own venue account; the same clientId returns the same rule. It buys once you approve its agent permission in your own signed-in session',
   },
   {
     name: 'amendRecurringBuy',
