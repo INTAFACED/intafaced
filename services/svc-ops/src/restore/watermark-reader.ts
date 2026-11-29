@@ -1,5 +1,5 @@
 import type { RestoreService, RestoreWatermarkRead, ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
-import { restoreWatermarkReadSchema } from '@intafaced/contracts/ops-restore-watermarks';
+import { RESTORE_SERVICES, restoreWatermarkReadSchema } from '@intafaced/contracts/ops-restore-watermarks';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { OPS_RESTORE_WATERMARK_UNAVAILABLE } from '../codes.js';
 
@@ -84,4 +84,15 @@ export function createWatermarkReader(options: {
       }
     },
   };
+}
+
+/**
+ * The integrity to keep with a stamp: the service's own, read live as the stamp is recorded, only when its live position
+ * is the stamped watermark. Any other answer keeps none, and that stamp is judged by position alone.
+ */
+export async function stampIntegrity(reader: WatermarkReader | undefined, service: string, watermark: string): Promise<string | null> {
+  const name = RESTORE_SERVICES.find((s) => s === service.replace(/^svc-/, ''));
+  if (!reader || name === undefined) return null;
+  const read = await reader.read(name);
+  return read.ok && read.value.position === watermark ? read.value.integrity : null;
 }
