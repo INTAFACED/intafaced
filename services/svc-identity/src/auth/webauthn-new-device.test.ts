@@ -102,13 +102,13 @@ function makePasskeySql(stored: StoredWebAuthnCredential): Sql {
     return [];
   };
 
-  const sql = Object.assign(exec, {
+  const sql: Sql = Object.assign(exec, {
     json: (v: unknown) => v,
     begin: async (_isolationOrFn: unknown, maybeFn?: (tx: Sql) => Promise<unknown>) => {
       const fn = typeof _isolationOrFn === 'function' ? (_isolationOrFn as (tx: Sql) => Promise<unknown>) : maybeFn!;
-      return fn(sql as unknown as Sql);
+      return fn(sql);
     },
-  }) as unknown as Sql;
+  }) as never;
   return sql;
 }
 
