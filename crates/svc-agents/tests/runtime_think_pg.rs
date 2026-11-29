@@ -1797,5 +1797,9 @@ fn closing_during_a_completion_leaves_no_window_open() {
 
     let closed = closed.unwrap_or_else(|_| runtime::close_settled(&x, &session.id).unwrap());
     assert_eq!(closed.status, "closed");
-    assert!(meter::open_windows(w.pool(), &session.id).unwrap().is_empty());
+    assert!(
+        meter::open_windows(w.pool(), &session.id)
+            .unwrap()
+            .is_empty()
+    );
 }

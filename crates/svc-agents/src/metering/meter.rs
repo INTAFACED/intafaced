@@ -786,21 +786,26 @@ pub fn is_sealed(pool: &Pool, session_id: &str, window_id: &str) -> Result<bool,
 /// `openWindows`: every window of a session that still needs settle work: unsealed, or sealed and unpaid (a crash
 /// between seal and post). A zero window seals with no charge and is not returned.
 pub fn open_windows(pool: &Pool, session_id: &str) -> Result<Vec<String>, MeterError> {
-    let rows = db::with_client(pool, |c| {
-        Ok(c.query(
-            &format!(
-                "SELECT w.window_id FROM agents.usage_windows w
-                  WHERE w.session_id = $1::text::uuid AND (w.sealed_at IS NULL OR {UNPAID})
-                  ORDER BY w.window_id ASC"
-            ),
-            &[&session_id],
-        )?)
-    })?;
-    Ok(rows
-        .iter()
-        .map(|r| r.try_get(0))
-        .collect::<Result<_, _>>()
-        .map_err(StoreError::from)?)
+    db::with_client(pool, |c| {
+        open_windows_in(c, session_id).map_err(StoreError::from)
+    })
+    .map_err(MeterError::from)
+}
+
+/// \`openWindows\` read inside the caller's transaction (the session close reads it under the session's lock).
+pub fn open_windows_in(
+    c: &mut impl GenericClient,
+    session_id: &str,
+) -> Result<Vec<String>, postgres::Error> {
+    let rows = c.query(
+        &format!(
+            "SELECT w.window_id FROM agents.usage_windows w
+              WHERE w.session_id = $1::text::uuid AND (w.sealed_at IS NULL OR {UNPAID})
+              ORDER BY w.window_id ASC"
+        ),
+        &[&session_id],
+    )?;
+    rows.iter().map(|r| r.try_get(0)).collect::<Result<_, _>>()
 }
 
 /// A transaction body's failure: the database's (retried when it is a serialization failure or a deadlock) or the
