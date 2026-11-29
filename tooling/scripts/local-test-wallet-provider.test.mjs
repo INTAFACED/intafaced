@@ -379,6 +379,21 @@ test('J-wallet-24: the page reads the chain through the provider, read-only meth
   assert.equal((await none.read({ method: 'eth_blockNumber', params: [] })).status, 503);
 });
 
+test('#11353: a read names its chain and goes to that chain’s own node; a chain with no node of its own is not answered', async () => {
+  const calls = [];
+  const node = (id) => async (method) => (calls.push([id, method]), id);
+  const provider = createTestWalletProvider({ origins: [ORIGIN], accounts, rpc: node('0x14a34'), nodes: { 421614: node('0x66eee') } });
+  assert.deepEqual((await provider.read({ method: 'eth_chainId', params: [], chainId: 421614 })).body, { result: '0x66eee' });
+  assert.deepEqual((await provider.read({ method: 'eth_chainId', params: [], chainId: 84532 })).body, { result: '0x14a34' });
+  assert.deepEqual((await provider.read({ method: 'eth_chainId', params: [] })).body, { result: '0x14a34' });
+  assert.deepEqual(calls, [
+    ['0x66eee', 'eth_chainId'],
+    ['0x14a34', 'eth_chainId'],
+    ['0x14a34', 'eth_chainId'],
+  ]);
+  assert.equal((await provider.read({ method: 'eth_chainId', params: [], chainId: 'x' })).status, 400);
+});
+
 test('J-wallet-24 #4: a transaction is signed and sent only after the passkey, once per nonce, and is the wallet’s own', async () => {
   const sentRaw = [];
   const rpc = async (method, params) => {
