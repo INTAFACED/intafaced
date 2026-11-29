@@ -46,6 +46,8 @@ import { createReadOwners, createVenueLinksClient, createVenueWithdrawalsClient,
 import { SafetyCases, SqlSafetyBook } from './safety-cases.js';
 import { createTicketKbLoopObserver } from './ticket-kb-loop-observation.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { testAgeDoorOpen } from '@intafaced/service-kit';
+import { ageGuestLink } from './test-age-door.js';
 
 // §9 — register the TracerProvider before the first span is created.
 registerProcessHooks(
@@ -61,6 +63,7 @@ registerProcessHooks(
  * svc-support — tickets + KB + operator queue (ops.support).
  * Durable Postgres store. No ledger. No balances.
  */
+const testAgeDoor = testAgeDoorOpen(process.env);
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
   ssl: env.DATABASE_SSL ? 'require' : false,
@@ -373,6 +376,12 @@ const app = await createSupportHttpApp({
   identitySecret: env.INTERNAL_SERVICE_SECRET,
   loop,
   logLevel: env.LOG_LEVEL,
+  testAge: {
+    open: testAgeDoor,
+    internalSecret: env.INTERNAL_SERVICE_SECRET,
+    s2s: s2s.serviceVerifier && s2s.s2sMode ? { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } : undefined,
+    subjects: { guest_link: ageGuestLink(sql) },
+  },
 });
 
 await app.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
