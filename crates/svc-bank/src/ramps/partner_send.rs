@@ -10,8 +10,10 @@
 //!
 //! Every check comes before the partner is asked: the money must be at the partner, the security lock and the owner's
 //! self-freeze open, the network one the registry lists for the coin, the address an address on it and clear of the
-//! fraud and sanctions lists (a blank sanctions list refuses), and the amount with its fee within what the partner
-//! lets go now (its purchase holds left out). A partner that does not say its fee is "not known", and nothing is sent.
+//! fraud and sanctions lists (a blank sanctions list refuses), the address a ready entry of the person's address book
+//! (saved for the coin on the network, approved, past its cooling-off: the gate svc-pay's withdrawal passes too), and
+//! the amount with its fee within what the partner lets go now (its purchase holds left out). A partner that does not
+//! say its fee is "not known", and nothing is sent.
 
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
@@ -24,7 +26,7 @@ use crate::partner::{AccountRef, SendOutRequest, SentTo, balance_not_known, refu
 use crate::spaces::space::with;
 use crate::transfers::ports::assert_holds_open;
 
-use super::book::customer::withdraw_networks;
+use super::book::customer::{Book, sendable_state, withdraw_networks};
 use super::book::fraud;
 use super::refs::{is_evm_address_ref, js_trim};
 use super::{Deps, sanctions};
@@ -154,6 +156,7 @@ pub fn quote(d: &Deps<'_>, ask: &Ask<'_>) -> Result<Quote, Refusal> {
         Some(&network),
         &address,
     )?;
+    address_ready(d, ask.user_id, &asset, &network, label, &address)?;
     let account = AccountRef::main(ask.user_id, &asset);
     let seen = bank.balance(&account, d.now);
     if seen.amount.is_none() || seen.as_of.is_none() {
@@ -184,6 +187,54 @@ pub fn quote(d: &Deps<'_>, ask: &Ask<'_>) -> Result<Quote, Refusal> {
         withdrawable,
         held_at: bank.label(),
     })
+}
+
+/// The address-book gate every send out to an outside address passes, as svc-pay's withdrawal does: the address saved
+/// for this coin on this network, approved by its emailed link or another device, and past its cooling-off.
+fn address_ready(
+    d: &Deps<'_>,
+    user_id: &str,
+    asset: &str,
+    network: &str,
+    label: &str,
+    address: &str,
+) -> Result<(), Refusal> {
+    let book = Book {
+        store: d.store,
+        ledger: d.ledger,
+        lock: d.transfers.lock.as_ref(),
+        settings: &d.w.settings,
+        now: d.now,
+    };
+    let s = sendable_state(&book, user_id, asset, network, address)?;
+    let why = match s.state {
+        "ready" => return Ok(()),
+        "not_saved" => format!(
+            "This address is not in your address book for {asset}. Save it there and approve it first"
+        ),
+        "other_network" => format!(
+            "This address is saved for another network, not {label}. Save it for {label} first"
+        ),
+        "approval_pending" => {
+            "This address has not been approved yet. Approve it from the link we emailed".to_owned()
+        }
+        "cooling" => format!(
+            "This address is still in its cooling-off period{}",
+            s.cooling_off_ends_at
+                .map(|t| format!(", until {t}"))
+                .unwrap_or_default()
+        ),
+        "cooling_unset" => {
+            "No cooling-off period is published for new addresses, so none can be sent to yet"
+                .to_owned()
+        }
+        "locked" => "Your security lock is on, so nothing can be sent while it holds".to_owned(),
+        _ => "This saved address cannot be used".to_owned(),
+    };
+    Err(refuse(
+        "bank.partner_send_address_not_ready",
+        format!("{why}. Nothing was sent"),
+    ))
 }
 
 /// The send's business key: this person's request.

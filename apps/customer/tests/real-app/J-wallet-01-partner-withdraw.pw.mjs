@@ -1,11 +1,12 @@
-// World: book
+// World: book, stack
 import { randomBytes } from 'node:crypto';
 import { test, expect } from './journey.mjs';
-import { api, journeyState } from './stack.mjs';
+import { api, journeyState, tool } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
 import { signInWithCode } from './merchant.mjs';
 import { totpLib } from './withdraw-addresses.mjs';
+import { withdrawKit } from './wallet-withdraw.mjs';
 import { fundAtPartner, holdAtPartner, partnerBookMoves, partnerMainBalance, setPartner } from './partner.mjs';
 import { LOCAL_TEST_SANCTIONED_ADDRESS } from '../../../../tooling/scripts/local-test-facts.mjs';
 
@@ -16,7 +17,10 @@ import { LOCAL_TEST_SANCTIONED_ADDRESS } from '../../../../tooling/scripts/local
 // It is no step of J-wallet-01 (#3 holds the partner's holds on the same view), so it is a part file with its own person.
 // Laptop (1440x900) and phone (390x844) each send once, each confirmed with a fresh authenticator code ("Confirm it's
 // you"), as any withdrawal is. TEST setup: the person's bank money held at the TEST partner (`testPartner.set({ custody:
-// 'off' })`), TEST 100 USDT paid in there, then an authenticator app added. Every figure is TEST.
+// 'off' })`), TEST 100 USDT paid in there, then an authenticator app added, and one TEST outside address on TEST Base
+// and one on TEST Ethereum saved to the address book, each approved by its emailed link and past its cooling-off (the
+// wait stood in for by `local-test-stack.mjs age-addresses`): a send out goes only to a ready address, as svc-pay's
+// withdrawal does. Every figure is TEST.
 const J = 'J-wallet-01';
 const run = journeyState(`${J}-partner-withdraw-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 const PARTNER_BANK = 'TEST partner bank';
@@ -29,7 +33,8 @@ test.describe.configure({ mode: 'default' });
 
 function state() {
   const s = run.read();
-  if (!s.account || !s.secret) throw new Error(`${J}'s partner Withdraw TEST setup made no account, so this check has no one to act as`);
+  if (!s.account || !s.secret || !s.base || !s.ethereum)
+    throw new Error(`${J}'s partner Withdraw TEST setup made no account, so this check has no one to act as`);
   return s;
 }
 const account = () => state().account;
@@ -43,9 +48,14 @@ async function freshCode() {
   return next.code;
 }
 
+const { saveAndApprove } = withdrawKit(J, run);
+
+/** A fresh TEST outside address: nobody's, on no list. */
+const outsideAddress = () => `0x${randomBytes(20).toString('hex')}`;
+
 test.beforeAll(async ({ browser }) => {
   if (process.env.JOURNEY_RUN_ID && run.read().account) return;
-  test.setTimeout(240_000);
+  test.setTimeout(480_000);
   const page = await browser.newPage();
   try {
     const who = await signUp(page, 'jwpw');
@@ -58,14 +68,17 @@ test.beforeAll(async ({ browser }) => {
     await signIn(page, who);
     const { totp } = await totpLib();
     const { secret, step } = await addAuthenticator(page, totp);
-    run.reset({ account: who, secret, step });
+    const base = outsideAddress();
+    const ethereum = outsideAddress();
+    run.reset({ account: who, secret, step, base, ethereum });
+    // The two outside addresses, saved and approved by their emailed links (J-wallet-04 #5), then past their cooling-off.
+    await saveAndApprove(page, browser, who, 'TEST partner Base wallet', 'base', base);
+    await saveAndApprove(page, browser, who, 'TEST partner Ethereum wallet', 'ethereum', ethereum);
+    expect(tool('local-test-stack.mjs', 'age-addresses', who.email, '25')).toContain('2 saved address(es)');
   } finally {
     await page.close();
   }
 });
-
-/** A fresh TEST outside address: nobody's, on no list. */
-const outsideAddress = () => `0x${randomBytes(20).toString('hex')}`;
 
 /** Opens Withdraw from the partner account on Assets and returns its form. */
 async function openWithdraw(page) {
@@ -89,9 +102,9 @@ async function fill(form, { asset = 'USDT', network, address, amount }) {
 /** The partner's moves for this send, under its business key: the amount out, then the partner's fee. */
 const sendMoves = (moves) => moves.filter((m) => m.key.startsWith('bank.partner-send:'));
 
-/** Sends `amount` USDT to a fresh address on `network`, reading the fee first; returns what the partner recorded. */
+/** Sends `amount` USDT to the saved address on `network`, reading the fee first; returns what the partner recorded. */
 async function sendOnce(page, who, { network, networkLabel, amount, before }) {
-  const address = outsideAddress();
+  const address = state()[network];
   const form = await openWithdraw(page);
   await fill(form, { network, address, amount });
   await form.getByRole('button', { name: 'Get the fee', exact: true }).click();
@@ -160,7 +173,7 @@ test('partner Withdraw: an address, a network and an amount, the partner fee bef
   run.reset({ ...state(), step: person.step });
 
   // Laptop. Refusals first, each moving nothing: a mistyped address is refused before any call, a sanctioned one by
-  // name, an amount past what the partner lets go now names that figure, and while the partner does not say its fee
+  // name, one not in the address book (or saved for another network) by the address-book gate, an amount past what the partner lets go now names that figure, and while the partner does not say its fee
   // the fee reads "not known" and nothing can be confirmed.
   await page.setViewportSize(LAPTOP);
   let form = await openWithdraw(page);
@@ -173,7 +186,18 @@ test('partner Withdraw: an address, a network and an amount, the partner fee bef
   await form.getByRole('button', { name: 'Get the fee', exact: true }).click();
   await expect(form.getByTestId('partner-send-refused')).toHaveAttribute('data-code', 'bank.destination_sanctions_listed');
 
-  await fill(form, { network: 'base', address: outsideAddress(), amount: String(start + 1) });
+  await fill(form, { network: 'base', address: outsideAddress(), amount: '5' });
+  await form.getByRole('button', { name: 'Get the fee', exact: true }).click();
+  const unsaved = form.getByTestId('partner-send-refused');
+  await expect(unsaved).toHaveAttribute('data-code', 'bank.partner_send_address_not_ready');
+  await expect(unsaved).toContainText('This address is not in your address book for USDT.');
+  await expect(form.getByTestId('partner-send-quote')).toHaveCount(0);
+
+  await fill(form, { network: 'base', address: state().ethereum, amount: '5' });
+  await form.getByRole('button', { name: 'Get the fee', exact: true }).click();
+  await expect(form.getByTestId('partner-send-refused')).toContainText('This address is saved for another network, not TEST Base.');
+
+  await fill(form, { network: 'base', address: state().base, amount: String(start + 1) });
   await form.getByRole('button', { name: 'Get the fee', exact: true }).click();
   const over = form.getByTestId('partner-send-refused');
   await expect(over).toHaveAttribute('data-code', 'bank.partner_send_over_withdrawable');
@@ -181,7 +205,7 @@ test('partner Withdraw: an address, a network and an amount, the partner fee bef
 
   await setPartner(who, { fee: 'unknown' }, { code: freshCode });
   try {
-    await fill(form, { network: 'base', address: outsideAddress(), amount: '5' });
+    await fill(form, { network: 'base', address: state().base, amount: '5' });
     await form.getByRole('button', { name: 'Get the fee', exact: true }).click();
     const unknown = form.getByTestId('partner-send-quote');
     await expect(unknown).toHaveAttribute('data-fee', '');
