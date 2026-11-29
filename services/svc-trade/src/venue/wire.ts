@@ -3,6 +3,7 @@
  * internal deposits read. index.ts calls `wireUserVenue` once and `startAtBoot` where the door used to connect, so a
  * journey that adds to the door edits this file, not the service's wiring file.
  */
+import { createPaidSignatureGate } from './paid-signatures.js';
 import { createCashLegClient } from '../convert/cash-leg-client.js';
 import type { FastifyInstance } from 'fastify';
 import type { Sql } from 'postgres';
@@ -116,6 +117,7 @@ export function wireUserVenue(deps: {
         dailyLoss,
         tradingRestriction,
         emailProof,
+        ...(env.PROTOCOL_URL ? { paidSignatures: createPaidSignatureGate(env.PROTOCOL_URL) } : {}),
         appEnv: process.env.APP_ENV,
         betaPosture: process.env.INTAFACED_BETA_POSTURE,
         store: userVenueStore,

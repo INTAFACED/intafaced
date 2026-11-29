@@ -5,7 +5,11 @@ import type {
   ProtocolEmbeddedWalletProvider,
 } from '@intafaced/contracts/protocol-embedded-wallet';
 import { getAddress, isAddress, type Address } from 'viem';
-import { IDENTITY_EMBEDDED_WALLET_PROVISION } from '@intafaced/contracts/identity-embedded-wallet-procedures';
+import {
+  IDENTITY_EMBEDDED_WALLET_PROVISION,
+  IDENTITY_EMBEDDED_WALLET_ROUTE,
+  type IdentityEmbeddedWalletRoute,
+} from '@intafaced/contracts/identity-embedded-wallet-procedures';
 import { trpcRecordReply, trpcRecordRequest } from '@intafaced/contracts/procedure-trpc';
 
 /**
@@ -66,11 +70,20 @@ export class ProviderUnavailableError extends Error {
   }
 }
 
+/**
+ * The labelled TEST provider kept beside the owner's on a beta, for the accounts svc-identity routes there (its
+ * `embeddedWallet.route`): the automated walkers', so our own checks spend nothing at the paid provider.
+ */
+export interface EmbeddedWalletTestRoute {
+  readonly adapter: EmbeddedWalletProviderAdapter;
+  route(forwarded: Record<string, string> | undefined): Promise<IdentityEmbeddedWalletRoute>;
+}
+
 /** The owner's provider setting, read once at boot. */
 export type EmbeddedWalletSetting =
   | { readonly kind: 'unset' }
   | { readonly kind: 'unwired'; readonly id: EmbeddedWalletProviderId }
-  | { readonly kind: 'ready'; readonly adapter: EmbeddedWalletProviderAdapter };
+  | { readonly kind: 'ready'; readonly adapter: EmbeddedWalletProviderAdapter; readonly testRoute?: EmbeddedWalletTestRoute };
 
 export const TEST_PROVIDER_DISPLAY_NAME = 'TEST wallet provider';
 /** How long svc-protocol waits for the provider before it says the provider is down. */
@@ -111,7 +124,20 @@ export function embeddedWalletFromSetting(
       );
     return { kind: 'ready', adapter: testProviderAdapter(requireLoopbackUrl(testUrl), fetcher, { export: id === 'test' }) };
   }
-  if (value === 'turnkey') return { kind: 'ready', adapter: identityProvisionAdapter(requireIdentityUrl(identityUrl), fetcher) };
+  if (value === 'turnkey') {
+    const identity = requireIdentityUrl(identityUrl);
+    const adapter = identityProvisionAdapter(identity, fetcher);
+    if (!testUrl?.trim()) return { kind: 'ready', adapter };
+    if (!isExplicitDevOrTest(rawAppEnv) && !isBetaPosture(rawAppEnv, rawBetaPosture))
+      throw new Error(
+        `PROTOCOL_EMBEDDED_WALLET_TEST_URL beside turnkey keeps the TEST provider for walkers, but APP_ENV=${rawAppEnv ?? '(unset)'} is neither the local test stack nor the beta posture. Refusing to boot.`,
+      );
+    return {
+      kind: 'ready',
+      adapter,
+      testRoute: { adapter: testProviderAdapter(requireLoopbackUrl(testUrl), fetcher), route: identityRouteClient(identity, fetcher) },
+    };
+  }
   if (value === 'privy') return { kind: 'unwired', id: value };
   if (value === 'test')
     throw new Error(
@@ -146,6 +172,38 @@ function requireIdentityUrl(raw: string | undefined): string {
   throw new Error(
     'PROTOCOL_EMBEDDED_WALLET_PROVIDER=turnkey needs IDENTITY_URL, svc-identity’s URL, which holds the provider’s key. Refusing to boot.',
   );
+}
+
+/**
+ * Asks svc-identity where the person's new wallet is made, with their own forwarded principal. No principal, no answer,
+ * or an answer it cannot read is the provider being down: a wallet is never made at the paid provider by default.
+ */
+function identityRouteClient(identityUrl: string, fetcher: typeof fetch = fetch): EmbeddedWalletTestRoute['route'] {
+  return async (forwarded) => {
+    if (!forwarded || Object.keys(forwarded).length === 0)
+      throw new ProviderUnavailableError(OWNER_PROVIDER_DISPLAY_NAME, 'was not asked: no signed-in person on this request');
+    const sent = trpcRecordRequest(IDENTITY_EMBEDDED_WALLET_ROUTE, identityUrl, undefined);
+    let res: Response;
+    try {
+      res = await fetcher(sent.url, {
+        method: sent.method,
+        headers: { 'content-type': 'application/json', ...forwarded },
+        ...(sent.body === undefined ? {} : { body: sent.body }),
+        signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+      });
+    } catch {
+      throw new ProviderUnavailableError(OWNER_PROVIDER_DISPLAY_NAME, 'could not be chosen: svc-identity did not answer');
+    }
+    let body: unknown = null;
+    try {
+      body = res.ok ? await res.json() : null;
+    } catch {
+      body = null;
+    }
+    const reply = body === null ? null : trpcRecordReply(IDENTITY_EMBEDDED_WALLET_ROUTE, body);
+    if (!reply) throw new ProviderUnavailableError(OWNER_PROVIDER_DISPLAY_NAME, `could not be chosen: svc-identity answered ${res.status}`);
+    return reply.at;
+  };
 }
 
 /** The room names where the key is kept without naming the vendor (user-facing copy names no partner). */

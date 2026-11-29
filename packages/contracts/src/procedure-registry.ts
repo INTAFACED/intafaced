@@ -1264,7 +1264,7 @@ import {
 
 import { IDENTITY_DEVELOPER_SUPPORT_KEYS, IDENTITY_DEVELOPER_SUPPORT_CALLS } from './identity-developer-support-procedures.js';
 
-import { IDENTITY_EMBEDDED_WALLET_PROVISION } from './identity-embedded-wallet-procedures.js';
+import { IDENTITY_EMBEDDED_WALLET_PROVISION, IDENTITY_EMBEDDED_WALLET_ROUTE } from './identity-embedded-wallet-procedures.js';
 
 import { IDENTITY_FACTOR_STATUS } from './identity-factor-status-procedures.js';
 
@@ -2276,6 +2276,7 @@ import {
   PROTOCOL_EMBEDDED_WALLET_STATUS,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
+  PROTOCOL_EMBEDDED_WALLET_SPEND,
 } from './protocol-wallet-procedures.js';
 
 import { QUANT_ALERT_LIST, QUANT_ALERT_CREATE } from './quant-alert-procedures.js';
@@ -4059,7 +4060,10 @@ const part_identity_developer_support_procedures: readonly ProcedureRecord[] = [
   IDENTITY_DEVELOPER_SUPPORT_CALLS,
 ];
 
-const part_identity_embedded_wallet_procedures: readonly ProcedureRecord[] = [IDENTITY_EMBEDDED_WALLET_PROVISION];
+const part_identity_embedded_wallet_procedures: readonly ProcedureRecord[] = [
+  IDENTITY_EMBEDDED_WALLET_PROVISION,
+  IDENTITY_EMBEDDED_WALLET_ROUTE,
+];
 
 const part_identity_factor_status_procedures: readonly ProcedureRecord[] = [IDENTITY_FACTOR_STATUS];
 
@@ -5112,6 +5116,7 @@ const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_EMBEDDED_WALLET_STATUS,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
+  PROTOCOL_EMBEDDED_WALLET_SPEND,
 ];
 
 const part_quant_alert_procedures: readonly ProcedureRecord[] = [QUANT_ALERT_LIST, QUANT_ALERT_CREATE];

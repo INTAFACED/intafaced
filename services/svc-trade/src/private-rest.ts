@@ -93,6 +93,7 @@ import { stopMarketBody, type StopKind } from './spot/stop-market.js';
 import { orderIdFor } from './spot/ids.js';
 import type { OrderHold } from './spot/order-holds.js';
 import type { EdgeTrust } from './edge-trust.js';
+import { rememberRequestPrincipal } from './venue/paid-signatures.js';
 import { carryPlacementBody, schemaBodyOf } from './spot/placement-extras.js';
 import { refuseRetailPriceImprovement } from './spot/rpi.js';
 import { readBracketFromBody } from './spot/bracket-place.js';
@@ -1448,11 +1449,13 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
 
   /** Fail closed: missing / forged / expired edge principal → 401. */
   function requirePrincipal(req: FastifyRequest, reply: FastifyReply): Principal | null {
-    const principal = contextFrom(req).principal;
+    const ctx = contextFrom(req);
+    const principal = ctx.principal;
     if (!principal) {
       void sendCcxt(reply, UNAUTHENTICATED);
       return null;
     }
+    rememberRequestPrincipal(principal, ctx);
     return principal;
   }
 
