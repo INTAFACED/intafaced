@@ -38,8 +38,10 @@ describe('staff hold place idempotency on expiresInHours', () => {
     };
     await desk.place(FOUNDER, { ...base, expiresInHours: 2 });
 
-    await expect(desk.place(FOUNDER, { ...base, expiresInHours: 12 })).rejects.toMatchObject({
-      code: OPS_IDEMPOTENCY_CONFLICT,
-    });
+    const refused = await desk.place(FOUNDER, { ...base, expiresInHours: 12 }).then(
+      (result) => result,
+      (error: unknown) => error,
+    );
+    expect(refused).toMatchObject({ code: OPS_IDEMPOTENCY_CONFLICT });
   });
 });
