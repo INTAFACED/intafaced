@@ -1883,6 +1883,9 @@ importers:
       '@intafaced/quant-honesty':
         specifier: workspace:*
         version: link:../../packages/quant-honesty
+      '@intafaced/service-kit':
+        specifier: workspace:*
+        version: link:../../packages/service-kit
       '@intafaced/telemetry':
         specifier: workspace:*
         version: link:../../packages/telemetry
