@@ -158,7 +158,7 @@ export function VenueSpotDesk({
     (x): x is VenueOrderType => (x === 'limit' || x === 'market') && !(x === 'market' && marketDisabledReason !== null),
   );
   const activeType: VenueOrderType = offeredTypes.includes(type) ? type : 'limit';
-  const { rates, feeLine } = useTicketRates(market, status);
+  const { feeLine } = useTicketRates(market, status);
 
   async function cancel(order: VenueOrder): Promise<CancelOutcome> {
     if (!order.venueClientOrderId) return 'refused';
@@ -418,7 +418,6 @@ export function VenueSpotDesk({
                 expireAt={expireAt}
                 protectionBps={cap?.known ? cap.value : null}
                 market={market}
-                rates={rates}
                 status={status}
                 owner={owner}
                 access={access}

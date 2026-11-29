@@ -54,7 +54,7 @@ import { VerifyNote } from './VenueVerifyDesk';
 import { SpotShortOffer, useAccountMode } from '../../../features/trade';
 import { localeDateTime } from '@intafaced/i18n/display';
 import { TicketFees } from './TicketFees';
-import type { TicketRates } from './ticket-fees';
+import { useTicketRates } from './use-ticket-rates';
 
 /** What a ticket is asked to hold by the DOM, the chart or one-click close (J-charts-desk-14). */
 export interface TicketPick {
@@ -100,7 +100,6 @@ export function VenueSideForm({
   expireAt = null,
   protectionBps,
   market,
-  rates = null,
   status,
   owner,
   access,
@@ -123,8 +122,6 @@ export function VenueSideForm({
   /** The owner's market price protection in bps, or null when blank. */
   protectionBps: string | null;
   market: VenueMarket;
-  /** The venue's maker and taker rates stated before review (`ticketRates`); null: stated in words as not known. */
-  rates?: TicketRates | null;
   status: VenueUp;
   owner: string | null;
   access: Access;
@@ -145,6 +142,7 @@ export function VenueSideForm({
   const d = deskCopy.useCopy().t;
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
+  const { rates } = useTicketRates(market, status);
   const sign = useSignPrepared(owner ?? '');
   const entrySigner = useExitSigner(owner ?? '');
   // Good till date: the order rests on the venue good till cancelled, and our engine cancels it at the expiry.
