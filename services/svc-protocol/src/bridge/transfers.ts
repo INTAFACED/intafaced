@@ -77,7 +77,7 @@ export interface BridgeTransferStore {
   /**
    * Inserts the intent, or answers the row already stored under its wallet and key (never a second row). A new row is
    * stored only while the wallet has fewer than `maxWaiting` transfers waiting for their burn, counted and inserted as
-   * one step so two starts at once cannot both pass the count (#10030); else `'full'`.
+   * one step so two starts at once cannot both pass the count; else `'full'`.
    */
   insert(row: NewBridgeTransfer, maxWaiting: number): Promise<BridgeTransferRecord | 'full'>;
   findByKey(wallet: Address, key: string): Promise<BridgeTransferRecord | null>;

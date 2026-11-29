@@ -1,4 +1,4 @@
-import type { Sql } from 'postgres';
+import type { Sql, TransactionSql } from 'postgres';
 import { getAddress, type Address, type Hex } from 'viem';
 import { bridgeTransferStateSchema, type BridgeTransferState } from '@intafaced/contracts/protocol-bridge';
 import { z } from 'zod';
@@ -61,14 +61,16 @@ const rows = (found: unknown) => Row.array().parse(found).map(toRecord);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const lower = (wallet: Address) => wallet.toLowerCase();
 
+async function holdWalletUntilCommit(tx: TransactionSql, wallet: Address) {
+  await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`protocol.bridge-transfers:${lower(wallet)}`}, 0))`;
+}
+
 export class PostgresBridgeTransferStore implements BridgeTransferStore {
   constructor(private readonly sql: Sql) {}
 
   async insert(row: NewBridgeTransfer, maxWaiting: number): Promise<BridgeTransferRecord | 'full'> {
     return this.sql.begin(async (tx) => {
-      // One start per wallet at a time: the waiting count and the insert are one step, so two tabs cannot both pass the
-      // count (#10030). The lock is the transaction's and ends with it.
-      await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`protocol.bridge-transfers:${lower(row.wallet)}`}, 0))`;
+      await holdWalletUntilCommit(tx, row.wallet);
       const [prior] = rows(
         await tx`
           SELECT ${tx.unsafe(COLUMNS)} FROM protocol.bridge_transfers WHERE wallet = ${lower(row.wallet)} AND client_key = ${row.key}`,
