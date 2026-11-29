@@ -82,6 +82,8 @@ function Rule({ owner, view }: { owner: string; view: CountedDailyLoss }) {
   const today = view.today;
 
   async function apply(change: Parameters<typeof save>[0]) {
+    // The last save's line goes while this one is on its way, so "Saved" always speaks of the newest save.
+    setSaved(null);
     const answer = await save(change);
     if (!answer.ok) return setSaved({ text: t('saveFailed', { detail: answer.message }), failed: true });
     const after = answer.data;

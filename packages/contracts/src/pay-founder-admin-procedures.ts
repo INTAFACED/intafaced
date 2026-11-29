@@ -18,6 +18,7 @@ import {
   payRiskTierIdSchema,
   payTimestampSchema,
   payVersionSchema,
+  payoutApprovalSchema,
 } from './merchant-control.js';
 import { payCustodyOpenItemsInputSchema, payCustodyOpenItemsReplySchema } from './pay-custody-deposit.js';
 import { depositFreezeViewSchema } from './pay-deposit-freezes.js';
@@ -62,7 +63,7 @@ import {
 } from './business-category.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 import { payPageSchema } from './pay-merchant-reads.js';
-import { heldDepositViewSchema } from './pay-call-schemas.js';
+import { heldDepositViewSchema, founderApprovalDecideInputSchema } from './pay-call-schemas.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
 /** svc-pay `founderAdmin.*`, one record per call: svc-pay mounts each (`mountRecord`) and every app caller calls it by its record. */
@@ -936,5 +937,28 @@ export const PAY_FOUNDER_ADMIN_CONTROL_AUDIT_LIST = defineProcedure({
     { verdict: 'accept', input: { limit: 1 } },
     { verdict: 'refuse', input: 42 },
     { verdict: 'refuse', by: 'pay_audit_cursor_holds', input: { limit: 1, cursor: '' } },
+  ],
+});
+
+export const PAY_FOUNDER_ADMIN_CONTROL_APPROVALS_DECIDE = defineProcedure({
+  ...base,
+  name: 'pay.founderAdmin.control.approvals.decide',
+  kind: 'mutation',
+  path: 'founderAdmin.control.approvals.decide',
+  access: { caller: 'founder' },
+  refusals: {},
+  input: founderApprovalDecideInputSchema,
+  output: payoutApprovalSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        approvalId: '11111111-1111-4111-8111-111111111111',
+        decision: 'approve',
+        expectedPayloadHash: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        reason: 'USDC',
+      },
+    },
+    { verdict: 'refuse', input: 42 },
   ],
 });

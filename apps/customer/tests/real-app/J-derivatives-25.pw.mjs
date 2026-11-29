@@ -19,7 +19,7 @@ import {
   venueInfo,
   venueRecord,
 } from './venue.mjs';
-import { signedOnVenue, venueAt, venueNow } from './venue-door.mjs';
+import { doorCalls, signedOnVenue, venueAt, venueNow } from './venue-door.mjs';
 import { MINUTE, minuteStart, utcDay } from './clock.mjs';
 import { STACK_PORTS } from '../../../../tooling/scripts/local-test-facts.mjs';
 
@@ -43,7 +43,9 @@ import { STACK_PORTS } from '../../../../tooling/scripts/local-test-facts.mjs';
 // person's own key. #9 closes that long (and opens it as its TEST setup, the same way, only where #8 left none); the TEST mark and the TEST ladder (`/test/set-mark`, `/test/ladder-mid`) then move to 110,
 // where the close sells into the ladder's bids. Both are put back after the step. The TEST venue pays a withdrawal from its TEST deposit address,
 // so #11 funds that address with TEST USD first; the TEST partner credits the wallet's send to the person's TEST pay-in
-// address after its confirmations, which #11 mines on the TEST chain.
+// address after its confirmations, which #11 mines on the TEST chain. #13's second TEST venue account is a second TEST
+// wallet of the person's, funded on the TEST venue (its TEST deposit control) with the account value the venue's own
+// portfolio-margin rule asks for, read from the venue first, and holding no position, order or TWAP.
 const J = 'J-derivatives-25';
 const PARTNER_USDC = '1000';
 const MOVE_IN = '600';
@@ -101,8 +103,8 @@ async function receipt(hash) {
 
 // ---- the room ----
 
-async function openAccount(page, { signedIn = false } = {}) {
-  const { who, walletKey } = state();
+async function openAccount(page, { signedIn = false, walletKey = state().walletKey } = {}) {
+  const { who } = state();
   const wallet = await installTestWallet(page, { chainId: CHAIN_ID, privateKey: walletKey, rpcUrl: testChain().gateUrl });
   if (!signedIn) await signInNow(page, who);
   await page.goto('/trade/account');
@@ -1058,4 +1060,133 @@ test(`${J} #12 opens the trading account statement: every move, fill and fee wit
   // The file the job fingerprinted lists the venue's side the same: each fill and the withdrawal by their references.
   expect(sameDecimal(String(job.rows.trades), String(fills.length))).toBe(true);
   expect(await (await door()).balances()).toEqual(ledger);
+});
+
+// ---- #13: portfolio margin, offered by the venue's own rule on a second account and switched by one signed action ----
+
+test(`${J} #13 opens the margin mode on a second TEST venue account with no open position, open order or TWAP and the account value the venue's portfolio-margin rule asks for, and switches it: the venue's portfolio-margin mode is offered with the venue's own figures and switched by one signed venue action`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(300_000);
+  const { owner, ledger } = state();
+  const venue = await venueNow();
+  const venueName = (await venueInfo()).displayName;
+  const firstBefore = (await venueRecord(owner, '/account-mode')).value;
+  // The second TEST venue account: a second TEST wallet of the person's, kept for the run.
+  let { secondKey } = state();
+  if (!secondKey) {
+    secondKey = testWalletKey();
+    run.write({ secondKey });
+  }
+  const second = privateKeyToAccount(secondKey).address.toLowerCase();
+  expect(second).not.toBe(owner);
+  // TEST funding: more than the account value the venue's own rule asks for, read from the venue, never a figure of ours.
+  const rule = (await venueRecord(second, '/account-mode')).value.portfolioMargin;
+  expect(rule, `${venueName} reports its portfolio-margin rule`).toBeTruthy();
+  expect(rule.minAccountValue).not.toBeNull();
+  const needed = toUnits(rule.minAccountValue) - toUnits(rule.accountValue ?? '0');
+  if (needed >= 0n)
+    await testDeposit(second, rule.asset, fromUnits(needed + toUnits('1000')), `${venue.chainId}:0x${randomBytes(32).toString('hex')}:0`);
+  // The venue's own record: no open position or order, and the account eligible by its rule.
+  expect((await venueRecord(second, '/positions')).value.filter((p) => toUnits(p.size) !== 0n)).toEqual([]);
+  expect((await venueRecord(second, '/open-orders')).value).toEqual([]);
+  const before = (await venueRecord(second, '/account-mode')).value;
+  expect(before.mode).not.toBe('portfolio_margin');
+  expect(before.portfolioMargin).toMatchObject({ blocking: [], eligible: true });
+  const pm = before.portfolioMargin;
+
+  const wallet = await openAccount(page, { walletKey: secondKey });
+  expect(wallet.address.toLowerCase()).toBe(second);
+  const panel = page.getByTestId('account-mode');
+  await expect(panel.getByTestId('account-mode-line')).toHaveAttribute('data-value', before.mode, { timeout: 30_000 });
+  // Offered, with the venue's own rule in its words and its own figures.
+  const offer = panel.getByTestId('portfolio-margin');
+  await expect(offer).toHaveAttribute('data-state', 'offered', { timeout: 20_000 });
+  await expect(offer.getByTestId('pm-rule')).toHaveText(`${venueName}’s rule: ${pm.rule}`);
+  const figures = offer.getByTestId('pm-figures');
+  await expect.poll(async () => sameDecimal(await figures.getAttribute('data-account-value'), pm.accountValue)).toBe(true);
+  await expect.poll(async () => sameDecimal(await figures.getAttribute('data-min'), pm.minAccountValue)).toBe(true);
+  await expect(figures).toHaveText(
+    `${venueName} counts this account’s value at ${pm.accountValue} ${pm.asset}; its rule asks for more than ${pm.minAccountValue} ${pm.asset}.`,
+  );
+  await expect(offer.getByTestId('pm-verdict')).toHaveText(
+    `${venueName} offers portfolio margin on this account now. Switching is one venue action your wallet signs.`,
+  );
+
+  // Switched by one signed venue action: the person's own wallet signs once.
+  const signs = () => wallet.requests.filter((r) => r.method === 'eth_signTypedData_v4').length;
+  const asked = signs();
+  const calls = doorCalls(page);
+  const sw = panel.getByTestId('mode-switch');
+  await sw.getByTestId('mode-switch-portfolio_margin').click();
+  await expect(sw.getByTestId('mode-switch-review').locator('p')).toHaveText(
+    `Your wallet signs one venue action to switch this account at ${venueName} to portfolio margin.`,
+  );
+  await sw.getByTestId('mode-switch-sign').click();
+  await continueInWallet(page);
+  const result = sw.getByTestId('mode-switch-result');
+  await expect(result).toHaveText(`${venueName} now holds this account in portfolio margin mode.`, { timeout: 30_000 });
+  await expect(result).toHaveAttribute('data-accepted', 'true');
+  expect(signs()).toBe(asked + 1);
+  expect(calls.of('prepare').map((c) => c.body.intent)).toEqual([
+    expect.objectContaining({ kind: 'set_account_mode', mode: 'portfolio_margin' }),
+  ]);
+  expect(calls.of('submit')).toHaveLength(1);
+  // The venue holds the second account in portfolio margin; the first account is as it was.
+  expect((await venueRecord(second, '/account-mode')).value.mode).toBe('portfolio_margin');
+  expect((await venueRecord(owner, '/account-mode')).value.mode).toBe(firstBefore.mode);
+  await expect(panel.getByTestId('account-mode-line')).toHaveText('Account mode: portfolio margin', { timeout: 20_000 });
+  await expect(offer).toHaveAttribute('data-state', 'current');
+  await stepPicture();
+  expect(await ledgerOf()).toEqual(ledger);
+});
+
+// ---- #14: portfolio margin, not available on the first account, by the venue's own rule ----
+
+test(`${J} #14 opens the margin mode on the first account, which still holds the short from step 8: shown as not available, with the venue's rule as the venue states it (no open positions, orders or TWAPs; the account value it asks for), never a figure of ours`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(300_000);
+  const { owner, ledger } = state();
+  const venueName = (await venueInfo()).displayName;
+  // The venue's own record: the first account still holds #8's short, and its rule holds the account back.
+  const open = (await venueRecord(owner, '/positions')).value.filter((p) => toUnits(p.size) !== 0n);
+  const short = open.find((p) => p.symbol === XCRB);
+  expect(short, `${venueName} still holds #8's short on ${XCRB}`).toMatchObject({ side: 'short' });
+  expect(sameDecimal(short.size, SHORT)).toBe(true);
+  const before = (await venueRecord(owner, '/account-mode')).value;
+  expect(before.mode).not.toBe('portfolio_margin');
+  const pm = before.portfolioMargin;
+  expect(pm, `${venueName} reports its portfolio-margin rule`).toBeTruthy();
+  expect(pm.eligible).toBe(false);
+  expect(pm.accountValue, `${venueName} counts the account's value`).not.toBeNull();
+  expect(pm.blocking).toContain(`${open.length} open position${open.length === 1 ? '' : 's'}`);
+
+  const calls = doorCalls(page);
+  await openAccount(page);
+  const panel = page.getByTestId('account-mode');
+  await expect(panel.getByTestId('account-mode-line')).toHaveAttribute('data-value', before.mode, { timeout: 30_000 });
+  // Not available, with the venue's rule in its words, its two figures and what it says holds the account back.
+  const offer = panel.getByTestId('portfolio-margin');
+  await expect(offer).toHaveAttribute('data-state', 'not-available', { timeout: 20_000 });
+  await expect(offer.getByTestId('pm-rule')).toHaveText(`${venueName}’s rule: ${pm.rule}`);
+  const figures = offer.getByTestId('pm-figures');
+  await expect.poll(async () => sameDecimal(await figures.getAttribute('data-min'), pm.minAccountValue)).toBe(true);
+  await expect.poll(async () => sameDecimal(await figures.getAttribute('data-account-value'), pm.accountValue)).toBe(true);
+  await expect(figures).toHaveText(
+    `${venueName} counts this account’s value at ${pm.accountValue} ${pm.asset}; its rule asks for more than ${pm.minAccountValue} ${pm.asset}.`,
+  );
+  const verdict = offer.getByTestId('pm-verdict');
+  await expect(verdict).toHaveAttribute('role', 'alert');
+  await expect(verdict).toHaveText(
+    `Portfolio margin is not available on this account now: ${pm.blocking.join('; ')}, as ${venueName} states it.`,
+  );
+  // Opening it signs and sends nothing; the venue holds the account as it was.
+  expect(calls.of('prepare')).toEqual([]);
+  expect(calls.of('submit')).toEqual([]);
+  expect((await venueRecord(owner, '/account-mode')).value.mode).toBe(before.mode);
+  await stepPicture();
+  expect(await ledgerOf()).toEqual(ledger);
 });

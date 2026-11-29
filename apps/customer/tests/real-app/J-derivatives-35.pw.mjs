@@ -444,11 +444,12 @@ test(`${J} #5 raises the limit to TEST 300 USDC, then switches back to "Warn me"
   // Back to "Warn me" (at 300): looser again, so it waits too, 24 hours from this ask.
   const askedWarn = Date.now();
   await expect(await saveRule(page, { mode: 'Warn me', limit: '300' })).toContainText('waits 24 hours, until');
+  // The page shows the new ask only once svc-trade has answered this save, so its record is read after that.
+  await expect(pending).toContainText('Asked: warn me at 300 USDC. Takes effect at');
   const warned = await limitView();
   expect(warned).toMatchObject({ active: { mode: 'blocking', limit: '100' }, pending: { terms: { mode: 'advisory', limit: '300' } } });
   expect(Date.parse(warned.pending.effectiveAt) - askedWarn).toBeGreaterThanOrEqual(DAY_MS - 1_000);
   await expect(pending).toHaveAttribute('data-effective-at', warned.pending.effectiveAt);
-  await expect(pending).toContainText('Asked: warn me at 300 USDC. Takes effect at');
   await expect(pending).toContainText('Until then stop new trades at 100 USDC still holds.');
   await stepPicture();
 

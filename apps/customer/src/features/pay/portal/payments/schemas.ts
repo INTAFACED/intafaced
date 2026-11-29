@@ -135,7 +135,7 @@ export type LinkRow = z.infer<typeof linkRowSchema>;
  * `merchant.checkoutSettings.get` on main (packages/contracts/src/pay-portal-reads.ts, #4871): the newest checkout
  * profile, or `not_configured`. `feeRouting` is null when this role may not see it. Nothing is filled in on the page.
  */
-export const checkoutSettingsSchema = z.discriminatedUnion('status', [
+const checkoutSettingsSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('not_configured') }),
   z.object({
     status: z.literal('configured'),

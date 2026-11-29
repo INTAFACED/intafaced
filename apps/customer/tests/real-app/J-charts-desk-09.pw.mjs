@@ -311,16 +311,37 @@ async function pricePaneBox() {
   return { x: box.x, y: box.y + top, width: box.width, height };
 }
 
-/** The price the chart names under the pointer at a fraction of the price pane's height, from the price-axis plus button. */
+/**
+ * The price the chart names under the pointer at a fraction of the price pane's height, from the price-axis plus button.
+ * The chart only follows a pointer that moves: if the page shifts the chart after the pointer is placed (a row loading
+ * above it), the plus stays where the old pointer was. So each round reads the pane where it is now, places the
+ * pointer there, and counts only when the plus sits on the pointer and the pane has not moved since it was read.
+ */
 async function axisPriceAt(fy) {
-  const box = await pricePaneBox();
-  const y = box.y + box.height * fy;
-  await page.mouse.move(box.x + box.width * 0.5, y - 1);
-  await page.mouse.move(box.x + box.width * 0.5, y);
   const plus = page.getByTestId('chart-axis-plus');
-  await expect(plus).toBeVisible();
-  await expect.poll(async () => Math.abs((await plus.boundingBox()).y + (await plus.boundingBox()).height / 2 - y)).toBeLessThan(2);
-  return { y, price: Number(await plus.getAttribute('data-price')) };
+  let at = null;
+  await expect
+    .poll(
+      async () => {
+        at = null;
+        const box = await pricePaneBox();
+        const x = box.x + box.width * 0.5;
+        const y = box.y + box.height * fy;
+        await page.mouse.move(x, y - 1);
+        await page.mouse.move(x, y);
+        const mark = await plus.boundingBox();
+        if (!mark) return 'no plus button';
+        const off = Math.abs(mark.y + mark.height / 2 - y);
+        if (off >= 2) return `the plus sits ${off} px from the pointer`;
+        const still = await pricePaneBox();
+        if (still.y !== box.y || still.height !== box.height) return 'the price pane moved';
+        at = { y, price: Number(await plus.getAttribute('data-price')) };
+        return 'on the pointer';
+      },
+      { message: `the price-axis plus follows the pointer at ${fy} of the price pane` },
+    )
+    .toBe('on the pointer');
+  return at;
 }
 
 /** The chart's own price-to-pixel line, from two readings of the price axis (the scale is linear). */

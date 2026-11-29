@@ -2004,6 +2004,39 @@ test('portable: an answer refinement with a message is named in the record, once
   );
 });
 
+test("portable: an answer refinement whose words are zod 4's `error`, under a chain adding none (`.regex`), is named (svc-pay's wire amount)", async () => {
+  const { plan } = await import('./portable.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'call-records-portable-'));
+  writeFileSync(
+    join(dir, 'wire.ts'),
+    [
+      "import { z } from 'zod';",
+      "export const unsignedAmountSchema = z.string().refine((v) => !v.startsWith('-'), { error: 'Expected an unsigned exact decimal string', abort: true });",
+      'export const amount = unsignedAmountSchema.regex(/^\\d+$/);',
+      'export const invoiceSchema = z.object({ amount });',
+      '',
+    ].join('\n'),
+  );
+  const record = join(dir, 'wire-procedures.ts');
+  writeFileSync(
+    record,
+    [
+      "import { invoiceSchema } from './wire.js';",
+      "export const R = defineProcedure({ name: 'x.invoice', input: NO_INPUT, output: invoiceSchema, samples: [] });",
+      '',
+    ].join('\n'),
+  );
+  const refine = '(.refine/.superRefine (a TypeScript predicate the export drops))';
+  const { edits, left } = plan({ r: `x.invoice.output cannot be exported without losing meaning: x.invoice.output.amount ${refine}` }, [
+    record,
+  ]);
+  assert.deepEqual(left, []);
+  assert.deepEqual(
+    [...edits.get(record).edits.values()].map((e) => e.text),
+    [', outputChecks: { unsigned_amount_holds: { at: "output.amount", says: "Expected an unsigned exact decimal string" } }'],
+  );
+});
+
 test("portable: a refinement under .nullable() is the wrapped schema's, named once however many findings sit there", async () => {
   const { plan } = await import('./portable.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'call-records-portable-'));

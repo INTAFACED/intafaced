@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowLeftRight, ArrowUp, Eye, EyeOff, Info, TrendingUp } from 'lucide-react';
 import { AssetIcon, Button, ButtonLink, Fold, PanelHead, RefusalBox, Tag } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
-import { PartnerHolds, usePartnerWithdrawable } from '../../features/money';
+import { PartnerHolds, PartnerSend, usePartnerWithdrawable } from '../../features/money';
 import { displayAmount, formatAmount, parseAmount } from '../../shared/money';
 import { mul } from '@intafaced/money-math';
 import { useSession } from '../../features/session';
@@ -86,6 +86,7 @@ function Sources({ status, chainId }: { status: VenueUp; chainId: number }) {
         testId="partner-withdraw-sheet"
       >
         <PartnerHolds />
+        <PartnerSend />
       </Sheet>
     </div>
   );

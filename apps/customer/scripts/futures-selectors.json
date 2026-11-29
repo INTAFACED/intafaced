@@ -450,6 +450,7 @@
         "apps/customer/tests/real-app/J-derivatives-04-custodial.pw.mjs"
       ]
     },
+    { "kind": "role", "role": "button", "name": "Collateral", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     {
       "kind": "role",
       "role": "button",
@@ -1195,6 +1196,7 @@
     { "kind": "role", "role": "heading", "name": "/^PURR-USDC spot/", "from": ["project-state:tooling/beta/tester.mjs"] },
     { "kind": "role", "role": "heading", "name": "/^Trading\\b/", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     { "kind": "role", "role": "heading", "name": "Can’t read the venue", "from": ["apps/customer/tests/real-app/J-wallet-26.pw.mjs"] },
+    { "kind": "role", "role": "heading", "name": "Collateral", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     { "kind": "role", "role": "heading", "name": "Connected", "from": ["apps/customer/tests/real-app/venue-wallet-room.mjs"] },
     { "kind": "role", "role": "heading", "name": "Connection expired", "from": ["apps/customer/tests/real-app/venue-wallet-room.mjs"] },
     {
@@ -1734,8 +1736,16 @@
         "apps/customer/tests/real-app/J-derivatives-35.pw.mjs"
       ]
     },
-    { "kind": "testid", "name": "account-mode", "from": ["apps/customer/tests/real-app/J-derivatives-29.pw.mjs"] },
-    { "kind": "testid", "name": "account-mode-line", "from": ["apps/customer/tests/real-app/J-derivatives-29.pw.mjs"] },
+    {
+      "kind": "testid",
+      "name": "account-mode",
+      "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs", "apps/customer/tests/real-app/J-derivatives-29.pw.mjs"]
+    },
+    {
+      "kind": "testid",
+      "name": "account-mode-line",
+      "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs", "apps/customer/tests/real-app/J-derivatives-29.pw.mjs"]
+    },
     { "kind": "testid", "name": "account-mode-meaning", "from": ["apps/customer/tests/real-app/J-derivatives-29.pw.mjs"] },
     { "kind": "testid", "name": "accounts-side-by-side", "from": ["apps/customer/tests/real-app/J-derivatives-26.pw.mjs"] },
     { "kind": "testid", "name": "acct-nav", "from": ["apps/customer/tests/real-app/J-derivatives-30.pw.mjs"] },
@@ -1760,6 +1770,7 @@
     { "kind": "testid", "name": "auto-top-up-said", "from": ["apps/customer/tests/real-app/J-derivatives-06-venue.pw.mjs"] },
     { "kind": "testid", "name": "auto-top-ups", "from": ["apps/customer/tests/real-app/J-derivatives-06-venue.pw.mjs"] },
     { "kind": "testid", "name": "breakeven-note", "from": ["apps/customer/tests/real-app/J-derivatives-32.pw.mjs"] },
+    { "kind": "testid", "name": "buying-power", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     { "kind": "testid", "name": "chart-axis-plus", "from": ["apps/customer/tests/real-app/J-charts-desk-15.pw.mjs"] },
     { "kind": "testid", "name": "chart-move-lock", "from": ["apps/customer/tests/real-app/J-charts-desk-15.pw.mjs"] },
     { "kind": "testid", "name": "chart-order-line", "from": ["apps/customer/tests/real-app/J-charts-desk-15.pw.mjs"] },
@@ -1774,7 +1785,13 @@
     { "kind": "testid", "name": "checklist-settings", "from": ["apps/customer/tests/real-app/J-derivatives-34.pw.mjs"] },
     { "kind": "testid", "name": "checklist-wait", "from": ["apps/customer/tests/real-app/J-derivatives-34.pw.mjs"] },
     { "kind": "testid", "name": "client-order-id", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
-    { "kind": "testid", "name": "cross-margin", "from": ["apps/customer/tests/real-app/J-derivatives-26.pw.mjs"] },
+    { "kind": "testid", "name": "cross-collateral", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
+    {
+      "kind": "testid",
+      "name": "cross-margin",
+      "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs", "apps/customer/tests/real-app/J-derivatives-26.pw.mjs"]
+    },
+    { "kind": "testid", "name": "cross-positions", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     { "kind": "testid", "name": "daily-loss", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "testid", "name": "daily-loss-confirm", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "testid", "name": "daily-loss-desk", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
@@ -1870,11 +1887,28 @@
     { "kind": "testid", "name": "mode-move-sign", "from": ["apps/customer/tests/real-app/J-derivatives-29.pw.mjs"] },
     { "kind": "testid", "name": "mode-one-balance", "from": ["apps/customer/tests/real-app/J-derivatives-29.pw.mjs"] },
     { "kind": "testid", "name": "mode-spot", "from": ["apps/customer/tests/real-app/J-derivatives-29.pw.mjs"] },
-    { "kind": "testid", "name": "mode-switch", "from": ["apps/customer/tests/real-app/J-derivatives-29.pw.mjs"] },
+    {
+      "kind": "testid",
+      "name": "mode-switch",
+      "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs", "apps/customer/tests/real-app/J-derivatives-29.pw.mjs"]
+    },
+    { "kind": "testid", "name": "mode-switch-portfolio_margin", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     { "kind": "testid", "name": "mode-switch-refused", "from": ["apps/customer/tests/real-app/J-derivatives-29.pw.mjs"] },
-    { "kind": "testid", "name": "mode-switch-result", "from": ["apps/customer/tests/real-app/J-derivatives-29.pw.mjs"] },
-    { "kind": "testid", "name": "mode-switch-review", "from": ["apps/customer/tests/real-app/J-derivatives-29.pw.mjs"] },
-    { "kind": "testid", "name": "mode-switch-sign", "from": ["apps/customer/tests/real-app/J-derivatives-29.pw.mjs"] },
+    {
+      "kind": "testid",
+      "name": "mode-switch-result",
+      "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs", "apps/customer/tests/real-app/J-derivatives-29.pw.mjs"]
+    },
+    {
+      "kind": "testid",
+      "name": "mode-switch-review",
+      "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs", "apps/customer/tests/real-app/J-derivatives-29.pw.mjs"]
+    },
+    {
+      "kind": "testid",
+      "name": "mode-switch-sign",
+      "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs", "apps/customer/tests/real-app/J-derivatives-29.pw.mjs"]
+    },
     { "kind": "testid", "name": "mode-switch-standard", "from": ["apps/customer/tests/real-app/J-derivatives-29.pw.mjs"] },
     { "kind": "testid", "name": "mode-switch-unified", "from": ["apps/customer/tests/real-app/J-derivatives-29.pw.mjs"] },
     { "kind": "testid", "name": "move-again-note", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
@@ -1931,6 +1965,10 @@
       "name": "pc-host",
       "from": ["apps/customer/tests/real-app/J-charts-desk-15.pw.mjs", "apps/customer/tests/real-app/J-derivatives-32.pw.mjs"]
     },
+    { "kind": "testid", "name": "pm-figures", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
+    { "kind": "testid", "name": "pm-rule", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
+    { "kind": "testid", "name": "pm-verdict", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
+    { "kind": "testid", "name": "portfolio-margin", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
     { "kind": "testid", "name": "position-detail", "from": ["apps/customer/tests/real-app/J-derivatives-05.pw.mjs"] },
     { "kind": "testid", "name": "position-leverage", "from": ["apps/customer/tests/real-app/J-derivatives-05.pw.mjs"] },
     { "kind": "testid", "name": "position-leverage-problem", "from": ["apps/customer/tests/real-app/J-derivatives-05.pw.mjs"] },

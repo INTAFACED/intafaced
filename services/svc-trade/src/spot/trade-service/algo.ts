@@ -21,6 +21,7 @@ import { presentAlgoProgress, type AlgoProgressView, type CreateTwapInput, type 
 import type { PovBasis } from '../../algo/types.js';
 import type { ChaseChildState } from '../../algo/twap-engine.js';
 import { captureAlgoPlaceGrant, parseAlgoPlaceGrant, principalFromAlgoGrant } from '../../algo/durable-principal.js';
+import { assertBotVerification } from '../../algo/bots-verification.js';
 import { gateAlgoCreate } from '../../algo/create-gate.js';
 import { alignLookbackVolumes, sliceCount, timeframeForSliceInterval } from '../../algo/volume-plan.js';
 import type { TwapParentRecord } from '../../algo/parent-store.js';
@@ -115,6 +116,10 @@ export async function createTwap(
   // so a later balance change cannot turn the same clientAlgoId into a refusal.
   const replay = await svc.replayStoredAlgo(principal.userId, input.clientAlgoId);
   if (replay) return replay;
+
+  // The person's verification level is theirs, not the market's: a person below it is refused that way before any
+  // market or book state is read, so a closed market or a book still filling never answers in its place.
+  assertBotVerification(svc.botVerification, principal.tier);
 
   const market = await svc.requireMarket(input);
   // TWAP is spot-only by name (see `assertSpotSurface`), not because

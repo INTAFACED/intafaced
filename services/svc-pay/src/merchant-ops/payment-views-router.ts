@@ -3,7 +3,6 @@ import { anyScopeProcedure, router } from '@intafaced/contracts/trpc';
 import {
   paymentUnmaskReadPageSchema,
   paymentUnmaskReadsInputSchema,
-  paymentViewCreateInputSchema,
   paymentViewSchema,
   paymentViewUpdateInputSchema,
 } from '@intafaced/contracts/pay-payment-views';
@@ -12,7 +11,12 @@ import { PAY_OR_ONBOARD, teamMemberCheck } from '../team-member-write.js';
 import { MerchantOpsError, wrapOps } from './errors.js';
 import { PaymentPrivacy, PaymentViews } from './payment-views.js';
 import { resolveMerchantCaller } from './roles.js';
-import { PAY_PAYMENT_VIEWS_LIST, PAY_PAYMENT_VIEWS_DELETE, PAY_PAYMENT_UNMASK } from '@intafaced/contracts/pay-payment-procedures';
+import {
+  PAY_PAYMENT_VIEWS_LIST,
+  PAY_PAYMENT_VIEWS_DELETE,
+  PAY_PAYMENT_UNMASK,
+  PAY_PAYMENT_VIEWS_CREATE,
+} from '@intafaced/contracts/pay-payment-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../record-refusal.js';
 
@@ -40,10 +44,11 @@ export function paymentPrivacyProcedures(sql: Sql | null, privacy: PaymentPrivac
         ({ ctx, input }) => wrapOps(async () => need().views.list(await callerOf(ctx), input)),
         payRefusal,
       ),
-      create: write
-        .input(paymentViewCreateInputSchema)
-        .output(paymentViewSchema)
-        .mutation(({ ctx, input }) => wrapOps(async () => need().views.create(await callerOf(ctx), input))),
+      create: mountRecord(
+        PAY_PAYMENT_VIEWS_CREATE,
+        ({ ctx, input }) => wrapOps(async () => need().views.create(await callerOf(ctx), input)),
+        { refusalOf: payRefusal, checks: { teamMember } },
+      ),
       update: write
         .input(paymentViewUpdateInputSchema)
         .output(paymentViewSchema)
