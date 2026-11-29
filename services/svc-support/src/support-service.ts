@@ -2151,6 +2151,7 @@ export class SupportService implements SupportContract {
       const result = await this.store.mergeTickets(input);
       if (result.status === 'refuse') {
         if (result.reason === 'not_found') throw ticketNotFound();
+        if (result.reason === 'settle') throw new SupportError('support cannot settle', SUPPORT_SETTLE_REFUSE);
         throw new SupportError('these requests cannot be merged', 'support.merge_not_allowed');
       }
       const { merge } = result;
