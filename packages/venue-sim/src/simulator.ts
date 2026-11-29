@@ -56,6 +56,7 @@ import {
   type UserVenueIsolatedMargin,
   type UserVenueAccountSummary,
   type UserVenueAccountMode,
+  type UserVenuePortfolioMarginRule,
   type UserVenueVault,
   type UserVenueVaultHoldings,
   type UserVenueStaking,
@@ -201,6 +202,14 @@ const BPS = parseAmount('10000');
 const QUOTE_ROUND = 'ceil' as const;
 /** Where a spot order of a standard-mode account locks and settles: its spot balance, apart from perps (J-derivatives-29). */
 const SPOT_POCKET = '\u0000spot';
+/**
+ * The TEST venue's portfolio-margin rule, in the shape of the venue it stands for (Hyperliquid
+ * `support/faq/portfolio-margin.md`, read 20 Nov 2026: "Account value of >$10,000", "Account must have no open positions,
+ * open orders, or active TWAP orders before enabling"). TEST figures: the app reads them from the venue, never from here.
+ */
+const PORTFOLIO_MARGIN_MIN = parseAmount('10000');
+const PORTFOLIO_MARGIN_RULE =
+  'TEST rule: an account value of more than 10000 USDC, and no open positions, open orders or active TWAP orders before enabling';
 /** The daily action limit of unified and portfolio margin accounts (Hyperliquid account-abstraction-modes, read 20 Nov 2026). */
 const DAILY_ACTION_LIMIT = 50_000;
 
@@ -2086,6 +2095,12 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         if (intent.mode === state.mode) refuse(this.venue.id, 'venue_rejected', `the account is already in ${intent.mode} mode`);
         if ([...state.orders.values()].some(isLive))
           refuse(this.venue.id, 'venue_rejected', 'TEST rule: cancel every open order before the account mode changes');
+        if (intent.mode === 'portfolio_margin') {
+          // The venue's own rule (J-derivatives-25 #13 #14): refused, naming what holds the account back, before anything lands.
+          if (account.subAccount !== null) refuse(this.venue.id, 'not_offered', 'portfolio margin is set on the main account');
+          const rule = this.portfolioRuleOf(account);
+          if (!rule.eligible) refuse(this.venue.id, 'venue_rejected', `not eligible for portfolio margin: ${rule.blocking.join('; ')}`);
+        }
         return;
       }
       case 'set_position_mode': {
@@ -2857,7 +2872,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   async accountMode(account: UserVenueAccount): Promise<AsOf<UserVenueAccountMode>> {
     this.up();
     const state = this.account(account);
-    if (state.modeTest.unreported) return this.asOf({ mode: null, spot: null, perps: null, actions: null });
+    if (state.modeTest.unreported) return this.asOf({ mode: null, spot: null, perps: null, actions: null, portfolioMargin: null });
     const standard = state.mode === 'standard';
     const spot = [...state.spot.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
@@ -2867,6 +2882,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       spot: standard ? spot : null,
       perps: standard ? (await this.balances(account)).value : null,
       actions: { usedToday: state.actionsToday, dailyLimit: this.dailyActionLimit(state.mode) },
+      portfolioMargin: account.subAccount === null ? this.portfolioRuleOf(account) : null,
     });
   }
 
@@ -2927,20 +2943,59 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     this.up();
     if (account.subAccount !== null) refuse(this.venue.id, 'not_offered', 'vault positions are held on the main account');
     const state = this.account(account);
-    const summary = (await this.accountSummary(account)).value;
     const positions = [...state.vaults.entries()].map(([address, p]) => {
       const v = this.vaultOf(address);
       return { vault: address, name: v.name, asset: v.asset, equity: p.equity, lockUpEndsAt: p.lockUpEndsAt };
     });
-    const spot = state.mode === 'standard' ? state.spot.get('USDC') : undefined;
-    let accountValue = summary.asset === 'USDC' ? summary.equity : ZERO;
-    if (spot) accountValue = add(accountValue, add(spot.free, spot.locked));
-    for (const p of positions) accountValue = add(accountValue, p.equity);
+    const accountValue = this.accountValueOf(account);
     return this.asOf({
       positions,
-      accountValue: summary.asset === 'USDC' ? { asset: 'USDC', amount: accountValue } : null,
+      accountValue: accountValue === null ? null : { asset: 'USDC', amount: accountValue },
       transfers: [...state.vaultTransfers].reverse(),
     });
+  }
+
+  /**
+   * The account's value as the TEST venue counts it, in USDC: its USDC (free and locked, spot included in standard mode),
+   * its open positions' result at the mark, and its vault positions; other coins are not counted. `null` where the
+   * venue's perps settle in another asset.
+   */
+  private accountValueOf(account: UserVenueAccount): Amount | null {
+    const state = this.account(account);
+    const summary = this.summaryOf(account);
+    if (summary.asset !== 'USDC') return null;
+    let value = summary.equity;
+    const spot = state.mode === 'standard' ? state.spot.get('USDC') : undefined;
+    if (spot) value = add(value, add(spot.free, spot.locked));
+    for (const p of state.vaults.values()) value = add(value, p.equity);
+    return value;
+  }
+
+  /**
+   * The TEST venue's portfolio-margin rule and this account against it (J-derivatives-25 #13 #14), in the shape of the
+   * venue it stands for (PORTFOLIO_MARGIN_RULE): an account value of more than the rule's figure, and no open position,
+   * open order or active TWAP (the TEST venue runs no TWAPs, so it holds none).
+   */
+  private portfolioRuleOf(account: UserVenueAccount): UserVenuePortfolioMarginRule {
+    const state = this.account(account);
+    const value = this.accountValueOf(account);
+    const blocking: string[] = [];
+    if (value === null || compare(value, PORTFOLIO_MARGIN_MIN) <= 0)
+      blocking.push(
+        `account value ${value === null ? 'not known' : `${formatAmount(value)} USDC`} is not more than ${formatAmount(PORTFOLIO_MARGIN_MIN)} USDC`,
+      );
+    const positions = [...state.positions.values()].filter((p) => p.size !== ZERO).length;
+    if (positions > 0) blocking.push(`${positions} open position${positions === 1 ? '' : 's'}`);
+    const orders = [...state.orders.values()].filter(isLive).length;
+    if (orders > 0) blocking.push(`${orders} open order${orders === 1 ? '' : 's'}`);
+    return {
+      rule: PORTFOLIO_MARGIN_RULE,
+      minAccountValue: PORTFOLIO_MARGIN_MIN,
+      asset: 'USDC',
+      accountValue: value,
+      blocking,
+      eligible: blocking.length === 0,
+    };
   }
 
   /**
@@ -3119,6 +3174,11 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
   async accountSummary(account: UserVenueAccount): Promise<AsOf<UserVenueAccountSummary>> {
     this.up();
+    return this.asOf(this.summaryOf(account));
+  }
+
+  /** The account summary's figures now, as `accountSummary` reports them. */
+  private summaryOf(account: UserVenueAccount): UserVenueAccountSummary {
     const state = this.account(account);
     const perps = [...this.marketsBySymbol.values()].filter((m) => m.kind === 'perpetual' && !m.marginAccount);
     const asset = perps[0]?.quoteAsset ?? 'USDC';
@@ -3141,7 +3201,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     // the mark, less the venue's fee, which it charges on top of the amount; never below zero.
     const fee = this.switches.withdrawalFee.known ? this.switches.withdrawalFee.value : this.switches.unpublishedWithdrawalFee;
     const leaves = sub(add(b.free, this.crossLoss(state, asset)), fee);
-    return this.asOf({
+    return {
       asset,
       equity,
       free: b.free,
@@ -3154,7 +3214,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       marginMode: [...state.leverage.values()].some((l) => l.marginMode === 'cross') ? 'cross' : 'isolated',
       crossTiers: this.switches.crossTiersUnpublished ? { known: false } : { known: true, value: TEST_CROSS_TIERS },
       ...this.collateralOf(state, asset),
-    });
+    };
   }
 
   /** The account's cross collateral and buying power, as the TEST venue counts them (TEST_CROSS_HAIRCUTS). */
