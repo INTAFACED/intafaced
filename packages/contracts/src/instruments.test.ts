@@ -415,4 +415,15 @@ describe('TEST_SUNDAY_MINUTE', () => {
     expect(next?.open).toBe(true);
     expect(next?.at.toISOString().slice(0, 16)).toBe('2026-11-22T00:00');
   });
+  // A read between minute boundaries names the exact instant the order path opens, not up to a minute late.
+  it('names the exact opening when the read falls between minute boundaries', () => {
+    expect(nextScheduleTransition(schedule, new Date('2026-11-21T23:59:59.987Z'))).toEqual({
+      open: true,
+      at: new Date('2026-11-22T00:00:00.000Z'),
+    });
+    expect(nextScheduleTransition(schedule, new Date('2026-11-22T00:00:30.500Z'))).toEqual({
+      open: false,
+      at: new Date('2026-11-22T00:01:00.000Z'),
+    });
+  });
 });
