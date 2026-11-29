@@ -59,9 +59,11 @@ function makePgUuidOrgSql(initialMembers: Array<{ org_id: string; user_id: strin
     throw new Error(`unexpected query: ${q}`);
   };
 
-  const sql = Object.assign(exec, {
+  // One stand-in for both the connection and its transaction handle.
+  const fake: unknown = Object.assign(exec, {
     begin: async (_isolation: string, fn: (tx: Sql) => Promise<unknown>) => fn(sql),
-  }) as Sql;
+  });
+  const sql = fake as Sql;
   return { sql, members };
 }
 
