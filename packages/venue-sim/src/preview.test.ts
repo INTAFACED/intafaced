@@ -189,6 +189,22 @@ describe('preview', () => {
     });
   });
 
+  it('refuses a post-only order that would cross, as submit refuses it on the same book (#9965)', async () => {
+    const { sim, account, run } = world();
+    await seedTestVenue(sim);
+    sim.deposit(account, 'USDC', a('100000'), 'dep:post-only');
+    const crossing = order({ timeInForce: 'ALO' });
+    await expect(sim.preview(account, crossing)).rejects.toMatchObject({
+      refusal: { code: 'venue_rejected', detail: 'post-only order would take liquidity' },
+    });
+    expect(await run(crossing)).toMatchObject({ accepted: false, refusal: { detail: 'post-only order would take liquidity' } });
+    // A post-only order below the asks still previews: nothing fills now, all of it rests.
+    expect((await sim.preview(account, order({ timeInForce: 'ALO', price: a('59000') }))).value.fill).toEqual({
+      known: true,
+      value: { amount: 0n, averagePrice: null },
+    });
+  });
+
   it('refuses what prepare refuses on its face', async () => {
     const { sim, account } = world();
     // A market the TEST venue does not list (ETH-USDC is listed since J-cex-spot-16).
