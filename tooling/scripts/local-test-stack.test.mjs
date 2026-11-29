@@ -525,7 +525,7 @@ const script = resolve(here, 'local-test-stack.mjs');
   try {
     delete process.env.LOCAL_STACK_CUSTODY_LAYER;
     const on = carried();
-    assert.deepEqual(Object.keys(on).sort(), ['bank', 'ledger', 'matching', 'p2p', 'pay', 'trade']);
+    assert.deepEqual(Object.keys(on).sort(), ['bank', 'ledger', 'matching', 'p2p', 'pay', 'support', 'trade']);
     for (const [name, value] of Object.entries(on)) assert.equal(value, 'on', `${name} unset`);
     process.env.LOCAL_STACK_CUSTODY_LAYER = 'off';
     for (const [name, value] of Object.entries(carried())) assert.equal(value, 'off', `${name} with LOCAL_STACK_CUSTODY_LAYER=off`);

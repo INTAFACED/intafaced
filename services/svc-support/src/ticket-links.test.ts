@@ -190,3 +190,54 @@ describe('an order whose fees were charged in more than one asset', () => {
     ).toBe('support.link_record_not_owned');
   });
 });
+
+describe('with the custody layer off, a withdrawal is the customer’s own venue withdrawal', () => {
+  const KEY = 'withdraw:0xabc:draft1';
+  const venue = (answer: 'mine' | 'none' | 'down') => async (ask: { userId: string; withdrawalIds: string[] }) =>
+    answer === 'down'
+      ? null
+      : answer === 'mine' && ask.userId === CUSTOMER
+        ? ask.withdrawalIds
+            .filter((id) => id === KEY)
+            .map((withdrawalId) => ({ withdrawalId, destination: { kind: 'wallet', ref: '0xabc' } }))
+        : [];
+  const offLinks = (answer: 'mine' | 'none' | 'down', t = ticket()) => {
+    const book = new MemoryLinkBook();
+    const asked: unknown[] = [];
+    const p: PayOwnership = { owned: async (input) => (asked.push(input), true) };
+    return { book, asked, links: new TicketLinks(book, { getTicket: async () => t }, orders(), p, () => NOW, venue(answer)) };
+  };
+
+  it('links one svc-trade answers is the customer’s, by its key, never asking svc-pay; again is the same link', async () => {
+    const { links, asked } = offLinks('mine');
+    const linked = await links.link(OPERATOR, { ticketId: ticket().id, kind: 'withdrawal', recordId: KEY });
+    expect(linked).toEqual({
+      ticketId: ticket().id,
+      kind: 'withdrawal',
+      recordId: KEY,
+      recoveryRequired: false,
+      linkedBy: OPERATOR,
+      linkedAt: NOW.toISOString(),
+    });
+    expect(await links.link(OPERATOR, { ticketId: ticket().id, kind: 'withdrawal', recordId: KEY })).toEqual(linked);
+    expect(asked).toEqual([]);
+  });
+
+  it('refuses another customer’s key, an unknown key and a key of no withdrawal shape the same way; links nothing', async () => {
+    const { links, book } = offLinks('mine', ticket({ userId: OTHER }));
+    for (const recordId of [KEY, 'withdraw:0xabc:other', 'x'])
+      expect(await code(links.link(OPERATOR, { ticketId: ticket().id, kind: 'withdrawal', recordId }))).toBe(
+        'support.link_record_not_owned',
+      );
+    expect(await book.list(ticket().id)).toEqual([]);
+  });
+
+  it('links nothing when svc-trade gives no answer, naming it', async () => {
+    const { links, book } = offLinks('down');
+    await expect(links.link(OPERATOR, { ticketId: ticket().id, kind: 'withdrawal', recordId: KEY })).rejects.toMatchObject({
+      code: 'support.link_record_unverifiable',
+      missingKey: 'svc-trade',
+    });
+    expect(await book.list(ticket().id)).toEqual([]);
+  });
+});
