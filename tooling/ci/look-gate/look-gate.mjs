@@ -71,6 +71,18 @@ export { LOADING };
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const VIEWPORTS = { phone: { width: 390, height: 844 }, computer: { width: 1440, height: 900 } };
+
+/**
+ * The gate's browser: the machine's Chromium when LOOK_GATE_CHROMIUM names one, else Playwright's. A 2D canvas is drawn
+ * in software: on the GPU path a chart's dotted last-price line, where it crosses the candles' tops, came out up to 4
+ * levels apart between two runs of one build (/charts, #11479); in software it is the same picture every run.
+ */
+export function launchBrowser(chromium, env) {
+  return chromium.launch({
+    ...(env.LOOK_GATE_CHROMIUM ? { executablePath: env.LOOK_GATE_CHROMIUM } : {}),
+    args: ['--disable-accelerated-2d-canvas'],
+  });
+}
 // After the newest date in the screen fixtures the TEST account is built from (look-fixtures.mjs).
 const FROZEN = new Date('2026-10-21T12:00:00Z');
 const SEED = 20261026;
@@ -1102,7 +1114,7 @@ async function main(opts) {
   const reports = [];
   const servers = [];
   const targets = [];
-  const browser = await chromium.launch(process.env.LOOK_GATE_CHROMIUM ? { executablePath: process.env.LOOK_GATE_CHROMIUM } : {});
+  const browser = await launchBrowser(chromium, process.env);
 
   if (!existsSync(join(ROOT, I18N_FIXTURES)))
     throw new Error(`no @intafaced/i18n build for the 130% copy pass (${I18N_FIXTURES}): pnpm --filter @intafaced/i18n build`);
@@ -1303,7 +1315,7 @@ async function prMain(opts) {
     })),
     ...venueTargets(opts.routes, node.url),
   ].filter((_, i) => i % n === k - 1);
-  const browser = await chromium.launch(process.env.LOOK_GATE_CHROMIUM ? { executablePath: process.env.LOOK_GATE_CHROMIUM } : {});
+  const browser = await launchBrowser(chromium, process.env);
   const started = Date.now();
   // Each side on the gate's one fixed port in turn, so a room that prints its own address draws the same one.
   const onSide = async (side, fn) => {
@@ -1477,7 +1489,7 @@ async function prMain(opts) {
 /** The copy finder on small fixed pages, in a real browser: what only layout can show. */
 async function selfTestBrowser(eq) {
   const { chromium } = await import('@playwright/test');
-  const browser = await chromium.launch(process.env.LOOK_GATE_CHROMIUM ? { executablePath: process.env.LOOK_GATE_CHROMIUM } : {});
+  const browser = await launchBrowser(chromium, process.env);
   try {
     const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
     const cut = (outer) =>

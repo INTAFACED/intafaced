@@ -961,8 +961,9 @@ export function createProtocolRouter(deps: ProtocolRouterDeps) {
             });
           return readPairs(factory);
         },
+        /** A refusal already shaped keeps its code (a blocked token stays `protocol.token_blocked`); only a chain failure is classified. */
         toTrpcError: (err) =>
-          err instanceof TRPCError || err instanceof SwapSlippageError
+          err instanceof TRPCError || err instanceof SwapSlippageError || err instanceof TokenBlockedError
             ? toTrpcError(err)
             : toTrpcError(classifyChainError(err, 'amm.v2', chain.config.rpcUrl)),
       }),

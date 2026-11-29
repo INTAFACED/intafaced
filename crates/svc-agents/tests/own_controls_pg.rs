@@ -53,7 +53,7 @@ use svc_agents::own::controls::memory::Retention;
 use svc_agents::own::store;
 use svc_agents::own::tool_try::own_guardrail;
 use svc_agents::runtime::chain_balance::{ChainBalance, WalletBalance};
-use svc_agents::runtime::funds::{Balances, Funds, PersonFunds, Reading, Unread};
+use svc_agents::runtime::funds::{Balances, Funds, PersonFunds, Reading, Rows, Unread};
 use svc_agents::runtime::{
     self, Rt, RunError, Runtime, ThinkInput, ThinkResult, USAGE_ALERT_CROSSED, open_own_session,
 };
@@ -152,7 +152,14 @@ impl Ledger for FakeLedger {
 /// The funds of the runs that are not about the wallet: ample.
 struct Ample;
 impl Funds for Ample {
-    fn available(&self, _: &Pool, _: &str, _: &str, _: &str, _: &str) -> Result<Reading, Unread> {
+    fn available(
+        &self,
+        _: &mut dyn Rows,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<Reading, Unread> {
         Ok(Reading::Ledger(amt("100")))
     }
 }

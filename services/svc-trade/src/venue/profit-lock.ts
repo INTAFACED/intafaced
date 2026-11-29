@@ -82,6 +82,15 @@ export function weekAt(lock: Pick<ProfitLock, 'weekFrom' | 'testAgedAt'>, now: D
   return new Date(next);
 }
 
+/**
+ * The moment a week's fills count from: the week's start, and on a TEST stack no earlier than the TEST clock's last move.
+ * The venue's fill times can't move, so a fill before that move belongs to the week that ended, even when a later move puts
+ * the week’s start back before it (the TEST clock moves a day a call while the engine passes between calls).
+ */
+function countsFrom(lock: Pick<ProfitLock, 'testAgedAt'>, week: Date): Date {
+  return lock.testAgedAt && lock.testAgedAt.getTime() > week.getTime() ? lock.testAgedAt : week;
+}
+
 /** The business key of a week's offer: the person, the venue account and the week, never a random id. */
 export const profitLockOfferKey = (lock: Pick<ProfitLock, 'userId' | 'venueId' | 'owner'>, weekFrom: Date) =>
   `profit-lock:${lock.userId}:${lock.venueId}:${lock.owner}:${weekFrom.toISOString()}`;
@@ -298,9 +307,10 @@ export class VenueProfitLocks {
   /** Reads the week's realised profit from the venue; throws when the venue can't be read. */
   private async profit(venue: UserVenue, lock: ProfitLock, week: Date) {
     const account: UserVenueAccount = { venueId: lock.venueId, owner: lock.owner, subAccount: null };
-    const fills = await venue.fills(account, week);
+    const from = countsFrom(lock, week);
+    const fills = await venue.fills(account, from);
     await this.deps.store.markRead(lock.id, this.deps.now());
-    return { profit: realisedSince(fills.value, week), asOf: fills.asOf };
+    return { profit: realisedSince(fills.value, from), asOf: fills.asOf };
   }
 
   private async pass(lock: ProfitLock): Promise<boolean> {

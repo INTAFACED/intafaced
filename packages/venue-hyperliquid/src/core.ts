@@ -237,6 +237,11 @@ export interface HyperliquidTestnetOptions {
    * main listing stays up. Defaults to standard error.
    */
   readonly warn?: (message: string) => void;
+  /**
+   * How long to wait between read-backs of an order the venue answered "success" to cancelling while its record still
+   * lists it live (`CANCEL_READ_BACKS`): the venue's reads lag its own cancel by a moment. Defaults to 500 ms; tests pass 0.
+   */
+  readonly readBackGapMs?: number;
 }
 
 /** The chain the customer app holds a wallet on (Base Sepolia, 84532; apps/customer `APP_CHAIN_ID`), which is not INTACHAIN. */
@@ -313,6 +318,7 @@ export abstract class HyperliquidCore {
   protected readonly fetchImpl: FetchLike;
   protected readonly clock: () => Date;
   protected readonly timeoutMs: number;
+  protected readonly readBackGapMs: number;
   protected readonly nonceSource: HyperliquidNonceSource;
   private marketsCache: { index: MarketIndex; loadedAtMs: number } | null = null;
   /** Until when no read is sent: set by a 429 (`READ_HOLD_MS`). */
@@ -370,6 +376,7 @@ export abstract class HyperliquidCore {
     this.fetchImpl = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
     this.clock = options.clock ?? (() => new Date());
     this.timeoutMs = options.timeoutMs ?? 10_000;
+    this.readBackGapMs = options.readBackGapMs ?? 500;
     this.nonceSource = options.nonceSource ?? new InMemoryNonceSource();
     const chainId = options.walletChainId ?? WALLET_CHAIN_ID;
     if (!Number.isSafeInteger(chainId) || chainId <= 0) throw new Error(`wallet chain ${String(chainId)} is not a chain id`);
@@ -395,8 +402,11 @@ export abstract class HyperliquidCore {
 
   // ── transport ──────────────────────────────────────────────────────────
 
-  /** A read. Any failure to get a readable answer is `venue_down`: nothing was changed by a read. */
-  protected async info(body: Record<string, Json>): Promise<Json> {
+  /**
+   * A read. Any failure to get a readable answer is `venue_down`: nothing was changed by a read. `fresh` goes to the venue
+   * past an answer kept for its seconds (a read-back after the venue's record lagged), and keeps what it brings.
+   */
+  protected async info(body: Record<string, Json>, { fresh = false }: { fresh?: boolean } = {}): Promise<Json> {
     if (!this.shareReads) return parseJson(await this.readOnce(body));
     const streamed = this.marketStream?.answer(body);
     if (streamed !== undefined) {
@@ -408,8 +418,8 @@ export abstract class HyperliquidCore {
     const type = String(body.type);
     const now = this.clock().getTime();
     const kept = this.kept.get(key);
-    if (kept && now - kept.atMs < freshFor(type)) return parseJson(kept.text);
-    let inFlight = this.reading.get(key);
+    if (!fresh && kept && now - kept.atMs < freshFor(type)) return parseJson(kept.text);
+    let inFlight = fresh ? undefined : this.reading.get(key);
     if (!inFlight) {
       const epoch = this.epochOf(user, type);
       const read: Promise<string> = this.readOnce(body, true)

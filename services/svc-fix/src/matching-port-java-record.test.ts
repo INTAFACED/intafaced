@@ -64,6 +64,7 @@ beforeAll(() => {
     'MatchingAck',
     'MatchingOrderCommand',
     'Json',
+    'TradeLifecycleProof',
   ].map((name) => join(javaSrc, `${name}.java`));
   execFileSync(bin('javac'), ['-d', classes, ...files, cliSrc], { stdio: ['ignore', 'pipe', 'pipe'] });
 }, 120_000);
