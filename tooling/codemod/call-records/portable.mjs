@@ -356,7 +356,9 @@ function refinementOf(target, doorNames) {
       found = follow(found.q, inner);
       continue;
     }
-    if (!factory && methods.length && methods.every((m) => transparent(m.name))) {
+    // `decimalSchema.regex(...)`, `amount.trim()`: a chain that adds no refine of its own carries its base's.
+    const ownRefine = methods.some((m) => m.name === 'refine' || m.name === 'superRefine');
+    if (!factory && methods.length && (methods.every((m) => transparent(m.name)) || !ownRefine)) {
       if (unwrap(base)?.type === 'Identifier') named = unwrap(base).name;
       found = follow(found.q, base);
       continue;

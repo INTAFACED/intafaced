@@ -2004,7 +2004,7 @@ test('portable: an answer refinement with a message is named in the record, once
   );
 });
 
-test("portable: an answer refinement whose words are zod 4's `error` is named as one with `message` is (svc-pay's wire amount)", async () => {
+test("portable: an answer refinement whose words are zod 4's `error`, under a chain adding none (`.regex`), is named (svc-pay's wire amount)", async () => {
   const { plan } = await import('./portable.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'call-records-portable-'));
   writeFileSync(
@@ -2012,7 +2012,8 @@ test("portable: an answer refinement whose words are zod 4's `error` is named as
     [
       "import { z } from 'zod';",
       "export const unsignedAmountSchema = z.string().refine((v) => !v.startsWith('-'), { error: 'Expected an unsigned exact decimal string', abort: true });",
-      'export const invoiceSchema = z.object({ amount: unsignedAmountSchema });',
+      'export const amount = unsignedAmountSchema.regex(/^\\d+$/);',
+      'export const invoiceSchema = z.object({ amount });',
       '',
     ].join('\n'),
   );
