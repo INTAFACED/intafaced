@@ -59,15 +59,15 @@ const cents = (text) => {
 const fromCents = (n) => `${n / 100n}.${String(n % 100n).padStart(2, '0')}`;
 
 /**
- * The mid of two decimal strings as svc-notify writes it (midDecimalString): both scaled to the larger number of decimal
- * places, summed, halved with the remainder dropped, and trailing zeros trimmed. Worked in bigint, never a JS number.
+ * The exact mid of two decimal strings as svc-notify writes it (midDecimalString): both scaled to one decimal place past
+ * the larger of theirs, summed, halved (always even there, so the half tick is kept), and trailing zeros trimmed. Worked
+ * in bigint, never a JS number.
  */
 function midOf(bidText, askText) {
   const [bi, bf = ''] = bidText.split('.');
   const [ai, af = ''] = askText.split('.');
-  const scale = Math.max(bf.length, af.length);
+  const scale = Math.max(bf.length, af.length) + 1;
   const mid = (BigInt(bi + bf.padEnd(scale, '0')) + BigInt(ai + af.padEnd(scale, '0'))) / 2n;
-  if (scale === 0) return mid.toString();
   const raw = mid.toString().padStart(scale + 1, '0');
   const frac = raw.slice(-scale).replace(/0+$/, '');
   return frac ? `${raw.slice(0, -scale)}.${frac}` : raw.slice(0, -scale);
