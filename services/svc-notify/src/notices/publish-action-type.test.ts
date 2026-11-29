@@ -3,6 +3,13 @@ import type { ActionApproval, ActionApprovalConsumeInput } from '@intafaced/cont
 import { MemoryCommandLog } from '../preferences/account.js';
 import { MemoryNoticeStore, NoticeBoard, type NoticeApprovalConsumer } from './board.js';
 
+/** The refusal code a call ends with, or 'applied' when it went through. */
+const outcome = (p: Promise<unknown>): Promise<string> =>
+  p.then(
+    () => 'applied',
+    (err: { code?: string }) => err.code ?? String(err),
+  );
+
 /** An approval spent to publish a notice has to be an approval to publish a notice, not any action with the same binding. */
 
 const AUTHOR = '11111111-1111-4111-8111-111111111111';
@@ -48,7 +55,7 @@ async function publishWith(actionType: string) {
 describe('NoticeBoard.publish approval actionType binding', () => {
   it('refuses an approval whose actionType is not notify.notice.publish and leaves the draft unpublished', async () => {
     const { board, published } = await publishWith('notify.postmortem.publish');
-    await expect(published).rejects.toMatchObject({ code: 'notify.notice_approval_spent' });
+    expect(await outcome(published)).toBe('notify.notice_approval_spent');
     expect(await board.notices({ limit: 10 } as never)).toEqual([]);
   });
 
