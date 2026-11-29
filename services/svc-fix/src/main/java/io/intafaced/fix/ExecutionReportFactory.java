@@ -2,6 +2,7 @@ package io.intafaced.fix;
 
 import quickfix.FixVersions;
 import quickfix.Message;
+import quickfix.field.AvgPx;
 import quickfix.field.ClOrdID;
 import quickfix.field.CumQty;
 import quickfix.field.ExecID;
@@ -45,6 +46,8 @@ public final class ExecutionReportFactory {
         er.setString(OrderQty.FIELD, command.qty);
         er.setString(LeavesQty.FIELD, command.qty);
         er.setString(CumQty.FIELD, "0");
+        // Nothing is filled (CumQty 0), so AvgPx is 0, the value FIX gives; not a price. 4.2 and 4.4 require it (#11606).
+        er.setString(AvgPx.FIELD, "0");
         return er;
     }
 
@@ -97,6 +100,8 @@ public final class ExecutionReportFactory {
         er.setString(OrderQty.FIELD, command.qty);
         er.setString(LeavesQty.FIELD, command.qty);
         er.setString(CumQty.FIELD, "0");
+        // Nothing is filled (CumQty 0), so AvgPx is 0, the value FIX gives; not a price. 4.2 and 4.4 require it (#11606).
+        er.setString(AvgPx.FIELD, "0");
         er.setString(Text.FIELD, text);
         return er;
     }
