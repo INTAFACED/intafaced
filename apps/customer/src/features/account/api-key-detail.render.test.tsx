@@ -275,10 +275,10 @@ describe('the key detail', () => {
   });
 
   it('shows the end date as its last day, idle expiry not set, and the IP policy', async () => {
-    world.queries['developerKeys.get'] = [detail({ ...live, expiresAt: '2026-11-29T00:00:00.000Z' })];
+    world.queries['developerKeys.get'] = [detail({ ...live, expiresAt: '2099-01-01T00:00:00.000Z' })];
     await render(<ApiKeyDetail keyId={KEY} />);
     const region = host.querySelector('section[aria-label="Key detail"]')!;
-    expect(region.textContent).toContain('Works through 2026-11-28 (UTC)');
+    expect(region.textContent).toContain('Works through 2098-12-31 (UTC)');
     expect(region.textContent).toMatch(/Idle expiry\s*not set/);
     expect(region.textContent).toContain('IP policy');
     expect(region.textContent).toContain('Only from 203.0.113.7');
@@ -316,18 +316,18 @@ describe('the key detail', () => {
     world.queries['developerKeys.get'] = [detail(live)];
     world.mutate = [
       { ok: false, reason: 'refused', status: 412, code: 'auth.step_up_required', message: 'confirm' },
-      { ok: true, data: { record: { ...live, expiresAt: '2026-12-02T00:00:00.000Z' } } },
+      { ok: true, data: { record: { ...live, expiresAt: '2099-01-02T00:00:00.000Z' } } },
     ];
     await render(<ApiKeyDetail keyId={KEY} />);
-    host.querySelector<HTMLInputElement>('input[name="expiry"]')!.value = '2026-12-01';
+    host.querySelector<HTMLInputElement>('input[name="expiry"]')!.value = '2099-01-01';
     await act(async () => host.querySelector<HTMLFormElement>('form')!.requestSubmit());
     await settleUntil(shows('A later end date needs a passkey.'));
-    expect(world.asked.filter((a) => a.kind === 'mutate')[0]!.input).toEqual({ keyId: KEY, expiresAt: '2026-12-02T00:00:00.000Z' });
+    expect(world.asked.filter((a) => a.kind === 'mutate')[0]!.input).toEqual({ keyId: KEY, expiresAt: '2099-01-02T00:00:00.000Z' });
     await act(async () => buttons(/Save with a passkey/)[0]!.click());
     await settleUntil(shows('The end date is saved.'));
     expect(world.assertions).toBe(1);
     expect(world.asked.filter((a) => a.kind === 'mutate')[1]!.input).toMatchObject({ factorProof: { webauthn: { id: 'cred' } } });
-    expect(host.textContent).toContain('Works through 2026-12-01 (UTC)');
+    expect(host.textContent).toContain('Works through 2099-01-01 (UTC)');
   });
 
   it("shows a key's own rotation request and approves it with a passkey, sending only the request id", async () => {
