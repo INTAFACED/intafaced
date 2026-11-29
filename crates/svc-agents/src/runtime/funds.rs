@@ -235,7 +235,7 @@ pub struct PersonFunds {
     pub deadline_ms: u64,
 }
 
-/// `FUNDS_READ_DEADLINE_MS`: the reading runs under the person's spend lock, so a slow node must not hold it.
+/// `FUNDS_READ_DEADLINE_MS`: a funded hold waits on the reading before it answers, so a slow node must not hold it up.
 pub const FUNDS_READ_DEADLINE_MS: u64 = 5_000;
 
 /// `UUID_RE`: an id Postgres reads as a uuid, case-insensitively.
