@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PUBLIC_ORIGIN, VIEWER_HEADER, appRequestHeaders, publicLocation, viewerFromAccess, viewerToken } from './beta-front.mjs';
 import { viewerRows } from './beta-host.mjs';
+import { TOKEN_RE, agentsInvite } from './beta-invited.mjs';
 
 test('the public origin becomes the stack loopback origin; any other origin passes unchanged, so Edge still refuses it', () => {
   assert.equal(appRequestHeaders({ origin: PUBLIC_ORIGIN, host: 'beta.intafaced.com' }).origin, 'http://localhost:6210');
@@ -63,6 +64,47 @@ test("each viewer sees only the mail of the TEST addresses they created; no toke
   );
   assert.deepEqual(viewerRows(rows, ''), []);
   assert.deepEqual(viewerRows(rows, null), []);
+});
+
+// #11637: the public-link walk gets in with an Access service token minted for its one run, whose token names no email,
+// only the token's Client ID. It is the agents' one walker viewer: it reads its own TEST addresses' codes and no one else's.
+test("an Access service token is the walk's one viewer, which sees only its own TEST addresses' mail; no token is still no viewer", () => {
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const service = (clientId) => ({ 'cf-access-jwt-assertion': jwt({ common_name: clientId, sub: '', type: 'app' }) });
+  const walker = viewerFromAccess(service('e11ea159be0e5834de06e78022aa59f1.access'));
+  assert.ok(walker, 'a service token names a viewer');
+  assert.match(walker, TOKEN_RE, "a viewer token's shape, so the mailbox records it");
+  assert.ok(agentsInvite(walker), "the agents' own walk: its wallets stay at the TEST provider");
+  assert.equal(
+    viewerFromAccess(service('0123456789abcdef0123456789abcdef.access')),
+    walker,
+    "a later run's service token reads the same mail",
+  );
+  assert.equal(viewerFromAccess({ cookie: `CF_Authorization=${jwt({ common_name: 'x.access' })}` }), walker);
+  const people = ['alice@gmail.com', 'zenyoda@gmail.com', 'zenyoda-service-walk@x.io'];
+  for (const p of people) assert.notEqual(viewerToken(p), walker, p);
+  const alice = viewerToken('alice@gmail.com');
+  const rows = [
+    { email: `${walker}.pubmx23rgr9@local-test.invalid`, code: 'walk' },
+    { email: `${alice}.1@local-test.invalid`, code: 'alice' },
+    { email: 'pubmx23rgr9@local-test.invalid', code: 'box' },
+    { email: `${walker}x.1@local-test.invalid`, code: 'lookalike' },
+  ];
+  assert.deepEqual(
+    viewerRows(rows, walker).map((r) => r.code),
+    ['walk'],
+  );
+  assert.deepEqual(
+    viewerRows(rows, alice).map((r) => r.code),
+    ['alice'],
+  );
+  assert.equal(viewerFromAccess({}), null, 'no Access token, no viewer');
+  assert.equal(
+    viewerFromAccess({ 'cf-access-jwt-assertion': jwt({ sub: '', type: 'app' }) }),
+    null,
+    'a token naming neither email nor client',
+  );
+  assert.equal(viewerFromAccess({ 'cf-access-jwt-assertion': jwt({ common_name: '  ' }) }), null);
 });
 
 // #11027: the address each caller reaches the stack with. Cloudflare's Cf-Connecting-Ip, else the front's own peer; every
