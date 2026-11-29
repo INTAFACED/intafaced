@@ -320,18 +320,17 @@ test(`${J} #5 opens a symbol's details: statistics and market rules, with a stat
       },
     };
   };
-  let last = { shown: null, served: null };
+  // A read that fails (Edge answers non-200, BTC/USDT is unlisted, the dialog has no value) fails the step at once, as
+  // before. A round that reads both answers the two side by side, so a timeout shows the dialog against what Edge served.
   await expect
     .poll(
       async () => {
-        last = { shown: await shown(), served: await served() };
-        return JSON.stringify(last.shown) === JSON.stringify(last.served);
+        const pair = { shown: await shown(), served: await served() };
+        return JSON.stringify(pair.shown) === JSON.stringify(pair.served) ? 'agree' : JSON.stringify(pair);
       },
       { message: 'the dialog shows the last price and market rules Edge serves', timeout: 30_000, intervals: [1_000] },
     )
-    .toBe(true)
-    .catch(() => {});
-  expect(last.shown).toEqual(last.served);
+    .toBe('agree');
   // The step ends on the open details dialog, the screen its words name, and its picture is taken there.
   await stepPicture();
 });
