@@ -1260,6 +1260,8 @@ export class SupportService implements SupportContract {
       const article = await this.store.getPublishedKb(query.id);
       return article && kbAudienceVisibleTo(article.audience, viewer) ? toPublicKb(article) : null;
     }
+    // An unpublished article is hidden whichever version is named, so no version of it is served or refused by name.
+    if (!(await this.store.getPublishedKb(query.id))) return null;
     try {
       const history = await this.store.listKbVersions(query.id);
       // The head decides first, so an unknown version of a hidden article is not told apart from a missing one.
