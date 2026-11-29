@@ -25,7 +25,7 @@ describe('Your next step: the step bar', () => {
     const html = renderToString(<GetStarted steps={steps} onHide={() => {}} />);
     const bar = labels(html);
     const links = [...bar.matchAll(/<a [^>]*href="([^"]*)"[^>]*data-step="([^"]*)"[^>]*>(.*?)<\/a>/gs)].map((m) => ({
-      href: m[1].replaceAll('&amp;', '&'),
+      href: (m[1] ?? '').replaceAll('&amp;', '&'),
       step: m[2],
     }));
     expect(links).toEqual(steps.map((step) => ({ href: step.href, step: step.id })));
