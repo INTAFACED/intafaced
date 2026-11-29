@@ -635,6 +635,36 @@ pub fn unpaid_windows(
         .collect()
 }
 
+/// The sealed, unpaid windows owed by whoever pays for this session, smallest first: for a team session, every team
+/// window its business owes, across all its members; else the person's own (\`unpaid_windows\`) (#10105).
+pub fn payer_unpaid_windows(
+    pool: &Pool,
+    user_id: &str,
+    session_id: &str,
+) -> Result<Vec<(String, String, Amount)>, MeterError> {
+    let Some(business) = team_business_of(pool, session_id)? else {
+        return unpaid_windows(pool, user_id);
+    };
+    let rows = db::with_client(pool, |c| {
+        Ok(c.query(
+            &format!(
+                "SELECT w.session_id::text, w.window_id, w.charged_amount::text
+                   FROM agents.usage_windows w
+                   JOIN agents.team_sessions t ON t.session_id = w.session_id
+                  WHERE t.business_id = $1::text::uuid AND {UNPAID}
+                  ORDER BY w.charged_amount, w.sealed_at, w.window_id"
+            ),
+            &[&business],
+        )?)
+    })?;
+    rows.iter()
+        .map(|r| {
+            let amount: String = r.try_get(2)?;
+            Ok((r.try_get(0)?, r.try_get(1)?, amount_of(&amount)?))
+        })
+        .collect()
+}
+
 /// `windowsOf`: one agent's sessions' windows of a person's, newest first.
 pub fn windows_of(
     m: &Metering,

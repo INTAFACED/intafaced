@@ -2072,4 +2072,10 @@ fn a_business_owed_team_window_is_not_the_members_personal_unpaid_window() {
         mine.is_empty(),
         "business-owed team window listed as the member's own unpaid window: {mine:?}"
     );
+    let business_owes = meter::payer_unpaid_windows(w.pool(), USER, &team_session).unwrap();
+    assert_eq!(
+        business_owes,
+        vec![(team_session.clone(), window.clone(), owed_by_business)],
+        "a team run is still held back by what its business owes"
+    );
 }
