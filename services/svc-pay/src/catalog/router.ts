@@ -1,12 +1,5 @@
 import type { Sql } from 'postgres';
-import {
-  priceChoicesInputSchema,
-  priceChoicesSchema,
-  priceQuoteInputSchema,
-  priceQuoteSchema,
-  productListInputSchema,
-  productListSchema,
-} from '@intafaced/contracts/merchant-catalog';
+import { productListInputSchema, productListSchema } from '@intafaced/contracts/merchant-catalog';
 import { storeCreateInputSchema, storeListInputSchema, storeListSchema, storeSchema } from '@intafaced/contracts/merchant-stores';
 import { anyScopeProcedure, router } from '@intafaced/contracts/trpc';
 import { z } from 'zod';
@@ -40,6 +33,8 @@ import {
   PAY_MERCHANT_CATALOG_PRODUCTS_IMPORT,
   PAY_MERCHANT_CATALOG_COPY,
   PAY_MERCHANT_CATALOG_AVAILABILITY_SET,
+  PAY_MERCHANT_CATALOG_PRICES_QUOTE,
+  PAY_MERCHANT_CATALOG_PRICES_CHOICES,
 } from '@intafaced/contracts/pay-merchant-catalog-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../record-refusal.js';
@@ -144,14 +139,16 @@ export function createMerchantCatalogRouter(deps: CatalogMountDeps | undefined) 
           ({ ctx, input }) => wrapOps(async () => need().prices.usage(await callerOf(ctx), input.priceId)),
           payRefusal,
         ),
-        choices: read
-          .input(priceChoicesInputSchema)
-          .output(priceChoicesSchema)
-          .query(({ ctx, input }) => wrapOps(async () => need().prices.choices(await callerOf(ctx), input))),
-        quote: read
-          .input(priceQuoteInputSchema)
-          .output(priceQuoteSchema)
-          .query(({ ctx, input }) => wrapOps(async () => need().prices.quote(await callerOf(ctx), input))),
+        choices: mountRecord(
+          PAY_MERCHANT_CATALOG_PRICES_CHOICES,
+          ({ ctx, input }) => wrapOps(async () => need().prices.choices(await callerOf(ctx), input)),
+          payRefusal,
+        ),
+        quote: mountRecord(
+          PAY_MERCHANT_CATALOG_PRICES_QUOTE,
+          ({ ctx, input }) => wrapOps(async () => need().prices.quote(await callerOf(ctx), input)),
+          payRefusal,
+        ),
       }),
       availability: router({
         get: mountRecord(

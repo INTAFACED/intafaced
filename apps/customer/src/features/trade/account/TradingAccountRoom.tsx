@@ -30,10 +30,14 @@ import { useOwner, useVenueApi } from '../venue/VenueKit';
 import { TestMark, VenueFrame, WalletBar } from '../venue/volt/VoltVenue';
 import { tradingAccountCopy } from './trading-account-copy';
 import { AccountModePanel } from './AccountMode';
+import { MarginModePanel } from './MarginMode';
+import { CrossCollateral, CrossPositions } from './CrossAccount';
 import { TradingStatement } from './TradingStatement';
+import { MoveOut } from './MoveOut';
 import { depositRoute, routeOf } from './move-route';
 import { BANK_CARDS_LIST, BANK_CARDS_PARTNER_HELD } from '@intafaced/contracts/bank-cards-procedures';
-import { BANK_OWN_MOVES_LIST, BANK_OWN_MOVES_MESSAGE } from '@intafaced/contracts/bank-own-moves-procedures';
+import { BANK_OWN_MOVES_LIST, BANK_OWN_MOVES_MESSAGE, BANK_OWN_MOVES_RECORD_DEPOSIT } from '@intafaced/contracts/bank-own-moves-procedures';
+import { BANK_OWN_MOVES_TO_WALLET } from '@intafaced/contracts/bank-own-moves-2-procedures';
 
 /**
  * The trading account (`/trade/account`, J-derivatives-25): two named groups, each with its own source and time. Trading
@@ -44,7 +48,8 @@ import { BANK_OWN_MOVES_LIST, BANK_OWN_MOVES_MESSAGE } from '@intafaced/contract
  * person's own wallet (svc-bank `ownMoves.toWallet`, after a fresh second factor and the wallet's signature naming the
  * move), then the wallet's own signed deposit to the venue's deposit address, which svc-bank records against the move.
  * Sending the same move again sends nothing and shows the first result. A move above what the partner reports free is
- * refused by the bank with its figure, and nothing is sent (#3). The ledger posts nothing for any of it.
+ * refused by the bank with its figure, and nothing is sent (#3). A move back out to spending is the venue's withdrawal to
+ * the wallet, then the wallet's send to the partner account (`MoveOut`, #10 #11). The ledger posts nothing for any of it.
  */
 
 /** The asset a move carries: TEST USDC on the stack, the venue's deposit route's own asset. */
@@ -133,6 +138,7 @@ function Room({ owner, status }: { owner: string; status: VenueUp }) {
   const [revision, setRevision] = useState(0);
   const spaces = useSpendingSpaces(revision);
   const partner = (spaces.data ?? []).find((s) => s.heldAt)?.heldAt?.label ?? null;
+  const primarySummary = useAccountSummary(owner, primary, revision);
   // A margin call's one action (J-derivatives-26 #2): the person's own move, opened at its amount; nothing moves until they sign.
   const openMoveIn = () => {
     const amount = document.getElementById(MOVE_AMOUNT_ID);
@@ -159,6 +165,13 @@ function Room({ owner, status }: { owner: string; status: VenueUp }) {
         <SpendingGroup revision={revision} spaces={spaces} />
       </div>
       <MoveIn owner={owner} venue={primary} partner={partner} onMoved={() => setRevision((n) => n + 1)} />
+      <MoveOut
+        owner={owner}
+        venue={primary}
+        summary={primarySummary.data?.value ?? null}
+        partner={partner}
+        onMoved={() => setRevision((n) => n + 1)}
+      />
     </>
   );
 }
@@ -184,6 +197,7 @@ function VenueAccount({
     VENUE_POLL_MS,
   );
   const rows = balances.data?.value ?? null;
+  const summary = useAccountSummary(owner, venue, revision);
   return (
     <div data-testid="trading-venue" data-venue={venue.name}>
       <h2>
@@ -219,7 +233,10 @@ function VenueAccount({
         </ScrollTable>
       )}
       <AccountModePanel owner={owner} venue={venue} balances={rows} onChanged={balances.reload} />
-      <CrossMargin owner={owner} venue={venue} revision={revision} onMoveIn={onMoveIn} />
+      <MarginModePanel owner={owner} summary={summary.data} venue={venue} onChanged={summary.reload} />
+      <FreeMargin summary={summary} venue={venue} />
+      <CrossCollateral summary={summary.data} venue={venue} />
+      <CrossMargin owner={owner} summary={summary} venue={venue} revision={revision} onMoveIn={onMoveIn} />
       <Liquidations owner={owner} venue={venue} revision={revision} />
     </div>
   );
@@ -231,14 +248,20 @@ function VenueAccount({
  * for margin, one alert names the trading account, with one action: the person's own move into it. Nothing moves from
  * spending unless they sign that move.
  */
-function CrossMargin({ owner, venue, revision, onMoveIn }: { owner: string; venue: Venue; revision: number; onMoveIn: () => void }) {
+function CrossMargin({
+  owner,
+  summary,
+  venue,
+  revision,
+  onMoveIn,
+}: {
+  owner: string;
+  summary: ReturnType<typeof useAccountSummary>;
+  venue: Venue;
+  revision: number;
+  onMoveIn: () => void;
+}) {
   const { t } = tradingAccountCopy.useCopy();
-  const api = useVenueApi();
-  const summary = usePolled(
-    (signal) => api.accountSummary(owner, signal, venue.id),
-    `trading:cross:${owner}:${venue.id ?? ''}:${revision}`,
-    VENUE_POLL_MS,
-  );
   const s = summary.data?.value ?? null;
   const cross = s?.cross ?? null;
   if (!s || !cross) return null;
@@ -268,7 +291,34 @@ function CrossMargin({ owner, venue, revision, onMoveIn }: { owner: string; venu
       <p className="lt-hint" data-line="cross-rule">
         {cross.rule}
       </p>
+      {/* The cross positions, under this one margin ratio and liquidation level (J-derivatives-25 #8). */}
+      <CrossPositions owner={owner} venue={venue} asset={s.asset} revision={revision} />
     </div>
+  );
+}
+
+/**
+ * The account's free margin, beside its cross figures, as the venue reports it with its time (J-derivatives-25 #9): shown
+ * with or without a cross position open, so a close that realises a profit shows what it freed.
+ */
+function FreeMargin({ summary, venue }: { summary: ReturnType<typeof useAccountSummary>; venue: Venue }) {
+  const { t } = tradingAccountCopy.useCopy();
+  const s = summary.data?.value ?? null;
+  if (!s) return null;
+  return (
+    <p data-testid="free-margin" data-value={s.free}>
+      {t('freeMargin', { amount: s.free, asset: s.asset, venue: venue.name })} · <AsOf iso={summary.data?.asOf} t={t} />
+    </p>
+  );
+}
+
+/** The venue account's margin summary as the venue reports it, read for the account's cross figures and its move out. */
+function useAccountSummary(owner: string, venue: Venue, revision: number) {
+  const api = useVenueApi();
+  return usePolled(
+    (signal) => api.accountSummary(owner, signal, venue.id),
+    `trading:summary:${owner}:${venue.id ?? ''}:${revision}`,
+    VENUE_POLL_MS,
   );
 }
 
@@ -464,7 +514,7 @@ function MoveIn({ owner, venue, partner, onMoved }: { owner: string; venue: Venu
             : t('moveWalletFailed', { detail: sent.status === 'failed' ? sent.message : '' }),
       });
     }
-    const recorded = await api.mutate('bank', 'ownMoves.recordDeposit', { moveId: move.id, depositTx: sent.hash }, ownMoveSchema);
+    const recorded = await api.call(BANK_OWN_MOVES_RECORD_DEPOSIT, { moveId: move.id, depositTx: sent.hash });
     if (!recorded.ok) {
       setStage({ at: 'idle' });
       return refuseWith(recorded);
@@ -505,19 +555,14 @@ function MoveIn({ owner, venue, partner, onMoved }: { owner: string; venue: Venu
     }
     kept.current = { moveId, amount: sent, walletSignature: signed.signature, stepUpApprovalId };
     setStage({ at: 'sending', moveId, amount: sent });
-    const moved = await api.mutate(
-      'bank',
-      'ownMoves.toWallet',
-      {
-        moveId,
-        assetId: ASSET,
-        amount: sent,
-        wallet: owner,
-        walletSignature: signed.signature,
-        ...(stepUpApprovalId ? { stepUpApprovalId } : {}),
-      },
-      ownMoveSchema,
-    );
+    const moved = await api.call(BANK_OWN_MOVES_TO_WALLET, {
+      moveId,
+      assetId: ASSET,
+      amount: sent,
+      wallet: owner,
+      walletSignature: signed.signature,
+      ...(stepUpApprovalId ? { stepUpApprovalId } : {}),
+    });
     if (!moved.ok) {
       setStage({ at: 'idle' });
       return refuseWith(moved);
@@ -532,19 +577,14 @@ function MoveIn({ owner, venue, partner, onMoved }: { owner: string; venue: Venu
     const first = kept.current;
     if (!first) return;
     setRefusal(null);
-    const moved = await api.mutate(
-      'bank',
-      'ownMoves.toWallet',
-      {
-        moveId: first.moveId,
-        assetId: ASSET,
-        amount: first.amount,
-        wallet: owner,
-        walletSignature: first.walletSignature,
-        ...(first.stepUpApprovalId ? { stepUpApprovalId: first.stepUpApprovalId } : {}),
-      },
-      ownMoveSchema,
-    );
+    const moved = await api.call(BANK_OWN_MOVES_TO_WALLET, {
+      moveId: first.moveId,
+      assetId: ASSET,
+      amount: first.amount,
+      wallet: owner,
+      walletSignature: first.walletSignature,
+      ...(first.stepUpApprovalId ? { stepUpApprovalId: first.stepUpApprovalId } : {}),
+    });
     if (!moved.ok) return refuseWith(moved);
     if (!moved.data.depositTx) return deposit(moved.data);
     setStage({ at: 'done', move: moved.data, again: true });

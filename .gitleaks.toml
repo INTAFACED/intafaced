@@ -27,7 +27,7 @@ paths = [
 regexTarget = "match"
 regexes = [
   '''(?i)(example|placeholder|changeme|your[-_]?|xxx|dummy|test[-_]?secret|a-mount-test)''',
-  '''(?i)0x[0-9a-f]{40}''',
+  '''(?i)0x[0-9a-f]{40}(?:[^0-9a-f]|$)''', # an address only: a longer 0x value (a 64-hex key) is not allowed (#10914)
   '''bodyKey:\s*'notify\.''',
   '''titleKey:\s*'notify\.''',
   # Hardhat/anvil well-known account #1 private key (local sandbox only)

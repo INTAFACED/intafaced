@@ -1,9 +1,9 @@
-import { merchantLimitIncreaseResultSchema, merchantTierListSchema, type PayCap } from '@intafaced/contracts/merchant-control';
-import { payDestinationAddOutputSchema, payRefundItemSchema, type PayExportKind } from '@intafaced/contracts/pay-portal-reads';
+import { type PayCap } from '@intafaced/contracts/merchant-control';
+import { payDestinationAddOutputSchema, type PayExportKind } from '@intafaced/contracts/pay-portal-reads';
 import type { ProcedureInput } from '@intafaced/contracts/procedure';
 import * as p from '../schemas';
 import { type PortalTools } from '../api-tools';
-import { PAY_PAYMENT_REFUNDS_GET } from '@intafaced/contracts/pay-payment-procedures';
+import { PAY_PAYMENT_REFUNDS_GET, PAY_PAYMENT_REFUNDS_LIST } from '@intafaced/contracts/pay-payment-procedures';
 import {
   PAY_MERCHANT_CONTROL_GET,
   PAY_MERCHANT_CONTROL_RESERVE,
@@ -16,6 +16,9 @@ import {
   PAY_MERCHANT_CONTROL_LIMITS_WITHDRAW,
   PAY_MERCHANT_CONTROL_PRICING_HISTORY,
   PAY_MERCHANT_CONTROL_APPROVALS_LIST,
+  PAY_MERCHANT_CONTROL_TIERS_LIST,
+  PAY_MERCHANT_CONTROL_APPROVALS_DECIDE,
+  PAY_MERCHANT_CONTROL_LIMITS_REQUEST_INCREASE,
 } from '@intafaced/contracts/pay-merchant-control-procedures';
 import {
   PAY_SETTLEMENT_LINES,
@@ -72,7 +75,7 @@ export const moneyApi = ({ query, mutate, queryRecord, mutateRecord }: PortalToo
     return result.ok ? { ok: true as const, data: result.data.items } : result;
   },
   decideApproval: (input: { approvalId: string; decision: 'approve' | 'reject'; expectedPayloadHash: string; reason: string }) =>
-    mutate('merchantControl.approvals.decide', input, p.approvalSchema),
+    mutateRecord(PAY_MERCHANT_CONTROL_APPROVALS_DECIDE, input),
   cancelApproval: (input: { approvalId: string; reason: string }) => mutateRecord(PAY_MERCHANT_CONTROL_APPROVALS_CANCEL, input),
 
   // ---- pages (a server cursor each) ----------------------------------------------------------------
@@ -89,12 +92,7 @@ export const moneyApi = ({ query, mutate, queryRecord, mutateRecord }: PortalToo
   statementPage: (merchantId: string, q: ListQuery, cursor: string | undefined, signal?: AbortSignal, limit = 50) =>
     queryRecord(PAY_MERCHANT_STATEMENT_LIST, { merchantId, limit, ...only(q), ...(cursor ? { cursor } : {}) }, signal),
   refundPage: (merchantId: string, q: ListQuery & { paymentId?: string }, cursor: string | undefined, signal?: AbortSignal) =>
-    query(
-      'payment.refunds.list',
-      { merchantId, limit: 25, ...only(q), ...(cursor ? { cursor } : {}) },
-      p.page(payRefundItemSchema),
-      signal,
-    ),
+    queryRecord(PAY_PAYMENT_REFUNDS_LIST, { merchantId, limit: 25, ...only(q), ...(cursor ? { cursor } : {}) }, signal),
   refundGet: (refundEventId: string, signal?: AbortSignal) => queryRecord(PAY_PAYMENT_REFUNDS_GET, { refundEventId }, signal),
   destinationPage: (merchantId: string, cursor: string | undefined, signal?: AbortSignal) =>
     queryRecord(PAY_MERCHANT_PAYOUT_DESTINATIONS_LIST, { merchantId, limit: 50, ...(cursor ? { cursor } : {}) }, signal),
@@ -128,11 +126,10 @@ export const moneyApi = ({ query, mutate, queryRecord, mutateRecord }: PortalToo
   // ---- limits, tiers, pricing history --------------------------------------------------------------
   limitOpen: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_CONTROL_LIMITS_OPEN, { merchantId }, signal),
   limitRequestIncrease: (input: { merchantId: string; requestId: string; caps: PayCap[]; reason: string }) =>
-    mutate('merchantControl.limits.requestIncrease', input, merchantLimitIncreaseResultSchema),
+    mutateRecord(PAY_MERCHANT_CONTROL_LIMITS_REQUEST_INCREASE, input),
   limitWithdraw: (input: { merchantId: string; requestId: string; reason: string }) =>
     mutateRecord(PAY_MERCHANT_CONTROL_LIMITS_WITHDRAW, input),
-  tiersList: (merchantId: string, signal?: AbortSignal) =>
-    query('merchantControl.tiers.list', { merchantId }, merchantTierListSchema, signal),
+  tiersList: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_CONTROL_TIERS_LIST, { merchantId }, signal),
   pricingHistory: (merchantId: string, signal?: AbortSignal) =>
     queryRecord(PAY_MERCHANT_CONTROL_PRICING_HISTORY, { merchantId, limit: 50 }, signal),
 

@@ -7,6 +7,9 @@ import { SANCTIONS_REGIONS_ENV, SANCTIONS_SOURCE_ENV } from '@intafaced/config';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { createProtocolRouter, type ProtocolRouterDeps } from '../router.js';
 import type { WalletSessionSetting } from '../address-book/session.js';
+import { MemoryEmbeddedWalletStore } from '../embedded-wallet/embedded.js';
+import { MemoryPaidSignatureStore } from '../embedded-wallet/paid-signatures.js';
+import type { EmbeddedWalletRouterDeps } from '../embedded-wallet/router.js';
 import {
   MemoryVenueConnectionStore,
   VENUE_CHALLENGE_TTL_MS,
@@ -251,7 +254,7 @@ function signedIn(userId: string, region = 'DE') {
 }
 const signedOut = () => edge({ headers: { 'x-intafaced-region': 'DE' }, id: 'req-public' });
 
-function caller(d: Omit<VenueConnectionDeps, 'chainId'>, ctx = signedIn(ALICE)) {
+function caller(d: Omit<VenueConnectionDeps, 'chainId'>, ctx = signedIn(ALICE), embeddedWallet?: EmbeddedWalletRouterDeps) {
   const routerDeps = {
     chain: { config: { chainId: CHAIN_ID, factory: ZERO, implementation: ZERO }, isDeployed: async () => false },
     registry: { accountsOf: async () => [] },
@@ -260,6 +263,7 @@ function caller(d: Omit<VenueConnectionDeps, 'chainId'>, ctx = signedIn(ALICE)) 
     ammFactoryAddress: () => ZERO,
     swapSlippageBps: () => null,
     venueWallet: d,
+    ...(embeddedWallet ? { embeddedWallet } : {}),
   } as unknown as ProtocolRouterDeps;
   return createProtocolRouter(routerDeps).createCaller(ctx);
 }
@@ -271,6 +275,30 @@ describe('venueWallet.* mounted', () => {
     else process.env[SANCTIONS_REGIONS_ENV] = saved.regions;
     if (saved.source === undefined) delete process.env[SANCTIONS_SOURCE_ENV];
     else process.env[SANCTIONS_SOURCE_ENV] = saved.source;
+  });
+
+  it('Connect for a wallet at the owner’s paid provider spends one of the month’s signatures; past the ceiling no message is written (#11567)', async () => {
+    const store = new MemoryEmbeddedWalletStore();
+    await store.insert({
+      userId: ALICE,
+      idempotencyKey: `wallet:embedded:${ALICE}`,
+      provider: 'turnkey',
+      providerWalletId: 'w-alice',
+      address: WALLET.address,
+      test: false,
+      createdAt: T0,
+    });
+    const paid = new MemoryPaidSignatureStore();
+    const embedded: EmbeddedWalletRouterDeps = { store, setting: () => ({ kind: 'unset' }), paid, paidCeiling: () => 1 };
+    const alice = caller(deps(), signedIn(ALICE), embedded);
+    await alice.venueWallet.challenge({ address: WALLET.address, origin: ORIGIN });
+    expect([...paid.rows.keys()]).toEqual([expect.stringMatching(new RegExp(`^paid-signature:${ALICE}:venue-connect:[0-9a-f]{32}$`))]);
+    await expect(alice.venueWallet.challenge({ address: WALLET.address, origin: ORIGIN })).rejects.toMatchObject({
+      code: 'TOO_MANY_REQUESTS',
+      message: expect.stringMatching(/^wallet\.paid_signatures_spent: This month's 1 signatures/),
+    });
+    await alice.venueWallet.challenge({ address: OTHER.address, origin: ORIGIN });
+    expect(paid.rows.size).toBe(1);
   });
 
   it('connects a signed-in person’s wallet; status shows it live with its expiry and holdsKey false', async () => {

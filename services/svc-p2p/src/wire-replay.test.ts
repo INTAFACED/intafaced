@@ -269,7 +269,8 @@ function createReplayP2pRouter(sql: TestDatabase['sql'], env: Env) {
       acceptances: new AdvertiserTermsAcceptances(sql),
       version: advertiserTermsVersion(env.P2P_ADVERTISER_TERMS_VERSION),
     }),
-    sellBalanceAtPost: true,
+    sellBalanceAtPost: env.LEDGER_CUSTODY_LAYER === 'on',
+    ledgerEscrow: env.LEDGER_CUSTODY_LAYER === 'on',
     adContentRules: parseAdContentRules(env.P2P_AD_CONTENT_RULES),
     postingThresholds: parsePostingThresholds(env.P2P_POSTING_THRESHOLDS),
     deadlines: {

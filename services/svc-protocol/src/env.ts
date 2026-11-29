@@ -180,6 +180,12 @@ const schema = serviceEnvSchema.merge(edgeEnvSchema).merge(
      */
     PROTOCOL_SWAP_MAX_FEE_PER_GAS_WEI: z.string().default('').transform(parseFeeCapWei),
     /**
+     * Swap gas paymaster (D-swap-06): the ScopedPaymaster contract on PROTOCOL_CHAIN_ID that sponsors swap gas when
+     * deployed and holding a native float. NO DEFAULT: zero means no paymaster is configured and `amm.feeLevels` reports
+     * `sponsored: false` ("You pay the network fee").
+     */
+    PROTOCOL_SWAP_PAYMASTER_ADDRESS: evmAddressDefaultZero,
+    /**
      * Paying a swap's network fee in a token (RC-dex-protocol-02): the FeeTokenRelay contract, the relayer URL a signed
      * order is handed to (it sends it and pays the gas; this service holds no key), and the gas a relayed swap is priced
      * for and sent with. NO DEFAULTS: any one blank and `amm.feeTokens`, `amm.feeQuote` and the fee swap refuse
@@ -325,6 +331,12 @@ const schema = serviceEnvSchema.merge(edgeEnvSchema).merge(
     PROTOCOL_EMBEDDED_WALLET_PROVIDER: blankIsUnset(z.string().max(64).optional()),
     PROTOCOL_EMBEDDED_WALLET_TEST_URL: blankIsUnset(z.string().max(200).optional()),
     /**
+     * The calendar month's (UTC) ceiling on signatures prepared for wallets at the owner's paid provider
+     * (src/embedded-wallet/paid-signatures.ts). The owner's setting, NO DEFAULT: blank refuses every one
+     * (`wallet.paid_signature_ceiling_unset`); a wallet at the TEST provider is never counted.
+     */
+    PROTOCOL_PAID_SIGNATURES_PER_MONTH: blankIsUnset(z.string().max(16).optional()),
+    /**
      * svc-identity's URL, read only when the provider is `turnkey`: svc-identity holds the provider's API key and makes
      * the wallet (`IDENTITY_EMBEDDED_WALLET_PROVISION`), so this service declares no key. Blank then refuses to boot.
      */
@@ -377,6 +389,9 @@ const schema = serviceEnvSchema.merge(edgeEnvSchema).merge(
     PROTOCOL_VENUE_VAULT_WRAP: z.string().optional(),
   }),
 );
+
+/** The schema the env is parsed with, for tests that read which keys this service declares. */
+export { schema };
 
 export const env = loadEnv(schema);
 export type Env = typeof env;

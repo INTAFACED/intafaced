@@ -30,6 +30,7 @@ use super::types::{
 use crate::journal::replay::js_sort_cmp;
 
 mod combo;
+mod durable;
 mod option;
 mod spread_book;
 
@@ -519,15 +520,16 @@ pub struct OrderBook {
     positions: HashMap<String, Amount>,
     /// Open self-trade cases: evidence only, never a fine and never closed here.
     surveillance_cases: Vec<SurveillanceCase>,
-    /// The option layer's rows (`option.ts`): not part of the durable state.
+    /// The option layer's rows (`option.ts`): not part of `to_state`, as in the TypeScript; the durable snapshot holds them.
     option: option::OptionState,
-    /// The combo layer's resting combos (`combo-book.ts`): not part of the durable state.
+    /// The combo layer's resting combos (`combo-book.ts`): not part of `to_state`; the durable snapshot holds them.
     combo: combo::ComboState,
     /// The identity of the spread listing this book trades, once it took a spread order (`spread-book.ts`). Not part of
-    /// the durable state: a book restored from it takes no spread order (`spread_book_outright_refused`).
+    /// `to_state`: a book restored from it takes no spread order (`spread_book_outright_refused`). The durable snapshot
+    /// holds it.
     spread_mark: Option<String>,
-    /// What the trigger wrappers remember beside the book and never snapshot (`bracket.ts`'s and
-    /// `trailing-stop.ts`'s `WeakMap`s): a restored or rehearsal book starts without it, as the TypeScript's does.
+    /// What the trigger wrappers remember beside the book (`bracket.ts`'s and `trailing-stop.ts`'s `WeakMap`s): not part
+    /// of `to_state`, so a rehearsal book starts without it, as the TypeScript's does. The durable snapshot holds it.
     pub(super) triggers: super::triggers::TriggerState,
 }
 
@@ -768,7 +770,11 @@ impl OrderBook {
             if effective.tif == Tif::Moc && viability.code == "moc_would_take" {
                 self.accepted_ids.insert(order.order_id.clone());
             }
-            return SubmitResult::refused(viability);
+            // Orders that expired in this step left the book: their holds are released with the refusal (#10359).
+            return SubmitResult {
+                cancellations: expired,
+                ..SubmitResult::refused(viability)
+            };
         }
 
         let displaced = self.displace_reduce_only(&order);

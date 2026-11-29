@@ -16,11 +16,13 @@ import { retryActionRules } from './retry-action-rule.js';
 import { signInRetryRules } from './sign-in-retry-rule.js';
 import { signInInStepRules } from './sign-in-in-step-rule.js';
 import { historyCommentRules } from './history-comment-rule.js';
+import { newCommentRules } from './new-comment-rule.js';
 import { journeyCopyRules } from './journey-copy-rule.js';
 import { repeatRules } from './repeat-rules.js';
 import { staleReadRules } from './stale-read-rule.js';
 import { stepPictureRules } from './step-picture-rule.js';
 import { handClockRules } from './hand-clock-rule.js';
+import { deepEntryRules } from './deep-entry-rule.js';
 import { restartServiceRules } from './restart-service-rule.js';
 import { storedSearchRules } from './stored-search-rule.js';
 import { callByNameRules } from './call-by-name-rule.js';
@@ -225,11 +227,13 @@ export default {
     ...signInRetryRules,
     ...signInInStepRules,
     ...historyCommentRules,
+    ...newCommentRules,
     ...journeyCopyRules,
     ...repeatRules,
     ...staleReadRules,
     ...stepPictureRules,
     ...handClockRules,
+    ...deepEntryRules,
     ...testPostgresRules,
     ...restartServiceRules,
     ...storedSearchRules,

@@ -2,8 +2,12 @@
 //! module here, so a test build links one binary, not one per file (intafaced#9589). Written by
 //! `node tooling/scripts/rust-test-roots.mjs`; do not edit by hand. One file's tests: `--test it -- <file>::`.
 
+#[path = "access_kid.rs"]
+mod access_kid;
 #[path = "counts_as_money.rs"]
 mod counts_as_money;
+#[path = "extreme_input_fails_closed.rs"]
+mod extreme_input_fails_closed;
 #[path = "integer_aliases.rs"]
 mod integer_aliases;
 #[path = "metrics_golden.rs"]

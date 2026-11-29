@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { parseKycRequirementsByLevel, parseKycReviewHoursByLevel } from './kyc/levels.js';
 import { extraControlsFor } from './account/safety.js';
 import { parseKycRejectReasons, relayKycCaseEvents } from './kyc/cases.js';
@@ -121,6 +122,7 @@ import { createPasskeyManageRouter } from './passkey-manage-router.js';
 import { createFactorStatusRouter } from './factor-status-router.js';
 import { createEmbeddedWalletRouter } from './embedded-wallet/router.js';
 import { turnkeyFromSettings } from './embedded-wallet/turnkey.js';
+import { embeddedWalletRouteFor, embeddedWalletRouteFromSettings } from './embedded-wallet/route.js';
 import { createSigninMethodsRouter } from './signin-methods-router.js';
 import { createWorkItemsRouter } from './work-items.js';
 import { createServerTimeRouter } from './server-time-router.js';
@@ -139,6 +141,7 @@ import { createRecoveryKeysRouter } from './recovery-keys-router.js';
 import { createDeathNoticesRouter } from './death-notices-router.js';
 import { listRecoveryEstates, relayDeathNoticeEvents, verifyRecoveryClaim } from './auth/death-notices.js';
 import { relaySelfFreezeEvents } from './auth/self-freeze-events.js';
+import { registerTradingRestrictionRoute } from './auth/trading-restriction-door.js';
 import { registerSupportAccountFreezeRoutes, relaySupportAccountFreezeEvents } from './auth/support-account-freeze.js';
 import { registerRecoveryClaimVerifyRoute } from './auth/recovery-claim-verify.js';
 import { RecoveryKeys } from './auth/recovery-keys.js';
@@ -157,7 +160,7 @@ import { SecurityStepUp } from './auth/security-step-up.js';
 import { createUnenrollPasskeyRouter } from './unenroll-passkey-router.js';
 import { installDisabledMintRefuse } from './auth/disable-user.js';
 import { installPasskeyMintRefuse } from './auth/mint-api-key-passkey.js';
-import { installApiKeyAttribution, installFourEyes } from './auth/four-eyes.js';
+import { installApiKeyAttribution } from './auth/four-eyes.js';
 import { installFreezeDualControl, installPrivilegedDualControl } from './auth/privileged-dual-control.js';
 import { installLimitFeeTierDualControl } from './rank/limit-fee-tier.js';
 import { requestMetaAls } from './auth/request-meta.js';
@@ -661,7 +664,6 @@ installApiKeyProductExchange(auth, sql);
 installDisabledMintRefuse(auth, sql);
 installPasskeyMintRefuse(auth, sql);
 auth.usePasskeyLimit(env.PASSKEY_MAX_PER_ACCOUNT);
-installFourEyes();
 installApiKeyAttribution(auth);
 installApiKeyRequestSignExchange(auth, sql, signingEncKey, requestSignWindowSeconds);
 
@@ -783,6 +785,14 @@ const embeddedWalletMaker = turnkeyFromSettings({
   apiPublicKey: env.TURNKEY_API_PUBLIC_KEY,
   apiPrivateKey: env.TURNKEY_API_PRIVATE_KEY,
 });
+const embeddedWalletRoute = embeddedWalletRouteFromSettings(env.IDENTITY_EMBEDDED_WALLET_WALKERS, env.IDENTITY_EMBEDDED_WALLET_OWNER_WALK);
+const embeddedWalletRouteOf = async (userId: string) => {
+  const [row] = z
+    .object({ email: z.string().nullable() })
+    .array()
+    .parse(await sql`SELECT email::text AS email FROM users WHERE id = ${userId}`);
+  return embeddedWalletRouteFor(embeddedWalletRoute, row?.email ?? null);
+};
 export const appRouter = mergeRouters(
   createIdentityRouter(auth, rank, {
     registrationOpen: env.REGISTRATION_OPEN,
@@ -963,7 +973,7 @@ export const appRouter = mergeRouters(
   ),
   createPasskeyManageRouter(sql, securityStepUp, { maxPerAccount: env.PASSKEY_MAX_PER_ACCOUNT }),
   createFactorStatusRouter(sql),
-  createEmbeddedWalletRouter(embeddedWalletMaker),
+  createEmbeddedWalletRouter(embeddedWalletMaker, embeddedWalletRouteOf),
   createSigninMethodsRouter(sql, securityStepUp, { wallet: auth.walletConfig(), social, phone: { sms } }),
   createWorkItemsRouter(sql),
   createServerTimeRouter(),
@@ -1394,6 +1404,14 @@ registerSupportWithdrawalFreezeRoute(app, {
 
 /** A support agent's account freeze from a customer's request (J-support-public-20 #7): svc-support only. */
 registerSupportAccountFreezeRoutes(app, { sql, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
+
+/** Whether identity refuses a new order for one person now (J-support-public-20 #7): svc-trade's user-venue door only. */
+registerTradingRestrictionRoute(app, {
+  sql,
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
+  s2s: doorS2s,
+});
 
 /**
  * The owner's self-freeze (I-account-lifecycle-08), `selfFreezeStateSchema`. A service that moves money out or changes a

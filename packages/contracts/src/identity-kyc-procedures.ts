@@ -15,6 +15,7 @@ import { kycAttemptsSchema } from './identity-kyc-attempts.js';
 import { kycLevelsDescribeOutputSchema } from './identity-kyc-levels.js';
 import { kycTradingChecksResultSchema, kycTradingChecksRunInputSchema, kycTradingChecksSchema } from './identity-kyc-trading-checks.js';
 import { kycRecordOutput, submittableTier } from './identity-call-schemas.js';
+import { kycProfileSaveStepInputSchema, kycProfileDraftExactSchema } from './identity-kyc-profile.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
 /** svc-identity `kyc.*`, one record per call: svc-identity mounts each (`mountRecord`) and every app caller calls it by its record. */
@@ -482,6 +483,22 @@ export const IDENTITY_KYC_STATUS = defineProcedure({
   }),
   samples: [
     { verdict: 'accept', input: { limit: 1 } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const IDENTITY_KYC_PROFILE_SAVE_STEP = defineProcedure({
+  ...base,
+  name: 'identity.kyc.profile.saveStep',
+  kind: 'mutation',
+  path: 'kyc.profile.saveStep',
+  access: { caller: 'scope', scope: 'identity:write' },
+  refusals: {},
+  input: kycProfileSaveStepInputSchema,
+  output: kycProfileDraftExactSchema,
+  outputChecks: { kyc_profile_draft_exact_holds: { at: 'output', says: 'not a valid date of birth' } },
+  samples: [
+    { verdict: 'accept', input: { step: 'residence', version: 1, fields: {} } },
     { verdict: 'refuse', input: 42 },
   ],
 });

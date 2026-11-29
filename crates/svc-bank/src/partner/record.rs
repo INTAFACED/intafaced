@@ -49,14 +49,25 @@ fn r(a: &AccountRef) -> Json {
 }
 
 fn move_line(m: &Move) -> Json {
-    Json::obj([
-        ("id", Json::str(&m.id)),
-        ("key", Json::str(&m.key)),
-        ("from", r(&m.from)),
-        ("to", r(&m.to)),
-        ("amount", Json::str(format_amount(m.amount))),
-        ("movedAt", Json::str(m.moved_at.iso())),
-    ])
+    let mut fields = vec![
+        ("id".to_owned(), Json::str(&m.id)),
+        ("key".to_owned(), Json::str(&m.key)),
+        ("from".to_owned(), r(&m.from)),
+        ("to".to_owned(), r(&m.to)),
+        ("amount".to_owned(), Json::str(format_amount(m.amount))),
+        ("movedAt".to_owned(), Json::str(m.moved_at.iso())),
+    ];
+    // Only a send out to an outside address says where it went; every other move reads as it always has.
+    if let Some(t) = &m.sent_to {
+        fields.push((
+            "sentTo".to_owned(),
+            Json::obj([
+                ("networkId", Json::str(&t.network_id)),
+                ("address", Json::str(&t.address)),
+            ]),
+        ));
+    }
+    Json::Object(fields)
 }
 
 fn refund_line(f: &super::desks::Refund) -> Json {

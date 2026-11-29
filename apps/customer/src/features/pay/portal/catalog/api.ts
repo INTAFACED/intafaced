@@ -1,7 +1,5 @@
 import { z } from 'zod';
 import {
-  priceChoicesSchema,
-  priceQuoteSchema,
   productSchema,
   type PriceCreateInput,
   type PricedProduct,
@@ -31,8 +29,11 @@ import {
   PAY_MERCHANT_CATALOG_PRODUCTS_IMPORT,
   PAY_MERCHANT_CATALOG_COPY,
   PAY_MERCHANT_CATALOG_AVAILABILITY_SET,
+  PAY_MERCHANT_CATALOG_PRICES_QUOTE,
+  PAY_MERCHANT_CATALOG_PRICES_CHOICES,
 } from '@intafaced/contracts/pay-merchant-catalog-procedures';
 import { PAY_MERCHANT_STORES_ARCHIVE, PAY_MERCHANT_STORES_REOPEN } from '@intafaced/contracts/pay-merchant-stores-procedures';
+import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 
 // The product catalogue and its prices (J-merchant-03 steps 1 to 6, M-catalogue-01 and -02, M-adv-payments-core-20 and -21): svc-pay `merchantCatalog.*`, parsed with the
 // service's own schemas. The business is the signed-in person's own; the service resolves it and checks the role.
@@ -44,7 +45,7 @@ export const LINK_PRICE_PAGES = 10;
 
 const storeCreated = z.object({ store: storeSchema, replayed: z.boolean() }).strict();
 
-export const catalogApi = ({ query, mutate, list, queryRecord, listRecord, mutateRecord }: PortalTools) => ({
+export const catalogApi = ({ mutate, list, queryRecord, listRecord, mutateRecord }: PortalTools) => ({
   /** One catalogue's products: live, or test when `mode` says so. */
   products: (status: string, cursor: string | undefined, signal?: AbortSignal, mode: CatalogMode = 'live') =>
     list(
@@ -64,7 +65,7 @@ export const catalogApi = ({ query, mutate, list, queryRecord, listRecord, mutat
   createPrice: (input: PriceCreateInput) => mutateRecord(PAY_MERCHANT_CATALOG_PRICES_CREATE, input),
   setDefaultPrice: (input: { productId: string; priceId: string }) => mutateRecord(PAY_MERCHANT_CATALOG_PRICES_SET_DEFAULT, input),
   quotePrice: (input: { priceId: string; amount?: string; storeId?: string; channel?: SaleChannel }, signal?: AbortSignal) =>
-    query('merchantCatalog.prices.quote', input, priceQuoteSchema, signal),
+    queryRecord(PAY_MERCHANT_CATALOG_PRICES_QUOTE, input, signal),
   archiveProduct: (productId: string) => mutateRecord(PAY_MERCHANT_CATALOG_PRODUCTS_ARCHIVE, { productId }),
   unarchiveProduct: (productId: string) => mutateRecord(PAY_MERCHANT_CATALOG_PRODUCTS_UNARCHIVE, { productId }),
   deleteProduct: (productId: string) => mutateRecord(PAY_MERCHANT_CATALOG_PRODUCTS_DELETE, { productId }),
@@ -78,7 +79,7 @@ export const catalogApi = ({ query, mutate, list, queryRecord, listRecord, mutat
   copyCatalog: (from: CatalogMode, to: CatalogMode) => mutateRecord(PAY_MERCHANT_CATALOG_COPY, { from, to }),
   /** Active monthly fixed prices with one asset and amount: the ones a subscription on a mandate with those terms can start on. */
   monthlyPriceChoices: (assetId: string, amount: string, signal?: AbortSignal) =>
-    query('merchantCatalog.prices.choices', { billing: 'monthly', kind: 'fixed', assetId, amount, limit: 100 }, priceChoicesSchema, signal),
+    queryRecord(PAY_MERCHANT_CATALOG_PRICES_CHOICES, { billing: 'monthly', kind: 'fixed', assetId, amount, limit: 100 }, signal),
   /**
    * Active one-time fixed prices of active products: the ones a payment link can sell (M-catalogue-03). Every page up to
    * `LINK_PRICE_PAGES` of 100, newest first; `more` says older ones were left out.
@@ -87,10 +88,9 @@ export const catalogApi = ({ query, mutate, list, queryRecord, listRecord, mutat
     const items: PricedProduct[] = [];
     let cursor: string | null = null;
     for (let read = 0; read < LINK_PRICE_PAGES; read += 1) {
-      const page: ApiResult<z.infer<typeof priceChoicesSchema>> = await query(
-        'merchantCatalog.prices.choices',
-        { billing: 'one_time', kind: 'fixed', limit: 100, ...(cursor ? { cursor } : {}) },
-        priceChoicesSchema,
+      const page: ApiResult<ProcedureOutput<typeof PAY_MERCHANT_CATALOG_PRICES_CHOICES>> = await queryRecord(
+        PAY_MERCHANT_CATALOG_PRICES_CHOICES,
+        { billing: 'one_time' as const, kind: 'fixed' as const, limit: 100, ...(cursor ? { cursor } : {}) },
         signal,
       );
       if (!page.ok) return page;

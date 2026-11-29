@@ -635,7 +635,7 @@ export const SUPPORT_DESK_MERGE = defineProcedure({
   kind: 'mutation',
   path: 'mergeTickets',
   access: OPS,
-  refusals: refuse('support.merge_not_allowed', 'support.merge_same_ticket', 'support.not_found'),
+  refusals: refuse('support.merge_not_allowed', 'support.merge_same_ticket', 'support.not_found', 'support.settle.refused'),
   input: supportMergeInputSchema,
   output: supportMergeResultSchema,
   samples: [

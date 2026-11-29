@@ -44,6 +44,8 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'maintenanceMarginRate',
   'takerFeeBps',
   'fee',
+  // MoveTriggerIntent's new trigger price (J-derivatives-32)
+  'triggerPrice',
   'withdrawalFee',
   'networkFee',
   // VenueBestPrices: the side a market order meets, null when it is empty
@@ -51,9 +53,15 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'ask',
   'maxOrderQty',
   'maxOrderNotional',
-  // UserVenueMarket's smallest order value and price band (J-cex-spot-04), null where the venue publishes none
+  // UserVenueMarket's smallest order value, price band and higher-risk zone order cap (J-cex-spot-04, J-cex-spot-14 #7, J-derivatives-02 #5 #8), null where the venue publishes none
   'minOrderNotional',
   'priceBandBps',
+  'zoneOrderCap',
+  'widthBps',
+  'usualWidthBps',
+  'bandReference',
+  'bandLow',
+  'bandHigh',
   // UserVenueOpenInterest (J-derivatives-27 #8): the deployer's cap, null where it sets none
   'capSize',
   // UserVenueMarketEvent (J-derivatives-27 #9 #10)
@@ -90,6 +98,12 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'equity',
   'usedMargin',
   'marginRatio',
+  // UserVenueAccountSummary.withdrawable (J-derivatives-25 #10 #11)
+  'withdrawable',
+  // UserVenueAccountSummary.buyingPower and UserVenueCollateralHolding (J-derivatives-25 #7); its `value` is below
+  'buyingPower',
+  'haircut',
+  'creditValue',
   // UserVenueCrossMargin (J-derivatives-26 #1 #3)
   'liquidationEquity',
   // UserVenueInsuranceFund (J-derivatives-07 #4)
@@ -133,6 +147,8 @@ const AMOUNT_OR_OBJECT_FIELDS: ReadonlySet<string> = new Set([
   'takerFeeBps',
   'maintenanceMargin',
   'marginRatio',
+  // A market's collateral haircut is a MaybeKnown<Amount>; an account summary's collateral haircut is a decimal (J-derivatives-25 #7).
+  'haircut',
   // An agent desk's balance is a known-or-not object on the wire (svc-trade agent-desk.ts), never decoded as money here.
   'balance',
   'volume',
@@ -152,6 +168,8 @@ const NULLABLE_AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'maxOrderNotional',
   'minOrderNotional',
   'priceBandBps',
+  'zoneOrderCap',
+  'widthBps',
   'capSize',
   // VenueFundingRow.premium (J-derivatives-08 #6): null where the venue publishes none, and its annualised rate
   'premium',
@@ -214,6 +232,8 @@ const DATE_FIELDS: ReadonlySet<string> = new Set([
   // UserVenueStakingAccount (J-cex-spot-21 #7 #8)
   'arrivesAt',
   'rewardedAt',
+  // UserVenueMarket opening window end (J-cex-spot-14 #7)
+  'openingWindowEndsAt',
 ]);
 
 /**

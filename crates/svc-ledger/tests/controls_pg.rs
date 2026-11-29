@@ -2958,3 +2958,50 @@ fn runs_on_the_operator_port_with_the_outside_source_it_was_given_unreadable_is_
         ),
     );
 }
+
+#[test]
+fn concurrent_scheduled_run_due_across_replicas_adopts_the_existing_run_without_reporting_failure()
+{
+    let Some(k) = Kit::new() else { return };
+    let defined = k
+        .define(&body(
+            r#"{"template":"outside_balance","accountSet":{"mode":"query","rail":"race-rail","assetId":"USDT"},
+                "schedule":{"cadence":"hourly","minute":0},"severity":"info","tolerance":{"default":"0"},
+                "margin":"0","reason":"$R","activate":true}"#,
+            &[],
+        ))
+        .unwrap();
+    let control_id = st(&defined, "id");
+
+    struct ReplicaWins {
+        store: Store,
+        raced: std::sync::atomic::AtomicBool,
+    }
+    impl Sources for ReplicaWins {
+        fn outside_balance(&self, _: i64) -> SnapshotRead {
+            SnapshotRead::Unset
+        }
+        fn rail_statement(&self, _: i64, _: &str) -> SnapshotRead {
+            SnapshotRead::Unset
+        }
+        fn parity(&self, _: i64) -> SnapshotRead {
+            SnapshotRead::Unset
+        }
+        fn has_open_items(&self, _: &str) -> bool {
+            if !self.raced.swap(true, Ordering::SeqCst) {
+                let peer_failed = controls::run_due(&self.store, &Unset).unwrap();
+                assert!(peer_failed.is_empty(), "{peer_failed:?}");
+            }
+            false
+        }
+    }
+
+    let racing = ReplicaWins {
+        store: k.db.store(),
+        raced: std::sync::atomic::AtomicBool::new(false),
+    };
+    let failed = controls::run_due(&k.store, &racing).unwrap();
+    assert!(failed.is_empty(), "{failed:?}");
+    assert_eq!(k.run_count(&control_id), 2);
+    racing.store.end();
+}

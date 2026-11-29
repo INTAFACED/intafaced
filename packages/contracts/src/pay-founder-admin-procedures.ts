@@ -18,6 +18,7 @@ import {
   payRiskTierIdSchema,
   payTimestampSchema,
   payVersionSchema,
+  payoutApprovalSchema,
 } from './merchant-control.js';
 import { payCustodyOpenItemsInputSchema, payCustodyOpenItemsReplySchema } from './pay-custody-deposit.js';
 import { depositFreezeViewSchema } from './pay-deposit-freezes.js';
@@ -45,6 +46,8 @@ import {
   founderChangeConfirmInputSchema,
   founderApprovalQueueInputSchema,
   founderApprovalQueueSchema,
+  founderControlAuditListInputSchema,
+  founderControlAuditListSchema,
 } from './founder-admin.js';
 import {
   merchantMetricsInputSchema,
@@ -60,7 +63,7 @@ import {
 } from './business-category.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 import { payPageSchema } from './pay-merchant-reads.js';
-import { heldDepositViewSchema } from './pay-call-schemas.js';
+import { heldDepositViewSchema, founderApprovalDecideInputSchema } from './pay-call-schemas.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
 /** svc-pay `founderAdmin.*`, one record per call: svc-pay mounts each (`mountRecord`) and every app caller calls it by its record. */
@@ -915,6 +918,92 @@ export const PAY_FOUNDER_ADMIN_APPROVALS_LIST = defineProcedure({
   output: founderApprovalQueueSchema,
   samples: [
     { verdict: 'accept', input: { limit: 1 } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_FOUNDER_ADMIN_CONTROL_AUDIT_LIST = defineProcedure({
+  ...base,
+  name: 'pay.founderAdmin.control.audit.list',
+  kind: 'query',
+  path: 'founderAdmin.control.audit.list',
+  access: { caller: 'founder' },
+  refusals: {},
+  input: founderControlAuditListInputSchema,
+  checks: { pay_audit_cursor_holds: { at: 'input.cursor', says: 'cursor exceeds bigint max' } },
+  output: founderControlAuditListSchema,
+  outputChecks: { pay_audit_cursor_holds: { at: 'output.entries[].seq', says: 'cursor exceeds bigint max' } },
+  samples: [
+    { verdict: 'accept', input: { limit: 1 } },
+    { verdict: 'refuse', input: 42 },
+    { verdict: 'refuse', by: 'pay_audit_cursor_holds', input: { limit: 1, cursor: '' } },
+  ],
+});
+
+export const PAY_FOUNDER_ADMIN_CONTROL_APPROVALS_DECIDE = defineProcedure({
+  ...base,
+  name: 'pay.founderAdmin.control.approvals.decide',
+  kind: 'mutation',
+  path: 'founderAdmin.control.approvals.decide',
+  access: { caller: 'founder' },
+  refusals: {},
+  input: founderApprovalDecideInputSchema,
+  output: payoutApprovalSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        approvalId: '11111111-1111-4111-8111-111111111111',
+        decision: 'approve',
+        expectedPayloadHash: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        reason: 'USDC',
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+/** The approver names the hash they read, so an approval can never ride a different payload. */
+export const decideInputSchema = z.object({ taskId: id, payloadHash: hash }).strict();
+
+export const PAY_FOUNDER_ADMIN_CUSTODY_TASKS_APPROVE = defineProcedure({
+  ...base,
+  name: 'pay.founderAdmin.custody.tasks.approve',
+  kind: 'mutation',
+  path: 'founderAdmin.custody.tasks.approve',
+  access: { caller: 'founder' },
+  refusals: {},
+  input: decideInputSchema,
+  output: taskViewSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        taskId: '11111111-1111-4111-8111-111111111111',
+        payloadHash: '0000000000000000000000000000000000000000000000000000000000000000',
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_FOUNDER_ADMIN_CUSTODY_TASKS_REJECT = defineProcedure({
+  ...base,
+  name: 'pay.founderAdmin.custody.tasks.reject',
+  kind: 'mutation',
+  path: 'founderAdmin.custody.tasks.reject',
+  access: { caller: 'founder' },
+  refusals: {},
+  input: decideInputSchema,
+  output: taskViewSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        taskId: '11111111-1111-4111-8111-111111111111',
+        payloadHash: '0000000000000000000000000000000000000000000000000000000000000000',
+      },
+    },
     { verdict: 'refuse', input: 42 },
   ],
 });
