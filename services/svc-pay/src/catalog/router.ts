@@ -4,7 +4,6 @@ import { anyScopeProcedure, router } from '@intafaced/contracts/trpc';
 import { z } from 'zod';
 import { MerchantOpsError, wrapOps } from '../merchant-ops/errors.js';
 import { resolveMerchantCaller } from '../merchant-ops/roles.js';
-import { ownMerchantRead } from '../own-merchant-read.js';
 import { PAY_OR_ONBOARD, teamMemberCheck } from '../team-member-write.js';
 import type { ProductImageRule } from './image-rules.js';
 import { MerchantStores } from '../stores/stores.js';
@@ -69,7 +68,6 @@ export function createMerchantCatalogRouter(deps: CatalogMountDeps | undefined) 
       throw new MerchantOpsError('pay.merchant_ops_unavailable', 'unavailable');
     return { catalog, prices, imports, copier, availability, stores, sql: deps.sql };
   };
-  const read = ownMerchantRead();
   const teamMember = teamMemberCheck(() => need().sql);
   const write = anyScopeProcedure(PAY_OR_ONBOARD, { module: 'pay', check: teamMember });
   const callerOf = (ctx: { principal: { userId: string; kid?: string | undefined; mfa?: boolean; sub_account?: string | undefined } }) =>
