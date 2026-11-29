@@ -17,6 +17,6 @@ describe('Trade-ops rooms at phone width', () => {
   it('Positions: the table keeps a minimum width and its column cannot push the page wider than the screen', () => {
     const html = renderToStaticMarkup(<PositionsBoard />);
     expect(html).toContain('<div class="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">');
-    expect(html).toMatch(/<table[^>]*style="min-width:1100px"/);
+    expect(html).toMatch(/<table[^>]*style="min-width:960px"/);
   });
 });

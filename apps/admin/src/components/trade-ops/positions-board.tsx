@@ -114,7 +114,7 @@ export function PositionsBoard() {
           rows={rows}
           getRowId={(p) => p.id}
           density="dense"
-          minWidth={1100}
+          minWidth={960}
           selection="single"
           selectedIds={new Set(selected ? [selected.id] : [])}
           onSelectionChange={(ids) => setSelected(rows.find((r) => ids.has(r.id)) ?? null)}
