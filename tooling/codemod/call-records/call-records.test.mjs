@@ -27,7 +27,7 @@ import {
   writeSchemas,
 } from './index.mjs';
 import { answerFromCallers } from './answer.mjs';
-import { applyEdits, forget, freeNames, load, resolveRelative, text } from './ast.mjs';
+import { applyEdits, cachedFiles, forget, freeNames, load, resolveRelative, text } from './ast.mjs';
 import { findSites } from './sites.mjs';
 import { closureOf } from './closure.mjs';
 import { CALL_METHOD, callMethodFor, callsByRecord, doublesIn } from './doubles.mjs';
@@ -639,6 +639,41 @@ test("an importer counts only when its import resolves to the file: another fold
   assert.equal(importsFile(join(dir, 'router.ts'), join(dir, 'service.ts'), 'service', 'a'), true);
   assert.equal(importsFile(join(dir, 'portal/own.ts'), join(dir, 'schemas.ts'), 'schemas', 'a'), false);
   assert.equal(importsFile(join(dir, 'portal/own.ts'), join(dir, 'schemas.ts'), 'schemas', 'b'), true);
+});
+
+test('the scan holds only the parses its sites point into, and an importer check holds none (project-state#3674)', () => {
+  // Every app file's parse held for the whole run took it to 3.9 GB on the box, over the builder's 1.5 GB.
+  const repo = mkdtempSync(join(tmpdir(), 'call-records-held-'));
+  const put = (rel, lines) => {
+    mkdirSync(dirname(join(repo, rel)), { recursive: true });
+    writeFileSync(join(repo, rel), `${lines.join('\n')}\n`);
+  };
+  const money = 'apps/customer/src/features/money';
+  put(`${money}/contracts.ts`, ["import { z } from 'zod';", "export const bankReads = { 'cards.list': z.array(z.string()) };"]);
+  put(`${money}/components.tsx`, [
+    "import { bankReads } from './contracts';",
+    'export function useBankRead(p, i, e = true) { return bankReads[p]; }',
+  ]);
+  put(`${money}/Cards.tsx`, [
+    "import { useBankRead } from './components';",
+    "export const Cards = () => useBankRead('cards.list', {}, open);",
+  ]);
+  put(`${money}/Plain.tsx`, ['export const Plain = () => 1;']);
+  execFileSync('git', ['init', '-q'], { cwd: repo });
+  execFileSync('git', ['add', '.'], { cwd: repo });
+
+  const sites = findSites(repo).filter((s) => s.shape === 'useBankRead');
+  assert.equal(sites.length, 1);
+  const held = cachedFiles();
+  assert.ok(held.has(join(repo, `${money}/Cards.tsx`)), 'the file a site is in stays parsed');
+  assert.ok(held.has(join(repo, `${money}/contracts.ts`)), "the file the site's schema is read from stays parsed");
+  assert.ok(!held.has(join(repo, `${money}/Plain.tsx`)), 'a file that gave no site is let go');
+  // A site's node is still the one a later load returns, so its parent can be read.
+  assert.ok(load(sites[0].file).parents.has(sites[0].node));
+
+  const importer = join(repo, `${money}/components.tsx`);
+  assert.equal(importsFile(importer, join(repo, `${money}/contracts.ts`), 'contracts', 'bankReads'), true);
+  assert.ok(!cachedFiles().has(importer), 'an importer is read once and let go');
 });
 
 test('a namespace import names each member it reads, so a schema whose last `s.x` reader moved is seen', () => {

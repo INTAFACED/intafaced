@@ -1032,6 +1032,26 @@ export interface UserVenueAccountSummary {
    * publishes none: a switch to cross is then refused before anything is signed. Absent: the venue reports none.
    */
   readonly crossTiers?: MaybeKnown<readonly UserVenueMarginTier[]>;
+  /**
+   * What the venue counts as the account's cross collateral (J-derivatives-25 #7): each asset it takes, with its haircut
+   * and credit value, or `known: false` where it publishes none. Absent: the venue reports none.
+   */
+  readonly collateral?: MaybeKnown<readonly UserVenueCollateralHolding[]>;
+  /** The account's buying power as the venue reports it: the sum of its collateral's credit values (J-derivatives-25 #7). */
+  readonly buyingPower?: Amount;
+}
+
+/**
+ * One asset the venue counts as the account's cross collateral (J-derivatives-25 #7), every figure the venue's own:
+ * `amount` held, `value` in the summary's asset at the venue's price, its `haircut` (a scaled fraction) and its
+ * `creditValue`, `value` times (1 minus `haircut`).
+ */
+export interface UserVenueCollateralHolding {
+  readonly asset: string;
+  readonly amount: Amount;
+  readonly value: Amount;
+  readonly haircut: Amount;
+  readonly creditValue: Amount;
 }
 
 /**

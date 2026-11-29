@@ -35,6 +35,12 @@ const LIMIT_SECONDS = 90;
 /** The render parts one push may compare: each costs about a second, and the first few the module transforms (13 s for one). */
 const MAX_PARTS = 8;
 const RENDER_DIR = 'apps/customer/render-record';
+/**
+ * The test checks' packages, and the vitest each runs from its own folder: `pnpm --filter <pkg> exec` held a 108 MB pnpm
+ * beside every run, and a builder's push must fit its 1.5 GB (project-state#3674).
+ */
+const PACKAGE_DIR = { '@intafaced/customer': 'apps/customer', '@intafaced/ui': 'packages/ui', '@intafaced/admin': 'apps/admin' };
+const VITEST = ['node_modules/.bin/vitest'];
 
 const CODE = /\.(?:ts|tsx|mts|cts|mjs|cjs|js|jsx)$/;
 const TEST = /\.(?:test|spec|node-test|compare)\.[cm]?[jt]sx?$/;
@@ -100,7 +106,8 @@ export function plan({ changed, present, formatExts, registries, has }) {
   const vitest = (id, pkg, file, fix, extra = []) => ({
     id,
     build: pkg,
-    cmd: ['pnpm', '--filter', pkg, 'exec', 'vitest', 'run', file, ...extra],
+    cwd: PACKAGE_DIR[pkg],
+    cmd: VITEST.concat('run', file, ...extra),
     fix: `${fix}; check again: pnpm --filter ${pkg} exec vitest run ${file}`,
   });
   if ((customer || contracts) && has('apps/customer/src/app/recorded-calls.test.ts'))
@@ -355,6 +362,7 @@ async function main() {
         });
       })()
     : Promise.resolve({ verdict: 'pass', out: '' });
+  let tests = Promise.resolve();
   const results = await Promise.all(
     checks.map(async (c) => {
       const t0 = Date.now();
@@ -367,20 +375,13 @@ async function main() {
         const parts = renderPlan(git, base, changed);
         c.name = c.id;
         c.id = `render record (${parts.length ? parts.join(' ') : 'stale recordings only'})`;
-        cmd = [
-          'pnpm',
-          '--filter',
-          '@intafaced/customer',
-          'exec',
-          'vitest',
-          'run',
-          '--config',
-          'vitest.render.config.ts',
-          '-t',
-          renderPattern(parts),
-        ];
+        c.cwd = PACKAGE_DIR['@intafaced/customer'];
+        cmd = VITEST.concat('run', '--config', 'vitest.render.config.ts', '-t', renderPattern(parts));
       }
-      const r = await run(cmd, { cwd: c.cwd, deadline: c.build ? buildDeadline : deadline, env });
+      // The test checks run one after another: each is a vitest with its own workers, and side by side with knip they
+      // took a push past 1.4 GB (project-state#3674). The checks that build nothing still run beside them.
+      const go = () => run(cmd, { cwd: c.cwd, deadline: c.build ? buildDeadline : deadline, env });
+      const r = c.build ? await (tests = tests.then(go, go)) : await go();
       return { c, ...r, took: Math.round((Date.now() - t0) / 1000) };
     }),
   );

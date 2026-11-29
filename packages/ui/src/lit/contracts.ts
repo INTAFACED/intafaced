@@ -27,6 +27,13 @@ export type SurfaceMode = (typeof surfaceModes)[number];
 export const schemes = ['dark', 'light'] as const;
 export type Scheme = (typeof schemes)[number];
 
+/**
+ * `data-palette` on one part of the page: a role set that re-values the look's colour roles inside that part only.
+ * `lime-a` is the owner's pick for the new perp desk (29 Nov): it scopes the desk, and no other room carries it.
+ */
+export const palettes = ['lime-a'] as const;
+export type Palette = (typeof palettes)[number];
+
 /** Simple is the default for everyone; Pro is the switch that turns on the trading desk. */
 export const modes = ['simple', 'pro'] as const;
 export type Mode = (typeof modes)[number];
@@ -53,6 +60,7 @@ export const roles = {
   'text-disabled': 'Disabled text only; still 4.5:1 on every solid surface, quieter than text-3',
   line: 'Hairline dividers',
   'line-strong': 'Outlines of fields and tables',
+  'grid-line': "A chart's grid: quieter than a hairline",
 
   // The light (accent). The accent is used as light, never as fill on large areas.
   accent: 'The light colour: glows, lit keys, active door, focus',
@@ -82,6 +90,8 @@ export const roles = {
   sheen: 'Top highlight laid over a solid panel (a background layer)',
   'fill-shadow': 'Highlight, drop and glow of a lit fill (selected segment, current door)',
   'corner-glow': 'Colour of the light pooling in a tile corner (components place it; `transparent` when flat)',
+  'top-glow': 'Colour of the soft light along the top of a desk (components place it; `transparent` where a look draws none)',
+  'header-tint': "A panel head's tint, drawn as a gradient from it down into the panel",
   'glass-bg': 'Nav and sheet layers only: translucent body',
   'glass-blur': 'backdrop-filter value for nav and sheet; `none` in solid mode',
   'glass-rim': 'Rim colour of a glass layer on the lit side',
@@ -129,6 +139,12 @@ export const roles = {
   'status-done': 'Money done, as text or icon; meets 4.5:1',
   'status-unknown': 'Money status unknown ("We are checking"), as text or icon; meets 4.5:1',
   'status-stale': 'A figure older than its freshness limit, as text; meets 4.5:1',
+
+  // Link groups: the colour of each group of desk panels that follow each other, shown as a small mark, never as text
+  'link-1': 'Link group 1',
+  'link-2': 'Link group 2',
+  'link-3': 'Link group 3',
+  'link-4': 'Link group 4',
 
   // Type
   'font-ui': 'Interface face',
