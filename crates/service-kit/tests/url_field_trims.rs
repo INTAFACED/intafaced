@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use service_kit::env::{otel, url_field, Fields};
+use service_kit::env::{Fields, otel, url_field};
 
 #[test]
 fn url_field_returns_the_value_trimmed_and_stripped_as_zod_does() {
