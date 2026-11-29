@@ -1,4 +1,4 @@
-import { authoredRefusal, type ApiClient, type ApiResult } from '../../shared/api';
+import { authoredRefusal, type ApiClient, type ApiResult, callAs } from '../../shared/api';
 import { sessionSchema, type Session } from './session';
 import { IDENTITY_AUTH_STEP_UP_OPTIONS } from '@intafaced/contracts/identity-auth-procedures';
 import {
