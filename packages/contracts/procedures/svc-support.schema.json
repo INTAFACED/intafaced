@@ -5943,7 +5943,8 @@
       "refusals": {
         "support.merge_not_allowed": "PRECONDITION_FAILED",
         "support.merge_same_ticket": "PRECONDITION_FAILED",
-        "support.not_found": "NOT_FOUND"
+        "support.not_found": "NOT_FOUND",
+        "support.settle.refused": "PRECONDITION_FAILED"
       },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
