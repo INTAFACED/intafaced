@@ -32,7 +32,7 @@ function makeSql(rows: PerkRow[]) {
     }
     throw new Error(`unexpected sql: ${text}`);
   };
-  const sql = fn as Parameters<typeof changeFeeTier>[0] & {
+  const sql = fn as typeof fn & {
     json: (v: unknown) => unknown;
     writes: number;
     rows: PerkRow[];
@@ -42,7 +42,19 @@ function makeSql(rows: PerkRow[]) {
   sql.rows = rows;
   sql.loadTiers = async () => {};
   Object.defineProperty(sql, 'writes', { get: () => writes });
-  return sql;
+  return sql as Parameters<typeof changeFeeTier>[0] & {
+    writes: number;
+    rows: PerkRow[];
+    loadTiers(): Promise<void>;
+  };
+}
+
+/** What a call ends with: the error it threw, or the value it answered. */
+function outcome<T>(call: Promise<T>): Promise<unknown> {
+  return call.then(
+    (value) => value,
+    (err: unknown) => err,
+  );
 }
 
 const FOUNDER_A = '11111111-1111-4111-8111-111111111111';
@@ -80,20 +92,22 @@ describe('limit / fee-tier approval payload binding', () => {
     });
     const feeApproved = await approvals.approve(FOUNDER_B, feeReq.approvalId, unboundFeeHash);
 
-    await expect(
-      changeFeeTier(
-        sql,
-        { rank: 0, feeDiscountBps: 10_000 },
-        {
-          actorId: FOUNDER_A,
-          approvalId: feeApproved.approvalId,
-          operationId: feeApproved.operationId,
-          targetId: 'identity.change_fee_tier',
-        },
-        sql,
-        approvals,
+    expect(
+      await outcome(
+        changeFeeTier(
+          sql,
+          { rank: 0, feeDiscountBps: 10_000 },
+          {
+            actorId: FOUNDER_A,
+            approvalId: feeApproved.approvalId,
+            operationId: feeApproved.operationId,
+            targetId: 'identity.change_fee_tier',
+          },
+          sql,
+          approvals,
+        ),
       ),
-    ).rejects.toMatchObject({ code: 'action_approval.payload_mismatch' });
+    ).toMatchObject({ code: 'action_approval.payload_mismatch' });
 
     const unboundLimitHash = identityActionPayloadHash('identity.change_limit');
     const limitReq = await approvals.propose(FOUNDER_A, {
@@ -106,20 +120,22 @@ describe('limit / fee-tier approval payload binding', () => {
     });
     const limitApproved = await approvals.approve(FOUNDER_B, limitReq.approvalId, unboundLimitHash);
 
-    await expect(
-      changeLimit(
-        sql,
-        { rank: 0, p2pLimitMultiplier: 1_000_000 },
-        {
-          actorId: FOUNDER_A,
-          approvalId: limitApproved.approvalId,
-          operationId: limitApproved.operationId,
-          targetId: 'identity.change_limit',
-        },
-        sql,
-        approvals,
+    expect(
+      await outcome(
+        changeLimit(
+          sql,
+          { rank: 0, p2pLimitMultiplier: 1_000_000 },
+          {
+            actorId: FOUNDER_A,
+            approvalId: limitApproved.approvalId,
+            operationId: limitApproved.operationId,
+            targetId: 'identity.change_limit',
+          },
+          sql,
+          approvals,
+        ),
       ),
-    ).rejects.toMatchObject({ code: 'action_approval.payload_mismatch' });
+    ).toMatchObject({ code: 'action_approval.payload_mismatch' });
 
     expect(sql.writes).toBe(0);
     expect(sql.rows[0]?.perks.feeDiscountBps).toBe(0);
@@ -160,14 +176,14 @@ describe('limit / fee-tier approval payload binding', () => {
 
     // Approved for 100 bps on rank 0: 10 000 bps on rank 0 is refused.
     const fee100 = await approve('identity.change_fee_tier', { rank: '0', feeDiscountBps: '100' });
-    await expect(changeFeeTier(sql, { rank: 0, feeDiscountBps: 10_000 }, fee100, sql, approvals)).rejects.toMatchObject({
+    expect(await outcome(changeFeeTier(sql, { rank: 0, feeDiscountBps: 10_000 }, fee100, sql, approvals))).toMatchObject({
       code: 'action_approval.payload_mismatch',
     });
     expect(sql.writes).toBe(0);
 
     // The reviewed value writes.
     const fee = await approve('identity.change_fee_tier', { rank: '0', feeDiscountBps: '100' });
-    await expect(changeFeeTier(sql, { rank: 0, feeDiscountBps: 100 }, fee, sql, approvals)).resolves.toEqual({
+    expect(await outcome(changeFeeTier(sql, { rank: 0, feeDiscountBps: 100 }, fee, sql, approvals))).toEqual({
       rank: 0,
       feeDiscountBps: 100,
       p2pLimitMultiplier: 1,
@@ -175,11 +191,11 @@ describe('limit / fee-tier approval payload binding', () => {
 
     // Approved for multiplier 2: multiplier 3 is refused, 2 writes.
     const lim2 = await approve('identity.change_limit', { rank: '0', p2pLimitMultiplier: '2' });
-    await expect(changeLimit(sql, { rank: 0, p2pLimitMultiplier: 3 }, lim2, sql, approvals)).rejects.toMatchObject({
+    expect(await outcome(changeLimit(sql, { rank: 0, p2pLimitMultiplier: 3 }, lim2, sql, approvals))).toMatchObject({
       code: 'action_approval.payload_mismatch',
     });
     const lim = await approve('identity.change_limit', { rank: '0', p2pLimitMultiplier: '2' });
-    await expect(changeLimit(sql, { rank: 0, p2pLimitMultiplier: 2 }, lim, sql, approvals)).resolves.toEqual({
+    expect(await outcome(changeLimit(sql, { rank: 0, p2pLimitMultiplier: 2 }, lim, sql, approvals))).toEqual({
       rank: 0,
       feeDiscountBps: 100,
       p2pLimitMultiplier: 2,
