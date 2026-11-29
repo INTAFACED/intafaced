@@ -37,7 +37,7 @@
  *   A step that failed, then passed on its retry, on main, that no set-aside tracks (set-aside.json's `flaky`; a pass,
  *   money step or not, by the lead's decision of 12 Nov 2026 under OWNER 296 and 297): open one "Flaky step on main:
  *   <step>" issue, labelled `flaky`, naming its area, unless one is open already (or the older "Flaky money step on
- *   main" one). Its owner closes it with the fix; the step never counts as proven from that run meanwhile.
+ *   main" one): then comment once per run on that one, naming the run and its attempt (#8838). Its owner closes it with the fix; the step never counts as proven from that run meanwhile.
  *   An open `flaky` issue one of whose steps fails outright in this run and in the run before it, both on commits newer
  *   than the one it was filed on, also gets `regression`, so it goes out first (#11160; flakyPromotions).
  *
@@ -198,15 +198,41 @@ export function flakyIssueBody(row, runUrl, sha) {
   ].join('\n');
 }
 
-/** Which flaky rows get an issue: `rows` is set-aside.json's `flaky`, `issues` the open ones (by title, old or new). */
+/**
+ * What each flaky row gets: `rows` is set-aside.json's `flaky`, `issues` the open ones (by title, old or new). A step
+ * with no open issue opens one; a step whose issue is open gets a comment on it, so the issue itself shows that it
+ * happened again (#8838: #7962 was handed out 13 times while its recurrences showed only inside run artifacts). Pure.
+ */
 export function flakyIssueActions(rows, issues) {
-  const open = new Set((issues ?? []).filter((i) => i.state === 'open').map((i) => i.title));
+  const open = new Map((issues ?? []).filter((i) => i.state === 'open').map((i) => [i.title, i]));
   const seen = new Set();
-  return (rows ?? []).filter((r) => {
-    if (typeof r?.step !== 'string' || seen.has(r.step)) return false;
+  const acts = { open: [], comment: [] };
+  for (const r of rows ?? []) {
+    if (typeof r?.step !== 'string' || seen.has(r.step)) continue;
     seen.add(r.step);
-    return !open.has(flakyIssueTitle(r)) && !open.has(oldFlakyIssueTitle(r));
-  });
+    const issue = open.get(flakyIssueTitle(r)) ?? open.get(oldFlakyIssueTitle(r));
+    if (issue) acts.comment.push({ row: r, issue });
+    else acts.open.push(r);
+  }
+  return acts;
+}
+
+const flakyAgainMark = (row, runId) => `<!-- flaky-again: ${row.step} run ${runId} -->`;
+
+/** The comment on a step's open flaky issue when it passed only on its retry again: the fact its body states. Pure. */
+export function flakyAgainBody({ row, runId, runUrl, attempt }) {
+  return [
+    `\`${row.step.replace('#', ' #')}\` failed, then passed on its retry, on main in [run ${runId}](${runUrl})${attempt ? `, attempt ${attempt}` : ''}.`,
+    '',
+    flakyAgainMark(row, runId),
+    '_Written by tooling/ci/post-merge-trust.mjs._',
+  ].join('\n');
+}
+
+/** Whether `comments` (an issue's) already say this step passed only on its retry in this run. Pure. */
+export function flakyAgainPosted(comments, row, runId) {
+  const mark = flakyAgainMark(row, runId);
+  return (comments ?? []).some((c) => typeof c?.body === 'string' && c.body.includes(mark));
 }
 
 /**
@@ -685,8 +711,11 @@ async function setAsideCheck({ repo, runId, runUrl }) {
   return lines;
 }
 
-/** One open `flaky` issue per step that passed only on its retry in this run and no set-aside tracks. */
-async function flakyCheck({ repo, runId, runUrl, sha }) {
+/**
+ * One open `flaky` issue per step that passed only on its retry in this run and no set-aside tracks; a step whose issue
+ * is open gets one comment on it per run.
+ */
+async function flakyCheck({ repo, runId, runUrl, sha, attempt, createdAt }) {
   const list = await journeyReport(repo, runId, 'set-aside.json');
   // `moneyFlaky`: the same list in a run from before 12 Nov 2026.
   const rows = list?.flaky ?? list?.moneyFlaky ?? [];
@@ -694,7 +723,20 @@ async function flakyCheck({ repo, runId, runUrl, sha }) {
   const q = encodeURIComponent(`repo:${repo} is:issue is:open in:title "on main" Flaky`);
   const { json: found } = await gh('GET', `/search/issues?q=${q}&per_page=100`);
   const lines = [];
-  for (const row of flakyIssueActions(rows, found?.items ?? [])) {
+  const acts = flakyIssueActions(rows, found?.items ?? []);
+  for (const { row, issue } of acts.comment) {
+    // A comment for this run is newer than the run, so only those are read (an issue may hold more than a page).
+    const since = createdAt ? `&since=${encodeURIComponent(createdAt)}` : '';
+    const { json: comments } = await gh('GET', `/repos/${repo}/issues/${issue.number}/comments?per_page=100${since}`);
+    if (!Array.isArray(comments)) {
+      lines.push(`- ${row.step} passed only on its retry again: #${issue.number}'s comments not read, so none written`);
+      continue;
+    }
+    if (flakyAgainPosted(comments, row, runId)) continue;
+    await gh('POST', `/repos/${repo}/issues/${issue.number}/comments`, { body: flakyAgainBody({ row, runId, runUrl, attempt }) });
+    lines.push(`- ${row.step} passed only on its retry again: commented on #${issue.number}`);
+  }
+  for (const row of acts.open) {
     const { json } = await gh('POST', `/repos/${repo}/issues`, {
       title: flakyIssueTitle(row),
       body: flakyIssueBody(row, runUrl, sha),
