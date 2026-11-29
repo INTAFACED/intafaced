@@ -315,8 +315,8 @@ describe.runIf(Boolean(process.env.TEST_DATABASE_URL))('compliance on real Postg
         const ids = new Set(answers.map((a) => (a as PromiseFulfilledResult<{ id: string }>).value.id));
         expect(ids.size, `round ${round}`).toBe(1);
       }
-      const [{ n }] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM ops.compliance_inboxes WHERE name LIKE 'race-%'`;
-      expect(n).toBe(40);
+      const inboxes = await sql`SELECT id FROM ops.compliance_inboxes WHERE name LIKE 'race-%'`;
+      expect(inboxes.length).toBe(40);
       const outbox = await sql<
         { k: string }[]
       >`SELECT idempotency_key AS k FROM ops.compliance_outbox WHERE idempotency_key LIKE 'compliance:queue:race-%'`;
