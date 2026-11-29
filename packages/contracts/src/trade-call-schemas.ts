@@ -1150,3 +1150,6 @@ export const optionsPolicyAnswer = z.object({
   liveOrdersStillRefuse: z.literal(true),
   paperEngine: z.literal(true),
 });
+
+/** `copy.setProfitShare` and `copy.setMaxRatio`: both always refuse, so neither ever answers (`z.never()`, as every always-refused record writes it). */
+export const refusedAlwaysAnswer = z.never();
