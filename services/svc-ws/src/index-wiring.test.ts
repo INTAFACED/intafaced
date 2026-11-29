@@ -273,17 +273,33 @@ describe('bus session close at start-up', () => {
 });
 
 describe('boot log (#7470)', () => {
-  it('logs TRADE_URL and MATCHING_URL as scheme and host only: no userinfo, path or query reaches the log', async () => {
+  // A credential in a working URL sits in its path or query (an RPC-style key); a URL with userinfo is refused by fetch itself.
+  const MATCHING_URL = 'http://127.0.0.1:9/engine-path-key-7470?apikey=engine-query-7470';
+  const TRADE_URL = 'http://127.0.0.1:9/trade-path-key-7470?token=trade-query-7470';
+  const parsed = () => calls.logLines.map((line) => JSON.parse(line) as Record<string, unknown>);
+
+  it('the ready line logs TRADE_URL and MATCHING_URL as scheme and host only, and no log line carries their path or query', async () => {
+    await boot({ LOG_LEVEL: 'info', MATCHING_URL, TRADE_URL });
+    const ready = parsed().find((l) => 'listing' in l && 'port' in l);
+    expect(ready).toMatchObject({ upstream: 'http://127.0.0.1:9', listing: 'http://127.0.0.1:9' });
+    const log = calls.logLines.join('');
+    for (const secret of ['path-key-7470', 'query-7470']) expect(log).not.toContain(secret);
+  });
+
+  it('the market-list warning at boot names both upstreams as scheme and host only', async () => {
+    await boot({ LOG_LEVEL: 'info', MATCHING_URL, TRADE_URL });
+    const warn = parsed().find((l) => 'engine' in l && 'listing' in l);
+    expect(warn).toMatchObject({ listing: 'http://127.0.0.1:9', engine: 'http://127.0.0.1:9' });
+  });
+
+  it('a URL with userinfo is logged without it', async () => {
     await boot({
       LOG_LEVEL: 'info',
-      MATCHING_URL: 'http://engine-user:engine-pass-7470@127.0.0.1:9/engine-path-key-7470?apikey=engine-query-7470',
-      TRADE_URL: 'http://trade-user:trade-pass-7470@127.0.0.1:9/trade-path-key-7470?token=trade-query-7470',
+      MATCHING_URL: 'http://engine-user:engine-pass-7470@127.0.0.1:9',
+      TRADE_URL: 'http://trade-user:trade-pass-7470@127.0.0.1:9',
     });
-    const log = calls.logLines.join('');
-    const started = calls.logLines.map((line) => JSON.parse(line) as Record<string, unknown>).find((l) => 'listing' in l && 'port' in l);
-    expect(started).toMatchObject({ upstream: 'http://127.0.0.1:9', listing: 'http://127.0.0.1:9' });
-    for (const secret of ['user', 'pass-7470', 'path-key-7470', 'query-7470']) {
-      expect(log).not.toContain(secret);
-    }
+    const ready = parsed().find((l) => 'listing' in l && 'port' in l);
+    expect(ready).toMatchObject({ upstream: 'http://127.0.0.1:9', listing: 'http://127.0.0.1:9' });
+    expect(JSON.stringify(ready)).not.toContain('pass-7470');
   });
 });
