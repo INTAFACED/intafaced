@@ -109,17 +109,6 @@ export async function takeBest(who, side, amount, clientOrderId, symbol = 'BTC/U
   }
 }
 
-/**
- * A lead's fill that followers copy: `takeBest`, then 15 s for the copy driver's sweep before anyone looks. On the stack
- * (27 Oct) a follower's page loaded within a few seconds of the lead's fill left the copy planned but never placed, and the
- * driver moved past it (#6556); read after the sweep, every copy was there. Copying itself is J-copy-bots-otc-01 #8's to prove.
- */
-export async function leadFill(who, side, amount, clientOrderId, symbol = 'BTC/USDT') {
-  const body = await takeBest(who, side, amount, clientOrderId, symbol);
-  await new Promise((resolve) => setTimeout(resolve, 15_000));
-  return body;
-}
-
 /** The copied orders once the list has loaded: either a row with a market or the empty state shows first. */
 export async function copiedOrdersLoaded(detail) {
   const table = detail.getByRole('table', { name: 'Copied orders' });
@@ -156,8 +145,8 @@ export async function wizardAtLimits(page, leaderRef, markets = ['BTC/USDT']) {
  * markets (BTC/USDT unless named), the given limits, and Start copying (which also turns automatic copying on). Returns
  * the follow id.
  *
- * The follow is made on a page of its own, closed after, so the test's page stays where it was. A lead fill to copy
- * goes through `leadFill`, which waits out the copy driver's sweep (#6556).
+ * The follow is made on a page of its own, closed after, so the test's page stays where it was. A lead fill to copy is
+ * `takeBest`; whoever reads the copy polls for it, since the copy driver places it on its next sweep.
  */
 export async function followOnScreen(page, who, leaderRef, { perOrder = '50', total = '200', fixed = '20', markets } = {}) {
   const context = await page.context().browser().newContext({ baseURL: ORIGIN });
