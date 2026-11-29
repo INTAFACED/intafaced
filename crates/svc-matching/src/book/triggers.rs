@@ -254,11 +254,13 @@ pub fn mark_refuse(mark: Option<Amount>) -> Option<Reject> {
     }
 }
 
-/// What a mark did to one book: refused, or whether a peak or a trigger moved.
+/// What a mark did to one book: refused, or whether a peak or a trigger moved, and every amend it made, in order: an
+/// amend that fires its stop across the last trade carries the fills, cancellations and trigger it caused (#11518).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MarkWalk {
     pub refused: Option<Reject>,
     pub changed: bool,
+    pub amended: Vec<AmendResult>,
 }
 
 /// `wantsOcoCancel`, for the parts an order of this port can carry (an option, an exercise, a cover, an expire, a
@@ -381,6 +383,7 @@ impl OrderBook {
             return MarkWalk {
                 refused: Some(r),
                 changed: false,
+                amended: Vec::new(),
             };
         }
         let mark = mark.unwrap_or_default();
@@ -392,6 +395,7 @@ impl OrderBook {
             }
         }
         let mut changed = false;
+        let mut accepted: Vec<AmendResult> = Vec::new();
         let rows = self.triggers.trail_rows.clone();
         for order_id in rows {
             let Some(stop) = self
@@ -433,15 +437,18 @@ impl OrderBook {
             if !amended.accepted {
                 continue;
             }
+            // The amend moved the book, whether the stop still rests or fired across the last trade and left the
+            // stops (#10360): either way the mark is journalled, so a cold start replays the same fill.
+            changed = true;
+            accepted.push(amended);
             if !self.note_stop_peak(&order_id, peak) {
                 self.triggers.trail_rows.retain(|id| *id != order_id);
-                continue;
             }
-            changed = true;
         }
         MarkWalk {
             refused: None,
             changed,
+            amended: accepted,
         }
     }
 

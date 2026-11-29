@@ -1301,7 +1301,11 @@ pub fn think(x: &Rt<'_>, input: &ThinkInput<'_>) -> Result<ThinkResult, RunError
     if !x.rt.spend
         && let Some(f) = funds
     {
-        let outcome = match f.available(x.pool, &s.user_id, fee, &s.agent_id, &s.id) {
+        let read = db::with_client(x.pool, |c| {
+            Ok(f.available(c, &s.user_id, fee, &s.agent_id, &s.id))
+        })
+        .unwrap_or_else(|_| Err(funds::Unread::default()));
+        let outcome = match read {
             Ok(reading) => funds::shortfall(&reading, Amount::ZERO, worst),
             Err(u) => Some(Outcome::Unread(u)),
         };

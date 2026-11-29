@@ -2488,6 +2488,8 @@ import {
   SUPPORT_READ_ACCESS,
   SUPPORT_CUSTOMER_BALANCE_READ,
   SUPPORT_WITHDRAWAL_DESTINATIONS_READ,
+  SUPPORT_VENUE_WITHDRAWALS_READ,
+  SUPPORT_VENUE_LINKS_READ,
 } from './support-read-grants.js';
 
 import {
@@ -5300,6 +5302,8 @@ const part_support_read_grants: readonly ProcedureRecord[] = [
   SUPPORT_READ_ACCESS,
   SUPPORT_CUSTOMER_BALANCE_READ,
   SUPPORT_WITHDRAWAL_DESTINATIONS_READ,
+  SUPPORT_VENUE_WITHDRAWALS_READ,
+  SUPPORT_VENUE_LINKS_READ,
 ];
 
 const part_support_safety_procedures: readonly ProcedureRecord[] = [

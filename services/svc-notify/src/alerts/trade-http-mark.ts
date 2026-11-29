@@ -73,11 +73,11 @@ export function midDecimalString(bid: string, ask: string): string | null {
   const pb = parseDecimalString(bid);
   const pa = parseDecimalString(ask);
   if (!pb.ok || !pa.ok || pb.negative || pa.negative) return null;
-  const scale = Math.max(pb.frac.length, pa.frac.length);
+  // One digit past the inputs' own scale holds the half tick exactly: (bid + ask) * 10 is even, so the halving never truncates.
+  const scale = Math.max(pb.frac.length, pa.frac.length) + 1;
   const toScaled = (p: { int: string; frac: string }) => BigInt(p.int + p.frac.padEnd(scale, '0'));
   const mid = (toScaled(pb) + toScaled(pa)) / 2n;
   if (mid <= 0n) return null;
-  if (scale === 0) return mid.toString();
   const raw = mid.toString().padStart(scale + 1, '0');
   const intPart = raw.slice(0, -scale).replace(/^0+(?=\d)/, '') || '0';
   const fracPart = raw.slice(-scale).replace(/0+$/, '');

@@ -752,8 +752,8 @@
       "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"assign\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
     },
     "assign extra-key ops": {
-      "status": 409,
-      "body": "{\"error\":{\"message\":\"support.idempotency_conflict\",\"code\":-32009,\"data\":{\"code\":\"CONFLICT\",\"httpStatus\":409,\"path\":\"assign\",\"requestId\":\"<request>\"}}}"
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"support.not_lead\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"assign\",\"requestId\":\"<request>\"}}}"
     },
     "assign extra-key none": {
       "status": 403,

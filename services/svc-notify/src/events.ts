@@ -1035,7 +1035,7 @@ export async function subscribeNotificationEvents(
           outOfApp: payload.email,
           // The person ticked email for this alert: its row is recorded even when email can't go, so Delivery history
           // shows what happened to it (J-agents-02 #6).
-          ...(payload.email ? { askedChannels: ['email' as const] } : {}),
+          ...(payload.email ? { askedChannels: ['email' as const], onlyAsked: true } : {}),
         }),
       );
     }),
@@ -1116,7 +1116,7 @@ export async function subscribeNotificationEvents(
           sourceSubject: agentRunCompleted.subject,
           sourceIdempotencyKey: payload.runId,
           outOfApp: asked !== null,
-          ...(asked ? { askedChannels: [asked] } : {}),
+          ...(asked ? { askedChannels: [asked], onlyAsked: true } : {}),
         }),
       );
     }),
@@ -1320,7 +1320,7 @@ export async function subscribeNotificationEvents(
           // The out-of-app channels the person chose for this strategy; each gets a delivery row, refused by name when
           // the platform has no sender for it. None chosen is inbox only.
           outOfApp: payload.channels.length > 0,
-          ...(payload.channels.length > 0 ? { askedChannels: payload.channels } : {}),
+          ...(payload.channels.length > 0 ? { askedChannels: payload.channels, onlyAsked: true } : {}),
         }),
       );
     }),

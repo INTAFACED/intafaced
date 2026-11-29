@@ -20,9 +20,9 @@
  * "`<test>` passes on the code before this fix, so it does not catch #N. Make it fail on the base."
  *
  * Not run here, and named as a gap on the run: a real-app journey test (`*.pw.mjs`, which needs the whole stack: the
- * Real-app journeys run proves it on the head), a Rust test and any file whose package runs neither vitest nor
- * node:test. A change whose only tests are of those kinds passes with that warning. A change that touches no test file
- * fails.
+ * Real-app journeys run proves it on the head), a Rust test, a Foundry forge test (`*.t.sol`, which CI's forge job
+ * runs on the head; this job has no forge) and any file whose package runs neither vitest nor node:test. A change
+ * whose only tests are of those kinds passes with that warning. A change that touches no test file fails.
  *
  * A change whose every changed file is a test (the bug was in a test, as in #11305) has no code before the fix: nothing
  * goes back to the base, so the base run would be the head run and could never fail. It is not run there; it passes
@@ -81,6 +81,7 @@ export function kindOf(path, text, pkg) {
   if (JOURNEY.test(path))
     return { gap: 'a real-app journey test: it needs the whole stack, and the Real-app journeys run proves it on the head' };
   if (path.endsWith('.rs')) return { gap: 'a Rust test, not run on the base here' };
+  if (path.endsWith('.t.sol')) return { gap: "a forge test, not run on the base here: CI's forge job runs it on the head" };
   if (!TEST_NAME.test(path)) return null;
   if (/from\s+['"]node:test['"]|require\(\s*['"]node:test['"]\s*\)/.test(text)) return 'node';
   const script = String(pkg?.scripts?.test ?? '');
