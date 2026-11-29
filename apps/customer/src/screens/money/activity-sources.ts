@@ -104,6 +104,8 @@ export interface SourceLine {
       }
     | { kind: 'confirming'; confirmations: number; required: number }
     | { kind: 'space'; name: string }
+    /** A partner's send out to an outside address: where it went. */
+    | { kind: 'sent_to'; address: string }
     | null;
   /**
    * The bank's own line behind a partner line (J-portfolio-03 #6): its id, whose page keeps the person's note, and whether
@@ -444,7 +446,11 @@ export function partnerLines(items: readonly ActivityItem[]): SourceLine[] {
             at: item.postedAt,
             ref: item.txId,
             state: 'completed' as const,
-            detail: item.spaceName ? { kind: 'space' as const, name: item.spaceName } : null,
+            detail: item.address
+              ? { kind: 'sent_to' as const, address: item.address }
+              : item.spaceName
+                ? { kind: 'space' as const, name: item.spaceName }
+                : null,
             entry: { id: item.id, noted: item.privateNote !== undefined || item.reportDescription !== undefined },
           },
         ]

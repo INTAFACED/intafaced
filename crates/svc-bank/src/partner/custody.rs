@@ -224,6 +224,27 @@ impl Held<'_> {
         self.partner.lock().move_raw(req, now)
     }
 
+    /// The guarded `sendOut`: the stop, then the freeze, then the partner (`TestPartner::send_out`).
+    pub fn send_out(&self, req: &super::SendOutRequest, now: Instant) -> Result<Move, Refusal> {
+        assert_stop_open(self.custody.store, PARTNER_ID, "bank_move")?;
+        assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
+        self.partner.lock().send_out(req, now)
+    }
+
+    /// The partner's fee for a send out to an outside address, or `None` while it does not say; reads only.
+    pub fn send_out_fee(&self, user_id: &str) -> Option<service_kit::money::Amount> {
+        self.partner.lock().send_out_fee(user_id)
+    }
+
+    /// What the partner lets go of `account` now, its purchase holds left out; reads only.
+    pub fn free_now(
+        &self,
+        account: &AccountRef,
+        now: Instant,
+    ) -> Result<service_kit::money::Amount, Refusal> {
+        self.partner.lock().free_now(account, now)
+    }
+
     /// The billers the partner pays for this person (`State::billers`); reads no money, so asks no guard.
     pub fn billers(
         &self,

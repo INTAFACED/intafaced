@@ -77,6 +77,7 @@ export const sourcesCopy = defineCopy('money.activity-sources', {
   Earn: 'Earn',
   'Other activity': 'Other activity',
   'In account {name}': 'In account {name}',
+  'To {address}': 'To {address}',
   Completed: 'Completed',
   'Confirming {count} of {required}': 'Confirming {count} of {required}',
   'Not credited': 'Not credited',
