@@ -32,6 +32,7 @@ import {
 } from './activity-sources';
 import { sourcesCopy } from './activity-sources-copy';
 import { CopiedFees } from './CopiedFees';
+import { TaxEffects } from './TaxEffects';
 
 type T = ReturnType<typeof sourcesCopy.useCopy>['t'];
 
@@ -274,6 +275,8 @@ function Sources({
           />
         ) : null}
       </div>
+      {/* J-portfolio-03 #7 on the launch model: the list's types grouped by tax effect, by the bank's map, as the ledger list does. */}
+      {!source ? <TaxEffects /> : null}
       {blocked.length > 0 ? (
         <StateBlock
           kind="refused"

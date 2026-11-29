@@ -575,16 +575,28 @@ test("the beta runs its TEST chain with the journeys' pinned anvil image, so the
   assert.equal(fs.readFileSync(paths.anvil, 'utf8'), anvilLauncher());
   assert.match(
     anvilLauncher(),
-    /^#!\/bin\/sh\nexec docker run --rm --init --network host ghcr\.io\/foundry-rs\/foundry:v1\.5\.1 "anvil \$\*"\n$/,
+    /^#!\/bin\/sh\nexec docker run --rm --init --network host ghcr\.io\/foundry-rs\/foundry:v1\.9\.0 "anvil \$\*"\n$/,
   );
+  // A launcher on another image (the journeys' v1.5.1, which the beta ran until now) is rewritten and restarts the stack:
+  // the running chain keeps the image it was started on.
+  fs.writeFileSync(paths.anvil, anvilLauncher('ghcr.io/foundry-rs/foundry:v1.5.1'));
+  assert.equal(
+    ensureAnvil(
+      paths,
+      sh(() => true),
+    ).fresh,
+    true,
+    'a changed launcher is new',
+  );
+  assert.equal(fs.readFileSync(paths.anvil, 'utf8'), anvilLauncher());
   assert.equal(fs.statSync(paths.anvil).mode & 0o777, 0o755);
   assert.equal(stackEnv(paths, {}).LOCAL_STACK_ANVIL_BIN, paths.anvil);
   assert.equal(stackEnv(paths, { LOCAL_STACK_ANVIL_BIN: '/opt/anvil' }).LOCAL_STACK_ANVIL_BIN, '/opt/anvil', 'a chosen anvil wins');
 
-  // The image is the one CI's journeys run their chain with.
-  // (.github/actions/journey-runner, the runner every journeys shard and probe readies.)
+  // The launcher is the one CI's journeys run their chain with (.github/actions/journey-runner, the runner every journeys
+  // shard and probe readies), on their own short-lived image: only the beta's day-long chain needs v1.9.0's bounded history.
   const workflow = fs.readFileSync(new URL('../../.github/actions/journey-runner/action.yml', import.meta.url), 'utf8');
-  assert.ok(workflow.includes(`docker run --rm --init --network host ${ANVIL_IMAGE} "anvil $*"`));
+  assert.ok(workflow.includes(`docker run --rm --init --network host ghcr.io/foundry-rs/foundry:v1.5.1 "anvil $*"`));
 
   // No docker, or a failed pull: no launcher, and the stack starts as before, with no TEST chain.
   calls.length = 0;
