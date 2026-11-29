@@ -9,6 +9,7 @@ import { useSession } from '../../session';
 import { venueApi, type VenueApi } from '../venue-api';
 import { venueCopy } from './venue-copy';
 import type { ActionResult } from './VenueKit';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type T = ReturnType<typeof venueCopy.useCopy>['t'];
 
@@ -27,7 +28,7 @@ export function useAsOfText(): (iso: string) => string {
         // The setting is a choice ('device', 'UTC', 'UTC+8'), not a zone name: the device's own clock unless one was
         // picked, which is then named (Intl refuses 'device', and the raw ISO string used to show in its place).
         const zone = timeZone === 'UTC' ? 'UTC' : timeZone === 'UTC+8' ? 'Etc/GMT-8' : undefined;
-        text = new Intl.DateTimeFormat('en-GB', { timeZone: zone, dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(iso));
+        text = dateTimeFormatter({ timeZone: zone, dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(new Date(iso));
         if (zone) text = `${text} ${timeZone}`;
       } catch {
         text = iso;

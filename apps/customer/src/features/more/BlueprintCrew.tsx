@@ -9,6 +9,7 @@ import { crewExportOwnedBy, crewProjection, type CrewEnvelope, type CrewRead } f
 import { blueprintCrewCopy } from './blueprint-crew-copy';
 import { BlueprintMentorCardAction } from './BlueprintSharedCard';
 import { Section } from './volt-parts';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type Lease = Readonly<{ api: ApiClient; owner: string | null; session: object | null; route: ReturnType<typeof currentRoute> }>;
 type Request = Readonly<{ lease: Lease; controller: AbortController }>;
@@ -102,7 +103,7 @@ export function BlueprintCrew() {
   }
   const data = rendered.status === 'ready' ? rendered.data : null;
   const date = (value: string) =>
-    new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(value)) + ' UTC';
+    dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, requestedLocale).format(new Date(value)) + ' UTC';
   return (
     <Section id="blueprint-crew" aria-label={t('title')} lang={languageFor('title')} title={t('title')}>
       {rendered.status === 'idle' ? <p className="lt-hint">{t('intro')}</p> : null}

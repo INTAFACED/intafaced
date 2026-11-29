@@ -23,6 +23,7 @@ import { MarketPurchaseRecords } from '../MarketPurchaseRecords';
 import { useKitAction } from '../volt-action';
 import { KitRead, Section } from '../volt-parts';
 import { cancelMarketSubscription, purchaseListing, recoverMarketAction, requestMarketRefund, REVIEW_COPY } from './market-calls';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** A price exactly as the service stores it, with its asset; the figure scrolls by keyboard rather than being cut. */
 function MarketPrice({ price, assetId }: { price: string; assetId: string }) {
@@ -69,8 +70,7 @@ export function MarketRoom() {
     `purchases:${userId}:${limit}`,
   );
   const preferences = usePreferences();
-  const when = (at: string) =>
-    new Intl.DateTimeFormat(preferences.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at));
+  const when = (at: string) => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, preferences.language).format(new Date(at));
   // The stored outcome of the last purchase, so its success line says held when the service held it.
   const bought = useRef<'held' | 'paid'>('paid');
   const ownRows = purchases.resource.status === 'ready' ? purchases.resource.data : [];

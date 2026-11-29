@@ -17,6 +17,7 @@ import { tokenLabel, toBaseUnits, toHexValue } from './transfer';
 import { transfersCopy } from './transfers-copy';
 import { usePolled } from './use-polled';
 import { useWallet, waitMined } from './WalletProvider';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 export const CLAIM_ESCROW_CALLS = parseAbi([
   'function approve(address spender, uint256 amount) returns (bool)',
@@ -67,7 +68,7 @@ export function ClaimLinksPanel() {
   const [notice, setNotice] = useState<string | null>(null);
   const [gate, setGate] = useState<{ needed: Extract<SigningGate, { kind: 'needed' }>; resume: () => void } | null>(null);
 
-  const when = (seconds: number) => new Date(seconds * 1000).toLocaleString(renderedLocale, { dateStyle: 'medium', timeStyle: 'medium' });
+  const when = (seconds: number) => localeDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'medium' }, renderedLocale);
   const bounds = config.resource.status === 'ready' ? config.resource.data : null;
   const minMinutes = bounds ? Math.ceil(bounds.minExpirySeconds / 60) : null;
   const maxMinutes = bounds ? Math.floor(bounds.maxExpirySeconds / 60) : null;

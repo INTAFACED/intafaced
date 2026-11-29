@@ -61,6 +61,7 @@ import {
   AGENTS_OWN_CO_OWNERS_REMOVE,
 } from '@intafaced/contracts/agents-own-procedures';
 import { callAs } from '../../../shared/api';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type ToolEntry = OwnAgentCatalogue['tools'][number];
 
@@ -167,7 +168,7 @@ function walletFundsWords(t: BuilderT, code: string, params: RefusalParams): str
       asset: text(params, 'asset'),
       worstCase: text(params, 'worstCase'),
       source: t(TEST_CHAIN_IDS.has(chainId) ? 'fundsSourceTestChain' : 'fundsSourceChain', { chainId, block }),
-      asOf: Number.isNaN(asOf.getTime()) ? text(params, 'asOf') : asOf.toLocaleString(),
+      asOf: Number.isNaN(asOf.getTime()) ? text(params, 'asOf') : localeDateTime(asOf),
     });
   }
   if (code === 'agents.funds_unread') {
@@ -1103,7 +1104,7 @@ function Runs({ agent, version = 0 }: { agent: OwnAgent; version?: number }) {
               <tbody>
                 {backgroundRows.map((run) => (
                   <tr key={`background:${run.id}`} data-background-run={run.id}>
-                    <td>{new Date(run.startedAt).toLocaleString()}</td>
+                    <td>{localeDateTime(new Date(run.startedAt))}</td>
                     <td>
                       {run.state === 'running'
                         ? t('bg_running', { done: String(run.stepsDone), total: String(run.stepsTotal) })
@@ -1121,7 +1122,7 @@ function Runs({ agent, version = 0 }: { agent: OwnAgent; version?: number }) {
                 ))}
                 {rows.map((row) => (
                   <tr key={row.status === 'waiting' ? row.requestId : `${row.sessionId}:${row.sequence}`}>
-                    <td>{new Date(row.occurredAt).toLocaleString()}</td>
+                    <td>{localeDateTime(new Date(row.occurredAt))}</td>
                     <td>{t(`run_${row.status}`)}</td>
                     <td>
                       {row.status === 'waiting' ? (
@@ -1171,7 +1172,7 @@ function Usage({ agent }: { agent: OwnAgent }) {
                 <tbody>
                   {rows.map((row) => (
                     <tr key={`${row.sessionId}:${row.windowId}`}>
-                      <td>{new Date(row.openedAt).toLocaleString()}</td>
+                      <td>{localeDateTime(new Date(row.openedAt))}</td>
                       <td>
                         <code lang="zxx">{row.sessionId}</code>
                       </td>

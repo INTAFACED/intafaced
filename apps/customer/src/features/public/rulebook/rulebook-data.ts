@@ -7,6 +7,7 @@
 import { z } from 'zod';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Fetcher } from '../../../data/poll';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 const sectionSchema = z.object({ id: z.string().min(1), title: z.string().min(1), body: z.string() });
 const upcomingSchema = z.object({ version: z.string().min(1), effectiveAt: z.string().min(1) });
@@ -66,5 +67,5 @@ export const rulebookFetcher =
 export function rulebookTime(iso: string, locale: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return `${d.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })} UTC`;
+  return `${localeDateTime(d, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, locale)} UTC`;
 }

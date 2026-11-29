@@ -11,6 +11,7 @@ import { useWallet } from '../protocol';
 import { agentAllowanceCopy } from './agent-allowance-copy';
 import { type OwnAgent, type OwnAgentOrderDraft } from '@intafaced/contracts/agents-own';
 import { AGENTS_OWN_ACCESS_GET, AGENTS_OWN_TRADE_DRAFT } from '@intafaced/contracts/agents-own-procedures';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * An own agent's Allowance page (AG-spend-03, RC-agents-06; J-agents-08 #3 to #7). The person gives the agent an
@@ -253,7 +254,7 @@ function AllowanceDesk({ agent }: { agent: OwnAgent }) {
               </td>
               <td data-testid="allowance-left">{t('left', { amount: a.left, asset: a.asset })}</td>
               <td data-testid="allowance-expiry">
-                {t('ends')} <time dateTime={a.endsAt}>{new Date(a.endsAt).toLocaleString()}</time>
+                {t('ends')} <time dateTime={a.endsAt}>{localeDateTime(new Date(a.endsAt))}</time>
               </td>
               <td data-testid="allowance-status">
                 {t(`status_${a.status}`)}

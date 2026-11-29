@@ -9,6 +9,7 @@ import { RANKINGS } from './LeaderDirectory';
 import { useLive } from './live';
 import { InfoNote, RefusalNote } from './parts';
 import { LeadAccount } from './LeadAccount';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type FeeRow = LeadEarnings['items'][number];
 
@@ -44,7 +45,7 @@ export function LeadDesk({ api }: { api: RoomApi }) {
     { id: 'share', header: t('Share of the fee'), value: (r) => bpsText(String(r.appliedShareBps)) ?? '' },
     { id: 'amount', header: t('Fee share'), numeric: true, value: (r) => r.amount, cell: (r) => `${displayAmount(r.amount)} ${r.assetId}` },
     { id: 'owed', header: t('Recorded'), value: () => t('Owed by INTAFACED') },
-    { id: 'at', header: t('Time'), value: (r) => new Date(r.at).toLocaleString() },
+    { id: 'at', header: t('Time'), value: (r) => localeDateTime(new Date(r.at)) },
   ];
   const data = earnings.data;
   const earned = data

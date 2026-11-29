@@ -38,6 +38,7 @@ import { ProductSwitch } from './FuturesOrdersRoom';
 import { venueOrdersCopy } from './venue-orders-copy';
 import './orders.css';
 import { DateInput, Field, Segmented } from '@intafaced/ui/lit';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type VenueOrdersView = 'open' | 'history' | 'executions';
@@ -119,14 +120,17 @@ function useDayTime(): (iso: string) => string {
   const { timeZone } = usePreferences();
   return (iso: string) => {
     try {
-      return new Intl.DateTimeFormat('en-GB', {
-        timeZone: zoneName(timeZone),
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      }).format(new Date(iso));
+      return dateTimeFormatter(
+        {
+          timeZone: zoneName(timeZone),
+          day: 'numeric',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        },
+        'en-GB',
+      ).format(new Date(iso));
     } catch {
       return iso;
     }

@@ -37,6 +37,7 @@ import { SignalsRoom } from './SignalsRoom';
 import { RecurringRoom } from './RecurringBuy';
 import type { GridBot } from './api';
 import { roomRefusal } from './refusals';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type TabId = 'catalogue' | 'paper';
 const TABS: readonly TabId[] = ['catalogue', 'paper'];
@@ -391,7 +392,7 @@ function BotsHub({ path }: { path: string }) {
       width: 112,
     },
     { id: 'total', header: t('Total'), value: (r) => r.totalQty, numeric: true, cell: (r) => displayAmount(r.totalQty), width: 140 },
-    { id: 'created', header: t('Started'), value: (r) => new Date(r.created).toLocaleString(), width: 200 },
+    { id: 'created', header: t('Started'), value: (r) => localeDateTime(new Date(r.created)), width: 200 },
     {
       id: 'open',
       header: t('Manage'),
@@ -430,7 +431,7 @@ function BotsHub({ path }: { path: string }) {
     },
     { id: 'invest', header: t('Investment'), value: (r) => r.investment, numeric: true, cell: (r) => displayAmount(r.investment) },
     { id: 'profit', header: t('Grid profit'), value: (r) => r.gridProfit, numeric: true, cell: (r) => displayAmount(r.gridProfit) },
-    { id: 'created', header: t('Started'), value: (r) => new Date(r.createdAt).toLocaleString(), width: 200 },
+    { id: 'created', header: t('Started'), value: (r) => localeDateTime(new Date(r.createdAt)), width: 200 },
   ];
 
   const paperColumns: TableColumn<StudioStrategy>[] = [

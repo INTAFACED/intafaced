@@ -20,11 +20,12 @@ import {
   type Read,
 } from './venue-deposit';
 import { venueDepositCopy } from './venue-deposit-copy';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /** How often the wallet and, after a send, the chain and the venue are read again. */
 const READ_EVERY_MS = 3_000;
 
-const time = (iso: string) => new Date(iso).toLocaleString();
+const time = (iso: string) => localeDateTime(new Date(iso));
 
 /**
  * J-wallet-24 in the wallet room: Deposit to the venue from the person's own embedded wallet. Before anything is signed

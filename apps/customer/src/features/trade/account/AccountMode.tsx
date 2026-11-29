@@ -7,6 +7,7 @@ import { draftId, keys, type AsOf, type VenueAccountMode, type VenueAccountModeR
 import { VENUE_POLL_MS } from '../venue/poll';
 import { useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { accountModeCopy } from './account-mode-copy';
+import { localeNumber, localeTime } from '@intafaced/i18n/display';
 
 /**
  * The venue account's mode (J-derivatives-29): the venue's own setting on the person's account, read from the venue and
@@ -54,7 +55,7 @@ const units = (value: string) => parseAmount(value);
 
 function AsOfLine({ iso, t }: { iso: string | null; t: T }) {
   if (!iso) return <span data-as-of="">{t('asOfUnknown')}</span>;
-  return <span data-as-of={iso}>{t('asOf', { time: new Date(iso).toLocaleTimeString() })}</span>;
+  return <span data-as-of={iso}>{t('asOf', { time: localeTime(new Date(iso)) })}</span>;
 }
 
 function Balances({ rows, title, name, t }: { rows: readonly VenueBalance[]; title: string; name: string; t: T }) {
@@ -186,10 +187,10 @@ function Actions({ read, venue, t }: { read: VenueAccountModeRead & { mode: Venu
   return (
     <p className="lt-hint" data-testid="mode-actions" data-used={a.usedToday} data-limit={a.dailyLimit ?? ''}>
       {a.dailyLimit === null
-        ? t('actionsFree', { used: a.usedToday.toLocaleString('en-US'), venue })
+        ? t('actionsFree', { used: localeNumber(a.usedToday, undefined, 'en-US'), venue })
         : t('actionsLimited', {
-            used: a.usedToday.toLocaleString('en-US'),
-            limit: a.dailyLimit.toLocaleString('en-US'),
+            used: localeNumber(a.usedToday, undefined, 'en-US'),
+            limit: localeNumber(a.dailyLimit, undefined, 'en-US'),
             venue,
             mode: modeWord(t, read.mode),
           })}
@@ -526,8 +527,8 @@ export function ActionLimitWarning({ venueName, venueId }: { venueName: string; 
     <p role="alert" className="lt-refusal" data-testid="action-limit-warning" data-used={a.usedToday} data-limit={a.dailyLimit}>
       {t('limitNear', {
         venue: venueName,
-        limit: a.dailyLimit.toLocaleString('en-US'),
-        used: a.usedToday.toLocaleString('en-US'),
+        limit: localeNumber(a.dailyLimit, undefined, 'en-US'),
+        used: localeNumber(a.usedToday, undefined, 'en-US'),
         mode: modeWord(t, mode.read.mode),
       })}
     </p>

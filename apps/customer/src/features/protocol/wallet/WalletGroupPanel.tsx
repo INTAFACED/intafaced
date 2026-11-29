@@ -12,6 +12,7 @@ import { APP_CHAIN_ID, shortAddress } from './eip1193';
 import { groupActivityRows, type GroupMemberRead } from './group-activity';
 import { usePolled } from './use-polled';
 import { bookMessage, useAddressBook, type BookFailure } from './useAddressBook';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type Read = { kind: 'opening' } | { kind: 'ready'; group: WalletGroup } | { kind: 'closed'; failure: BookFailure | null };
 
@@ -73,7 +74,7 @@ export function WalletGroupPanel({ groupId }: { groupId: string }) {
         call: t('groupActivityCall'),
       })
     : [];
-  const when = (seconds: number) => new Date(seconds * 1000).toLocaleString(renderedLocale, { dateStyle: 'medium', timeStyle: 'medium' });
+  const when = (seconds: number) => localeDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'medium' }, renderedLocale);
   return (
     <>
       <Panel title={group ? group.name : t('groupTitle')}>

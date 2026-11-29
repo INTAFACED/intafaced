@@ -9,6 +9,7 @@ import { Gift } from 'lucide-react';
 import { campaignCatalogueCopy } from './campaign-catalogue-copy';
 import { CAMPAIGNS_CATALOGUE_LIST, CAMPAIGNS_CATALOGUE_GET } from '@intafaced/contracts/campaigns-catalogue-procedures';
 import { CAMPAIGNS_PARTICIPATION_MINE } from '@intafaced/contracts/campaigns-participation-procedures';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * The campaign rooms read from svc-campaigns (CM-campaign-types-01, J-campaigns-01): the catalogue at /campaigns, one
@@ -20,14 +21,17 @@ import { CAMPAIGNS_PARTICIPATION_MINE } from '@intafaced/contracts/campaigns-par
 export function useWhen() {
   const { renderedLocale } = campaignCatalogueCopy.useCopy();
   return useMemo(() => {
-    const format = new Intl.DateTimeFormat(renderedLocale, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZoneName: 'short',
-    });
+    const format = dateTimeFormatter(
+      {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZoneName: 'short',
+      },
+      renderedLocale,
+    );
     return (isoTime: string) => format.format(new Date(isoTime));
   }, [renderedLocale]);
 }
@@ -35,7 +39,7 @@ export function useWhen() {
 export function useWeekdays() {
   const { renderedLocale } = campaignCatalogueCopy.useCopy();
   return useMemo(() => {
-    const format = new Intl.DateTimeFormat(renderedLocale, { weekday: 'long', timeZone: 'UTC' });
+    const format = dateTimeFormatter({ weekday: 'long', timeZone: 'UTC' }, renderedLocale);
     // 2026-10-19 is a Monday.
     return (days: readonly number[]) => days.map((d) => format.format(new Date(Date.UTC(2026, 9, 18 + d)))).join(', ');
   }, [renderedLocale]);

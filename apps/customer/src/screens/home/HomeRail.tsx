@@ -11,6 +11,7 @@ import { commandCopy } from './command-copy';
 import { tradingAccounts } from './trading-accounts';
 import { dec, fmtAmount, fmtUsd, isHiddenPath, str } from './deps';
 import { Amount, Ghost, StatusTag } from './volt-parts';
+import { localeNumber } from '@intafaced/i18n/display';
 
 /**
  * Home's rail under Your next step (the family picture, 25 Nov 2026): open positions and orders, the person's agents and
@@ -84,7 +85,7 @@ const valueOf = (position: VenuePosition) => {
   const mark = dec(position.markPrice);
   return size === null || mark === null ? null : str((size * mark) / 10n ** 18n);
 };
-const times = (bps: number) => `${(bps / 10_000).toLocaleString('en-US', { maximumFractionDigits: 2 })}x`;
+const times = (bps: number) => `${localeNumber(bps / 10_000, { maximumFractionDigits: 2 }, 'en-US')}x`;
 /** Basis points as a percent, in decimals: 4.5 bps reads 0.045. */
 const percentOfBps = (bps: string) => {
   const value = dec(bps);

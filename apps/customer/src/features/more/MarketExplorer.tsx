@@ -17,6 +17,7 @@ import { assetsOf, isFiltered, NO_FILTER, periodUnit, type ListingFilter, type L
 import { marketExplorerCopy } from './market-explorer-copy';
 import { marketListingCopy } from './market-listing-copy';
 import type { ApiResult } from '../../shared/api';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * The Market's four doors to what the copy room runs (MC-market-01): spot and futures copy trading, the bot marketplace
@@ -187,8 +188,7 @@ export function ListingDetail({
   const preferences = usePreferences();
   const seller = useResource((signal) => api.call(MARKET_PROFILE, { vendorId: row.vendorId }, { signal }), `market-seller:${row.vendorId}`);
   const [access, setAccess] = useState<ApiResult<MarketSubscriptionAccess> | null>(null);
-  const when = (at: string) =>
-    new Intl.DateTimeFormat(preferences.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at));
+  const when = (at: string) => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, preferences.language).format(new Date(at));
   const period = row.periodSeconds ? periodUnit(row.periodSeconds) : null;
   return (
     <Section title={t('detailTitle')} className="lt-stack">

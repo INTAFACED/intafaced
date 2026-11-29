@@ -54,6 +54,7 @@
     "garden/no-restyled-kit-part": "error",
     "garden/no-raw-control": "error",
     "garden/no-raw-type-class": "error",
+    "garden/no-bare-locale-format": "error",
     "typescript/no-explicit-any": "error",
     "react-hooks/exhaustive-deps": "error",
     "react/refs": "off",
