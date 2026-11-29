@@ -59,6 +59,8 @@ pub enum JournalError {
         line: usize,
         message: String,
     },
+    /// The durable snapshot beside the journal does not read, or does not fit the journal.
+    Snapshot(String),
     Encode(EncodeError),
     Io(std::io::Error),
 }
@@ -108,6 +110,7 @@ impl fmt::Display for JournalError {
             JournalError::Corrupt { line, message } => {
                 write!(f, "journal line {line} is not JSON: {message}")
             }
+            JournalError::Snapshot(why) => write!(f, "journal snapshot: {why}"),
             JournalError::Encode(e) => e.fmt(f),
             JournalError::Io(e) => e.fmt(f),
         }

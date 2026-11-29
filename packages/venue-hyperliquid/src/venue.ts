@@ -204,6 +204,10 @@ function statusLine(response: Json): StatusLine {
   throw new Error('venue answer: an order status with neither resting, filled nor error');
 }
 
+/** How many more times a cancelled order's lagging record is read back (`cancelAnswer`): each weighs 2, so at most 12. */
+const CANCEL_READ_BACKS = 6;
+const lagging = (order: UserVenueOrder | null) => order === null || order.status === 'open' || order.status === 'partially_filled';
+
 /**
  * A cancel the venue answered "success", or answered that the order is gone: the venue's record of the order, read
  * back by its client id, is the answer. Shared by a single cancel and each leg of a batch cancel.
@@ -213,15 +217,26 @@ async function cancelAnswer({
   read,
   line,
   asOf,
+  gapMs = 0,
 }: {
   readonly venueId: string;
-  readonly read: () => Promise<UserVenueOrder | null>;
+  /** The venue's record of the order; `fresh` past an answer kept for its seconds. */
+  readonly read: (fresh: boolean) => Promise<UserVenueOrder | null>;
   readonly line: StatusLine;
   readonly asOf: Date;
+  /** The wait before each read-back while the record lags a cancel the venue answered "success". */
+  readonly gapMs?: number;
 }): Promise<VenueLegOutcome> {
   let order: UserVenueOrder | null;
   try {
-    order = await read();
+    order = await read(false);
+    // The venue said success, but its record still lists the order live or not yet at all: its reads lag its own cancel
+    // by a moment. Read it back a few times, fresh, so the answer kept for this action (the one a repeat
+    // gets) is the cancelled order, not "accepted" with no detail.
+    for (let n = 0; n < CANCEL_READ_BACKS && line.kind === 'accepted' && lagging(order); n++) {
+      if (gapMs > 0) await new Promise((r) => setTimeout(r, gapMs));
+      order = await read(true);
+    }
   } catch {
     if (line.kind === 'accepted') return { definite: true, accepted: true, venueRef: null, order: null, asOf };
     return { definite: true, accepted: false, refusal: { venueId, code: 'venue_rejected', detail: line.text }, asOf };
@@ -837,7 +852,7 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         gone: (cloid, text) =>
           cancelAnswer({
             venueId,
-            read: async () => (await this.orderByClientId(prepared.account, cloid)).value,
+            read: async (fresh) => (await this.orderByClientId(prepared.account, cloid, { fresh })).value,
             line: { kind: 'error', text },
             asOf,
           }),
@@ -864,9 +879,10 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
       if (line.kind === 'accepted' || GONE_ORDER.test(line.text))
         return cancelAnswer({
           venueId,
-          read: async () => (await this.orderByClientId(prepared.account, prepared.venueClientOrderId!)).value,
+          read: async (fresh) => (await this.orderByClientId(prepared.account, prepared.venueClientOrderId!, { fresh })).value,
           line,
           asOf,
+          gapMs: this.readBackGapMs,
         });
       return classifyVenueError(venueId, line.text, asOf);
     }
