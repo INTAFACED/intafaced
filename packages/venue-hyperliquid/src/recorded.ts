@@ -281,18 +281,40 @@ export function replayRecording(recording: HlRecording, opts: { trader?: string 
   return replaying;
 }
 
-/** A fetch that passes each call to `inner` (the live test network) and appends what it answered to `into`. */
+/**
+ * A fetch that passes each call to `inner` (the live test network) and appends what it answered to `into`, in the order
+ * replay reads time by: a write (`/exchange`) takes its place when it is sent, a read when its answer arrives. The venue
+ * may already show a write's effect to a read that overlaps it (an order listed resting before the order's own answer
+ * comes back), so filing calls by answer time alone could put that read before the write, and a replay would answer it
+ * to a request made before the write was sent. Filed this way, every read before a write finished before the write was
+ * sent, so it saw the state before it. `into` only ever holds answered calls (it may be saved between any two).
+ */
 export function recordingFetch(inner: FetchLike, into: HlRecordedCall[]): FetchLike {
+  let clock = 0;
+  const placed = new WeakMap<HlRecordedCall, number>();
+  const file = (call: HlRecordedCall, at: number) => {
+    let i = into.length;
+    while (i > 0) {
+      const before = into[i - 1];
+      if (before === undefined || (placed.get(before) ?? -1) <= at) break;
+      i -= 1;
+    }
+    into.splice(i, 0, call);
+    placed.set(call, at);
+  };
   return async (input, init) => {
+    const path = pathOf(input);
+    const sentAt = path === '/exchange' ? clock++ : null;
     const res = await inner(input, init);
     const text = await res.text();
-    into.push({
-      path: pathOf(input),
+    const call: HlRecordedCall = {
+      path,
       request: JSON.parse(init.body),
       status: res.status,
       answer: JSON.parse(text),
       source: 'testnet',
-    });
+    };
+    file(call, sentAt ?? clock++);
     return { ok: res.ok, status: res.status, text: async () => text };
   };
 }

@@ -300,3 +300,52 @@ describe('a recorded run of the venue journeys (hl-recorded)', () => {
     expect(await post(replay, '/info', listed)).toEqual([{ name: 'trading-session', address: CURRENT_AGENT, validUntil: 1795950000000 }]);
   });
 });
+
+describe('recordingFetch files a write where it was sent (#11496)', () => {
+  // The live test network may list an order resting to a read that overlaps the order's own write, before the write's
+  // answer comes back. Filed by answer time, that read lands before the write, and a replay hands the order's
+  // "already resting" state to a read made before the order was sent (J-derivatives-03 #1 on 29 Nov).
+  it('puts a read answered while a write is in flight after the write, and a read answered before it, before', async () => {
+    const reply = (body: unknown) => ({ ok: true, status: 200, text: async () => JSON.stringify(body) });
+    let resting = false;
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const inner: FetchLike = async (url) => {
+      if (new URL(url).pathname === '/exchange') {
+        resting = true; // the venue has the order before its answer is back
+        await held;
+        return reply({ status: 'ok', response: { type: 'order' } });
+      }
+      return reply(resting ? [{ oid: 1 }] : []);
+    };
+    const calls: HlRecordedCall[] = [];
+    const fetch = recordingFetch(inner, calls);
+    const info = (type: string) => fetch('https://venue.test/info', { method: 'POST', body: JSON.stringify({ type, user: '0xabc' }) });
+    await info('frontendOpenOrders');
+    const write = fetch('https://venue.test/exchange', { method: 'POST', body: JSON.stringify({ action: { type: 'order' }, nonce: 1 }) });
+    await info('frontendOpenOrders');
+    expect(calls.map((c) => c.path)).toEqual(['/info', '/info']); // only answered calls, at any moment
+    release();
+    await write;
+    await info('clearinghouseState');
+    expect(calls.map((c) => [c.path, c.answer])).toEqual([
+      ['/info', []],
+      ['/exchange', { status: 'ok', response: { type: 'order' } }],
+      ['/info', [{ oid: 1 }]],
+      ['/info', [{ oid: 1 }]],
+    ]);
+
+    // Replayed: the read before the write sees nothing resting, and after it the order.
+    const replay = replayRecording({ label: 'TEST', note: 'TEST', calls });
+    const read = async () =>
+      JSON.parse(
+        await (
+          await replay('https://venue.test/info', { method: 'POST', body: JSON.stringify({ type: 'frontendOpenOrders', user: '0xabc' }) })
+        ).text(),
+      );
+    expect(await read()).toEqual([]);
+    await replay('https://venue.test/exchange', { method: 'POST', body: JSON.stringify({ action: { type: 'order' }, nonce: 2 }) });
+    expect(await read()).toEqual([{ oid: 1 }]);
+    expect(replay.misses).toEqual([]);
+  });
+});
