@@ -9396,6 +9396,146 @@
         }
       ]
     },
+    "pay.founderAdmin.depositFreezes.freeze": {
+      "service": "svc-pay",
+      "module": "pay",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "founderAdmin.depositFreezes.freeze",
+      "access": {
+        "caller": "founder"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "networkId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,32}$"
+          },
+          "address": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^\\S+$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": ["userId", "networkId", "address", "reason"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "freeze": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "userId": {
+                "type": "string"
+              },
+              "networkId": {
+                "type": "string"
+              },
+              "address": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "frozenBy": {
+                "type": "string"
+              },
+              "frozenAt": {
+                "type": "string"
+              },
+              "unfrozenBy": {
+                "type": ["string", "null"]
+              },
+              "unfreezeApprover": {
+                "type": ["string", "null"]
+              },
+              "unfreezeReason": {
+                "type": ["string", "null"]
+              },
+              "unfrozenAt": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": [
+              "id",
+              "userId",
+              "networkId",
+              "address",
+              "reason",
+              "frozenBy",
+              "frozenAt",
+              "unfrozenBy",
+              "unfreezeApprover",
+              "unfreezeReason",
+              "unfrozenAt"
+            ],
+            "additionalProperties": false
+          },
+          "held": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "creditedUntouched": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["freeze", "held", "creditedUntouched"],
+        "additionalProperties": false
+      },
+      "checks": {
+        "reason_holds": {
+          "at": "input.reason",
+          "says": "registries.secret_like_value: credentials are never stored in a registry"
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "userId": "USDC",
+            "networkId": "A",
+            "address": "USDC",
+            "reason": "USDC"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        },
+        {
+          "verdict": "refuse",
+          "by": "reason_holds",
+          "input": {
+            "userId": "USDC",
+            "networkId": "A",
+            "address": "USDC",
+            "reason": "0x1111111111111111111111111111111111111111"
+          }
+        }
+      ]
+    },
     "pay.founderAdmin.depositFreezes.history": {
       "service": "svc-pay",
       "module": "pay",
@@ -9491,6 +9631,175 @@
         {
           "verdict": "refuse",
           "input": 42
+        }
+      ]
+    },
+    "pay.founderAdmin.depositFreezes.unfreeze": {
+      "service": "svc-pay",
+      "module": "pay",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "founderAdmin.depositFreezes.unfreeze",
+      "access": {
+        "caller": "founder"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "networkId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,32}$"
+          },
+          "address": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "pattern": "^\\S+$"
+          },
+          "freezeId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          },
+          "approvalId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operationId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["userId", "networkId", "address", "freezeId", "reason"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "freeze": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "userId": {
+                "type": "string"
+              },
+              "networkId": {
+                "type": "string"
+              },
+              "address": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "frozenBy": {
+                "type": "string"
+              },
+              "frozenAt": {
+                "type": "string"
+              },
+              "unfrozenBy": {
+                "type": ["string", "null"]
+              },
+              "unfreezeApprover": {
+                "type": ["string", "null"]
+              },
+              "unfreezeReason": {
+                "type": ["string", "null"]
+              },
+              "unfrozenAt": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": [
+              "id",
+              "userId",
+              "networkId",
+              "address",
+              "reason",
+              "frozenBy",
+              "frozenAt",
+              "unfrozenBy",
+              "unfreezeApprover",
+              "unfreezeReason",
+              "unfrozenAt"
+            ],
+            "additionalProperties": false
+          },
+          "released": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "credited": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["freeze", "released", "credited"],
+        "additionalProperties": false
+      },
+      "checks": {
+        "reason_holds": {
+          "at": "input.reason",
+          "says": "registries.secret_like_value: credentials are never stored in a registry"
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "userId": "USDC",
+            "networkId": "A",
+            "address": "USDC",
+            "freezeId": "11111111-1111-4111-8111-111111111111",
+            "reason": "USDC"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        },
+        {
+          "verdict": "refuse",
+          "by": "reason_holds",
+          "input": {
+            "userId": "USDC",
+            "networkId": "A",
+            "address": "USDC",
+            "freezeId": "11111111-1111-4111-8111-111111111111",
+            "reason": "0x1111111111111111111111111111111111111111"
+          }
         }
       ]
     },
@@ -9855,6 +10164,328 @@
         {
           "verdict": "refuse",
           "input": 42
+        }
+      ]
+    },
+    "pay.founderAdmin.depositTravelRule.markCounterpartyPending": {
+      "service": "svc-pay",
+      "module": "pay",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "founderAdmin.depositTravelRule.markCounterpartyPending",
+      "access": {
+        "caller": "founder"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "depositId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": ["depositId", "reason"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "depositId": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "assetId": {
+            "type": "string"
+          },
+          "networkId": {
+            "type": "string"
+          },
+          "txHash": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "threshold": {
+            "type": "string"
+          },
+          "ruleVersion": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "requiredFields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "originator_name",
+                "originator_address",
+                "originator_date_of_birth",
+                "originator_national_identifier",
+                "beneficiary_name",
+                "beneficiary_address",
+                "beneficiary_account",
+                "beneficiary_institution",
+                "beneficiary_wallet_type",
+                "transfer_purpose",
+                "self_or_third_party"
+              ]
+            }
+          },
+          "state": {
+            "type": "string",
+            "enum": ["awaiting_declaration", "under_review", "counterparty_pending", "blocking_time_expired", "released"]
+          },
+          "walletType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["exchange", "self_hosted"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "declaredAt": {
+            "type": ["string", "null"]
+          },
+          "waitDeadline": {
+            "type": ["string", "null"]
+          },
+          "openedAt": {
+            "type": "string"
+          },
+          "lastActor": {
+            "type": "string"
+          },
+          "lastReason": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": [
+          "depositId",
+          "userId",
+          "assetId",
+          "networkId",
+          "txHash",
+          "amount",
+          "threshold",
+          "ruleVersion",
+          "requiredFields",
+          "state",
+          "walletType",
+          "declaredAt",
+          "waitDeadline",
+          "openedAt",
+          "lastActor",
+          "lastReason"
+        ],
+        "additionalProperties": false
+      },
+      "checks": {
+        "reason_holds": {
+          "at": "input.reason",
+          "says": "registries.secret_like_value: credentials are never stored in a registry"
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "depositId": "11111111-1111-4111-8111-111111111111",
+            "reason": "USDC"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        },
+        {
+          "verdict": "refuse",
+          "by": "reason_holds",
+          "input": {
+            "depositId": "11111111-1111-4111-8111-111111111111",
+            "reason": "0x1111111111111111111111111111111111111111"
+          }
+        }
+      ]
+    },
+    "pay.founderAdmin.depositTravelRule.release": {
+      "service": "svc-pay",
+      "module": "pay",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "founderAdmin.depositTravelRule.release",
+      "access": {
+        "caller": "founder"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "depositId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": ["depositId", "reason"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "deposit": {
+            "type": "object",
+            "properties": {
+              "depositId": {
+                "type": "string"
+              },
+              "userId": {
+                "type": "string"
+              },
+              "assetId": {
+                "type": "string"
+              },
+              "networkId": {
+                "type": "string"
+              },
+              "txHash": {
+                "type": "string"
+              },
+              "amount": {
+                "type": "string"
+              },
+              "threshold": {
+                "type": "string"
+              },
+              "ruleVersion": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "requiredFields": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "originator_name",
+                    "originator_address",
+                    "originator_date_of_birth",
+                    "originator_national_identifier",
+                    "beneficiary_name",
+                    "beneficiary_address",
+                    "beneficiary_account",
+                    "beneficiary_institution",
+                    "beneficiary_wallet_type",
+                    "transfer_purpose",
+                    "self_or_third_party"
+                  ]
+                }
+              },
+              "state": {
+                "type": "string",
+                "enum": ["awaiting_declaration", "under_review", "counterparty_pending", "blocking_time_expired", "released"]
+              },
+              "walletType": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": ["exchange", "self_hosted"]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "declaredAt": {
+                "type": ["string", "null"]
+              },
+              "waitDeadline": {
+                "type": ["string", "null"]
+              },
+              "openedAt": {
+                "type": "string"
+              },
+              "lastActor": {
+                "type": "string"
+              },
+              "lastReason": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": [
+              "depositId",
+              "userId",
+              "assetId",
+              "networkId",
+              "txHash",
+              "amount",
+              "threshold",
+              "ruleVersion",
+              "requiredFields",
+              "state",
+              "walletType",
+              "declaredAt",
+              "waitDeadline",
+              "openedAt",
+              "lastActor",
+              "lastReason"
+            ],
+            "additionalProperties": false
+          },
+          "credited": {
+            "type": "boolean"
+          }
+        },
+        "required": ["deposit", "credited"],
+        "additionalProperties": false
+      },
+      "checks": {
+        "reason_holds": {
+          "at": "input.reason",
+          "says": "registries.secret_like_value: credentials are never stored in a registry"
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "depositId": "11111111-1111-4111-8111-111111111111",
+            "reason": "USDC"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        },
+        {
+          "verdict": "refuse",
+          "by": "reason_holds",
+          "input": {
+            "depositId": "11111111-1111-4111-8111-111111111111",
+            "reason": "0x1111111111111111111111111111111111111111"
+          }
         }
       ]
     },

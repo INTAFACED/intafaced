@@ -1,7 +1,12 @@
 import { z } from 'zod';
 import { payAmountStringSchema, payAssetCodeSchema } from '@intafaced/contracts/merchant-control';
-import { looksLikeSecret } from './secret-guard.js';
-import { REGISTRIES, registryEventViewSchema } from '@intafaced/contracts/pay-founder-admin-procedures';
+import {
+  REGISTRIES,
+  registryEventViewSchema,
+  noSecret,
+  NO_SECRET_MESSAGE,
+  reasonSchema,
+} from '@intafaced/contracts/pay-founder-admin-procedures';
 
 /**
  * Wire shapes for `founderAdmin.registries.*`.
@@ -21,9 +26,6 @@ export type FeeEstimateSource = (typeof FEE_ESTIMATE_SOURCES)[number];
 
 export type RegistryKind = (typeof REGISTRIES)[number];
 
-const noSecret = (value: string) => !looksLikeSecret(value);
-const NO_SECRET_MESSAGE = 'registries.secret_like_value: credentials are never stored in a registry';
-
 /** Human text: names and reasons. Letters, digits and light punctuation only. */
 const displayNameSchema = z
   .string()
@@ -32,7 +34,6 @@ const displayNameSchema = z
   .max(80)
   .regex(/^[\p{L}\p{N} ._()&/+-]+$/u, 'letters, digits, spaces and . _ ( ) & / + - only')
   .refine(noSecret, NO_SECRET_MESSAGE);
-export const reasonSchema = z.string().trim().min(3).max(500).refine(noSecret, NO_SECRET_MESSAGE);
 
 const venueIdSchema = z
   .string()
@@ -195,3 +196,4 @@ export const walletRouteViewSchema = z
 export type WalletRouteView = z.infer<typeof walletRouteViewSchema>;
 
 export type RegistryEventView = z.infer<typeof registryEventViewSchema>;
+export { reasonSchema };
