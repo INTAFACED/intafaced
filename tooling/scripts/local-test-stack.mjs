@@ -127,8 +127,9 @@ import {
   liveTestNetworkRefusal,
   LIVE_TEST_NETWORK_SWITCH,
   userVenueSwitchOn,
+  walletProviderNodes,
 } from './local-test-venue.mjs';
-import { serveTestWalletProvider, TEST_WALLET_PROVIDER_CLIENT_PATH } from './local-test-wallet-provider.mjs';
+import { serveTestWalletProvider, TEST_WALLET_PROVIDER_CLIENT_PATH, walletNodeUrls } from './local-test-wallet-provider.mjs';
 import { ensureTestCert, httpsGetTrusting, serveTeamTls } from './local-test-team-tls.mjs';
 import { serveVideoStore } from './local-video-store.mjs';
 import academy from './local-stack-services/academy.mjs';
@@ -2360,7 +2361,13 @@ async function startTestWalletProvider() {
   const pid = startProc(
     'test-wallet-provider',
     [process.execPath, SCRIPT, '__serve-test-wallet-provider'],
-    { ...baseEnv(), APP_ENV: 'dev', ...(publicOrigin() ? { LOCAL_STACK_PUBLIC_ORIGIN: publicOrigin() } : {}) },
+    {
+      ...baseEnv(),
+      APP_ENV: 'dev',
+      ...(publicOrigin() ? { LOCAL_STACK_PUBLIC_ORIGIN: publicOrigin() } : {}),
+      // The venue's network's node on the live test network, so the wallet reads its holdings there (#11353); else none.
+      TEST_WALLET_PROVIDER_RPC_URLS: walletProviderNodes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE) ?? '', process.env),
+    },
     REPO,
     { build },
   );
@@ -5397,6 +5404,7 @@ async function runCli() {
       stateFile: path.join(STATE, 'test-wallet-provider.json'),
       // The TEST chain, for the page's reads and the person's own signed transactions (J-wallet-24); down: none.
       rpcUrl: `http://${HOST}:${CHAIN_PORTS.anvil}`,
+      rpcUrls: walletNodeUrls(process.env.TEST_WALLET_PROVIDER_RPC_URLS),
     });
   else if (cmd === '__serve-test-venue')
     await serveTestVenue({

@@ -125,7 +125,7 @@ describe('the embedded wallet as an EIP-1193 provider', () => {
     const c = client();
     const p = connected(c);
     expect(await p.request({ method: 'eth_getBalance', params: [OWNER, 'latest'] })).toBe('0x2a');
-    expect(c.read).toHaveBeenCalledWith('eth_getBalance', [OWNER, 'latest']);
+    expect(c.read).toHaveBeenCalledWith('eth_getBalance', [OWNER, 'latest'], 84532);
     await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x66eee' }] });
     expect(await code(p.request({ method: 'eth_getBalance', params: [OWNER, 'latest'] }))).toBe(4901);
     const silent = connected(client({ read: async () => null }));
