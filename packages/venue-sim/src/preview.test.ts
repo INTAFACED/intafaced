@@ -206,6 +206,25 @@ describe('preview', () => {
     expect(await run(crossing)).toMatchObject({ accepted: false, refusal: { detail: 'post-only order would take liquidity' } });
   });
 
+  it("says a crossing post-only order would be refused, in submit's words, and charges it no fee (#11724)", async () => {
+    const { sim, account, run } = world();
+    await seedTestVenue(sim);
+    sim.deposit(account, 'USDC', a('100000'), 'dep:post-only-refused');
+    const crossing = order({ timeInForce: 'ALO' });
+    const preview = (await sim.preview(account, crossing)).value;
+    const outcome = await run(crossing);
+    expect(outcome).toMatchObject({ accepted: false });
+    if (!outcome.definite || outcome.accepted) throw new Error('the crossing post-only order was placed');
+    // The refusal preview names is the one submit gives; an order that never rests pays nothing.
+    expect(preview.refusal).toEqual(outcome.refusal);
+    expect(preview.venueFee).toEqual({ known: true, value: { asset: 'BTC', amount: 0n } });
+    expect(preview.builderFee).toEqual({ known: true, value: { asset: 'BTC', amount: 0n } });
+    // A post-only order that rests (under the best ask) is not refused, and pays the maker rate on its full amount.
+    const resting = (await sim.preview(account, order({ timeInForce: 'ALO', price: a('59000') }))).value;
+    expect(resting.refusal ?? null).toBeNull();
+    expect(resting.venueFee.known && resting.venueFee.value.amount > 0n).toBe(true);
+  });
+
   it('refuses what prepare refuses on its face', async () => {
     const { sim, account } = world();
     // A market the TEST venue does not list (ETH-USDC is listed since J-cex-spot-16).
