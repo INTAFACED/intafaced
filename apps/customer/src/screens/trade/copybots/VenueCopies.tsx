@@ -5,6 +5,7 @@ import type { CopyPosition, RoomApi } from './api';
 import { roomCopy } from './copy';
 import type { Follow } from './FollowDetail';
 import { InfoNote, RefusalNote } from './parts';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type VenueFillRow = NonNullable<CopyPosition['venue']>['fills'][number];
 
@@ -108,7 +109,7 @@ export function VenueCopiedFills({ follow, api }: { follow: Follow; api: RoomApi
       width: 210,
       cell: (r) => `${displayAmount(r.builderFee)} ${r.feeAsset}`,
     },
-    { id: 'at', header: t('Filled at'), value: (r) => new Date(r.filledAt).toLocaleString(), width: 210 },
+    { id: 'at', header: t('Filled at'), value: (r) => localeDateTime(new Date(r.filledAt)), width: 210 },
   ];
   return (
     <>

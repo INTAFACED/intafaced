@@ -6,6 +6,8 @@ import { mock as tradeMock } from '../trade/buy/trade.mock.mjs';
 import { book } from '../trade/buy/trade.fixtures.mjs';
 import { candles, fills, markets, tickers, wireTicker } from './coin.fixtures.mjs';
 
+const VENUE_OFF = { status: 404, json: { code: 'NotFound', message: 'the user-venue door is off', intafacedCode: 'trade.user_venue_off' } };
+
 export async function mock(page, overrides = {}, options = {}) {
   const world = { young: false, history: 'long', ...options };
   const base = await tradeMock(page, { markets: () => markets, tickers: () => tickers(world), ...overrides.trade });
@@ -24,6 +26,9 @@ export async function mock(page, overrides = {}, options = {}) {
     ticker: ({ symbol }) => (symbol in book ? wireTicker(symbol, world) : undefined),
     ohlcv: ({ symbol, timeframe, limit }) => candles(symbol, timeframe, limit, world.history),
     fills: () => fills(),
+    venueStatus: () => ({ enabled: false }),
+    venueMarketStates: VENUE_OFF,
+    venueTickers: VENUE_OFF,
   };
   const served = { ...defaults, ...overrides };
   delete served.trade;
@@ -44,6 +49,9 @@ export async function mock(page, overrides = {}, options = {}) {
       request.timeframe = url.searchParams.get('timeframe');
       request.limit = Number(url.searchParams.get('limit'));
     } else if (path === '/api/v1/account/trades') name = 'fills';
+    else if (path === '/api/v1/venue/status') name = 'venueStatus';
+    else if (path === '/api/v1/venue/market-states') name = 'venueMarketStates';
+    else if (path === '/api/v1/venue/tickers') name = 'venueTickers';
     if (name === null) return route.fallback();
     calls.push({ name, symbol: request.symbol, timeframe: request.timeframe, limit: request.limit });
     if (served[name] === 'hang') return void held.push({ route, name, request });
@@ -55,6 +63,7 @@ export async function mock(page, overrides = {}, options = {}) {
   const trpc = (json) => ({ status: 200, json: { result: { data: json } } });
   await page.route('**/api/tax/trpc/lotBook**', (route) => route.fulfill(trpc(overrides.lotBook ?? lotBook)));
   await page.route('**/api/bank/trpc/assets.list**', (route) => route.fulfill(trpc(overrides.assets ?? supportedAssets)));
+  await page.route('**/api/bank/trpc/business.list**', (route) => route.fulfill(trpc(overrides.businesses ?? [])));
 
   return {
     ...base,
@@ -96,7 +105,7 @@ export const supportedAssets = {
       assetId: 'BTC',
       kind: 'crypto',
       precision: 8,
-      networks: [{ networkId: 'bitcoin', label: 'Bitcoin' }],
+      networks: [{ networkId: 'bitcoin', label: 'Bitcoin', contract: null, links: [] }],
       defaultNetworkId: 'bitcoin',
       allowedActions: ['deposit', 'withdraw', 'trade', 'transfer'],
       state: 'active',

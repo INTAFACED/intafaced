@@ -5,70 +5,22 @@ import { useResource } from '../../shared/resource';
 import { Button, Select } from '@intafaced/ui/lit';
 import { DataTable, Field, Panel } from './agent-room/parts';
 import type { ApiResult } from '../../shared/api';
-import { decimalSchema } from '../../shared/money';
-import { useVenueMode, preparedAnswerSchema, venueOrderSchema, walletTypedData, VenueFrame, WalletBar, useOwner } from '../trade';
+import { useVenueMode, walletTypedData, VenueFrame, WalletBar, useOwner } from '../trade';
 import { useWallet } from '../protocol';
 import { agentAllowanceCopy } from './agent-allowance-copy';
 import { type OwnAgent, type OwnAgentOrderDraft } from '@intafaced/contracts/agents-own';
 import { AGENTS_OWN_ACCESS_GET, AGENTS_OWN_TRADE_DRAFT } from '@intafaced/contracts/agents-own-procedures';
+import {
+  allowanceSchema,
+  allowancesSchema,
+  previewSchema,
+  orderSchema,
+  ordersSchema,
+} from '@intafaced/contracts/customer-more-agentallowance';
+import { localeDateTime } from '@intafaced/i18n/display';
 
-/**
- * An own agent's Allowance page (AG-spend-03, RC-agents-06; J-agents-08 #3 to #7). The person gives the agent an
- * allowance on the one sub-account they gave it access to, and their wallet signs the venue's agent permission for it;
- * they ask the agent for an order in their own words, see the venue's preview, and approve it; they revoke it, and the
- * wallet signs the venue's revoke. Every decision shown is a service's own (svc-trade's allowance and the venue's record,
- * svc-agents' draft and rules); the page never works one out, and nothing is sent until the person approves.
- */
-
-const iso = z.string().datetime({ offset: true });
-const nextSchema = z.object({
-  actionKey: z.string(),
-  step: z.enum(['approve_agent', 'revoke_agent']),
-  prepared: preparedAnswerSchema.shape.prepared,
-  signed: z.boolean(),
-});
-const allowanceSchema = z.object({
-  allowanceId: z.string(),
-  status: z.enum(['signing', 'active', 'ended', 'revoked', 'abandoned']),
-  subAccount: z.string(),
-  asset: z.string(),
-  amount: decimalSchema,
-  left: decimalSchema,
-  period: z.enum(['day', 'week', 'month']),
-  endsAt: iso,
-  agentAddress: z.string(),
-  permissionOnVenue: z.boolean(),
-  agentKeyHeld: z.boolean(),
-  next: nextSchema.nullable(),
-  test: z.boolean(),
-});
 type Allowance = z.infer<typeof allowanceSchema>;
-const allowancesSchema = z.object({ allowances: z.array(allowanceSchema) });
-const previewSchema = z.object({
-  symbol: z.string(),
-  side: z.enum(['buy', 'sell']),
-  type: z.enum(['market', 'limit']),
-  size: decimalSchema,
-  price: decimalSchema,
-  notional: decimalSchema,
-  asset: z.string(),
-  fee: z.object({ asset: z.string(), amount: decimalSchema }).nullable(),
-  left: decimalSchema,
-  test: z.boolean(),
-});
 type Preview = z.infer<typeof previewSchema>;
-const orderSchema = z.object({
-  orderId: z.string(),
-  symbol: z.string(),
-  side: z.enum(['buy', 'sell']),
-  size: decimalSchema,
-  price: decimalSchema,
-  signedBy: z.string(),
-  subAccount: z.string(),
-  state: z.enum(['accepted', 'refused', 'unknown', 'unsent']),
-  order: venueOrderSchema.nullable(),
-});
-const ordersSchema = z.object({ orders: z.array(orderSchema) });
 
 const KNOWN = new Set([
   'agents.allowance_amount_unset',
@@ -253,7 +205,7 @@ function AllowanceDesk({ agent }: { agent: OwnAgent }) {
               </td>
               <td data-testid="allowance-left">{t('left', { amount: a.left, asset: a.asset })}</td>
               <td data-testid="allowance-expiry">
-                {t('ends')} <time dateTime={a.endsAt}>{new Date(a.endsAt).toLocaleString()}</time>
+                {t('ends')} <time dateTime={a.endsAt}>{localeDateTime(new Date(a.endsAt))}</time>
               </td>
               <td data-testid="allowance-status">
                 {t(`status_${a.status}`)}

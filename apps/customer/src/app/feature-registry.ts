@@ -290,18 +290,21 @@ export const features: readonly Feature[] = [
     id: 'bank-earn',
     label: 'Earn',
     paths: ['/bank/earn', '/bank/earn/pool'],
-    status: 'blocked',
-    reason: 'Earn products and rates are set by operators, and daily interest is switched off on the local stack',
-    unlock: 'operator earn products and rates, then a proof run of this room',
+    status: 'live',
+    reason: 'Earn pools and their rates come from svc-bank; on a test stack they are the labelled TEST pools of the TEST seed',
+    unlock: 'already live',
     tab: 'money',
+    checked:
+      'Real-app journeys run 46289041521 on main at 1fffa44 (2026-11-29): J-bank-08 #1 opens Earn and compares the seeded TEST pools side by side with their rates, and J-bank-08 #2 to #8 open a pool, save, pay out and withdraw.',
   },
   {
     id: 'bank-loans',
     label: 'Loans',
     paths: ['/bank/loans'],
     status: 'blocked',
-    reason: 'Loan terms are set by operators, and loan accrual and the risk sweep are switched off on the local stack',
-    unlock: 'operator loan terms, then a proof run of this room',
+    reason:
+      "Loan terms are set by operators; the TEST stack seeds labelled TEST products, which the room lists, but no journey proves this room yet: J-bank-09 #1 waits on the owner's rate tiers (BK-loan-02), and the loan risk sweep is switched off on the local stack",
+    unlock: 'J-bank-09 #1 passing on main, then a proof run of this room',
     tab: 'money',
   },
   {

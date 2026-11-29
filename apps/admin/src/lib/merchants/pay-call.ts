@@ -132,16 +132,6 @@ export async function payCall<T>(
   return parsed === null ? { kind: 'invalid', requestId } : { kind: 'ok', data: parsed };
 }
 
-/** Build a parser from a zod-style schema (anything with `safeParse`). */
-export function parseWith<T>(schema: {
-  safeParse: (value: unknown) => { success: true; data: T } | { success: false };
-}): (raw: unknown) => T | null {
-  return (raw) => {
-    const result = schema.safeParse(raw);
-    return result.success ? result.data : null;
-  };
-}
-
 type PayRecord = ProcedureRecord & TrpcTransport & { readonly module: 'pay' | 'identity' };
 
 /**
@@ -160,7 +150,7 @@ export async function payRecordCall<R extends PayRecord>(
     if (!parsed.success) return { kind: 'refused', refusal: { code: null, message: parsed.error.message, status: 400 }, requestId: null };
     checked = parsed.data;
   }
-  // A null answer reads as unreadable, as `payCall` by name with `parseWith` read it.
+  // A null answer reads as unreadable, as `payCall` by name read it.
   return payCall(
     ctx,
     record.path,

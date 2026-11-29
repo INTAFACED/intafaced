@@ -83,6 +83,7 @@ export const EVENT_BUS_MATRIX = {
   deathNoticeConfirmed: { kind: 'socket', socketClass: 'A' },
   selfFreezeApplied: { kind: 'live' },
   supportAccountFrozen: { kind: 'live' },
+  staffAccountFrozen: { kind: 'live' },
   staffCreated: { kind: 'socket', socketClass: 'A' },
   staffUpdated: { kind: 'socket', socketClass: 'A' },
   staffDeleted: { kind: 'socket', socketClass: 'A' },

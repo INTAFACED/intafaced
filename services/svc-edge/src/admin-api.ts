@@ -859,7 +859,14 @@ export function httpLedgerOperator(baseUrl: string, timeoutMs: number): LedgerOp
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(timeoutMs),
       });
-      return { status: res.status, body: await res.json().catch(() => ({})) };
+      const text = await res.text();
+      try {
+        const parsed: unknown = JSON.parse(text);
+        return { status: res.status, body: parsed };
+      } catch {
+        if (res.ok) throw new Error(`reply ${res.status} was not JSON`);
+        return { status: res.status, body: {} };
+      }
     } catch (err) {
       // 502, not 500: the edge is fine, the ledger did not answer, and an
       // operator must be able to tell those apart before deciding what to do

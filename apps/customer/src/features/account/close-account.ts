@@ -1,4 +1,3 @@
-// hand-declared-ok: the accountClosure answers are declared in svc-identity, not in packages/contracts yet
 import { z } from 'zod';
 import type { StepUpBegin } from './security-step-up';
 

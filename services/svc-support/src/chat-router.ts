@@ -152,8 +152,9 @@ export function chatProcedures(chat: SupportChat | undefined, mapError: (err: un
       .output(supportRequestSourceSchema.nullable())
       .query(({ ctx, input }) =>
         run(async (c) => {
-          requireSupportOps(ctx.principal!);
-          return c.requestSource(input.ticketId);
+          const operator = ctx.principal!;
+          requireSupportOps(operator);
+          return c.requestSource(operator.userId, input.ticketId);
         }),
       ),
   };

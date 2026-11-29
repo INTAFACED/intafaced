@@ -181,6 +181,17 @@ export async function reconcileOrder(svc: TradeServiceInternal, orderId: string,
     // any release — unknown fills are a named break, not a refund.
     if (order.status === 'recovery_required') {
       if (holdBal === 0n) {
+        if (engineLive && !(await svc.matching.cancel(order.marketId, orderId)).cancelled) {
+          return {
+            orderId,
+            case: 'recovery_required_no_hold',
+            action: 'fail_closed',
+            holdBefore,
+            engineLive: true,
+            detail:
+              'recovery-required order is live with no hold, but its cancel took nothing off the book; row left unfinalized, NO hold invented',
+          };
+        }
         await svc.finalize(orderId, 'cancelled', undefined, { noEngineFill: 'no_hold' });
         return {
           orderId,
@@ -239,8 +250,16 @@ export async function reconcileOrder(svc: TradeServiceInternal, orderId: string,
     // Spec: open+engine no hold. We treat any open/pending with zero hold as
     // fail-closed: never invent a hold. Cancel only if list says live (free book risk).
     if (holdBal === 0n) {
-      if (engineLive) {
-        await svc.matching.cancel(order.marketId, orderId);
+      if (engineLive && !(await svc.matching.cancel(order.marketId, orderId)).cancelled) {
+        return {
+          orderId,
+          case: 'open_engine_no_hold',
+          action: 'fail_closed',
+          holdBefore,
+          engineLive: true,
+          detail:
+            'open/pending with zero hold while engine list had the order, but its cancel took nothing off the book; row left unfinalized, NO hold invented',
+        };
       }
       // Terminalize without release (remainder already 0). Do not invent money.
       await svc.finalize(orderId, 'cancelled', undefined, { noEngineFill: 'no_hold' });

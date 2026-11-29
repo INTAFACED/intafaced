@@ -17,6 +17,7 @@ import { canonical } from '../futures/venue-protect-logic';
 import { Button } from '@intafaced/ui/lit';
 import { spotConditionalCopy } from './spot-conditional-copy';
 import { ENTRY_KINDS, SPOT_FIELDS, legsOutOfOrder, optionalField, spotClientId, type SpotField } from './spot-conditional-logic';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type CT = ReturnType<typeof spotConditionalCopy.useCopy>['t'];
 
@@ -472,7 +473,7 @@ function PendingRow({ order: o, onChanged }: { order: SpotConditionalView; onCha
           {o.expireAt ? (
             <span data-expire-at={o.expireAt}>
               {' · '}
-              {t(o.status === 'expired' ? 'Expired at' : 'Expires at', { at: new Date(o.expireAt).toLocaleString() })}
+              {t(o.status === 'expired' ? 'Expired at' : 'Expires at', { at: localeDateTime(new Date(o.expireAt)) })}
             </span>
           ) : null}
         </span>

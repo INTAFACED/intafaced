@@ -156,7 +156,7 @@ test('composeMarker: each LOCAL TEST port is the loopback port compose publishes
   );
 });
 
-test('testerServiceEnv: only the LOCAL TEST settings no compose service sets, never the host or a shared secret', () => {
+test('testerServiceEnv: only the LOCAL TEST settings no compose service sets, never the host, a shared secret or the TEST age door', () => {
   const stack = {
     IDENTITY_EMAIL_CONFIRM_TTL_SECONDS: '600',
     JWT_ACCESS_SECRET: 'the-stack-own-secret',
@@ -166,6 +166,7 @@ test('testerServiceEnv: only the LOCAL TEST settings no compose service sets, ne
     EDGE_URL: 'http://127.0.0.1:14500',
     BREACHED: '/repo/tooling/data/breached.txt',
     OUTBOX: '/state/email-outbox.log',
+    TEST_AGE_DOOR: 'on',
   };
   const composeKeys = new Set(['JWT_ACCESS_SECRET', 'HTTP_PORT']);
   const opts = { root: '/repo', state: '/state' };

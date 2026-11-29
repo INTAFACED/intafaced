@@ -1302,7 +1302,7 @@ fn the_fill_consumer_runs_the_trigger_once_and_a_redelivery_after_a_lost_ack_run
         ("id", Json::str("0b8f6a1e-0000-4000-8000-0000000000bb")),
         ("subject", Json::str(FILL_SETTLED.subject())),
         ("version", Json::int(1)),
-        ("occurredAt", Json::str(now.clone())),
+        ("occurredAt", Json::str("2026-11-22T00:00:00.000Z")),
         ("producer", Json::str("svc-trade")),
         ("idempotencyKey", Json::str(format!("fill:{fill_id}"))),
         (
@@ -1350,4 +1350,53 @@ fn the_fill_consumer_runs_the_trigger_once_and_a_redelivery_after_a_lost_ack_run
     // The same envelope delivered again is the same delivery: one row, and the run row stood between it and a second run.
     assert_eq!(list(get(&listed[0], "deliveries")).len(), 1);
     assert_eq!(w.completions(), 1);
+}
+
+/// #10090: a create replay and a cancel answer with their own row, however many newer schedules or triggers exist;
+/// they never search the newest-50 listing for it.
+#[test]
+fn automation_mutations_return_rows_older_than_the_listing_page() {
+    let w = world_or_skip!();
+    let p = w.open();
+    let id = p.agent(&w, true);
+    let schedule = p.schedule(&id, "sched:old", "repeat", "1", "0.1").data();
+    let trigger = p.trigger(&id, "trigger:old", "trade.fill.settled").data();
+    for table in ["own_agent_schedules", "own_agent_triggers"] {
+        w.sql(
+            &format!("UPDATE agents.{table} SET created_at = now() - interval '1 hour'"),
+            &[],
+        );
+    }
+    for n in 0..50 {
+        p.schedule(&id, &format!("sched:new:{n}"), "once", "", "0.1")
+            .data();
+        p.trigger(&id, &format!("trigger:new:{n}"), "trade.fill.settled")
+            .data();
+    }
+
+    let cancel = || {
+        p.mutate(
+            USER,
+            "own.schedules.cancel",
+            &Json::obj([
+                ("id", Json::str(id.clone())),
+                ("scheduleId", Json::str(text(&schedule, "id"))),
+            ]),
+        )
+    };
+    let answers = (
+        p.schedule(&id, "sched:old", "repeat", "1", "0.1"),
+        p.trigger(&id, "trigger:old", "trade.fill.settled"),
+        cancel(),
+        cancel(),
+    );
+    assert!(
+        matches!(&answers, (
+            Answer::Data(s), Answer::Data(t), Answer::Data(c), Answer::Data(r)
+        ) if text(s, "id") == text(&schedule, "id")
+            && text(t, "id") == text(&trigger, "id")
+            && text(c, "state") == "cancelled"
+            && c == r),
+        "{answers:?}"
+    );
 }

@@ -10,6 +10,7 @@ import { ChannelSwitch, Panel, ResourceView } from '../bank-settings/parts';
 import { Refusal } from './CardJourney';
 import { cardBlocksCopy, declineKey } from '../card-blocks-copy';
 import { withPlainRefusal } from '../money-refusal-copy';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * A card's controls (J-bank-14 #1, BK-cctl-01): the categories, merchants and countries the person blocked, and the
@@ -142,7 +143,7 @@ function Blocks({ card, stored }: { card: CardRecord; stored: CardControls }) {
                     <td>{t(`history_${row.status}` as 'history_frozen')}</td>
                     <td>{t(`by_${row.actor}` as 'by_owner')}</td>
                     <td>
-                      <time dateTime={row.at}>{new Date(row.at).toLocaleString()}</time>
+                      <time dateTime={row.at}>{localeDateTime(new Date(row.at))}</time>
                     </td>
                   </tr>
                 ))}

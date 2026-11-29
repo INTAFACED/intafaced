@@ -153,6 +153,15 @@ test(`${J} #1 as a follower opens activity after a copied fill: one row for the 
   expect(await units('money-copied-fill__share')).toBe(share);
   await expect(shareCell).toContainText('Owed by INTAFACED in our ledger');
   await expect(shareCell).toContainText('Paid by INTAFACED. Not charged to you.');
+  // The share names the lead in full: every line of the cell ends inside the Copied trades box, never past its edge.
+  const boxOf = await page.getByTestId('money-copied-fees').boundingBox();
+  for (const line of await shareCell.locator('span').all()) {
+    const b = await line.boundingBox();
+    expect(
+      b && boxOf && b.x >= boxOf.x && b.x + b.width <= boxOf.x + boxOf.width + 1,
+      `the share line "${await line.innerText()}" runs past the Copied trades box`,
+    ).toBe(true);
+  }
   await expect(shown.getByTestId('money-copied-fill__id')).toHaveText(`Fill ${vSellFill}`);
   // The copied buy is its own row: a spot buy carries no builder fee, so nothing is shared on it.
   const buy = fees.rows.find((r) => r.followId === run.read().vFollowId && r.side === 'buy');

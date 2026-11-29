@@ -18,6 +18,10 @@
       "types": "./dist/fixtures.d.ts",
       "default": "./dist/fixtures.js"
     },
+    "./display": {
+      "types": "./dist/display.d.ts",
+      "default": "./dist/display.js"
+    },
     "./format": {
       "types": "./dist/format.d.ts",
       "default": "./dist/format.js"

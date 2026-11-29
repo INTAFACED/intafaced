@@ -245,6 +245,10 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
     // blank, so J-copy-bots-otc-14 #7 sees that refusal.
     TRADE_BOTS_WITHDRAW_DAILY_CAP:
       process.env.LOCAL_STACK_TRADE_BOTS_WITHDRAW_CAP === 'blank' ? '' : testValue('TRADE_BOTS_WITHDRAW_DAILY_CAP'),
+    // LOCAL TEST, not an owner decision: the cap on what one recurring buy may invest in all once topped up by API (owner
+    // setting trade.recurring_topup_cap). Blank refuses every top-up (trade.recurring_topup_cap_unset, recurring/policy.ts);
+    // production stays blank until the owner sets it.
+    TRADE_RECURRING_TOPUP_CAP: testValue('TRADE_RECURRING_TOPUP_CAP'),
     // LOCAL TEST, not an owner decision: the window the operator module counts quotes in. Blank refuses the metrics read
     // (trade.ops_metrics_window_not_set, admin/copy-bots-otc.ts), which a unit test keeps proving.
     // `LOCAL_STACK_TRADE_OPS_METRICS_WINDOW=off` on a start or restart leaves it blank, so J-copy-bots-otc-13 #1 sees

@@ -42,7 +42,7 @@ import { registerTrackRecord } from './signals/track-record.js';
 import { leadOrderGate, registerLeadCheck } from './copy/lead-api.js';
 import { readSupportOrder, registerSupportOrderRead } from './support/order-read.js';
 import { subscribeMatchingEvents, type MatchedFillsSink } from './events.js';
-import { subscribeSelfFreeze, subscribeSupportAccountFreeze } from './self-freeze-events.js';
+import { subscribeSelfFreeze, subscribeStaffAccountFreeze, subscribeSupportAccountFreeze } from './self-freeze-events.js';
 import { FUTURES_PRICE_BAND_UNSET, parsePriceBand, perpetualFeeRates } from './futures/matched-order-plan.js';
 import { MATCHED_FILL_RETRY_BATCH } from './futures/matched-orders.js';
 import { createTradeRouter, type TradeRouter } from './router.js';
@@ -244,6 +244,7 @@ import { SqlGridStore } from './grid/store.js';
 import { VenueGrid } from './grid/venue-grid.js';
 import { SqlVenueGridStore } from './grid/venue-grid-store.js';
 import { RecurringBuys } from './recurring/recurring-buys.js';
+import { loadRecurringTopUpCap } from './recurring/policy.js';
 import { busRecurringNotices } from './recurring/notices.js';
 import { SqlRecurringStore, ageRecurringBuy } from './recurring/store.js';
 import { SqlCopyFollowStore } from './copy/follow-store.js';
@@ -1003,6 +1004,7 @@ const recurringBuys = userVenue
       freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
       notices: busRecurringNotices(bus, (message, fields) => app.log.warn(fields, message)),
       platformPauses: readPlatformPauses,
+      topUpCap: loadRecurringTopUpCap(process.env),
       now: () => new Date(),
     })
   : null;
@@ -1286,6 +1288,7 @@ const subscriptions = await subscribeMatchingEvents(bus, trade, undefined, match
 subscriptions.push(await subscribeSelfFreeze(bus, { liveRuns, agentOrders, ownAgentTrading }));
 // A support agent's account freeze from a request (J-support-public-20 #7): the same revokes, on identity's event.
 subscriptions.push(await subscribeSupportAccountFreeze(bus, { liveRuns, agentOrders, ownAgentTrading }));
+subscriptions.push(await subscribeStaffAccountFreeze(bus, { liveRuns, agentOrders, ownAgentTrading }));
 // While TRADE_FUTURES_MATCHING_ENABLED is on, a liquidation works its tranche in the book instead of at the mark.
 matchedLiquidation.current = positions.matchedLiquidation;
 builderFeeWiring.scheduleJobs(futuresJobs.host);
@@ -2180,6 +2183,7 @@ registerPrivateRest(app, {
   leadOrderGate: leadOrderGate((userId) => leaderDirectory.leadListing(userId)),
   leadTrading: leadDesk.trading,
   grid,
+  recurring: recurringBuys,
   userVenue: userVenueRouter,
   agentAccounts,
   agentOrders,

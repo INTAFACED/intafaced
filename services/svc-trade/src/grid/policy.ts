@@ -42,18 +42,19 @@ export interface GridPolicy {
 
 const ASSET = /^[A-Z0-9]{2,16}$/;
 
-function readWithdrawCap(env: Record<string, string | undefined>): Map<string, Amount> {
-  const raw = env[TRADE_BOTS_WITHDRAW_DAILY_CAP_ENV]?.trim() ?? '';
+/** An owner cap per asset, as JSON `{"USDT":"500"}` (decimal strings): blank is no cap set; a bad value stops the boot. */
+export function readAssetCaps(env: Record<string, string | undefined>, key: string): Map<string, Amount> {
+  const raw = env[key]?.trim() ?? '';
   const caps = new Map<string, Amount>();
   if (raw === '') return caps;
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
-    throw new Error(`${TRADE_BOTS_WITHDRAW_DAILY_CAP_ENV} must be a JSON map of asset to decimal string; refusing to boot`);
+    throw new Error(`${key} must be a JSON map of asset to decimal string; refusing to boot`);
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error(`${TRADE_BOTS_WITHDRAW_DAILY_CAP_ENV} must be a JSON map of asset to decimal string; refusing to boot`);
+    throw new Error(`${key} must be a JSON map of asset to decimal string; refusing to boot`);
   }
   for (const [asset, value] of Object.entries(parsed)) {
     let cap: Amount | null = null;
@@ -63,7 +64,7 @@ function readWithdrawCap(env: Record<string, string | undefined>): Map<string, A
       cap = null;
     }
     if (!ASSET.test(asset) || cap === null || cap <= 0n) {
-      throw new Error(`${TRADE_BOTS_WITHDRAW_DAILY_CAP_ENV} ${JSON.stringify(asset)} must be a positive decimal string; refusing to boot`);
+      throw new Error(`${key} ${JSON.stringify(asset)} must be a positive decimal string; refusing to boot`);
     }
     caps.set(asset, cap);
   }
@@ -98,6 +99,6 @@ export function loadGridPolicy(env: Record<string, string | undefined>): GridPol
     countRange: min !== null && max !== null ? { min, max } : null,
     boundsMaxDistanceBps: band,
     presetSource: null,
-    withdrawDailyCap: readWithdrawCap(env),
+    withdrawDailyCap: readAssetCaps(env, TRADE_BOTS_WITHDRAW_DAILY_CAP_ENV),
   };
 }

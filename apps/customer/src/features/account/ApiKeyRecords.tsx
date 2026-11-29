@@ -12,6 +12,7 @@ import { readApiKeyRecords, type ApiKeyReadWindow, type ApiKeyRecord } from './a
 import { copy } from './copy';
 import { ApiKeyRevocation, useApiKeyRevocation } from './ApiKeyRevocation';
 import { canReviewApiKeyRevoke } from './api-key-revoke-contract';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type Lease = Readonly<{
   api: ApiClient;
@@ -31,7 +32,7 @@ export function ApiKeyRecords() {
   const { api, userId: owner, session } = useSession();
   const { t, Copy, requestedLocale, languageFor } = copy.useCopy();
   const dateTime = useMemo(() => {
-    const formatter = new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+    const formatter = dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, requestedLocale);
     return { formatter, language: formatter.resolvedOptions().locale };
   }, [requestedLocale]);
   const heading = useId();

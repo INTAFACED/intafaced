@@ -2132,3 +2132,46 @@ fn usage_summary_names_the_persons_own_agent() {
     assert_eq!(by_agent[0].get("key"), Some(&Json::str(&session_agent_id)));
     assert_eq!(by_agent[0].get("name"), Some(&Json::str("TEST helper")));
 }
+
+/// intafaced#10080, the hunt's own test: a window sealed in USDT and owed after the partner refused, retried after the
+/// fee asset changed, earned in USDT and collected in the new asset. The seal froze the asset with the amount
+/// (`migrations/0002_catalogue_charged_asset.sql`), so the retry earns, collects and announces in the sealed one.
+#[test]
+fn retry_collects_the_asset_the_window_was_sealed_in() {
+    let mut w = world_or_skip!(partner_world("10"));
+    let (session, window) = w.ran(USER);
+    w.door.with(|s| s.refuse = Some("insufficient_funds"));
+    assert_eq!(
+        owed_reason(w.settle(&session, &window)),
+        "insufficient_funds"
+    );
+
+    w.m.fee_asset_id = "TEST-OTHER".to_owned();
+    w.door.with(|s| s.refuse = None);
+    assert!(w.settle(&session, &window).unwrap().settled);
+
+    let assets: Vec<String> = w
+        .ledger
+        .0
+        .lock()
+        .unwrap()
+        .journal
+        .iter()
+        .filter_map(|recipe| match recipe {
+            Recipe::ChargeEarn { asset_id, .. } | Recipe::ChargeCollect { asset_id, .. } => {
+                Some(asset_id.clone())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(assets, [ASSET, ASSET]);
+    let announced: String =
+        w.db.client()
+            .query_one(
+                "SELECT envelope::jsonb->'payload'->>'assetId' FROM agents.event_outbox",
+                &[],
+            )
+            .unwrap()
+            .get(0);
+    assert_eq!(announced, ASSET);
+}

@@ -294,6 +294,28 @@ export const supportAccountFrozen = defineEvent(
 );
 
 /**
+ * A founder froze a customer's account on the console's Account controls (J-ops-console-04 #1, OPS-accounts-desk-02).
+ * Published by svc-identity from the freeze's own row (`staff_account_freezes`, keyed by the control's audit id) after
+ * the freeze commits, at least once, with the business key `identity.staff_account_freeze.frozen:<freezeId>`. The
+ * freeze itself ended every session and API key in its transaction; each service that keeps a permission for an agent
+ * to act for the customer revokes it on this event and stops their scheduled agent orders, as on the owner's own freeze.
+ * A revoked permission stays revoked after the four-eyes lift: the customer grants it again. Consumers are idempotent by
+ * `freezeId`. Moves no money: the customer's own wallet and venue funds are never touched.
+ */
+export const staffAccountFrozen = defineEvent(
+  'identity',
+  'staff_account_freeze',
+  'frozen',
+  1,
+  z.object({
+    userId: userIdSchema,
+    freezeId: z.string().guid(),
+    since: z.string().datetime({ offset: true }),
+  }),
+  "Staff froze a customer's account on the console: every agent permission kept for them is revoked and their scheduled agent orders stop (J-ops-console-04 #1).",
+);
+
+/**
  * A staff record changed (OPS-admin-access-03). `created`: an invite one person was approved for; `updated`: status,
  * roles or permissions changed; `deleted`: the staff record was removed. svc-identity publishes it from an outbox row
  * in the same transaction as the change, at least once, with the business key
@@ -439,8 +461,8 @@ export const ledgerReconciliationFailed = defineEvent(
   z.object({
     accountId: z.string().guid(),
     assetId: assetIdSchema,
-    snapshotBalance: amountSchema,
-    replayBalance: amountSchema,
+    snapshotBalance: signedAmountSchema,
+    replayBalance: signedAmountSchema,
     drift: signedAmountSchema,
     module: z.string(),
   }),
@@ -2359,6 +2381,7 @@ export const EVENT_CATALOG = {
   deathNoticeConfirmed,
   selfFreezeApplied,
   supportAccountFrozen,
+  staffAccountFrozen,
   staffCreated,
   staffUpdated,
   staffDeleted,

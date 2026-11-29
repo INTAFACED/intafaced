@@ -103,6 +103,8 @@ import { createBodyRefusal } from './create-body-refusal.js';
 import { massCancelAccountRefuse, massCancelSessionRefuse, readSessionId } from './spot/matching-client.js';
 import { privateRead, privateWith, privateWrite, publicRead } from './route-inventory.js';
 import { attachGridRestRoutes } from './grid/grid-rest.js';
+import { attachRecurringRestRoutes } from './recurring/recurring-rest.js';
+import type { RecurringBuys } from './recurring/recurring-buys.js';
 import { attachUserVenueRoutes, type UserVenueRestDeps } from './venue/user-venue-rest.js';
 import type { VenueAdlAcks } from './venue/venue-adl-acks.js';
 import { attachAgentAccountRoutes } from './venue/agent-account-rest.js';
@@ -238,6 +240,8 @@ export interface PrivateRestDeps {
   leadTrading?: Pick<LeadTrading, 'decide' | 'record'>;
   /** The spot grid bot service behind `/api/v1/bots/grid` (J-copy-bots-otc-19). Omitted: every grid door answers 503. */
   grid?: GridService;
+  /** The recurring buy behind `/api/v1/recurring` (J-copy-bots-otc-19 #6); null with the user-venue door off: 503. */
+  recurring?: RecurringBuys | null;
   /** The B1 user-venue door; `null` or absent when TRADE_USER_VENUE_URL is unset (status answers `{ enabled: false }`). */
   userVenue?: UserVenueRouter | null;
   /** The owner's market price protection, TRADE_MARKET_SLIPPAGE_CAP_BPS (null when blank), as `/venue/best-prices` answers it. */
@@ -1500,6 +1504,11 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
   }
 
   attachGridRestRoutes(app, deps.grid, { requirePrincipal, requireTradeJurisdiction });
+  attachRecurringRestRoutes(app, deps.recurring ?? null, {
+    requirePrincipal,
+    requireTradeJurisdiction: (req, reply, principal) => requireTradeJurisdiction(req, reply, principal, tradeTier(principal)),
+    regionOf: (req) => contextFrom(req).region,
+  });
   // An API key connected to an agent account (J-agents-21 #9) calls the assistant's order route and no other venue route.
   const agentOrders = deps.agentOrders ?? null;
   const agentKeyConfined = agentOrders ? (p: Principal) => agentOrders.confined(p) : undefined;

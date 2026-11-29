@@ -29,6 +29,7 @@ import { roomCopy } from './copy';
 import type { Failure, WriteGuard } from './guard';
 import { InfoNote, RefusalNote } from './parts';
 import { roomRefusal } from './refusals';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 export type Algo = ProcedureOutput<typeof TRADE_ALGO_GET>;
 export type Progress = z.infer<typeof algoProgressSchema>;
@@ -154,8 +155,8 @@ export function BotDetail({
                 { label: t('Slices placed'), value: `${progress?.childrenEmitted ?? algo.childrenEmitted} of ${algo.slicesPlanned}` },
                 { label: t('Slices missed'), value: String(progress?.missesRecorded ?? algo.missesRecorded) },
                 { label: t('Next slice number'), value: String((progress?.nextSliceIndex ?? algo.nextSliceIndex) + 1) },
-                { label: t('Expected to finish'), value: new Date(algo.projectedEndsAt).toLocaleString() },
-                { label: t('Started'), value: new Date(algo.createdAt).toLocaleString() },
+                { label: t('Expected to finish'), value: localeDateTime(new Date(algo.projectedEndsAt)) },
+                { label: t('Started'), value: localeDateTime(new Date(algo.createdAt)) },
               ]}
             />
             <h3 className="cb-h3">{t('Risk limits')}</h3>

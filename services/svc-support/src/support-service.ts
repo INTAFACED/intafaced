@@ -724,7 +724,10 @@ export class SupportService implements SupportContract {
     return withSupportSpan('support.listAllTickets', { op: 'listAllTickets' }, async () => {
       const limit = assertListAllTicketsLimit(options.limit);
       if (!this.deskQueryAsked(options)) return this.store.listAll({ limit });
-      const facts = orderFacts(await this.narrow(await this.deskFacts(undefined), options), this.deskSort(options.sort), this.now());
+      const facts = orderFacts(await this.narrow(await this.deskFacts(undefined), options), this.deskSort(options.sort), {
+        now: this.now(),
+        recovery: await this.recoveryLinks(),
+      });
       return facts.slice(0, limit).map((fact) => fact.ticket);
     });
   }
@@ -1499,7 +1502,7 @@ export class SupportService implements SupportContract {
         const ordered = orderFacts(
           ranked.map((entry) => byId.get(entry.ticketId)).filter((fact): fact is DeskFact => fact !== undefined),
           sort,
-          this.now(),
+          { now: this.now(), recovery },
         );
         const page = ordered.slice(0, limit);
         if (page.length === 0) return { status: 'empty' };
@@ -1660,7 +1663,10 @@ export class SupportService implements SupportContract {
     return withSupportSpan('support.listAllTicketsInScope', { op: 'listAllTicketsInScope' }, async () => {
       const limit = assertListAllTicketsLimit(options.limit);
       if (!this.deskQueryAsked(options)) return (await this.visibleTickets(options.viewerId, await this.store.listAll())).slice(0, limit);
-      const facts = orderFacts(await this.narrow(await this.deskFacts(options.viewerId), options), this.deskSort(options.sort), this.now());
+      const facts = orderFacts(await this.narrow(await this.deskFacts(options.viewerId), options), this.deskSort(options.sort), {
+        now: this.now(),
+        recovery: await this.recoveryLinks(),
+      });
       return facts.slice(0, limit).map((fact) => fact.ticket);
     });
   }
@@ -2320,8 +2326,9 @@ export class SupportService implements SupportContract {
         const meta = live.status === 'ok' ? live.attachment : first;
         if (meta.scanState === 'clean') return meta;
         if (meta.scanState === 'blocked') throw scanRefused();
-        // A held file is scanned from the bytes this retry carries, so they must be the bytes it was first sent with.
-        if (bytes.byteLength !== meta.byteLength) {
+        // A held file is scanned from the bytes this retry carries, so they must be the bytes it was first sent with: the kept copy's exact bytes, else (none was stored) their length.
+        const kept = (await desk.store?.get(heldKey(meta.storeKey))) ?? (await desk.store?.get(meta.storeKey));
+        if (bytes.byteLength !== meta.byteLength || (kept && !Buffer.from(kept.bytes).equals(Buffer.from(bytes)))) {
           throw new SupportError('attachment body is not the one first sent', 'support.attachment_body_invalid');
         }
         return this.settleScan(desk, meta, bytes);

@@ -7,6 +7,7 @@ import type { PersonalPayApi } from '../pay-api';
 import type { CompletionAppeal, Trade } from '../schemas';
 import { completionCopy } from './completion-copy';
 import { CompletionRatesByPeriod } from './completion-rates-view';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * The person's own completion rate on their trading page, and their one appeal: an order they were a party to that
@@ -49,7 +50,7 @@ function OwnCompletionOf({ pay, userId }: { pay: PersonalPayApi; userId: string 
 
 function AppealStatus({ appeal }: { appeal: CompletionAppeal }) {
   const { t, requestedLocale } = completionCopy.useCopy();
-  const day = new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'short' });
+  const day = dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, requestedLocale);
   const text =
     appeal.status === 'submitted'
       ? t('appealSubmitted', { id: appeal.tradeId, due: day.format(new Date(appeal.reviewDueAt)) })
@@ -86,7 +87,7 @@ function AppealForm({ pay, onDone }: { pay: PersonalPayApi; onDone: () => void }
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Extract<ApiResult<CompletionAppeal>, { ok: false }> | null>(null);
-  const day = new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium' });
+  const day = dateTimeFormatter({ dateStyle: 'medium' }, requestedLocale);
   const ready = tradeId !== '' && reason.trim() !== '' && !busy;
   const send = async () => {
     if (!ready) return;

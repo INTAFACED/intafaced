@@ -143,6 +143,7 @@ import { listRecoveryEstates, relayDeathNoticeEvents, verifyRecoveryClaim } from
 import { relaySelfFreezeEvents } from './auth/self-freeze-events.js';
 import { registerTradingRestrictionRoute } from './auth/trading-restriction-door.js';
 import { registerSupportAccountFreezeRoutes, relaySupportAccountFreezeEvents } from './auth/support-account-freeze.js';
+import { relayStaffAccountFreezeEvents } from './controls/staff-account-freeze.js';
 import { registerRecoveryClaimVerifyRoute } from './auth/recovery-claim-verify.js';
 import { RecoveryKeys } from './auth/recovery-keys.js';
 import { createTrustedDevicesRouter } from './trusted-devices-router.js';
@@ -213,6 +214,8 @@ import { createNavigatorSessionStore } from './agents/navigator-session-store.js
 import { registerNavigatorSessionRoutes } from './agents/navigator-session-routes.js';
 import { subscribeBlueprintProfileEvents, subscribeXpEvents } from './events.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
+import { registerTestAgeDoor, testAgeDoorOpen } from '@intafaced/service-kit';
+import { ageEmailConfirmation } from './test-age-door.js';
 
 // §9 — register the TracerProvider before the first span is created.
 // `@opentelemetry/api` alone is a no-op: without this call every span in
@@ -249,6 +252,7 @@ if (env.IDENTITY_BREACHED_PASSWORDS_FILE) {
   const listPath = resolvePath(fileURLToPath(new URL('..', import.meta.url)), env.IDENTITY_BREACHED_PASSWORDS_FILE);
   useBreachedPasswords(parseBreachedPasswords(readFileSync(listPath, 'utf8')));
 }
+const testAgeDoor = testAgeDoorOpen(process.env);
 // Request-signing secrets must not sit plaintext in prod or staging.
 assertSigningEncKey(env);
 const signingEncKey = parseTotpSecretKey(env.API_KEY_SIGNING_ENC_KEY);
@@ -1129,6 +1133,14 @@ registerAffiliateProducerPayout(app, {
   installRawBody: false,
 });
 
+registerTestAgeDoor(app, {
+  open: testAgeDoor,
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  subjects: { email_confirmation: ageEmailConfirmation(sql) },
+  installRawBody: false,
+});
+
 const navigatorSessionStore = createNavigatorSessionStore(sql);
 // GET ownership/session follow compose. Navigator POST publish/refresh
 // hardcode require — do not mill the fleet INTERNAL_SERVICE_BODY_BIND default.
@@ -1544,6 +1556,16 @@ setInterval(() => {
     .catch((err) => app.log.warn({ err: err instanceof Error ? err.message : String(err) }, 'identity.support_account_freeze_relay_failed'))
     .finally(() => {
       supportFreezeRelayRunning = false;
+    });
+}, 1_000).unref();
+let staffFreezeRelayRunning = false;
+setInterval(() => {
+  if (staffFreezeRelayRunning) return;
+  staffFreezeRelayRunning = true;
+  void relayStaffAccountFreezeEvents({ sql, bus, now: () => new Date() })
+    .catch((err) => app.log.warn({ err: err instanceof Error ? err.message : String(err) }, 'identity.staff_account_freeze_relay_failed'))
+    .finally(() => {
+      staffFreezeRelayRunning = false;
     });
 }, 1_000).unref();
 // KYC case history (I-kyc-compliance-01): kycSubmitted and kycRejected from their own rows, at least once; one run at a time.

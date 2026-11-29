@@ -295,6 +295,18 @@ describe('event catalog', () => {
       }),
     ).not.toThrow();
 
+    // A treasury account may sit below zero, so its drift page carries negative balances.
+    expect(() =>
+      validatePayload('ledgerReconciliationFailed', {
+        accountId: uid(),
+        assetId: 'USDT',
+        snapshotBalance: '-9',
+        replayBalance: '-10',
+        drift: '1',
+        module: 'ledger',
+      }),
+    ).not.toThrow();
+
     const loss = validatePayload('positionUpdated', {
       ...position,
       unrealizedPnl: '-137.5',
@@ -939,6 +951,7 @@ function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
     deathNoticeConfirmed: { userId: uid(), noticeId: uid(), at: ts() },
     selfFreezeApplied: { userId: uid(), freezeId: uid(), since: ts() },
     supportAccountFrozen: { userId: uid(), freezeId: uid(), since: ts() },
+    staffAccountFrozen: { userId: uid(), freezeId: uid(), since: ts() },
     staffCreated: {
       staffId: 'staff-1',
       actorId: 'staff-0',
