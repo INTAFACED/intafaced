@@ -30,11 +30,11 @@ const BTC = '22222222-2222-4222-8222-222222222222';
 const publicHost: Resolve = async () => [{ address: '93.184.216.34', family: 4 }];
 const POLICY: AlertWebhookPolicy = { ports: [443], retrySeconds: [5], testLoopback: false, timeoutMs: 1000 };
 
-function marks(price: string): MarkSource {
+function marks(price: string | { price: string }): MarkSource {
   return {
     kind: 'live',
     async quote() {
-      return { kind: 'ok', price, at: new Date() };
+      return { kind: 'ok', price: typeof price === 'string' ? price : price.price, at: new Date() };
     },
     async marketIdsBySymbol() {
       return new Map([['BTC/USDT', BTC]]);
@@ -52,7 +52,9 @@ class SentEmail implements NotificationChannel {
   }
 }
 
-async function harness(opts: { email?: NotificationChannel; confirmedEmail?: boolean; price?: string; triggerLog?: AlertTriggerLog } = {}) {
+async function harness(
+  opts: { email?: NotificationChannel; confirmedEmail?: boolean; price?: string | { price: string }; triggerLog?: AlertTriggerLog } = {},
+) {
   const registry = new ChannelRegistry([
     new InAppChannel(),
     opts.email ?? new UnconfiguredChannel('email', ['NOTIFY_EMAIL_GATEWAY_URL', 'NOTIFY_EMAIL_GATEWAY_TOKEN']),
@@ -186,6 +188,42 @@ describe('per-alert channels', () => {
     );
     expect(email.sent).toHaveLength(1);
     expect((await h.alertStore.get(USER, alert.id))!.status).toBe('fired');
+  });
+
+  it('a one-shot alert whose email failed transiently is sent on the next sweep even when the mark has fallen back below the level (#11712)', async () => {
+    const { ChannelDeliveryError } = await import('../channels/channel.js');
+    class RetryEmail extends SentEmail {
+      attempts = 0;
+      override async deliver(message: OutboundMessage) {
+        if (++this.attempts === 1) {
+          throw new ChannelDeliveryError('email', 'TEST gateway unavailable', { retryable: true, status: 503 });
+        }
+        return super.deliver(message);
+      }
+    }
+    const email = new RetryEmail();
+    const mark = { price: '101' };
+    const h = await harness({ email, confirmedEmail: true, price: mark });
+    const alert = await h.alerts.create({ ...rule, channels: ['email'] });
+    await h.alerts.evaluateDueAlerts();
+    expect((await h.alertStore.get(USER, alert.id))!.status).toBe('active');
+    expect(email.sent).toHaveLength(0);
+    // The mark falls back below the level before the next sweep: the email does not wait for another crossing.
+    mark.price = '99';
+    await h.alerts.evaluateDueAlerts();
+    expect(email.sent).toHaveLength(1);
+    // The email is the first firing's, at the mark that fired it, not the mark of the retry.
+    expect(email.sent[0]!.body).toMatch(/^BTC\/USDT crossed above 100 \(mark 101\)/);
+    const { triggers } = await h.alerts.triggers(USER, { limit: 10 });
+    expect(triggers).toHaveLength(1);
+    expect(await h.deliveries.listForNotification(triggers[0]!.notificationId!)).toContainEqual(
+      expect.objectContaining({ channel: 'email', status: 'accepted', attempts: 2 }),
+    );
+    expect((await h.alertStore.get(USER, alert.id))!.status).toBe('fired');
+    // Fired: later sweeps send nothing more.
+    mark.price = '102';
+    await h.alerts.evaluateDueAlerts();
+    expect(email.sent).toHaveLength(1);
   });
 
   it('a one-shot alert whose email failed permanently is marked fired and never tried again', async () => {
