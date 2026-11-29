@@ -1824,15 +1824,13 @@ export function createTradeRouter(
         tradeRefusal,
       ),
 
-      /** A profit pre-deduction or profit-share ratio: refused `trade.copy_pnl_fee_forbidden` whatever is sent (J-copy-bots-otc-06 #4). */
+      /** A profit pre-deduction or profit-share ratio: refused `trade.copy_pnl_fee_forbidden` whatever is sent (J-copy-bots-otc-06 #4). It reads no input. */
       setProfitShare: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.unknown())
         .output(refusedAlwaysAnswer)
         .mutation(() => guard(async () => refusePnlLinkedCopyFee())),
 
-      /** A maximum ratio: refused `trade.copy_pnl_fee_forbidden` whatever is sent (J-copy-bots-otc-06 #5). */
+      /** A maximum ratio: refused `trade.copy_pnl_fee_forbidden` whatever is sent (J-copy-bots-otc-06 #5). It reads no input. */
       setMaxRatio: scopedProcedure('trade:write', { module: 'trade' })
-        .input(z.unknown())
         .output(refusedAlwaysAnswer)
         .mutation(() => guard(async () => refusePnlLinkedCopyFee())),
 

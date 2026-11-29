@@ -308,10 +308,10 @@ export function createRoomApi(api: ApiClient) {
     leadMissions: (signal?: AbortSignal) => api.call(TRADE_COPY_LEAD_MISSIONS, undefined, { signal }),
     leadTrades: (signal?: AbortSignal) => api.call(TRADE_COPY_LEAD_TRADES, undefined, { signal }),
     leadCopiers: (signal?: AbortSignal) => api.call(TRADE_COPY_LEAD_COPIERS, undefined, { signal }),
-    /** Always refused `trade.copy_pnl_fee_forbidden`: a profit share is never offered. */
-    setProfitShare: (percent: string) => api.mutate('trade', 'copy.setProfitShare', { percent }, z.unknown()),
-    /** Always refused `trade.copy_pnl_fee_forbidden`: the platform sets no maximum ratio. */
-    setMaxRatio: (ratio: string) => api.mutate('trade', 'copy.setMaxRatio', { ratio }, z.unknown()),
+    /** Always refused `trade.copy_pnl_fee_forbidden`, whatever the person typed: a profit share is never offered, so nothing is sent. */
+    setProfitShare: () => api.mutate('trade', 'copy.setProfitShare', undefined, z.unknown()),
+    /** Always refused `trade.copy_pnl_fee_forbidden`, whatever the person typed: the platform sets no maximum ratio. */
+    setMaxRatio: () => api.mutate('trade', 'copy.setMaxRatio', undefined, z.unknown()),
     platformPauses: (signal?: AbortSignal) => api.call(TRADE_COPY_PLATFORM_PAUSES, undefined, { signal }),
     createTwap: (input: TwapRequest) => api.call(TRADE_ALGO_CREATE_TWAP, input),
     algoList: (limit: number, signal?: AbortSignal) => api.call(TRADE_ALGO_LIST, { limit }, { signal }),
