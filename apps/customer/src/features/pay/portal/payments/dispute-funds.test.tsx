@@ -25,6 +25,8 @@ const funds = (patch: Partial<DisputeFunds> = {}): Resource<DisputeFunds> => ({
     returned: '0',
     shortfall: '0',
     shortfallRecovered: '0',
+    fee: { state: 'not_set', note: 'TEST: no dispute fee is set.' },
+    ledgerTxIds: { open: null, shortfall: null, won: null, shortfallRecovered: null },
     ...patch,
   }),
 });

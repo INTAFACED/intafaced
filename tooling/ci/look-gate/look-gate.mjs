@@ -71,6 +71,18 @@ export { LOADING };
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const VIEWPORTS = { phone: { width: 390, height: 844 }, computer: { width: 1440, height: 900 } };
+
+/**
+ * The gate's browser: the machine's Chromium when LOOK_GATE_CHROMIUM names one, else Playwright's. A 2D canvas is drawn
+ * in software: on the GPU path a chart's dotted last-price line, where it crosses the candles' tops, came out up to 4
+ * levels apart between two runs of one build (/charts, #11479); in software it is the same picture every run.
+ */
+export function launchBrowser(chromium, env) {
+  return chromium.launch({
+    ...(env.LOOK_GATE_CHROMIUM ? { executablePath: env.LOOK_GATE_CHROMIUM } : {}),
+    args: ['--disable-accelerated-2d-canvas'],
+  });
+}
 // After the newest date in the screen fixtures the TEST account is built from (look-fixtures.mjs).
 const FROZEN = new Date('2026-10-21T12:00:00Z');
 const SEED = 20261026;
@@ -154,6 +166,15 @@ export function venueTargets(routes, node) {
 /** Signed in on the demo world, the room connects the TEST wallet where it asks, once it has loaded. */
 async function landed(page, target) {
   if (target.venue) await connectDemoWallet(page, target.venue);
+  await parkPointer(page);
+}
+
+/**
+ * The pointer off the page, so no hover is drawn in the shot: a click on landing (Connect TEST Wallet) left it over
+ * /trade/spot's chart, which drew its crosshair where it sat, at a different place on each side (#11334).
+ */
+export async function parkPointer(page) {
+  await page.mouse.move(-1, -1);
 }
 
 /** A static server for a built folder, with the production headers and a report endpoint. SPA fallback to index.html. */
@@ -359,6 +380,26 @@ export function measure({ maxText }) {
   return { texts, money, small, declared, lit, overflowX: Math.max(0, document.documentElement.scrollWidth - innerWidth) };
 }
 
+/** What the app draws in place of a whole room while its code loads or the session restores (RoomLoading.tsx, ui.tsx). */
+export const ROOM_LOADER = '.room-loading, .loading--room';
+
+/**
+ * Waits up to `timeout` ms for what a page still loading draws (LOADING) to go. A part's own busy region that stays is
+ * the room's real state: noted, still judged. A room still behind its loader is not the room (#10999: /login shot as
+ * the skeleton): it fails as not settled, and false tells the caller to judge nothing of it.
+ */
+export async function roomLoaded(page, row, timeout = 8_000) {
+  await page
+    .waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout })
+    .catch(() => row.notes.push(`still loading after ${timeout / 1000} s`));
+  const loader = await page.evaluate((sels) => sels.find((s) => document.querySelector(s)) ?? null, ROOM_LOADER.split(', '));
+  if (!loader) return true;
+  row.findings.settled = [
+    `not settled: the room's loader (${loader}) still drawn after ${timeout / 1000} s, so its picture shows the loader, not the room`,
+  ];
+  return false;
+}
+
 /** Wait until the page's size and text stop changing for a second (at most 6 s); false when they never do. */
 async function settle(page) {
   let last = '';
@@ -389,9 +430,21 @@ export async function fitToPage(page, { tries = 6 } = {}) {
   const { width, height: floor } = page.viewportSize();
   const want = async () => Math.min(Math.max(floor, await page.evaluate(() => Math.ceil(document.documentElement.scrollHeight))), 12_000);
   let settled = false;
+  let regrown = false;
   for (let i = 0; i < tries; i++) {
     const full = await want();
-    if (i > 0 && full === page.viewportSize().height) return { settled, fits: true };
+    if (i > 0 && full === page.viewportSize().height) {
+      if (regrown || full === floor) return { settled, fits: true };
+      // scrollHeight never reads less than the viewport, so a room that was taller while it loaded still reads the
+      // height it was grown to, its last rows empty (/p2p/methods shot 1759 px on one side, 1183 on the other: #11334).
+      // Once, from the floor again: the height it grows to now is the settled room's own.
+      regrown = true;
+      await page.setViewportSize({ width, height: floor });
+      settled = await settle(page);
+      if (!settled) break;
+      i = 0;
+      continue;
+    }
     if (full !== page.viewportSize().height) await page.setViewportSize({ width, height: full });
     settled = await settle(page);
     // A layout that never stops moving gives no height to hold to.
@@ -413,11 +466,16 @@ export const GENERATED_ID = String.raw`[:«»]|^(?:base-ui|radix)-|^_r_\w*_$`;
 export function focusState(generatedId) {
   const el = document.activeElement;
   if (!el || el === document.body) return null;
-  const r = el.getBoundingClientRect();
+  const box = el.getBoundingClientRect();
   const tops = [...document.querySelectorAll('[data-obscures="top"]')].map((b) => b.getBoundingClientRect().bottom);
   const bottoms = [...document.querySelectorAll('[data-obscures="bottom"]')].map((b) => b.getBoundingClientRect().top);
   const top = Math.max(0, ...tops);
   const bottom = Math.min(innerHeight, ...bottoms);
+  // A box taller than the space between the bars can't clear both: the app keeps its top in view (focusScroll,
+  // packages/ui/src/a11y/focus.ts), and WCAG 2.4.11 asks that it not be entirely hidden. Its first 24 px (the target
+  // floor, 2.5.8) are judged, wherever it sits. Judged whole, its tail under the dock failed or passed by where the
+  // middle of that tail fell, on or below the screen: /money's 945 px table at 200% text (#11127).
+  const r = box.height > bottom - top ? { left: box.left, right: box.right, width: box.width, top: box.top, bottom: box.top + 24 } : box;
   const under = (tops.length || bottoms.length) && (r.top < top - 0.5 || r.bottom > bottom + 0.5) && !el.closest('[data-obscures]');
   // Under a bar's band is not yet hidden: the bar must paint over it there. A control stacked above the bar (the skip
   // link, fixed at z-index 100) stays seen.
@@ -425,9 +483,10 @@ export function focusState(generatedId) {
   // layers, so a bar must take pointer events over the part that hides a control (the kit's bars do).
   const inset = Math.min(2, r.width / 4);
   const xs = [r.left + inset, (r.left + r.right) / 2, r.right - inset];
+  // Each overlap as far as the screen shows it, so its middle is never a point off the screen.
   const ys = [
-    ...(r.top < top ? [(r.top + Math.min(r.bottom, top)) / 2] : []),
-    ...(r.bottom > bottom ? [(Math.max(r.top, bottom) + r.bottom) / 2] : []),
+    ...(r.top < top ? [(Math.max(r.top, 0) + Math.min(r.bottom, top)) / 2] : []),
+    ...(r.bottom > bottom ? [(Math.max(r.top, bottom) + Math.min(r.bottom, innerHeight)) / 2] : []),
   ];
   const covered =
     under &&
@@ -576,10 +635,18 @@ async function check(context, origin, target, vpName, opts) {
       add('signin', ['landed on /login: the console refused the TEST founder session (admin.mjs seals it as founder-session.ts)']);
     row.lit = await page.evaluate(() => !!document.querySelector('[data-look="lit"], [data-moment][data-jurisdiction]'));
     await page.addStyleTag({ content: FREEZE_CSS });
-    // A lazy room shows its loading line first; measure what it settles on.
-    await page
-      .waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 8_000 })
-      .catch(() => row.notes.push('still loading after 8 s'));
+    // A lazy room shows its loader first; measure what it settles on, or keep the shot of the loader and judge nothing.
+    if (!(await roomLoaded(page, row))) {
+      const shotPath = join(opts.out, 'shots', target.room, `${vpName}.png`);
+      mkdirSync(dirname(shotPath), { recursive: true });
+      await (target.scope ? page.locator(target.scope) : page).screenshot({
+        path: shotPath,
+        animations: 'disabled',
+        caret: 'hide',
+        timeout: 30_000,
+      });
+      return row;
+    }
     await page.evaluate(() => document.fonts.ready);
     // The whole page in one viewport (fitToPage), not a full-page shot, which resizes the viewport and so moves fixed
     // bars and anything sized in vh after the boxes are measured.
@@ -898,13 +965,9 @@ async function variants(browser, origin, target, opts) {
       await landed(page, target);
       await page.addStyleTag({ content: FREEZE_CSS });
       if (setup.attr) await page.evaluate(() => document.documentElement.setAttribute('dir', 'rtl'));
-      if (setup.pseudo) {
-        // A lazy room shows its loading line first; lengthen what it settles on.
-        await page
-          .waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 8_000 })
-          .catch(() => row.notes.push('still loading after 8 s'));
-        row.notes.push(`${await pseudoCopy(page)} strings at 130%`);
-      }
+      // A lazy room shows its loader first; judge (and lengthen) what it settles on, or nothing.
+      if (!(await roomLoaded(page, row))) continue;
+      if (setup.pseudo) row.notes.push(`${await pseudoCopy(page)} strings at 130%`);
       if (setup.css) await page.addStyleTag({ content: setup.css });
       if (!(await settle(page))) row.notes.push('layout still moving after 6 s');
       // What a re-render wrote back in English while the layout settled.
@@ -943,8 +1006,8 @@ async function variants(browser, origin, target, opts) {
       ];
     } finally {
       await context.close();
+      out.push(row);
     }
-    out.push(row);
   }
   return out;
 }
@@ -1051,7 +1114,7 @@ async function main(opts) {
   const reports = [];
   const servers = [];
   const targets = [];
-  const browser = await chromium.launch(process.env.LOOK_GATE_CHROMIUM ? { executablePath: process.env.LOOK_GATE_CHROMIUM } : {});
+  const browser = await launchBrowser(chromium, process.env);
 
   if (!existsSync(join(ROOT, I18N_FIXTURES)))
     throw new Error(`no @intafaced/i18n build for the 130% copy pass (${I18N_FIXTURES}): pnpm --filter @intafaced/i18n build`);
@@ -1179,7 +1242,8 @@ async function picture(browser, origin, target, vpName) {
     await page.waitForLoadState('networkidle', { timeout: 6_000 }).catch(() => {});
     await landed(page, target);
     await page.addStyleTag({ content: FREEZE_CSS });
-    await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 8_000 }).catch(() => {});
+    // A room still behind its loader is reached: the full checks fail it as not settled.
+    if (!(await roomLoaded(page, { findings: {}, notes: [] }))) throw new Error("still behind the room's loader after 8 s");
     await page.evaluate(() => document.fonts.ready);
     // Settled, and the height read again after each resize until it holds (fitToPage): a room still filling in when its
     // height is read is shot cut short, and two shots of one build then differ (seen on /portfolio).
@@ -1251,7 +1315,7 @@ async function prMain(opts) {
     })),
     ...venueTargets(opts.routes, node.url),
   ].filter((_, i) => i % n === k - 1);
-  const browser = await chromium.launch(process.env.LOOK_GATE_CHROMIUM ? { executablePath: process.env.LOOK_GATE_CHROMIUM } : {});
+  const browser = await launchBrowser(chromium, process.env);
   const started = Date.now();
   // Each side on the gate's one fixed port in turn, so a room that prints its own address draws the same one.
   const onSide = async (side, fn) => {
@@ -1425,7 +1489,7 @@ async function prMain(opts) {
 /** The copy finder on small fixed pages, in a real browser: what only layout can show. */
 async function selfTestBrowser(eq) {
   const { chromium } = await import('@playwright/test');
-  const browser = await chromium.launch(process.env.LOOK_GATE_CHROMIUM ? { executablePath: process.env.LOOK_GATE_CHROMIUM } : {});
+  const browser = await launchBrowser(chromium, process.env);
   try {
     const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
     const cut = (outer) =>

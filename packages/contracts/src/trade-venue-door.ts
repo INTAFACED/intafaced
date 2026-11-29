@@ -598,6 +598,14 @@ export const venueAccountSummarySchema = z.object({
   crossTiers: maybeKnown(
     z.array(z.object({ fromNotional: decimalSchema, maxLeverageBps: z.number().int().positive(), maintenanceRate: decimalSchema })),
   ).optional(),
+  /** What the venue counts as the account's cross collateral, each with its haircut and credit value (J-derivatives-25 #7). */
+  collateral: maybeKnown(
+    z.array(
+      z.object({ asset: z.string(), amount: decimalSchema, value: decimalSchema, haircut: decimalSchema, creditValue: decimalSchema }),
+    ),
+  ).optional(),
+  /** The account's buying power as the venue reports it (J-derivatives-25 #7); absent: it reports none. */
+  buyingPower: decimalSchema.optional(),
 });
 export type VenueAccountSummary = z.infer<typeof venueAccountSummarySchema>;
 
@@ -610,6 +618,18 @@ export const venueAccountModeSchema = z.object({
   spot: z.array(venueBalanceSchema).nullable(),
   perps: z.array(venueBalanceSchema).nullable(),
   actions: z.object({ usedToday: z.number().int().nonnegative(), dailyLimit: z.number().int().positive().nullable() }).nullable(),
+  /** The venue's portfolio-margin rule and this account against it, its own figures (J-derivatives-25 #13 #14); absent: none. */
+  portfolioMargin: z
+    .object({
+      rule: z.string(),
+      minAccountValue: decimalSchema.nullable(),
+      asset: z.string(),
+      accountValue: decimalSchema.nullable(),
+      blocking: z.array(z.string()),
+      eligible: z.boolean(),
+    })
+    .nullable()
+    .optional(),
 });
 export type VenueAccountModeRead = z.infer<typeof venueAccountModeSchema>;
 export type VenueAccountMode = NonNullable<VenueAccountModeRead['mode']>;

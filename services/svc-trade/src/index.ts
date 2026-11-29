@@ -200,6 +200,7 @@ import { parseCandleMarketIds, parseCandleTimeframes } from './spot/candles.js';
 import { startCandleJobs } from './spot/candle-jobs.js';
 import { SqlHistoryDatasets } from './spot/history-datasets.js';
 import { startHistoryJobs } from './spot/history-jobs.js';
+import { SqlVenueHistory } from './spot/venue-history.js';
 import { FEED_WATCH_INTERVAL_MS, runFeedWatchTick } from './admin/feed-health.js';
 import { startTrailingMarkJobs } from './spot/trailing-mark-jobs.js';
 import { startFeeTierJobs } from './spot/fee-tier-jobs.js';
@@ -254,6 +255,7 @@ import { createJobHost } from './futures/job-host.js';
 import { SqlMarketLifecycleAuthority, SqlMarketLifecycleEvidenceStore, assertNoLocalTestLifecycleRows } from './market-lifecycle.js';
 import { registerBuybackDoor } from './spot/buyback-door.js';
 import { registerMarketLifecycleRoutes } from './market-lifecycle-routes.js';
+import { registerLifecycleAdmissionProofDoor } from './lifecycle-admission-proof-door.js';
 import { localTestTapeRetimeEnabled } from './spot/local-test-tape.js';
 import { registerLocalTestTapeRoutes } from './spot/local-test-tape-routes.js';
 import { testAgeDoorOpen } from '@intafaced/service-kit';
@@ -1415,9 +1417,25 @@ const candleJobs = startCandleJobs({
 });
 const historyDatasets = new SqlHistoryDatasets(sql, {
   bookIntervalMs: env.TRADE_HISTORY_BOOK_INTERVAL_MS,
+  // With our own book off (the launch desk) the published files are the venue's public prints and book.
+  source: env.TRADE_SPOT_ENABLED ? 'own_book' : 'venue',
 });
 const historyJobs = startHistoryJobs({
   history: historyDatasets,
+  // The venue's public prints and book on each spot market we list, read through the door; off with the door.
+  venue: userVenue
+    ? {
+        store: new SqlVenueHistory(sql, historyDatasets),
+        source: {
+          listed: async () => {
+            const read = await userVenue.markets();
+            return { venueId: read.venueId, symbols: read.value.filter((m) => m.kind === 'spot').map((m) => m.symbol) };
+          },
+          trades: async (symbol, limit) => (await userVenue.marketTrades(symbol, limit)).value,
+          book: async (symbol, depth) => (await userVenue.marketBook(symbol, depth)).value,
+        },
+      }
+    : null,
   markets: () => trade.markets(MARKETS_LIMIT_MAX),
   depth: (marketId, limit) => matching.depth(marketId, limit),
   bookIntervalMs: env.TRADE_HISTORY_BOOK_INTERVAL_MS,
@@ -1899,6 +1917,12 @@ registerMarketLifecycleRoutes(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
   store: marketLifecycleStore,
+  installRawBody: false,
+});
+registerLifecycleAdmissionProofDoor(app, {
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  admit: (input) => trade.lifecycleProofForSymbol(input.symbol, input.action, input.orderType),
   installRawBody: false,
 });
 registerBuybackDoor(app, {

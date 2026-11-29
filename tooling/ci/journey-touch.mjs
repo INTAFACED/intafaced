@@ -128,6 +128,8 @@ export const JOURNEY_CI = [
   // Every shard's stack setup, which the journeys revert's probes run too (project-state#4151).
   'tooling/ci/journey-shard.sh',
   'tooling/ci/journey-shard.test.mjs',
+  // test-infra runs it on every shard's Postgres before the schemas are made (#10680).
+  'tooling/ci/postgres-skip-durability.sh',
   // Which earlier commits' journeys runs count for a head (#11076): the seal and the touch job read it.
   'tooling/ci/journey-carry.mjs',
   'tooling/ci/journey-carry.test.mjs',
@@ -673,9 +675,15 @@ export function pullPick(paths, touch, { atHead = () => true, reach = null, name
     .map((p) => [p, pathKind(p)])
     .filter(([p, k]) => k.kind === 'file' && atHead(p))
     .map(([, k]) => k.file);
-  // The CANARY is asked for whether or not the head holds it: a CANARY file gone from the head is a run that can't plan
-  // and a seal that holds, never a bounded set that runs nothing.
-  const files = withSiblings([...own, ...(named?.files ?? []), ...always, ...CANARY, ...(room?.files ?? [])], known ? journeyFiles : null);
+  // The CANARY is asked for whether or not the head holds it: a CANARY file the pull request removes, or a head with no
+  // CANARY file at all, is a run that can't plan and a seal that holds, never a bounded set that runs nothing. A CANARY
+  // file the head never had and the pull request doesn't touch is one main added since (this list is main's copy), and
+  // is left out. (Failure it prevents, #11139: #11135 added J-cex-spot-01-hl-venue.pw.mjs to main's CANARY, and PR
+  // #11136's next run on its older head, 46006107912, asked for it and its Plan threw "not a journey file".)
+  const changed = new Set((paths ?? []).map((p) => pathKind(p)).flatMap((k) => (k.kind === 'file' ? [k.file] : [])));
+  const newer = (f) => known && !journeyFiles.has(f) && !changed.has(f);
+  const canary = CANARY.every(newer) ? CANARY : CANARY.filter((f) => !newer(f));
+  const files = withSiblings([...own, ...(named?.files ?? []), ...always, ...canary, ...(room?.files ?? [])], known ? journeyFiles : null);
   const cause = over
     ? `the journeys its paths reach are ${touch.files.length} journey files, past a pull request's ${PR_MAX_FILES}`
     : `${touch.full.length} path(s) no recorded run narrows (${touch.full

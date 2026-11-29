@@ -1600,7 +1600,8 @@ impl MatchingEngine {
     /// hold cancels and the stops that fired), each under its original key. Stops at a record this port cannot
     /// rebuild, and at state a later slice owns.
     pub fn recover(&mut self) -> Result<Recovered, EngineError> {
-        let records: Vec<JournalRecord> = self.journal.read().to_vec();
+        // Read from disk for this start alone, and dropped when it ends: the journal keeps none in memory (#9577).
+        let records: Vec<JournalRecord> = self.journal.read()?;
         let mut spreads: HashMap<String, SpreadInstrument> = HashMap::new();
         for r in records.iter().filter(|r| r.kind() == Some("spread_list")) {
             let id = js_string(r.field("marketId"));

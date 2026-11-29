@@ -19,7 +19,7 @@ import {
   venueInfo,
   venueRecord,
 } from './venue.mjs';
-import { signedOnVenue, venueAt, venueNow } from './venue-door.mjs';
+import { doorCalls, signedOnVenue, venueAt, venueNow } from './venue-door.mjs';
 import { MINUTE, minuteStart, utcDay } from './clock.mjs';
 import { STACK_PORTS } from '../../../../tooling/scripts/local-test-facts.mjs';
 
@@ -37,13 +37,15 @@ import { STACK_PORTS } from '../../../../tooling/scripts/local-test-facts.mjs';
 //
 // #5: the TEST venue's switch `crossTiersUnpublished` withholds its cross maintenance tiers for the step, and is put back
 // after it. #6 switches the account to cross by the person's own signed venue action, once per market the venue offers in
-// cross. #9 to #12 (a gap is named, not filled: #7 and #8, the collateral and the two cross positions, are not built in
-// this room, so they have no test here). #9's TEST setup, not a step: a TEST cross long of 2
-// XCRS-PERP (the TEST venue's cross-only perpetual) at 100, bought from a TEST other trader's ask through our door,
-// signed by the person's own key; the TEST mark and the TEST ladder (`/test/set-mark`, `/test/ladder-mid`) then move to 110,
+// cross. #7 reads the venue's collateral: the USDC left after #4 and its BTC, at the TEST venue's haircuts. #8 opens a
+// TEST cross long of 2 XCRS-PERP (the TEST venue's cross-only perpetual) at 100, bought from a TEST other trader's ask, and
+// a TEST cross short of 1 XCRB-PERP (its second) into the TEST ladder's bids, each through our door, signed by the
+// person's own key. #9 closes that long (and opens it as its TEST setup, the same way, only where #8 left none); the TEST mark and the TEST ladder (`/test/set-mark`, `/test/ladder-mid`) then move to 110,
 // where the close sells into the ladder's bids. Both are put back after the step. The TEST venue pays a withdrawal from its TEST deposit address,
 // so #11 funds that address with TEST USD first; the TEST partner credits the wallet's send to the person's TEST pay-in
-// address after its confirmations, which #11 mines on the TEST chain.
+// address after its confirmations, which #11 mines on the TEST chain. #13's second TEST venue account is a second TEST
+// wallet of the person's, funded on the TEST venue (its TEST deposit control) with the account value the venue's own
+// portfolio-margin rule asks for, read from the venue first, and holding no position, order or TWAP.
 const J = 'J-derivatives-25';
 const PARTNER_USDC = '1000';
 const MOVE_IN = '600';
@@ -52,6 +54,8 @@ const PARTNER_RECORD = `http://127.0.0.1:${STACK_PORTS.bank}/test-partner`;
 const SPOT = 'BTC-USDC';
 const SPOT_MID = '20000';
 const XCRS = 'XCRS-PERP';
+const XCRB = 'XCRB-PERP';
+const SHORT = '1';
 const LONG = '2';
 const runId = process.env.JOURNEY_RUN_ID ?? 'local';
 const run = journeyState(`${J}-${runId}`);
@@ -99,8 +103,8 @@ async function receipt(hash) {
 
 // ---- the room ----
 
-async function openAccount(page, { signedIn = false } = {}) {
-  const { who, walletKey } = state();
+async function openAccount(page, { signedIn = false, walletKey = state().walletKey } = {}) {
+  const { who } = state();
   const wallet = await installTestWallet(page, { chainId: CHAIN_ID, privateKey: walletKey, rpcUrl: testChain().gateUrl });
   if (!signedIn) await signInNow(page, who);
   await page.goto('/trade/account');
@@ -339,8 +343,9 @@ test(`${J} #3 tries to move more than the partner reports free: refused naming t
   expect(await ledgerOf()).toEqual(ledger);
 });
 
-test(`${J} #4 buys TEST 0.01 BTC on the venue's spot market (BTC-USDC, on this file's own TEST venue) from the trading account: the fill shows in the trading group only, USDC down by the cost and fee, BTC up 0.01, from the venue; spending unchanged`, async ({
+test(`${J} #4 buys TEST 0.01 BTC on the venue's spot market (BTC-USDC, on this file's own TEST venue) from the trading account: the fill shows in the trading group only, USDC down by the cost, BTC up 0.01 less the venue's fee in BTC, from the venue; spending unchanged`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(300_000);
   const { owner, userId, ledger } = state();
@@ -372,17 +377,17 @@ test(`${J} #4 buys TEST 0.01 BTC on the venue's spot market (BTC-USDC, on this f
     await expect.poll(async () => (await fillsOf()).reduce((s, f) => s + toUnits(f.amount), 0n), { timeout: 20_000 }).toBe(toUnits('0.01'));
     const fills = await fillsOf();
     const cost = fills.reduce((s, f) => s + (toUnits(f.amount) * toUnits(f.price)) / toUnits('1'), 0n);
-    // The venue's own fee and builder fee on each fill, in the asset the venue charged it in.
-    const feeIn = (asset) =>
-      fills.filter((f) => f.feeAsset === asset).reduce((s, f) => s + toUnits(f.venueFee) + toUnits(f.builderFee ?? '0'), 0n);
+    // The venue charged every fill's fee in BTC, the asset bought, and the fee is a real one.
     expect(
-      fills.every((f) => f.feeAsset === 'USDC' || f.feeAsset === 'BTC'),
+      fills.map((f) => f.feeAsset),
       JSON.stringify(fills),
-    ).toBe(true);
+    ).toEqual(fills.map(() => 'BTC'));
+    const feeBtc = fills.reduce((s, f) => s + toUnits(f.venueFee) + toUnits(f.builderFee ?? '0'), 0n);
+    expect(feeBtc > 0n, JSON.stringify(fills)).toBe(true);
     const after = Object.fromEntries((await venueRecord(owner, '/balances')).value.map((b) => [b.asset, b]));
-    // The venue's own record: USDC down by the cost and the fee, BTC up 0.01 (less a fee the venue took in BTC).
-    expect(toUnits(before.USDC.total) - toUnits(after.USDC.total)).toBe(cost + feeIn('USDC'));
-    expect(toUnits(after.BTC.total) - toUnits(before.BTC?.total ?? '0')).toBe(toUnits('0.01') - feeIn('BTC'));
+    // The venue's own record: USDC down by the cost exactly, BTC up 0.01 less the venue's fee in BTC.
+    expect(toUnits(before.USDC.total) - toUnits(after.USDC.total)).toBe(cost);
+    expect(toUnits(after.BTC.total) - toUnits(before.BTC?.total ?? '0')).toBe(toUnits('0.01') - feeBtc);
 
     await openAccount(page);
     // The trading group shows exactly the venue's record, BTC included.
@@ -394,6 +399,7 @@ test(`${J} #4 buys TEST 0.01 BTC on the venue's spot market (BTC-USDC, on this f
     await expect(spending(page).locator('tr[data-space*="BTC"]')).toHaveCount(0);
     await expect(spending(page)).not.toContainText('BTC');
     expect(await ledgerOf()).toEqual(ledger);
+    await stepPicture();
   } finally {
     await testVenue('/test/ladder-mid', { symbol: SPOT, price: mid });
   }
@@ -544,6 +550,191 @@ test(`${J} #6 with the TEST tiers back, picks Cross: the precheck lists nothing 
   expect(await ledgerOf()).toEqual(ledger);
 });
 
+// ---- #7 #8: the collateral, and a long and a short in cross ----
+
+/** A limit order of the TEST cross long's size on XCRS-PERP, under this run's key. */
+const xcrsOrder = (tag, side, price, key) => ({
+  kind: 'place_order',
+  symbol: XCRS,
+  side,
+  type: 'limit',
+  amount: LONG,
+  price,
+  timeInForce: 'GTC',
+  reduceOnly: false,
+  clientOrderKey: `order:${J}:${tag}:${key}`,
+  builderFee: null,
+});
+
+/**
+ * The person's TEST cross long of 2 XCRS-PERP at 100, through our door, signed by their own key: a TEST other trader,
+ * cross on XCRS-PERP, rests an ask of 2 at 100; the person's setting is cross at 20x, and our builder fee is approved first.
+ */
+async function openLong(owner, tag) {
+  const venue = await venueNow();
+  const other = otherTraderKey(`${J}-${runId}-${tag}`);
+  await testDeposit(other.address.toLowerCase(), 'USDC', '100000', `${venue.chainId}:0x${randomBytes(32).toString('hex')}:0`);
+  const cross = { kind: 'update_leverage', symbol: XCRS, leverageBps: 200_000, marginMode: 'cross' };
+  await signedOnVenue(venue, other, cross);
+  await signedOnVenue(venue, other, xcrsOrder(tag, 'sell', '100', 'ask'));
+  // A market listed a moment ago may not be in the door's list yet: the same action, under the same key, until it takes it.
+  // Its last refusal is named if it never takes it (toPass alone reports only its timeout).
+  // The door is opened first, outside that budget: the person's sign-in waits for an unused authenticator step, up to
+  // 30 s when the last step's sign-in spent the one ahead, which inside the budget leaves no try at all.
+  await door();
+  let lastTry = null;
+  await expect(async () => {
+    try {
+      await signAndSend(cross, `leverage:${owner}:${XCRS}:cross`);
+    } catch (err) {
+      lastTry = err;
+      throw err;
+    }
+  })
+    .toPass({ timeout: 30_000, intervals: [2_000] })
+    .catch((err) => {
+      throw new Error(`${err.message}; the door's last answer: ${String(lastTry?.message ?? lastTry).slice(0, 600)}`);
+    });
+  const builder = (await (await door()).get('/api/v1/venue/status')).body.builder;
+  if (builder)
+    await signAndSend(
+      { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps },
+      `builder-approval:${owner}:${venue.id}:${builder.address}:${builder.feeBps}`,
+    );
+  const openKey = `order:${owner}:${J}:${tag}:open`;
+  await signAndSend({ ...xcrsOrder(tag, 'buy', '100', 'open'), timeInForce: 'IOC', clientOrderKey: openKey }, openKey);
+}
+
+test(`${J} #7 opens Collateral: USDC and BTC with the venue's haircuts and each one's credit value, as the venue reports them; buying power equals USDC plus BTC value times (1 minus the venue's haircut)`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(300_000);
+  const { owner, ledger } = state();
+  const venueName = (await venueInfo()).displayName;
+  // The venue's own record: USDC and BTC, each with its haircut and credit value; BTC's haircut above zero.
+  const record = (await venueRecord(owner, '/account-summary')).value;
+  expect(record.collateral.known).toBe(true);
+  const rows = record.collateral.value;
+  expect(rows.map((r) => r.asset)).toEqual(['USDC', 'BTC']);
+  const [usdc, btc] = rows;
+  expect(toUnits(btc.haircut) > 0n, `BTC haircut ${btc.haircut}`).toBe(true);
+  // Each credit value is its value times (1 minus its haircut), at the venue's figures; USDC is valued at its amount.
+  const ONE = toUnits('1');
+  for (const r of rows) expect(toUnits(r.creditValue)).toBe((toUnits(r.value) * (ONE - toUnits(r.haircut))) / ONE);
+  expect(toUnits(usdc.value)).toBe(toUnits(usdc.amount));
+  // Buying power: USDC plus BTC value times (1 minus the venue's haircut).
+  expect(toUnits(record.buyingPower)).toBe(toUnits(usdc.amount) + (toUnits(btc.value) * (ONE - toUnits(btc.haircut))) / ONE);
+
+  await openAccount(page);
+  const panel = trading(page).getByTestId('cross-collateral');
+  await panel.getByRole('button', { name: 'Collateral', exact: true }).click();
+  await expect(panel.getByRole('heading', { name: 'Collateral', exact: true })).toBeVisible();
+  await expect(panel).toContainText(`What ${venueName} counts as this account’s collateral, at its own haircuts`);
+  // The room's rows equal the venue's, cell by cell, as it reports them now.
+  await expect
+    .poll(
+      async () => {
+        const now = (await venueRecord(owner, '/account-summary')).value;
+        for (const r of now.collateral.value) {
+          const row = panel.locator(`tr[data-asset="${r.asset}"]`);
+          for (const [cell, want] of [
+            ['amount', r.amount],
+            ['value', r.value],
+            ['haircut', r.haircut],
+            ['credit', r.creditValue],
+          ])
+            if ((await row.locator(`[data-cell="${cell}"]`).getAttribute('data-value')) !== want) return `${r.asset} ${cell}`;
+        }
+        const bp = panel.getByTestId('buying-power');
+        if ((await bp.getAttribute('data-value')) !== now.buyingPower) return 'buying power';
+        return (await panel.locator('tr[data-asset]').count()) === now.collateral.value.length ? 'same' : 'rows';
+      },
+      { timeout: 30_000 },
+    )
+    .toBe('same');
+  const shown = (await venueRecord(owner, '/account-summary')).value;
+  await expect(panel.getByTestId('buying-power')).toHaveText(`Buying power: ${shown.buyingPower} USDC, from ${venueName}`);
+  await stepPicture();
+  expect(await ledgerOf()).toEqual(ledger);
+});
+
+test(`${J} #8 opens a TEST long on one perp and a TEST short on another, in cross: both positions show under the venue's one account margin ratio and one account liquidation level; no margin is locked per position`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(300_000);
+  const { owner, ledger } = state();
+  const venueName = (await venueInfo()).displayName;
+  const tag = randomBytes(4).toString('hex');
+  // The person's long: 2 XCRS-PERP at 100, through our door, signed by their own key.
+  await setMark('100');
+  await openLong(owner, tag);
+  // The person's short: 1 XCRB-PERP, cross at 20x, sold into the TEST ladder's bids, signed by their own key.
+  await signAndSend(
+    { kind: 'update_leverage', symbol: XCRB, leverageBps: 200_000, marginMode: 'cross' },
+    `leverage:${owner}:${XCRB}:cross:20`,
+  );
+  const shortKey = `order:${owner}:${J}:${tag}:short`;
+  await signAndSend(
+    {
+      kind: 'place_order',
+      symbol: XCRB,
+      side: 'sell',
+      type: 'limit',
+      amount: SHORT,
+      price: '99',
+      timeInForce: 'IOC',
+      reduceOnly: false,
+      clientOrderKey: shortKey,
+      builderFee: null,
+    },
+    shortKey,
+  );
+
+  // The venue's own record: a cross long and a cross short, neither with a liquidation price of its own; one account
+  // margin ratio and one account liquidation level over both.
+  const positions = (await venueRecord(owner, '/positions')).value.filter((p) => p.marginMode === 'cross');
+  const long = positions.find((p) => p.symbol === XCRS);
+  const short = positions.find((p) => p.symbol === XCRB);
+  expect(long).toMatchObject({ side: 'long', marginMode: 'cross', liquidationPrice: { known: false } });
+  expect(sameDecimal(long.size, LONG)).toBe(true);
+  expect(short).toMatchObject({ side: 'short', marginMode: 'cross', liquidationPrice: { known: false } });
+  expect(sameDecimal(short.size, SHORT)).toBe(true);
+  const summary = (await venueRecord(owner, '/account-summary')).value;
+  expect(summary.cross).not.toBeNull();
+  expect(summary.cross.marginRatio.known).toBe(true);
+  // No margin locked per position: neither holds margin apart from the account. Each one's margin is counted in the
+  // account's one cross equity, its free collateral plus both positions' margin and result, which backs them both.
+  const usdc = await usdcOf(owner);
+  expect(toUnits(summary.cross.equity)).toBe(
+    toUnits(usdc.free) + [long, short].reduce((sum, p) => sum + toUnits(p.margin) + toUnits(p.unrealisedPnl), 0n),
+  );
+
+  await openAccount(page);
+  const crossPanel = trading(page).getByTestId('cross-margin');
+  const now = (await venueRecord(owner, '/account-summary')).value.cross;
+  await expect(crossPanel.locator('[data-line="ratio"]')).toHaveAttribute('data-value', now.marginRatio.value, { timeout: 30_000 });
+  await expect(crossPanel.locator('[data-line="liquidation"] dd')).toHaveText(`${now.liquidationEquity} USDC`);
+  await expect(crossPanel.locator('[data-line="ratio"]')).toHaveCount(1);
+  await expect(crossPanel.locator('[data-line="liquidation"]')).toHaveCount(1);
+  const list = crossPanel.getByTestId('cross-positions');
+  await expect(list).toContainText(
+    `Each one draws on this account’s one equity: ${venueName} locks no margin to any one position apart from the account, and gives none a liquidation price of its own.`,
+  );
+  await expect(list.locator('tr[data-symbol]')).toHaveCount(2, { timeout: 30_000 });
+  for (const p of [long, short]) {
+    const row = list.locator(`tr[data-symbol="${p.symbol}"]`);
+    await expect(row).toHaveAttribute('data-side', p.side);
+    await expect(row.locator('[data-cell="size"]')).toHaveAttribute('data-value', p.size);
+    await expect(row.locator('[data-cell="entry"]')).toHaveAttribute('data-value', p.entryPrice);
+    await expect(row.locator('[data-cell="margin"]')).toHaveText(`${p.margin} USDC, used from the account’s equity`);
+    await expect(row.locator('[data-cell="liquidation"]')).toHaveText('At the account’s level');
+  }
+  await stepPicture();
+  expect(await ledgerOf()).toEqual(ledger);
+});
+
 // ---- #9 to #12: profit, and the move back out to spending ----
 
 const setMark = (price) => venueAt('/test/set-mark', { symbol: XCRS, price });
@@ -562,53 +753,11 @@ test(`${J} #9 closes the long at a TEST profit: the venue credits the realised p
   const tag = randomBytes(4).toString('hex');
   const spendingBefore = await partnerMain(userId);
   let ladderMid = null;
-  // TEST setup, not this step: a TEST other trader, cross on XCRS-PERP, resting an ask of 2 at 100; the person's cross
-  // long of 2 at 100 through our door, our builder fee approved first, each signed by the person's own key.
+  // TEST setup, not this step, where #8 left no long: the person's cross long of 2 XCRS-PERP at 100 (openLong).
   await setMark('100');
   try {
-    const other = otherTraderKey(`${J}-${runId}-${tag}`);
-    await testDeposit(other.address.toLowerCase(), 'USDC', '100000', `${venue.chainId}:0x${randomBytes(32).toString('hex')}:0`);
-    const cross = { kind: 'update_leverage', symbol: XCRS, leverageBps: 200_000, marginMode: 'cross' };
-    await signedOnVenue(venue, other, cross);
-    const order = (side, price, key) => ({
-      kind: 'place_order',
-      symbol: XCRS,
-      side,
-      type: 'limit',
-      amount: LONG,
-      price,
-      timeInForce: 'GTC',
-      reduceOnly: false,
-      clientOrderKey: `order:${J}:${tag}:${key}`,
-      builderFee: null,
-    });
-    await signedOnVenue(venue, other, order('sell', '100', 'ask'));
-    // A market listed a moment ago may not be in the door's list yet: the same action, under the same key, until it takes it.
-    // Its last refusal is named if it never takes it (toPass alone reports only its timeout).
-    // The door is opened first, outside that budget: the person's sign-in waits for an unused authenticator step, up to
-    // 30 s when the last step's sign-in spent the one ahead, which inside the budget leaves no try at all.
-    await door();
-    let lastTry = null;
-    await expect(async () => {
-      try {
-        await signAndSend(cross, `leverage:${owner}:${XCRS}:cross`);
-      } catch (err) {
-        lastTry = err;
-        throw err;
-      }
-    })
-      .toPass({ timeout: 30_000, intervals: [2_000] })
-      .catch((err) => {
-        throw new Error(`${err.message}; the door's last answer: ${String(lastTry?.message ?? lastTry).slice(0, 600)}`);
-      });
-    const builder = (await (await door()).get('/api/v1/venue/status')).body.builder;
-    if (builder)
-      await signAndSend(
-        { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps },
-        `builder-approval:${owner}:${venue.id}:${builder.address}:${builder.feeBps}`,
-      );
-    const openKey = `order:${owner}:${J}:${tag}:open`;
-    await signAndSend({ ...order('buy', '100', 'open'), timeInForce: 'IOC', clientOrderKey: openKey }, openKey);
+    const position0 = (await venueRecord(owner, '/positions')).value.find((p) => p.symbol === XCRS && p.side === 'long');
+    if (!position0) await openLong(owner, tag);
     const position = (await venueRecord(owner, '/positions')).value.find((p) => p.symbol === XCRS);
     expect(position).toMatchObject({ side: 'long', marginMode: 'cross' });
     expect(sameDecimal(position.size, LONG)).toBe(true);
@@ -623,7 +772,10 @@ test(`${J} #9 closes the long at a TEST profit: the venue credits the realised p
 
     // The step: the person closes the long, signed by their own key through our door.
     const closeKey = `order:${owner}:${J}:${tag}:close`;
-    await signAndSend({ ...order('sell', '109', 'close'), timeInForce: 'IOC', reduceOnly: true, clientOrderKey: closeKey }, closeKey);
+    await signAndSend(
+      { ...xcrsOrder(tag, 'sell', '109', 'close'), timeInForce: 'IOC', reduceOnly: true, clientOrderKey: closeKey },
+      closeKey,
+    );
     await expect.poll(async () => (await venueRecord(owner, '/positions')).value.find((p) => p.symbol === XCRS) ?? null).toBeNull();
     // The close's own fills: the ones the venue reports a realised result on (the open's has none).
     const closing = (await venueRecord(owner, '/fills', { since })).value.filter((f) => f.symbol === XCRS && f.realisedPnl !== null);
@@ -910,4 +1062,133 @@ test(`${J} #12 opens the trading account statement: every move, fill and fee wit
   // The file the job fingerprinted lists the venue's side the same: each fill and the withdrawal by their references.
   expect(sameDecimal(String(job.rows.trades), String(fills.length))).toBe(true);
   expect(await (await door()).balances()).toEqual(ledger);
+});
+
+// ---- #13: portfolio margin, offered by the venue's own rule on a second account and switched by one signed action ----
+
+test(`${J} #13 opens the margin mode on a second TEST venue account with no open position, open order or TWAP and the account value the venue's portfolio-margin rule asks for, and switches it: the venue's portfolio-margin mode is offered with the venue's own figures and switched by one signed venue action`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(300_000);
+  const { owner, ledger } = state();
+  const venue = await venueNow();
+  const venueName = (await venueInfo()).displayName;
+  const firstBefore = (await venueRecord(owner, '/account-mode')).value;
+  // The second TEST venue account: a second TEST wallet of the person's, kept for the run.
+  let { secondKey } = state();
+  if (!secondKey) {
+    secondKey = testWalletKey();
+    run.write({ secondKey });
+  }
+  const second = privateKeyToAccount(secondKey).address.toLowerCase();
+  expect(second).not.toBe(owner);
+  // TEST funding: more than the account value the venue's own rule asks for, read from the venue, never a figure of ours.
+  const rule = (await venueRecord(second, '/account-mode')).value.portfolioMargin;
+  expect(rule, `${venueName} reports its portfolio-margin rule`).toBeTruthy();
+  expect(rule.minAccountValue).not.toBeNull();
+  const needed = toUnits(rule.minAccountValue) - toUnits(rule.accountValue ?? '0');
+  if (needed >= 0n)
+    await testDeposit(second, rule.asset, fromUnits(needed + toUnits('1000')), `${venue.chainId}:0x${randomBytes(32).toString('hex')}:0`);
+  // The venue's own record: no open position or order, and the account eligible by its rule.
+  expect((await venueRecord(second, '/positions')).value.filter((p) => toUnits(p.size) !== 0n)).toEqual([]);
+  expect((await venueRecord(second, '/open-orders')).value).toEqual([]);
+  const before = (await venueRecord(second, '/account-mode')).value;
+  expect(before.mode).not.toBe('portfolio_margin');
+  expect(before.portfolioMargin).toMatchObject({ blocking: [], eligible: true });
+  const pm = before.portfolioMargin;
+
+  const wallet = await openAccount(page, { walletKey: secondKey });
+  expect(wallet.address.toLowerCase()).toBe(second);
+  const panel = page.getByTestId('account-mode');
+  await expect(panel.getByTestId('account-mode-line')).toHaveAttribute('data-value', before.mode, { timeout: 30_000 });
+  // Offered, with the venue's own rule in its words and its own figures.
+  const offer = panel.getByTestId('portfolio-margin');
+  await expect(offer).toHaveAttribute('data-state', 'offered', { timeout: 20_000 });
+  await expect(offer.getByTestId('pm-rule')).toHaveText(`${venueName}’s rule: ${pm.rule}`);
+  const figures = offer.getByTestId('pm-figures');
+  await expect.poll(async () => sameDecimal(await figures.getAttribute('data-account-value'), pm.accountValue)).toBe(true);
+  await expect.poll(async () => sameDecimal(await figures.getAttribute('data-min'), pm.minAccountValue)).toBe(true);
+  await expect(figures).toHaveText(
+    `${venueName} counts this account’s value at ${pm.accountValue} ${pm.asset}; its rule asks for more than ${pm.minAccountValue} ${pm.asset}.`,
+  );
+  await expect(offer.getByTestId('pm-verdict')).toHaveText(
+    `${venueName} offers portfolio margin on this account now. Switching is one venue action your wallet signs.`,
+  );
+
+  // Switched by one signed venue action: the person's own wallet signs once.
+  const signs = () => wallet.requests.filter((r) => r.method === 'eth_signTypedData_v4').length;
+  const asked = signs();
+  const calls = doorCalls(page);
+  const sw = panel.getByTestId('mode-switch');
+  await sw.getByTestId('mode-switch-portfolio_margin').click();
+  await expect(sw.getByTestId('mode-switch-review').locator('p')).toHaveText(
+    `Your wallet signs one venue action to switch this account at ${venueName} to portfolio margin.`,
+  );
+  await sw.getByTestId('mode-switch-sign').click();
+  await continueInWallet(page);
+  const result = sw.getByTestId('mode-switch-result');
+  await expect(result).toHaveText(`${venueName} now holds this account in portfolio margin mode.`, { timeout: 30_000 });
+  await expect(result).toHaveAttribute('data-accepted', 'true');
+  expect(signs()).toBe(asked + 1);
+  expect(calls.of('prepare').map((c) => c.body.intent)).toEqual([
+    expect.objectContaining({ kind: 'set_account_mode', mode: 'portfolio_margin' }),
+  ]);
+  expect(calls.of('submit')).toHaveLength(1);
+  // The venue holds the second account in portfolio margin; the first account is as it was.
+  expect((await venueRecord(second, '/account-mode')).value.mode).toBe('portfolio_margin');
+  expect((await venueRecord(owner, '/account-mode')).value.mode).toBe(firstBefore.mode);
+  await expect(panel.getByTestId('account-mode-line')).toHaveText('Account mode: portfolio margin', { timeout: 20_000 });
+  await expect(offer).toHaveAttribute('data-state', 'current');
+  await stepPicture();
+  expect(await ledgerOf()).toEqual(ledger);
+});
+
+// ---- #14: portfolio margin, not available on the first account, by the venue's own rule ----
+
+test(`${J} #14 opens the margin mode on the first account, which still holds the short from step 8: shown as not available, with the venue's rule as the venue states it (no open positions, orders or TWAPs; the account value it asks for), never a figure of ours`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(300_000);
+  const { owner, ledger } = state();
+  const venueName = (await venueInfo()).displayName;
+  // The venue's own record: the first account still holds #8's short, and its rule holds the account back.
+  const open = (await venueRecord(owner, '/positions')).value.filter((p) => toUnits(p.size) !== 0n);
+  const short = open.find((p) => p.symbol === XCRB);
+  expect(short, `${venueName} still holds #8's short on ${XCRB}`).toMatchObject({ side: 'short' });
+  expect(sameDecimal(short.size, SHORT)).toBe(true);
+  const before = (await venueRecord(owner, '/account-mode')).value;
+  expect(before.mode).not.toBe('portfolio_margin');
+  const pm = before.portfolioMargin;
+  expect(pm, `${venueName} reports its portfolio-margin rule`).toBeTruthy();
+  expect(pm.eligible).toBe(false);
+  expect(pm.accountValue, `${venueName} counts the account's value`).not.toBeNull();
+  expect(pm.blocking).toContain(`${open.length} open position${open.length === 1 ? '' : 's'}`);
+
+  const calls = doorCalls(page);
+  await openAccount(page);
+  const panel = page.getByTestId('account-mode');
+  await expect(panel.getByTestId('account-mode-line')).toHaveAttribute('data-value', before.mode, { timeout: 30_000 });
+  // Not available, with the venue's rule in its words, its two figures and what it says holds the account back.
+  const offer = panel.getByTestId('portfolio-margin');
+  await expect(offer).toHaveAttribute('data-state', 'not-available', { timeout: 20_000 });
+  await expect(offer.getByTestId('pm-rule')).toHaveText(`${venueName}’s rule: ${pm.rule}`);
+  const figures = offer.getByTestId('pm-figures');
+  await expect.poll(async () => sameDecimal(await figures.getAttribute('data-min'), pm.minAccountValue)).toBe(true);
+  await expect.poll(async () => sameDecimal(await figures.getAttribute('data-account-value'), pm.accountValue)).toBe(true);
+  await expect(figures).toHaveText(
+    `${venueName} counts this account’s value at ${pm.accountValue} ${pm.asset}; its rule asks for more than ${pm.minAccountValue} ${pm.asset}.`,
+  );
+  const verdict = offer.getByTestId('pm-verdict');
+  await expect(verdict).toHaveAttribute('role', 'alert');
+  await expect(verdict).toHaveText(
+    `Portfolio margin is not available on this account now: ${pm.blocking.join('; ')}, as ${venueName} states it.`,
+  );
+  // Opening it signs and sends nothing; the venue holds the account as it was.
+  expect(calls.of('prepare')).toEqual([]);
+  expect(calls.of('submit')).toEqual([]);
+  expect((await venueRecord(owner, '/account-mode')).value.mode).toBe(before.mode);
+  await stepPicture();
+  expect(await ledgerOf()).toEqual(ledger);
 });

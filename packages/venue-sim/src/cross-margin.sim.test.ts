@@ -3,7 +3,7 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import { type PreparedVenueAction, type UserVenueAccount, type VenueIntent } from '@intafaced/venue-contracts';
-import { CROSS_RULE, TEST_CROSS_TIERS, TEST_INSURANCE_FUND_START, TestVenueSimulator } from './simulator.js';
+import { CROSS_RULE, TEST_CROSS_HAIRCUTS, TEST_CROSS_TIERS, TEST_INSURANCE_FUND_START, TestVenueSimulator } from './simulator.js';
 import { TEST_VENUE_MARKETS } from './http-server.js';
 import type { TestVenueTypedData } from './signing.js';
 
@@ -205,5 +205,52 @@ describe('TEST venue cross margin (J-derivatives-26)', () => {
     w.sim.switches.crossTiersUnpublished = false;
     await w.run(who, account, { kind: 'update_leverage', symbol: 'XCRS-PERP', leverageBps: 200_000, marginMode: 'cross' });
     expect((await w.sim.accountSummary(account)).value.marginMode).toBe('cross');
+  });
+
+  it('reports its cross collateral at the best bid with its haircut, and buying power as their credit values (J-derivatives-25 #7)', async () => {
+    const spot = TEST_VENUE_MARKETS.find((m) => m.symbol === 'BTC-USDC')!;
+    const sim = new TestVenueSimulator({ clock: () => new Date(Date.UTC(2026, 10, 29)), markets: [XCRS, spot] });
+    const maker = testWallet('jd25-seven-maker');
+    const makerAccount: UserVenueAccount = { venueId: sim.venue.id, owner: maker.address, subAccount: null };
+    sim.deposit(makerAccount, 'USDC', a('100000'), 'chain:jd25-seven:maker');
+    const who = testWallet('jd25-seven');
+    const account: UserVenueAccount = { venueId: sim.venue.id, owner: who.address, subAccount: null };
+    sim.deposit(account, 'USDC', a('590'), 'chain:jd25-seven:usdc');
+    // No bid on BTC-USDC yet: BTC has nothing to be valued at, so it is left out, never guessed.
+    sim.deposit(account, 'BTC', a('0.00999'), 'chain:jd25-seven:btc');
+    expect((await sim.accountSummary(account)).value.collateral).toEqual({
+      known: true,
+      value: [{ asset: 'USDC', amount: a('590'), value: a('590'), haircut: a('0'), creditValue: a('590') }],
+    });
+    for (const [price, key] of [
+      ['19990', 'maker:low'],
+      ['20000', 'maker:best'],
+    ] as const) {
+      const intent: VenueIntent = {
+        kind: 'place_order',
+        symbol: 'BTC-USDC',
+        side: 'buy',
+        type: 'limit',
+        amount: a('0.1'),
+        price: a(price),
+        timeInForce: 'GTC',
+        reduceOnly: false,
+        clientOrderKey: key,
+        builderFee: null,
+      };
+      const prepared = await sim.prepare(makerAccount, maker.signer, intent);
+      expect(await sim.submit(prepared, await maker.sign(prepared))).toMatchObject({ accepted: true });
+    }
+    const summary = (await sim.accountSummary(account)).value;
+    // BTC at the best bid of 20000: 199.8 USDC, less its TEST haircut of 10%: 179.82.
+    expect(TEST_CROSS_HAIRCUTS.get('BTC')).toBe(a('0.1'));
+    expect(summary.collateral).toEqual({
+      known: true,
+      value: [
+        { asset: 'USDC', amount: a('590'), value: a('590'), haircut: a('0'), creditValue: a('590') },
+        { asset: 'BTC', amount: a('0.00999'), value: a('199.8'), haircut: a('0.1'), creditValue: a('179.82') },
+      ],
+    });
+    expect(summary.buyingPower).toBe(a('769.82'));
   });
 });

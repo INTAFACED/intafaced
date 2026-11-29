@@ -9,8 +9,9 @@ import type { ChainReadMethod, ClientFailure, EmbeddedWalletClient } from './pro
  * nothing new is sent to any INTAFACED service (the client talks only to the person's provider).
  *
  * The chain: an embedded key signs for any chain, so the provider starts on the app's chain and accepts a switch to any
- * chain the room names (`wallet_switchEthereumChain`). It reads and sends only on the chain its provider's own
- * connection is on: a read or a send on another chain is refused (4901), never answered from the wrong chain.
+ * chain the room names (`wallet_switchEthereumChain`). Its provider reads each chain through that chain's own node,
+ * so after a switch the reads follow the wallet's chain; a chain whose node answers for another chain is refused
+ * (4901), and one with no node answering is refused (4900): never answered from the wrong chain.
  */
 
 /** An EIP-1193 error: `code` is the standard's (4001 rejected, 4100 unauthorised, 4200 unsupported, 4900/4901 disconnected). */
@@ -95,17 +96,18 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
   const emit = (event: string, ...args: unknown[]) => {
     for (const listener of listeners.get(event) ?? []) listener(...args);
   };
-  // The chain the provider's own connection reads and sends on, asked once; null when it does not answer.
-  let connected: Promise<number | null> | null = null;
-  const connectionChain = () => {
-    connected ??= client.read('eth_chainId', []).then(parseChainId, () => null);
-    return connected.then((id) => {
-      if (id === null) connected = null; // not answered: ask again next time
+  // The chain each of the provider's connections reads and sends on, asked once per chain; null when it does not answer.
+  const connected = new Map<number, Promise<number | null>>();
+  const connectionChain = (on: number) => {
+    const asked = connected.get(on) ?? client.read('eth_chainId', [], on).then(parseChainId, () => null);
+    connected.set(on, asked);
+    return asked.then((id) => {
+      if (id === null) connected.delete(on); // not answered: ask again next time
       return id;
     });
   };
   const onConnectionChain = async (what: string) => {
-    const on = await connectionChain();
+    const on = await connectionChain(chainId);
     if (on === null)
       throw new ProviderRpcError(DISCONNECTED, `The wallet provider's chain connection is not answering, so the ${what} was not made.`);
     if (on !== chainId)
@@ -186,7 +188,7 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
         if ((tx.data !== undefined && !isHex(tx.data)) || (tx.value !== undefined && !isHex(tx.value)))
           throw new ProviderRpcError(INVALID_PARAMS, 'The data and value must be hex. Nothing was sent.');
         await onConnectionChain('transaction');
-        const count = quantity(await client.read('eth_getTransactionCount', [address, 'pending']));
+        const count = quantity(await client.read('eth_getTransactionCount', [address, 'pending'], chainId));
         if (count === null) throw new ProviderRpcError(DISCONNECTED, "The wallet's nonce could not be read. Nothing was sent.");
         const sent = await client.sendTransaction(walletId, {
           chainId,
@@ -201,7 +203,7 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
       default: {
         if (!READS.has(method)) throw new ProviderRpcError(UNSUPPORTED_METHOD, `This wallet does not offer ${method}.`);
         await onConnectionChain('read');
-        const result = await client.read(method as ChainReadMethod, args);
+        const result = await client.read(method as ChainReadMethod, args, chainId);
         if (result === null) throw new ProviderRpcError(DISCONNECTED, `The wallet provider could not answer ${method}.`);
         return result;
       }

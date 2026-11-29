@@ -94,7 +94,7 @@ fn build_clock(clock: fn() -> i64) -> MatchingEngine {
 /// The engine's journal, copied record for record.
 fn copy_journal(engine: &MatchingEngine) -> MemoryJournal {
     let mut journal = MemoryJournal::new();
-    for r in engine.journal().read() {
+    for r in engine.journal().read().unwrap() {
         journal.append(&JournalCommand(r.0.clone())).unwrap();
     }
     journal
@@ -132,6 +132,7 @@ fn kinds(engine: &MatchingEngine) -> Vec<String> {
     engine
         .journal()
         .read()
+        .unwrap()
         .iter()
         .map(|r| r.kind().unwrap_or("").to_owned())
         .collect()
@@ -598,6 +599,7 @@ mod mass_cancel {
         let record = engine
             .journal()
             .read()
+            .unwrap()
             .iter()
             .find(|r| r.kind() == Some("mass_cancel"))
             .unwrap()
@@ -774,7 +776,7 @@ mod close_position {
         );
 
         engine.close_position(MARKET, CLOSE, "desk", None).unwrap();
-        let record = engine.journal().read().last().unwrap().clone();
+        let record = engine.journal().read().unwrap().last().unwrap().clone();
         assert_eq!(record.kind(), Some("submit"));
         let flatten = from_wire(record.field("order").unwrap()).unwrap();
 
@@ -1716,7 +1718,7 @@ mod core_tif {
         assert!(cancelled.cancelled);
         assert!(live_ids(&engine).is_empty());
 
-        let records = engine.journal().read().len();
+        let records = engine.journal().read().unwrap().len();
         let reuse = engine
             .submit(
                 MARKET,
@@ -1729,7 +1731,7 @@ mod core_tif {
             )
             .unwrap();
         assert_reuse(&reuse);
-        assert_eq!(engine.journal().read().len(), records);
+        assert_eq!(engine.journal().read().unwrap().len(), records);
         assert!(live_ids(&engine).is_empty());
 
         let other = engine
@@ -1784,6 +1786,7 @@ mod core_tif {
         let submitted = engine
             .journal()
             .read()
+            .unwrap()
             .iter()
             .find(|r| r.kind() == Some("submit"))
             .unwrap()
@@ -1808,7 +1811,7 @@ mod core_tif {
             .unwrap();
         assert_reuse(&reuse);
         assert_eq!(live_ids(&recovered), strs(&[CLID_FIRST]));
-        assert_eq!(recovered.journal().read().len(), 1);
+        assert_eq!(recovered.journal().read().unwrap().len(), 1);
 
         let other_env = recovered
             .submit(
@@ -1955,6 +1958,7 @@ mod core_tif {
         let record = engine
             .journal()
             .read()
+            .unwrap()
             .iter()
             .rev()
             .find(|r| r.kind() == Some("submit"))

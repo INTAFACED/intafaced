@@ -364,7 +364,7 @@ class FixAcceptorSessionTest {
                     posts.incrementAndGet();
                     return new MatchingSubmitPort.Transport.Response(
                             200, "{\"accepted\":true,\"sequence\":9}");
-                });
+                }).withLifecycleProof(TestLifecycleProof.SOURCE);
         return new FixSessionApplication(new FixGatewayAdapter(), matching);
     }
 

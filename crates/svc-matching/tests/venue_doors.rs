@@ -393,13 +393,21 @@ fn kinds(door: &MatchingDoor) -> Vec<String> {
     door.engine()
         .journal()
         .read()
+        .unwrap()
         .iter()
         .map(|r| r.kind().unwrap_or("").to_owned())
         .collect()
 }
 
 fn last_record(door: &MatchingDoor) -> Json {
-    door.engine().journal().read().last().unwrap().0.clone()
+    door.engine()
+        .journal()
+        .read()
+        .unwrap()
+        .last()
+        .unwrap()
+        .0
+        .clone()
 }
 
 /// A refusal before the engine: 400 with the code and nothing journalled.
@@ -2074,6 +2082,7 @@ fn session_cancels_tagged_rests_and_refuses_a_later_tagged_submit() {
         .engine()
         .journal()
         .read()
+        .unwrap()
         .iter()
         .find(|r| r.kind() == Some("session_dead"))
         .map(|r| r.field("sessionId").cloned());
@@ -2356,6 +2365,7 @@ fn surveillance_lists_self_trade_opened_on_the_matching_door() {
         .engine()
         .journal()
         .read()
+        .unwrap()
         .iter()
         .filter(|r| r.kind() == Some("open_surveillance"))
         .map(|r| r.0.clone())

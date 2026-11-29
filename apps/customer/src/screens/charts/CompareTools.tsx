@@ -13,7 +13,7 @@ import type { DeskMarket } from '../trade/desk/market';
 import { zoneName } from '../trade/desk/time';
 import { barsCsv, chartLink, fileStem, visibleBars } from './chart-files';
 import type { ChartHost, ChartSeries } from './chart-host';
-import { percentBase, rebasePoints, type ChartStyle, type DrawnPoint } from './chart-style';
+import { firstHeldValue, percentBase, rebasePoints, type ChartStyle, type DrawnPoint } from './chart-style';
 import { chartsCopy } from './copy';
 import { OWNER_VALUE_UNSET, ownerValue, useChartOwnerValues } from './owner-values';
 
@@ -80,11 +80,11 @@ function CompareLine({
       return;
     }
     line?.setData(percent && base !== null ? rebasePoints(points, base) : points);
-    const at = line?.dataByIndex(0) as { value?: number } | null | undefined;
+    const first = line ? firstHeldValue(line) : undefined;
     onReport(symbol, {
       state: 'ready',
       base: percent && base !== null ? String(base) : '',
-      first: percent && typeof at?.value === 'number' ? at.value.toFixed(2) : '',
+      first: percent && first !== undefined ? first.toFixed(2) : '',
     });
   }, [read, symbol, onReport, host, percent]);
   return null;

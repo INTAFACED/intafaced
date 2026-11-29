@@ -18,6 +18,8 @@
     reason = "a test: a failure is the point"
 )]
 
+use crate::spawned;
+
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::process::{Command, Stdio};
@@ -377,13 +379,6 @@ fn fake_nats() -> u16 {
     port
 }
 
-fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
-}
 /// A stand-in svc-identity: each request it receives (method, target, headers, body) is sent on, and answered 503.
 fn fake_identity() -> (u16, mpsc::Receiver<HttpRequest>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -493,7 +488,6 @@ fn the_binary_under_keypair_signs_its_halt_all_approval_consume_with_its_own_key
     std::fs::create_dir_all(&dir).unwrap();
     let nats = fake_nats();
     let (identity, consumed) = fake_identity();
-    let port = free_port();
     let secret = secret();
     let mut child = Command::new(env!("CARGO_BIN_EXE_svc-matching"))
         .env_clear()
@@ -510,12 +504,13 @@ fn the_binary_under_keypair_signs_its_halt_all_approval_consume_with_its_own_key
         .env("S2S_SIGNING_KID", "svc-matching.a")
         .env("S2S_SIGNING_KEY", pkcs8(&seeds[0]))
         .env("HTTP_HOST", "127.0.0.1")
-        .env("HTTP_PORT", port.to_string())
-        .env("LOG_LEVEL", "error")
-        .stdout(Stdio::null())
+        .env("HTTP_PORT", "0")
+        .env("LOG_LEVEL", "info")
+        .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
+    let port = spawned::bound_port(&mut child);
 
     let body = Json::obj([
         ("operatorId", Json::str("ops-1")),

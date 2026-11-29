@@ -454,11 +454,9 @@ fn amount(s: &str) -> Result<Amount, FeedError> {
     parse_amount(s).map_err(|e| FeedError::Other(StoreError::new(e, None)))
 }
 
-/// `readFilter`.
-fn read_filter(q: &Query) -> Result<Filter, FeedError> {
-    if q.tax_year.is_some() {
-        return Err(FeedError::TaxYearUnset);
-    }
+/// The range a UTC calendar year narrows `from` and `to` to (`year`), to the millisecond: a bound already inside the
+/// year is kept, so a range that ends before the year or starts after it is empty. Without a year, `from` and `to`.
+pub fn year_range(q: &Query) -> (Option<String>, Option<String>) {
     let mut from = q.from.clone();
     let mut to = q.to.clone();
     if let Some(year) = q.year {
@@ -478,6 +476,15 @@ fn read_filter(q: &Query) -> Result<Filter, FeedError> {
             to = Some(year_to.iso());
         }
     }
+    (from, to)
+}
+
+/// `readFilter`.
+fn read_filter(q: &Query) -> Result<Filter, FeedError> {
+    if q.tax_year.is_some() {
+        return Err(FeedError::TaxYearUnset);
+    }
+    let (from, to) = year_range(q);
     let f = Filter {
         kind: q.kind.clone(),
         direction: non_empty(q.direction.as_ref()),

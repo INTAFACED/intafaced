@@ -93,8 +93,14 @@ export const LAUNCH_ORDER = 1;
  * J-p2p-21 left it once its seller held nothing in our ledger and svc-p2p followed the custody switch: custody off, a
  * sell ad's total is not checked against a ledger balance (there is none), and the ledger escrow is refused by name
  * (`p2p.ledger_escrow_off`), so the contract is the escrow.
+ * J-portfolio-03 left it once J-portfolio-03.pw.mjs, its custodial branch on our own ledger with a person funded through
+ * it, became J-portfolio-03-custodial.pw.mjs; all eight steps are proven in J-portfolio-03-venue.pw.mjs. Its tests keep
+ * their pass on main across the rename (journey-verdict.mjs testOfKey).
+ * J-cex-spot-15-api left it once #10's files came from the venue's public prints and book on a market we list, as
+ * svc-trade reads them (spot/venue-history.ts), with our own book off. Today's files of our own matching sequence are
+ * checked in J-cex-spot-15-custodial.pw.mjs (CUSTODIAL_PART).
  */
-export const NOT_YET_OFF = new Set(['J-cex-spot-15-algo', 'J-cex-spot-15-api', 'J-portfolio-03', 'J-support-public-20']);
+export const NOT_YET_OFF = new Set(['J-cex-spot-15-algo', 'J-support-public-20']);
 
 /** A launch-desk part file of custodial checks (custody on by design): `<journey>-custodial.pw.mjs` keeps today's switch. */
 export const CUSTODIAL_PART = /-custodial\.pw\.mjs$/;
