@@ -810,11 +810,13 @@ test(`${J} #10 downloads historical tick, book and trade data: a file for a publ
   await expect(page.getByRole('heading', { name: 'Data downloads', level: 1, exact: true })).toBeVisible();
   const table = page.getByTestId('history-datasets-table');
   await expect(table).toBeVisible();
-  const final = await (await page.request.get(list)).json();
-  for (const manifest of final.datasets) {
+  // Each row shows the checksum of the very bytes downloaded above: an open window keeps the file first published.
+  for (const kind of ['trades', 'candles', 'book_snapshots']) {
+    const manifest = byKind[kind];
     const row = table.locator(`tbody tr[data-dataset-id="${manifest.id}"]`);
     await expect(row).toHaveCount(1);
-    await expect(row.getByTestId(`checksum-${manifest.id}`)).toHaveText(/^[0-9a-f]{64}$/);
+    await expect(row).toHaveAttribute('data-sha256', manifest.sha256);
+    await expect(row.getByTestId(`checksum-${manifest.id}`)).toHaveText(manifest.sha256);
     await expect(row.getByTestId(`download-${manifest.id}`)).toHaveAttribute('href', manifest.downloadPath);
   }
   await expect(page.getByRole('main')).toContainText(VENUE_PROVENANCE);
