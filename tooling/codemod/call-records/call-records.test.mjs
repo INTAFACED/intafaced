@@ -2081,6 +2081,46 @@ test("portable: a refine whose words are a const, in its file or imported, is na
   assert.match(written, /code_holds: \{ at: "input\.code", says: "a code is short" \}/);
 });
 
+test("portable: a refine whose message object is a const is named in its words (svc-pay's restrictedOnlyMessage)", async () => {
+  const { plan } = await import('./portable.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'call-records-portable-'));
+  writeFileSync(join(dir, 'words.ts'), "export const ONE = { error: 'one of a or b' };\n");
+  writeFileSync(
+    join(dir, 'category.ts'),
+    [
+      "import { z } from 'zod';",
+      "import { ONE } from './words.js';",
+      "const restrictedOnlyMessage = { message: 'extras belong to a restricted category only', path: ['class'] };",
+      'const restrictedOnly = (c: { class: string; extra: number }) => c.class === "restricted" || c.extra === 0;',
+      'export const inputSchema = z.object({ class: z.string(), extra: z.number() }).strict().refine(restrictedOnly, restrictedOnlyMessage);',
+      'export const pickSchema = z.object({ a: z.string().optional(), b: z.string().optional() }).refine((v) => !!v.a !== !!v.b, ONE);',
+      '',
+    ].join('\n'),
+  );
+  const record = join(dir, 'category-procedures.ts');
+  writeFileSync(
+    record,
+    [
+      "import { inputSchema, pickSchema } from './category.js';",
+      "export const R = defineProcedure({ name: 'x.preview', input: inputSchema, output: NO_INPUT, samples: [] });",
+      "export const P = defineProcedure({ name: 'x.pick', input: pickSchema, output: NO_INPUT, samples: [] });",
+      '',
+    ].join('\n'),
+  );
+  const refine = '(.refine/.superRefine (a TypeScript predicate the export drops))';
+  const { edits, left } = plan(
+    {
+      r: `x.preview.input cannot be exported without losing meaning: input ${refine}`,
+      p: `x.pick.input cannot be exported without losing meaning: input ${refine}`,
+    },
+    [record],
+  );
+  assert.deepEqual(left, []);
+  const written = [...edits.get(record).edits.values()].map((e) => e.text).join('');
+  assert.match(written, /input_holds: \{ at: "input", says: "extras belong to a restricted category only" \}/);
+  assert.match(written, /pick_holds: \{ at: "input", says: "one of a or b" \}/);
+});
+
 test("portable: a refine whose words are a template is named in them, a helper's parameters filled from each call (svc-pay's words(3, 2000))", async () => {
   const { plan } = await import('./portable.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'call-records-portable-'));
