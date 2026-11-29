@@ -42749,6 +42749,11 @@
               }
             },
             "required": ["id", "rawId", "type", "response"]
+          },
+          "deviceKey": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 128
           }
         },
         "required": ["identifier", "credential"],
