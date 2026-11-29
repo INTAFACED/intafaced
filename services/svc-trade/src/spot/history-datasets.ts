@@ -5,6 +5,9 @@
  * append-only corrections for trades (from `trade.fills` via `publicTapePrint`), 1m candles (from real taker fills),
  * and book snapshots (captured at the owner-published `TRADE_HISTORY_BOOK_INTERVAL_MS`).
  *
+ * With our own book off (the launch desk), the files are instead the outside venue's public prints and book on a market we
+ * list, as svc-trade read them (`venue-history.ts`); both kinds share the manifests, the download door and the encoding.
+ *
  * Public market data only: no account identifier and no order id ever appear in a dataset row.
  */
 import { createHash } from 'node:crypto';
@@ -14,6 +17,7 @@ import { z } from 'zod';
 import {
   HISTORY_PROVENANCE,
   HISTORY_SCHEMA_VERSION,
+  HISTORY_VENUE_PROVENANCE,
   TRADE_HISTORY_BOOK_INTERVAL_UNSET,
   TRADE_HISTORY_DATASET_NOT_FOUND,
   historyGapSchema,
@@ -23,6 +27,7 @@ import {
   type HistoryDatasetManifest,
   type HistoryGap,
   type HistorySchemasResponse,
+  type HistorySource,
 } from '@intafaced/contracts/trade-history';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { publicTapePrint } from './public-tape.js';
@@ -133,28 +138,49 @@ export function computeSequenceCompleteness(
   return { firstSequence, lastSequence, completenessPct: `${whole}.${frac}`, gaps };
 }
 
-/** Documented public schemas served by GET /api/v1/history/schemas. */
-export function publishedHistorySchemas(): HistorySchemasResponse {
-  return {
+/** The words a schema uses for where its rows come from, by source. */
+const SOURCE_WORDS = {
+  own_book: {
     provenance: HISTORY_PROVENANCE,
+    tradeId: 'Public tape id (the engine match sequence as a string; never an order or account id).',
+    tradeSequence: 'Monotonic matching engine sequence number for this market.',
+    side: 'Taker side: "buy" or "sell".',
+    bookSequence: 'Matching engine book sequence at capture time.',
+    candleOrder: 'engine sequence',
+  },
+  venue: {
+    provenance: HISTORY_VENUE_PROVENANCE,
+    tradeId: "The venue's own trade id for the print (never an order or account id).",
+    tradeSequence:
+      "INTAFACED's reading order for this market's prints: each print is numbered once, when first read. A gap in the manifest runs between two kept prints where the venue may have printed more.",
+    side: 'Taker side as the venue publishes it: "buy", "sell", or null where the venue does not say.',
+    bookSequence: "INTAFACED's capture number for this book snapshot.",
+    candleOrder: 'trade time, then reading order',
+  },
+} as const satisfies Record<HistorySource, Record<string, string>>;
+
+/** Documented public schemas served by GET /api/v1/history/schemas, for the source the files come from. */
+export function publishedHistorySchemas(source: HistorySource = 'own_book'): HistorySchemasResponse {
+  const w = SOURCE_WORDS[source];
+  const common = {
+    schemaVersion: HISTORY_SCHEMA_VERSION,
+    format: 'ndjson',
+    compression: 'gzip',
+    checksumAlgorithm: 'sha256',
+    provenance: w.provenance,
+  } as const;
+  return {
+    provenance: w.provenance,
     schemas: [
       {
         kind: 'trades',
-        schemaVersion: HISTORY_SCHEMA_VERSION,
-        format: 'ndjson',
-        compression: 'gzip',
-        checksumAlgorithm: 'sha256',
-        provenance: HISTORY_PROVENANCE,
+        ...common,
         fields: [
           { name: 'schemaVersion', type: 'string', description: 'Schema version identifier ("1").' },
           { name: 'symbol', type: 'string', description: 'Market symbol (e.g. BTC/USDT).' },
-          {
-            name: 'id',
-            type: 'string',
-            description: 'Public tape id (the engine match sequence as a string; never an order or account id).',
-          },
-          { name: 'sequence', type: 'integer', description: 'Monotonic matching engine sequence number for this market.' },
-          { name: 'side', type: 'string', description: 'Taker side: "buy" or "sell".' },
+          { name: 'id', type: 'string', description: w.tradeId },
+          { name: 'sequence', type: 'integer', description: w.tradeSequence },
+          { name: 'side', type: 'string', description: w.side },
           { name: 'price', type: 'decimal_string', description: 'Execution price as an exact decimal string.' },
           { name: 'qty', type: 'decimal_string', description: 'Executed base quantity as an exact decimal string.' },
           { name: 'quoteAmount', type: 'decimal_string', description: 'Executed quote notional as an exact decimal string.' },
@@ -163,35 +189,27 @@ export function publishedHistorySchemas(): HistorySchemasResponse {
       },
       {
         kind: 'candles',
-        schemaVersion: HISTORY_SCHEMA_VERSION,
-        format: 'ndjson',
-        compression: 'gzip',
-        checksumAlgorithm: 'sha256',
-        provenance: HISTORY_PROVENANCE,
+        ...common,
         fields: [
           { name: 'schemaVersion', type: 'string', description: 'Schema version identifier ("1").' },
           { name: 'symbol', type: 'string', description: 'Market symbol.' },
           { name: 'timeframe', type: 'string', description: 'Candle bucket interval ("1m").' },
           { name: 'openTimeMs', type: 'integer', description: 'Bucket start time in Unix milliseconds.' },
           { name: 'openTime', type: 'iso8601_utc', description: 'Bucket start time in UTC ISO-8601.' },
-          { name: 'open', type: 'decimal_string', description: 'First trade price in the bucket, ordered by engine sequence.' },
+          { name: 'open', type: 'decimal_string', description: `First trade price in the bucket, ordered by ${w.candleOrder}.` },
           { name: 'high', type: 'decimal_string', description: 'Highest trade price in the bucket.' },
           { name: 'low', type: 'decimal_string', description: 'Lowest trade price in the bucket.' },
-          { name: 'close', type: 'decimal_string', description: 'Last trade price in the bucket, ordered by engine sequence.' },
+          { name: 'close', type: 'decimal_string', description: `Last trade price in the bucket, ordered by ${w.candleOrder}.` },
           { name: 'volume', type: 'decimal_string', description: 'Summed base trade quantity in the bucket.' },
         ],
       },
       {
         kind: 'book_snapshots',
-        schemaVersion: HISTORY_SCHEMA_VERSION,
-        format: 'ndjson',
-        compression: 'gzip',
-        checksumAlgorithm: 'sha256',
-        provenance: HISTORY_PROVENANCE,
+        ...common,
         fields: [
           { name: 'schemaVersion', type: 'string', description: 'Schema version identifier ("1").' },
           { name: 'symbol', type: 'string', description: 'Market symbol.' },
-          { name: 'sequence', type: 'integer', description: 'Matching engine book sequence at capture time.' },
+          { name: 'sequence', type: 'integer', description: w.bookSequence },
           { name: 'capturedAt', type: 'iso8601_utc', description: 'UTC capture timestamp.' },
           { name: 'bids', type: 'array<[decimal_string, decimal_string]>', description: 'Bid levels [price, qty], highest price first.' },
           { name: 'asks', type: 'array<[decimal_string, decimal_string]>', description: 'Ask levels [price, qty], lowest price first.' },
@@ -207,7 +225,8 @@ export interface HistoryTradeRow extends Record<string, unknown> {
   readonly symbol: string;
   readonly id: string;
   readonly sequence: number;
-  readonly side: OrderSide;
+  /** Null only in a venue file, where the venue does not publish the taker's side. */
+  readonly side: OrderSide | null;
   readonly price: string;
   readonly qty: string;
   readonly quoteAmount: string;
@@ -244,7 +263,7 @@ const pgBigint = z.union([z.string(), z.number()]).transform((v) => Number(v));
 const datasetRecordSchema = z.object({
   id: z.string(),
   dataset_key: z.string(),
-  market_id: z.string(),
+  market_id: z.string().nullable(),
   symbol: z.string(),
   kind: historyKindSchema,
   day: z.string(),
@@ -366,6 +385,8 @@ export function safeDownloadFileName(input: {
 
 export interface HistoryDatasetsPort {
   readonly bookIntervalMs: number | null;
+  /** Where the published files come from: our own book, or (our own book off) the outside venue's public prints. */
+  readonly source: HistorySource;
   listDatasets(filter?: { symbol?: string; kind?: HistoryDatasetKind; day?: string }): Promise<HistoryDatasetManifest[]>;
   downloadDataset(id: string): Promise<HistoryDatasetDownload | null>;
 }
@@ -380,12 +401,14 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  */
 export class SqlHistoryDatasets implements HistoryDatasetsPort {
   readonly bookIntervalMs: number | null;
+  readonly source: HistorySource;
 
   constructor(
     private readonly sql: Sql,
-    opts: { bookIntervalMs?: number | null } = {},
+    opts: { bookIntervalMs?: number | null; source?: HistorySource } = {},
   ) {
     this.bookIntervalMs = opts.bookIntervalMs ?? null;
+    this.source = opts.source ?? 'own_book';
   }
 
   /** Store one matching-engine book snapshot. Refuses if `bookIntervalMs` is unset. */
@@ -636,9 +659,14 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
     if (!orig) {
       throw new TradeError('Historical dataset not found', TRADE_HISTORY_DATASET_NOT_FOUND);
     }
+    // A venue file is the venue's own record as read; there is no record of ours to correct it against.
+    if (orig.market_id === null) {
+      throw new TradeError('A venue file is not corrected: it is the venue record as read', TRADE_HISTORY_DATASET_NOT_FOUND);
+    }
+    const marketId = orig.market_id;
     const stats = computeSequenceCompleteness(
       input.sequences,
-      orig.kind === 'trades' ? { expected: await this.recordedTradeSequences(orig.market_id, orig.window_start, orig.window_end) } : {},
+      orig.kind === 'trades' ? { expected: await this.recordedTradeSequences(marketId, orig.window_start, orig.window_end) } : {},
     );
     const superseding = await this.upsertDataset({
       key: correctionDatasetKeyFor({
@@ -647,7 +675,7 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
         day: orig.day,
         correctionTag: input.correctionTag,
       }),
-      marketId: orig.market_id,
+      marketId,
       symbol: orig.symbol,
       kind: orig.kind,
       day: orig.day,
@@ -771,9 +799,15 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
     return map;
   }
 
-  private async upsertDataset(input: {
+  /**
+   * Write one file and its manifest in one statement. `marketId` names one of our own markets; a venue file names
+   * `venueId` instead and its own `provenance`.
+   */
+  async upsertDataset(input: {
     readonly key: string;
-    readonly marketId: string;
+    readonly marketId: string | null;
+    readonly venueId?: string;
+    readonly provenance?: string;
     readonly symbol: string;
     readonly kind: HistoryDatasetKind;
     readonly day: string;
@@ -786,12 +820,13 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
     const [row] = datasetRecordSchema.array().parse(
       await this.sql`
         INSERT INTO trade.history_datasets (
-          dataset_key, market_id, symbol, kind, day, window_start, window_end,
+          dataset_key, market_id, venue_id, symbol, kind, day, window_start, window_end,
           schema_version, row_count, byte_length, sha256, first_sequence, last_sequence,
           completeness_pct, gaps, provenance, payload_gzip
         ) VALUES (
           ${input.key},
           ${input.marketId},
+          ${input.venueId ?? null},
           ${input.symbol},
           ${input.kind},
           ${input.day},
@@ -805,7 +840,7 @@ export class SqlHistoryDatasets implements HistoryDatasetsPort {
           ${input.stats.lastSequence},
           ${input.stats.completenessPct}::numeric,
           ${JSON.stringify(input.stats.gaps)}::text::jsonb,
-          ${HISTORY_PROVENANCE},
+          ${input.provenance ?? HISTORY_PROVENANCE},
           ${encoded.payloadGzip}
         )
         ON CONFLICT (dataset_key) DO UPDATE SET

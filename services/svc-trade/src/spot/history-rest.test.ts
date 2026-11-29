@@ -4,6 +4,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   HISTORY_PROVENANCE,
+  HISTORY_VENUE_PROVENANCE,
   TRADE_HISTORY_BOOK_INTERVAL_UNSET,
   TRADE_HISTORY_DATASET_NOT_FOUND,
   type HistoryDatasetManifest,
@@ -39,9 +40,19 @@ describe('historical market data REST routes (RC-cex-spot-05; J-cex-spot-15 #10)
     expect(body.schemas.map((s: { kind: string }) => s.kind)).toEqual(['trades', 'candles', 'book_snapshots']);
   });
 
+  it("names the venue's prints as the provenance when the files come from the venue (our own book off, J-cex-spot-15 #10)", async () => {
+    await mount({ bookIntervalMs: 5000, source: 'venue', listDatasets: async () => [], downloadDataset: async () => null });
+    const body = (await app.inject({ method: 'GET', url: '/api/v1/history/schemas' })).json();
+    expect(body.provenance).toBe(HISTORY_VENUE_PROVENANCE);
+    for (const entry of body.schemas) expect(entry.provenance).toBe(HISTORY_VENUE_PROVENANCE);
+    const trades = body.schemas.find((s: { kind: string }) => s.kind === 'trades');
+    expect(trades.fields.find((f: { name: string }) => f.name === 'sequence').description).toMatch(/^INTAFACED's reading order/);
+  });
+
   it('refuses kind=book_snapshots with trade.history_book_interval_unset when interval is blank', async () => {
     await mount({
       bookIntervalMs: null,
+      source: 'own_book',
       listDatasets: async () => [],
       downloadDataset: async () => null,
     });
@@ -124,6 +135,7 @@ describe('historical market data REST routes (RC-cex-spot-05; J-cex-spot-15 #10)
 
     await mount({
       bookIntervalMs: 5000,
+      source: 'own_book',
       listDatasets: async () => [manifest],
       downloadDataset: async (id) => (id === DATASET_ID ? file : null),
     });
