@@ -65,4 +65,48 @@ describe('sub-account-bound API key exchanged JWT route restriction', () => {
     expect(result.rejected).toBe('invalid');
     expect(result.headers[EDGE_PRINCIPAL_HEADER]).toBeUndefined();
   });
+
+  it('lets the same token through on the route that reads its sub_account', async () => {
+    const { token } = await issueAccessToken(
+      {
+        userId: USER,
+        sessionId: KEY_ID,
+        apiKeyId: KEY_ID,
+        keyEnv: 'live',
+        subAccountId: SUB_ACCOUNT,
+        scopes: ['trade:read', 'bank:read'],
+        tier: 'basic',
+        mfa: false,
+      },
+      tokens,
+    );
+
+    const result = await exchangePrincipal(
+      { authorization: `Bearer ${token}`, 'x-account-id': SUB_ACCOUNT },
+      {
+        tokens,
+        edgeSecret: EDGE_SECRET,
+        region: 'GB',
+        identityUrl: 'http://identity.test',
+        identityOwnershipSecret: AUTHORITY_SECRET,
+        resolvedProduct: 'bank',
+        request: { method: 'GET', path: '/api/v1/account/balance' },
+        fetch: async (input, init) => {
+          const authority = currentAuthorityTestReply(input, init, {
+            expectedUserId: USER,
+            expectedCredentialId: KEY_ID,
+          });
+          if (authority) return authority;
+          if (String(input).endsWith(`/internal/api-keys/${KEY_ID}`)) {
+            return Response.json({ id: KEY_ID, userId: USER, revoked: false, accountId: SUB_ACCOUNT });
+          }
+          return new Response(null, { status: 404 });
+        },
+      },
+    );
+
+    expect(result.rejected).toBeNull();
+    expect(result.principal?.sub_account).toBe(SUB_ACCOUNT);
+    expect(result.headers[EDGE_PRINCIPAL_HEADER]).toBeDefined();
+  });
 });
