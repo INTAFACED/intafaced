@@ -110,3 +110,41 @@ describe('sub-account-bound API key exchanged JWT route restriction', () => {
     expect(result.headers[EDGE_PRINCIPAL_HEADER]).toBeDefined();
   });
 });
+
+describe('sub-account session (no key) is not held to the key allowlist', () => {
+  it('lets a sub-account session token with no apiKeyId reach a non-balance route', async () => {
+    const SESSION = '44444444-4444-4444-8444-444444444444';
+    const { token } = await issueAccessToken(
+      {
+        userId: USER,
+        sessionId: SESSION,
+        subAccountId: SUB_ACCOUNT,
+        scopes: ['trade:read', 'bank:read'],
+        tier: 'basic',
+        mfa: false,
+      },
+      tokens,
+    );
+
+    const result = await exchangePrincipal(
+      { authorization: `Bearer ${token}`, 'x-account-id': SUB_ACCOUNT },
+      {
+        tokens,
+        edgeSecret: EDGE_SECRET,
+        region: 'GB',
+        identityUrl: 'http://identity.test',
+        identityOwnershipSecret: AUTHORITY_SECRET,
+        resolvedProduct: 'bank',
+        request: { method: 'GET', path: '/api/bank/trpc/spaces.list' },
+        fetch: async (input, init) =>
+          currentAuthorityTestReply(input, init, { expectedUserId: USER, expectedCredentialId: SESSION }) ??
+          new Response(null, { status: 404 }),
+      },
+    );
+
+    expect(result.rejected).toBeNull();
+    expect(result.principal?.sub_account).toBe(SUB_ACCOUNT);
+    expect(result.principal?.kid).toBeUndefined();
+    expect(result.headers[EDGE_PRINCIPAL_HEADER]).toBeDefined();
+  });
+});
