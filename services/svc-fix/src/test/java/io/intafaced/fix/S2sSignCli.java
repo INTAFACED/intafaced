@@ -6,6 +6,7 @@ import java.util.Map;
  * Test-only entry point for the cross-language check in src/matching-port-java-keys.test.ts: runs the real
  * {@link MatchingSubmitPort#submit} with S2S_* read from the environment (as the live process reads them) and prints
  * what went on the wire as one JSON object: url, body, headers. The TypeScript contracts verifier then judges it.
+ * FIX_TEST_CLORDID sets the order's ClOrdID (src/matching-port-java-record.test.ts).
  * Not a JUnit test and never shipped.
  */
 public final class S2sSignCli {
@@ -33,8 +34,9 @@ public final class S2sSignCli {
                     out.append("}}");
                     return new MatchingSubmitPort.Transport.Response(200, "{\"accepted\":true,\"sequence\":1}");
                 });
+        String clOrdId = env.getOrDefault("FIX_TEST_CLORDID", "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
         MatchingOrderCommand command = new MatchingOrderCommand(
-                "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                clOrdId,
                 "FIX.4.4",
                 null,
                 "BTC/USDT",
