@@ -69,6 +69,13 @@ describe.skipIf(!reachable)('svc-protocol against a real chain', () => {
    */
   const ownerAccount = suiteAccount(import.meta.url);
 
+  /**
+   * The chain's own clock, in seconds. The account checks a session's expiry
+   * against `block.timestamp`, so an expiry is set from the chain's time, never
+   * the wall clock: the two differ whenever the node's clock was moved forward.
+   */
+  const chainNow = async (): Promise<number> => Number((await clients.publicClient.getBlock()).timestamp);
+
   beforeAll(async () => {
     clients = await devSuiteClients(import.meta.url, rpcUrl);
     const suite = await deployAccountSuite(clients, ENTRYPOINT);
@@ -221,7 +228,7 @@ describe.skipIf(!reachable)('svc-protocol against a real chain', () => {
     await clients.publicClient.request({ method: 'evm_increaseTime', params: [7_200] } as never);
     await clients.publicClient.request({ method: 'evm_mine', params: [] } as never);
 
-    const validUntil = Math.floor(Date.now() / 1000) + 3_600;
+    const validUntil = (await chainNow()) + 3_600;
     const grant = await anonCaller.buildSessionGrant({
       account,
       spec: {
@@ -257,7 +264,7 @@ describe.skipIf(!reachable)('svc-protocol against a real chain', () => {
     const sessionKey: Address = '0x976EA74026E726554dB657fA54763abd0C3a0aa9';
     const account = (await anonCaller.predictAddress({ owner })).address as Address;
 
-    const validUntil = Math.floor(Date.now() / 1000) + 3_600;
+    const validUntil = (await chainNow()) + 3_600;
     const grant = await anonCaller.buildSessionGrant({
       account,
       spec: {
