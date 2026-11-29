@@ -1917,7 +1917,7 @@ test('portable: a refused z.unknown() is followed from the record to its source 
   assert.equal(parseWhy(why).findings.length, 3);
   const { edits, left } = plan({ views: why }, [record]);
   const f = edits.get(join(dir, 'views.ts'));
-  assert.deepEqual([...f.edits.values()].map((e) => e.text).sort(), ['jsonValueSchema', 'jsonValueSchema']);
+  assert.deepEqual([...f.edits.values()].map((e) => e.text).sort(), ['jsonValueSchema', 'jsonValueSchema.optional().nonoptional()']);
   // An answer's refinement with no words to quote stays, named.
   assert.deepEqual(
     left.map((l) => l.at),
@@ -4070,4 +4070,16 @@ test("samples: a digit pattern (`^\\d{6}$`, an alternation's first branch) and a
       .refine((v) => [v.totpCode, v.recoveryCode].filter(Boolean).length === 1),
   });
   assert.match(one, /verdict: 'accept', input: \{"challengeId":"[0-9a-f-]{36}","totpCode":"000000"\}/);
+});
+
+test("portable: a required z.unknown()'s replacement refuses an absent key in z.unknown()'s own words, and exports as any JSON", async () => {
+  const { z } = await contractsZod();
+  // svc-identity's preferences.set: `{}` was answered 400 with `expected nonoptional` for `value`; z.json() alone says
+  // `invalid_union` there, which the wire replay reads as a changed body.
+  const was = z.object({ namespace: z.string(), value: z.unknown() }).strict();
+  const now = z.object({ namespace: z.string(), value: z.json().optional().nonoptional() }).strict();
+  for (const input of [{}, { namespace: 'x' }, { namespace: 'x', value: null }, { namespace: 'x', value: { a: [1] } }])
+    assert.deepEqual(now.safeParse(input).error?.issues, was.safeParse(input).error?.issues, JSON.stringify(input));
+  const json = z.toJSONSchema(now, { io: 'input' });
+  assert.deepEqual(json.required, ['namespace', 'value']);
 });
