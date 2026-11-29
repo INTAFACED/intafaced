@@ -1118,3 +1118,35 @@ fn ledger_reads_keep_database_order_when_serializing_columns_as_text() {
         )
     );
 }
+
+/// #10098: a historical walk takes the sequence prefix committed by `as_of`, so a post whose clock ran behind its
+/// predecessor's does not make a valid chain read broken.
+#[test]
+fn historical_chain_walk_keeps_the_sequence_prefix() {
+    let Some(b) = book() else { return };
+    const CUT: i64 = 1_795_000_000_001;
+    let posts: [(&str, fn() -> i64); 3] = [
+        ("pl.neg.deposit", || CUT - 1),
+        ("pl.ba.deposit", || CUT + 1),
+        ("pl.precision.deposit", || CUT),
+    ];
+    for (name, clock_ms) in posts {
+        engine::post(
+            b.store.pool().unwrap(),
+            &request(name),
+            &EngineOptions {
+                clock_ms,
+                ..options(Conflict::Refuse)
+            },
+            &mut Vec::new(),
+        )
+        .unwrap();
+    }
+
+    assert_eq!(b.chain(), Chain::Ok { length: 3 });
+    let cutoff = service_kit::time::Instant(CUT).iso();
+    assert_eq!(
+        reconcile::verify_chain(&mut b.sql(), 1000, Some(&cutoff)).unwrap(),
+        Chain::Ok { length: 1 },
+    );
+}
