@@ -17,6 +17,7 @@ import {
   orderSchema,
   ordersSchema,
 } from '@intafaced/contracts/customer-more-agentallowance';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type Allowance = z.infer<typeof allowanceSchema>;
 type Preview = z.infer<typeof previewSchema>;
@@ -204,7 +205,7 @@ function AllowanceDesk({ agent }: { agent: OwnAgent }) {
               </td>
               <td data-testid="allowance-left">{t('left', { amount: a.left, asset: a.asset })}</td>
               <td data-testid="allowance-expiry">
-                {t('ends')} <time dateTime={a.endsAt}>{new Date(a.endsAt).toLocaleString()}</time>
+                {t('ends')} <time dateTime={a.endsAt}>{localeDateTime(new Date(a.endsAt))}</time>
               </td>
               <td data-testid="allowance-status">
                 {t(`status_${a.status}`)}

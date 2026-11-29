@@ -8,6 +8,7 @@ import type { ApiClient, ApiResult } from '../../../shared/api';
 import type { Fetcher } from '../../../data/poll';
 import { rulebookCurrentSchema, rulebookHistorySchema } from '@intafaced/contracts/customer-public-rulebook-rulebook-data';
 export { rulebookCurrentSchema, rulebookHistorySchema } from '@intafaced/contracts/customer-public-rulebook-rulebook-data';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 export type RulebookCurrent = z.infer<typeof rulebookCurrentSchema>;
 export type RulebookHistory = z.infer<typeof rulebookHistorySchema>;
@@ -32,5 +33,5 @@ export const rulebookFetcher =
 export function rulebookTime(iso: string, locale: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return `${d.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })} UTC`;
+  return `${localeDateTime(d, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, locale)} UTC`;
 }

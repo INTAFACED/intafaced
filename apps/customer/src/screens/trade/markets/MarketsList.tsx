@@ -25,6 +25,7 @@ import { ianaZone, partialWindowStart, sinceLabel } from './window';
 import { usePreferences } from '../../../shared/preferences';
 import type { Density } from './view-state';
 import type { FavoriteControl } from './MarketRow';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** Rows drawn at first, and added by each "Show more"; sparklines are read for the rows drawn only. */
 const PAGE_SIZE = 50;
@@ -74,9 +75,7 @@ function MaintenanceFlag({ window }: { window: MaintenanceWindowSoon }) {
 
 /** "16 Nov 2026" in the person's zone: the day a delisting market leaves the board. */
 function delistingDate(iso: string, zone: Parameters<typeof ianaZone>[0]): string {
-  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: ianaZone(zone) }).format(
-    Date.parse(iso),
-  );
+  return dateTimeFormatter({ day: 'numeric', month: 'short', year: 'numeric', timeZone: ianaZone(zone) }, 'en-GB').format(Date.parse(iso));
 }
 
 /** An upcoming or delisting listing's state on its row, with the delisting's date (J-cex-spot-14 #1). */

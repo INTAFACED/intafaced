@@ -5,6 +5,7 @@ import { usePreferences } from '../../shared/preferences';
 import { answerWaitingPayment, fetchWaitingPayments, fmtAmount, useSession, type ReceivedHold } from './deps';
 import { payCopy } from './copy';
 import { PAY_SENT_EVENT } from './recent-model';
+import { localeDate } from '@intafaced/i18n/display';
 
 type Loaded = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; list: ReceivedHold[] };
 
@@ -74,7 +75,7 @@ export function WaitingForYou() {
           {loaded.list.map((hold) => {
             const who = hold.fromHandle ? `@${hold.fromHandle}` : payCopy.t('Someone not in your contacts');
             const amount = hidden ? HIDDEN_MASK : `${fmtAmount(hold.amount)} ${hold.assetId}`;
-            const date = new Date(hold.releaseAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+            const date = localeDate(new Date(hold.releaseAt), { day: 'numeric', month: 'short', year: 'numeric' });
             // Only a held payment before its date can be answered; every other state says where it stands.
             const expired = Date.parse(hold.releaseAt) <= Date.now();
             const open = hold.state === 'held' && !expired;

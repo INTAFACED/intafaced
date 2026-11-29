@@ -45,6 +45,7 @@ import { AGENTS_NAVIGATOR_ASK } from '@intafaced/contracts/agents-navigator-proc
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { routeSchema, definition, sessionSchema, actionSchema, runCompleteSchema } from '@intafaced/contracts/customer-more-agents';
 import { inspectionSchema } from './Agents-stored';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 type PricedRoute = z.infer<typeof routeSchema> & { inputPerMillion: string; outputPerMillion: string };
 type SessionDetail = NonNullable<ProcedureOutput<typeof AGENTS_SESSION_DETAIL>>;
 type AgentAction = z.infer<typeof actionSchema>;
@@ -1108,11 +1109,14 @@ function Activity({ rows }: { rows: z.infer<typeof actionSchema>[] }) {
 }
 
 function sessionTime(at: string, preferences: ReturnType<typeof usePreferences>) {
-  return new Intl.DateTimeFormat(preferences.language, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
-  }).format(new Date(at));
+  return dateTimeFormatter(
+    {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
+    },
+    preferences.language,
+  ).format(new Date(at));
 }
 function SessionHistory({ rows }: { rows: AgentAction[] }) {
   const preferences = usePreferences();

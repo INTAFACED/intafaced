@@ -67,6 +67,7 @@ import { problemText } from './problem-text';
 import { draftOf } from './draft-of';
 import { reviewIdFor } from './review-id';
 import { expiryIsFuture, expiryOf, outcomeOf, tifLabelKey, tifOfDraft, tifFor, TYPE_TAB_KEY, type Tif } from './tif';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 const PERCENTS = [25, 50, 75, 100] as const;
 
@@ -1159,7 +1160,7 @@ function ReviewRows({
       {draft.expireAt ? (
         <div>
           <dt>{t('Order expires')}</dt>
-          <dd className="lt-num">{new Date(draft.expireAt).toLocaleString()}</dd>
+          <dd className="lt-num">{localeDateTime(new Date(draft.expireAt))}</dd>
         </div>
       ) : null}
       {stop && draft.stopPrice ? (

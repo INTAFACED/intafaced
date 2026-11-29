@@ -12,6 +12,7 @@ import { ianaZone } from './window';
 import { maintenanceOf, type MaintenanceWindowSoon } from '../../../shared/market-maintenance';
 import type { Preferences } from '../../../shared/preferences';
 import { listingStatusSchema } from '@intafaced/contracts/customer-screens-trade-markets-listing-status';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 export interface ListingStatus {
   separateFromSpot: boolean;
@@ -80,11 +81,14 @@ export const isSessionShut = (status: ListingStatusMap | null, symbol: string) =
 
 /** "Mon 9:30 AM" in the person's zone (named when it is not the device's own). */
 export function opensLabel(at: number, zone: Preferences['timeZone']): string {
-  const text = new Intl.DateTimeFormat('en-US', {
-    weekday: 'short',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: ianaZone(zone),
-  }).format(at);
+  const text = dateTimeFormatter(
+    {
+      weekday: 'short',
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: ianaZone(zone),
+    },
+    'en-US',
+  ).format(at);
   return zone === 'device' ? text : `${text} ${zone}`;
 }

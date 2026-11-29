@@ -18,6 +18,7 @@ import { type cardSchema } from '../contracts';
 import { cardOrderCopy } from '../card-order-copy';
 import { StepUpInline } from '../bank-settings/StepUpInline';
 import { shownCode } from '../../../shared/reference';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * Each card's own panels on /bank/cards for getting a card (J-bank-13): its status in words, how many payments a
@@ -87,7 +88,7 @@ function UsesOf({ cardId, limit }: { cardId: string; limit: number }) {
 }
 
 const dateOf = (iso: string) =>
-  new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso));
+  dateTimeFormatter({ day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }, 'en').format(new Date(iso));
 const addressLine = (a: { name: string; line1: string; line2: string | null; city: string; postalCode: string; country: string }) =>
   [a.name, a.line1, a.line2, a.city, a.postalCode, a.country].filter(Boolean).join(', ');
 
@@ -430,17 +431,20 @@ const PAY_FROM_STATE = {
 const PAY_FROM_MODE = { partner_holds: 'payFromModePartner', wallet_pull: 'payFromModeWallet' } as const;
 
 const timeOf = (iso: string) =>
-  new Intl.DateTimeFormat('en', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-    timeZone: 'UTC',
-    timeZoneName: 'short',
-  }).format(new Date(iso));
+  dateTimeFormatter(
+    {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+      timeZone: 'UTC',
+      timeZoneName: 'short',
+    },
+    'en',
+  ).format(new Date(iso));
 
 type PayFrom = ProcedureOutput<typeof BANK_CARDS_PAY_FROM>;
 

@@ -48,6 +48,7 @@ import {
   BANK_PAY_YOURSELF_SET_RULE,
 } from '@intafaced/contracts/bank-pay-yourself-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
+import { localeDateTime, localeTime } from '@intafaced/i18n/display';
 
 type T = ReturnType<typeof payYourselfCopy.useCopy>['t'];
 const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
@@ -55,7 +56,7 @@ const READ_EVERY_MS = 2_000;
 
 function At({ iso }: { iso: string | null | undefined }) {
   if (!iso) return null;
-  return <time dateTime={iso}>{new Date(iso).toLocaleTimeString()}</time>;
+  return <time dateTime={iso}>{localeTime(new Date(iso))}</time>;
 }
 
 interface Ask {
@@ -376,8 +377,8 @@ export default function PayYourself({
             <p>
               {t('preparedLine', {
                 amount: displayAmount(m.amount),
-                from: m.windowFrom ? new Date(m.windowFrom).toLocaleString() : '',
-                to: m.windowTo ? new Date(m.windowTo).toLocaleString() : '',
+                from: m.windowFrom ? localeDateTime(new Date(m.windowFrom)) : '',
+                to: m.windowTo ? localeDateTime(new Date(m.windowTo)) : '',
               })}
             </p>
             {!ask ? (
