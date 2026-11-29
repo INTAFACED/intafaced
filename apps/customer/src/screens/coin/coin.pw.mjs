@@ -35,8 +35,46 @@ const ready = async (page) => {
 };
 const pro = (page) => page.addInitScript((key) => localStorage.setItem(key, JSON.stringify({ layoutMode: 'pro' })), PREFERENCES_KEY);
 const box = async (locator) => await locator.first().boundingBox();
+/** A kit size role as pixels on this page: a probe drawn at that block size inside the look's root, then removed. */
+const tokenPx = (page, token) =>
+  page.evaluate((name) => {
+    const probe = document.createElement('div');
+    probe.style.blockSize = `var(${name})`;
+    document.querySelector('[data-look]').append(probe);
+    const height = probe.getBoundingClientRect().height;
+    probe.remove();
+    if (!(height > 0)) throw new Error(`${name} is not set on this page`);
+    return height;
+  }, token);
+/**
+ * The monitor template's two columns as the kit lays them out at this width (templates.css, .lt-grid-main-side: 2fr / 1fr
+ * with the grid's column gap), and the content width of the region each part sits in (the chart region in the main column,
+ * the related region in the side one), read from the page so the expected sizes are the kit's, not typed.
+ */
+const columns = (page) =>
+  page
+    .getByTestId('if-coin')
+    .locator('.lt-grid-main-side')
+    .first()
+    .evaluate((grid) => {
+      const inner = (node) => {
+        const css = getComputedStyle(node);
+        return node.clientWidth - parseFloat(css.paddingInlineStart) - parseFloat(css.paddingInlineEnd);
+      };
+      const rect = (selector) => grid.querySelector(selector).getBoundingClientRect();
+      const gap = parseFloat(getComputedStyle(grid).columnGap);
+      return {
+        gap,
+        mainCol: ((inner(grid) - gap) * 2) / 3,
+        sideCol: (inner(grid) - gap) / 3,
+        mainBox: rect(':scope > .lt-col-main'),
+        sideBox: rect(':scope > .lt-col-side'),
+        main: inner(grid.querySelector('[data-region="chart"]')),
+        side: inner(grid.querySelector('[data-region="related"]')),
+      };
+    });
 const texts = (locator) => locator.evaluateAll((nodes) => nodes.map((node) => node.textContent.trim()));
-/** "$67,812.40": NumberFlow draws digit strips in a shadow root, so read the figure's accessible name. */
+/** "$67,812.40": the hero figure's accessible name. */
 const priceText = (page) =>
   page.getByTestId('price').evaluate((node) => node.querySelector('[role="img"]')?.getAttribute('aria-label') ?? node.textContent.trim());
 const expectPrice = (page, text) => expect.poll(() => priceText(page).catch(() => null), { timeout: 7000 }).toBe(text);
@@ -52,7 +90,13 @@ test('Simple, loaded, 1440x900: grid, header, chart, range pills, stats, holding
   // The real top bar asks for notifications, which this page's test does not mock (Home's harness leaves it unmocked too).
   const notify = (url) => url.includes('/api/notify/');
   page.on('console', (message) => message.type() === 'error' && !/404 \(Not Found\)/.test(message.text()) && errors.push(message.text()));
-  page.on('response', (response) => response.status() === 404 && !notify(response.url()) && errors.push(`404 ${response.url()}`));
+  // The venue door's market and ticker reads answer the door's typed 404 (trade.user_venue_off), as with no venue; any
+  // other 404 is a call nothing answers.
+  const venueOff = (url) => /\/api\/v1\/venue\/(market-states|tickers)(\?|$)/.test(new URL(url).pathname + '?');
+  page.on(
+    'response',
+    (response) => response.status() === 404 && !notify(response.url()) && !venueOff(response.url()) && errors.push(`404 ${response.url()}`),
+  );
   await mock(page);
   await open(page);
   await ready(page);
@@ -65,21 +109,27 @@ test('Simple, loaded, 1440x900: grid, header, chart, range pills, stats, holding
   expect(await page.locator('[data-testid="coin-bar"] a[href^="#"], [data-testid="if-coin"] a[href^="#"]').count()).toBe(0);
 
   // Title row.
-  await expect(page.getByTestId('coin-title')).toHaveText('Bitcoin price');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bitcoin price');
   await expect(page.getByTestId('pair')).toHaveText('BTC/USDT');
 
-  // Two columns: container 1224, left 912, gap 24, right 288, left card first, Buy card top-aligned with it.
-  expect(Math.round((await box(page.getByTestId('if-coin'))).width)).toBe(1224);
+  // Two columns on the kit's monitor template: the room is the page's content width (--if-container-max, 1224),
+  // the main column two parts and the side column one part of the grid less its gap (2fr / 1fr), the price card first
+  // in the main column, the Buy card top-aligned with it in the side column.
+  expect(Math.round((await box(page.getByTestId('if-coin').locator('.lt-room'))).width)).toBe(1224);
+  const cols = await columns(page);
   const left = await box(page.getByTestId('coin-price-card'));
   const buy = await box(page.getByTestId('buy-card'));
   const stats = await box(page.getByTestId('coin-stats'));
-  expect(Math.round(left.width)).toBe(912);
-  expect(Math.round(buy.width)).toBe(288);
-  expect(Math.round(buy.x - (left.x + left.width))).toBe(24);
+  expect(Math.round(cols.mainBox.width)).toBe(Math.round(cols.mainCol));
+  expect(Math.round(cols.sideBox.width)).toBe(Math.round(cols.sideCol));
+  expect(Math.round(cols.sideBox.x - (cols.mainBox.x + cols.mainBox.width))).toBe(Math.round(cols.gap));
+  expect(Math.round(left.width)).toBe(Math.round(cols.main));
+  expect(Math.round(buy.width)).toBe(Math.round(cols.side));
+  expect(buy.x).toBeGreaterThan(left.x + left.width);
   expect(Math.round(buy.y)).toBe(Math.round(left.y));
-  expect(Math.round(stats.width)).toBe(288);
+  expect(Math.round(stats.width)).toBe(Math.round(cols.side));
   expect(stats.y).toBeGreaterThan(buy.y + buy.height);
-  // The 288 px Buy card: "Available …" wraps under the pay-with select instead of running over it, inside the card.
+  // The side column's Buy card: "Available …" wraps under the pay-with select instead of running over it, inside the card.
   const payRowLoc = page
     .getByTestId('buy-card')
     .getByTestId('buy-row')
@@ -91,22 +141,37 @@ test('Simple, loaded, 1440x900: grid, header, chart, range pills, stats, holding
   expect(available.x).toBeGreaterThanOrEqual(payRow.x);
   expect(available.x + available.width).toBeLessThanOrEqual(payRow.x + payRow.width + 0.5);
 
-  // Price: HeroNumber at 48/58, the live last price from the ticker, dollars.
+  // Price: the kit's hero figure, at the hero type role (--lit-type-hero-size / --lit-type-hero-line, read from the page),
+  // the live last price from the ticker, dollars.
   await expectPrice(page, '$67,812.40');
-  expect(
-    await page.getByTestId('price').evaluate((node) => getComputedStyle(node).fontSize + '/' + getComputedStyle(node).lineHeight),
-  ).toBe('48px/58px');
+  const heroType = await page
+    .getByTestId('price')
+    .locator('[data-slot="hero-number"]')
+    .evaluate((node) => {
+      const probe = document.createElement('span');
+      probe.style.fontSize = 'var(--lit-type-hero-size)';
+      probe.style.lineHeight = 'var(--lit-type-hero-line)';
+      node.parentElement.append(probe);
+      const role = getComputedStyle(probe).fontSize + '/' + getComputedStyle(probe).lineHeight;
+      probe.remove();
+      return { figure: getComputedStyle(node).fontSize + '/' + getComputedStyle(node).lineHeight, role };
+    });
+  expect(heroType.role).toMatch(/^\d+(\.\d+)?px\/\d+(\.\d+)?px$/);
+  expect(heroType.figure).toBe(heroType.role);
   // Change since the range started (first candle open 66,000.00), exact: +$1,812.40 (+2.75%), with the range named.
   await expect(page.getByTestId('change')).toContainText('+$1,812.40 (+2.75%)');
   await expect(page.getByTestId('change')).toContainText('Past day');
-  await expect(page.getByTestId('change')).toContainText('▲');
+  // The up mark is the kit's drawn arrow (ChangeText), not a ▲ glyph.
+  await expect(page.getByTestId('change').locator('[data-arrow="up"]')).toHaveCount(1);
 
   // Range pills: five, in order, 1D pressed; each loads the candles the spec names.
   expect(await texts(page.getByTestId('coin-ranges').locator('button'))).toEqual(['1D', '1W', '1M', '6M', '1Y', 'All']);
   await expect(page.getByTestId('coin-ranges').locator('button', { hasText: '1D' })).toHaveAttribute('aria-pressed', 'true');
 
   // Line chart present, with the attribution the licence asks for, no volume pane (one canvas pair for the pane).
-  expect(Math.round((await box(page.getByTestId('chart-area'))).height)).toBe(360);
+  // The kit's chart box is 22.5rem tall (templates.css, .lt-chart-box), at the page's root size.
+  const rootSize = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+  expect(Math.round((await box(page.getByTestId('chart-area'))).height)).toBe(Math.round(22.5 * rootSize));
 
   // Footer: last update in the viewer's zone with its offset.
   await expect(page.getByTestId('updated')).toHaveText(/^Last updated \d{1,2} \w{3} 2026, \d{2}:\d{2} \(UTC\)$/);
@@ -119,7 +184,8 @@ test('Simple, loaded, 1440x900: grid, header, chart, range pills, stats, holding
   await expect(page.getByTestId('stat-balance')).toContainText('0.25 BTC');
   await expect(page.getByTestId('stat-balance')).toContainText('$16,953.10');
   expect(await page.getByTestId('coin-stats').getByTestId('coin-term').count()).toBe(6);
-  expect(Math.round((await box(page.getByTestId('stat-high'))).height)).toBe(49);
+  // One kit key-value row: one row high (--lit-row-h, templates.css .lt-kv rows), read from the page.
+  expect(Math.round((await box(page.getByTestId('stat-high'))).height)).toBe(Math.round(await tokenPx(page, '--lit-row-h')));
   // No supply figure is published for any coin, so market cap says so; the networks are the registry's (J-portfolio-10 #3).
   await expect(page.getByTestId('stat-market-cap')).toContainText('Market cap');
   await expect(page.getByTestId('stat-market-cap')).toContainText('not published');
@@ -210,7 +276,11 @@ test('the Buy card on the page is the working one: $10 of BTC reaches the review
   await expect(review).toBeEnabled();
   await review.click();
   await expect(page.getByRole('alertdialog')).toContainText('BTC');
-  expect(api.of('preview').length).toBe(1);
+  // The review asks the service once (its order id is `buy:`); the card's live estimate (`est:`, 500 ms after typing,
+  // order-flow.ts useEstimate) may or may not have fired by the click, so it is not counted here.
+  const previews = api.of('preview').map((call) => call.body?.clientOrderId ?? '');
+  expect(previews.filter((id) => id.startsWith('buy:'))).toHaveLength(1);
+  expect(previews.filter((id) => !id.startsWith('buy:') && !id.startsWith('est:'))).toEqual([]);
   expect(api.of('place').length).toBe(0); // reviewed, not placed: the test never sends an order
   await shot(page, 'simple-buy-review');
 });
@@ -300,7 +370,8 @@ test('tooltips open on keyboard focus', async ({ page }) => {
   await open(page);
   await ready(page);
   await page.getByTestId('coin-stats').getByTestId('coin-term').first().focus();
-  const tip = page.locator('[data-slot="tooltip-content"]');
+  // The kit's InfoTip draws its bubble only while open.
+  const tip = page.getByTestId('coin-stats').locator('.lit-tip__bubble');
   await expect(tip).toBeVisible();
   await expect(tip).toContainText('The highest price traded in the last 24 hours.');
   await shot(page, 'simple-tooltip');
@@ -326,8 +397,8 @@ test('a coin with USDT and USDC markets has a quote pill, and the price follows 
   await open(page);
   await ready(page);
   await expectPrice(page, '$67,812.40');
-  await page.getByTestId('quote-pill').click();
-  await page.getByRole('option', { name: 'USDC' }).click();
+  // The kit's Select is a native select.
+  await page.getByTestId('quote-pill').selectOption('USDC');
   await expect(page.getByTestId('pair')).toHaveText('BTC/USDC');
   await expectPrice(page, '$67,790.10');
   // IFC has one market: no pill.
@@ -345,8 +416,10 @@ test('Pro: a Trade button to the desk replaces the Buy card, and the stats come 
   const trade = page.getByTestId('trade-button');
   await expect(trade).toHaveText('Trade BTC/USDT');
   await expect(trade).toHaveAttribute('href', '/trade/spot/BTC-USDT');
-  expect(Math.round((await box(trade)).height)).toBe(40);
-  expect(Math.round((await box(trade)).width)).toBe(288);
+  // One kit control high (--lit-control-h), read from the page rather than typed.
+  const controlHeight = await tokenPx(page, '--lit-control-h');
+  expect(Math.round((await box(trade)).height)).toBe(Math.round(controlHeight));
+  expect(Math.round((await box(trade)).width)).toBe(Math.round((await columns(page)).side));
   expect((await box(page.getByTestId('coin-stats'))).y).toBeGreaterThan((await box(trade)).y);
   await shot(page, 'pro-loaded');
 });
@@ -355,7 +428,7 @@ test('USDT: counted at 1 USD, no chart, no range pills, no buy card', async ({ p
   await mock(page);
   await open(page, '/coin/USDT');
   await expect(page.getByTestId('dollar-price')).toHaveText('$1.00 (counted at 1 USD)');
-  await expect(page.getByTestId('coin-title')).toHaveText('Tether price');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tether price');
   expect(await page.locator('[data-testid="coin-chart"], [data-testid="coin-ranges"], [data-testid="buy-card"]').count()).toBe(0);
   await expect(page.getByTestId('your-coin')).toContainText('9,993 USDT');
   await expect(page.locator('#coin-about h2')).toHaveText('About Tether');
@@ -371,7 +444,7 @@ test('IFC: no About section until its wording is approved', async ({ page }) => 
   await mock(page);
   await open(page, '/coin/IFC');
   await ready(page);
-  await expect(page.getByTestId('coin-title')).toHaveText('IFC price');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('IFC price');
   expect(await page.locator('#coin-about').count()).toBe(0);
   expect(await page.getByTestId('coin-bar__tabs').count()).toBe(0);
   // Not held: no "Your IFC" card, and the balance row says 0 IFC.
@@ -387,14 +460,16 @@ test('an unknown asset goes back to the markets list; a lower-case address works
   await expect(page.getByTestId('elsewhere')).toBeVisible();
   await open(page, '/coin/btc');
   await ready(page);
-  await expect(page.getByTestId('coin-title')).toHaveText('Bitcoin price');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bitcoin price');
 });
 
 test('loading: the final shape in skeletons, then the page', async ({ page }) => {
   const api = await mock(page, { markets: 'hang' });
   await open(page);
   await expect(page.getByTestId('coin-loading')).toBeVisible();
-  expect(Math.round((await box(page.getByTestId('coin-grid'))).y)).toBeGreaterThan(100);
+  // The chart region holds its place as a skeleton, below the coin bar and the title.
+  await expect(page.getByTestId('coin-loading').locator('[data-region="chart"] .lt-ghost')).toBeVisible();
+  expect(Math.round((await box(page.getByTestId('coin-loading').locator('[data-region="chart"]'))).y)).toBeGreaterThan(100);
   await shot(page, 'loading-page');
   await api.release();
   await ready(page);
@@ -404,11 +479,7 @@ test('loading: price card skeleton while the ticker and candles load', async ({ 
   const api = await mock(page, { ticker: 'hang', ohlcv: 'hang' });
   await open(page);
   await expect(
-    page
-      .locator(
-        '[data-testid="coin-price-card"] [data-testid="chart-area"] [data-slot="skeleton"], [data-testid="coin-price-card"] [data-slot="skeleton"]',
-      )
-      .first(),
+    page.locator('[data-testid="coin-price-card"] [data-testid="chart-area"] .lt-ghost, [data-testid="coin-price-card"] .lt-ghost').first(),
   ).toBeVisible();
   await expect(page.getByTestId('price')).toHaveCount(0);
   await shot(page, 'loading-card');
@@ -479,7 +550,7 @@ test('error: the markets list fails, one retry, no raw codes', async ({ page }) 
 test('refused: a typed refusal reads as words, with its reference, never the raw code', async ({ page }) => {
   await mock(page, { markets: refusal('trade.account_restricted', 'held', 403) });
   await open(page);
-  await expect(page.getByTestId('if-coin').locator('[data-slot="state-block"]')).toBeVisible();
+  await expect(page.getByTestId('if-coin').locator('[data-kind="refused"]')).toBeVisible();
   expect(await page.getByTestId('if-coin').innerText()).not.toMatch(/trade\.account_restricted|\btrade\./);
   await shot(page, 'refused-page');
 });
@@ -555,7 +626,8 @@ for (const mode of ['simple', 'pro']) {
       });
       await expectPrice(page, '$67,812.40');
       const figure = await box(page.getByTestId('coin-price-card__figure'));
-      const number = page.getByTestId('price').locator('number-flow-react');
+      // The kit's hero figure: the digits are one element named by the price (HeroFigure, home/volt-parts.tsx).
+      const number = page.getByTestId('price').locator('[role="img"]');
       await expect.poll(async () => (await number.boundingBox())?.width ?? 0).toBeGreaterThan(100);
       const price = await box(number);
       const quote = await box(page.getByTestId('quote-pill'));
@@ -563,15 +635,15 @@ for (const mode of ['simple', 'pro']) {
       expect(price.y + price.height <= quote.y || quote.x >= price.x + price.width).toBe(true);
       await page.screenshot({ path: join(shots, `phase2-phone-${mode}-${enlarged ? 'large' : 'normal'}.png`) });
     }
-    await page.getByTestId('quote-pill').click();
-    await page.getByRole('option', { name: 'USDC' }).click();
+    // The kit's Select is a native select.
+    await page.getByTestId('quote-pill').selectOption('USDC');
     await expectPrice(page, '$67,790.10');
     await expect(page.getByTestId('pair')).toHaveText('BTC/USDC');
     api.set('ticker', ({ symbol }) => ({ ...wireTicker(symbol, {}), last: '67.40' }));
     await open(page);
     await expectPrice(page, '$67.40');
-    await page.getByTestId('quote-pill').click();
-    await page.getByRole('option', { name: 'USDC' }).click();
+    // The kit's Select is a native select.
+    await page.getByTestId('quote-pill').selectOption('USDC');
     await expectPrice(page, '$67.40');
     await page.screenshot({ path: join(shots, `phase2-phone-${mode}-short.png`) });
   });
