@@ -304,7 +304,7 @@ export function replay({ transfers, syncs, pairs, setting, holder, poolSet }: Re
       balance.set(token, (balance.get(token) ?? 0n) + (into ? entry.value : -entry.value));
       moved.push(entry);
     }
-    if (!heldBefore && !holdsAnything()) continue;
+    if (!heldBefore && !holdsAnything() && moved.length === 0) continue;
     const prices = pricesNow();
     let flow = 0n;
     for (const entry of moved) {

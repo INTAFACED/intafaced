@@ -181,6 +181,7 @@ export async function reconcileOrder(svc: TradeServiceInternal, orderId: string,
     // any release — unknown fills are a named break, not a refund.
     if (order.status === 'recovery_required') {
       if (holdBal === 0n) {
+        if (engineLive) await svc.matching.cancel(order.marketId, orderId);
         await svc.finalize(orderId, 'cancelled', undefined, { noEngineFill: 'no_hold' });
         return {
           orderId,
