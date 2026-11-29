@@ -71,7 +71,7 @@ export const paymentSchema = basePaymentSchema.extend({
   /** payment.get only: while an open payment waits for confirmations (svc-pay router `payment.get`). */
   confirmations: payPaymentConfirmationsSchema.nullable().optional(),
 });
-export const settlementSchema = baseSettlementSchema.extend({
+const settlementSchema = baseSettlementSchema.extend({
   createdAt: timestamp.nullable().optional(),
   sentAt: timestamp.nullable().optional(),
   settledAt: timestamp.nullable().optional(),
@@ -176,5 +176,5 @@ export type HaltScope = PayHaltScope;
 export type HaltStatus = PayHaltStatus;
 export { teamRoles, memberRoleSchema, evidenceKinds, customerSummarySchema, kybCurrentSchema, notificationKinds, preferenceSchema };
 export { preferenceChangeSchema };
-export { disputeSummarySchema, disputeStatuses, disputeSchema };
+export { disputeSummarySchema, disputeStatuses };
 export { permissionCatalogueSchema };
