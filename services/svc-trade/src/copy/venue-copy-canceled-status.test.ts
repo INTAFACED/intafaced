@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { partial } from '@intafaced/service-kit/testing';
 import { parseAmount as a } from '@intafaced/ledger-client/money';
-import type { UserVenue, UserVenueAccount, UserVenueFill, UserVenueMarket, UserVenueOrder } from '@intafaced/venue-contracts';
-import { InMemoryAgentAccountStore } from '../venue/agent-account-store.js';
+import type {
+  UserVenue,
+  UserVenueAccount,
+  UserVenueDescriptor,
+  UserVenueFill,
+  UserVenueMarket,
+  UserVenueOrder,
+} from '@intafaced/venue-contracts';
+import { InMemoryAgentAccountStore, NO_LIMITS } from '../venue/agent-account-store.js';
 import { InMemoryPreparedActionStore } from '../venue/prepared-action-store.js';
 import { MemoryCopyFollowStore } from './follow-store.js';
 import { copyCloseKey } from './copy-close.js';
@@ -28,23 +35,24 @@ describe('VenueCopy: a canceled venue close is settled (#10045)', () => {
         venueId: VENUE_ID,
         owner: OWNER,
         subAccount: SUB,
-        agentAddress: AGENT,
+        name: 'copy-1',
         asset: 'USDC',
         cap: a('500'),
-        initialFund: a('300'),
+        limits: NO_LIMITS,
+        agentAddress: AGENT,
+        fundAmount: a('300'),
         status: 'open',
         createdAt: now,
-        updatedAt: now,
-        limits: null,
+        openedAt: now,
+        closedAt: null,
       },
       {
         userId: FOLLOWER,
-        moveId: 'move-1',
         accountId: ACCOUNT_ID,
-        direction: 'fund',
-        asset: 'USDC',
+        moveId: ACCOUNT_ID,
+        direction: 'into_sub_account',
         amount: a('300'),
-        actionKey: 'agent:move:move-1',
+        state: 'done',
         createdAt: now,
       },
     );
@@ -83,6 +91,7 @@ describe('VenueCopy: a canceled venue close is settled (#10045)', () => {
           digest: '0x' + '11'.repeat(32),
           nonce: '1',
           venueClientOrderId: cloid,
+          builderFee: null,
           preparedAt: now,
         },
         now,
@@ -90,8 +99,7 @@ describe('VenueCopy: a canceled venue close is settled (#10045)', () => {
       await actions.signOnce(FOLLOWER, businessKey, { digest: '0x' + '11'.repeat(32), signature: '0x12', signedBy: AGENT }, now);
     }
 
-    const buyOrder: UserVenueOrder = {
-      venueId: VENUE_ID,
+    const buyOrder = partial<UserVenueOrder>({
       venueOrderId: 'sim-1',
       venueClientOrderId: buyCloid,
       symbol: 'BTC-USDC',
@@ -105,9 +113,8 @@ describe('VenueCopy: a canceled venue close is settled (#10045)', () => {
       reduceOnly: false,
       locked: 0n,
       lockedAsset: 'USDC',
-    };
-    const canceledCloseOrder: UserVenueOrder = {
-      venueId: VENUE_ID,
+    });
+    const canceledCloseOrder = partial<UserVenueOrder>({
       venueOrderId: 'sim-2',
       venueClientOrderId: closeCloid,
       symbol: 'BTC-USDC',
@@ -121,20 +128,19 @@ describe('VenueCopy: a canceled venue close is settled (#10045)', () => {
       reduceOnly: false,
       locked: 0n,
       lockedAsset: 'BTC',
-    };
+    });
 
-    const market: UserVenueMarket = {
+    const market = partial<UserVenueMarket>({
       symbol: 'BTC-USDC',
       kind: 'spot',
       baseAsset: 'BTC',
       quoteAsset: 'USDC',
       tickSize: a('0.1'),
       lotSize: a('0.0001'),
-      minNotional: a('1'),
       makerFeeBps: { known: true, value: a('1') },
       takerFeeBps: { known: true, value: a('2') },
       mark: { known: true, value: a('60000') },
-    };
+    });
     const buyFill: UserVenueFill = {
       fillId: 'f-1',
       venueClientOrderId: buyCloid,
@@ -151,10 +157,11 @@ describe('VenueCopy: a canceled venue close is settled (#10045)', () => {
     };
 
     const venue = partial<UserVenue>({
-      venue: { id: VENUE_ID, displayName: 'TEST Sim', environment: 'test' },
-      markets: async () => ({ value: [market], asOf: now }),
-      fills: async () => ({ value: [buyFill], asOf: now }),
+      venue: partial<UserVenueDescriptor>({ id: VENUE_ID, displayName: 'TEST Sim', proofLevel: 'simulator' }),
+      markets: async () => ({ venueId: VENUE_ID, value: [market], asOf: now }),
+      fills: async () => ({ venueId: VENUE_ID, value: [buyFill], asOf: now }),
       orderByClientId: async (_acct: UserVenueAccount, cloid: string) => ({
+        venueId: VENUE_ID,
         value: cloid === buyCloid ? buyOrder : cloid === closeCloid ? canceledCloseOrder : null,
         asOf: now,
       }),
