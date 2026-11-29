@@ -3,6 +3,8 @@
 //! (`own::gates::consent_granted`); revoking withdraws it for the next call. One row per class, keyed
 //! `agents:consent:<user>:<agent>:<class>`.
 
+use postgres::IsolationLevel;
+
 use service_kit::json::Json;
 use service_kit::pg::Pool;
 use service_kit::time::Instant;
@@ -45,9 +47,10 @@ pub fn grant(
 ) -> Result<Json, OwnError> {
     let key = format!("agents:consent:{owner_id}:{agent_id}:{data_class}");
     // `consent_key` is made from the same three columns as the primary key the upsert names, so two grants pressed at
-    // once for a class not yet granted are the same row; Postgres may check `own_agent_consents_key_uq` first and raise
-    // 23505 on it for the loser instead of taking the DO UPDATE (#8908). The winner's row is committed by then, so the
-    // loser's one retry finds it through the primary key and returns it.
+    // once for a class not yet granted are the same row. Racing, Postgres may check `own_agent_consents_key_uq` first
+    // and raise 23505 on it for the loser instead of taking the DO UPDATE, or the two inserts deadlock across the two
+    // keys (#8908). This is the table's only insert, and every grant of a row takes the lock on its key first, so the
+    // second grant waits for the first to commit and takes the DO UPDATE.
     let upsert = format!(
         "INSERT INTO agents.own_agent_consents (agent_id, owner_id, data_class, consent_key)
          VALUES ($1::text::uuid, $2::text, $3::text, $4::text)
@@ -58,27 +61,21 @@ pub fn grant(
          RETURNING {}",
         columns()
     );
-    Ok(db::with_client(pool, |c| {
-        let params: [&(dyn postgres::types::ToSql + Sync); 4] =
-            [&agent_id, &owner_id, &data_class, &key];
-        let rows = match c.query(&upsert, &params) {
-            Err(e) if lost_the_key_race(&e) => c.query(&upsert, &params)?,
-            other => other?,
-        };
-        let row = rows
-            .first()
-            .ok_or_else(|| StoreError::new("the consent upsert returned no row", None))?;
-        view(row)
-    })?)
-}
-
-/// The other unique key of the row the grant names, which the upsert's target does not absorb.
-const KEY_UQ: &str = "own_agent_consents_key_uq";
-
-fn lost_the_key_race(e: &postgres::Error) -> bool {
-    e.as_db_error().is_some_and(|d| {
-        d.code() == &postgres::error::SqlState::UNIQUE_VIOLATION && d.constraint() == Some(KEY_UQ)
-    })
+    Ok(db::transaction(
+        pool,
+        IsolationLevel::ReadCommitted,
+        |tx| {
+            tx.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))",
+                &[&key],
+            )?;
+            let rows = tx.query(&upsert, &[&agent_id, &owner_id, &data_class, &key])?;
+            let row = rows
+                .first()
+                .ok_or_else(|| StoreError::new("the consent upsert returned no row", None))?;
+            view(row)
+        },
+    )?)
 }
 
 /// `revoke`: withdraws a class; one never granted is not one to withdraw. A repeated revoke returns the stored row.
