@@ -183,6 +183,13 @@ function conflict(what: string): never {
   throw new OpsError(OPS_IDEMPOTENCY_CONFLICT, `This idempotency key was already used for a different ${what}.`);
 }
 
+type GroupOf = Pick<GroupInput, 'ruleId' | 'labels'>;
+
+function sendFingerprint(input: SendInput, action: 'channel.tested' | 'grouping.sent', group: GroupOf | null): string {
+  const base = { op: action, key: input.key, contactId: input.contactId, integrationId: input.integrationId };
+  return fingerprintOf(group ? { ...base, ruleId: group.ruleId, labels: group.labels } : base);
+}
+
 function slug(value: unknown, blank: string): string {
   if (typeof value !== 'string' || !SLUG.test(value)) throw new OpsError(OPS_ALERT_ROUTE_INVALID, blank);
   return value;
@@ -273,10 +280,10 @@ export function createMemoryNotify(): AlertNotifyStore {
     return found;
   };
 
-  async function send(input: SendInput, action: 'channel.tested' | 'grouping.sent'): Promise<TestResult> {
+  async function send(input: SendInput, action: 'channel.tested' | 'grouping.sent', group: GroupOf | null): Promise<TestResult> {
     const actor = actorOf(input.actor);
     const reason = reasonOf(input.reason);
-    const fingerprint = fingerprintOf({ op: action, key: input.key, contactId: input.contactId, integrationId: input.integrationId });
+    const fingerprint = sendFingerprint(input, action, group);
     const rowsFor = (): AttemptRow[] => attempts.filter((row) => row.key === input.key);
     const rows = rowsFor();
     if (rows.some((row) => row.fingerprint !== fingerprint)) conflict('channel test');
@@ -486,7 +493,7 @@ export function createMemoryNotify(): AlertNotifyStore {
       return contact;
     },
     testChannel(input) {
-      return send(input, 'channel.tested');
+      return send(input, 'channel.tested', null);
     },
     async groupingSend(input) {
       const fingerprint = fingerprintOf({ op: 'group', key: input.key, ruleId: input.ruleId, labels: input.labels });
@@ -514,6 +521,7 @@ export function createMemoryNotify(): AlertNotifyStore {
             at: input.at,
           },
           'grouping.sent',
+          input,
         );
         return { sent: result.code === null, code: result.code, notificationId: result.notificationId, suppressed: null };
       }
@@ -545,6 +553,7 @@ export function createMemoryNotify(): AlertNotifyStore {
       const result = await send(
         { contactId: contact.id, integrationId: integration.id, key: input.key, actor: input.actor, reason: input.reason, at: input.at },
         'grouping.sent',
+        input,
       );
       return { sent: result.code === null, code: result.code, notificationId: result.notificationId, suppressed: null };
     },
@@ -822,7 +831,7 @@ export function createPgNotify(sql: Sql): AlertNotifyStore {
       });
     },
     testChannel(input) {
-      return pgSend(sql, input, 'channel.tested');
+      return pgSend(sql, input, 'channel.tested', null);
     },
     async groupingSend(input) {
       const fingerprint = fingerprintOf({ op: 'group', key: input.key, ruleId: input.ruleId, labels: input.labels });
@@ -896,6 +905,7 @@ export function createPgNotify(sql: Sql): AlertNotifyStore {
         sql,
         { contactId: contact.id, integrationId: integration.id, key: input.key, actor: input.actor, reason: input.reason, at: input.at },
         'grouping.sent',
+        input,
       );
       return { sent: result.code === null, code: result.code, notificationId: result.notificationId, suppressed: null };
     },
@@ -932,10 +942,10 @@ export function createPgNotify(sql: Sql): AlertNotifyStore {
   };
 }
 
-async function pgSend(sql: Sql, input: SendInput, action: 'channel.tested' | 'grouping.sent'): Promise<TestResult> {
+async function pgSend(sql: Sql, input: SendInput, action: 'channel.tested' | 'grouping.sent', group: GroupOf | null): Promise<TestResult> {
   const actor = actorOf(input.actor);
   const reason = reasonOf(input.reason);
-  const fingerprint = fingerprintOf({ op: action, key: input.key, contactId: input.contactId, integrationId: input.integrationId });
+  const fingerprint = sendFingerprint(input, action, group);
   // The claim commits under the transaction lock, before any POST. Attempts stay append-only, so the claim is its own row.
   const prepare = await sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtext('ops.alert.notify'))`;
