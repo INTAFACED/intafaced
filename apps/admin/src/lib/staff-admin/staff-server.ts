@@ -1,22 +1,20 @@
 import 'server-only';
 import { type ActionApprovalPolicyEntry } from '@intafaced/contracts';
-import { staffInviteResultSchema, type StaffEntry } from '@intafaced/contracts/identity-staff';
+import { type StaffEntry } from '@intafaced/contracts/identity-staff';
 import {
   codeInText,
   type ExecuteFn,
   type ExecuteReply,
   explainRefusal,
   failureRefusal,
-  founderCall,
   type FounderCallContext,
   isKnownCode,
-  parseWith,
   type Part,
   partFrom,
   payloadHashFor,
   founderRecordCall,
 } from '@/lib/desk';
-import { IDENTITY_STAFF_LIST } from '@intafaced/contracts/identity-staff-procedures';
+import { IDENTITY_STAFF_LIST, IDENTITY_STAFF_INVITE } from '@intafaced/contracts/identity-staff-procedures';
 import { IDENTITY_APPROVAL_POLICY_ROWS, IDENTITY_APPROVAL_POLICY_SET } from '@intafaced/contracts/identity-approval-policy-procedures';
 
 /**
@@ -95,20 +93,13 @@ export function policySetExecute(ctx: FounderCallContext): ExecuteFn {
 export function staffInviteExecute(ctx: FounderCallContext): ExecuteFn {
   return async (request, ids) => {
     if (request.kind !== 'identity.staff.invite') return { ok: false, refusal: explainRefusal('admin.request_invalid', 400, false) };
-    const result = await founderCall(
-      ctx,
-      'identity',
-      'staff.invite',
-      'POST',
-      {
-        requestId: request.requestId,
-        email: request.email,
-        displayName: request.displayName,
-        roleIds: [],
-        approval: { approvalId: ids.approvalId, operationId: ids.operationId, payloadHash: payloadHashFor(request) },
-      },
-      parseWith(staffInviteResultSchema),
-    );
+    const result = await founderRecordCall(ctx, IDENTITY_STAFF_INVITE, {
+      requestId: request.requestId,
+      email: request.email,
+      displayName: request.displayName,
+      roleIds: [],
+      approval: { approvalId: ids.approvalId, operationId: ids.operationId, payloadHash: payloadHashFor(request) },
+    });
     if (result.kind === 'refused') return refusedReply(result.refusal);
     if (result.kind !== 'ok') return failureRefusal('svc-identity', 'identity', result);
     const { staff, mailed } = result.data;

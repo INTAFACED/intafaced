@@ -7,14 +7,14 @@ import {
   assertAdminCsrf,
   authorizeAdminRequest,
   founderCookie,
-  founderEdgeCall,
+  founderEdgeRecordSend,
   founderSignedIn,
   openFounderSession,
   founderEdgeRecordCall,
 } from '@/lib/founder-session';
 import { readAdminJson } from '@/lib/admin-json';
 import { signInChallengeProofSchema } from '@intafaced/contracts/identity-signin-challenge';
-import { IDENTITY_AUTH_LOGOUT } from '@intafaced/contracts/identity-auth-procedures';
+import { IDENTITY_AUTH_LOGIN, IDENTITY_AUTH_LOGOUT } from '@intafaced/contracts/identity-auth-procedures';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,9 +53,14 @@ export async function POST(request: Request) {
     // Identity's new-device check knows this browser by its key; a browser it has not seen waits for approval
     // (`/api/session/device`), and the key is kept so the approval lands on this same browser.
     device = adminDeviceKey(request.headers.get('cookie'));
-    const raw = await founderEdgeCall(config, 'identity', 'auth.login', 'POST', { ...input, deviceKey: device.key }, undefined, {
-      userAgent: request.headers.get('user-agent'),
-    });
+    const raw = await founderEdgeRecordSend(
+      config,
+      IDENTITY_AUTH_LOGIN,
+      { ...input, deviceKey: device.key },
+      {
+        userAgent: request.headers.get('user-agent'),
+      },
+    );
     return await founderSignedIn(raw, config, device.cookie);
   } catch (error) {
     const response = adminSessionErrorResponse(error);

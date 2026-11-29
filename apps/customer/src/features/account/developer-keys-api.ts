@@ -38,6 +38,7 @@ import {
   IDENTITY_DEVELOPER_KEYS_CREATE,
   IDENTITY_DEVELOPER_KEYS_ROTATE,
   IDENTITY_DEVELOPER_KEYS_APPROVE_ROTATION,
+  IDENTITY_DEVELOPER_KEYS_SET_EXPIRY,
 } from '@intafaced/contracts/identity-developer-keys-records';
 
 /** The most keys the room reads at once; the owner's cap is far below it. */
@@ -174,9 +175,9 @@ export async function setDeveloperKeyExpiry(
 ): Promise<ApiResult<{ record: ApiKeyRecord }>> {
   const proof = await proofFor(api, factor, signal);
   if (!proof.ok) return proof;
-  return api.mutate(
-    'identity',
-    'developerKeys.setExpiry',
+  return callAs(
+    api,
+    IDENTITY_DEVELOPER_KEYS_SET_EXPIRY,
     { keyId, expiresAt, ...(proof.proof ? { factorProof: proof.proof } : {}) },
     apiKeySetExpiryOutputSchema,
     { signal, keepSessionFor: ['auth.mfa_invalid', 'auth.webauthn_invalid'] },
