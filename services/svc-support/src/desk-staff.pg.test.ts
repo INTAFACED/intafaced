@@ -66,6 +66,18 @@ if (!url) {
   });
 
   describe('SqlStaffBook and ticket assignment', () => {
+    it('releases a begun key that holds no answer, so a refused command is judged afresh (#10357)', async () => {
+      const staff = new SqlStaffBook(db.sql);
+      expect(await staff.begin('assign:k1', 'fp')).toBe('new');
+      await staff.release('assign:k1', 'fp');
+      expect(await staff.begin('assign:k1', 'other')).toBe('new');
+      await staff.save('assign:k1', { ok: true });
+      // A key that holds an answer is never released.
+      await staff.release('assign:k1', 'other');
+      expect(await staff.begin('assign:k1', 'other')).toBe('replay');
+      expect(await staff.read('assign:k1')).toEqual({ ok: true });
+    });
+
     it('appoints a lead, replays the same command, and refuses a different fingerprint', async () => {
       const staff = new SqlStaffBook(db.sql);
       const at = '2026-10-17T00:00:00.000Z';
