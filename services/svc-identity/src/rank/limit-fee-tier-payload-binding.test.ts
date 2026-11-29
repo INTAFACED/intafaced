@@ -125,4 +125,65 @@ describe('limit / fee-tier approval payload binding', () => {
     expect(sql.rows[0]?.perks.feeDiscountBps).toBe(0);
     expect(sql.rows[0]?.perks.p2pLimitMultiplier).toBe(1);
   });
+  it('writes only the rank and value the approver reviewed', async () => {
+    const approvals = new ActionApprovalService(new MemoryActionApprovalStore(), {
+      ttlSeconds: 300,
+      founders: staticFounderDirectory([FOUNDER_A, FOUNDER_B]),
+    });
+    const sql = makeSql([
+      {
+        rank: 0,
+        perks: {
+          feeDiscountBps: 0,
+          p2pLimitMultiplier: 1,
+          copyFollowerCap: 0,
+          lobbyHostRights: false,
+          cardTier: 'none',
+          otcAccess: false,
+          launchpadTier: 0,
+        },
+      },
+    ]);
+    const approve = async (targetId: string, fields: Record<string, string>) => {
+      const hash = identityActionPayloadHash(targetId, fields);
+      const req = await approvals.propose(FOUNDER_A, {
+        actionType: targetId,
+        targetService: 'svc-identity',
+        targetId,
+        expectedVersion: '1',
+        payloadHash: hash,
+        policyVersion: 'v1',
+      });
+      const ok = await approvals.approve(FOUNDER_B, req.approvalId, hash);
+      return { actorId: FOUNDER_A, approvalId: ok.approvalId, operationId: ok.operationId, targetId };
+    };
+
+    // Approved for 100 bps on rank 0: 10 000 bps on rank 0 is refused.
+    const fee100 = await approve('identity.change_fee_tier', { rank: '0', feeDiscountBps: '100' });
+    await expect(changeFeeTier(sql, { rank: 0, feeDiscountBps: 10_000 }, fee100, sql, approvals)).rejects.toMatchObject({
+      code: 'action_approval.payload_mismatch',
+    });
+    expect(sql.writes).toBe(0);
+
+    // The reviewed value writes.
+    const fee = await approve('identity.change_fee_tier', { rank: '0', feeDiscountBps: '100' });
+    await expect(changeFeeTier(sql, { rank: 0, feeDiscountBps: 100 }, fee, sql, approvals)).resolves.toEqual({
+      rank: 0,
+      feeDiscountBps: 100,
+      p2pLimitMultiplier: 1,
+    });
+
+    // Approved for multiplier 2: multiplier 3 is refused, 2 writes.
+    const lim2 = await approve('identity.change_limit', { rank: '0', p2pLimitMultiplier: '2' });
+    await expect(changeLimit(sql, { rank: 0, p2pLimitMultiplier: 3 }, lim2, sql, approvals)).rejects.toMatchObject({
+      code: 'action_approval.payload_mismatch',
+    });
+    const lim = await approve('identity.change_limit', { rank: '0', p2pLimitMultiplier: '2' });
+    await expect(changeLimit(sql, { rank: 0, p2pLimitMultiplier: 2 }, lim, sql, approvals)).resolves.toEqual({
+      rank: 0,
+      feeDiscountBps: 100,
+      p2pLimitMultiplier: 2,
+    });
+    expect(sql.writes).toBe(2);
+  });
 });
