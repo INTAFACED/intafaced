@@ -1292,7 +1292,9 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       if (!p || p.size === ZERO) continue;
       const owed = truncate(mul(mul(p.size, mark), rate), 12);
       // A positive rate: longs pay shorts. A negative one: shorts pay longs.
-      const amount = p.side === 'long' ? sub(ZERO, owed) : owed;
+      const due = p.side === 'long' ? sub(ZERO, owed) : owed;
+      const payableFromMargin = compare(add(p.margin, due), ZERO) < 0 ? sub(ZERO, p.margin) : due;
+      const amount = payableFromMargin;
       p.margin = add(p.margin, amount);
       const balance = this.lockBalance(
         account,

@@ -181,6 +181,17 @@ describe('TEST venue funding (J-derivatives-08)', () => {
     expect(m.funding.known && m.funding.value.inputs).toEqual({ known: false });
   });
 
+  it('pays funding only from what the position holds: repeated settlements never leave its margin below zero (#9962)', async () => {
+    const w = await world();
+    w.sim.setMark('XFND-PERP', a('110'));
+    for (let i = 0; i < 5; i += 1) w.sim.settleFunding('XFND-PERP');
+    const usdc = (await w.sim.balances(w.main)).value.find((b) => b.asset === 'USDC')!;
+    expect(usdc.locked).toBe(a('0'));
+    expect(await w.margin(w.main)).toBe(a('0'));
+    const paid = (await w.sim.fundingPayments(w.main, w.since)).value.reduce((sum, f) => add(sum, f.amount), a('0'));
+    expect(paid).toBe(a('-200'));
+  });
+
   it('refuses funding controls on a market that settles none', async () => {
     const w = await world();
     expect(() => w.sim.settleFunding('BTC-PERP')).toThrow(VenueRefusalError);
