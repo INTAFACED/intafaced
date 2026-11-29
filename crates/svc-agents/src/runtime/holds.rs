@@ -633,7 +633,7 @@ pub struct ReserveInput<'a> {
     pub now: Instant,
     /// The agent's stored cap per session.
     pub agent_cap: Option<Amount>,
-    /// The funds this run is checked against, read just before the hold's transaction.
+    /// The funds this run is checked against, read under the hold's lock.
     pub funds: Option<(&'a dyn Funds, &'a str)>,
     pub overage_grace: Option<Amount>,
     pub team_run: bool,
@@ -676,12 +676,6 @@ pub fn reserve(pool: &Pool, input: &ReserveInput<'_>) -> Result<Reservation, Hol
     if !is_uuid(input.session_id) {
         return Err(not_found());
     }
-    // The funds are read before the transaction: the read takes its own pool connections (and may wait on a wallet's
-    // chain), so inside the transaction a pool of one would wait forever (#10290). No hold changes that balance; what is
-    // owed against it is still read under the person's lock.
-    let reading = input.funds.map(|(funds, agent)| {
-        funds.available(pool, input.user_id, asset_id, agent, input.session_id)
-    });
     db::transaction_retrying(pool, IsolationLevel::ReadCommitted, 5, |tx| {
         lock_user(tx, input.user_id)?;
         let session = tx.query(
@@ -796,10 +790,11 @@ pub fn reserve(pool: &Pool, input: &ReserveInput<'_>) -> Result<Reservation, Hol
         {
             return Err(spend_limit(cap, asset_id, "session"));
         }
-        if let Some(read) = reading.clone() {
+        if let Some((funds, agent)) = input.funds {
             let (owed_all, sealed_unpaid) = exposure(tx, input.user_id, asset_id)?;
             let grace = input.overage_grace.unwrap_or(Amount::ZERO);
             let owed = owed_all - sealed_unpaid.min(grace);
+            let read = funds.available(tx, input.user_id, asset_id, agent, input.session_id);
             let worst = format_amount(amount);
             let reading = match read {
                 Err(unread) => {

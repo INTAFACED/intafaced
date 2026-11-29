@@ -1697,3 +1697,81 @@ fn reserve_with_person_funds_does_not_deadlock_on_a_one_connection_pool() {
         }
     }
 }
+
+/// #10290: the funds are read after what is owed, under the person's lock. A settle that lands while the balance is
+/// read (the window leaves what is owed; the balance read is the one from before the charge) is counted twice, never
+/// nowhere: a hold the stale balance would cover only if the window were dropped is refused.
+#[test]
+fn a_settle_landing_during_the_funds_read_never_lets_an_uncovered_hold_through() {
+    use svc_agents::metering::ports::LedgerOnly;
+    use svc_agents::runtime::funds::{Balances, FUNDS_READ_DEADLINE_MS, PersonFunds};
+
+    /// Answers the balance from before the charge, and marks the window charged on another connection while reading.
+    struct SettleDuringRead {
+        url: String,
+        session: String,
+        before: Amount,
+    }
+    impl Balances for SettleDuringRead {
+        fn available(&self, _: &str, _: &str) -> Result<Amount, String> {
+            let mut c =
+                postgres::Client::connect(&self.url, postgres::NoTls).map_err(|e| e.to_string())?;
+            c.execute(
+                "UPDATE agents.usage_windows SET sealed_at = now(), charged_amount = 1, charge_key = 'usage:test-settle',
+                        charge_tx_id = 'tx:test-settle'
+                  WHERE session_id = $1::text::uuid AND charge_tx_id IS NULL",
+                &[&self.session],
+            )
+            .map_err(|e| e.to_string())?;
+            Ok(self.before)
+        }
+    }
+
+    let w = world_or_skip!();
+    w.cap(USER_A, "100", "cap:settle-race");
+    let session = w.open();
+    think(&w.x(), &session.id, "r-owed", "plan").unwrap();
+    let owed_windows = w.count(
+        "SELECT count(*)::bigint FROM agents.usage_windows WHERE session_id = $1::text::uuid AND charge_tx_id IS NULL",
+        &session.id,
+    );
+    assert_eq!(owed_windows, 1, "the run leaves one window owed");
+    let funds = PersonFunds {
+        payment: Box::new(LedgerOnly),
+        balances: Box::new(SettleDuringRead {
+            url: w.db.url.clone(),
+            session: session.id.clone(),
+            before: amt("1"),
+        }),
+        wallets: None,
+        chain: None,
+        deadline_ms: FUNDS_READ_DEADLINE_MS,
+    };
+    let res = holds::reserve(
+        w.pool(),
+        &ReserveInput {
+            user_id: USER_A,
+            session_id: &session.id,
+            reservation_key: "hold:settle-race",
+            asset_id: FEE,
+            amount: amt("1"),
+            now: system_now(),
+            agent_cap: None,
+            funds: Some((&funds, "probe")),
+            overage_grace: None,
+            team_run: false,
+        },
+    );
+    match res {
+        Err(holds::HoldError::Denied(d)) => assert_eq!(d.error.code, "agents.funds_insufficient"),
+        Err(other) => panic!("expected agents.funds_insufficient, got {other:?}"),
+        Ok(r) => panic!(
+            "a hold the balance covers only without the settled window went through: {}",
+            r.status
+        ),
+    }
+    assert!(
+        w.holds_of(USER_A).iter().all(|h| h.0 != "hold:settle-race"),
+        "nothing is held"
+    );
+}
