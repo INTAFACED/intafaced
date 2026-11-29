@@ -353,7 +353,7 @@ fn a_freeze_waits_for_a_post_that_passed_its_check_and_then_stops_the_next() {
     let store = db.store();
     let freeze_store = db::open(&db.url, "freeze-test", 2, false).unwrap();
     let bus = Arc::new(MemoryBus::default());
-    let p = posting(&bus, false);
+    let p = posting(&bus, true);
 
     // A SHARE lock on the accounts table stalls the post after its freeze check, at its first account write.
     let mut blocker = db.client();
