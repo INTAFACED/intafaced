@@ -184,8 +184,16 @@ export function createPgRestoreRunStore(sql: Sql): RestoreRunStore {
           StepRow[]
         >`INSERT INTO ops.restore_steps (restore_no,step,idempotency_key,fingerprint,actor,approver_id,detail,at)
           VALUES (${row.restoreNo},${row.step},${key},${fingerprint},${row.actor},${row.approverId},${tx.json(row.detail as never)},${row.at})
-          ON CONFLICT (restore_no,step) DO NOTHING RETURNING restore_no,step,actor,approver_id,detail,at`;
+          ON CONFLICT DO NOTHING RETURNING restore_no,step,actor,approver_id,detail,at`;
         if (!inserted) {
+          // No conflict target: an overlapping retry of the same key loses on restore_steps_idempotency_key_key
+          // as often as on the primary key, and both must return the stored step, never a 23505 (#8913).
+          const [sameKey] = await tx<StepRow[]>`SELECT restore_no,step,actor,approver_id,detail,at,fingerprint
+            FROM ops.restore_steps WHERE idempotency_key=${key}`;
+          if (sameKey) {
+            if (sameKey.fingerprint !== fingerprint) throw conflict();
+            return toStep(sameKey);
+          }
           const [first] = await tx<StepRow[]>`SELECT restore_no,step,actor,approver_id,detail,at FROM ops.restore_steps
             WHERE restore_no=${row.restoreNo} AND step=${row.step}`;
           if (!first) throw new Error('ops.restore_step_vanished');
