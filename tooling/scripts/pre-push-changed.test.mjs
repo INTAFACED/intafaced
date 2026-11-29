@@ -82,7 +82,6 @@ test('the test checks run only on the changes they read, and none without the in
   assert.deepEqual(ids(['apps/customer/src/screens/pay/index.tsx']), [
     'format',
     'dead-code',
-    'volt count',
     'recorded calls',
     'ui tokens',
     'render record',
@@ -92,14 +91,8 @@ test('the test checks run only on the changes they read, and none without the in
   assert.deepEqual(ids(['crates/svc-ledger/src/lib.rs']), []);
   // A journey file reaches none of the Customer app's test checks; a helper beside the journeys still runs them all.
   assert.deepEqual(ids(['apps/customer/tests/real-app/J-pay-01.pw.mjs']), ['format', 'dead-code']);
-  assert.deepEqual(ids(['apps/customer/tests/real-app/helpers.mjs']), [
-    'format',
-    'dead-code',
-    'volt count',
-    'recorded calls',
-    'render record',
-  ]);
-  assert.deepEqual(ids(['apps/customer/render-record/root.html']), ['volt count', 'recorded calls', 'render record']);
+  assert.deepEqual(ids(['apps/customer/tests/real-app/helpers.mjs']), ['format', 'dead-code', 'recorded calls', 'render record']);
+  assert.deepEqual(ids(['apps/customer/render-record/root.html']), ['recorded calls', 'render record']);
   assert.deepEqual(
     ids(['apps/customer/src/screens/pay/index.tsx'], (f) => !f.startsWith('node_modules/')),
     [],
@@ -116,6 +109,22 @@ test('every refusal names its fix command', () => {
   });
   for (const c of checks) assert.match(c.fix, /pnpm |node /, c.id);
   assert.match(checks.find((c) => c.id === 'render record').fix, /^pnpm --filter @intafaced\/customer render:record/);
+});
+
+test("each test check runs its package's own vitest from that package, with no pnpm held beside it (project-state#3674)", () => {
+  const checks = plan({
+    changed: ['apps/customer/src/a.tsx', 'packages/ui/src/theme/t.ts', 'apps/admin/src/lib/c.ts'],
+    present: ['apps/customer/src/a.tsx'],
+    formatExts: EXTS,
+    registries: REGISTRIES,
+    has: all,
+  });
+  const where = Object.fromEntries(checks.filter((c) => c.cmd?.[1] === 'run').map((c) => [c.id, [c.cwd, ...c.cmd.slice(0, 3)]]));
+  assert.deepEqual(where, {
+    'recorded calls': ['apps/customer', 'node_modules/.bin/vitest', 'run', 'src/app/recorded-calls.test.ts'],
+    'ui tokens': ['packages/ui', 'node_modules/.bin/vitest', 'run', 'src/theme/tokens.test.ts'],
+    'ops-desk catalog': ['apps/admin', 'node_modules/.bin/vitest', 'run', 'src/lib/ops-desk/catalog.test.ts'],
+  });
 });
 
 test('a recording names its part as render.compare names it', () => {

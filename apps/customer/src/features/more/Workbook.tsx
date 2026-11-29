@@ -10,7 +10,7 @@ import { SelectField } from '@intafaced/ui/lit/templates';
 import { KitDetails } from './volt-action';
 import { KitRead, ScrollTable, Section } from './volt-parts';
 import { callAs } from '../../shared/api';
-import { ACADEMY_PAPER_DRILL } from '@intafaced/contracts/academy-paper-drill-procedures';
+import { ACADEMY_PAPER_DRILL, ACADEMY_PAPER_DRILL_RESULT } from '@intafaced/contracts/academy-paper-drill-procedures';
 const marketSchema = z.object({ id: z.string().min(1), symbol: z.string().min(1), paper: z.boolean(), quote: z.string().optional() });
 const seal = {
   simulated: z.literal(true),
@@ -73,7 +73,7 @@ export function Workbook({ slug }: { slug: string }) {
   const [selected, setSelected] = useState(''),
     [steps, setSteps] = useState<string[]>([]),
     [fillIds, setFillIds] = useState<string[]>([]),
-    [request, setRequest] = useState<unknown | null>(null);
+    [request, setRequest] = useState<z.input<typeof ACADEMY_PAPER_DRILL_RESULT.input> | null>(null);
   const catalogue = useResource(
     (signal) =>
       api.rest(
@@ -121,9 +121,7 @@ export function Workbook({ slug }: { slug: string }) {
     ),
     reading = useResource(
       (signal) =>
-        request
-          ? api.query('academy', 'paperDrillResult', request, result, { signal })
-          : Promise.resolve({ ok: true as const, data: null }),
+        request ? callAs(api, ACADEMY_PAPER_DRILL_RESULT, request, result, { signal }) : Promise.resolve({ ok: true as const, data: null }),
       `workbook-result:${userId}:${JSON.stringify(request)}`,
     );
   useEffect(() => {

@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { paymentListPrivacySchema } from '@intafaced/contracts/pay-payment-views';
 import {
   PAY_CAP_KINDS,
-  payoutApprovalSchema,
   type MerchantControlProfile,
   type PayCapKind,
   type PayControlUsage,
@@ -25,13 +24,7 @@ import {
   payPricingSnapshotViewSchema,
 } from '@intafaced/contracts/pay-merchant-reads';
 import { type PayExportJob, type PayExportKind } from '@intafaced/contracts/pay-portal-reads';
-import {
-  amount,
-  asset,
-  paymentEventSchema,
-  paymentSchema as basePaymentSchema,
-  settlementSchema as baseSettlementSchema,
-} from '../schemas';
+import { paymentEventSchema, paymentSchema as basePaymentSchema, settlementSchema as baseSettlementSchema } from '../schemas';
 import {
   teamRoles,
   memberRoleSchema,
@@ -49,6 +42,12 @@ import {
   teamEventSchema,
   notificationSchema,
   preferenceChangeSchema,
+  disputeSummarySchema,
+  disputeStatuses,
+  disputeSchema,
+  disputeDetailSchema,
+  customerSchema,
+  customerDetailSchema,
 } from '@intafaced/contracts/pay-merchant-ops-procedures';
 
 export { paymentEventSchema };
@@ -144,68 +143,13 @@ export const permissionCatalogueSchema = z.object({
 });
 export type PermissionCatalogue = z.infer<typeof permissionCatalogueSchema>;
 
-export const disputeStatuses = ['open', 'contested', 'accepted', 'won', 'lost'] as const;
 export type DisputeStatus = (typeof disputeStatuses)[number];
-export const disputeSchema = z.object({
-  disputeId: z.string(),
-  paymentId: z.string(),
-  amount,
-  assetId: asset,
-  reasonCode: z.string().nullable(),
-  status: z.enum(disputeStatuses),
-  openedAt: timestamp,
-  contestedAt: timestamp.nullable(),
-  closedAt: timestamp.nullable(),
-  responseDueAt: timestamp.nullable(),
-  ledgerWire: z.enum(['posted', 'refused']),
-  ledgerRefuseCode: z.string().nullable(),
-});
 export type Dispute = z.infer<typeof disputeSchema>;
-export const disputeSummarySchema = z.object({
-  total: z.number().int().min(0),
-  byStatus: z.object({
-    open: z.number().int(),
-    contested: z.number().int(),
-    accepted: z.number().int(),
-    won: z.number().int(),
-    lost: z.number().int(),
-  }),
-  amountAtRisk: z.array(z.object({ assetId: asset, amount })),
-});
 export type EvidenceKind = (typeof evidenceKinds)[number];
 export type Evidence = z.infer<typeof evidenceSchema>;
-export const disputeDetailSchema = disputeSchema.extend({
-  canRespond: z.boolean(),
-  evidence: z.array(evidenceSchema),
-  responses: z.array(
-    z.object({
-      responseId: z.string(),
-      action: z.enum(['contest', 'accept_liability']),
-      note: z.string().nullable(),
-      resultingStatus: z.string(),
-      evidenceCount: z.number().int(),
-      respondedBy: z.string(),
-      createdAt: timestamp,
-    }),
-  ),
-  payment: z.object({ paymentId: z.string(), status: z.string(), assetId: asset, amount, createdAt: timestamp }).nullable(),
-});
 export type DisputeDetail = z.infer<typeof disputeDetailSchema>;
 
-const totalsSchema = z.object({ assetId: asset, capturedAmount: amount, refundedAmount: amount, paymentCount: z.number().int() });
-export const customerSchema = z.object({
-  customerRef: z.string(),
-  paymentCount: z.number().int(),
-  subscriptionCount: z.number().int(),
-  mandateCount: z.number().int(),
-  firstSeenAt: timestamp,
-  lastSeenAt: timestamp,
-  totals: z.array(totalsSchema),
-});
 export type Customer = z.infer<typeof customerSchema>;
-export const customerDetailSchema = customerSchema.extend({
-  recentPayments: z.array(z.object({ paymentId: z.string(), status: z.string(), assetId: asset, amount, createdAt: timestamp })),
-});
 export type CustomerDetail = z.infer<typeof customerDetailSchema>;
 
 export type ExportKind = PayExportKind;
@@ -215,7 +159,6 @@ export type NotificationKind = (typeof notificationKinds)[number];
 export type Notification = z.infer<typeof notificationSchema>;
 export type Preference = z.infer<typeof preferenceSchema>;
 export type PreferenceChange = z.infer<typeof preferenceChangeSchema>;
-export const markedSchema = z.object({ marked: z.number().int() });
 
 const merchantRecordSchema = z
   .object({
@@ -257,20 +200,10 @@ export type Quote = PayPricingQuote;
 
 export const approvalStatuses = ['pending', 'approved', 'rejected', 'voided', 'expired', 'consumed'] as const;
 export type ApprovalStatus = (typeof approvalStatuses)[number];
-export const approvalSchema = payoutApprovalSchema;
 export type Approval = PayoutApproval;
 
 export type HaltScope = PayHaltScope;
 export type HaltStatus = PayHaltStatus;
-export {
-  teamRoles,
-  memberRoleSchema,
-  evidenceKinds,
-  evidenceSchema,
-  customerSummarySchema,
-  kybCurrentSchema,
-  memberSchema,
-  notificationKinds,
-  preferenceSchema,
-};
+export { teamRoles, memberRoleSchema, evidenceKinds, customerSummarySchema, kybCurrentSchema, notificationKinds, preferenceSchema };
 export { preferenceChangeSchema };
+export { disputeSummarySchema, disputeStatuses, disputeSchema };

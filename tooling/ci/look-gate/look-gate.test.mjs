@@ -5,7 +5,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { decodePng } from './png.mjs';
-import { CLIPPED_COPY, GENERATED_ID, HIDE_TEXT_CSS, contrastFindings, fitToPage, focusState, fontFindings, measure } from './look-gate.mjs';
+import {
+  CLIPPED_COPY,
+  GENERATED_ID,
+  HIDE_TEXT_CSS,
+  LOADING,
+  contrastFindings,
+  fitToPage,
+  focusState,
+  fontFindings,
+  measure,
+  parkPointer,
+} from './look-gate.mjs';
 
 let browser = null;
 let why = '';
@@ -119,6 +130,41 @@ test('contrast: a fixed dock is not measured as the background of text it covers
   }
 });
 
+test(
+  'the height: a page that is tall while it loads and then shrinks is shot at its own height, not the tallest (#11334)',
+  { skip },
+  async () => {
+    // /p2p/methods on #11333 (no app code changed): shot 1759 px tall on one side and 1183 on the other, the extra rows
+    // empty, because a viewport grown to a tall loading state never reads a smaller height again (scrollHeight is at least
+    // the viewport's).
+    const { page, close } = await pageOf(
+      `<div id="room" style="height:2000px;background:#111"></div>
+     <script>setTimeout(() => { document.getElementById('room').style.height = '600px'; }, 300);</script>`,
+    );
+    try {
+      assert.deepEqual(await fitToPage(page), { settled: true, fits: true });
+      assert.equal(page.viewportSize().height, 600, 'the viewport ends at the room, not at its loading height');
+    } finally {
+      await close();
+    }
+  },
+);
+
+test('the pointer: a click on landing leaves no hover drawn in the shot (#11334)', { skip }, async () => {
+  // venue /trade/spot/PURR-USDC on #11333: Connect TEST Wallet's click left the pointer over the chart, which drew its
+  // crosshair where the pointer sat.
+  const { page, close } = await pageOf(
+    `<style>#chart{height:300px;background:#111}#chart:hover{background:#f00}</style><div id="chart"></div>`,
+  );
+  try {
+    await page.mouse.click(200, 150);
+    await parkPointer(page);
+    assert.equal(await page.evaluate(() => document.querySelector('#chart:hover') === null), true, 'nothing is hovered');
+  } finally {
+    await close();
+  }
+});
+
 test('contrast: text the browser never draws is not judged (#9596)', { skip }, async () => {
   for (const [html, where] of [
     [`<details><summary style="color:#000">Rail connection details</summary>${GREY}</details>`, 'a closed <details>'],
@@ -174,6 +220,16 @@ test('copy at 130%: a row that cuts its label fails; the same in a closed sectio
   assert.deepEqual(await cut(`<details open><summary>More</summary>${row}</details>`), [['span.label', 'is cut by div.row']], 'open');
   assert.deepEqual(await cut(`<details><summary>More</summary>${row}</details>`), [], 'in a closed <details>');
   assert.deepEqual(await cut(`<div style="display:none">${row}</div>`), [], 'under display: none');
+  // A screen-reader-only box around the text (the kit's .lt-sr, holding a chart's data table): nobody sees it cut.
+  const sr = (style) =>
+    `<div class="lt-sr" style="position:absolute;width:1px;height:1px;overflow:hidden;${style}"><table><caption data-look-gate-copy>A chart's data, for screen readers</caption></table></div>`;
+  assert.deepEqual(await cut(sr('clip-path:inset(50%)')), [], 'inside a box clipped to nothing');
+  assert.deepEqual(await cut(sr('')), [], 'inside a 1 px box that cuts what it holds');
+  assert.deepEqual(
+    await cut(`<div style="position:relative">${row}</div>`),
+    [['span.label', 'is cut by div.row']],
+    'a visible box around still cuts',
+  );
 });
 
 test('focus: a control a fixed bar paints over fails; one clear of it passes', { skip }, async () => {
@@ -205,4 +261,68 @@ test('font: text whose first family is no loaded web font fails; the same in a c
   assert.equal(found.length, 1, 'in plain view');
   assert.match(found[0], /^p "Drawn in a fallback": first family "NoSuchWebFont" is not a web font/);
   assert.deepEqual(await fonts(`<details><summary></summary>${text}</details>`), [], 'in a closed <details>');
+});
+
+test('loading: the gate waits out the app\'s "Opening room…" panel, not only a lazy room\'s loading line', { skip }, async () => {
+  // The panel the app draws while the session restores or a room's code loads (#11271: /reg shot as it, under a
+  // signed-in bar), as apps/customer/src/app/RoomLoading.tsx draws it.
+  const panel = '<div class="lt-room room-loading" role="status"><span class="room-loading__words">Opening room…</span></div>';
+  const stillLoading = async (html) => {
+    const { page, close } = await pageOf(html);
+    try {
+      return await page.evaluate((s) => !!document.querySelector(s), LOADING);
+    } finally {
+      await close();
+    }
+  };
+  assert.equal(await stillLoading(`<header>Home</header>${panel}`), true, 'the panel');
+  assert.equal(await stillLoading('<p class="loading">Loading…</p>'), true, "a lazy room's loading line");
+  assert.equal(await stillLoading('<section aria-busy="true"></section>'), true, 'a busy region');
+  assert.equal(await stillLoading('<main><h1>Open your account</h1><form></form></main>'), false, 'a settled room');
+});
+
+test('loading: a room still behind its loader after the wait fails as not settled, and is not judged (#10999)', { skip }, async () => {
+  // check() and picture() call roomLoaded(page, row) before they shoot; read through the module so this file still
+  // runs where it is missing.
+  const { roomLoaded } = await import('./look-gate.mjs');
+  assert.equal(typeof roomLoaded, 'function', 'the gate has a room-loaded check');
+  const panel = '<div class="lt-room room-loading" role="status"><span class="room-loading__words">Opening room…</span></div>';
+  // A lazy room: its loader stands until the room's code arrives `arrives` ms later (never, when undefined).
+  const run = async (html, arrives) => {
+    const { page, close } = await pageOf(html);
+    try {
+      if (arrives !== undefined)
+        await page.evaluate(
+          (ms) =>
+            setTimeout(
+              () =>
+                document
+                  .querySelector('.room-loading, .loading--room')
+                  .replaceWith(Object.assign(document.createElement('main'), { textContent: 'Sign in' })),
+              ms,
+            ),
+          arrives,
+        );
+      const row = { findings: {}, notes: [] };
+      return { loaded: await roomLoaded(page, row, 1_000), row };
+    } finally {
+      await close();
+    }
+  };
+  const slow = await run(`<header>INTAFACED</header>${panel}`);
+  assert.equal(slow.loaded, false, 'a planted slow import: the room never arrives within the wait');
+  assert.deepEqual(Object.keys(slow.row.findings), ['settled']);
+  assert.match(slow.row.findings.settled[0], /^not settled: the room's loader \(\.room-loading\) still drawn after 1 s/);
+  const line = await run('<div class="loading loading--room" role="status">Loading…</div>');
+  assert.equal(line.loaded, false, "the room's loading line (shared/ui.tsx Loading room)");
+  assert.match(line.row.findings.settled[0], /\(\.loading--room\)/);
+  const lazy = await run(panel, 200);
+  assert.deepEqual(
+    [lazy.loaded, lazy.row.findings, lazy.row.notes],
+    [true, {}, []],
+    'a lazy room that arrives in time is shot as the room',
+  );
+  // A part's own busy region that stays is the room's real state: noted, still judged.
+  const busy = await run('<main><h1>Orders</h1><section aria-busy="true"></section></main>');
+  assert.deepEqual([busy.loaded, busy.row.findings, busy.row.notes], [true, {}, ['still loading after 1 s']]);
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { balanceOfData, readWallet, venueRows, type NodeRead } from './where-it-sits';
+import { balanceOfData, readWallet, venueRows, walletTokens, type NodeRead } from './where-it-sits';
 
 const OWNER = '0x00000000000000000000000000000000000000aa';
 const USD = '0x000000000000000000000000000000000000d011';
@@ -97,5 +97,18 @@ describe('venueRows', () => {
     );
     expect(row).toMatchObject({ locked: '720', split: { inOrders: '20', collateral: '600', stake: '100' } });
     expect(row).not.toHaveProperty('lockedBy');
+  });
+});
+
+describe('walletTokens', () => {
+  const native = { symbol: 'ETH', decimals: 18 };
+  it('reads nothing while the token list is still loading, so the wallet is never shown read without its tokens', () => {
+    expect(walletTokens(native, { status: 'loading' })).toBeNull();
+  });
+  it('reads the own currency, then every listed token, once the list has answered', () => {
+    expect(walletTokens(native, { status: 'ready', data: { tokens: tokens.slice(1) } })).toEqual(tokens);
+  });
+  it('reads the own currency alone when the list failed', () => {
+    expect(walletTokens(native, { status: 'failed' })).toEqual([tokens[0]]);
   });
 });

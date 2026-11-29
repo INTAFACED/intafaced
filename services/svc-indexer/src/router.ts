@@ -384,6 +384,8 @@ export function createIndexerRouter(deps: IndexerRouterDeps) {
               revertReason: row.revertReason,
               transfers: row.transfers.map((transfer) => ({
                 token: { address: transfer.token.address, symbol: transfer.token.symbol, decimals: transfer.token.decimals },
+                from: transfer.from,
+                to: transfer.to,
                 amount: transfer.amount.toString(),
                 direction: directionOf(transfer, address),
               })),

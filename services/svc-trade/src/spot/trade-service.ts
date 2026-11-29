@@ -1335,11 +1335,11 @@ export class TradeService {
 
   // ── Applying what the engine said ─────────────────────────────────────────
 
-  private async applySubmitResult(market: Market, orderId: string, result: EngineSubmitResult): Promise<void> {
+  protected async applySubmitResult(market: Market, orderId: string, result: EngineSubmitResult): Promise<void> {
     return fillFlow.applySubmitResult(this.internal, market, orderId, result);
   }
 
-  private async settleOutcome(market: Market, fills: readonly EngineFill[], cancellations: readonly EngineCancellation[]): Promise<void> {
+  protected async settleOutcome(market: Market, fills: readonly EngineFill[], cancellations: readonly EngineCancellation[]): Promise<void> {
     return fillFlow.settleOutcome(this.internal, market, fills, cancellations);
   }
 
@@ -1508,14 +1508,14 @@ export class TradeService {
     return holds.remainingHold(this.internal, sql, order);
   }
 
-  private async finalize(orderId: string, status: Extract<OrderStatus, 'filled' | 'rejected'>, reason?: string | null): Promise<void>;
-  private async finalize(
+  protected async finalize(orderId: string, status: Extract<OrderStatus, 'filled' | 'rejected'>, reason?: string | null): Promise<void>;
+  protected async finalize(
     orderId: string,
     status: Extract<OrderStatus, 'cancelled' | 'expired'>,
     reason: string | null | undefined,
     evidence: holds.CancelEvidence,
   ): Promise<void>;
-  private async finalize(
+  protected async finalize(
     orderId: string,
     status: Extract<OrderStatus, 'cancelled' | 'filled' | 'expired' | 'rejected'>,
     reason?: string | null,
@@ -1949,6 +1949,11 @@ export class TradeService {
     return twap.resumeAlgo(this.internal, principal, parentId);
   }
 
+  /** A TWAP's quantity down, or its trigger while it waits (SP-conditional-algo-04). */
+  async amendAlgo(principal: Principal, parentId: string, change: { totalQty?: Amount; triggerPrice?: Amount }): Promise<TwapParent> {
+    return twap.amendAlgo(this.internal, principal, { parentId, change });
+  }
+
   async cancelAlgo(principal: Principal, parentId: string): Promise<TwapParent> {
     return twap.cancelAlgo(this.internal, principal, parentId);
   }
@@ -2078,7 +2083,7 @@ export class TradeService {
     return best ? parseAmount(best[0]) : null;
   }
 
-  private toEngineRequest(
+  protected toEngineRequest(
     orderId: string,
     userId: string,
     input: PlaceOrderInput,

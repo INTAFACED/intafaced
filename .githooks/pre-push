@@ -5,7 +5,8 @@
 # dead code, and each generated or recorded file whose inputs the push changed, re-checked: the procedure registries, the
 # Volt count, the recorded calls, the ui tokens, the ops-desk catalog and the render record of the parts the change most
 # likely redraws); the wire replay of each changed service; when the push changes a journey file, the tooling tests that
-# read every journey file and the merge seal's title rule; and the CI review's size count. Formatting is also checked by
+# read every journey file and the merge seal's title rule; and the CI review's size count. Journeys run on CI only (owner
+# decision A, 28 Nov 2026, project-state#4160): no push waits on a local journey run. Formatting is also checked by
 # .githooks/pre-commit on every commit (CI has none since project-state#3912).
 #
 # The changed-file checks are t3code's `check:changed` ("Before you push, run `vp run check:changed`. It runs CI's fast
@@ -126,21 +127,6 @@ if [ "$NOTHING_NEW" = yes ]; then
   exit 0
 fi
 
-# The CI review's size rule, by the review's own diff step on local git (review-before-push.mjs --size): the bytes it
-# will count and its refusal, before the push. #8463 and #8491 were each refused for size after a whole round (15 Nov).
-# It runs beside the checks below, its output held and printed after them, so the push waits for the slower of the two.
-SIZE_OUT=$(mktemp)
-SIZE_REFUSED=$(mktemp)
-if [ -f "$TOP/tooling/scripts/review-before-push.mjs" ]; then
-  while read -r _lref lsha rref _rsha; do
-    [ "$lsha" = "0000000000000000000000000000000000000000" ] && continue
-    if ! (CDPATH= cd -- "$TOP" && node tooling/scripts/review-before-push.mjs --size --head "$lsha" --branch "${rref#refs/heads/}") </dev/null; then
-      echo "CI review size (${rref#refs/heads/})" >> "$SIZE_REFUSED"
-    fi
-  done < "$PUSHED" > "$SIZE_OUT" 2>&1 &
-  SIZE_PID=$!
-fi
-
 # CI's checks on the changed files (tooling/scripts/pre-push-changed.mjs): format, dead code, and each generated or
 # recorded file whose inputs changed, each refusal with the command that fixes it, under a time limit that prints TIMEOUT
 # and lets the push go. It runs beside the checks below, its output held and printed after them; its turbo build waits
@@ -216,11 +202,23 @@ if [ -n "${CHANGED_PID:-}" ]; then
   cat "$CHANGED_OUT"
   while read -r line; do refuse "$line"; done < "$CHANGED_REFUSED"
 fi
-if [ -n "${SIZE_PID:-}" ]; then
-  wait "$SIZE_PID"
+# The CI review's size rule, by the review's own diff step on local git (review-before-push.mjs --size): the bytes it
+# will count and its refusal, before the push. #8463 and #8491 were each refused for size after a whole round (15 Nov).
+# It runs after the checks above, not beside them: it is about 2.5 s at 0.58 GB, and beside knip and the test checks it
+# took a push past 1.4 GB, over a builder's 1.5 GB (project-state#3674).
+SIZE_OUT=$(mktemp)
+SIZE_REFUSED=$(mktemp)
+if [ -f "$TOP/tooling/scripts/review-before-push.mjs" ]; then
+  while read -r _lref lsha rref _rsha; do
+    [ "$lsha" = "0000000000000000000000000000000000000000" ] && continue
+    if ! (CDPATH= cd -- "$TOP" && node tooling/scripts/review-before-push.mjs --size --head "$lsha" --branch "${rref#refs/heads/}") </dev/null; then
+      echo "CI review size (${rref#refs/heads/})" >> "$SIZE_REFUSED"
+    fi
+  done < "$PUSHED" > "$SIZE_OUT" 2>&1
   cat "$SIZE_OUT"
   while read -r line; do refuse "$line"; done < "$SIZE_REFUSED"
 fi
+
 rm -f "$PUSHED" "$SIZE_OUT" "$SIZE_REFUSED" "$CHANGED_OUT" "$CHANGED_REFUSED" "$BUILD_GATE"
 ci_note
 

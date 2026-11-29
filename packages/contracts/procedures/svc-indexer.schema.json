@@ -937,6 +937,12 @@
                         "required": ["address", "symbol", "decimals"],
                         "additionalProperties": false
                       },
+                      "from": {
+                        "type": "string"
+                      },
+                      "to": {
+                        "type": "string"
+                      },
                       "amount": {
                         "type": "string"
                       },
@@ -945,7 +951,7 @@
                         "enum": ["in", "out", "self"]
                       }
                     },
-                    "required": ["token", "amount", "direction"],
+                    "required": ["token", "from", "to", "amount", "direction"],
                     "additionalProperties": false
                   }
                 }

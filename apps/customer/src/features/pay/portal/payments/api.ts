@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { paymentViewSchema, type PaymentViewColumn, type PaymentViewFilters } from '@intafaced/contracts/pay-payment-views';
+import { type PaymentViewColumn, type PaymentViewFilters } from '@intafaced/contracts/pay-payment-views';
 import * as p from '../schemas';
 import { subscriptionSchema, mandateSchema, executionSchema, listed } from '../../schemas';
 import * as pay from './schemas';
@@ -9,12 +9,20 @@ import {
   PAY_PAYMENT_HISTORY,
   PAY_PAYMENT_VIEWS_DELETE,
   PAY_PAYMENT_UNMASK,
+  PAY_PAYMENT_VIEWS_CREATE,
 } from '@intafaced/contracts/pay-payment-procedures';
 import {
   PAY_MERCHANT_OPS_CUSTOMERS_SERIES,
   PAY_MERCHANT_OPS_DISPUTES_GET_EVIDENCE,
   PAY_MERCHANT_OPS_CUSTOMERS_SUMMARY,
   PAY_MERCHANT_OPS_ACTIVITY_LIST,
+  PAY_MERCHANT_OPS_DISPUTES_UPLOAD_EVIDENCE,
+  PAY_MERCHANT_OPS_DISPUTES_SUMMARY,
+  PAY_MERCHANT_OPS_DISPUTES_GET,
+  PAY_MERCHANT_OPS_DISPUTES_ADD_EVIDENCE,
+  PAY_MERCHANT_OPS_DISPUTES_RESPOND,
+  PAY_MERCHANT_OPS_CUSTOMERS_LIST,
+  PAY_MERCHANT_OPS_CUSTOMERS_GET,
 } from '@intafaced/contracts/pay-merchant-ops-procedures';
 import {
   PAY_SUBSCRIPTION_PRODUCT_READY,
@@ -23,11 +31,13 @@ import {
   PAY_SUBSCRIPTION_GET,
   PAY_SUBSCRIPTION_LIST_EXECUTIONS,
 } from '@intafaced/contracts/pay-subscription-procedures';
-import { PAY_MERCHANT_LIST_LINKS } from '@intafaced/contracts/pay-merchant-procedures';
+import { PAY_MERCHANT_LIST_LINKS, PAY_MERCHANT_CHECKOUT_SETTINGS_GET } from '@intafaced/contracts/pay-merchant-procedures';
+import { PAY_MANDATE_LIST, PAY_MANDATE_GET } from '@intafaced/contracts/pay-mandate-procedures';
+import { PAY_MERCHANT_CONTROL_TIERS_LIST } from '@intafaced/contracts/pay-merchant-control-procedures';
 
 const REFUND_PAGES = 5;
 
-export const paymentsApi = ({ query, mutate, list, queryRecord, mutateRecord, queryRecordAs, listRecordAs }: PortalTools) => ({
+export const paymentsApi = ({ query, mutate, list, queryRecord, mutateRecord, queryRecordAs, listRecordAs, listRecord }: PortalTools) => ({
   subscriptions: (merchantId: string, limit: number, signal?: AbortSignal) =>
     queryRecordAs(
       PAY_SUBSCRIPTION_LIST,
@@ -55,12 +65,15 @@ export const paymentsApi = ({ query, mutate, list, queryRecord, mutateRecord, qu
       signal,
     ),
   mandates: (merchantId: string, signal?: AbortSignal) =>
-    query('mandate.list', { merchantId, limit: 200 }, p.page(mandateSchema.refine((row) => row.merchantId === merchantId)), signal).then(
-      listed,
-    ),
+    queryRecordAs(
+      PAY_MANDATE_LIST,
+      { merchantId, limit: 200 },
+      p.page(mandateSchema.refine((row) => row.merchantId === merchantId)),
+      signal,
+    ).then(listed),
   mandate: (merchantId: string, mandateId: string, signal?: AbortSignal) =>
-    query(
-      'mandate.get',
+    queryRecordAs(
+      PAY_MANDATE_GET,
       { mandateId },
       mandateSchema.refine((row) => row.merchantId === merchantId && row.id === mandateId),
       signal,
@@ -96,12 +109,12 @@ export const paymentsApi = ({ query, mutate, list, queryRecord, mutateRecord, qu
     contentBase64: string;
     sha256: string;
     note?: string;
-  }) => mutate('merchantOps.disputes.uploadEvidence', input, p.evidenceSchema),
+  }) => mutateRecord(PAY_MERCHANT_OPS_DISPUTES_UPLOAD_EVIDENCE, input),
   evidenceFile: (evidenceId: string) => queryRecord(PAY_MERCHANT_OPS_DISPUTES_GET_EVIDENCE, { evidenceId }),
-  disputeSummary: (signal?: AbortSignal) => query('merchantOps.disputes.summary', {}, p.disputeSummarySchema, signal),
+  disputeSummary: (signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_DISPUTES_SUMMARY, {}, signal),
   disputes: (cursor: string | undefined, status: string, signal?: AbortSignal) =>
     list('merchantOps.disputes.list', p.disputeSchema, { ...(cursor ? { cursor } : {}), ...(status ? { status } : {}) }, signal),
-  dispute: (disputeId: string, signal?: AbortSignal) => query('merchantOps.disputes.get', { disputeId }, p.disputeDetailSchema, signal),
+  dispute: (disputeId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_DISPUTES_GET, { disputeId }, signal),
   addEvidence: (input: {
     disputeId: string;
     kind: p.EvidenceKind;
@@ -110,16 +123,16 @@ export const paymentsApi = ({ query, mutate, list, queryRecord, mutateRecord, qu
     sizeBytes: number;
     sha256: string;
     note?: string;
-  }) => mutate('merchantOps.disputes.addEvidence', input, p.evidenceSchema),
+  }) => mutateRecord(PAY_MERCHANT_OPS_DISPUTES_ADD_EVIDENCE, input),
   respond: (input: { requestId: string; disputeId: string; action: 'contest' | 'accept_liability'; note?: string }) =>
-    mutate('merchantOps.disputes.respond', input, p.disputeDetailSchema),
+    mutateRecord(PAY_MERCHANT_OPS_DISPUTES_RESPOND, input),
   customerSeries: (customerRef: string, from: string, to: string, signal?: AbortSignal) =>
     queryRecord(PAY_MERCHANT_OPS_CUSTOMERS_SERIES, { customerRef, from, to, bucket: 'day', limit: 200 }, signal),
   customerSummary: (activeSince: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_CUSTOMERS_SUMMARY, { activeSince }, signal),
   customers: (cursor: string | undefined, search: string, signal?: AbortSignal) =>
-    list('merchantOps.customers.list', p.customerSchema, { ...(cursor ? { cursor } : {}), ...(search ? { search } : {}) }, signal),
+    listRecord(PAY_MERCHANT_OPS_CUSTOMERS_LIST, { ...(cursor ? { cursor } : {}), ...(search ? { search } : {}) }, signal),
   customer: (customerRef: string, signal?: AbortSignal) =>
-    query('merchantOps.customers.get', { customerRef, recentPaymentsLimit: PAGE_SIZE }, p.customerDetailSchema, signal),
+    queryRecord(PAY_MERCHANT_OPS_CUSTOMERS_GET, { customerRef, recentPaymentsLimit: PAGE_SIZE }, signal),
   payments: async (merchantId: string, status: string, limit: number, signal?: AbortSignal) => {
     const page = await query('payment.list', { merchantId, limit, ...(status ? { status } : {}) }, p.page(p.paymentSchema), signal);
     return page.ok ? { ok: true as const, data: page.data.items } : page;
@@ -171,9 +184,8 @@ export const paymentsApi = ({ query, mutate, list, queryRecord, mutateRecord, qu
   },
   paymentActivity: (paymentId: string, signal?: AbortSignal) =>
     queryRecord(PAY_MERCHANT_OPS_ACTIVITY_LIST, { objectType: 'payment', search: paymentId, limit: 100 }, signal),
-  checkoutSettings: (merchantId: string, signal?: AbortSignal) =>
-    query('merchant.checkoutSettings.get', { merchantId }, pay.checkoutSettingsSchema, signal),
-  ownTier: (merchantId: string, signal?: AbortSignal) => query('merchantControl.tiers.list', { merchantId }, pay.ownTierSchema, signal),
+  checkoutSettings: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_CHECKOUT_SETTINGS_GET, { merchantId }, signal),
+  ownTier: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_CONTROL_TIERS_LIST, { merchantId }, signal),
   invoices: (
     filters: { status?: string; search?: string; assetId?: string; from?: string; to?: string },
     cursor: string | undefined,
@@ -210,7 +222,7 @@ export const paymentsApi = ({ query, mutate, list, queryRecord, mutateRecord, qu
     visibility: 'private' | 'shared';
     filters: PaymentViewFilters;
     columns: PaymentViewColumn[];
-  }) => mutate('payment.views.create', input, paymentViewSchema),
+  }) => mutateRecord(PAY_PAYMENT_VIEWS_CREATE, input),
   deletePaymentView: (viewId: string) => mutateRecord(PAY_PAYMENT_VIEWS_DELETE, { viewId }),
   unmaskPayment: (input: { paymentId: string; field: 'customerEmail'; reason: string }) => mutateRecord(PAY_PAYMENT_UNMASK, input),
   paymentHistory: (paymentId: string, signal?: AbortSignal) => queryRecord(PAY_PAYMENT_HISTORY, { paymentId, limit: 200 }, signal),

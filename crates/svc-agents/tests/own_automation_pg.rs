@@ -627,6 +627,58 @@ fn two_workers_waking_together_make_one_run_and_a_blank_cap_per_run_skips_with_t
     );
 }
 
+/// Runs `between` once, after the tick's first worker has read what is due and before the second reads.
+struct Between<F: Fn() + Sync> {
+    between: F,
+    done: Mutex<bool>,
+}
+
+impl<F: Fn() + Sync> Pause for Between<F> {
+    fn worker_woke(&self, worker: u32) {
+        let mut done = self.done.lock().unwrap();
+        if worker == 0 && !*done {
+            *done = true;
+            (self.between)();
+        }
+    }
+}
+
+/// "two workers waking together make one run" when the schedule is created while they read what is due (#10991): both
+/// wake for its first occurrence on the same tick, never only the second.
+#[test]
+fn a_schedule_created_while_the_workers_read_what_is_due_is_woken_for_by_both() {
+    let w = world_or_skip!();
+    let p = w.open();
+    let rt = World::runtime(Some(&Freeze::new(FreezeState::Open)));
+    let id = p.agent(&w, true);
+    let created = Mutex::new(None);
+    let between = Between {
+        between: || {
+            let s = p
+                .schedule(&id, "sched:between:1", "repeat", "60", "0.1")
+                .data();
+            *created.lock().unwrap() = Some(text(&s, "id"));
+        },
+        done: Mutex::new(false),
+    };
+    let deps = auto_runs(&w, &rt, CADENCE, Some(&between));
+    tick_schedules(&deps, 2).unwrap();
+    let sched = created
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("the schedule was created between the reads");
+    tick_schedules(&deps, 2).unwrap();
+    let schedules = p.schedule_list(&id);
+    let recent = list(get(by_id(&schedules, &sched), "recent"));
+    assert_eq!(recent.len(), 1);
+    assert_eq!(num(&recent[0], "ordinal"), 1);
+    assert_eq!(text(&recent[0], "state"), "ran");
+    assert_eq!(num(&recent[0], "runs"), 1);
+    assert_eq!(num(&recent[0], "wakes"), 2);
+    assert_eq!(w.completions(), 1);
+}
+
 /// "skips with the person's caps for the agent unset, and runs nothing".
 #[test]
 fn skips_with_the_persons_caps_for_the_agent_unset_and_runs_nothing() {
