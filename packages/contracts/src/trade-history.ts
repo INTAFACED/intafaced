@@ -27,6 +27,8 @@ export type HistorySource = 'own_book' | 'venue';
 export const TRADE_HISTORY_BOOK_INTERVAL_UNSET = 'trade.history_book_interval_unset' as const;
 /** Refused with 404 when a dataset id does not exist. */
 export const TRADE_HISTORY_DATASET_NOT_FOUND = 'trade.history_dataset_not_found' as const;
+/** Refused when a correction names a venue file: the file exists, but it is the venue's record as read and is never corrected. */
+export const TRADE_HISTORY_VENUE_FILE_NOT_CORRECTED = 'trade.history_venue_file_not_corrected' as const;
 
 export const historyGapSchema = z.object({
   fromSequence: z.number().int(),

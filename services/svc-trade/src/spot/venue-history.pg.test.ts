@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { HISTORY_VENUE_PROVENANCE } from '@intafaced/contracts/trade-history';
+import { HISTORY_VENUE_PROVENANCE, TRADE_HISTORY_VENUE_FILE_NOT_CORRECTED } from '@intafaced/contracts/trade-history';
 import { parseAmount } from '@intafaced/ledger-client';
 import { SqlHistoryDatasets } from './history-datasets.js';
 import { SqlVenueHistory, utcDayOf, type VenueTapePrint } from './venue-history.js';
@@ -153,7 +153,7 @@ describe('SqlVenueHistory (real PostgreSQL, J-cex-spot-15 #10)', () => {
         rows: [],
         sequences: [],
       }),
-    ).rejects.toThrow(/not corrected/);
+    ).rejects.toMatchObject({ code: TRADE_HISTORY_VENUE_FILE_NOT_CORRECTED, message: expect.stringMatching(/not corrected/) });
   });
 
   it('two readers at once keep each print once', async () => {
