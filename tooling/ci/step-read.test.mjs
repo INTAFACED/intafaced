@@ -15,7 +15,8 @@ import {
   secondReason,
   writeReads,
 } from './step-read.mjs';
-import { STEP_PICTURE, attach, fetchRun, picturesIn, pollOnce, waitOver } from './step-pictures.mjs';
+import * as stepPictures from './step-pictures.mjs';
+import { STEP_PICTURE, attach, fetchRun, picturesIn, waitOver } from './step-pictures.mjs';
 
 const HEAD = 'a'.repeat(40);
 const BASE = 'b'.repeat(40);
@@ -466,6 +467,9 @@ test("#11343: a head that carries an earlier commit's journeys run takes the ste
       else mkdirSync(join(picDir, `${run.id}-1`), { recursive: true });
     },
   };
+  // Before the fix the wait read only the head's runs, with no poll that reads a carried commit's.
+  const { pollOnce } = stepPictures;
+  assert.equal(typeof pollOnce, 'function', 'the wait has no poll that reads the runs a head carries');
   const state = {};
   const v = await pollOnce({ sha: HEAD_SHA, steps: ['J-derivatives-25 #1'], picDir, io, state });
   assert.deepEqual(fetched.sort(), [46192749893, 46193184529]);
