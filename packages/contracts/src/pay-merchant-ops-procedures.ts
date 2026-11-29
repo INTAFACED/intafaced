@@ -11,6 +11,7 @@ import {
   payExportDownloadSchema,
   payPayoutListItemSchema,
 } from './pay-portal-reads.js';
+import { unsignedAmountSchema as decimalSchema } from './wire-amount.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
 /** svc-pay `merchantOps.*`, one record per call: svc-pay mounts each (`mountRecord`) and every app caller calls it by its record. */
@@ -883,6 +884,253 @@ export const PAY_MERCHANT_OPS_NOTIFICATIONS_MARK_ALL_READ = defineProcedure({
   output: markedSchema,
   samples: [
     { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const asset = z.string().min(1).max(16);
+
+export const amount = decimalSchema.regex(/^\d+(\.\d{1,18})?$/);
+
+export const disputeSummarySchema = z.object({
+  total: z.number().int().min(0),
+  byStatus: z.object({
+    open: z.number().int(),
+    contested: z.number().int(),
+    accepted: z.number().int(),
+    won: z.number().int(),
+    lost: z.number().int(),
+  }),
+  amountAtRisk: z.array(z.object({ assetId: asset, amount })),
+});
+
+export const disputeStatuses = ['open', 'contested', 'accepted', 'won', 'lost'] as const;
+
+export const disputeSchema = z.object({
+  disputeId: z.string(),
+  paymentId: z.string(),
+  amount,
+  assetId: asset,
+  reasonCode: z.string().nullable(),
+  status: z.enum(disputeStatuses),
+  openedAt: timestamp,
+  contestedAt: timestamp.nullable(),
+  closedAt: timestamp.nullable(),
+  responseDueAt: timestamp.nullable(),
+  ledgerWire: z.enum(['posted', 'refused']),
+  ledgerRefuseCode: z.string().nullable(),
+});
+
+export const disputeDetailSchema = disputeSchema.extend({
+  canRespond: z.boolean(),
+  evidence: z.array(evidenceSchema),
+  responses: z.array(
+    z.object({
+      responseId: z.string(),
+      action: z.enum(['contest', 'accept_liability']),
+      note: z.string().nullable(),
+      resultingStatus: z.string(),
+      evidenceCount: z.number().int(),
+      respondedBy: z.string(),
+      createdAt: timestamp,
+    }),
+  ),
+  payment: z.object({ paymentId: z.string(), status: z.string(), assetId: asset, amount, createdAt: timestamp }).nullable(),
+});
+
+export const totalsSchema = z.object({ assetId: asset, capturedAmount: amount, refundedAmount: amount, paymentCount: z.number().int() });
+
+export const customerSchema = z.object({
+  customerRef: z.string(),
+  paymentCount: z.number().int(),
+  subscriptionCount: z.number().int(),
+  mandateCount: z.number().int(),
+  firstSeenAt: timestamp,
+  lastSeenAt: timestamp,
+  totals: z.array(totalsSchema),
+});
+
+export const customerDetailSchema = customerSchema.extend({
+  recentPayments: z.array(z.object({ paymentId: z.string(), status: z.string(), assetId: asset, amount, createdAt: timestamp })),
+});
+
+/**
+ * svc-pay `merchantOps.disputes.funds` (M-disp-01): where a dispute's money is, from the chargeback posts svc-pay booked
+ * under the dispute's keys as the acquiring partner reported each step. Read only. Money stays a decimal string, and a
+ * shortfall with no opening to measure against is `null` ("not recorded"), never a zero.
+ */
+export const disputeFundsSchema = z.object({
+  disputeId: z.string(),
+  assetId: asset,
+  status: z.enum(['open', 'contested', 'accepted', 'won', 'lost']),
+  disputed: amount,
+  takenAtOpening: amount,
+  openingBooked: z.boolean(),
+  notYetTaken: amount,
+  returned: amount,
+  shortfall: amount.nullable(),
+  shortfallRecovered: amount,
+});
+
+export const PAY_MERCHANT_OPS_DISPUTES_SUMMARY = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.disputes.summary',
+  kind: 'query',
+  path: 'merchantOps.disputes.summary',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: z.object({}).strict(),
+  output: disputeSummarySchema,
+  outputChecks: { decimal_holds: { at: 'output.amountAtRisk[].amount', says: 'Expected an unsigned exact decimal string' } },
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_DISPUTES_GET = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.disputes.get',
+  kind: 'query',
+  path: 'merchantOps.disputes.get',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: z.object({ disputeId: z.string().trim().min(1).max(200) }),
+  output: disputeDetailSchema,
+  outputChecks: { decimal_holds: { at: ['output.amount', 'output.payment.amount'], says: 'Expected an unsigned exact decimal string' } },
+  samples: [
+    { verdict: 'accept', input: { disputeId: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_DISPUTES_ADD_EVIDENCE = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.disputes.addEvidence',
+  kind: 'mutation',
+  path: 'merchantOps.disputes.addEvidence',
+  access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
+  input: z.object({
+    disputeId: z.string().trim().min(1).max(200),
+    kind: z.enum(EVIDENCE_KINDS),
+    fileName: z.string().trim().min(1).max(255),
+    contentType: z.string().trim().min(1).max(127),
+    sizeBytes: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+    sha256: z.string().regex(/^[0-9a-fA-F]{64}$/),
+    note: note.optional(),
+  }),
+  output: evidenceSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        disputeId: 'USDC',
+        kind: 'receipt',
+        fileName: 'USDC',
+        contentType: 'USDC',
+        sizeBytes: 0,
+        sha256: '0000000000000000000000000000000000000000000000000000000000000000',
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_DISPUTES_RESPOND = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.disputes.respond',
+  kind: 'mutation',
+  path: 'merchantOps.disputes.respond',
+  access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
+  input: z.object({
+    requestId: id,
+    disputeId: z.string().trim().min(1).max(200),
+    action: z.enum(['contest', 'accept_liability']),
+    note: note.optional(),
+  }),
+  output: disputeDetailSchema,
+  outputChecks: { decimal_holds: { at: ['output.amount', 'output.payment.amount'], says: 'Expected an unsigned exact decimal string' } },
+  samples: [
+    { verdict: 'accept', input: { requestId: '11111111-1111-4111-8111-111111111111', disputeId: 'USDC', action: 'contest' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_CUSTOMERS_LIST = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.customers.list',
+  kind: 'query',
+  path: 'merchantOps.customers.list',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: z.object({
+    limit: limitInput,
+    cursor: cursorInput,
+    search: z.string().trim().min(1).max(200).optional(),
+    seenAfter: iso.optional(),
+    seenBefore: iso.optional(),
+  }),
+  output: z.object({ items: z.array(customerSchema), nextCursor: z.string().nullable() }),
+  outputChecks: {
+    decimal_holds: {
+      at: ['output.items[].totals[].capturedAmount', 'output.items[].totals[].refundedAmount'],
+      says: 'Expected an unsigned exact decimal string',
+    },
+  },
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_CUSTOMERS_GET = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.customers.get',
+  kind: 'query',
+  path: 'merchantOps.customers.get',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: z.object({ customerRef: z.string().trim().min(1).max(200), recentPaymentsLimit: limitInput }),
+  output: customerDetailSchema,
+  outputChecks: {
+    decimal_holds: {
+      at: ['output.totals[].capturedAmount', 'output.totals[].refundedAmount', 'output.recentPayments[].amount'],
+      says: 'Expected an unsigned exact decimal string',
+    },
+  },
+  samples: [
+    { verdict: 'accept', input: { customerRef: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+/** M-disp-01: where the money is. Reads the chargeback posts by their dispute keys; posts nothing. */
+export const PAY_MERCHANT_OPS_DISPUTES_FUNDS = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.disputes.funds',
+  kind: 'query',
+  path: 'merchantOps.disputes.funds',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: z.object({ disputeId: z.string().trim().min(1).max(200) }),
+  output: disputeFundsSchema,
+  outputChecks: {
+    decimal_holds: {
+      at: [
+        'output.disputed',
+        'output.takenAtOpening',
+        'output.notYetTaken',
+        'output.returned',
+        'output.shortfall',
+        'output.shortfallRecovered',
+      ],
+      says: 'Expected an unsigned exact decimal string',
+    },
+  },
+  samples: [
+    { verdict: 'accept', input: { disputeId: 'USDC' } },
     { verdict: 'refuse', input: 42 },
   ],
 });

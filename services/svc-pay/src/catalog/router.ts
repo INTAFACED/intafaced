@@ -2,8 +2,6 @@ import type { Sql } from 'postgres';
 import {
   priceChoicesInputSchema,
   priceChoicesSchema,
-  priceQuoteInputSchema,
-  priceQuoteSchema,
   productListInputSchema,
   productListSchema,
 } from '@intafaced/contracts/merchant-catalog';
@@ -40,6 +38,7 @@ import {
   PAY_MERCHANT_CATALOG_PRODUCTS_IMPORT,
   PAY_MERCHANT_CATALOG_COPY,
   PAY_MERCHANT_CATALOG_AVAILABILITY_SET,
+  PAY_MERCHANT_CATALOG_PRICES_QUOTE,
 } from '@intafaced/contracts/pay-merchant-catalog-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../record-refusal.js';
@@ -148,10 +147,11 @@ export function createMerchantCatalogRouter(deps: CatalogMountDeps | undefined) 
           .input(priceChoicesInputSchema)
           .output(priceChoicesSchema)
           .query(({ ctx, input }) => wrapOps(async () => need().prices.choices(await callerOf(ctx), input))),
-        quote: read
-          .input(priceQuoteInputSchema)
-          .output(priceQuoteSchema)
-          .query(({ ctx, input }) => wrapOps(async () => need().prices.quote(await callerOf(ctx), input))),
+        quote: mountRecord(
+          PAY_MERCHANT_CATALOG_PRICES_QUOTE,
+          ({ ctx, input }) => wrapOps(async () => need().prices.quote(await callerOf(ctx), input)),
+          payRefusal,
+        ),
       }),
       availability: router({
         get: mountRecord(
