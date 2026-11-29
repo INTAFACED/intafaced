@@ -2807,6 +2807,17 @@ fn the_partners_history_is_its_own_record_whole_moves_per_page_and_refuses_what_
             other => panic!("{other:?}"),
         }
     }
+    // The tax year is refused by name, as the ledger's history refuses it, even with oldest first asked too.
+    assert_eq!(
+        f.list(
+            ALICE,
+            &Query {
+                tax_year: Some(2026),
+                ..asc(5)
+            }
+        ),
+        Err(FeedError::TaxYearUnset)
+    );
     assert_eq!(
         f.list(
             ALICE,

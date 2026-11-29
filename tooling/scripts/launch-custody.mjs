@@ -93,8 +93,11 @@ export const LAUNCH_ORDER = 1;
  * J-p2p-21 left it once its seller held nothing in our ledger and svc-p2p followed the custody switch: custody off, a
  * sell ad's total is not checked against a ledger balance (there is none), and the ledger escrow is refused by name
  * (`p2p.ledger_escrow_off`), so the contract is the escrow.
+ * J-portfolio-03 left it once the launch model's sources' list answered every filter from what each source reports
+ * (the type, the account holding the money, the UTC year, the address a wallet transfer went out to) and the bank
+ * refused a partner-held person's tax year by name. Its steps on our own ledger moved to J-portfolio-03-custodial.pw.mjs.
  */
-export const NOT_YET_OFF = new Set(['J-cex-spot-15-algo', 'J-cex-spot-15-api', 'J-portfolio-03', 'J-support-public-20']);
+export const NOT_YET_OFF = new Set(['J-cex-spot-15-algo', 'J-cex-spot-15-api', 'J-support-public-20']);
 
 /** A launch-desk part file of custodial checks (custody on by design): `<journey>-custodial.pw.mjs` keeps today's switch. */
 export const CUSTODIAL_PART = /-custodial\.pw\.mjs$/;

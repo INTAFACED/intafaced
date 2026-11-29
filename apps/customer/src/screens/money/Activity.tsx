@@ -61,6 +61,7 @@ import {
   askedOfTheBank,
   groupMatches,
   hasFilters,
+  LINE_TYPES,
   NO_FILTERS,
   rangeProblem,
   serverOptions,
@@ -76,6 +77,7 @@ import { stamp } from './time';
 import { currentPreferences, usePreferences } from '../../shared/preferences';
 import { useVenueMode } from '../../features/trade/use-venue-mode';
 import { SourceActivity } from './SourceActivity';
+import { VENUE_ACCOUNT, WALLET_ACCOUNT } from './activity-sources';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;
 
@@ -138,7 +140,27 @@ function groupTitle(group: ActivityGroup, copy: Copy): string {
   return group.kind === 'cancelled' ? t('Order cancelled · nothing spent') : titleOf(group.main, t, (key, handle) => t(key, { handle }));
 }
 
-function FilterBar({ filters, onChange, copy }: { filters: ActivityFilters; onChange: (next: ActivityFilters) => void; copy: Copy }) {
+const LINE_TYPE_WORD = {
+  trade: 'Line type trade',
+  deposit: 'Line type deposit',
+  withdrawal: 'Line type withdrawal',
+  convert: 'Line type convert',
+  transfer: 'Line type transfer',
+  other: 'Line type other',
+} as const;
+
+function FilterBar({
+  filters,
+  onChange,
+  copy,
+  bySource = false,
+}: {
+  filters: ActivityFilters;
+  onChange: (next: ActivityFilters) => void;
+  copy: Copy;
+  /** The launch model's sources' list (J-portfolio-03 #2): its accounts are the places holding the money, and it has types. */
+  bySource?: boolean;
+}) {
   const { t } = copy;
   const { timeZone } = usePreferences();
   const problem = rangeProblem(filters, timeZone);
@@ -183,7 +205,28 @@ function FilterBar({ filters, onChange, copy }: { filters: ActivityFilters; onCh
           ]}
           onChange={(value) => onChange({ ...filters, sort: value as ActivityFilters['sort'] })}
         />
-        {accounts.status === 'ready' && accounts.data.length > 0 ? (
+        {bySource ? (
+          <Select
+            label={t('Type')}
+            value={filters.type}
+            options={[{ value: '', label: t('Any type') }, ...LINE_TYPES.map((type) => ({ value: type, label: t(LINE_TYPE_WORD[type]) }))]}
+            onChange={(value) => onChange({ ...filters, type: value as ActivityFilters['type'] })}
+          />
+        ) : null}
+        {bySource ? (
+          <Select
+            label={t('Account')}
+            value={filters.accountId}
+            options={[
+              { value: '', label: t('All accounts') },
+              { value: WALLET_ACCOUNT, label: t('Account wallet') },
+              { value: VENUE_ACCOUNT, label: t('Account venue') },
+              { value: 'main', label: t('Account partner') },
+              ...(accounts.status === 'ready' ? accounts.data.map((account) => ({ value: account.id, label: account.name })) : []),
+            ]}
+            onChange={(value) => onChange({ ...filters, accountId: value })}
+          />
+        ) : accounts.status === 'ready' && accounts.data.length > 0 ? (
           <Select
             label={t('Account')}
             value={filters.accountId}
@@ -731,7 +774,11 @@ export default function Activity({ search }: { search: string }) {
         state={{ kind: 'ready' }}
         mode={layoutMode === 'pro' ? 'pro' : 'simple'}
         section={section}
-        filters={isLedgerTab(tab) ? <FilterBar filters={filters} onChange={setFilters} copy={copy} /> : undefined}
+        filters={
+          isLedgerTab(tab) ? (
+            <FilterBar filters={filters} onChange={setFilters} copy={copy} bySource={tab === 'all' && bySource !== null} />
+          ) : undefined
+        }
         summary={<DormancyNotice />}
         list={
           <section data-testid="money-card" className="lt-stack" aria-label={t('Activity')}>

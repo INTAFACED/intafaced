@@ -7,10 +7,10 @@ import { awayBid, confirm, deskPath, fundedTrader, held, openOrders, reviewLimit
 // J-portfolio-03, in the running app (docs/roadmap/journeys.json): "I find any movement of my money, open its detail, and
 // annotate it". One test per step, titled "J-portfolio-03 #<n>", run in order on one TEST account funded with TEST 1000
 // USDT. Every row is checked against the bank's own activity read and the ledger balances, never against fixtures.
-// On the launch model, where INTAFACED holds none of the customer's money, steps #1, #3, #4, #5 and #8 read each place
-// that holds the money, not our ledger: those steps, and #6 and #7, are J-portfolio-03-venue.pw.mjs's. The tests here keep
-// #1's, #3's, #4's, #5's, #6's, #7's and #8's ledger branch (the custodial layer, kept and switched off) as it is, titled for
-// the door off; #2 stays a step of this file.
+// On the launch model, where INTAFACED holds none of the customer's money, every step reads each place that holds the
+// money, not our ledger: the steps are J-portfolio-03-venue.pw.mjs's. The tests here keep each step's ledger branch (the
+// custodial layer, kept and switched off) as it is, titled for the door off, and keep today's custody switch
+// (launch-custody.mjs CUSTODIAL_PART).
 //
 // The kinds this stack can make: a deposit (the TEST welcome funds), a trade, a conversion (Convert, settled from the
 // house's TEST inventory), an order set aside, a cancelled order and a move to one of the person's own spaces. Earn has no rate configured on the stack (`earn.pools` refuses, a blank setting
@@ -300,7 +300,9 @@ function dayFromToday(days) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: ZONE }).format(at);
 }
 
-test(`${J} #2 filters by date, asset, type, account, address and year, and sorts: the list narrows`, async ({ page }) => {
+test(`${J}, with the user-venue door off, on our own ledger (the custodial branch): filters by date, asset, type, account, address and year, and sorts: the list narrows`, async ({
+  page,
+}) => {
   const who = account();
   const { space } = run.read();
   await signIn(page, who);
