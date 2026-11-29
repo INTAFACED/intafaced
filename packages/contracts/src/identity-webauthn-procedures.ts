@@ -64,6 +64,8 @@ export const IDENTITY_WEBAUTHN_AUTH_VERIFY = defineProcedure({
       }),
       clientExtensionResults: z.record(z.string(), jsonValueSchema).optional(),
     }),
+    /** A native or API client's own device key (a browser's comes in `ifc_dk`), for the new-device check. */
+    deviceKey: z.string().min(16).max(128).optional(),
   }),
   output: sessionOutput,
   samples: [
