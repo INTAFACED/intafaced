@@ -1712,9 +1712,10 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       .sort(
         (a, b) => (intent.side === 'buy' ? compare(a.order.price, b.order.price) : compare(b.order.price, a.order.price)) || a.seq - b.seq,
       );
+    const postOnlyNeverTakes = intent.timeInForce === 'ALO';
     const takes: Array<{ qty: Amount; price: Amount }> = [];
     let left = intent.amount;
-    for (const maker of met) {
+    for (const maker of postOnlyNeverTakes ? [] : met) {
       if (left === ZERO) break;
       const qty = min(left, maker.order.remaining);
       takes.push({ qty, price: maker.order.price });
