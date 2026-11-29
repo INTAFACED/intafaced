@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import type { UserVenueAccount } from '@intafaced/venue-contracts';
-import { venueBalances, venueWithdrawals, type SupportVenue } from './venue-reads.js';
+import { venueBalances, venueLinks, venueWithdrawals, type SupportDepositVenue, type SupportVenue } from './venue-reads.js';
 
 /**
  * Support's reads on the launch desk (J-support-public-20 #2): with the custody layer off, the customer's balance
@@ -84,5 +84,73 @@ describe("the customer's own venue withdrawals, by key", () => {
       await venueWithdrawals(store, USER, ['withdraw:a:1', 'withdraw:a:unsigned', 'order:a:1', 'withdraw:missing', 'withdraw:a:1']),
     ).toEqual([{ withdrawalId: 'withdraw:a:1', destination: { kind: 'wallet', ref: A } }]);
     expect(await venueWithdrawals(store, '22222222-2222-4222-8222-222222222222', ['withdraw:a:1'])).toEqual([]);
+  });
+});
+
+describe("the customer's own venue orders and deposits, for a request's links (J-support-public-20 #1)", () => {
+  const OTHER = '33333333-3333-4333-8333-333333333333';
+  const at = new Date('2026-11-29T00:00:00Z');
+  const placed = new Map<string, unknown>([
+    [`${USER}|0xtook`, { lastOutcome: { definite: true, accepted: true } }],
+    [`${USER}|0xrefused`, { lastOutcome: { definite: true, accepted: false } }],
+    [`${USER}|0xlost`, { lastOutcome: { definite: false, reason: 'timeout' } }],
+    [`${USER}|0xcrashed`, { lastOutcome: null }],
+    [`${OTHER}|0xtheirs`, { lastOutcome: { definite: true, accepted: true } }],
+  ]);
+  const store = {
+    placedOrder: async (userId: string, id: string) => (placed.get(`${userId}|${id}`) ?? null) as never,
+    ownerSignedAccounts: async (userId: string) => (userId === USER ? [{ owner: A, subAccount: null }] : []),
+  };
+  const venue = (over: Partial<SupportDepositVenue> = {}): SupportDepositVenue => ({
+    venue: { id: 'test-venue' },
+    arrivals: async (account) => ({
+      value:
+        account.owner === A
+          ? [
+              { arrivalId: 'credited-1', kind: 'deposit', asset: 'USDC', amount: parseAmount('5'), arrivedAt: at },
+              { arrivalId: 'in-1', kind: 'transfer_in', asset: 'USDC', amount: parseAmount('5'), arrivedAt: at },
+            ]
+          : [],
+      asOf: at,
+    }),
+    deposits: async (account) => ({
+      value: account.owner === A ? [{ depositRef: '1:0xabc:0', status: 'confirming' } as never] : [],
+      asOf: at,
+    }),
+    ...over,
+  });
+
+  it('answers only their own signed orders; one with no definite answer recorded is recovery-required', async () => {
+    const ids = ['0xtook', '0xrefused', '0xlost', '0xcrashed', '0xtheirs', '0xnone', '0xtook'];
+    expect(await venueLinks({ store, venue: async () => venue() }, { userId: USER, kind: 'order', ids })).toEqual([
+      { id: '0xtook', recoveryRequired: false },
+      { id: '0xrefused', recoveryRequired: false },
+      { id: '0xlost', recoveryRequired: true },
+      { id: '0xcrashed', recoveryRequired: true },
+    ]);
+  });
+
+  it("answers the deposits the venue credited or has seen on their own accounts, never a transfer in or another's", async () => {
+    const ids = ['credited-1', '1:0xabc:0', 'in-1', 'nobody'];
+    expect(await venueLinks({ store, venue: async () => venue() }, { userId: USER, kind: 'deposit', ids })).toEqual([
+      { id: 'credited-1', recoveryRequired: false },
+      { id: '1:0xabc:0', recoveryRequired: false },
+    ]);
+    expect(await venueLinks({ store, venue: async () => venue() }, { userId: OTHER, kind: 'deposit', ids })).toEqual([]);
+  });
+
+  it('a venue that fails or keeps no deposit record is no answer, never "not theirs"', async () => {
+    const down = venue({
+      arrivals: async () => {
+        throw new Error('venue down');
+      },
+    });
+    await expect(venueLinks({ store, venue: async () => down }, { userId: USER, kind: 'deposit', ids: ['credited-1'] })).rejects.toThrow(
+      'venue down',
+    );
+    const none = { venue: { id: 'test-venue' } };
+    await expect(venueLinks({ store, venue: async () => none }, { userId: USER, kind: 'deposit', ids: ['credited-1'] })).rejects.toThrow(
+      'no deposit record',
+    );
   });
 });

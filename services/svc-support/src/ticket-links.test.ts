@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SupportTicket } from '@intafaced/contracts';
-import { MemoryLinkBook, TicketLinks, type PayOwnership } from './ticket-links.js';
+import { MemoryLinkBook, TicketLinks, type PayOwnership, type VenueLinkOwner } from './ticket-links.js';
 import { rankOperatorQueue, RECOVERY_LINK_WEIGHT, CATEGORY_WEIGHT } from './operator-queue.js';
 import type { TicketOrderReadResult, TicketOrderSource } from './ticket-order.js';
 
@@ -239,5 +239,100 @@ describe('with the custody layer off, a withdrawal is the customer’s own venue
       missingKey: 'svc-trade',
     });
     expect(await book.list(ticket().id)).toEqual([]);
+  });
+});
+
+describe('with the custody layer off, an order or a deposit is one on the customer’s own venue account', () => {
+  const ORDER = '0x0123456789abcdef0123456789abcdef';
+  const LOST = '0xfedcba9876543210fedcba9876543210';
+  const DEPOSIT = 'deposit:0xabc:1';
+  /** svc-trade's answer: the customer's own records, LOST recovery-required while `lost.now`; null when down. */
+  const venue = (answer: 'mine' | 'down', lost = { now: true }) => {
+    const asked: Array<{ userId: string; kind: string; ids: string[] }> = [];
+    const owner: VenueLinkOwner = async (ask) => {
+      asked.push(ask);
+      if (answer === 'down') return null;
+      if (ask.userId !== CUSTOMER) return [];
+      const mine = ask.kind === 'order' ? [ORDER, LOST] : [DEPOSIT];
+      return ask.ids.filter((id) => mine.includes(id)).map((id) => ({ id, recoveryRequired: id === LOST && lost.now }));
+    };
+    return { owner, asked };
+  };
+  const offLinks = (answer: 'mine' | 'down', t = ticket(), lost = { now: true }) => {
+    const book = new MemoryLinkBook((ticketId) => (ticketId === t.id ? t.userId : null));
+    const asked: unknown[] = [];
+    const tradeOrders: TicketOrderSource = { read: async (id) => (asked.push(id), { kind: 'missing' }) };
+    const p: PayOwnership = { owned: async (input) => (asked.push(input), true) };
+    const v = venue(answer, lost);
+    return {
+      book,
+      asked,
+      venueAsked: v.asked,
+      links: new TicketLinks(
+        book,
+        { getTicket: async () => t },
+        tradeOrders,
+        p,
+        () => NOW,
+        async () => null,
+        v.owner,
+      ),
+    };
+  };
+
+  it('links the customer’s own venue order and deposit on svc-trade’s word, never asking our book or svc-pay', async () => {
+    const { links, asked, venueAsked } = offLinks('mine');
+    const order = await links.link(OPERATOR, { ticketId: ticket().id, kind: 'order', recordId: ORDER });
+    expect(order).toMatchObject({ kind: 'order', recordId: ORDER, recoveryRequired: false });
+    const lost = await links.link(OPERATOR, { ticketId: ticket().id, kind: 'order', recordId: LOST });
+    expect(lost).toMatchObject({ kind: 'order', recordId: LOST, recoveryRequired: true });
+    const deposit = await links.link(OPERATOR, { ticketId: ticket().id, kind: 'deposit', recordId: DEPOSIT });
+    expect(deposit).toMatchObject({ kind: 'deposit', recordId: DEPOSIT, recoveryRequired: false });
+    expect(await links.link(OPERATOR, { ticketId: ticket().id, kind: 'order', recordId: ORDER })).toEqual(order);
+    expect(asked).toEqual([]);
+    expect(venueAsked[0]).toEqual({ userId: CUSTOMER, kind: 'order', ids: [ORDER] });
+    expect(venueAsked[2]).toEqual({ userId: CUSTOMER, kind: 'deposit', ids: [DEPOSIT] });
+  });
+
+  it('refuses another customer’s records, unknown ids and ids of no shape the same way; links nothing', async () => {
+    const { links, book } = offLinks('mine', ticket({ userId: OTHER }));
+    for (const [kind, recordId] of [
+      ['order', ORDER],
+      ['deposit', DEPOSIT],
+      ['order', '0xnone'],
+      ['deposit', 'x'],
+    ] as const)
+      expect(await code(links.link(OPERATOR, { ticketId: ticket().id, kind, recordId }))).toBe('support.link_record_not_owned');
+    expect(await book.list(ticket().id)).toEqual([]);
+  });
+
+  it('links nothing when svc-trade gives no answer, naming it', async () => {
+    const { links, book } = offLinks('down');
+    for (const kind of ['order', 'deposit'] as const)
+      await expect(
+        links.link(OPERATOR, { ticketId: ticket().id, kind, recordId: kind === 'order' ? ORDER : DEPOSIT }),
+      ).rejects.toMatchObject({
+        code: 'support.link_record_unverifiable',
+        missingKey: 'svc-trade',
+      });
+    expect(await book.list(ticket().id)).toEqual([]);
+  });
+
+  it('the queue reads each linked venue order live: it ranks first while its answer is lost, and stops once it is known', async () => {
+    const lost = { now: true };
+    const { links } = offLinks('mine', ticket(), lost);
+    await links.link(OPERATOR, { ticketId: ticket().id, kind: 'order', recordId: LOST });
+    expect([...(await links.recoveryTickets())]).toEqual([ticket().id]);
+    lost.now = false;
+    expect([...(await links.recoveryTickets())]).toEqual([]);
+  });
+
+  it('a silent svc-trade keeps the link-time status', async () => {
+    const t = ticket();
+    const book = new MemoryLinkBook(() => CUSTOMER);
+    const on = new TicketLinks(book, { getTicket: async () => t }, null, null, () => NOW, null, venue('mine').owner);
+    await on.link(OPERATOR, { ticketId: t.id, kind: 'order', recordId: LOST });
+    const silent = new TicketLinks(book, { getTicket: async () => t }, null, null, () => NOW, null, venue('down').owner);
+    expect([...(await silent.recoveryTickets())]).toEqual([t.id]);
   });
 });

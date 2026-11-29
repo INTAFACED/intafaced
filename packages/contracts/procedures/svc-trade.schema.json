@@ -24573,6 +24573,94 @@
         }
       ]
     },
+    "trade.support.venueLinks": {
+      "service": "svc-trade",
+      "transport": "http",
+      "method": "POST",
+      "path": "/internal/support/venue-links",
+      "access": {
+        "caller": "service",
+        "callers": ["svc-support"]
+      },
+      "refusals": {
+        "trade.unauthenticated": "UNAUTHORIZED",
+        "trade.support_read_forbidden": "FORBIDDEN",
+        "trade.support_read_input": "BAD_REQUEST",
+        "trade.support_read_unavailable": "SERVICE_UNAVAILABLE"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["order", "deposit"]
+          },
+          "ids": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 200
+            }
+          }
+        },
+        "required": ["userId", "kind", "ids"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "records": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 200
+                },
+                "recoveryRequired": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["id", "recoveryRequired"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["records"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "userId": "22222222-2222-4222-8222-222222222222",
+            "kind": "order",
+            "ids": ["0x0123456789abcdef0123456789abcdef"]
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "userId": "22222222-2222-4222-8222-222222222222",
+            "kind": "deposit",
+            "ids": []
+          }
+        }
+      ]
+    },
     "trade.support.venueWithdrawals": {
       "service": "svc-trade",
       "transport": "http",

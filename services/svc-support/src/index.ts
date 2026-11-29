@@ -1,7 +1,7 @@
 import postgres from 'postgres';
 import { createIdentityWithdrawalFreezeClient, WithdrawalFreezes } from './withdrawal-freeze.js';
 import { AccountFreezes, createIdentityAccountFreezeClient } from './account-freeze.js';
-import { createPayOwnershipClient, SqlLinkBook, TicketLinks } from './ticket-links.js';
+import { createPayOwnershipClient, createVenueLinksClient, SqlLinkBook, TicketLinks } from './ticket-links.js';
 import { createHmac } from 'node:crypto';
 import { createChatProfileClient, SqlChatBook, SupportChat } from './chat.js';
 import { officialChannelsFromEnv } from './official-channels.js';
@@ -291,6 +291,10 @@ const links = new TicketLinks(
   env.PAY_URL ? createPayOwnershipClient(env.PAY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey) : null,
   undefined,
   env.LEDGER_CUSTODY_LAYER === 'off' ? (venueWithdrawals ?? (async () => null)) : null,
+  // Custody off, an order or a deposit is one on the customer's own venue account, and svc-trade says whose it is.
+  env.LEDGER_CUSTODY_LAYER === 'off'
+    ? (createVenueLinksClient({ tradeUrl: env.TRADE_URL, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }) ?? (async () => null))
+    : null,
 );
 support.useRecoveryLinks(() => links.recoveryTickets());
 support.useResponseTargets(new SqlResponseTargetBook(sql));

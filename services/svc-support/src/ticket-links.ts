@@ -1,7 +1,14 @@
 import type { Sql } from 'postgres';
 import { SUPPORT_TICKET_LINK_KINDS } from '@intafaced/contracts/support-desk-procedures';
 import type { ServiceAuthMode, ServiceSigner, SupportTicket, SupportWithdrawalDestination } from '@intafaced/contracts';
-import { supportWithdrawalIdSchema } from '@intafaced/contracts/support-read-grants';
+import {
+  SUPPORT_VENUE_LINKS_READ,
+  supportVenueRecordIdSchema,
+  supportWithdrawalIdSchema,
+  type SupportVenueLinkKind,
+  type SupportVenueLinkRecord,
+} from '@intafaced/contracts/support-read-grants';
+import { callHttpRecord } from '@intafaced/contracts/procedure-http';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { SUPPORT_RECORD_OWNERSHIP_PATH, supportRecordOwnershipResultSchema } from '@intafaced/contracts/support-record-ownership';
 import { SupportError } from './support-service.js';
@@ -22,7 +29,11 @@ import { identitySecretSet } from './identity-grounding-honesty.js';
  *
  * With the custody layer off, as launch runs, INTAFACED holds none of the customer's money and svc-pay keeps no
  * withdrawal of theirs: a withdrawal is one their own wallet signed on their venue account through our door, named by
- * its key, and svc-trade says whether it is theirs (`VenueWithdrawalOwner`).
+ * its key, and svc-trade says whether it is theirs (`VenueWithdrawalOwner`). An order is one their own venue account
+ * placed through our door, by its venue client order id, and a deposit one the venue reports into their own venue
+ * account, by the venue's id for it; svc-trade says whether each is theirs (`VenueLinkOwner`). A venue order is
+ * recovery-required while no definite venue answer is recorded for it: its bytes went out and the answer was lost, so
+ * nobody yet knows whether it rests.
  *
  * A request linked to an order whose hold is unresolved (`recovery_required` or `hold_unknown` in svc-trade) ranks above a
  * withdrawal request of the same age in the desk's queue (`RECOVERY_LINK_WEIGHT`). The queue reads each open request's
@@ -57,14 +68,26 @@ export interface PayOwnership {
  */
 export type VenueWithdrawalOwner = (input: { userId: string; withdrawalIds: string[] }) => Promise<SupportWithdrawalDestination[] | null>;
 
+/**
+ * svc-trade's venue links door (`SUPPORT_VENUE_LINKS_READ`): of these ids, the customer's own venue orders (each marked
+ * recovery-required or not) or venue deposits; null when it gave no answer.
+ */
+export type VenueLinkOwner = (input: {
+  userId: string;
+  kind: SupportVenueLinkKind;
+  ids: string[];
+}) => Promise<SupportVenueLinkRecord[] | null>;
+
 /** Where links are kept. */
 export interface LinkBook {
   list(ticketId: string): Promise<TicketLink[]>;
   /** Writes the link once per (ticket, kind, record); the same link again returns the first. */
   put(link: TicketLink): Promise<TicketLink>;
-  /** The order links of requests that are not closed. */
-  openOrderLinks(): Promise<Array<Pick<TicketLink, 'ticketId' | 'recordId' | 'recoveryRequired'>>>;
+  /** The order links of requests that are not closed, each with the request's customer (null when not known here). */
+  openOrderLinks(): Promise<OpenOrderLink[]>;
 }
+
+export type OpenOrderLink = Pick<TicketLink, 'ticketId' | 'recordId' | 'recoveryRequired'> & { readonly userId: string | null };
 
 type TicketReader = {
   getTicket(input: { userId: string; ticketId: string; asOperator?: boolean }): Promise<SupportTicket>;
@@ -87,6 +110,8 @@ export class TicketLinks {
     private readonly now: () => Date = () => new Date(),
     /** Set with the custody layer off: a withdrawal is a venue withdrawal, and svc-trade says whose it is. */
     private readonly venueWithdrawals: VenueWithdrawalOwner | null = null,
+    /** Set with the custody layer off: an order or a deposit is a venue one, and svc-trade says whose it is. */
+    private readonly venueRecords: VenueLinkOwner | null = null,
   ) {}
 
   async list(operatorId: string, ticketId: string): Promise<TicketLink[]> {
@@ -99,6 +124,8 @@ export class TicketLinks {
     if (ticket.status === 'closed') throw new SupportError('a closed request takes no links', 'support.ticket_closed');
     if (input.kind === 'withdrawal' && this.venueWithdrawals)
       return this.linkVenueWithdrawal(this.venueWithdrawals, { operatorId, ticket, recordId: input.recordId });
+    if (input.kind !== 'withdrawal' && this.venueRecords)
+      return this.linkVenueRecord(this.venueRecords, { operatorId, ticket, kind: input.kind, recordId: input.recordId });
     if (!UUID.test(input.recordId)) throw notOwned();
     const recordId = input.recordId.toLowerCase();
     let recoveryRequired = false;
@@ -146,9 +173,30 @@ export class TicketLinks {
     });
   }
 
+  /** A venue order or deposit, by its venue id: linked when svc-trade answers it is the customer's. */
+  private async linkVenueRecord(
+    owner: VenueLinkOwner,
+    { operatorId, ticket, kind, recordId }: { operatorId: string; ticket: SupportTicket; kind: SupportVenueLinkKind; recordId: string },
+  ): Promise<TicketLink> {
+    if (!supportVenueRecordIdSchema.safeParse(recordId).success) throw notOwned();
+    const answered = await owner({ userId: ticket.userId, kind, ids: [recordId] }).catch(() => null);
+    if (answered === null) throw unverifiable('svc-trade');
+    const record = answered.find((r) => r.id === recordId);
+    if (!record) throw notOwned();
+    return this.book.put({
+      ticketId: ticket.id,
+      kind,
+      recordId,
+      recoveryRequired: kind === 'order' && record.recoveryRequired,
+      linkedBy: operatorId,
+      linkedAt: this.now().toISOString(),
+    });
+  }
+
   /** The open requests linked to an order whose hold is unresolved now, read from svc-trade as the queue ranks. */
   async recoveryTickets(): Promise<Set<string>> {
     const links = await this.book.openOrderLinks();
+    if (this.venueRecords) return this.venueRecoveryTickets(this.venueRecords, links);
     const live = links.slice(0, RECOVERY_LIVE_READS_MAX);
     const statuses = this.orders
       ? await Promise.all(live.map((link) => this.orders!.read(link.recordId).catch(() => null)))
@@ -158,6 +206,31 @@ export class TicketLinks {
       const read = statuses[i] ?? null;
       const status = read?.kind === 'order' ? read.order.status : read?.kind === 'fee_mixed' ? read.owner.status : null;
       if (status === null ? link.recoveryRequired : UNRESOLVED_HOLD_STATUSES.has(status)) out.add(link.ticketId);
+    });
+    return out;
+  }
+
+  /**
+   * With the custody layer off: each customer's linked venue orders, read from svc-trade in one ask per customer. A
+   * customer svc-trade gave no answer for, or one not known here, keeps the link-time status.
+   */
+  private async venueRecoveryTickets(owner: VenueLinkOwner, links: readonly OpenOrderLink[]): Promise<Set<string>> {
+    const live = links.slice(0, RECOVERY_LIVE_READS_MAX);
+    const byUser = new Map<string, Set<string>>();
+    for (const link of live) if (link.userId) byUser.set(link.userId, (byUser.get(link.userId) ?? new Set()).add(link.recordId));
+    const answers = new Map<string, Map<string, boolean>>();
+    await Promise.all(
+      [...byUser].map(async ([userId, ids]) => {
+        const read = await owner({ userId, kind: 'order', ids: [...ids] }).catch(() => null);
+        if (read) answers.set(userId, new Map(read.map((r) => [r.id, r.recoveryRequired])));
+      }),
+    );
+    const out = new Set<string>();
+    links.forEach((link, i) => {
+      const read = i < live.length && link.userId ? answers.get(link.userId) : undefined;
+      // An answer that leaves the order out says it is no longer theirs to rank by: it does not rank first.
+      const unresolved = read ? read.get(link.recordId) === true : link.recoveryRequired;
+      if (unresolved) out.add(link.ticketId);
     });
     return out;
   }
@@ -211,19 +284,26 @@ export class SqlLinkBook implements LinkBook {
     return fromRow(rows[0]!);
   }
 
-  async openOrderLinks(): Promise<Array<Pick<TicketLink, 'ticketId' | 'recordId' | 'recoveryRequired'>>> {
-    const rows = await this.sql<{ ticket_id: string; record_id: string; recovery_required: boolean }[]>`
-      SELECT l.ticket_id, l.record_id, l.recovery_required FROM support.ticket_links l
+  async openOrderLinks(): Promise<OpenOrderLink[]> {
+    const rows = await this.sql<{ ticket_id: string; record_id: string; recovery_required: boolean; user_id: string }[]>`
+      SELECT l.ticket_id, l.record_id, l.recovery_required, t.user_id FROM support.ticket_links l
         JOIN support.tickets t ON t.id = l.ticket_id
        WHERE l.kind = 'order' AND t.status <> 'closed'
        ORDER BY l.recovery_required DESC, l.linked_at
     `;
-    return rows.map((row) => ({ ticketId: row.ticket_id, recordId: row.record_id, recoveryRequired: row.recovery_required }));
+    return rows.map((row) => ({
+      ticketId: row.ticket_id,
+      recordId: row.record_id,
+      recoveryRequired: row.recovery_required,
+      userId: row.user_id,
+    }));
   }
 }
 
 export class MemoryLinkBook implements LinkBook {
   private readonly rows = new Map<string, TicketLink>();
+  /** `customerOf` names a request's customer, as the tickets table would; without it each is not known here. */
+  constructor(private readonly customerOf: (ticketId: string) => string | null = () => null) {}
   async list(ticketId: string): Promise<TicketLink[]> {
     return [...this.rows.values()].filter((row) => row.ticketId === ticketId);
   }
@@ -235,8 +315,8 @@ export class MemoryLinkBook implements LinkBook {
     return link;
   }
   /** Memory has no tickets table, so every order link counts as open. */
-  async openOrderLinks(): Promise<Array<Pick<TicketLink, 'ticketId' | 'recordId' | 'recoveryRequired'>>> {
-    return [...this.rows.values()].filter((row) => row.kind === 'order');
+  async openOrderLinks(): Promise<OpenOrderLink[]> {
+    return [...this.rows.values()].filter((row) => row.kind === 'order').map((row) => ({ ...row, userId: this.customerOf(row.ticketId) }));
   }
 }
 
@@ -273,5 +353,33 @@ export function createPayOwnershipClient(
         return null;
       }
     },
+  };
+}
+
+/**
+ * svc-trade's venue links door (`SUPPORT_VENUE_LINKS_READ`), signed as svc-support. Any failure is no answer (null).
+ * Null with no URL or no secret.
+ */
+export function createVenueLinksClient(input: {
+  tradeUrl?: string;
+  internalSecret: string;
+  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
+}): VenueLinkOwner | null {
+  if (!input.tradeUrl || !identitySecretSet(input.internalSecret)) return null;
+  const baseUrl = input.tradeUrl;
+  const sign = serviceCallSigner({ service: 'svc-support', audience: 'svc-trade', legacySecret: input.internalSecret, s2s: input.s2s });
+  return async (ask) => {
+    try {
+      const reply = await callHttpRecord(SUPPORT_VENUE_LINKS_READ, {
+        baseUrl,
+        input: ask,
+        sign,
+        errorOf: (path, status) => new Error(`${path} refused (${status})`),
+        fetcher: (target, init) => fetch(target, { ...init, signal: AbortSignal.timeout(5_000) }),
+      });
+      return reply.records;
+    } catch {
+      return null;
+    }
   };
 }

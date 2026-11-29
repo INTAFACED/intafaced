@@ -241,3 +241,53 @@ export const SUPPORT_VENUE_WITHDRAWALS_READ = defineProcedure({
     { verdict: 'refuse', input: { userId: USER, withdrawalIds: [] } },
   ],
 });
+
+/** How many venue records one link read covers. A bound on the input, not an owner value. */
+export const SUPPORT_VENUE_LINKS_MAX = 50;
+
+/** The launch-desk records a request can be linked to through svc-trade (custody off). */
+export const SUPPORT_VENUE_LINK_KINDS = ['order', 'deposit'] as const;
+
+/**
+ * A venue record's id as a request links it with the custody layer off: an order's venue client order id (as our door
+ * prepared it), or a deposit's id as the venue gives it (`UserVenueArrival.arrivalId`, a chain deposit's `depositRef`).
+ */
+export const supportVenueRecordIdSchema = z.string().min(3).max(200);
+
+/**
+ * svc-trade's signed door for linking a launch-desk order or deposit to a request (J-support-public-20 #1, custody off):
+ * of these ids, the orders this customer's own venue account placed through our door, signed, or the deposits the venue
+ * reports into the venue accounts their own wallet signed for. Each order says whether it is recovery-required: its
+ * bytes went out and no definite venue answer is recorded (the answer was lost), so nobody yet knows whether it rests;
+ * a deposit never is. An id that is missing or another customer's is left out, the same way, so the door tells nobody
+ * whether an id exists or whose it is. svc-support asks it to link (an id answered is the customer's) and, as the queue
+ * ranks, whether a linked order is still recovery-required. Only svc-support may call it, as a service. It reads; it
+ * never writes, signs or sends.
+ */
+export const SUPPORT_VENUE_LINKS_READ = defineProcedure({
+  name: 'trade.support.venueLinks',
+  service: 'svc-trade',
+  transport: 'http',
+  method: 'POST',
+  path: '/internal/support/venue-links',
+  access: { caller: 'service', callers: ['svc-support'] },
+  refusals: doorRefusals('trade'),
+  input: z
+    .object({
+      userId: z.string().guid(),
+      kind: z.enum(SUPPORT_VENUE_LINK_KINDS),
+      ids: z.array(supportVenueRecordIdSchema).min(1).max(SUPPORT_VENUE_LINKS_MAX),
+    })
+    .strict(),
+  output: z
+    .object({
+      records: z.array(z.object({ id: supportVenueRecordIdSchema, recoveryRequired: z.boolean() }).strict()).max(SUPPORT_VENUE_LINKS_MAX),
+    })
+    .strict(),
+  samples: [
+    { verdict: 'accept', input: { userId: USER, kind: 'order', ids: ['0x0123456789abcdef0123456789abcdef'] } },
+    { verdict: 'refuse', input: { userId: USER, kind: 'deposit', ids: [] } },
+  ],
+});
+export type SupportVenueLinkKind = (typeof SUPPORT_VENUE_LINK_KINDS)[number];
+export type SupportVenueLinkRecord = z.infer<typeof SUPPORT_VENUE_LINKS_READ.output>['records'][number];

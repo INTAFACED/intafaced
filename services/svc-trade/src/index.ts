@@ -81,7 +81,7 @@ import { listFuturesExecutions } from './futures/futures-executions.js';
 import { listPayoutsForUser } from './futures/futures-payouts.js';
 import { presentAccountFees, presentCcxtBalances, registerPrivateRest } from './private-rest.js';
 import { registerSupportBalanceRead } from './support/balance-read.js';
-import { registerSupportVenueWithdrawals, venueBalances } from './support/venue-reads.js';
+import { registerSupportVenueLinks, registerSupportVenueWithdrawals, venueBalances } from './support/venue-reads.js';
 import { bindExpireAt, withGtdGttPlace } from './spot/gtd-gtt-place.js';
 import { bindReduceOnly, withReduceOnlyPlace } from './spot/reduce-only-place.js';
 import { attachBoundClosePosition, withClosePosition } from './spot/close-position.js';
@@ -588,6 +588,12 @@ registerSupportBalanceRead(app, {
   s2s: doorS2s,
 });
 registerSupportVenueWithdrawals(app, { store: userVenue ? userVenueStore : null, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
+// The orders and deposits on the customer's own venue accounts, for support to link to a request (J-support-public-20 #1).
+registerSupportVenueLinks(app, {
+  door: userVenue ? { store: userVenueStore, venue: () => userVenue.venue() } : null,
+  secret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+});
 // The agents beside the door, each off with it (src/venue/agents-wire.ts).
 const { agentAccountStore, agentAccountValues, agentAccounts, agentOrders, agentActivity, agentDesk, ownAgentTrading, ownAgentRebalance } =
   wireVenueAgents({
