@@ -91,12 +91,18 @@ export function sampleFromRegex(pattern) {
       i += pattern.startsWith('(?:', i) ? 3 : 1;
       if (pattern[i] === '?') throw new Error('lookaround');
       const first = seq();
-      while (pattern[i] === '|') (i++, seq());
+      while (pattern[i] === '|') {
+        i++;
+        seq();
+      }
       if (pattern[i] !== ')') throw new Error('group');
       i++;
       return first;
     }
-    if (c === '.') return (i++, 'a');
+    if (c === '.') {
+      i++;
+      return 'a';
+    }
     if ('*+?{|)'.includes(c)) throw new Error('quantifier');
     i++;
     return c;
@@ -107,8 +113,10 @@ export function sampleFromRegex(pattern) {
       const a = atom();
       let n = 1;
       const q = pattern[i];
-      if (q === '*' || q === '?') ((n = 0), i++);
-      else if (q === '+') i++;
+      if (q === '*' || q === '?') {
+        n = 0;
+        i++;
+      } else if (q === '+') i++;
       else if (q === '{') {
         const m = /^\{(\d+)(?:,\d*)?\}/.exec(pattern.slice(i));
         if (!m) throw new Error('brace');
