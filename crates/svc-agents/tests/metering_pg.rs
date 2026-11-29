@@ -2050,3 +2050,56 @@ fn retry_publishes_a_settlement_lost_before_bus_acceptance() {
     assert_eq!(subject, settle::USAGE_SETTLED);
     assert_eq!(key, charge_key_for(&session, &window));
 }
+
+/// #10106: an own agent's session is `own.<agent id>`, so `usage.summary` names it by that id's agent.
+#[test]
+fn usage_summary_names_the_persons_own_agent() {
+    let w = world_or_skip!(custodial_world());
+    let mut c = w.db.client();
+    let own_id: String = c
+        .query_one(
+            "INSERT INTO agents.own_agents (owner_id, template, name, create_key)
+             VALUES ($1::text, 'blank', 'TEST helper', 'review:own-name')
+             RETURNING id::text",
+            &[&USER],
+        )
+        .unwrap()
+        .get(0);
+    let session_agent_id = format!("own.{own_id}");
+    let session: String = c
+        .query_one(
+            "INSERT INTO agents.agent_sessions (user_id, agent_id, guardrail, guardrail_version)
+             VALUES ($1::text, $2::text, '{\"limits\":{}}'::jsonb, 1)
+             RETURNING id::text",
+            &[&USER, &session_agent_id],
+        )
+        .unwrap()
+        .get(0);
+    drop(c);
+    let window = w.record(&session, "r-own-1", 1200, 300, now()).unwrap();
+    w.settle(&session, &window).unwrap();
+
+    let (door, _, _db) = door_of(w);
+    let me = principal(&person(USER));
+    let usage = data(&query(
+        &door,
+        "usage.summary",
+        &Json::obj([("limit", Json::int(50))]),
+        &me,
+    ));
+    let windows = match usage.get("windows") {
+        Some(Json::Array(a)) => a,
+        other => panic!("expected windows array, got {other:?}"),
+    };
+    let by_agent = match usage.get("byAgent") {
+        Some(Json::Array(a)) => a,
+        other => panic!("expected byAgent array, got {other:?}"),
+    };
+    assert_eq!(
+        windows[0].get("agentId"),
+        Some(&Json::str(&session_agent_id))
+    );
+    assert_eq!(windows[0].get("agentName"), Some(&Json::str("TEST helper")));
+    assert_eq!(by_agent[0].get("key"), Some(&Json::str(&session_agent_id)));
+    assert_eq!(by_agent[0].get("name"), Some(&Json::str("TEST helper")));
+}
