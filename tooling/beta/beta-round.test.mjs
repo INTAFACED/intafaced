@@ -29,7 +29,7 @@ import { frontApp, holdOf } from './beta-front.mjs';
 const OLD = 'a'.repeat(40);
 /** The marker a launch on the beta's own settings writes (BETA_STACK_SETTINGS). */
 const SETTINGS =
-  'LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=turnkey LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=400 LOCAL_STACK_CUSTODY_LAYER=off LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600';
+  'LOCAL_STACK_PUBLIC_ORIGIN=https://beta.intafaced.com LOCAL_STACK_USER_VENUE=hl-testnet LOCAL_STACK_LIVE_TEST_NETWORK=on LOCAL_STACK_TEST_MARKETS=off LOCAL_STACK_VALUATION_PRICES=test LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=test LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda LOCAL_STACK_CUSTODY_LAYER=off LOCAL_STACK_PROFILE=launch-desk LOCAL_STACK_CHAIN_HISTORY=3600';
 const NEW = 'b'.repeat(40);
 const PASS = { ok: true, lines: ['ok   the Customer page carries the TEST banner ("TEST FUNDS")'] };
 
@@ -435,25 +435,22 @@ test('a stack running every service is stopped and started whole on the launch d
   assert.equal(fs.readFileSync(paths.settings, 'utf8'), `${SETTINGS}\n`);
 });
 
-test("a stack on the TEST provider is stopped and started whole on the owner's, walkers kept on TEST under a monthly ceiling (#11567)", async () => {
+test("a stack on the owner's wallet provider is stopped and started whole on the TEST provider while the paid-signature ceiling is blank (#11092, #11567)", async () => {
   const paths = home();
-  // The marker the beta wrote while every new wallet was made at the TEST provider (#11092).
-  fs.writeFileSync(
-    paths.settings,
-    `${SETTINGS.replace('EMBEDDED_WALLET=turnkey LOCAL_STACK_EMBEDDED_WALLET_WALKERS=zenyoda LOCAL_STACK_PAID_SIGNATURES_PER_MONTH=400', 'EMBEDDED_WALLET=test')}\n`,
-  );
+  // The marker the beta wrote while it made new wallets at the owner's provider, whose free signatures our walks spent.
+  fs.writeFileSync(paths.settings, `${SETTINGS.replace('EMBEDDED_WALLET=test', 'EMBEDDED_WALLET=turnkey')}\n`);
   fs.writeFileSync(paths.status, JSON.stringify({ state: 'up', sha: OLD, updatedAt: '2026-11-27T06:00:00Z' }));
   const { io, seen } = fakes(paths, { head: OLD, target: OLD });
   const end = await round(paths, io);
   assert.equal(end.state, 'up');
   assert.ok(
     seen.some((s) => s.step === 'stop'),
-    'a marker with LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=test restarts the stack',
+    'a marker with LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=turnkey restarts the stack',
   );
   assert.equal(fs.readFileSync(paths.settings, 'utf8'), `${SETTINGS}\n`);
   const status = JSON.parse(fs.readFileSync(paths.status, 'utf8'));
-  assert.equal(status.walletProvider, 'turnkey', 'status.json names the provider on');
-  assert.equal(status.invitesRefused, null);
+  assert.equal(status.walletProvider, 'test', 'status.json names the provider on');
+  assert.match(status.invitesRefused, /TEST wallet provider/);
 });
 
 test('a stack on localhost passkeys is stopped and started whole on the public name, so passkeys work there', async () => {
