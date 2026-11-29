@@ -85,6 +85,7 @@ export function PriceCard({
   useEffect(() => setScrub(null), [rangeId, symbol]);
 
   const list = candles.status === 'ready' ? candles.data : null;
+  const candlesUnread = candles.status === 'loading' || candles.status === 'error' || candles.status === 'refused';
   const live = ticker.status === 'ready' ? ticker.data.last : null;
   const price = scrub ? scrub.c : live;
   // The line keeps the colour of the live move while the crosshair moves; only the header follows the crosshair.
@@ -92,15 +93,15 @@ export function PriceCard({
   // line states the change the ticker already carries instead of an empty dash; longer ranges have no such figure.
   const tickerRow = ticker.status === 'ready' ? ticker.data : null;
   const liveMove: Move | null = useMemo(
-    () => (list ? moveSince(list, live) : range.id === '1D' ? tickerMove(tickerRow) : null),
-    [list, live, range.id, tickerRow],
+    () => (list ? moveSince(list, live) : range.id === '1D' && candlesUnread ? tickerMove(tickerRow) : null),
+    [list, live, range.id, tickerRow, candlesUnread],
   );
   const move: Move | null = useMemo(() => (scrub && list ? moveSince(list, scrub.c) : liveMove), [list, scrub, liveMove]);
   const hero = heroPrice(price, tickSize);
 
   // The change's trailing words: the range, or "Since 14 Oct, 19:29" when the market has less history than that; under
   // the crosshair, the time of the candle.
-  const tickerSince = fallbackSince(!list, range.id, tickerRow, Date.now());
+  const tickerSince = fallbackSince(candlesUnread, range.id, tickerRow, Date.now());
   const step = stepOf(range.interval);
   const suffix = scrub
     ? dayAndTime(scrub.t, timeZone)
