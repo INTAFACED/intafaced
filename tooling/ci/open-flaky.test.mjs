@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { flakyIssue, moneyMarks, parseArgs } from './open-flaky.mjs';
+import { flakyIssue, parseArgs } from './open-flaky.mjs';
 import { moneyGuardAt } from './journey-verdict.mjs';
 
 const base = {
@@ -52,6 +52,7 @@ test('a money step carries the money-flaky mark, as main trust writes it; a non-
   assert.doesNotMatch(plain.body, /money-flaky/);
   assert.doesNotMatch(flakyIssue({ ...base, guard, tests: ['services/svc-bank/src/a.test.ts'] }).body, /money-flaky/);
   // Two steps, one money: only that one is marked. A step the guard does not know counts as money.
-  assert.deepEqual(moneyMarks(['J-academy-01 #3', 'J-algo-dev-16 #3'], guard), ['<!-- money-flaky: J-algo-dev-16#3 -->']);
-  assert.deepEqual(moneyMarks(['J-nowhere-01 #1'], {}), ['<!-- money-flaky: J-nowhere-01#1 -->']);
+  const both = flakyIssue({ ...base, guard, steps: ['J-academy-01 #3', 'J-algo-dev-16 #3'] });
+  assert.deepEqual(both.body.match(/<!-- money-flaky: [^>]+ -->/g), ['<!-- money-flaky: J-algo-dev-16#3 -->']);
+  assert.match(flakyIssue({ ...base, guard: {}, steps: ['J-nowhere-01 #1'] }).body, /<!-- money-flaky: J-nowhere-01#1 -->/);
 });
