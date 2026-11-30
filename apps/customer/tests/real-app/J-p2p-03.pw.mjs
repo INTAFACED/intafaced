@@ -3,7 +3,17 @@ import { randomUUID } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import { api, fromUnits, fund, journeyState, tool, toUnits } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
-import { METHOD, p2p, readyTaker, refusalCode, registerTestMethod, retireTestMethod, testInstrument, testReference } from './p2p.mjs';
+import {
+  METHOD,
+  p2p,
+  readyTaker,
+  refusalCode,
+  registerTestMethod,
+  restorePasskey,
+  retireTestMethod,
+  testInstrument,
+  testReference,
+} from './p2p.mjs';
 
 // J-p2p-03, in the running app (docs/roadmap/journeys.json): I post an ad to buy or sell. One test per step part,
 // titled "J-p2p-03 #<n>", run in order on one verified TEST advertiser with TEST 1000 USDT and a saved TEST bank
@@ -104,7 +114,9 @@ test('J-p2p-03 #1 Post an ad shows the posting checklist for the coin and fiat; 
   const s = p2p(session);
   await testInstrument(s, seller);
   const me = await session.get('/api/identity/trpc/me');
-  run.reset({ seller, sellerId: me.body.result.data.userId, marker: randomUUID().slice(0, 8) });
+  // The TEST passkey saving the account made: a later step that changes a payment method confirms with it, since an
+  // account with a passkey adds another only after confirming.
+  run.reset({ seller, sellerId: me.body.result.data.userId, marker: randomUUID().slice(0, 8), sellerPasskey: s.passkey().saved() });
 
   // The checklist for USDT/EUR: every requirement, with the current value and the target. TEST thresholds for EUR
   // (tooling/profiles/test-owner-values/p2p.json): a verified level, no finished orders, a 0% completion rate and at
@@ -230,10 +242,11 @@ test('J-p2p-03 #3 a floating price resolves to an exact decimal; a price outside
 }) => {
   test.setTimeout(300_000);
   const state = journey();
-  const s = await advertiser(state);
+  const s = p2p(await api(state.seller), await restorePasskey(state.sellerPasskey));
   // In USDT/USD, which no other journey posts in, so moving its TEST reference hides no one else's ad. USD's TEST posting
   // policy asks nothing (tooling/profiles/test-owner-values/p2p.json); the advertiser gets a TEST USD account to be paid on.
   await testInstrument(s, state.seller, 'USD');
+  run.write({ sellerPasskey: s.passkey().saved() });
   const marker = `${state.marker}-price`;
   // Small sizes: the step is about price, so no order or balance limit comes near.
   const usdAd = (tag, extra) =>
