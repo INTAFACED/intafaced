@@ -1,12 +1,14 @@
+// volt-room: /wallet/claim/:linkId
 import { useEffect, useMemo, useState } from 'react';
 import { encodeAbiParameters, encodeFunctionData, keccak256, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { Button, EmptyState, Loading, Page, Panel } from '../../../shared/ui';
+import { Button } from '@intafaced/ui/lit';
+import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
 import { useApi } from '../../session';
 import { createProtocolApi } from '../api';
-import '../protocol.css';
+import { EmptyState, Loading, Panel } from '../volt/parts';
 import { CLAIM_ESCROW_CALLS, linkAmount } from './ClaimLinksPanel';
 import { walletCopy } from './copy';
 import { APP_CHAIN_ID, shortAddress } from './eip1193';
@@ -15,6 +17,7 @@ import { recordSent } from './sent-store';
 import { signingGate, type SigningGate } from './signing-gate';
 import { transfersCopy } from './transfers-copy';
 import { useWallet, waitMined } from './WalletProvider';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 const KEY = /^0x[0-9a-fA-F]{64}$/;
 
@@ -68,7 +71,7 @@ export function ClaimPage({ id }: { id: string }) {
   }, []);
   const [outcome, setOutcome] = useState<Outcome>({ kind: 'idle' });
   const [gate, setGate] = useState<Extract<SigningGate, { kind: 'needed' }> | null>(null);
-  const when = (seconds: number) => new Date(seconds * 1000).toLocaleString(renderedLocale, { dateStyle: 'medium', timeStyle: 'medium' });
+  const when = (seconds: number) => localeDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'medium' }, renderedLocale);
   const keyMatches = key !== null && keyAddress(key)?.toLowerCase() === id.toLowerCase();
   const read = link.resource.status === 'ready' ? link.resource.data.link : null;
   const escrow = config.resource.status === 'ready' ? config.resource.data : null;
@@ -126,7 +129,7 @@ export function ClaimPage({ id }: { id: string }) {
     const [value, ...name] = amount.split(' ');
     body = (
       <>
-        <dl className="protocol-facts">
+        <dl className="lt-kv">
           <div>
             <dt>{t('claimAmount')}</dt>
             <dd className="lt-num">{amount}</dd>
@@ -162,24 +165,28 @@ export function ClaimPage({ id }: { id: string }) {
             {wallet.wallets.length === 0 ? (
               <EmptyState title={tw('connectNone')} />
             ) : (
-              <ul className="protocol-actions">
+              <ul className="lt-actions">
                 {wallet.wallets.map((entry) => (
                   <li key={entry.info.uuid}>
-                    <Button disabled={wallet.status === 'connecting'} onClick={() => void wallet.connect(entry)}>
+                    <Button tone="primary" disabled={wallet.status === 'connecting'} onClick={() => void wallet.connect(entry)}>
                       {tw('connectButton', { name: entry.info.name })}
                     </Button>
                   </li>
                 ))}
               </ul>
             )}
-            {wallet.guard && !wallet.guard.ok && <Button onClick={() => void wallet.switchNetwork()}>{tw('switchNetwork')}</Button>}
+            {wallet.guard && !wallet.guard.ok && (
+              <Button tone="primary" onClick={() => void wallet.switchNetwork()}>
+                {tw('switchNetwork')}
+              </Button>
+            )}
           </>
         ) : (
           <>
             <p className="lt-muted">
               {t('claimStep', { amount: value ?? '', token: name.join(' '), address: shortAddress(wallet.address!) })}
             </p>
-            <Button disabled={outcome.kind === 'busy' || !escrow} onClick={() => void claim()}>
+            <Button tone="primary" disabled={outcome.kind === 'busy' || !escrow} onClick={() => void claim()}>
               {outcome.kind === 'busy' ? t('claimBusy') : t('claimButton', { amount: value ?? '', token: name.join(' ') })}
             </Button>
           </>
@@ -190,24 +197,32 @@ export function ClaimPage({ id }: { id: string }) {
   }
 
   return (
-    <div className="legacy-room protocol-room" lang={walletCopy.forLocale(language).renderedLocale} data-route="wallet-claim">
-      <Page title={t('claimTitle')} description={t('claimNote')}>
-        {gate && (
-          <RepresentationPanel
-            address={gate.address}
-            status={gate.status}
-            api={api}
-            onEnd={(end) => {
-              setGate(null);
-              if (end.kind === 'accepted') void claim();
-              else if (end.kind === 'region') setOutcome({ kind: 'refused', message: tw('permitRefused_region') });
-              else if (end.kind === 'rejected') setOutcome({ kind: 'refused', message: t('claimFailed', { message: tw('sendRejected') }) });
-              else setOutcome({ kind: 'refused', message: t('claimFailed', { message: end.message }) });
-            }}
-          />
-        )}
-        <Panel title={t('claimTitle')}>{body}</Panel>
-      </Page>
+    <div lang={walletCopy.forLocale(language).renderedLocale} data-route="wallet-claim">
+      <FlowTemplate
+        title={t('claimTitle')}
+        description={t('claimNote')}
+        state={{ kind: 'ready' }}
+        step={
+          <div className="lt-stack">
+            {gate && (
+              <RepresentationPanel
+                address={gate.address}
+                status={gate.status}
+                api={api}
+                onEnd={(end) => {
+                  setGate(null);
+                  if (end.kind === 'accepted') void claim();
+                  else if (end.kind === 'region') setOutcome({ kind: 'refused', message: tw('permitRefused_region') });
+                  else if (end.kind === 'rejected')
+                    setOutcome({ kind: 'refused', message: t('claimFailed', { message: tw('sendRejected') }) });
+                  else setOutcome({ kind: 'refused', message: t('claimFailed', { message: end.message }) });
+                }}
+              />
+            )}
+            <Panel title={t('claimTitle')}>{body}</Panel>
+          </div>
+        }
+      />
     </div>
   );
 }

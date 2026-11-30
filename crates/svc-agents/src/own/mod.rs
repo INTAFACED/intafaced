@@ -49,11 +49,13 @@ pub mod notices;
 pub mod publishing;
 pub mod reviewer;
 pub mod runs;
+pub mod schedule_pass;
 pub mod self_freeze;
 pub mod sharing;
 pub mod sharing_slice;
 pub mod slice;
 pub mod store;
+pub mod test_age;
 pub mod test_runs;
 pub mod tool_try;
 

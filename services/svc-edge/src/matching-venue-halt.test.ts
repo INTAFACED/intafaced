@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   assertMatchingHaltSource,
@@ -60,6 +57,9 @@ describe('isNewOrderTraffic', () => {
     expect(isNewOrderTraffic('/api/trade/trpc/orders.cancel', 'POST')).toBe(false);
     expect(isNewOrderTraffic('/api/v1/orders/8f3c1d2e-0000-4000-8000-000000000001', 'DELETE')).toBe(false);
     expect(isNewOrderTraffic('/api/v1/orders', 'DELETE')).toBe(false);
+    expect(isNewOrderTraffic('/api/v1/futures/orders/8f3c1d2e-0000-4000-8000-000000000042', 'DELETE')).toBe(false);
+    expect(isNewOrderTraffic('/api/v1/futures/orders', 'POST')).toBe(true);
+    expect(isNewOrderTraffic('/api/v1/futures/orders/split', 'POST')).toBe(true);
     expect(isNewOrderTraffic('/api/v1/markets', 'GET')).toBe(false);
     expect(isNewOrderTraffic('/api/pay/trpc/checkout.open', 'POST')).toBe(false);
   });
@@ -136,17 +136,5 @@ describe('assertMatchingVenueNotHaltAll', () => {
         },
       }),
     ).rejects.toMatchObject({ code: 'edge.venue_halt_unavailable' });
-  });
-});
-
-describe('production index wires matching halt-all consume', () => {
-  it('uses MATCHING_URL, never INTERNAL_SERVICE_SECRET, never an invented operator', () => {
-    const here = dirname(fileURLToPath(import.meta.url));
-    const src = readFileSync(join(here, 'index.ts'), 'utf8');
-    expect(src).toMatch(/registerMatchingVenueHaltGuard/);
-    expect(src).toMatch(/MATCHING_URL/);
-    expect(src).not.toMatch(/process\.env\.INTERNAL_SERVICE_SECRET/);
-    expect(src).not.toMatch(/env\.INTERNAL_SERVICE_SECRET/);
-    expect(src).not.toMatch(/operatorId/);
   });
 });

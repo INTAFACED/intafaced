@@ -186,8 +186,10 @@ test('the tooling tests that read every journey file carry the marker, and each 
     .sort();
   // journey-navigation.test.mjs, the rule two journey builds broke on 14 Nov, is now the lint garden/no-stale-read, which
   // the lint ratchet runs before a push; journey-world.test.mjs ("every real journey file declares at least what it changes") the one J-algo-dev-02 broke on
-  // 7d8e66a1 the same day.
+  // 7d8e66a1 the same day; volt-keep-ids.test.mjs (a journey test's element ids still rendered) the one J-p2p-21 and
+  // J-wallet-01-partner-withdraw broke on 28 Nov, two PR runs red (#11485).
   assert.deepEqual(marked, [
+    'tooling/design/volt-keep-ids.test.mjs',
     'tooling/scripts/journey-freeze-guard.test.mjs',
     'tooling/scripts/journey-world.test.mjs',
     'tooling/scripts/local-test-market-history.test.mjs',

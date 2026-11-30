@@ -17,7 +17,10 @@ import {
   IDENTITY_KYC_SELFIE_READ,
   IDENTITY_KYC_SELFIE_SUBMIT,
   IDENTITY_KYC_SELFIE_HANDOFF_START,
+  IDENTITY_KYC_SELFIE_HANDOFF_CHECK,
 } from '@intafaced/contracts/identity-kyc-procedures';
+import { callAs } from '../../shared/api';
+import { localeTime } from '@intafaced/i18n/display';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Problem = { kind: 'copy'; text: string } | { kind: 'failure'; result: Refusal; retry?: () => void };
@@ -128,16 +131,16 @@ export function VerificationSelfie({ recordsKey, disabled }: { recordsKey: strin
   useEffect(() => {
     if (!token) return;
     const controller = new AbortController();
-    void api
-      .query('identity', 'kyc.selfie.handoff.check', { token }, kycSelfieHandoffCheckSchema, { signal: controller.signal })
-      .then((answer) => {
+    void callAs(api, IDENTITY_KYC_SELFIE_HANDOFF_CHECK, { token }, kycSelfieHandoffCheckSchema, { signal: controller.signal }).then(
+      (answer) => {
         if (controller.signal.aborted) return;
         if (answer.ok) {
           setProblem(null);
           setLink(answer.data.state);
         } else if (answer.code === 'kyc.handoff_unknown') setLink('unknown');
         else setProblem({ kind: 'failure', result: answer, retry: () => setChecks((n) => n + 1) });
-      });
+      },
+    );
     return () => controller.abort();
   }, [api, token, userId, checks]);
 
@@ -349,10 +352,7 @@ export function VerificationSelfie({ recordsKey, disabled }: { recordsKey: strin
                       </a>
                     </p>
                     <p className="lt-muted" data-testid="verification__selfie-link-until">
-                      <Copy
-                        k="phoneUntil"
-                        params={{ time: new Date(handoff.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }}
-                      />
+                      <Copy k="phoneUntil" params={{ time: localeTime(new Date(handoff.until), { hour: '2-digit', minute: '2-digit' }) }} />
                     </p>
                   </>
                 )}

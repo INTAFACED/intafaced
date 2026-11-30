@@ -9,16 +9,35 @@
  * 7. Collision: #1869 listOpen pin
  */
 
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-
-const here = dirname(fileURLToPath(import.meta.url));
-const indexSource = readFileSync(join(here, '..', 'index.ts'), 'utf8');
+import { presentInsuranceListingPolicy } from './insurance-listing-gate.js';
+import { describeFuturesPolicy } from './futures-policy.js';
+import { bootTrade } from '../__tests__/entry.js';
 
 describe('insurance listing policy on /health', () => {
   it('live host mounts presentInsuranceListingPolicy on /health', () => {
-    expect(indexSource).toMatch(/insuranceListing:\s*presentInsuranceListingPolicy\(\)/);
+    // The listing policy the host reports: an empty pot blocks a live list, and the target size stays the owner's.
+    expect(presentInsuranceListingPolicy()).toEqual({ emptyPotBlocksLiveList: true, targetSize: 'owner_unset' });
+    // The public policy door reports the same one.
+    expect(describeFuturesPolicy({}).insuranceListing).toEqual(presentInsuranceListingPolicy());
   });
+});
+
+describe('the booted service reports the listing policy on /health', () => {
+  it('GET /health carries exactly presentInsuranceListingPolicy(), from the entry’s own call to it', async () => {
+    const booted = await bootTrade({}, { spy: { 'futures/insurance-listing-gate.js': ['presentInsuranceListingPolicy'] } });
+    try {
+      const before = booted.calls.presentInsuranceListingPolicy?.length ?? 0;
+      const res = await booted.request('/health');
+      expect(res.status).toBe(200);
+      const health = (await res.json()) as { insuranceListing: unknown };
+      expect(health.insuranceListing).toEqual(presentInsuranceListingPolicy());
+      expect(health.insuranceListing).toEqual({ emptyPotBlocksLiveList: true, targetSize: 'owner_unset' });
+      // The entry asks the gate on each /health, so the line is the gate's answer, not a copy made at boot.
+      expect(booted.calls.presentInsuranceListingPolicy!.length).toBe(before + 1);
+      expect(booted.results.presentInsuranceListingPolicy!.at(-1)).toEqual(health.insuranceListing);
+    } finally {
+      await booted.close();
+    }
+  }, 60_000);
 });

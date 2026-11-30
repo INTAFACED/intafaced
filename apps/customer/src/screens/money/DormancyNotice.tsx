@@ -17,7 +17,6 @@ const dormancyCopy = defineCopy('dormancy-notice', {
   unread: 'Dormancy fee notices could not be read from the bank just now.',
 });
 
-// hand-declared-ok: svc-bank's dormancy.notices has no browser-safe schema in packages/contracts yet
 type Notice = ProcedureOutput<typeof BANK_DORMANCY_NOTICES>[number];
 
 /** The newest dormancy notice the bank gave this person, and how it was settled. Nothing shows with none. */
@@ -56,7 +55,7 @@ export function DormancyNotice() {
       data-fee={notice.fee}
       data-debit-date={notice.debitDate}
       role={notice.state === 'noticed' ? 'alert' : 'status'}
-      className="money-card"
+      className="lt-callout lt-callout-warn"
     >
       {notice.state === 'noticed' ? (
         <>

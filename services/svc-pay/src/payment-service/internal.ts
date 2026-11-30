@@ -354,15 +354,24 @@ export function readIncludedAmount(raw: string | null): { amount: Amount | null;
   }
 }
 
-export async function totalsFor(sql: Queryable, paymentId: string): Promise<{ captured: Amount; refunded: Amount }> {
-  const rows = await sql<Array<{ captured: string; refunded: string }>>`
+/** Captured and refunded sums, and the customer reference the `created` event stored (null when none was given). */
+export async function totalsFor(
+  sql: Queryable,
+  paymentId: string,
+): Promise<{ captured: Amount; refunded: Amount; customerRef: string | null }> {
+  const rows = await sql<Array<{ captured: string; refunded: string; customer_ref: string | null }>>`
     SELECT
       COALESCE(SUM(CASE WHEN event = 'captured' THEN (payload->>'amount')::numeric END), 0) AS captured,
-      COALESCE(SUM(CASE WHEN event = 'refunded' THEN (payload->>'amount')::numeric END), 0) AS refunded
+      COALESCE(SUM(CASE WHEN event = 'refunded' THEN (payload->>'amount')::numeric END), 0) AS refunded,
+      MAX(CASE WHEN event = 'created' THEN payload->>'customerRef' END) AS customer_ref
       FROM pay.payment_events WHERE payment_id = ${paymentId}
   `;
   const row = rows[0];
-  return { captured: parseAmount(row?.captured ?? '0'), refunded: parseAmount(row?.refunded ?? '0') };
+  return {
+    captured: parseAmount(row?.captured ?? '0'),
+    refunded: parseAmount(row?.refunded ?? '0'),
+    customerRef: row?.customer_ref ?? null,
+  };
 }
 
 export async function countEvents(sql: Queryable, paymentId: string, event: string): Promise<number> {

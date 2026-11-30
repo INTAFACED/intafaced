@@ -26,6 +26,7 @@ import {
   type ExplorerTxsPage,
 } from './explorer-api';
 import { BlockerNote, NoteRow, refusalWords, short, useChainRef } from './parts';
+import { localeDateTime, localeTime } from '@intafaced/i18n/display';
 
 export { BlockerNote, NoteRow, refusalWords, short } from './parts';
 
@@ -34,8 +35,8 @@ function useExplorer() {
   const { t, renderedLocale } = explorerCopy.forLocale(language);
   const transport = useApi();
   const api = useMemo(() => createExplorerApi(transport), [transport]);
-  const when = (date: Date) => date.toLocaleString(renderedLocale, { dateStyle: 'medium', timeStyle: 'short' });
-  const clock = (date: Date) => date.toLocaleTimeString(renderedLocale, { timeStyle: 'short' });
+  const when = (date: Date) => localeDateTime(date, { dateStyle: 'medium', timeStyle: 'short' }, renderedLocale);
+  const clock = (date: Date) => localeTime(date, { timeStyle: 'short' }, renderedLocale);
   return { t, api, transport, when, clock };
 }
 

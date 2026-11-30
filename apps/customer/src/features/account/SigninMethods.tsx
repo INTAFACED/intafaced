@@ -29,7 +29,6 @@ type Change = {
   saved: string;
 };
 type Off = { code: 'vendor.sms' | 'idp.social'; action: string };
-// hand-declared-ok: svc-identity's sign-in methods and provider link answers have no browser-safe schema in packages/contracts yet
 
 /**
  * Ways to sign in, in Security (I-account-lifecycle-07): the password, a code by email, passkeys, wallets, a phone
@@ -140,6 +139,8 @@ export function SigninMethods({ revision = 0, onChanged }: { revision?: number; 
         return setNote(t('phoneSent', { phone }));
       }
       if (answer.code === 'vendor.sms') return setOff({ code: 'vendor.sms', action: t('textedCodes') });
+      if (answer.code === 'identity.phone_code_too_soon')
+        return setProblem(answer.retryAfterSeconds ? t('phoneTooSoon', { seconds: answer.retryAfterSeconds }) : t('phoneTooSoonPlain'));
       setFailure(answer);
     } finally {
       if (mounted.current) setBusy(false);

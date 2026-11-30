@@ -99,6 +99,7 @@ function paymentView(overrides: Partial<PaymentView> = {}): PaymentView {
     capturedAmount: 0n,
     refundedAmount: 0n,
     createdAt: new Date('2026-07-27T12:00:00.000Z'),
+    customerRef: null,
     ...overrides,
   };
 }

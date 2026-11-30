@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { asAssetId } from '@intafaced/contracts/asset-id';
 import { businessProfiles, PERSONAL_PROFILE, resolveProfile } from './profiles';
 
 // TEST data only: these businesses are not real.
 const row = (id: string, name: string, status: 'active' | 'closed' = 'active') => ({
   id,
   name,
-  assetId: 'USDT',
+  assetId: asAssetId('USDT'),
   spendThreshold: '0',
   status,
   createdAt: '2026-10-20T00:00:00.000Z',

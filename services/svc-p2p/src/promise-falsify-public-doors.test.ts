@@ -196,6 +196,8 @@ function stubP2p(overrides: Partial<Record<string, unknown>> = {}) {
     listOfferBoard: async () => ({ offers: [], nextCursor: null }),
     releasedTradeCounts: async () => new Map<string, number>(),
     tradesInWindow: async () => 0,
+    ledgerEscrowOffered: true,
+    assertLedgerEscrowOffered: () => undefined,
     ...overrides,
   } as unknown as P2pService;
 }

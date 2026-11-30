@@ -18,7 +18,7 @@ export type StatusMail = {
   readonly to: string;
   readonly subject: string;
   readonly text: string;
-  /** Business key: `<event>:<subscriber>:email`. A transport that honours it sends once. */
+  /** Business key: `<event>:<subscriber>:r<revision>:email`. A transport that honours it sends once. */
   readonly key: string;
   /** What the mail is for, as the LOCAL TEST outbox labels it. Status mail when absent; `guest-verify` for the guest door. */
   readonly purpose?: 'status' | 'guest-verify';

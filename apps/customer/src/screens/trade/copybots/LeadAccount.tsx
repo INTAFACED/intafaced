@@ -5,6 +5,7 @@ import type { LeadCopier, LeadTrade, RoomApi } from './api';
 import { roomCopy } from './copy';
 import { useLive } from './live';
 import { RefusalNote } from './parts';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 const MISSION_TITLE = {
   apply: 'Apply to lead',
@@ -103,12 +104,12 @@ function LeadTrades({ api }: { api: RoomApi }) {
     { id: 'amount', header: t('Amount'), numeric: true, value: (r) => r.amount, cell: (r) => displayAmount(r.amount) },
     { id: 'filled', header: t('Filled'), numeric: true, value: (r) => r.filled, cell: (r) => displayAmount(r.filled) },
     { id: 'status', header: t('Status'), value: (r) => r.status },
-    { id: 'at', header: t('Time'), value: (r) => new Date(r.at).toLocaleString() },
+    { id: 'at', header: t('Time'), value: (r) => localeDateTime(new Date(r.at)) },
   ];
   const copierColumns: TableColumn<LeadCopier>[] = [
     { id: 'follow', header: t('Copier'), value: (r) => `Copy ${r.followRef}`, pin: 'start' },
     { id: 'status', header: t('Status'), value: (r) => copierStatus(r.status) },
-    { id: 'since', header: t('Since'), value: (r) => new Date(r.since).toLocaleString() },
+    { id: 'since', header: t('Since'), value: (r) => localeDateTime(new Date(r.since)) },
   ];
   const copierStatus = (s: LeadCopier['status']) =>
     s === 'Active'

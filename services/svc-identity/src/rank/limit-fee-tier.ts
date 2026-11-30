@@ -128,9 +128,13 @@ export async function changeFeeTier(
   reload: Pick<RankService, 'loadTiers'> | undefined,
   approvals: Pick<ActionApprovalService, 'consume'>,
 ): Promise<LimitFeeTierView> {
-  await dualOrThrow(approvals, { ...cmd, targetId: cmd.targetId || 'identity.change_fee_tier' });
   const rank = requireRank(input.rank);
   const feeDiscountBps = requireFeeDiscountBps(input.feeDiscountBps);
+  await dualOrThrow(approvals, {
+    ...cmd,
+    targetId: cmd.targetId || 'identity.change_fee_tier',
+    fields: { rank: String(rank), feeDiscountBps: String(feeDiscountBps) },
+  });
   const row = await loadRow(sql, rank);
   return writePerks(sql, rank, { ...row.perks, feeDiscountBps }, reload);
 }
@@ -142,9 +146,13 @@ export async function changeLimit(
   reload: Pick<RankService, 'loadTiers'> | undefined,
   approvals: Pick<ActionApprovalService, 'consume'>,
 ): Promise<LimitFeeTierView> {
-  await dualOrThrow(approvals, { ...cmd, targetId: cmd.targetId || 'identity.change_limit' });
   const rank = requireRank(input.rank);
   const p2pLimitMultiplier = requireLimitMultiplier(input.p2pLimitMultiplier);
+  await dualOrThrow(approvals, {
+    ...cmd,
+    targetId: cmd.targetId || 'identity.change_limit',
+    fields: { rank: String(rank), p2pLimitMultiplier: String(p2pLimitMultiplier) },
+  });
   const row = await loadRow(sql, rank);
   return writePerks(sql, rank, { ...row.perks, p2pLimitMultiplier }, reload);
 }

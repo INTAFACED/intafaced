@@ -22,6 +22,7 @@ import { registerExecutionArbScanConsumerRoutes } from './execution-arb-scan-con
 import { registerExecutionOmsConsumerRoutes } from './execution-oms-consumer-door.js';
 import { registerConnectDataLakePersistConsumerRoutes } from './connect-data-lake-persist-consumer-door.js';
 import { userCopy } from './user-copy.js';
+import { ComplianceQueueUnreadableError } from './compliance-honesty.js';
 
 const QUEUE_KINDS = new Set<ComplianceQueueKind>(['screening_hit', 'kyc_review', 'network_flag', 'manual']);
 
@@ -504,6 +505,9 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi, match
       req.log.warn({ operator: auth.principal.userId, itemId: id, kind }, 'edge: compliance queue open');
       return queue;
     } catch (err) {
+      if (err instanceof ComplianceQueueUnreadableError) {
+        return reply.code(503).send({ error: err.message, code: err.code });
+      }
       const message = (err as Error).message;
       const conflict = /already open/i.test(message);
       return reply
@@ -541,6 +545,15 @@ export function registerAdminRoutes(app: FastifyInstance, admin: AdminApi, match
       request = parseComplianceDisposition(body, auth.principal.userId);
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message, code: 'edge.invalid_compliance_disposition' });
+    }
+
+    try {
+      admin.assertComplianceQueueReadable();
+    } catch (err) {
+      if (err instanceof ComplianceQueueUnreadableError) {
+        return reply.code(503).send({ error: err.message, code: err.code });
+      }
+      throw err;
     }
 
     let approverId: string | null = null;

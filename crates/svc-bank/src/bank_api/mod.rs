@@ -1425,6 +1425,7 @@ mod tests {
             moved_at: Instant(at),
             label: "TEST partner bank",
             payees: None,
+            sent_to: None,
         }
     }
 

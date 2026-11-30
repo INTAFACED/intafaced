@@ -22,7 +22,8 @@
  * It wraps what exists and adds no second harness: the start, stop, status and plan of local-test-stack.mjs; the readying
  * of journey-local.mjs (`readyStack`); the journeys' Playwright config, fixtures and helpers. A drive is a run of the
  * journey's own step tests, so a step proves here exactly what it proves in CI. A local pass never counts as proof: the
- * proof is the Real-app journeys run on the pull request's exact head.
+ * proof is the Real-app journeys run on the pull request's exact head. A stack runs only in a shared slot, to prove a
+ * visible change (stack-rule.mjs; owner decision A, 28 Nov 2026, project-state#4160); the self-verify pilot is over.
  *
  * Exit: 0 done (doctor: worth driving; drive and look: passed); 1 not (the line says why and what to run); 2 usage;
  * 3 no local stack (every slot held, or the start refused).

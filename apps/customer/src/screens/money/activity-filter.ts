@@ -5,6 +5,9 @@ import type { ActivityGroup } from './activity-view';
 type Zone = Preferences['timeZone'];
 
 export type DirectionFilter = 'all' | 'in' | 'out';
+/** The type a line of the launch model's sources' list is filed under (J-portfolio-03 #1). */
+export const LINE_TYPES = ['trade', 'deposit', 'withdrawal', 'convert', 'transfer', 'other'] as const;
+export type LineType = (typeof LINE_TYPES)[number];
 export interface ActivityFilters {
   /** Free text: what is on the row, a handle, an account name, an asset, an amount or a reference. */
   q: string;
@@ -20,6 +23,8 @@ export interface ActivityFilters {
   accountId: string;
   year: string;
   address: string;
+  /** One of the six types the launch model's sources' list files a line under (`activity-sources` typeOf), or '' for all. */
+  type: '' | LineType;
 }
 export const NO_FILTERS: ActivityFilters = {
   q: '',
@@ -31,6 +36,7 @@ export const NO_FILTERS: ActivityFilters = {
   accountId: '',
   year: '',
   address: '',
+  type: '',
 };
 /** The shortest address the bank will search for. */
 export const ADDRESS_MIN = 4;
@@ -45,7 +51,8 @@ export const hasFilters = (f: ActivityFilters): boolean =>
   f.sort !== 'desc' ||
   f.accountId !== '' ||
   f.year !== '' ||
-  f.address.trim() !== '';
+  f.address.trim() !== '' ||
+  f.type !== '';
 
 /** The filters the bank applies itself. An address under the bank's minimum, or a year that is not a number, is not sent. */
 export function serverOptions(f: ActivityFilters): { sort?: 'asc'; accountId?: string; year?: number; address?: string } {

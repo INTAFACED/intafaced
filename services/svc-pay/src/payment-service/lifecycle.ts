@@ -125,7 +125,7 @@ export async function createPayment(
       const existing = await svc.existingPaymentCreation(tx, input, paymentId);
       if (existing) return existing;
       const row = await insertPayment(tx, { ...input, id: paymentId, sandbox: input.keyEnv === 'sandbox' });
-      return { ...toPayment(row), capturedAmount: 0n, refundedAmount: 0n };
+      return { ...toPayment(row), capturedAmount: 0n, refundedAmount: 0n, customerRef: input.customerRef ?? null };
     },
   );
 }

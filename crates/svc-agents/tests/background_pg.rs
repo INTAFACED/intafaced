@@ -1104,3 +1104,100 @@ fn the_persons_own_freeze_refuses_a_new_run_and_a_resume_until_it_is_lifted() {
         "running"
     );
 }
+
+#[test]
+fn stop_retry_includes_the_window_already_billed() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use svc_agents::runtime::{self, ThinkInput};
+
+    #[derive(Default)]
+    struct FailSecondRead(AtomicUsize);
+
+    impl UsagePayment for FailSecondRead {
+        fn read(&self, _: &str, _: &str, _: Option<&str>) -> Result<HeldBy, PaymentUnavailable> {
+            match self.0.fetch_add(1, Ordering::SeqCst) {
+                1 => Err(PaymentUnavailable),
+                _ => Ok(HeldBy::Ledger),
+            }
+        }
+
+        fn collect(
+            &self,
+            _: &str,
+            _: &str,
+            _: Amount,
+            _: &str,
+            _: Option<&str>,
+        ) -> Result<Collected, PaymentUnavailable> {
+            unreachable!("the ledger holds the test funds")
+        }
+    }
+
+    let w = world_or_skip!();
+    let door = w.door(settings(), Box::new(FailSecondRead::default()));
+    let run = begin(&door, 1, "two-windows", "inapp");
+    let session_id = s(&run, "sessionId");
+    let run_id = s(&run, "runId");
+    let messages = [user_says(ASK)];
+    let mut expected = Amount::ZERO;
+
+    for (request_id, at) in [
+        ("first-window", now().0 - 3_600_000),
+        ("second-window", now().0),
+    ] {
+        let x = Rt {
+            rt: door.runtime(),
+            pool: door.store().pool().unwrap(),
+            gateway: &door.gateway().gateway,
+            m: door.metering(),
+            now: Instant(at),
+        };
+        let result = runtime::think(
+            &x,
+            &ThinkInput {
+                session_id: &session_id,
+                request_id,
+                task: "plan",
+                system: None,
+                messages: &messages,
+                max_output_tokens: None,
+                team_run: false,
+            },
+        )
+        .unwrap();
+        expected += result.cost;
+    }
+
+    let stop = || call(&door, USER, "run.background.stop", &by_id(&run_id), false);
+    assert_ne!(stop().0, 200);
+    assert!(w.ledger.house() > Amount::ZERO);
+    let answer = ok(stop());
+    assert_eq!(w.ledger.house(), expected);
+    let receipt = answer.get("run").unwrap().get("stop").unwrap();
+    assert_eq!(s(receipt, "billed"), format_amount(expected));
+}
+
+/// #10083: a full batch of idle paused runs (no step in flight) is no work for the ticker, so it never keeps a queued
+/// run from advancing: the run goes on without the page, one step at a time.
+#[test]
+fn an_idle_paused_batch_does_not_starve_a_queued_run() {
+    let w = world_or_skip!();
+    let door = w.plain();
+    for i in 0..50 {
+        let run = begin(&door, 1, &format!("background:db:paused-{i}"), "inapp");
+        let run_id = s(&run, "runId");
+        let paused = ok(call(
+            &door,
+            USER,
+            "run.background.pause",
+            &by_id(&run_id),
+            false,
+        ));
+        assert_eq!(s(&paused, "state"), "paused");
+    }
+    let fresh = begin(&door, 1, "background:db:fresh", "inapp");
+    let fresh_id = s(&fresh, "runId");
+    tick(&door);
+    tick(&door);
+    assert_eq!(s(&get(&door, USER, &fresh_id), "state"), "completed");
+}

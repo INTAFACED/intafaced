@@ -1,3 +1,4 @@
+import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { z, type ZodType } from 'zod';
 import {
@@ -12,6 +13,8 @@ import {
 import { useSession } from '../../session';
 import type { ApiResult } from '../../../shared/api';
 import { CONFLICT, rebaseAndWrite, type RecordIo } from '../../watchlists';
+import { callAs } from '../../../shared/api';
+import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 
 type Namespace = typeof TOKEN_WATCHLIST_NAMESPACE | typeof ADDRESS_WATCHES_NAMESPACE;
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
@@ -38,7 +41,7 @@ const UNKNOWN = 'reply.unknown';
  * (the same write path as the account's watchlists, `rebaseAndWrite`): a change runs on the list as read, and on a conflict
  * on the newer list once more. Only the signed-in account's own list is ever read.
  */
-function useAccountList<T>(
+function useAccountList<T extends JsonValue>(
   namespace: Namespace,
   schema: ZodType<{ version: number; value: T[] | null }>,
   stored: ZodType<{ version: number; value: T[] | null }>,
@@ -49,7 +52,7 @@ function useAccountList<T>(
   const record = useRef<{ version: number; value: T[] } | null>(null);
 
   const read = useCallback(
-    async (signal?: AbortSignal) => api.query('identity', 'preferences.get', { namespace }, schema, { signal }),
+    async (signal?: AbortSignal) => callAs(api, IDENTITY_PREFERENCES_GET, { namespace }, schema, { signal }),
     [api, namespace, schema],
   );
   const adopt = useCallback((version: number, value: T[] | null) => {
@@ -84,9 +87,9 @@ function useAccountList<T>(
           return result.ok ? { version: result.data.version, value: result.data.value } : null;
         },
         write: async (value, ifVersion) => {
-          const result = await api.mutate(
-            'identity',
-            'preferences.set',
+          const result = await callAs(
+            api,
+            IDENTITY_PREFERENCES_SET,
             { namespace, value, ifVersion, clientRequestId: protocolWatchRequestId(userId, namespace, ifVersion, value) },
             stored,
           );

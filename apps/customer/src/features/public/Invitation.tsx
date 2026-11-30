@@ -9,6 +9,8 @@ import { FailureNote, Waiting } from '../more';
 import { useLocation } from '../../app/location';
 import { useSession } from '../session';
 import { invitationCopy as copy } from './invitation-copy';
+import { inviteTimeText } from './invite-time';
+import { usePreferences } from '../../shared/preferences';
 import { ReferrerChange } from './ReferrerChange';
 import { useShareVisit } from './share-visit';
 import {
@@ -27,7 +29,11 @@ import {
   type ReferralRefusal,
 } from './invitation-guards';
 import { callAs } from '../../shared/api';
-import { IDENTITY_AFFILIATES_MY_REFERRER, IDENTITY_AFFILIATES_ATTACH_WINDOW } from '@intafaced/contracts/identity-affiliates-procedures';
+import {
+  IDENTITY_AFFILIATES_MY_REFERRER,
+  IDENTITY_AFFILIATES_ATTACH_WINDOW,
+  IDENTITY_AFFILIATES_SHARE_HITS,
+} from '@intafaced/contracts/identity-affiliates-procedures';
 
 type Context = { client: ApiClient; owner: string | null; token: string | null; url: string; generation: number };
 type Original = Context & { owner: string; capability: string };
@@ -279,7 +285,7 @@ export function Invitation() {
           finishInvitation(record);
           return;
         }
-        const answer = await intent.client.mutate('identity', 'affiliates.shareHits', { token: intent.capability }, invitationReply, {
+        const answer = await callAs(intent.client, IDENTITY_AFFILIATES_SHARE_HITS, { token: intent.capability }, invitationReply, {
           signal: controller.signal,
         });
         if (!same(intent)) return;
@@ -629,12 +635,12 @@ export function Invitation() {
 function AttachWindowNote() {
   const { api } = useSession();
   const { t, requestedLocale } = copy.useCopy();
+  const { timeZone } = usePreferences();
   const { resource, reload } = useResource(
     (signal) => api.call(IDENTITY_AFFILIATES_ATTACH_WINDOW, undefined, { signal }),
     'referral-attach-window',
   );
-  const when = (value: string) =>
-    `${new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(value))} UTC`;
+  const when = (value: string) => inviteTimeText(value, requestedLocale, timeZone);
   return (
     <div className="lt-stack" aria-label={t('windowTitle')}>
       <h3>{t('windowTitle')}</h3>

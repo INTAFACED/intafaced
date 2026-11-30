@@ -79,6 +79,7 @@ if (!url) throw new Error('chat.pg.test.ts needs TEST_DATABASE_URL pointing at a
   const made = new Map<string, Promise<SupportTicket>>();
   const desk = {
     listStaff: async () => staff,
+    assertDeskVisible: async () => {},
     createTicket(input: { userId: string; category: 'other'; subject: string; body: string; clientRequestId: string }) {
       const prior = made.get(input.clientRequestId);
       if (prior) return prior;
@@ -159,7 +160,7 @@ if (!url) throw new Error('chat.pg.test.ts needs TEST_DATABASE_URL pointing at a
       expect(a.ticketId).toBeTruthy();
       expect(b.ticketId).toBe(a.ticketId);
       expect(await db.sql`SELECT 1 FROM support.tickets`).toHaveLength(1);
-      const source = await chat.requestSource(a.ticketId!);
+      const source = await chat.requestSource(AGENT, a.ticketId!);
       expect(source).toMatchObject({ source: 'chat', sessionId: session.id, profileType: 'business', profileRead: 'read' });
       expect(source!.transcript.map((m) => m.body)).toEqual(['hello', 'hi there']);
       await expect(

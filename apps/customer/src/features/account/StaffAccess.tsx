@@ -8,6 +8,7 @@ import { Button } from '@intafaced/ui/lit';
 import { SettingsTemplate } from '@intafaced/ui/lit/templates';
 import { Failure, Loading } from './kit-parts';
 import { useSession } from '../session';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const copy = defineCopy('staff-access', {
   title: 'Staff access',
@@ -18,6 +19,7 @@ const copy = defineCopy('staff-access', {
   colOn: 'On',
   kind_venue_orders_get: 'Looked up one of your routed orders',
   kind_venue_accounts_get: 'Looked at your venue account’s margin and its history',
+  kind_venue_orders_list: 'Looked at the orders on your venue account',
   kind_orders_get: 'Looked up one of your orders',
   kind_orders_list: 'Listed your orders',
   kind_other: 'Staff action: {kind}',
@@ -53,6 +55,7 @@ type T = ReturnType<typeof copy.useCopy>['t'];
 function kindWords(t: T, kind: string): string {
   if (kind === 'venue_orders.get') return t('kind_venue_orders_get');
   if (kind === 'venue_accounts.get') return t('kind_venue_accounts_get');
+  if (kind === 'venue_orders.list') return t('kind_venue_orders_list');
   if (kind === 'orders.get') return t('kind_orders_get');
   if (kind === 'orders.list') return t('kind_orders_list');
   return t('kind_other', { kind });
@@ -70,7 +73,7 @@ export function StaffAccess() {
     `staff-access:${userId}`,
   );
   const when = useMemo(
-    () => new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }),
+    () => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }, requestedLocale),
     [requestedLocale],
   );
   const rows: readonly StaffAccessRow[] | null = resource.status === 'ready' ? resource.data.rows : null;

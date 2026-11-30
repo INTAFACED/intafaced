@@ -210,6 +210,11 @@ const founderAuthority = createFounderAuthority({
   serviceSecret: process.env.INTERNAL_SERVICE_SECRET,
 });
 const operatorAuthority = operatorAuthorityFrom(founderAuthority);
+const watermarkReader = createWatermarkReader({
+  urls: { ledger: env.LEDGER_URL, identity: env.IDENTITY_URL, bank: env.BANK_URL, pay: env.PAY_URL },
+  secret: env.INTERNAL_SERVICE_SECRET,
+  ...(s2sKey ? { s2s: s2sKey } : {}),
+});
 const appRouter = createOpsRouter(
   ops,
   {
@@ -221,15 +226,12 @@ const appRouter = createOpsRouter(
     restoreArchiveUrl: env.OPS_RESTORE_ARCHIVE_URL,
     restoreArchiveProbe: (url) => probeRestoreArchive(url),
     restoreStamps: crmSql ? createPgRestoreStore(crmSql) : undefined,
+    restoreReader: watermarkReader,
     restoreDesk: crmSql
       ? createRestoreDesk({
           store: createPgRestoreRunStore(crmSql),
           stamps: createPgRestoreStore(crmSql),
-          reader: createWatermarkReader({
-            urls: { ledger: env.LEDGER_URL, identity: env.IDENTITY_URL, bank: env.BANK_URL, pay: env.PAY_URL },
-            secret: env.INTERNAL_SERVICE_SECRET,
-            ...(s2sKey ? { s2s: s2sKey } : {}),
-          }),
+          reader: watermarkReader,
           halt: createLedgerFreezeReader({ ledgerUrl: env.LEDGER_URL }),
           approvals: approvalConsumer,
           archiveUrl: () => env.OPS_RESTORE_ARCHIVE_URL,

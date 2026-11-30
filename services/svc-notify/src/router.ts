@@ -12,6 +12,8 @@ import { guestVerificationRouter } from './guests/verification-router.js';
 import { supportChartsRouter } from './alerts/support-charts-router.js';
 import { statusPageRouter, type StatusPageDeps } from './status-page/router.js';
 import { navMetricsRouter } from './nav-metrics/router.js';
+import { telegramRouter } from './telegram/router.js';
+import type { TelegramDesk } from './telegram/desk.js';
 import { reconAlertFeedRouter } from './reconciliation-alert-feed/router.js';
 import { MemoryReconAlertFeedStore, type ReconAlertFeedStore } from './reconciliation-alert-feed/feed.js';
 import type { NavMetricStore } from './nav-metrics/counts.js';
@@ -81,7 +83,7 @@ import { CategoryPrefError } from './preferences/categories.js';
 import { QuietHoursError } from './preferences/quiet-hours.js';
 import { RecentDeliveriesError } from './preferences/recent.js';
 import { NoticeError, NOTICES_LIST_LIMIT_MAX } from './notices/board.js';
-import { OpsConfigError } from './ops-config/four-eyes.js';
+import { OPS_CONFIG_ACTION, OpsConfigError } from './ops-config/four-eyes.js';
 import { RecipientHealthError } from './recipient-health.js';
 import { CONTACT_CHANNELS } from './ops-config/contact-policy.js';
 import {
@@ -347,6 +349,9 @@ function ownerValuesOrRefuse(alerts: AlertService | undefined): AlertOwnerValues
   return values;
 }
 
+/** What a second person approves for an owner-side configuration change, its action type included. */
+const opsConfigProposalOutput = proposalOutput.extend({ actionType: z.literal(OPS_CONFIG_ACTION) });
+
 export function createNotifyRouter(
   notify: NotifyService,
   alerts?: AlertService,
@@ -361,8 +366,10 @@ export function createNotifyRouter(
     store: new MemoryReconAlertFeedStore(),
     attached: () => false,
   },
+  telegram?: TelegramDesk,
 ) {
   return router({
+    telegram: telegramRouter(telegram),
     reconciliationAlertFeed: reconAlertFeedRouter(reconAlertFeed.store, reconAlertFeed.attached),
     guestNotifications: guestNotificationsRouter(guests),
     guestVerification: guestVerificationRouter(verifications),
@@ -1108,7 +1115,7 @@ export function createNotifyRouter(
       /** The hash, target and version the second person's approval has to carry for this exact change. */
       channelSettingProposal: scopedProcedure('admin:read', { module: 'notify' })
         .input(z.object({ channel: outOfAppChannelSchema, enabled: z.boolean(), adapter: z.string().max(64).nullable().optional() }))
-        .output(proposalOutput)
+        .output(opsConfigProposalOutput)
         .query(async ({ input }) => {
           if (!notify.channelSettings) return typedUnavailable('channel_settings');
           try {
@@ -1149,7 +1156,7 @@ export function createNotifyRouter(
 
       contactPolicyProposal: scopedProcedure('admin:read', { module: 'notify' })
         .input(z.object(contactPolicyInput))
-        .output(proposalOutput)
+        .output(opsConfigProposalOutput)
         .query(async ({ input }) => {
           if (!notify.contactPolicy) return typedUnavailable('contact_policy');
           try {
@@ -1209,7 +1216,7 @@ export function createNotifyRouter(
 
       templateProposal: scopedProcedure('admin:read', { module: 'notify' })
         .input(z.object(templateCopyInput))
-        .output(proposalOutput)
+        .output(opsConfigProposalOutput)
         .query(async ({ input }) => {
           if (!notify.templates) return typedUnavailable('templates');
           try {

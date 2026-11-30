@@ -4,6 +4,7 @@ import { dec, decOrNull, fractionDigits, ratio, sub } from '../../../data/decima
 import { fmtPct, fmtPrice } from '../../../data/format';
 import type { Candle, Decimal } from '../../../data/types';
 import { chartValue } from '../../../shared/chart-value';
+import { numberFormatter } from '@intafaced/i18n/display';
 
 /** Seconds since the epoch: what the chart wants as `time`. */
 export const toSeconds = (ms: number): number => Math.floor(ms / 1000);
@@ -50,7 +51,7 @@ export function movingAverage(candles: readonly Candle[], period: number): Array
 export function priceFormat(tickSize: Decimal, locale = 'en'): { type: 'custom'; formatter: (price: number) => string; minMove: number } {
   const precision = fractionDigits(tickSize) ?? 2;
   const move = chartValue(tickSize);
-  const format = new Intl.NumberFormat(locale, { minimumFractionDigits: precision, maximumFractionDigits: precision });
+  const format = numberFormatter({ minimumFractionDigits: precision, maximumFractionDigits: precision }, locale);
   return {
     type: 'custom',
     formatter: (price) => format.format(price),

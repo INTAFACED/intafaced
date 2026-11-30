@@ -9,7 +9,9 @@ import {
   partnerLines,
   product,
   typeOf,
-  unanswerable,
+  VENUE_ACCOUNT,
+  WALLET_ACCOUNT,
+  partnerAccount,
   venueLines,
   walletLines,
   type SourceLine,
@@ -30,7 +32,7 @@ describe('walletLines', () => {
           from: OTHER,
           to: ME,
           status: 'success',
-          transfers: [{ token: USD, amount: '100000000', direction: 'in' }],
+          transfers: [{ token: USD, from: OTHER, to: ME, amount: '100000000', direction: 'in' }],
         },
         {
           hash: '0xA2',
@@ -38,7 +40,7 @@ describe('walletLines', () => {
           from: ME,
           to: OTHER,
           status: 'success',
-          transfers: [{ token: USD, amount: '25500000', direction: 'out' }],
+          transfers: [{ token: USD, from: ME, to: OTHER, amount: '25500000', direction: 'out' }],
         },
         {
           hash: '0xA3',
@@ -46,7 +48,7 @@ describe('walletLines', () => {
           from: ME,
           to: ME,
           status: 'success',
-          transfers: [{ token: USD, amount: '1', direction: 'self' }],
+          transfers: [{ token: USD, from: ME, to: ME, amount: '1', direction: 'self' }],
         },
         { hash: '0xA4', timestamp: 1_700_000_300, from: ME, to: OTHER, status: 'success', transfers: [] },
       ],
@@ -69,7 +71,7 @@ describe('walletLines', () => {
           from: ME,
           to: OTHER,
           status: 'failed',
-          transfers: [{ token: USD, amount: '1000000', direction: 'out' }],
+          transfers: [{ token: USD, from: ME, to: OTHER, amount: '1000000', direction: 'out' }],
         },
       ],
       'n',
@@ -215,6 +217,21 @@ describe('partnerLines', () => {
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ source: 'partner', sourceName: 'TEST partner', kind: 'deposit', ref: 'm1' });
   });
+  it('names the bank line behind each partner line, and whether the person noted it', () => {
+    const held = { heldAt: { label: 'TEST partner' } };
+    const lines = partnerLines([
+      item(held),
+      item({ ...held, id: 'm2.in', privateNote: 'mine' }),
+      item({ ...held, id: 'm3.in', reportDescription: 'for tax' }),
+    ]);
+    expect(lines.map((l) => l.entry)).toEqual([
+      { id: 'm1.in', noted: false },
+      { id: 'm2.in', noted: true },
+      { id: 'm3.in', noted: true },
+    ]);
+    const onlyNoted = { ...NO_FILTERS, hasNote: true };
+    expect(lines.map((l) => keepLine(l, onlyNoted, 'UTC', null, 'Deposit'))).toEqual([false, true, true]);
+  });
 });
 
 describe('oneList and filters', () => {
@@ -226,7 +243,7 @@ describe('oneList and filters', () => {
         from: OTHER,
         to: ME,
         status: 'success',
-        transfers: [{ token: USD, amount: '1000000', direction: 'in' }],
+        transfers: [{ token: USD, from: OTHER, to: ME, amount: '1000000', direction: 'in' }],
       },
     ],
     'n',
@@ -258,9 +275,53 @@ describe('oneList and filters', () => {
     expect(keepLine(wallet[0]!, NO_FILTERS, 'UTC', 'BTC', 'Received')).toBe(false);
     expect(keepLine(wallet[0]!, { ...NO_FILTERS, q: 'received' }, 'UTC', null, 'Received in your wallet')).toBe(true);
   });
-  it('names the filters no source can answer', () => {
-    expect(unanswerable({ ...NO_FILTERS, hasNote: true, year: '2026' })).toEqual(['note', 'year']);
-    expect(unanswerable(NO_FILTERS)).toEqual([]);
+  it('narrows by type, by the account that holds the money, and asks the bank only for an account at the partner', () => {
+    expect(keepLine(venue[0]!, { ...NO_FILTERS, type: 'trade' }, 'UTC', null, '')).toBe(true);
+    expect(keepLine(wallet[0]!, { ...NO_FILTERS, type: 'trade' }, 'UTC', null, '')).toBe(false);
+    expect(keepLine(wallet[0]!, { ...NO_FILTERS, type: 'transfer' }, 'UTC', null, '')).toBe(true);
+    expect(keepLine(wallet[0]!, { ...NO_FILTERS, accountId: WALLET_ACCOUNT }, 'UTC', null, '')).toBe(true);
+    expect(keepLine(venue[0]!, { ...NO_FILTERS, accountId: WALLET_ACCOUNT }, 'UTC', null, '')).toBe(false);
+    expect(keepLine(venue[0]!, { ...NO_FILTERS, accountId: VENUE_ACCOUNT }, 'UTC', null, '')).toBe(true);
+    expect(keepLine(venue[0]!, { ...NO_FILTERS, accountId: 'main' }, 'UTC', null, '')).toBe(false);
+    expect([WALLET_ACCOUNT, VENUE_ACCOUNT, 'main', 'space-1', ''].map(partnerAccount)).toEqual([
+      undefined,
+      undefined,
+      'main',
+      'space-1',
+      undefined,
+    ]);
+  });
+  it('keeps a UTC calendar year to its UTC edges, whatever the viewer’s clock', () => {
+    const at = (iso: string) => ({ ...venue[0]!, at: iso });
+    const year = { ...NO_FILTERS, year: '2026' };
+    expect(keepLine(at('2025-12-31T23:59:59.999Z'), year, 'UTC+8', null, '')).toBe(false);
+    expect(keepLine(at('2026-01-01T00:00:00.000Z'), year, 'UTC+8', null, '')).toBe(true);
+    expect(keepLine(at('2026-12-31T23:59:59.999Z'), year, 'device', null, '')).toBe(true);
+    expect(keepLine(at('2027-01-01T00:00:00.000Z'), year, 'UTC', null, '')).toBe(false);
+  });
+  it('keeps by part of the address a wallet transfer went out to, ignoring case, from the bank’s minimum length', () => {
+    const [sent] = walletLines(
+      [
+        {
+          hash: '0xD1',
+          timestamp: 1,
+          from: ME,
+          to: OTHER,
+          status: 'success',
+          transfers: [{ token: USD, from: ME, to: OTHER, amount: '1', direction: 'out' }],
+        },
+      ],
+      'n',
+    );
+    expect(sent!.counterparty).toBe(OTHER);
+    expect(keepLine(sent!, { ...NO_FILTERS, address: OTHER.slice(30).toUpperCase() }, 'UTC', null, '')).toBe(true);
+    expect(keepLine(sent!, { ...NO_FILTERS, address: '0xdead' }, 'UTC', null, '')).toBe(false);
+    // What came in from that address went to no withdrawal address; a line with no address never matches one.
+    expect(wallet[0]!.counterparty).toBe(OTHER);
+    expect(keepLine(wallet[0]!, { ...NO_FILTERS, address: OTHER.slice(30) }, 'UTC', null, '')).toBe(false);
+    expect(keepLine(venue[0]!, { ...NO_FILTERS, address: OTHER.slice(30) }, 'UTC', null, '')).toBe(false);
+    // Under the minimum, the address is not applied, as the bank does not search it.
+    expect(keepLine(venue[0]!, { ...NO_FILTERS, address: '0xd' }, 'UTC', null, '')).toBe(true);
   });
   it('multiplies decimals exactly', () => {
     expect(product('60000.5', '0.001')).toBe('60.0005');
@@ -343,5 +404,119 @@ describe('fillParts', () => {
       'v',
     );
     expect(orderLines(lines, lines[0]!).map((l) => l.ref)).toEqual(['f1', 'f2']);
+  });
+});
+
+describe('venueLines with includeOrders (J-portfolio-03 #3)', () => {
+  const fill = (
+    fillId: string,
+    venueClientOrderId: string | null,
+    amount: string,
+    price = '60000',
+    filledAt = '2026-11-24T10:00:00.000Z',
+  ) => ({
+    fillId,
+    venueClientOrderId,
+    symbol: 'BTC-USDC',
+    side: 'buy' as const,
+    price,
+    amount,
+    venueFee: '0.03',
+    builderFee: '0.01',
+    feeAsset: 'USDC',
+    filledAt,
+  });
+
+  const orderEntry = (
+    patch: Partial<{
+      venueClientOrderId: string | null;
+      side: 'buy' | 'sell';
+      price: string;
+      amount: string;
+      filled: string;
+      remaining: string;
+      status: string;
+      locked: string;
+      lockedAsset: string;
+      placedAt: string;
+    }> = {},
+  ) => ({
+    order: {
+      venueClientOrderId: patch.venueClientOrderId ?? '0xopen',
+      symbol: 'BTC-USDC',
+      side: patch.side ?? 'buy',
+      price: patch.price ?? '59000',
+      amount: patch.amount ?? '0.001',
+      filled: patch.filled ?? '0',
+      remaining: patch.remaining ?? '0.001',
+      status: patch.status ?? 'open',
+      locked: patch.locked ?? '59',
+      lockedAsset: patch.lockedAsset ?? 'USDC',
+    },
+    placedAt: patch.placedAt ?? '2026-11-24T09:50:00.000Z',
+  });
+
+  it('groups multiple fills of one order into one row, shows a resting order as set_aside, and a cancelled order as one row', () => {
+    const lines = venueLines(
+      [
+        fill('f1', '0xmulti', '0.001', '60000', '2026-11-24T10:00:00.000Z'),
+        fill('f2', '0xmulti', '0.002', '60000', '2026-11-24T10:01:00.000Z'),
+      ],
+      [],
+      'TEST venue',
+      [],
+      [
+        orderEntry({ venueClientOrderId: '0xmulti', filled: '0.003', remaining: '0', status: 'filled', locked: '0' }),
+        orderEntry({ venueClientOrderId: '0xopen', status: 'open', locked: '59', lockedAsset: 'USDC' }),
+        orderEntry({
+          venueClientOrderId: '0xcancel',
+          status: 'canceled',
+          locked: '0',
+          lockedAsset: 'USDC',
+          price: '58000',
+          amount: '0.002',
+        }),
+        orderEntry({ venueClientOrderId: '0xreject', status: 'rejected', locked: '0', lockedAsset: 'USDC' }),
+      ],
+      { includeOrders: true },
+    );
+
+    expect(lines.map((l) => [l.kind, l.state, l.ref, l.amount, l.asset, typeOf(l.kind)])).toEqual([
+      ['trade', 'completed', '0xmulti', '0.003', 'BTC', 'trade'],
+      ['order_hold', 'set_aside', '0xopen', '59', 'USDC', 'trade'],
+      ['order_cancelled', 'cancelled', '0xcancel', '116', 'USDC', 'trade'],
+    ]);
+    // Grouped trade row carries both fills' legs, summed quote cost and summed fee, and fillParts expands both fills.
+    const multi = lines[0]!;
+    expect(multi.detail).toMatchObject({
+      kind: 'trade',
+      order: '0xmulti',
+      quote: { asset: 'USDC', amount: '180' },
+      fee: { asset: 'USDC', amount: '0.08', rebate: false },
+    });
+    expect(fillParts([multi], null).map((p) => [p.part, p.fill, p.amount, p.asset])).toEqual([
+      ['received', 'f2', '0.002', 'BTC'],
+      ['paid', 'f2', '120', 'USDC'],
+      ['fee', 'f2', '0.04', 'USDC'],
+      ['received', 'f1', '0.001', 'BTC'],
+      ['paid', 'f1', '60', 'USDC'],
+      ['fee', 'f1', '0.04', 'USDC'],
+    ]);
+  });
+
+  it('never duplicates a partially filled or cancelled-after-fill order as a resting or cancelled-nothing-spent row', () => {
+    const lines = venueLines(
+      [fill('f1', '0xpart', '0.001')],
+      [],
+      'TEST venue',
+      [],
+      [
+        orderEntry({ venueClientOrderId: '0xpart', status: 'partially_filled', filled: '0.001', remaining: '0.001', locked: '60' }),
+        orderEntry({ venueClientOrderId: '0xpart', status: 'canceled', filled: '0.001', remaining: '0.001', locked: '0' }),
+      ],
+      { includeOrders: true },
+    );
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ kind: 'trade', state: 'completed', ref: 'f1' });
   });
 });

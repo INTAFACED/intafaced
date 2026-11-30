@@ -73,6 +73,7 @@ import type {
   RoomState,
 } from './types.js';
 import type { TemplateId } from '../contracts.js';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 interface RoomContextValue {
   state: RoomState;
@@ -246,15 +247,14 @@ const STATUS_WORD: Record<Movement['status'], string> = {
 const statusWord = (m: Movement) => (m.status === 'failed' && m.returned ? 'Returned to your balance' : STATUS_WORD[m.status]);
 
 /**
- * A time in the customer's zone: "10:42" today, "25 Oct, 10:42" on another day. Stands in until B4's formatter in
- * packages/i18n lands.
+ * A time in the customer's zone: "10:42" today, "25 Oct, 10:42" on another day, through packages/i18n.
  */
 export function clock(iso: string, now: Date, locale = 'en-GB', timeZone?: string): string {
   const at = new Date(iso);
-  const day = new Intl.DateTimeFormat(locale, { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
-  const hm = new Intl.DateTimeFormat(locale, { timeZone, hour: '2-digit', minute: '2-digit' }).format(at);
+  const day = dateTimeFormatter({ timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }, locale);
+  const hm = dateTimeFormatter({ timeZone, hour: '2-digit', minute: '2-digit' }, locale).format(at);
   if (day.format(at) === day.format(now)) return hm;
-  return `${new Intl.DateTimeFormat(locale, { timeZone, day: 'numeric', month: 'short' }).format(at)}, ${hm}`;
+  return `${dateTimeFormatter({ timeZone, day: 'numeric', month: 'short' }, locale).format(at)}, ${hm}`;
 }
 
 function useClock(): (iso: string) => string {

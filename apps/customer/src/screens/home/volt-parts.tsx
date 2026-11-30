@@ -7,8 +7,9 @@
 import type { ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Skeleton } from '@intafaced/ui/lit/templates';
+import { numberFormatter } from '@intafaced/i18n/display';
 
-export const UNKNOWN = '—';
+const UNKNOWN = '—';
 const HIDDEN_MASK = '••••';
 /** The accessible name of a masked figure, as the old kit's number parts gave it; journeys find a hidden total by it. */
 const HIDDEN_NAME = 'Hidden'; // literal-text-ok: a fixed accessible name the app's tests read, not a sentence
@@ -98,7 +99,7 @@ export function ChangeText({ value, hidden, suffix }: { value: string | null | u
 
 /** "$12,481.29" as a person reads it: the figure is one image whose name is the whole value. */
 function spoken(value: string, decimals: number, prefix: string): string {
-  const format = new Intl.NumberFormat('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  const format = numberFormatter({ minimumFractionDigits: decimals, maximumFractionDigits: decimals }, 'en-US');
   return `${prefix}${format.format(value as Intl.StringNumericLiteral)}`;
 }
 

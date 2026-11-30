@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { startCustodyLayer } from '../local-test-state.mjs';
 import { profileEnvFor } from '../owner-settings.mjs';
 
 export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, testChain }) => ({
@@ -22,6 +23,13 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, testChain }) => ({
     ...(process.env.LOCAL_STACK_P2P_REFERENCE_FEED === 'on'
       ? { LOCAL_TEST_P2P_REFERENCE_PRICES: JSON.stringify({ 'USDT/EUR': '0.92' }) }
       : {}),
+    // The stack's one custody switch, as svc-ledger's (ledger.mjs). Off, as launch runs it, the ledger escrow is refused by
+    // name and the contract escrow is the escrow (J-p2p-21).
+    LEDGER_CUSTODY_LAYER: startCustodyLayer(),
+    // The TEST age door (packages/service-kit test-age.ts): a journey makes a held take quote end now instead of waiting
+    // out the 120 s window below (J-p2p-01 #4). svc-p2p refuses to start with it outside APP_ENV dev/test or under
+    // NODE_ENV=production.
+    TEST_AGE_DOOR: 'on',
     P2P_FEE_BPS: '0',
     P2P_ESCROW_DEADLINE_SECONDS: '120',
     // 180, not the 900 a person would get: the order-history journey waits for a real payment timeout.

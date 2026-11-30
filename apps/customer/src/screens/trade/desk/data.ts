@@ -18,10 +18,10 @@ import type { BalanceEntry } from '../../../data/derive';
 import type { Loadable } from '../../../data/types';
 import { useSession } from '../../../features/session/session';
 import { createTradeApi, type Order, type QueuePosition, type TradeApi } from '../../../features/trade/trade-api';
-import { decimalSchema } from '../../../shared/money';
 import type { OrderBook, Trade } from '@intafaced/exchange-contract/schemas';
 import { deskListingSchema, toDeskMarkets, type DeskMarket } from './market';
 import { feeTokenFetcher, type FeeToken } from './fee-token';
+import { feesSchema } from '@intafaced/contracts/customer-screens-trade-desk-data';
 
 export const DESK_INTERVALS = {
   markets: 300_000,
@@ -51,19 +51,21 @@ export function useDeskApi(): TradeApi {
 }
 
 /** Every real spot market with its rules. Polled slowly: rules rarely change. */
-export function useDeskMarkets(): Loadable<DeskMarket[]> {
+export function useDeskMarkets(enabled = true): Loadable<DeskMarket[]> {
   const env = useDataEnv();
   const source = useMemo(
     () =>
-      env.poller.source<DeskMarket[]>(
-        'desk-markets',
-        async (signal) => {
-          const result = await env.api.rest('/markets', z.array(deskListingSchema), { query: { limit: 500 }, signal });
-          return result.ok ? { ok: true, data: toDeskMarkets(result.data) } : result;
-        },
-        { intervalMs: DESK_INTERVALS.markets },
-      ),
-    [env],
+      enabled
+        ? env.poller.source<DeskMarket[]>(
+            'desk-markets',
+            async (signal) => {
+              const result = await env.api.rest('/markets', z.array(deskListingSchema), { query: { limit: 500 }, signal });
+              return result.ok ? { ok: true, data: toDeskMarkets(result.data) } : result;
+            },
+            { intervalMs: DESK_INTERVALS.markets },
+          )
+        : constantSource<DeskMarket[]>(OFF),
+    [env, enabled],
   );
   return useSource(source);
 }
@@ -173,7 +175,6 @@ export function useFills(fast: boolean): Loadable<Trade[]> {
   );
 }
 
-const feesSchema = z.record(z.string(), z.object({ maker: decimalSchema, taker: decimalSchema }).passthrough());
 export type MyFees = Record<string, { maker: string; taker: string }>;
 
 /** The caller's own fee rates for each pair (maker and taker, as ratios), at its fee tier and after its rank discount; the order check has the rate this order pays. */

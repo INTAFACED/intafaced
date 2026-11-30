@@ -7,6 +7,7 @@ import { useResource } from '../../shared/resource';
 import { Button, Field, Select } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { Failure, Loading } from './kit-parts';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const keyCallLogCopy = defineCopy('api-key-call-log', {
   title: 'Call log',
@@ -67,7 +68,7 @@ export function KeyCallLog({ keyId }: { keyId: string }) {
     `key-calls:${userId}:${keyId}:${JSON.stringify(filter.value)}:${filter.round}`,
   );
   const when = useMemo(
-    () => new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }),
+    () => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }, requestedLocale),
     [requestedLocale],
   );
   const at = (iso: string) => `${when.format(new Date(iso))} UTC`;

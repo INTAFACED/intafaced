@@ -22,6 +22,7 @@ import {
   AGENTS_OWN_SHARE_CHECK,
   AGENTS_OWN_SHARE_SET,
 } from '@intafaced/contracts/agents-own-procedures';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * An own agent's Memory and Privacy pages and the privacy check before sharing it (AG-builder-02, AG-guardrails-04;
@@ -142,7 +143,7 @@ function Memory({ agent, stored, onOpenRun }: { agent: OwnAgent; stored: OwnAgen
                 {t('sourceRun', { run: shortRun(item.sourceRunId) })}
               </a>
             </td>
-            <td>{new Date(item.createdAt).toLocaleString()}</td>
+            <td>{localeDateTime(new Date(item.createdAt))}</td>
             <td>
               <Button tone="quiet" disabled={busy} onClick={() => void clear(item.id)}>
                 {t('clear')}

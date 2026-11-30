@@ -25,7 +25,16 @@ import {
 } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { AsOfLine, Known, OutcomeLine, TestMark, VenueFrame, WalletBar } from '../venue/volt/VoltVenue';
-import { keepsDraft, useOwner, useVenueActions, useVenueApi, type ActionResult, type RunAction } from '../venue/VenueKit';
+import {
+  DeskSigningContext,
+  keepsDraft,
+  useOwner,
+  useVenueActions,
+  useVenueApi,
+  type ActionResult,
+  type RunAction,
+} from '../venue/VenueKit';
+import { VenueSessionPanel, useDeskSession } from '../venue/VenueSession';
 import {
   breakEven,
   leverageBpsOfTimes,
@@ -41,6 +50,7 @@ import { positionsCopy } from './positions-copy';
 import { LiquidationAftermath, LiquidationPanel } from './LiquidationPanels';
 import { AutoTopUpPanel } from './AutoTopUpPanel';
 import { MarginCalls, RiskAlertsPanel } from './RiskAlertsPanel';
+import { PreLiquidationStopPanel, StopOnRow, usePreLiquidationStops } from './PreLiquidationStop';
 
 /**
  * The positions room (`/trade/positions`, J-derivatives-05): the person's futures positions on every connected venue with
@@ -158,7 +168,10 @@ function Room({ owner, status, path }: { owner: string; status: VenueUp; path: s
   const venue = useVenueApi();
   const venues = venuesOf(status);
   const since = useRef(new Date(Date.now() - FILLS_WINDOW_MS).toISOString()).current;
-  const { run } = useVenueActions(owner);
+  // A venue whose orders a trading session's key signs (status `tradesSignedBy`): a close, a cancel and a stop here are
+  // signed by this tab's live key, as on the desk; the room offers the same Start where none is on.
+  const session = useDeskSession(owner, status);
+  const { run } = useVenueActions(owner, session.signing);
   const ids = venues.map((v) => v.id).join(',');
   const reads = usePolled<VenueRead[]>(
     async (signal) => {
@@ -212,57 +225,62 @@ function Room({ owner, status, path }: { owner: string; status: VenueUp; path: s
   );
   const up = venues.find((v) => v.down === null);
   return (
-    <TabList
-      label={t('tabsLabel')}
-      tabs={[
-        { id: 'positions', label: t('tabPositions') },
-        { id: 'calls', label: t('tabCalls') },
-      ]}
-      value={tab}
-      onChange={setTab}
-    >
-      {tab === 'calls' ? (
-        up ? (
-          <MarginCalls owner={owner} venue={up} />
-        ) : null
-      ) : (
-        <>
-          <AccountMetrics owner={owner} venues={venues.filter((v) => v.down === null)} />
-          <AllPositions
-            owner={owner}
-            reads={reads.data}
-            rows={rows}
-            marketOf={marketOf}
-            fillsOf={fillsOf}
-            run={run}
-            onDone={reload}
-            test={status.test}
-            builder={status.builder}
-          />
-          <LiquidationAftermath owner={owner} venues={venues.filter((v) => v.down === null)} />
-          <Modes
-            owner={owner}
-            venues={venues}
-            perpsOf={(venueId) => (markets.data?.[venueId] ?? []).filter((m) => m.kind === 'perpetual').map((m) => m.symbol)}
-            run={run}
-          />
-          {addressed ? <AddressedSubAccount owner={owner} id={addressed} venue={venues[0]!} /> : null}
-          {venues
-            .filter((v) => v.down === null)
-            .map((v) => (
-              <SubAccounts
-                key={v.id}
-                owner={owner}
-                venue={v}
-                mainRows={rows.filter((r) => r.venue.id === v.id)}
-                marketOf={(symbol) => marketOf(v.id, symbol)}
-                run={run}
-                onDone={reload}
-              />
-            ))}
-        </>
-      )}
-    </TabList>
+    <DeskSigningContext.Provider value={session.signing}>
+      <VenueSessionPanel session={session} owner={owner} status={status} />
+      <TabList
+        label={t('tabsLabel')}
+        tabs={[
+          { id: 'positions', label: t('tabPositions') },
+          { id: 'calls', label: t('tabCalls') },
+        ]}
+        value={tab}
+        onChange={setTab}
+      >
+        {tab === 'calls' ? (
+          up ? (
+            <MarginCalls owner={owner} venue={up} />
+          ) : null
+        ) : (
+          <>
+            <AccountMetrics owner={owner} venues={venues.filter((v) => v.down === null)} />
+            <AllPositions
+              owner={owner}
+              reads={reads.data}
+              rows={rows}
+              marketOf={marketOf}
+              fillsOf={fillsOf}
+              run={run}
+              onDone={reload}
+              test={status.test}
+              builder={status.builder}
+              closeSlippageBps={status.closeSlippageBps ?? null}
+              desk={{ id: status.venue.id, name: status.venue.displayName }}
+            />
+            <LiquidationAftermath owner={owner} venues={venues.filter((v) => v.down === null)} />
+            <Modes
+              owner={owner}
+              venues={venues}
+              perpsOf={(venueId) => (markets.data?.[venueId] ?? []).filter((m) => m.kind === 'perpetual').map((m) => m.symbol)}
+              run={run}
+            />
+            {addressed ? <AddressedSubAccount owner={owner} id={addressed} venue={venues[0]!} /> : null}
+            {venues
+              .filter((v) => v.down === null)
+              .map((v) => (
+                <SubAccounts
+                  key={v.id}
+                  owner={owner}
+                  venue={v}
+                  mainRows={rows.filter((r) => r.venue.id === v.id)}
+                  marketOf={(symbol) => marketOf(v.id, symbol)}
+                  run={run}
+                  onDone={reload}
+                />
+              ))}
+          </>
+        )}
+      </TabList>
+    </DeskSigningContext.Provider>
   );
 }
 
@@ -358,6 +376,8 @@ function AllPositions({
   onDone,
   test,
   builder,
+  closeSlippageBps,
+  desk,
 }: {
   owner: string;
   reads: VenueRead[] | null;
@@ -368,10 +388,16 @@ function AllPositions({
   onDone: () => void;
   test: boolean;
   builder: VenueUp['builder'];
+  /** The owner's close tolerance (status `closeSlippageBps`): null is blank, and svc-trade refuses every close. */
+  closeSlippageBps: number | null;
+  /** The venue the door sends protections to (a pre-liquidation stop rests there). */
+  desk: { id: string; name: string };
 }) {
   const { t } = positionsCopy.useCopy();
   const headers = useHeaders();
-  const [open, setOpen] = useState<{ kind: 'detail' | 'leverage' | 'margin'; key: string } | null>(null);
+  const [open, setOpen] = useState<{ kind: 'detail' | 'leverage' | 'margin' | 'stop'; key: string } | null>(null);
+  const stops = usePreLiquidationStops(owner);
+  const stopOf = (row: Row) => (row.venue.id === desk.id ? stops.stops.get(row.position.symbol) : undefined);
   const openRow = open ? (rows.find((r) => rowKey(r) === open.key) ?? null) : null;
   // The liquidation panel names its venue and market, not a row: it stays open when the venue closes the position.
   const [liquidation, setLiquidation] = useState<{ venue: Venue; symbol: string } | null>(null);
@@ -406,9 +432,15 @@ function AllPositions({
                   {t('changeLeverage')}
                 </Button>{' '}
                 {row.position.marginMode === 'isolated' ? (
-                  <Button tone="secondary" onClick={() => setOpen({ kind: 'margin', key: rowKey(row) })}>
-                    {t('adjustMargin')}
-                  </Button>
+                  <>
+                    <Button tone="secondary" onClick={() => setOpen({ kind: 'margin', key: rowKey(row) })}>
+                      {t('adjustMargin')}
+                    </Button>{' '}
+                    <Button tone="secondary" onClick={() => setOpen({ kind: 'stop', key: rowKey(row) })}>
+                      {t('plsButton')}
+                    </Button>{' '}
+                    <StopOnRow stop={stopOf(row)} />
+                  </>
                 ) : null}{' '}
                 <Button tone="secondary" onClick={() => setLiquidation({ venue: row.venue, symbol: row.position.symbol })}>
                   {t('liquidationButton')}
@@ -435,6 +467,24 @@ function AllPositions({
       {open?.kind === 'margin' && openRow ? (
         <IsolatedMargin key={open.key} row={openRow} owner={owner} run={run} onDone={onDone} onClose={() => setOpen(null)} />
       ) : null}
+      {open?.kind === 'stop' && openRow ? (
+        <PreLiquidationStopPanel
+          key={open.key}
+          owner={owner}
+          position={openRow.position}
+          venue={openRow.venue}
+          desk={desk}
+          market={entryOf(marketOf(openRow.venue.id, openRow.position.symbol))}
+          stop={stopOf(openRow)}
+          builder={builder}
+          run={run}
+          onDone={() => {
+            stops.reload();
+            onDone();
+          }}
+          onClose={() => setOpen(null)}
+        />
+      ) : null}
       {liquidation ? (
         <LiquidationPanel
           key={`liquidation:${liquidation.venue.id}:${liquidation.symbol}`}
@@ -444,7 +494,15 @@ function AllPositions({
           onClose={() => setLiquidation(null)}
         />
       ) : null}
-      <CloseAll rows={rows} marketOf={marketOf} owner={owner} run={run} onDone={onDone} builder={builder} />
+      <CloseAll
+        rows={rows}
+        marketOf={marketOf}
+        owner={owner}
+        run={run}
+        onDone={onDone}
+        builder={builder}
+        closeSlippageBps={closeSlippageBps}
+      />
     </section>
   );
 }
@@ -858,6 +916,7 @@ function CloseAll({
   run,
   onDone,
   builder,
+  closeSlippageBps,
 }: {
   rows: Row[];
   marketOf: (venueId: string, symbol: string) => Listed;
@@ -865,6 +924,7 @@ function CloseAll({
   run: RunAction;
   onDone: () => void;
   builder: VenueUp['builder'];
+  closeSlippageBps: number | null;
 }) {
   const { t } = positionsCopy.useCopy();
   const venue = useVenueApi();
@@ -916,7 +976,7 @@ function CloseAll({
             side: p.side === 'long' ? 'sell' : 'buy',
             type: 'limit',
             amount: p.size,
-            price: closeWorstPrice(p, tick),
+            price: closeWorstPrice(p, tick, closeSlippageBps),
             timeInForce: 'IOC',
             reduceOnly: true,
             clientOrderKey: keys.close(owner, p.symbol, `all${i}-${review.id}`),

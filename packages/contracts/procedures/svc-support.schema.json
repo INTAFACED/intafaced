@@ -59,8 +59,7 @@
                 },
                 "reason": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 500
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
                 },
                 "restrictionSet": {
                   "type": "boolean"
@@ -1231,8 +1230,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["batchKey", "ticketIds", "change"],
@@ -3421,8 +3419,7 @@
           },
           "name": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 80
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
           },
           "idempotencyKey": {
             "type": "string",
@@ -3937,6 +3934,7 @@
       },
       "refusals": {
         "support.client_request_id_required": "BAD_REQUEST",
+        "support.comment_secret_refused": "BAD_REQUEST",
         "support.feedback_comment_too_long": "BAD_REQUEST",
         "support.feedback_rate_exceeded": "TOO_MANY_REQUESTS",
         "support.feedback_rate_limit_unset": "PRECONDITION_FAILED",
@@ -4524,7 +4522,7 @@
           },
           "language": {
             "type": "string",
-            "pattern": "^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,3}$"
+            "pattern": "^\\s*(?:[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,3})\\s*$"
           },
           "sectionId": {
             "type": "string",
@@ -4537,8 +4535,7 @@
             "type": "array",
             "items": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 200
+              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
             }
           },
           "templateId": {
@@ -4679,13 +4676,11 @@
           },
           "name": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 120
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
           },
           "body": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 20000
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,19998}\\S)\\s*$"
           },
           "retired": {
             "type": "boolean"
@@ -4697,8 +4692,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["id", "name", "body", "expectedRevision", "reason"],
@@ -4791,8 +4785,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["id", "revision", "reason"],
@@ -5874,21 +5867,24 @@
                 },
                 "title": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 80
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                 },
                 "shortcode": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 40,
-                  "pattern": "^\\S+$"
+                  "allOf": [
+                    {
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,38}\\S)\\s*$"
+                    },
+                    {
+                      "pattern": "^\\s*(?:\\S+)\\s*$"
+                    }
+                  ]
                 },
                 "folder": {
                   "anyOf": [
                     {
                       "type": "string",
-                      "minLength": 1,
-                      "maxLength": 80
+                      "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
                     },
                     {
                       "type": "null"
@@ -5942,7 +5938,8 @@
       "refusals": {
         "support.merge_not_allowed": "PRECONDITION_FAILED",
         "support.merge_same_ticket": "PRECONDITION_FAILED",
-        "support.not_found": "NOT_FOUND"
+        "support.not_found": "NOT_FOUND",
+        "support.settle.refused": "PRECONDITION_FAILED"
       },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -5960,8 +5957,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 400
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,398}\\S)\\s*$"
           }
         },
         "required": ["sourceId", "survivorId", "reason"],
@@ -7337,8 +7333,8 @@
                   "properties": {
                     "withdrawalId": {
                       "type": "string",
-                      "format": "uuid",
-                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                      "minLength": 3,
+                      "maxLength": 200
                     },
                     "destination": {
                       "type": "object",
@@ -7420,9 +7416,14 @@
               },
               "value": {
                 "type": "string",
-                "maxLength": 254,
-                "format": "email",
-                "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                "allOf": [
+                  {
+                    "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,252}\\S)\\s*$"
+                  },
+                  {
+                    "pattern": "^\\s*(?:(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,})\\s*$"
+                  }
+                ]
               }
             },
             "required": ["ticketId", "kind", "value"],
@@ -7442,7 +7443,7 @@
               },
               "value": {
                 "type": "string",
-                "pattern": "^[A-Za-z0-9._:-]{1,64}$"
+                "pattern": "^\\s*(?:[A-Za-z0-9._:-]{1,64})\\s*$"
               }
             },
             "required": ["ticketId", "kind", "value"],
@@ -7462,8 +7463,7 @@
               },
               "value": {
                 "type": "string",
-                "format": "uuid",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                "pattern": "^\\s*(?:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}))\\s*$"
               }
             },
             "required": ["ticketId", "kind", "value"],
@@ -7483,8 +7483,7 @@
               },
               "value": {
                 "type": "string",
-                "format": "uuid",
-                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                "pattern": "^\\s*(?:([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}))\\s*$"
               }
             },
             "required": ["ticketId", "kind", "value"],
@@ -7567,8 +7566,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["ticketId", "reason"],
@@ -7655,8 +7653,7 @@
                 },
                 "name": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 120
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                 },
                 "fields": {
                   "minItems": 1,
@@ -7736,8 +7733,7 @@
                 },
                 "label": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 120
+                  "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                 },
                 "kind": {
                   "type": "string",
@@ -7757,8 +7753,7 @@
                       },
                       "label": {
                         "type": "string",
-                        "minLength": 1,
-                        "maxLength": 120
+                        "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
                       }
                     },
                     "required": ["value", "label"],
@@ -8155,12 +8150,11 @@
           },
           "details": {
             "type": "string",
-            "minLength": 10,
-            "maxLength": 5000
+            "pattern": "^\\s*(?:\\S[\\s\\S]{8,4998}\\S)\\s*$"
           },
           "outcome": {
             "type": "string",
-            "maxLength": 2000
+            "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,1998}\\S)\\s*$"
           }
         },
         "required": ["requestKey", "topic", "details"]
@@ -8433,12 +8427,11 @@
           },
           "deceasedName": {
             "type": "string",
-            "minLength": 2,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "deceasedContact": {
             "type": "string",
-            "maxLength": 200
+            "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "dateOfDeath": {
             "type": "string",
@@ -8450,17 +8443,15 @@
           },
           "reporterName": {
             "type": "string",
-            "minLength": 2,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S[\\s\\S]{0,198}\\S)\\s*$"
           },
           "reporterContact": {
             "type": "string",
-            "minLength": 3,
-            "maxLength": 200
+            "pattern": "^\\s*(?:\\S[\\s\\S]{1,198}\\S)\\s*$"
           },
           "details": {
             "type": "string",
-            "maxLength": 5000
+            "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,4998}\\S)\\s*$"
           }
         },
         "required": ["requestKey", "deceasedName", "dateOfDeath", "relation", "reporterName", "reporterContact"]
@@ -8581,17 +8572,22 @@
           },
           "amount": {
             "type": "string",
-            "pattern": "^\\d{1,18}(\\.\\d{1,18})?$"
+            "pattern": "^\\s*(?:\\d{1,18}(\\.\\d{1,18})?)\\s*$"
           },
           "assetId": {
             "type": "string",
-            "pattern": "^[A-Z0-9]{2,16}$"
+            "pattern": "^\\s*(?:[A-Z0-9]{2,16})\\s*$"
           },
           "transferId": {
             "type": "string",
-            "minLength": 8,
-            "maxLength": 64,
-            "pattern": "^[A-Za-z0-9._:-]+$"
+            "allOf": [
+              {
+                "pattern": "^\\s*(?:\\S[\\s\\S]{6,62}\\S)\\s*$"
+              },
+              {
+                "pattern": "^\\s*(?:[A-Za-z0-9._:-]+)\\s*$"
+              }
+            ]
           },
           "contactedBy": {
             "type": "string",
@@ -8599,7 +8595,7 @@
           },
           "details": {
             "type": "string",
-            "maxLength": 5000
+            "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,4998}\\S)\\s*$"
           }
         },
         "required": ["when", "amount", "assetId", "contactedBy"]
@@ -8915,8 +8911,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["expectedRevision", "reason"],
@@ -9105,8 +9100,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["expectedRevision", "reason"],
@@ -9712,8 +9706,7 @@
         "properties": {
           "signature": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           },
           "expectedRevision": {
             "type": "integer",
@@ -10071,8 +10064,7 @@
             "type": "array",
             "items": {
               "type": "string",
-              "minLength": 1,
-              "maxLength": 40
+              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,38}\\S)\\s*$"
             }
           }
         },
@@ -10533,8 +10525,7 @@
                         },
                         "name": {
                           "type": "string",
-                          "minLength": 1,
-                          "maxLength": 40
+                          "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,38}\\S)\\s*$"
                         },
                         "symbol": {
                           "type": "string",
@@ -10545,49 +10536,340 @@
                           "enum": ["1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "12h", "1d", "1w"]
                         },
                         "desk": {
-                          "type": "object",
-                          "properties": {
-                            "v": {
-                              "type": "number",
-                              "const": 1
-                            },
-                            "preset": {
-                              "type": "string",
-                              "enum": ["classic", "advanced"]
-                            },
-                            "order": {
-                              "minItems": 1,
-                              "maxItems": 4,
-                              "type": "array",
-                              "items": {
-                                "type": "string",
-                                "enum": ["markets", "chart", "book", "trades"]
-                              }
-                            },
-                            "widths": {
+                          "anyOf": [
+                            {
                               "type": "object",
                               "properties": {
-                                "markets": {
+                                "v": {
                                   "type": "number",
-                                  "minimum": 10,
-                                  "maximum": 32
+                                  "const": 1
                                 },
-                                "book": {
-                                  "type": "number",
-                                  "minimum": 10,
-                                  "maximum": 32
+                                "preset": {
+                                  "type": "string",
+                                  "enum": ["classic", "advanced"]
                                 },
-                                "trades": {
-                                  "type": "number",
-                                  "minimum": 10,
-                                  "maximum": 32
+                                "order": {
+                                  "minItems": 1,
+                                  "maxItems": 4,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": ["markets", "chart", "book", "trades"]
+                                  }
+                                },
+                                "widths": {
+                                  "type": "object",
+                                  "properties": {
+                                    "markets": {
+                                      "type": "number",
+                                      "minimum": 10,
+                                      "maximum": 32
+                                    },
+                                    "book": {
+                                      "type": "number",
+                                      "minimum": 10,
+                                      "maximum": 32
+                                    },
+                                    "trades": {
+                                      "type": "number",
+                                      "minimum": 10,
+                                      "maximum": 32
+                                    }
+                                  },
+                                  "additionalProperties": false
+                                },
+                                "links": {
+                                  "type": "object",
+                                  "properties": {
+                                    "members": {
+                                      "type": "object",
+                                      "properties": {
+                                        "markets": {
+                                          "type": "string",
+                                          "enum": ["red", "green", "blue", "amber"]
+                                        },
+                                        "chart": {
+                                          "type": "string",
+                                          "enum": ["red", "green", "blue", "amber"]
+                                        },
+                                        "book": {
+                                          "type": "string",
+                                          "enum": ["red", "green", "blue", "amber"]
+                                        },
+                                        "trades": {
+                                          "type": "string",
+                                          "enum": ["red", "green", "blue", "amber"]
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    },
+                                    "groups": {
+                                      "type": "object",
+                                      "properties": {
+                                        "red": {
+                                          "type": "object",
+                                          "properties": {
+                                            "symbol": {
+                                              "type": "string",
+                                              "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                            },
+                                            "venue": {
+                                              "type": "string",
+                                              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                            },
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["spot", "perpetual"]
+                                            }
+                                          },
+                                          "required": ["symbol", "venue", "kind"],
+                                          "additionalProperties": false
+                                        },
+                                        "green": {
+                                          "type": "object",
+                                          "properties": {
+                                            "symbol": {
+                                              "type": "string",
+                                              "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                            },
+                                            "venue": {
+                                              "type": "string",
+                                              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                            },
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["spot", "perpetual"]
+                                            }
+                                          },
+                                          "required": ["symbol", "venue", "kind"],
+                                          "additionalProperties": false
+                                        },
+                                        "blue": {
+                                          "type": "object",
+                                          "properties": {
+                                            "symbol": {
+                                              "type": "string",
+                                              "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                            },
+                                            "venue": {
+                                              "type": "string",
+                                              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                            },
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["spot", "perpetual"]
+                                            }
+                                          },
+                                          "required": ["symbol", "venue", "kind"],
+                                          "additionalProperties": false
+                                        },
+                                        "amber": {
+                                          "type": "object",
+                                          "properties": {
+                                            "symbol": {
+                                              "type": "string",
+                                              "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                            },
+                                            "venue": {
+                                              "type": "string",
+                                              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                            },
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["spot", "perpetual"]
+                                            }
+                                          },
+                                          "required": ["symbol", "venue", "kind"],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["members", "groups"],
+                                  "additionalProperties": false
                                 }
                               },
+                              "required": ["v", "preset", "order", "widths"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "v": {
+                                  "type": "number",
+                                  "const": 2
+                                },
+                                "columns": {
+                                  "type": "number",
+                                  "const": 24
+                                },
+                                "preset": {
+                                  "type": "string",
+                                  "enum": ["classic", "advanced"]
+                                },
+                                "panels": {
+                                  "minItems": 1,
+                                  "maxItems": 32,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                      },
+                                      "type": {
+                                        "type": "string",
+                                        "pattern": "^[a-z][a-z0-9-]{0,47}$"
+                                      },
+                                      "settings": {
+                                        "type": "object",
+                                        "propertyNames": {
+                                          "type": "string",
+                                          "maxLength": 64
+                                        },
+                                        "additionalProperties": {
+                                          "$ref": "#/$defs/__schema0"
+                                        }
+                                      },
+                                      "grid": {
+                                        "type": "object",
+                                        "properties": {
+                                          "x": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 23
+                                          },
+                                          "y": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 511
+                                          },
+                                          "w": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 24
+                                          },
+                                          "h": {
+                                            "type": "integer",
+                                            "minimum": 1,
+                                            "maximum": 512
+                                          }
+                                        },
+                                        "required": ["x", "y", "w", "h"],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    "required": ["id", "type", "settings", "grid"],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "links": {
+                                  "type": "object",
+                                  "properties": {
+                                    "members": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string",
+                                        "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                      },
+                                      "additionalProperties": {
+                                        "type": "string",
+                                        "enum": ["red", "green", "blue", "amber"]
+                                      }
+                                    },
+                                    "groups": {
+                                      "type": "object",
+                                      "properties": {
+                                        "red": {
+                                          "type": "object",
+                                          "properties": {
+                                            "symbol": {
+                                              "type": "string",
+                                              "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                            },
+                                            "venue": {
+                                              "type": "string",
+                                              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                            },
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["spot", "perpetual"]
+                                            }
+                                          },
+                                          "required": ["symbol", "venue", "kind"],
+                                          "additionalProperties": false
+                                        },
+                                        "green": {
+                                          "type": "object",
+                                          "properties": {
+                                            "symbol": {
+                                              "type": "string",
+                                              "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                            },
+                                            "venue": {
+                                              "type": "string",
+                                              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                            },
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["spot", "perpetual"]
+                                            }
+                                          },
+                                          "required": ["symbol", "venue", "kind"],
+                                          "additionalProperties": false
+                                        },
+                                        "blue": {
+                                          "type": "object",
+                                          "properties": {
+                                            "symbol": {
+                                              "type": "string",
+                                              "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                            },
+                                            "venue": {
+                                              "type": "string",
+                                              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                            },
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["spot", "perpetual"]
+                                            }
+                                          },
+                                          "required": ["symbol", "venue", "kind"],
+                                          "additionalProperties": false
+                                        },
+                                        "amber": {
+                                          "type": "object",
+                                          "properties": {
+                                            "symbol": {
+                                              "type": "string",
+                                              "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                            },
+                                            "venue": {
+                                              "type": "string",
+                                              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+                                            },
+                                            "kind": {
+                                              "type": "string",
+                                              "enum": ["spot", "perpetual"]
+                                            }
+                                          },
+                                          "required": ["symbol", "venue", "kind"],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "required": ["members", "groups"],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": ["v", "columns", "panels"],
                               "additionalProperties": false
                             }
-                          },
-                          "required": ["v", "preset", "order", "widths"],
-                          "additionalProperties": false
+                          ]
                         },
                         "savedAt": {
                           "type": "string",
@@ -10625,12 +10907,64 @@
           }
         },
         "required": ["ticketId", "audit", "alerts", "layouts"],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4096
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "maxItems": 256,
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
       },
       "outputChecks": {
         "desk_workspace_holds": {
-          "at": "output.layouts|0.items[].desk",
-          "says": "each widget once"
+          "at": "output.layouts|0.items[].desk|0",
+          "says": "each widget once; a linked panel is on the desk"
+        },
+        "desk_links_hold": {
+          "at": ["output.layouts|0.items[].desk|0.links", "output.layouts|0.items[].desk|1.links"],
+          "says": "each member's group carries a market; each group has a member"
+        },
+        "desk_panels_hold": {
+          "at": "output.layouts|0.items[].desk|1",
+          "says": "each panel id once, a linked panel is on the desk, and no two panels on one cell"
+        },
+        "desk_panel_settings_fit": {
+          "at": "output.layouts|0.items[].desk|1.panels[].settings",
+          "says": "settings stay under 4096 characters as JSON"
+        },
+        "desk_panel_on_grid": {
+          "at": "output.layouts|0.items[].desk|1.panels[].grid",
+          "says": "the panel sits inside the grid columns and rows"
         }
       },
       "samples": [
@@ -11025,8 +11359,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 40
+                "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,38}\\S)\\s*$"
               },
               {
                 "type": "null"
@@ -11797,8 +12130,7 @@
           },
           "name": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 80
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,78}\\S)\\s*$"
           },
           "expectedRevision": {
             "type": "integer",
@@ -11836,8 +12168,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["name", "expectedRevision", "shared", "filter", "reason"],

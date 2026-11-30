@@ -4,21 +4,8 @@ import { createMinimalOriginalJournal, type JournalPorts } from '../../shared/mi
 import type { ApiKeyRecord } from './api-key-records-api';
 import { IDENTITY_API_KEYS_REVOKE } from '@intafaced/contracts/identity-api-keys-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
+import { uuid, originalSchema } from './api-key-revoke-contract-stored';
 
-const uuid = z.string().guid();
-const timestamp = z.string().refine((value) => {
-  const time = Date.parse(value);
-  return Number.isFinite(time) && new Date(time).toISOString() === value;
-});
-const originalSchema = z
-  .object({
-    kind: z.literal('api-key-revoke'),
-    owner: uuid,
-    keyId: uuid,
-    originalId: uuid,
-    createdAt: timestamp,
-  })
-  .strict();
 export type ApiKeyRevokeOriginal = Readonly<z.infer<typeof originalSchema>>;
 
 // List IDs are published as arbitrary strings. Only the exact UUID accepted

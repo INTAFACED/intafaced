@@ -66,6 +66,7 @@ import {
 } from './send-model';
 import type { IdentityState } from './identity-state';
 import type { z } from 'zod';
+import { dateTimeFormatter, localeDateTime } from '@intafaced/i18n/display';
 
 export const ACTIVITY_HREF = '/money/activity?tab=transfers';
 const SUPPORT_HREF = '/support';
@@ -739,7 +740,7 @@ function SendForm({
               },
               { label: personal.t('receiptFrom'), value: receipt.from },
               { label: payCopy.t('Amount'), value: <span data-testid="pay-receipt-amount">{shown}</span> },
-              { label: personal.t('receiptWhen'), value: new Date(entry.at).toLocaleString(personal.requestedLocale) },
+              { label: personal.t('receiptWhen'), value: localeDateTime(new Date(entry.at), undefined, personal.requestedLocale) },
               {
                 label: personal.t('receiptReference'),
                 value: <span data-testid="pay-receipt-reference">{entry.ledgerTxId}</span>,
@@ -1240,9 +1241,9 @@ function memberMonth(month: string | null, locale: string): string | null {
   if (!match) return null;
   const at = Date.UTC(Number(match[1]), Number(match[2]) - 1, 1);
   try {
-    return new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(at);
+    return dateTimeFormatter({ month: 'short', year: 'numeric', timeZone: 'UTC' }, locale).format(at);
   } catch {
-    return new Intl.DateTimeFormat('en', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(at);
+    return dateTimeFormatter({ month: 'short', year: 'numeric', timeZone: 'UTC' }, 'en').format(at);
   }
 }
 

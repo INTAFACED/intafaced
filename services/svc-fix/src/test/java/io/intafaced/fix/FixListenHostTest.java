@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.InetSocketAddress;
-import java.net.ServerSocket;
 import java.net.SocketAddress;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -49,28 +48,22 @@ class FixListenHostTest {
     }
 
     private static Map<String, String> env() throws Exception {
+        int[] ports = TestPorts.distinct(3);
         Map<String, String> env = new LinkedHashMap<>();
         env.put(FixAcceptorConfig.BEGIN_STRING_ENV, "FIX.4.4");
         env.put(FixAcceptorConfig.SENDER_COMP_ID_ENV, "INTAFACED-TEST");
         env.put(FixAcceptorConfig.TARGET_COMP_ID_ENV, "TEST-CLIENT");
-        env.put(FixAcceptorConfig.SOCKET_ACCEPT_PORT_ENV, Integer.toString(freePort()));
+        env.put(FixAcceptorConfig.SOCKET_ACCEPT_PORT_ENV, Integer.toString(ports[0]));
         env.put(FixAcceptorConfig.HEARTBTINT_ENV, "30");
         env.put(FixDropCopyConfig.BEGIN_STRING_ENV, "FIX.4.4");
         env.put(FixDropCopyConfig.SENDER_COMP_ID_ENV, "INTAFACED-TEST-DC");
         env.put(FixDropCopyConfig.TARGET_COMP_ID_ENV, "TEST-CLIENT-DC");
-        env.put(FixDropCopyConfig.SOCKET_ACCEPT_PORT_ENV, Integer.toString(freePort()));
+        env.put(FixDropCopyConfig.SOCKET_ACCEPT_PORT_ENV, Integer.toString(ports[1]));
         env.put(FixDropCopyConfig.HEARTBTINT_ENV, "30");
-        env.put(DropCopyIngestConfig.PORT_ENV, Integer.toString(freePort()));
+        env.put(DropCopyIngestConfig.PORT_ENV, Integer.toString(ports[2]));
         // Nothing listens here: this test sends no order.
         env.put(MatchingSubmitPort.BASE_URL_ENV, "http://127.0.0.1:9");
         env.put(ServiceAuth.SECRET_ENV, "a-fix-listen-host-fleet-secret-long-enough");
         return env;
-    }
-
-    private static int freePort() throws Exception {
-        try (ServerSocket socket = new ServerSocket(0)) {
-            socket.setReuseAddress(true);
-            return socket.getLocalPort();
-        }
     }
 }

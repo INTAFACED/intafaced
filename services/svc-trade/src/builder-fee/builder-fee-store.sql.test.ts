@@ -179,6 +179,20 @@ describe('SqlBuilderFeeStore on Postgres (trade.venue_builder_fees)', () => {
     ]);
     expect((await store.ofUser(USER, mine, new Date('2026-11-12T10:01:00.000Z'))).map((r) => r.fillId)).toEqual(['j12-b']);
   });
+
+  it('reads on from the oldest refused fill when it is older than a minute before the latest, so it is tried again (#10046)', async () => {
+    const sql = db!.sql;
+    const store = new SqlBuilderFeeStore(sql);
+    await store.record(fee('r10046', '2026-11-20T10:06:00.000Z', 'refused'), new Date());
+    await store.record(fee('n10046', '2026-11-20T10:05:30.000Z', 'not_our_order'), new Date());
+    await store.record(fee('f10046', '2026-11-20T10:10:00.000Z', 'posted'), new Date());
+    expect((await store.accounts('test-venue-sim'))[0]?.since).toEqual(new Date('2026-11-20T10:06:00.000Z'));
+    // Once posted, the read goes back to a minute before the latest fill.
+    await store.record({ ...fee('r10046', '2026-11-20T10:06:00.000Z', 'posted') }, new Date());
+    expect((await store.accounts('test-venue-sim'))[0]?.since).toEqual(
+      new Date(Date.parse('2026-11-20T10:10:00.000Z') - BUILDER_FEE_READ_OVERLAP_MS),
+    );
+  });
 });
 
 describe('SqlPreparedActionStore.sentBuilderFeeOrders on Postgres (OWNER 288 1b)', () => {

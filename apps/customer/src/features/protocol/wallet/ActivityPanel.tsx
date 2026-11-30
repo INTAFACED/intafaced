@@ -19,6 +19,7 @@ import { toHexValue } from './transfer';
 import { transfersCopy } from './transfers-copy';
 import { usePolled } from './use-polled';
 import { useWallet } from './WalletProvider';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type Status = 'pending' | 'confirmed' | 'failed' | 'replaced' | 'dropped' | 'unread';
 export interface ActivityRow {
@@ -191,7 +192,7 @@ export function ActivityPanel() {
             : row.status === 'dropped'
               ? t('activityDropped')
               : t('activityUnread');
-  const when = (seconds: number) => new Date(seconds * 1000).toLocaleString(renderedLocale, { dateStyle: 'medium', timeStyle: 'medium' });
+  const when = (seconds: number) => localeDateTime(new Date(seconds * 1000), { dateStyle: 'medium', timeStyle: 'medium' }, renderedLocale);
 
   const exportRows = () => {
     const blob = new Blob([activityCsv(visible, statusWords)], { type: 'text/csv' });

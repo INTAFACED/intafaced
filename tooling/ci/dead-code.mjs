@@ -19,7 +19,8 @@
  *                                           finding is judged again on a fresh cache before it fails: knip's cache keeps a
  *                                           file's resolved imports while the file is unchanged, so an import whose target
  *                                           came back after a checkout reads as unresolved and its exports as dead
- *                                           (LoanDetail.tsx's two, checking out 55f82e29a after 5660af1ae, 23 Nov)
+ *                                           (LoanDetail.tsx's two, checking out 55f82e29a after 5660af1ae, 23 Nov);
+ *                                           a run that found no cache to start from is fresh already and is not repeated
  * Its test, dead-code.test.mjs, plants each fault.
  */
 import { spawnSync } from 'node:child_process';
@@ -102,8 +103,12 @@ function main() {
 
   const cache = process.argv.includes('--cache');
   const baseline = JSON.parse(readFileSync(join(root, BASELINE), 'utf8'));
+  // A run that starts with no cache is already a fresh one: judging its finding again doubled the time a refusal took,
+  // and on a new worktree beside eight other builders that went past the pre-push hook's 90 s limit, so the push went
+  // on unrefused ("dead-code fail 87s", "dead-code TIMEOUT after 90s"; 10 PR runs red on dead code on 28 Nov, #11485).
+  const warm = cache && existsSync(join(root, 'node_modules', '.cache', 'knip'));
   let found = findingsOf(runKnip(root, cache));
-  if (cache && compare(found, baseline).added.length) {
+  if (warm && compare(found, baseline).added.length) {
     console.log('  dead code: a new finding on the cache; judged again on a fresh one');
     rmSync(join(root, 'node_modules', '.cache', 'knip'), { recursive: true, force: true });
     found = findingsOf(runKnip(root, true));

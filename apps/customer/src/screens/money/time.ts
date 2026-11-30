@@ -1,4 +1,5 @@
 import type { Preferences } from '../../shared/preferences';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type Zone = Preferences['timeZone'];
 
@@ -6,7 +7,7 @@ const zoneName = (zone: Zone): string | undefined => (zone === 'UTC' ? 'UTC' : z
 
 /** "19:29" in the viewer's own clock unless they picked UTC or UTC+8 in Settings, in which case the zone is named. */
 export function clockTime(at: number, zone: Zone): string {
-  const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: zoneName(zone) }).format(at);
+  const time = dateTimeFormatter({ hour: '2-digit', minute: '2-digit', hour12: false, timeZone: zoneName(zone) }, 'en-GB').format(at);
   return zone === 'device' ? time : `${time} ${zone}`;
 }
 
@@ -19,18 +20,21 @@ export function stamp(iso: string, zone: Zone, now: number = Date.now(), seconds
   const at = Date.parse(iso);
   if (Number.isNaN(at)) return '—';
   const timeZone = zoneName(zone);
-  const year = (ms: number) => new Intl.DateTimeFormat('en-GB', { year: 'numeric', timeZone }).format(ms);
+  const year = (ms: number) => dateTimeFormatter({ year: 'numeric', timeZone }, 'en-GB').format(ms);
   const sameYear = year(at) === year(now);
-  const text = new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    ...(sameYear ? {} : { year: 'numeric' }),
-    hour: '2-digit',
-    minute: '2-digit',
-    ...(seconds ? { second: '2-digit' } : {}),
-    hour12: false,
-    timeZone,
-  })
+  const text = dateTimeFormatter(
+    {
+      day: 'numeric',
+      month: 'short',
+      ...(sameYear ? {} : { year: 'numeric' }),
+      hour: '2-digit',
+      minute: '2-digit',
+      ...(seconds ? { second: '2-digit' } : {}),
+      hour12: false,
+      timeZone,
+    },
+    'en-GB',
+  )
     .format(at)
     .replace(',', '');
   const date = text.slice(0, text.lastIndexOf(' '));
@@ -42,5 +46,5 @@ export function stamp(iso: string, zone: Zone, now: number = Date.now(), seconds
 export function dayIn(iso: string, zone: Zone): string {
   const at = Date.parse(iso);
   if (Number.isNaN(at)) return '';
-  return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: zoneName(zone) }).format(at);
+  return dateTimeFormatter({ year: 'numeric', month: '2-digit', day: '2-digit', timeZone: zoneName(zone) }, 'en-CA').format(at);
 }
