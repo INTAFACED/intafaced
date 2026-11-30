@@ -150,6 +150,19 @@ describe('postRecipe — amounts leave as decimal strings', () => {
     expect(body.recipe).toBe('marketPurchase');
     expect(typeof body.input.price).toBe('string');
     expect(body.input.price).toBe('100.5');
+    expect(body.input).toEqual({
+      purchaseId: pid('p-amt'),
+      listingId: LISTING,
+      buyerId: USER,
+      vendorUserId: VENDOR,
+      assetId: ASSET,
+      price: '100.5',
+      commissionBps: 0,
+    });
+  });
+
+  it('has no raw post: only the door, the balance read and the unexposed key lookup', () => {
+    expect(Object.keys(client()).sort()).toEqual(['balance', 'getTxByKey', 'postRecipe']);
   });
 
   it('puts NO number anywhere in the payload — not one', async () => {
@@ -163,7 +176,10 @@ describe('postRecipe — amounts leave as decimal strings', () => {
   it('survives JSON at all — a leaked bigint would throw before the request went out', async () => {
     // The regression this guards: dropping `formatAmount` and passing the bigint straight through. `JSON.stringify`
     // throws on bigint, so the failure is loud — but only if something exercises the path.
-    await expect(client().postRecipe(movement('p-json', '40'))).resolves.toBeDefined();
+    await expect(client().postRecipe(movement('p-json', '40'))).resolves.toMatchObject({
+      id: 'tx-1',
+      idempotencyKey: MOVEMENT_KEY('p-json'),
+    });
 
     expect(sent[0]!.raw).toContain('"price":"40"');
   });
@@ -200,6 +216,7 @@ describe('postRecipe — amounts leave as decimal strings', () => {
   it('refuses a receipt that names another key as an unknown outcome, never a success', async () => {
     respond = () => ({ status: 200, body: ack(movement('another-purchase')) });
     await expect(client().postRecipe(movement('p-own'))).rejects.toThrow('svc-ledger invalid post acknowledgement; outcome unknown');
+    expect(sent).toHaveLength(1);
   });
 
   it('posts to the ledger, as JSON, and nowhere else', async () => {
@@ -390,6 +407,9 @@ describe('errors', () => {
     respond = () => ({ status: 503, body: 'busy' });
     await expect(client().balance(userAvailable(USER, ASSET))).rejects.toThrow();
     expect(sent).toHaveLength(2);
+    sent.length = 0;
+    await expect(client().postRecipe(movement('p-budget'))).rejects.toThrow(/\/trpc\/postRecipe failed \(503\)/);
+    expect(sent).toHaveLength(3);
   });
 
   it('never retries a refusal: a 4xx is the ledger’s answer, sent once', async () => {
@@ -485,6 +505,7 @@ describe('against a fake ledger door', () => {
     const first = await door().postRecipe(req);
     const again = await door().postRecipe(req);
     expect(again.id).toBe(first.id);
+    expect(calls.map((c) => c.path)).toEqual(['/trpc/postRecipe', '/trpc/postRecipe']);
     expect((await book.balance(userAvailable(USER, ASSET))).amount).toBe(amt('1000') - amt('12.5'));
   });
 
