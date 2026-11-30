@@ -4,6 +4,7 @@ import { MemoryLedger } from './memory-ledger.js';
 import { formatAmount, parseAmount } from './money.js';
 import { classifyPostOutcome } from './post-outcome.js';
 import { LEDGER_ACK_INVALID_MESSAGE } from './http-client.js';
+import { rewardsEngine } from './accounts.js';
 import { recipes } from './recipes/index.js';
 import { LedgerError } from './types.js';
 import { LEDGER_POST_ALLOWLIST } from './gate/caller-allowlist.js';
@@ -634,5 +635,50 @@ describe("postRecipeRequest: svc-ops' staff holds are the registry's, key and bo
     expect(grants.staffHoldPlace).toBeDefined();
     expect(grants.staffHoldRelease).toBeDefined();
     expect(grants.staffHoldConfirm).toBeDefined();
+  });
+});
+
+describe("postRecipeRequest: svc-token's staking, burn and emission are the registry's, key and body", () => {
+  const STAKER = '33333333-3333-4333-8333-333333333333';
+  const STAKE = { stakeId: '55555555-5555-4555-8555-555555555555', userId: STAKER, assetId: 'IFC', amount: '1000', tier: 'm3' as const };
+  const amount = parseAmount('1000');
+
+  it('stake and unstake are exactly the registry recipes, under the stake row’s own keys', () => {
+    const stake = postRecipeRequest({ recipe: 'stake', input: STAKE }).request;
+    expect(stake).toEqual(recipes.stake({ ...STAKE, amount }));
+    expect(stake.idempotencyKey).toBe(`token.stake:${STAKE.stakeId}`);
+    const unstake = postRecipeRequest({ recipe: 'unstake', input: STAKE }).request;
+    expect(unstake).toEqual(recipes.unstake({ ...STAKE, amount }));
+    expect(unstake.idempotencyKey).toBe(`token.unstake:${STAKE.stakeId}`);
+  });
+
+  it('burn draws only on the rewards engine and mint lands only in it, for the asset named', () => {
+    const burn = postRecipeRequest({ recipe: 'burn', input: { runId: 'r1', assetId: 'TST', amount: '12.5' } }).request;
+    expect(burn).toEqual(recipes.burn({ runId: 'r1', assetId: 'TST', amount: parseAmount('12.5'), from: rewardsEngine('TST') }));
+    expect(burn.idempotencyKey).toBe('token.burn:TST:r1');
+    const mint = postRecipeRequest({ recipe: 'mintEmission', input: { epoch: 7, assetId: 'TST', amount: '136000' } }).request;
+    expect(mint).toEqual(
+      recipes.mintEmission({ epoch: 7, assetId: 'TST', amount: parseAmount('136000'), destination: rewardsEngine('TST') }),
+    );
+    expect(mint.idempotencyKey).toBe('token.emission:TST:7');
+  });
+
+  it('refuses what the recipes refuse, and any account a caller names for a burn or a mint', () => {
+    const refusesInput = (body: unknown) =>
+      expect(() => postRecipeRequest(body)).toThrowError(expect.objectContaining({ code: POST_RECIPE_INPUT_INVALID }));
+    refusesInput({ recipe: 'stake', input: { ...STAKE, amount: '0' } });
+    refusesInput({ recipe: 'unstake', input: { ...STAKE, tier: 'm6' } });
+    refusesInput({ recipe: 'stake', input: { ...STAKE, stakeId: 'stake-1' } });
+    refusesInput({ recipe: 'burn', input: { runId: 'r1', assetId: 'IFC', amount: '1', from: rewardsEngine('USDC') } });
+    refusesInput({ recipe: 'burn', input: { runId: 'r 1', assetId: 'IFC', amount: '1' } });
+    refusesInput({ recipe: 'mintEmission', input: { epoch: 0, assetId: 'IFC', amount: '1', destination: rewardsEngine('USDC') } });
+    refusesInput({ recipe: 'mintEmission', input: { epoch: -1, assetId: 'IFC', amount: '1' } });
+    refusesInput({ recipe: 'mintEmission', input: { epoch: 0, assetId: 'IFC', amount: '0' } });
+  });
+
+  it('svc-token may call the door, and holds a grant for each recipe it names there', () => {
+    expect(LEDGER_POST_RECIPE.access.callers).toContain('svc-token');
+    const grants = LEDGER_POST_ALLOWLIST['svc-token'] as Record<string, unknown>;
+    for (const name of ['stake', 'unstake', 'burn', 'mintEmission', 'rewardPay', 'sweepFeesToRewards']) expect(grants[name]).toBeDefined();
   });
 });

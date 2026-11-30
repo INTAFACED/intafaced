@@ -7,6 +7,7 @@ import { DEFAULT_BUYBACK_PARAMS } from './economics/buyback.js';
 import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
 import { STAKE_TIERS } from './economics/staking.js';
 import { TokenService } from './token-service.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 /**
  * L1251. Yield weight is the ledger pot, not the stake table.
@@ -111,7 +112,7 @@ function row(id: string, userId: string, amount: string): StakeRow {
 }
 
 function service(sql: Sql, ledger: MemoryLedger): TokenService {
-  return new TokenService(sql, ledger, new MemoryEventBus('svc-token'), {
+  return new TokenService(sql, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), {
     assetId: 'IFC',
     emission: DEFAULT_EMISSION_PARAMS,
     buyback: DEFAULT_BUYBACK_PARAMS,

@@ -32,7 +32,7 @@ export interface YieldJobDeps {
    */
   readonly yieldDistributionCronHours: number | undefined;
   readonly assetId: string;
-  readonly ledger: LedgerClient;
+  readonly ledger: Pick<LedgerClient, 'balance'>;
   readonly distributeRevenue: (input: {
     windowId: string;
     sources: ReadonlyArray<{ module: string; amount: Amount }>;

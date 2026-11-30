@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { isRecord } from '@intafaced/contracts/guards';
 import { defineProcedure } from '@intafaced/contracts/procedure';
 import { MoneyError, parseAmount, sum } from './money.js';
+import { rewardsEngine } from './accounts.js';
 import { recipes, type RecipeName } from './recipes/index.js';
 import { BANK_TRANSFER_KEY_SPACES } from './recipes/bank.js';
 import { LedgerError, type PostRequest } from './types.js';
@@ -30,7 +31,8 @@ import { LedgerError, type PostRequest } from './types.js';
  * `businessApprovalSettle`, `businessPayroll`), its ramps and card holds (`deposit`, `withdrawHold`, `withdrawSettle`,
  * `withdrawReverse`) and its card cashback (`rewardPay`, `sweepFeesToRewards`); and svc-identity's affiliate payout
  * (`sweepFeesToRewards` from the fee's own module, then `rewardPay`); and svc-ops' staff holds (`staffHoldPlace`,
- * `staffHoldRelease`, `staffHoldConfirm`).
+ * `staffHoldRelease`, `staffHoldConfirm`); and svc-token's staking, burn and emission (`stake`, `unstake`, `burn` from the
+ * rewards engine, `mintEmission` into it), beside its yield (`sweepFeesToRewards`, `rewardPay`).
  */
 
 /** A positive or zero decimal string, at most 18 places: the recipe refuses zero where it must. */
@@ -337,6 +339,21 @@ const staffHoldConfirmWire = z
   })
   .strict();
 
+/** `stake` and `unstake`: one person's available into (or out of) their stake row's own pot `token:stake:<stakeId>`. */
+const stakeWire = z
+  .object({ stakeId: UUID, userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT, tier: z.enum(['flex', 'm3', 'm12']) })
+  .strict();
+/** A buyback run's own id without spaces; `token.burn:<asset>:<runId>` fits the ledger's 200. */
+const BURN_RUN_ID = z
+  .string()
+  .min(1)
+  .max(160)
+  .regex(/^[^\s]+$/);
+/** `burn`: a buyback's tokens from the rewards engine into the burn account, never from any other account. */
+const burnWire = z.object({ runId: BURN_RUN_ID, assetId: ACCOUNT_ASSET, amount: AMOUNT }).strict();
+/** `mintEmission`: one epoch's new supply from the mint boundary into the rewards engine, never into any other account. */
+const mintEmissionWire = z.object({ epoch: z.number().int().min(0).max(2_147_483_647), assetId: ACCOUNT_ASSET, amount: AMOUNT }).strict();
+
 /**
  * The recipes the door posts, one entry each, plus its line in `postRecipeInput` below. TypeScript checks each `build`
  * against the recipe's own input type, so a wire shape that drifts from its recipe does not compile.
@@ -420,6 +437,12 @@ const RECIPE_DOORS = {
   staffHoldConfirm: door(staffHoldConfirmWire, (i) =>
     recipes.staffHoldConfirm({ ...i, amount: parseAmount(i.amount), heldRemaining: parseAmount(i.heldRemaining) }),
   ),
+  stake: door(stakeWire, (i) => recipes.stake({ ...i, amount: parseAmount(i.amount) })),
+  unstake: door(stakeWire, (i) => recipes.unstake({ ...i, amount: parseAmount(i.amount) })),
+  burn: door(burnWire, (i) => recipes.burn({ ...i, amount: parseAmount(i.amount), from: rewardsEngine(i.assetId) })),
+  mintEmission: door(mintEmissionWire, (i) =>
+    recipes.mintEmission({ ...i, amount: parseAmount(i.amount), destination: rewardsEngine(i.assetId) }),
+  ),
 } as const satisfies Partial<Record<RecipeName, RecipeDoor>>;
 
 export type PostRecipeName = keyof typeof RECIPE_DOORS;
@@ -470,6 +493,10 @@ const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('staffHoldPlace'),
   variant('staffHoldRelease'),
   variant('staffHoldConfirm'),
+  variant('stake'),
+  variant('unstake'),
+  variant('burn'),
+  variant('mintEmission'),
 ]);
 
 const postedEntry = z.object({
@@ -576,6 +603,7 @@ const sampleStaffConfirm = {
   approvalId: SAMPLE_BUSINESS,
   confirmAccount: 'ops-review',
 };
+const sampleStake = { stakeId: SAMPLE_LOAN, userId: SAMPLE_USER, assetId: 'IFC', amount: '1000', tier: 'flex' };
 const sampleSpace = { ownerType: 'subaccount', ownerId: SAMPLE_SPACE, assetId: 'USDC', kind: 'available' };
 const samplePrimary = { ownerType: 'user', ownerId: SAMPLE_USER, assetId: 'USDC', kind: 'available' };
 const sampleApproval = { approvalId: SAMPLE_BUSINESS, from: samplePrimary, amount: '250' };
@@ -611,7 +639,7 @@ export const LEDGER_POST_RECIPE = defineProcedure({
   method: 'POST',
   path: '/trpc/postRecipe',
   /** The services granted a recipe on this door (`gate/caller-allowlist.ts`); each holds a grant for one of its recipes (`post-recipe-client.test.ts`). */
-  access: { caller: 'service', callers: ['svc-academy', 'svc-agents', 'svc-bank', 'svc-identity', 'svc-ops'] },
+  access: { caller: 'service', callers: ['svc-academy', 'svc-agents', 'svc-bank', 'svc-identity', 'svc-ops', 'svc-token'] },
   /** Plain-HTTP refusals: status and `{ message, code }` from svc-ledger's `httpError`. */
   refusals: {
     [POST_RECIPE_UNKNOWN]: 'BAD_REQUEST',
@@ -702,6 +730,14 @@ export const LEDGER_POST_RECIPE = defineProcedure({
       },
     },
     { verdict: 'accept', input: { recipe: 'staffHoldConfirm', input: sampleStaffConfirm } },
+    { verdict: 'accept', input: { recipe: 'stake', input: sampleStake } },
+    { verdict: 'accept', input: { recipe: 'unstake', input: { ...sampleStake, tier: 'm12' } } },
+    { verdict: 'accept', input: { recipe: 'burn', input: { runId: SAMPLE_BUSINESS, assetId: 'IFC', amount: '12.5' } } },
+    { verdict: 'accept', input: { recipe: 'mintEmission', input: { epoch: 0, assetId: 'IFC', amount: '136000' } } },
+    { verdict: 'refuse', input: { recipe: 'stake', input: { ...sampleStake, tier: 'm6' } } },
+    { verdict: 'refuse', input: { recipe: 'unstake', input: { ...sampleStake, stakeId: 'stake 1' } } },
+    { verdict: 'refuse', input: { recipe: 'burn', input: { runId: 'r1', assetId: 'IFC', amount: '1', from: samplePrimary } } },
+    { verdict: 'refuse', input: { recipe: 'mintEmission', input: { epoch: '0', assetId: 'IFC', amount: '1' } } },
     { verdict: 'refuse', input: { recipe: 'staffHoldPlace', input: { ...sampleStaffHold, holdNo: '0' } } },
     { verdict: 'refuse', input: { recipe: 'staffHoldPlace', input: { ...sampleStaffHold, holdNo: 7 } } },
     { verdict: 'refuse', input: { recipe: 'staffHoldRelease', input: { ...sampleStaffRelease, cause: { kind: 'founder' } } } },

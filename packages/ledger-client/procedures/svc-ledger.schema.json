@@ -380,7 +380,7 @@
       "path": "/trpc/postRecipe",
       "access": {
         "caller": "service",
-        "callers": ["svc-academy", "svc-agents", "svc-bank", "svc-identity", "svc-ops"]
+        "callers": ["svc-academy", "svc-agents", "svc-bank", "svc-identity", "svc-ops", "svc-token"]
       },
       "refusals": {
         "ledger.recipe_unknown": "BAD_REQUEST",
@@ -2331,6 +2331,157 @@
             },
             "required": ["recipe", "input"],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "recipe": {
+                "type": "string",
+                "const": "stake"
+              },
+              "input": {
+                "type": "object",
+                "properties": {
+                  "stakeId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "userId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "assetId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  },
+                  "tier": {
+                    "type": "string",
+                    "enum": ["flex", "m3", "m12"]
+                  }
+                },
+                "required": ["stakeId", "userId", "assetId", "amount", "tier"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["recipe", "input"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "recipe": {
+                "type": "string",
+                "const": "unstake"
+              },
+              "input": {
+                "type": "object",
+                "properties": {
+                  "stakeId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "userId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "assetId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  },
+                  "tier": {
+                    "type": "string",
+                    "enum": ["flex", "m3", "m12"]
+                  }
+                },
+                "required": ["stakeId", "userId", "assetId", "amount", "tier"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["recipe", "input"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "recipe": {
+                "type": "string",
+                "const": "burn"
+              },
+              "input": {
+                "type": "object",
+                "properties": {
+                  "runId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "assetId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  }
+                },
+                "required": ["runId", "assetId", "amount"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["recipe", "input"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "recipe": {
+                "type": "string",
+                "const": "mintEmission"
+              },
+              "input": {
+                "type": "object",
+                "properties": {
+                  "epoch": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
+                  "assetId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  }
+                },
+                "required": ["epoch", "assetId", "amount"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["recipe", "input"],
+            "additionalProperties": false
           }
         ]
       },
@@ -2974,6 +3125,108 @@
               "attempt": "1",
               "approvalId": "22222222-2222-4222-8222-222222222222",
               "confirmAccount": "ops-review"
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "recipe": "stake",
+            "input": {
+              "stakeId": "55555555-5555-4555-8555-555555555555",
+              "userId": "11111111-1111-4111-8111-111111111111",
+              "assetId": "IFC",
+              "amount": "1000",
+              "tier": "flex"
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "recipe": "unstake",
+            "input": {
+              "stakeId": "55555555-5555-4555-8555-555555555555",
+              "userId": "11111111-1111-4111-8111-111111111111",
+              "assetId": "IFC",
+              "amount": "1000",
+              "tier": "m12"
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "recipe": "burn",
+            "input": {
+              "runId": "22222222-2222-4222-8222-222222222222",
+              "assetId": "IFC",
+              "amount": "12.5"
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "recipe": "mintEmission",
+            "input": {
+              "epoch": 0,
+              "assetId": "IFC",
+              "amount": "136000"
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "stake",
+            "input": {
+              "stakeId": "55555555-5555-4555-8555-555555555555",
+              "userId": "11111111-1111-4111-8111-111111111111",
+              "assetId": "IFC",
+              "amount": "1000",
+              "tier": "m6"
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "unstake",
+            "input": {
+              "stakeId": "stake 1",
+              "userId": "11111111-1111-4111-8111-111111111111",
+              "assetId": "IFC",
+              "amount": "1000",
+              "tier": "flex"
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "burn",
+            "input": {
+              "runId": "r1",
+              "assetId": "IFC",
+              "amount": "1",
+              "from": {
+                "ownerType": "user",
+                "ownerId": "11111111-1111-4111-8111-111111111111",
+                "assetId": "USDC",
+                "kind": "available"
+              }
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "mintEmission",
+            "input": {
+              "epoch": "0",
+              "assetId": "IFC",
+              "amount": "1"
             }
           }
         },

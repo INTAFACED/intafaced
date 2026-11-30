@@ -10,6 +10,7 @@ import { createTokenRouter } from './router.js';
 import { recordingSql } from './sql-recorder.testkit.js';
 import { TokenError, TokenService, assertProposalListLimit } from './token-service.js';
 import { userCopy } from './user-copy.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 /**
  * listProposals page size is refuse-closed when unset.
@@ -43,7 +44,7 @@ function reader() {
 }
 
 function service(sql: ReturnType<typeof recordingSql>['sql'], ledger: LedgerClient = new MemoryLedger()) {
-  return new TokenService(sql, ledger, new MemoryEventBus('svc-token'), {
+  return new TokenService(sql, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), {
     assetId: 'IFC',
     emission: DEFAULT_EMISSION_PARAMS,
     buyback: DEFAULT_BUYBACK_PARAMS,

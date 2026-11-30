@@ -13,6 +13,7 @@ import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
 import { createTokenRouter } from './router.js';
 import { TokenService } from './token-service.js';
 import { testVoteSignatures } from './vote-signature.testkit.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
@@ -77,7 +78,7 @@ describe('editProposal operator access', () => {
   });
 
   it('allows an operator with admin:write to edit a member draft proposal', async () => {
-    const token = new TokenService(db.sql, new MemoryLedger(), new MemoryEventBus(), {
+    const token = new TokenService(db.sql, tokenLedgerOver(new MemoryLedger()), new MemoryEventBus(), {
       assetId: 'IFC',
       emission: DEFAULT_EMISSION_PARAMS,
       buyback: DEFAULT_BUYBACK_PARAMS,

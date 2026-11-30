@@ -17,7 +17,8 @@
 //! recipes' (`earnDeposit`, `earnWithdraw`, `earnPoolFund`, `earnInterest`), its business approvals and payroll,
 //! `pay-received-hold.ts`'s, `loans.ts`'s, and `recipes/index.ts`'s `deposit`, `withdrawHold`, `withdrawSettle`,
 //! `withdrawReverse`, `rewardPay` and `sweepFeesToRewards` (svc-bank's ramps, card holds and cashback), and
-//! `staff-hold.ts`'s (svc-ops' staff holds), held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
+//! `staff-hold.ts`'s (svc-ops' staff holds), and `recipes/index.ts`'s `stake`, `unstake`, `burn` and `mintEmission`
+//! (svc-token's staking, buyback burn and emission), held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
 //! caller).
 
 use service_kit::json::Json;
@@ -30,7 +31,7 @@ use crate::posting::Posting;
 use crate::posting::gate::{Caller, grant_for};
 
 /// `POST_RECIPE_NAMES`: the recipes the door posts, in the record's order.
-pub const NAMES: [&str; 33] = [
+pub const NAMES: [&str; 37] = [
     "academyPurchase",
     "academyPurchaseRefund",
     "feeCharge",
@@ -64,6 +65,10 @@ pub const NAMES: [&str; 33] = [
     "staffHoldPlace",
     "staffHoldRelease",
     "staffHoldConfirm",
+    "stake",
+    "unstake",
+    "burn",
+    "mintEmission",
 ];
 
 /// `ACADEMY_PURCHASE_MODULE`.
@@ -298,6 +303,9 @@ fn build(named: &str, input: &Json) -> Result<Request, String> {
         "staffHoldPlace" | "staffHoldRelease" | "staffHoldConfirm" => {
             return staff_hold(named, input);
         }
+        "stake" | "unstake" => return token_stake(named, input),
+        "burn" => return token_burn(input),
+        "mintEmission" => return token_mint(input),
         _ => {}
     }
     // `parseAmount(i.amount)` runs before the recipe, so a figure the book cannot hold is refused first.
@@ -1845,5 +1853,98 @@ fn staff_hold(named: &str, input: &Json) -> Result<Request, String> {
         reason: reason.to_owned(),
         meta,
         entries,
+    })
+}
+
+// ── svc-token's staking, buyback burn and emission (`recipes/index.ts`) ──────────────────────────────────────────────
+
+/// `stake` (the person's available into their stake row's own pot `token:stake:<stakeId>`) and `unstake` (the pot back).
+fn token_stake(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let staking = named == "stake";
+    require_positive(
+        if staking {
+            "stake amount"
+        } else {
+            "unstake amount"
+        },
+        amount,
+    )?;
+    let stake_id = field(input, "stakeId");
+    let user_id = field(input, "userId");
+    let asset_id = field(input, "assetId");
+    // `tokenStakeAccount(userId, assetId, stakeId)`: `userStake` with purpose `token:stake:<stakeId>`.
+    let pot = purposed(
+        "user",
+        user_id,
+        asset_id,
+        "stake",
+        &format!("token:stake:{stake_id}"),
+    );
+    let mine = available("user", user_id, asset_id);
+    let (key, reason, entries) = if staking {
+        (
+            format!("token.stake:{stake_id}"),
+            "token.stake",
+            vec![leg(mine, "credit", amount), leg(pot, "debit", amount)],
+        )
+    } else {
+        (
+            format!("token.unstake:{stake_id}"),
+            "token.unstake",
+            vec![leg(pot, "credit", amount), leg(mine, "debit", amount)],
+        )
+    };
+    Ok(Request {
+        idempotency_key: key,
+        module: "token".to_owned(),
+        reason: reason.to_owned(),
+        meta: vec![
+            ("stakeId".to_owned(), Json::str(stake_id)),
+            ("tier".to_owned(), Json::str(field(input, "tier"))),
+        ],
+        entries,
+    })
+}
+
+/// `burn` from the rewards engine (the only account the door burns from) into `burnAccount(assetId)`.
+fn token_burn(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    require_positive("burn amount", amount)?;
+    let run_id = field(input, "runId");
+    let asset_id = field(input, "assetId");
+    Ok(Request {
+        idempotency_key: format!("token.burn:{asset_id}:{run_id}"),
+        module: "token".to_owned(),
+        reason: "token.burn".to_owned(),
+        meta: vec![
+            ("runId".to_owned(), Json::str(run_id)),
+            ("assetId".to_owned(), Json::str(asset_id)),
+        ],
+        entries: vec![
+            leg(rewards_engine(asset_id), "credit", amount),
+            leg(available("house", "burn", asset_id), "debit", amount),
+        ],
+    })
+}
+
+/// `mintEmission` from `mintBoundary(assetId)` into the rewards engine (the only destination the door mints to).
+fn token_mint(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    require_positive("emission amount", amount)?;
+    let epoch = count(input, "epoch");
+    let asset_id = field(input, "assetId");
+    Ok(Request {
+        idempotency_key: format!("token.emission:{asset_id}:{}", epoch.compact()),
+        module: "token".to_owned(),
+        reason: "token.emission".to_owned(),
+        meta: vec![
+            ("epoch".to_owned(), epoch),
+            ("assetId".to_owned(), Json::str(asset_id)),
+        ],
+        entries: vec![
+            leg(available("treasury", "mint", asset_id), "credit", amount),
+            leg(rewards_engine(asset_id), "debit", amount),
+        ],
     })
 }

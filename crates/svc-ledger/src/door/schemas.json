@@ -2562,12 +2562,78 @@
       ],
       "catchall": "strict"
     },
+    { "t": "literal", "values": ["stake"] },
+    { "t": "enum", "values": ["flex", "m3", "m12"] },
+    {
+      "t": "object",
+      "shape": [
+        ["stakeId", 274],
+        ["userId", 274],
+        ["assetId", 425],
+        ["amount", 277],
+        ["tier", 615]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 614],
+        ["input", 616]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["unstake"] },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 618],
+        ["input", 616]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["burn"] },
+    {
+      "t": "object",
+      "shape": [
+        ["runId", 423],
+        ["assetId", 425],
+        ["amount", 277]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 620],
+        ["input", 621]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["mintEmission"] },
+    {
+      "t": "object",
+      "shape": [
+        ["epoch", 424],
+        ["assetId", 425],
+        ["amount", 277]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 623],
+        ["input", 624]
+      ],
+      "catchall": "strict"
+    },
     {
       "t": "dunion",
       "disc": "recipe",
       "options": [
         270, 287, 290, 298, 304, 435, 439, 442, 445, 451, 453, 456, 462, 465, 467, 470, 473, 476, 483, 486, 489, 491, 494, 500, 504, 507,
-        509, 511, 514, 598, 601, 610, 613
+        509, 511, 514, 598, 601, 610, 613, 617, 619, 622, 625
       ]
     }
   ],
@@ -2607,7 +2673,7 @@
     "transactionsExist": 259,
     "reconciliationEvaluations": 262,
     "restoreWatermark": 268,
-    "postRecipe": 614,
+    "postRecipe": 626,
     "controlRun": 522,
     "evaluationFeed": 546,
     "postRecipeReply": 448,

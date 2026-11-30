@@ -3,6 +3,7 @@ import type { Sql } from 'postgres';
 import { MemoryEventBus } from '@intafaced/events';
 import { MemoryLedger } from '@intafaced/ledger-client';
 import { TokenService } from './token-service.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 /**
  * The publish door drops this process's cached ladder. A discount read that was already waiting on the database when
@@ -51,7 +52,7 @@ function gatedSql() {
 describe('publishing the fee-decay ladder while a discount read is in flight', () => {
   it('does not cache the replaced ladder: the next read charges the published one', async () => {
     const db = gatedSql();
-    const token = new TokenService(db.sql, new MemoryLedger(), new MemoryEventBus('svc-token'), {
+    const token = new TokenService(db.sql, tokenLedgerOver(new MemoryLedger()), new MemoryEventBus('svc-token'), {
       assetId: 'IFC',
       loadParamsFromDb: true,
       feeScheduleTtlMs: 60_000,
