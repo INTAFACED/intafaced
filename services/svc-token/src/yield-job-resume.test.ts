@@ -120,7 +120,8 @@ describe('runYieldWindow crash recovery', () => {
       recipes.feeCharge({ chargeId: 'c-trade-2', userId: PAYER, module: 'trade', mode: 'asset', assetId: 'IFC', amount: amt('30') }),
     );
 
-    const resumed = await runYieldWindow(deps, { windowId: 'w-crash' });
+    // Caught, so a refusal fails the expect below instead of throwing past it.
+    const resumed: unknown = await runYieldWindow(deps, { windowId: 'w-crash' }).catch((error: unknown) => error);
     expect(resumed).toMatchObject({ windowId: 'w-crash', distributed: amt('50'), recipients: 1, alreadyPaid: 1 });
     expect((await baseLedger.balance(userAvailable(USER_B, 'IFC'))).amount).toBe(amt('50'));
     expect((await baseLedger.balance(rewardsEngine('IFC'))).amount).toBe(0n);
