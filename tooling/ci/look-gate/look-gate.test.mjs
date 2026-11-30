@@ -184,6 +184,7 @@ test('the height: a footer drawn after a viewport-tall shell is never in the sho
   for (const [footer, fits, why] of [
     ['<footer style="height:80px;background:#222;color:#ddd">Terms</footer>', false, 'a footer with words'],
     ['<footer style="height:80px;background:#222"></footer>', false, 'an empty painted footer'],
+    ['<footer style="height:80px;background:#222"><div style="height:40px"></div></footer>', false, 'a painted footer around an empty div'],
     ['<div style="height:80px"></div>', true, 'an unpainted spacer'],
   ]) {
     const { page, close } = await pageOf(page_(footer), { width: 400, height: 720 });

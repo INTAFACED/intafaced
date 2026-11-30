@@ -478,7 +478,7 @@ export async function fitToPage(page, { tries = 6 } = {}) {
 
 /**
  * Whether anything is drawn below the viewport's bottom edge: words, a replaced element or control, or a box with no
- * element inside it that paints a background, border or shadow. A shell that only reaches below (its min-height in
+ * element inside it, or one wholly below the edge, that paints a background, border or shadow. A shell that only reaches below (its min-height in
  * vh) draws nothing there of its own; what an ancestor's overflow clips is not drawn. Runs in the browser.
  */
 export function drawnBelow() {
@@ -521,15 +521,14 @@ export function drawnBelow() {
     if (!(r.width > 0 && r.height > 0 && r.bottom > edge)) continue;
     const s = getComputedStyle(el);
     if (s.position === 'fixed') continue;
-    const paints =
-      replaced.has(el.tagName.toUpperCase()) ||
-      (el.childElementCount === 0 &&
-        (s.backgroundColor !== 'rgba(0, 0, 0, 0)' ||
-          s.backgroundImage !== 'none' ||
-          s.boxShadow !== 'none' ||
-          ['Top', 'Bottom', 'Left', 'Right'].some(
-            (side) => parseFloat(s[`border${side}Width`]) > 0 && s[`border${side}Style`] !== 'none',
-          )));
+    const painted =
+      s.backgroundColor !== 'rgba(0, 0, 0, 0)' ||
+      s.backgroundImage !== 'none' ||
+      s.boxShadow !== 'none' ||
+      ['Top', 'Bottom', 'Left', 'Right'].some((side) => parseFloat(s[`border${side}Width`]) > 0 && s[`border${side}Style`] !== 'none');
+    // A painted box wholly below the edge is drawn there whatever it holds (a footer around an empty div); one that
+    // only reaches below from above (the shell) counts only when nothing inside it does the drawing.
+    const paints = replaced.has(el.tagName.toUpperCase()) || (painted && (el.childElementCount === 0 || r.top >= edge - 1));
     if (paints && shown(el) && !clipped(el)) return true;
   }
   return false;
