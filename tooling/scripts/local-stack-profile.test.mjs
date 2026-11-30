@@ -14,6 +14,8 @@ test('launch-desk leaves off what the launch desk does not use and keeps what it
   for (const name of PROFILES['launch-desk']) assert.equal(profileOff(name, desk), false, name);
   // Help works on the beta: a tester's request reaches the reports pass (#11218).
   assert.equal(profileOff('support', desk), false);
+  // Profit and loss works on the beta: its lot book and missing-cost list are svc-tax's (#11940).
+  assert.equal(profileOff('tax', desk), false);
   for (const name of [
     'matching',
     'token',
@@ -24,7 +26,6 @@ test('launch-desk leaves off what the launch desk does not use and keeps what it
     'blueprint',
     'quant',
     'execution',
-    'tax',
     'mining-pool',
     'dex',
     'campaigns',
