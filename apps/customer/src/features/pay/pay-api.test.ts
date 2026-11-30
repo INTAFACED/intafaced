@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createApiClient } from '../../shared/api';
 import type { JournalStorage, JournalLocks } from '../../shared/minimal-original-journal';
 import { createPersonalPayApi, createBusinessPayApi, createPayMutationGuard, createCheckoutApi } from './pay-api';
+import { z } from 'zod';
+import { defineProcedure } from '@intafaced/contracts/procedure';
 import { sendOutput } from './schemas';
 import { PAY_SUBSCRIPTION_CANCEL, PAY_SUBSCRIPTION_CREATE, PAY_SUBSCRIPTION_PAUSE } from '@intafaced/contracts/pay-subscription-procedures';
 import { PAY_PAYMENT_GET, PAY_PAYMENT_REFUND } from '@intafaced/contracts/pay-payment-procedures';
@@ -525,6 +527,59 @@ describe('Business Pay authority boundary', () => {
       scopes: ['pay:read'],
     });
     expect(await pay.queryRecord(PAY_PAYMENT_GET, { paymentId: transferId })).toMatchObject({
+      ok: false,
+      reason: 'invalid_response',
+      code: 'pay.merchant_projection_mismatch',
+    });
+  });
+  it('refuses a list answer holding one row of another merchant among its own', async () => {
+    // No pay record answers a bare list of merchant rows yet, so this record stands in for one: ownRead reads each row.
+    const ROWS = defineProcedure({
+      name: 'pay.test.rows',
+      service: 'svc-pay',
+      module: 'pay',
+      transport: 'trpc',
+      kind: 'query',
+      path: 'test.rows',
+      access: { caller: 'scope', scope: 'pay:read', module: 'pay' },
+      refusals: {},
+      input: z.object({ merchantId: z.string() }),
+      output: z.array(z.object({ id: z.string(), merchantId: z.string() })),
+      samples: [
+        { verdict: 'accept', input: { merchantId } },
+        { verdict: 'refuse', input: 42 },
+      ],
+    });
+    let rows = [{ id: 'own-1', merchantId }];
+    const api = createApiClient({
+      fetch: async (url) =>
+        String(url).includes('merchant.me')
+          ? response({
+              id: merchantId,
+              userId,
+              mode: 'gateway',
+              status: 'active',
+              kybStatus: 'approved',
+              kybRef: 'verified',
+              feeBps: null,
+              starterFee: null,
+            })
+          : response(rows),
+    });
+    const pay = createBusinessPayApi(api, userId, {
+      verified: true,
+      companyId: 'verified-company',
+      companyName: 'Company fixture',
+      merchantId,
+      userId,
+      scopes: ['pay:read'],
+    });
+    expect(await pay.queryRecord(ROWS, { merchantId })).toEqual({ ok: true, data: rows });
+    rows = [
+      { id: 'own-1', merchantId },
+      { id: 'foreign-1', merchantId: spaceId },
+    ];
+    expect(await pay.queryRecord(ROWS, { merchantId })).toMatchObject({
       ok: false,
       reason: 'invalid_response',
       code: 'pay.merchant_projection_mismatch',
