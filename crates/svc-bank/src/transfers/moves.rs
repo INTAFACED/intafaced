@@ -5,7 +5,7 @@
 //! (`transfers/booked-transfer.ts`). The router's half: the destination gate (`router/shared.ts` `gateDestination`,
 //! `hideDestinationDetail`) and the caller's own figures on a refusal for too little money (`insufficient-funds.ts`).
 //!
-//! The money posts through svc-ledger's `bankTransfer` recipe (`post_recipe`), or, when the partner bank holds both
+//! The money posts through svc-ledger's `bankTransfer` recipe (`Deps::post_customer`), or, when the partner bank holds both
 //! people's money, as ONE partner move under the same business key. If this crashes after the post and before the
 //! answer, nobody's funds are stranded: the movement is booked under its key and a retry with the same id is answered
 //! with it.
@@ -320,6 +320,9 @@ pub const LEDGER_INSUFFICIENT: &str = "ledger.insufficient_funds";
 /// A failed post as the TypeScript client throws it: too little money is the ledger's own typed refusal; any other is a
 /// `LedgerError`, which the guard answers as an opaque failure.
 pub fn post_refusal(f: &PostFailure) -> Refusal {
+    if f.code() == Some(super::NO_PARTNER_BANK) {
+        return refuse(super::NO_PARTNER_BANK, f.message());
+    }
     if f.insufficient() {
         return Refusal::Trpc(TrpcError::caused(
             "BAD_REQUEST",
@@ -355,7 +358,7 @@ pub fn post_bank_transfer(
         ("kind", Json::str(kind_of(key_space))),
         ("keySpace", Json::str(key_space)),
     ]);
-    d.ledger.post_recipe(
+    d.post_customer(
         "bankTransfer",
         &input,
         &bank_transfer_key(key_space, transfer_id, occurrence),
@@ -506,6 +509,7 @@ pub fn move_between_outcome(
             made: Made::Partner(moved),
         });
     }
+    super::custody_guard(d)?;
     bind_message(
         d,
         &Message {

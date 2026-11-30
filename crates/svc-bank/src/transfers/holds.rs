@@ -611,10 +611,7 @@ fn place(d: &Deps<'_>, row: &Hold, now: Instant) -> Result<(), Refusal> {
     if claimed.is_empty() {
         return Ok(());
     }
-    let tx_id = match d
-        .ledger
-        .post_recipe("payReceivedHold", &hold_input(row), &key)
-    {
+    let tx_id = match d.post_customer("payReceivedHold", &hold_input(row), &key) {
         Ok(tx) => tx.id,
         Err(err) => match d.ledger.tx_by_key(&key).map_err(Refusal::Other)? {
             Some(booked) => booked.id,
@@ -721,7 +718,7 @@ fn finish(d: &Deps<'_>, row: &Hold, now: Instant) -> Result<Hold, Refusal> {
             Json::str(row.payer_user_id.clone()),
         ));
     }
-    let tx_id = match d.ledger.post_recipe(recipe, &Json::Object(input), &key) {
+    let tx_id = match d.post_customer(recipe, &Json::Object(input), &key) {
         Ok(tx) => tx.id,
         Err(err) => match d.ledger.tx_by_key(&key).map_err(Refusal::Other)? {
             Some(booked) => booked.id,

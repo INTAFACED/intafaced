@@ -421,6 +421,8 @@ struct Owner {
     bus: bool,
     /// The TEST partner's stated send fee; none is its own `SEND_FEE`.
     partner_send_fee: Option<&'static str>,
+    /// `LEDGER_CUSTODY_LAYER`: `on` (the custodial layer this suite proves) unless a test is about it switched off.
+    custody_layer: &'static str,
 }
 
 /// `personal-pay.db.test.ts`'s bank: the TEST reminder rule, two in any 24 hours.
@@ -430,6 +432,7 @@ fn pay_owner() -> Owner {
         remind: Some(r#"{"cap":2,"windowSeconds":86400}"#),
         bus: true,
         partner_send_fee: None,
+        custody_layer: "on",
     }
 }
 
@@ -440,6 +443,7 @@ fn review_owner() -> Owner {
         remind: None,
         bus: true,
         partner_send_fee: None,
+        custody_layer: "on",
     }
 }
 
@@ -460,7 +464,7 @@ fn partner_wiring(o: &Owner) -> PartnerWiring {
             None => partner,
         }),
         freeze: Box::new(Open),
-        custody_layer: "off".to_owned(),
+        custody_layer: o.custody_layer.to_owned(),
         cash_legs: None,
         pay_in: None,
     }
@@ -1154,6 +1158,7 @@ fn a_quote_names_the_network_fee_the_partner_holding_the_money_reports_and_null_
     // A TEST partner that states a send fee our own book never gives, so the quote shows whose figure it answered.
     let Some(b) = bank_with(Owner {
         partner_send_fee: Some("0.5"),
+        custody_layer: "on",
         ..pay_owner()
     }) else {
         return;
@@ -2525,7 +2530,10 @@ fn transfers_to_the_dest_user_through_ledger_client() {
 
 #[test]
 fn hunt_refuses_a_customer_transfer_before_svc_ledger_when_the_custody_layer_is_off() {
-    let Some(b) = bank_with(pay_owner()) else {
+    let Some(b) = bank_with(Owner {
+        custody_layer: "off",
+        ..pay_owner()
+    }) else {
         return;
     };
     let a = primary(&b, ADA);

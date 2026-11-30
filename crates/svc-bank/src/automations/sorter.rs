@@ -381,7 +381,8 @@ fn invalid(message: impl Into<String>) -> Refusal {
 /// `isDefiniteLedgerRefusal(err) && provesPostNotCommitted(err)`: a typed refusal the ledger makes before committing, on
 /// its one attempt. A freeze or an outage is not final.
 fn definite_refusal(f: &PostFailure) -> Option<&str> {
-    const DEFINITE: [&str; 4] = [
+    const DEFINITE: [&str; 5] = [
+        crate::transfers::NO_PARTNER_BANK,
         "ledger.insufficient_funds",
         "ledger.invalid_entry",
         "ledger.unbalanced",
