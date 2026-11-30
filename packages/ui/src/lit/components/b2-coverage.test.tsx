@@ -22,8 +22,8 @@ describe('Coverage', () => {
         ]}
       />,
     );
-    const [first, second] = segments(out);
     expect(segments(out)).toHaveLength(2);
+    const [first, second] = segments(out);
     expect(first!.end).toBeLessThan(second!.start);
   });
 
@@ -51,5 +51,27 @@ describe('Coverage', () => {
     const out = renderToStaticMarkup(<Coverage {...DAY} ranges={[{ from: '2026-01-01T00:00:00Z', to: '2026-01-01T12:00:00Z' }]} />);
     const [only] = segments(out);
     expect(only).toEqual({ start: 0, end: 50 });
+  });
+
+  it("keeps a capture at the window's end visible, grown back into the gap before it", () => {
+    const out = renderToStaticMarkup(<Coverage {...DAY} ranges={[{ from: '2026-01-02T00:00:00Z', to: '2026-01-02T00:00:00Z' }]} />);
+    expect(segments(out)).toEqual([{ start: 99.5, end: 100 }]);
+  });
+
+  it("keeps a gap open between a capture and one at the window's end", () => {
+    const out = renderToStaticMarkup(
+      <Coverage
+        {...DAY}
+        ranges={[
+          { from: '2026-01-01T23:58:00Z', to: '2026-01-01T23:58:00Z' },
+          { from: '2026-01-02T00:00:00Z', to: '2026-01-02T00:00:00Z' },
+        ]}
+      />,
+    );
+    expect(segments(out)).toHaveLength(2);
+    const [earlier, last] = segments(out);
+    expect(earlier!.end).toBeLessThan(last!.start);
+    expect(last!.end).toBe(100);
+    expect(last!.end - last!.start).toBeGreaterThan(0);
   });
 });
