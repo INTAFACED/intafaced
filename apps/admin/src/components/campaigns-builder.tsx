@@ -609,7 +609,13 @@ export function CampaignBuilder({
             <>
               <div className="adm-field">
                 <label htmlFor="cmp-name">Name</label>
-                <input id="cmp-name" value={fields.name} maxLength={120} onChange={(e) => set({ name: e.target.value })} />
+                <input
+                  className="adm-input"
+                  id="cmp-name"
+                  value={fields.name}
+                  maxLength={120}
+                  onChange={(e) => set({ name: e.target.value })}
+                />
                 <p className="dk-muted">The name is the campaign&apos;s key: two campaigns never share one.</p>
               </div>
               <fieldset className="adm-field">
@@ -625,7 +631,14 @@ export function CampaignBuilder({
               </fieldset>
               <div className="adm-field">
                 <label htmlFor="cmp-rules">What customers read</label>
-                <textarea id="cmp-rules" rows={4} maxLength={4000} value={fields.rules} onChange={(e) => set({ rules: e.target.value })} />
+                <textarea
+                  className="adm-textarea"
+                  id="cmp-rules"
+                  rows={4}
+                  maxLength={4000}
+                  value={fields.rules}
+                  onChange={(e) => set({ rules: e.target.value })}
+                />
               </div>
             </>
           )}
@@ -672,7 +685,7 @@ export function CampaignBuilder({
               {fields.regionScope === 'listed' && (
                 <div className="adm-field">
                   <label htmlFor="cmp-regions">Restricted regions</label>
-                  <input id="cmp-regions" value={fields.regions} onChange={(e) => set({ regions: e.target.value })} />
+                  <input className="adm-input" id="cmp-regions" value={fields.regions} onChange={(e) => set({ regions: e.target.value })} />
                   <p className="dk-muted">
                     Two-letter codes (ISO 3166), separated by commas. The list is a compliance value: left blank, the campaign cannot go
                     live.
@@ -709,7 +722,7 @@ export function CampaignBuilder({
             <>
               <div className="adm-field">
                 <label htmlFor="cmp-zone">Time zone</label>
-                <select id="cmp-zone" value={fields.timeZone} onChange={(e) => set({ timeZone: e.target.value })}>
+                <select className="adm-select" id="cmp-zone" value={fields.timeZone} onChange={(e) => set({ timeZone: e.target.value })}>
                   <option value="">Not set</option>
                   {platformTimeZone && <option value={platformTimeZone}>{platformTimeZone}</option>}
                 </select>
@@ -723,6 +736,7 @@ export function CampaignBuilder({
                 <div className="adm-field">
                   <label htmlFor="cmp-starts">Starts</label>
                   <input
+                    className="adm-input"
                     id="cmp-starts"
                     type="datetime-local"
                     value={fields.startsAt}
@@ -731,7 +745,13 @@ export function CampaignBuilder({
                 </div>
                 <div className="adm-field">
                   <label htmlFor="cmp-ends">Ends</label>
-                  <input id="cmp-ends" type="datetime-local" value={fields.endsAt} onChange={(e) => set({ endsAt: e.target.value })} />
+                  <input
+                    className="adm-input"
+                    id="cmp-ends"
+                    type="datetime-local"
+                    value={fields.endsAt}
+                    onChange={(e) => set({ endsAt: e.target.value })}
+                  />
                 </div>
               </div>
               {fields.type === 'voucher' && (
@@ -740,6 +760,7 @@ export function CampaignBuilder({
                     <div className="adm-field">
                       <label htmlFor="cmp-claim-by">Vouchers claimable until</label>
                       <input
+                        className="adm-input"
                         id="cmp-claim-by"
                         type="datetime-local"
                         value={fields.claimBy}
@@ -748,7 +769,13 @@ export function CampaignBuilder({
                     </div>
                     <div className="adm-field">
                       <label htmlFor="cmp-use-by">Claimed vouchers usable until</label>
-                      <input id="cmp-use-by" type="datetime-local" value={fields.useBy} onChange={(e) => set({ useBy: e.target.value })} />
+                      <input
+                        className="adm-input"
+                        id="cmp-use-by"
+                        type="datetime-local"
+                        value={fields.useBy}
+                        onChange={(e) => set({ useBy: e.target.value })}
+                      />
                     </div>
                   </div>
                   <p className="dk-muted">
@@ -775,26 +802,51 @@ export function CampaignBuilder({
               <div className="dk-row">
                 <div className="adm-field">
                   <label htmlFor="cmp-hours-from">Daily from</label>
-                  <input id="cmp-hours-from" type="time" value={fields.hoursFrom} onChange={(e) => set({ hoursFrom: e.target.value })} />
+                  <input
+                    className="adm-input"
+                    id="cmp-hours-from"
+                    type="time"
+                    value={fields.hoursFrom}
+                    onChange={(e) => set({ hoursFrom: e.target.value })}
+                  />
                 </div>
                 <div className="adm-field">
                   <label htmlFor="cmp-hours-to">Daily to</label>
-                  <input id="cmp-hours-to" type="time" value={fields.hoursTo} onChange={(e) => set({ hoursTo: e.target.value })} />
+                  <input
+                    className="adm-input"
+                    id="cmp-hours-to"
+                    type="time"
+                    value={fields.hoursTo}
+                    onChange={(e) => set({ hoursTo: e.target.value })}
+                  />
                 </div>
                 <p className="dk-muted">Both blank: all day.</p>
               </div>
               <div className="dk-row">
                 <div className="adm-field">
                   <label htmlFor="cmp-asset">Asset</label>
-                  <input id="cmp-asset" maxLength={12} value={fields.asset} onChange={(e) => set({ asset: e.target.value })} />
+                  <input
+                    className="adm-input"
+                    id="cmp-asset"
+                    maxLength={12}
+                    value={fields.asset}
+                    onChange={(e) => set({ asset: e.target.value })}
+                  />
                 </div>
                 <div className="adm-field">
                   <label htmlFor="cmp-budget">Budget, {fields.asset.trim().toUpperCase() || 'asset not set'}</label>
-                  <input id="cmp-budget" inputMode="decimal" value={fields.budget} onChange={(e) => set({ budget: e.target.value })} />
+                  <input
+                    className="adm-input"
+                    id="cmp-budget"
+                    inputMode="decimal"
+                    value={fields.budget}
+                    onChange={(e) => set({ budget: e.target.value })}
+                  />
                 </div>
                 <div className="adm-field">
                   <label htmlFor="cmp-per-person">Reward per person</label>
                   <input
+                    className="adm-input"
                     id="cmp-per-person"
                     inputMode="decimal"
                     value={fields.perPerson}
@@ -806,6 +858,7 @@ export function CampaignBuilder({
                 <div className="adm-field">
                   <label htmlFor="cmp-per-customer">Rewards per customer</label>
                   <input
+                    className="adm-input"
                     id="cmp-per-customer"
                     inputMode="numeric"
                     value={fields.perCustomerCount}
@@ -815,6 +868,7 @@ export function CampaignBuilder({
                 <div className="adm-field">
                   <label htmlFor="cmp-per-customer-hours">In any period of, hours</label>
                   <input
+                    className="adm-input"
                     id="cmp-per-customer-hours"
                     inputMode="numeric"
                     value={fields.perCustomerHours}
@@ -824,6 +878,7 @@ export function CampaignBuilder({
                 <div className="adm-field">
                   <label htmlFor="cmp-total">Rewards in all</label>
                   <input
+                    className="adm-input"
                     id="cmp-total"
                     inputMode="numeric"
                     value={fields.totalRedemptions}
