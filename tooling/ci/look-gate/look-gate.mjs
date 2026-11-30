@@ -284,6 +284,9 @@ export function measure({ maxText }) {
     }
     return false;
   };
+  // Text on an inactive control (a disabled button, input, select or textarea, or aria-disabled) has no contrast
+  // requirement (WCAG 1.4.3, "Incidental"), and axe's color-contrast skips it the same way.
+  const INACTIVE = 'button:disabled, input:disabled, select:disabled, textarea:disabled, [aria-disabled="true"]';
   const texts = [];
   let probe = 0;
   for (const el of document.querySelectorAll('body *')) {
@@ -334,6 +337,7 @@ export function measure({ maxText }) {
       fontWeight: Number(c.fontWeight) || 400,
       fontFamily: c.fontFamily,
       rects,
+      inactive: Boolean(el.closest(INACTIVE)),
     });
   }
 
@@ -603,6 +607,7 @@ export function contrastFindings(texts, blank, offset = { x: 0, y: 0 }) {
     return worst;
   };
   for (const t of texts) {
+    if (t.inactive) continue;
     const w = worstOf(t);
     const min = policy.minimumFor(t);
     const [r0] = t.rects;
