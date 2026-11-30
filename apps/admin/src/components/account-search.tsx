@@ -98,7 +98,14 @@ export function AccountSearch({ initialQuery = null }: { initialQuery?: string |
       >
         <label>
           Handle or email
-          <input name="account-search" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" spellCheck={false} />
+          <input
+            className="adm-input"
+            name="account-search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+          />
         </label>
         <button type="submit" className="adm-btn" data-tone="primary" disabled={busy}>
           Search

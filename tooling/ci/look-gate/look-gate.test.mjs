@@ -97,6 +97,28 @@ test('contrast: low-contrast text a person sees fails, wherever it is on the pag
   assert.deepEqual(await contrastOn(`<div inert>${GREY}</div>`), FAINT, 'inert content is still drawn');
 });
 
+test('contrast: text on an inactive control is not judged (WCAG 1.4.3); the same text active, or a label, still is', { skip }, async () => {
+  // The console's disabled "Search accounts" and "Propose for approval" (#11477): dimmed because they cannot be pressed,
+  // which WCAG 1.4.3 exempts as an inactive user interface component, as axe's color-contrast does.
+  const style = 'color:#999;background:#fff;border:0;font-size:13px';
+  assert.deepEqual(await contrastOn(`<button class="off" disabled style="${style}">Search accounts</button>`), [], 'a disabled button');
+  assert.deepEqual(
+    await contrastOn(`<span class="aria" role="button" aria-disabled="true" style="${style}">Look up</span>`),
+    [],
+    'an aria-disabled control',
+  );
+  assert.deepEqual(
+    await contrastOn(`<button class="on" style="${style}">Search accounts</button>`),
+    ['button.on "Search accounts" 2.84 < 4.5'],
+    'the same button, active',
+  );
+  assert.deepEqual(
+    await contrastOn(`<label class="lbl" style="${style}">Name <input disabled style="border:0;background:#fff"></label>`),
+    ['label.lbl "Name" 2.84 < 4.5'],
+    'the label beside a disabled input',
+  );
+});
+
 test('contrast: a fixed dock is not measured as the background of text it covers only once vh content grows', { skip }, async () => {
   // /trade/spot's "Market" and /charts' note (22 Nov): a block sized in vh (capped, as the app's clamps are) grows when
   // the viewport is set to the page's height, the page grows past it, and the dock lands on text the bottom padding
