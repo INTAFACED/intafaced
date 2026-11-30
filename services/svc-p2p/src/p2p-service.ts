@@ -1661,21 +1661,47 @@ export class P2pService {
     userId: string;
     tier: string | undefined;
     fiatCurrency: string;
+    /** The jurisdiction gate's verdict on the caller's region, judged by the router; listed last, never re-judged here. */
+    jurisdiction?: PostingCheck;
   }): Promise<{ policy: FiatPostingPolicy; checks: PostingCheck[] }> {
     const fiatCurrency = input.fiatCurrency.toUpperCase();
     const { policy, threshold } = fiatPostingPolicy(this.postingThresholds ?? { status: 'absent' }, fiatCurrency);
-    return { policy, checks: threshold ? postingChecks(threshold, await this.postingFacts(threshold, input.userId, input.tier)) : [] };
+    const checks = threshold
+      ? postingChecks(threshold, await this.postingFacts(threshold, { userId: input.userId, tier: input.tier, fiatCurrency }))
+      : [];
+    const region = input.jurisdiction && (policy === 'thresholds' || policy === 'none') ? [input.jurisdiction] : [];
+    return { policy, checks: [...checks, ...region] };
   }
 
-  /** The level from the request, and the order history only when a threshold needs it. */
-  private async postingFacts(threshold: FiatPostingThreshold, userId: string, tier: string | undefined) {
-    const rates = needsOrderHistory(threshold) ? await completionRates(this.sql, userId) : null;
+  /** The level from the request, the order history only when a threshold needs it, and the open ads only under a quota. */
+  private async postingFacts(
+    threshold: FiatPostingThreshold,
+    { userId, tier, fiatCurrency }: { userId: string; tier: string | undefined; fiatCurrency: string },
+  ) {
+    const [rates, openAds] = await Promise.all([
+      needsOrderHistory(threshold) ? completionRates(this.sql, userId) : null,
+      threshold.maxOnlineAds === undefined ? 0 : this.openAdsIn(userId, fiatCurrency),
+    ]);
     return {
       tier: asKycTier(tier),
       completedOrders: rates?.completedTotal ?? 0,
       countedOrders: rates?.countedTotal ?? 0,
       completionRatePct: rates?.completionRateTotal ?? null,
+      openAds,
     };
+  }
+
+  /** P-ads-merchant-12: the person's open ads in one fiat market (listed or paused), the count its quota caps. */
+  private async openAdsIn(makerId: string, fiatCurrency: string): Promise<number> {
+    const [row] = z
+      .object({ open: z.coerce.number().int() })
+      .array()
+      .parse(
+        await this.sql`
+      SELECT count(*)::int AS open FROM p2p.offers
+       WHERE maker_id = ${makerId} AND fiat_currency = ${fiatCurrency} AND status IN ('active', 'paused')`,
+      );
+    return row?.open ?? 0;
   }
 
   /**
@@ -1694,14 +1720,26 @@ export class P2pService {
       return new P2pError(`${POSTING_THRESHOLDS_SETTING} is not a whole list, so no ad can be posted`, 'p2p.posting_thresholds_invalid');
     }
     if (policy === 'unset') {
-      return new P2pError(`No posting threshold is published for ${fiatCurrency} (${POSTING_THRESHOLDS_SETTING})`, 'p2p.config_unset');
+      return new P2pError(`No posting threshold is published for ${fiatCurrency} (${POSTING_THRESHOLDS_SETTING})`, 'p2p.config_unset', {
+        until: null,
+        currency: fiatCurrency,
+      });
     }
     if (!threshold) return null;
-    const missing = postingChecks(threshold, await this.postingFacts(threshold, makerId, tier)).find((check) => check.state !== 'met');
+    const missing = postingChecks(threshold, await this.postingFacts(threshold, { userId: makerId, tier, fiatCurrency })).find(
+      (check) => check.state !== 'met',
+    );
     return missing
       ? new P2pError(
           `Posting an ad in ${fiatCurrency} needs ${missing.id.replaceAll('_', ' ')} ${missing.required}; nothing was posted`,
           'p2p.posting_threshold_not_met',
+          {
+            until: null,
+            currency: fiatCurrency,
+            check: missing.id,
+            ...(missing.current === null ? {} : { current: missing.current }),
+            ...(missing.required === null ? {} : { required: missing.required }),
+          },
         )
       : null;
   }

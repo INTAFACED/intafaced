@@ -1379,6 +1379,8 @@ import {
   IDENTITY_PROFILE_ANTI_PHISHING_SET,
 } from './identity-profile-procedures.js';
 
+import { IDENTITY_RANK_GET, IDENTITY_RANK_PERKS } from './identity-rank-procedures.js';
+
 import {
   IDENTITY_RECEIVE_CONTACTS_LIST,
   IDENTITY_RECEIVE_CONTACTS_ADD,
@@ -1647,6 +1649,14 @@ import {
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_RESEND,
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_IMPORT,
   NOTIFY_STATUS_PAGE_CONFIGURE,
+  NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISHED,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_POLICY,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CHALLENGE,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_SUBSCRIBE,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CONFIRM,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_GET,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UNSUBSCRIBE,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UPDATE,
 } from './notify-status-page-procedures.js';
 
 import {
@@ -1896,6 +1906,8 @@ import {
 import { PAY_CHECKOUT_STATUS, PAY_CHECKOUT_OPEN } from './pay-checkout-procedures.js';
 
 import { PAY_CONVERSION_LIST, PAY_CONVERSION_GET, PAY_CONVERSION_QUOTE, PAY_CONVERSION_EXECUTE } from './pay-conversion-procedures.js';
+
+import { PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_GET, PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_DECLARE } from './pay-custody-deposit-procedures.js';
 
 import { PAY_DEPOSIT_CREDIT } from './pay-deposit-procedures.js';
 
@@ -2478,6 +2490,20 @@ import {
   SUPPORT_ACCOUNT_FREEZE_RECORDS,
 } from './support-account-freeze.js';
 
+import { SUPPORT_AWAITING_MINE } from './support-awaiting-mine-procedures.js';
+
+import { SUPPORT_CHAT_AVAILABILITY } from './support-chat-availability-procedures.js';
+
+import { SUPPORT_CHAT_CLOSE } from './support-chat-close-procedures.js';
+
+import { SUPPORT_CHAT_CONTINUE_BY_EMAIL } from './support-chat-continue-by-email-procedures.js';
+
+import { SUPPORT_CHAT_OPEN } from './support-chat-open-procedures.js';
+
+import { SUPPORT_CHAT_POLL } from './support-chat-poll-procedures.js';
+
+import { SUPPORT_CHAT_SEND } from './support-chat-send-procedures.js';
+
 import {
   SUPPORT_CATEGORIES,
   SUPPORT_CREATE,
@@ -2574,6 +2600,16 @@ import {
   SUPPORT_HELP_CENTRE,
   SUPPORT_DESK_HELP_CENTRE_TRANSLATIONS,
 } from './support-desk-settings-procedures.js';
+
+import { SUPPORT_GUEST_CREATE } from './support-guest-create-procedures.js';
+
+import { SUPPORT_GUEST_REPLY } from './support-guest-reply-procedures.js';
+
+import { SUPPORT_GUEST_THREAD } from './support-guest-thread-procedures.js';
+
+import { SUPPORT_GUEST_VERIFY } from './support-guest-verify-procedures.js';
+
+import { SUPPORT_KB_SECTION } from './support-kb-section-procedures.js';
 
 import { SUPPORT_LIST_QUEUE, SUPPORT_LIST_ALL } from './support-list-queue-procedures.js';
 
@@ -2794,6 +2830,8 @@ import { TRADE_RFQ_GET, TRADE_RFQ_ACCEPT, TRADE_RFQ_EXPIRE, TRADE_RFQ_QUOTE, TRA
 import { RISK_ALERTS_GET, RISK_ALERTS_SET, RISK_ALERTS_OFF, RISK_ALERTS_LIST } from './trade-risk-alerts-procedures.js';
 
 import { TRADE_SIGNALS_WEBHOOKS_CREATE, TRADE_SIGNALS_WEBHOOKS_LIST } from './trade-signals-procedures.js';
+
+import { TRADE_STAFF_ACCESS_MINE } from './trade-staff-access-procedures.js';
 
 import { TRADE_VENUE_DEMO } from './trade-venue-demo-procedures.js';
 
@@ -4253,6 +4291,8 @@ const part_identity_profile_procedures: readonly ProcedureRecord[] = [
   IDENTITY_PROFILE_ANTI_PHISHING_SET,
 ];
 
+const part_identity_rank_procedures: readonly ProcedureRecord[] = [IDENTITY_RANK_GET, IDENTITY_RANK_PERKS];
+
 const part_identity_receive_contacts_procedures: readonly ProcedureRecord[] = [
   IDENTITY_RECEIVE_CONTACTS_LIST,
   IDENTITY_RECEIVE_CONTACTS_ADD,
@@ -4529,6 +4569,14 @@ const part_notify_status_page_procedures: readonly ProcedureRecord[] = [
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_RESEND,
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_IMPORT,
   NOTIFY_STATUS_PAGE_CONFIGURE,
+  NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISHED,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_POLICY,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CHALLENGE,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_SUBSCRIBE,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CONFIRM,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_GET,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UNSUBSCRIBE,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UPDATE,
 ];
 
 const part_notify_telegram_procedures: readonly ProcedureRecord[] = [
@@ -4793,6 +4841,11 @@ const part_pay_conversion_procedures: readonly ProcedureRecord[] = [
   PAY_CONVERSION_GET,
   PAY_CONVERSION_QUOTE,
   PAY_CONVERSION_EXECUTE,
+];
+
+const part_pay_custody_deposit_procedures: readonly ProcedureRecord[] = [
+  PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_GET,
+  PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_DECLARE,
 ];
 
 const part_pay_deposit_procedures: readonly ProcedureRecord[] = [PAY_DEPOSIT_CREDIT];
@@ -5388,6 +5441,20 @@ const part_support_account_freeze: readonly ProcedureRecord[] = [
   SUPPORT_ACCOUNT_FREEZE_RECORDS,
 ];
 
+const part_support_awaiting_mine_procedures: readonly ProcedureRecord[] = [SUPPORT_AWAITING_MINE];
+
+const part_support_chat_availability_procedures: readonly ProcedureRecord[] = [SUPPORT_CHAT_AVAILABILITY];
+
+const part_support_chat_close_procedures: readonly ProcedureRecord[] = [SUPPORT_CHAT_CLOSE];
+
+const part_support_chat_continue_by_email_procedures: readonly ProcedureRecord[] = [SUPPORT_CHAT_CONTINUE_BY_EMAIL];
+
+const part_support_chat_open_procedures: readonly ProcedureRecord[] = [SUPPORT_CHAT_OPEN];
+
+const part_support_chat_poll_procedures: readonly ProcedureRecord[] = [SUPPORT_CHAT_POLL];
+
+const part_support_chat_send_procedures: readonly ProcedureRecord[] = [SUPPORT_CHAT_SEND];
+
 const part_support_customer_procedures: readonly ProcedureRecord[] = [
   SUPPORT_CATEGORIES,
   SUPPORT_CREATE,
@@ -5484,6 +5551,16 @@ const part_support_desk_settings_procedures: readonly ProcedureRecord[] = [
   SUPPORT_HELP_CENTRE,
   SUPPORT_DESK_HELP_CENTRE_TRANSLATIONS,
 ];
+
+const part_support_guest_create_procedures: readonly ProcedureRecord[] = [SUPPORT_GUEST_CREATE];
+
+const part_support_guest_reply_procedures: readonly ProcedureRecord[] = [SUPPORT_GUEST_REPLY];
+
+const part_support_guest_thread_procedures: readonly ProcedureRecord[] = [SUPPORT_GUEST_THREAD];
+
+const part_support_guest_verify_procedures: readonly ProcedureRecord[] = [SUPPORT_GUEST_VERIFY];
+
+const part_support_kb_section_procedures: readonly ProcedureRecord[] = [SUPPORT_KB_SECTION];
 
 const part_support_list_queue_procedures: readonly ProcedureRecord[] = [SUPPORT_LIST_QUEUE, SUPPORT_LIST_ALL];
 
@@ -5716,6 +5793,8 @@ const part_trade_risk_alerts_procedures: readonly ProcedureRecord[] = [RISK_ALER
 
 const part_trade_signals_procedures: readonly ProcedureRecord[] = [TRADE_SIGNALS_WEBHOOKS_CREATE, TRADE_SIGNALS_WEBHOOKS_LIST];
 
+const part_trade_staff_access_procedures: readonly ProcedureRecord[] = [TRADE_STAFF_ACCESS_MINE];
+
 const part_trade_venue_demo_procedures: readonly ProcedureRecord[] = [TRADE_VENUE_DEMO];
 
 const part_trade_venue_order_labels_procedures: readonly ProcedureRecord[] = [VENUE_ORDER_LABELS_LIST];
@@ -5946,6 +6025,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_oauth_procedures,
   ...part_identity_preferences_procedures,
   ...part_identity_profile_procedures,
+  ...part_identity_rank_procedures,
   ...part_identity_receive_contacts_procedures,
   ...part_identity_recipients_procedures,
   ...part_identity_recovery_procedures,
@@ -6014,6 +6094,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_pay_allowlist_procedures,
   ...part_pay_checkout_procedures,
   ...part_pay_conversion_procedures,
+  ...part_pay_custody_deposit_procedures,
   ...part_pay_deposit_procedures,
   ...part_pay_founder_admin_procedures,
   ...part_pay_founder_admin_registries_procedures,
@@ -6068,9 +6149,21 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_quant_template_procedures,
   ...part_quant_tier_procedures,
   ...part_support_account_freeze,
+  ...part_support_awaiting_mine_procedures,
+  ...part_support_chat_availability_procedures,
+  ...part_support_chat_close_procedures,
+  ...part_support_chat_continue_by_email_procedures,
+  ...part_support_chat_open_procedures,
+  ...part_support_chat_poll_procedures,
+  ...part_support_chat_send_procedures,
   ...part_support_customer_procedures,
   ...part_support_desk_procedures,
   ...part_support_desk_settings_procedures,
+  ...part_support_guest_create_procedures,
+  ...part_support_guest_reply_procedures,
+  ...part_support_guest_thread_procedures,
+  ...part_support_guest_verify_procedures,
+  ...part_support_kb_section_procedures,
   ...part_support_list_queue_procedures,
   ...part_support_official_channels_procedures,
   ...part_support_read_grants,
@@ -6104,6 +6197,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_rfq_procedures,
   ...part_trade_risk_alerts_procedures,
   ...part_trade_signals_procedures,
+  ...part_trade_staff_access_procedures,
   ...part_trade_venue_demo_procedures,
   ...part_trade_venue_order_labels_procedures,
   ...part_ws_procedures,

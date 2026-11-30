@@ -122,14 +122,46 @@ describe('svc-p2p posting thresholds at post, and the posting checklist (P-ads-m
       { id: 'completed_orders', state: 'not_met', current: '0', required: '1', reason: 'p2p.posting_threshold_not_met' },
       { id: 'completion_rate', state: 'unknown', current: null, required: '90', reason: 'p2p.completion_rate_none' },
     ]);
-    await expect(p2p.createOffer(ad())).rejects.toMatchObject({ code: 'p2p.posting_threshold_not_met' });
+    // The refusal names the first unmet check with both numbers, as the checklist shows them.
+    await expect(p2p.createOffer(ad())).rejects.toMatchObject({
+      code: 'p2p.posting_threshold_not_met',
+      limit: { until: null, currency: 'EUR', check: 'completed_orders', current: '0', required: '1' },
+    });
     expect(await offers()).toHaveLength(0);
+  });
+
+  it('caps the open ads in a fiat market, counting listed and paused ads in that fiat only', async () => {
+    const p2p = service(parsePostingThresholds(JSON.stringify({ EUR: { maxOnlineAds: '1' }, USD: 'none' })));
+    await expect(p2p.createOffer(ad('USD'))).resolves.toMatchObject({ status: 'active' });
+    const first = await p2p.createOffer(ad('EUR'));
+    expect((await p2p.postingEligibility({ userId: MAKER, tier: 'basic', fiatCurrency: 'EUR' })).checks).toEqual([
+      { id: 'online_ads', state: 'not_met', current: '1', required: '1', reason: 'p2p.posting_threshold_not_met' },
+    ]);
+    await expect(p2p.createOffer(ad('EUR'))).rejects.toMatchObject({
+      code: 'p2p.posting_threshold_not_met',
+      limit: { check: 'online_ads', current: '1', required: '1' },
+    });
+    await p2p.closeOffer(first.id, MAKER);
+    await expect(p2p.createOffer(ad('EUR'))).resolves.toMatchObject({ status: 'active' });
+  });
+
+  it('lists the region the router judged after the thresholds, and under "none", never for an unset fiat', async () => {
+    const region = { id: 'jurisdiction' as const, state: 'met' as const, current: 'DE', required: null, reason: 'region.allowed' };
+    const p2p = service();
+    expect(
+      (await p2p.postingEligibility({ userId: MAKER, tier: 'basic', fiatCurrency: 'EUR', jurisdiction: region })).checks.at(-1),
+    ).toEqual(region);
+    expect((await p2p.postingEligibility({ userId: MAKER, tier: 'basic', fiatCurrency: 'USD', jurisdiction: region })).checks).toEqual([
+      region,
+    ]);
+    expect((await p2p.postingEligibility({ userId: MAKER, tier: 'basic', fiatCurrency: 'GBP', jurisdiction: region })).checks).toEqual([]);
   });
 
   it('refuses a fiat with nothing published naming it, posts under "none", and refuses every post on a broken list', async () => {
     const unset = service().createOffer(ad('GBP'));
     await expect(unset).rejects.toMatchObject({ code: 'p2p.config_unset' });
     await expect(unset).rejects.toThrow('GBP');
+    await expect(unset).rejects.toMatchObject({ limit: { until: null, currency: 'GBP' } });
     await expect(service({ status: 'absent' }).createOffer(ad('EUR'))).rejects.toMatchObject({ code: 'p2p.config_unset' });
     await expect(service().createOffer(ad('USD', undefined))).resolves.toMatchObject({ status: 'active' });
     await expect(service(parsePostingThresholds('{"EUR":{}}')).createOffer(ad('USD'))).rejects.toMatchObject({
