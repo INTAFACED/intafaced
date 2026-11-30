@@ -1,12 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { betaRoomList } from '../../../app/beta-volt';
 import { betaHidden } from '../../../app/feature-registry';
 import { rooms } from '../../../app/navigation';
 import betaScreens from '../../../app/beta-screens.json';
-import { WorkbenchLink } from './WorkbenchLink';
+import * as chartPanel from './ChartPanel';
+
+/** Read off the module so this file loads before the link exists and fails by its own expect. */
+const WorkbenchLink = (chartPanel as Record<string, unknown>).WorkbenchLink as ((props: { symbol: string }) => ReactElement) | undefined;
 
 // A person on the beta reaches the chart workbench from the menus. Trade's Markets opens the spot desk, and the
 // desk's chart offers its market's workbench, `/charts/<pair>`, a room the beta shows.
@@ -16,6 +20,8 @@ afterEach(() => vi.unstubAllGlobals());
 describe("the spot desk's way to the chart workbench", () => {
   it("links to the desk market's workbench, and the beta keeps the link", () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+    expect(WorkbenchLink).toBeTypeOf('function');
+    if (!WorkbenchLink) return;
     for (const [symbol, href] of [
       ['PURR-USDC', '/charts/PURR-USDC'],
       ['BTC/USDT', '/charts/BTC-USDT'],

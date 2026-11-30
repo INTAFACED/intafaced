@@ -14,7 +14,7 @@ import { placesOf } from './text';
 import { MarketRulesList } from './MarketRules';
 import { zoneName } from './time';
 import { flowCopy } from './order-flow-copy';
-import { WorkbenchLink } from './WorkbenchLink';
+import { chartsHref } from '../../charts/workbench';
 import { FEATURESETS, describeFeatureset } from '../../charts/featureset';
 import { CHART_SETTING_DEFAULT, CHART_SETTING_KEY, isChartSetting, type ChartSetting } from './chart-setting';
 
@@ -34,6 +34,16 @@ interface Props {
 const intervalLabel = (interval: ChartInterval) => (interval === '1d' ? '1D' : interval === '1w' ? '1W' : interval);
 
 /** Centre top (UI-SPEC 5.7): Chart and Info tabs, interval toolbar, candles or line, full screen. */
+/** The desk market's chart workbench, `/charts/<pair>`: the way from the spot desk (and so from Trade's Markets) to the full chart. */
+export function WorkbenchLink({ symbol }: { symbol: string }) {
+  const { t } = flowCopy.useCopy();
+  return (
+    <a className="lt-link" data-testid="dk-open-workbench" href={chartsHref(symbol.replace('/', '-'))}>
+      {t('Full chart')}
+    </a>
+  );
+}
+
 export const ChartPanel = memo(function ChartPanel({ market, openOrders, fills, domOpen, onToggleDom, trade, requestedInterval }: Props) {
   const { t } = deskCopy.useCopy();
   const flow = flowCopy.useCopy();
