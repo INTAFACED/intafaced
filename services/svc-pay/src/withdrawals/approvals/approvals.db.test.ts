@@ -8,7 +8,8 @@ import { MemoryLedger, formatAmount, parseAmount as amt, userAvailable, withdraw
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PayError } from '../../payment-service.js';
 import { CardSandboxAdapter } from '../../rails/card-sandbox.js';
-import type { RailAdapter } from '../../rails/rail-adapter.js';
+import { MemoryChain } from '../../rails/chain-port.js';
+import { CryptoNativeAdapter } from '../../rails/crypto-native.js';
 import { RailRegistry } from '../../rails/registry.js';
 import { UserMoneyService } from '../../user-money-service.js';
 import { SendOutDoor } from '../send-out/door.js';
@@ -564,18 +565,7 @@ describe('multi-approval withdrawals (real Postgres)', () => {
         settleDepth: 2,
         destinations: { check: async () => ({ state: 'ready', destinationId: null, coolingOffEndsAt: null }) },
       });
-      const unused = async (): Promise<never> => {
-        throw new Error('the request sends nothing itself');
-      };
-      const cryptoRail: RailAdapter = {
-        id: 'crypto-native',
-        capabilities: ['payout'],
-        authorize: unused,
-        capture: unused,
-        refund: unused,
-        payout: unused,
-        health: async () => ({ ok: true, checkedAt: new Date() }),
-      };
+      const cryptoRail = new CryptoNativeAdapter({ chain: new MemoryChain(), secret: SECRET, minConfirmations: 2, toleranceSeconds: 300 });
       const wired = new UserMoneyService(db.sql, ledger, new RailRegistry([cryptoRail]), {
         operatorCreditRails: [],
         sendOut,
