@@ -19,7 +19,7 @@ import { assertEmailProved } from '../email-proof.js';
 import { MatchingNoBookError, type EngineDepth } from '../matching-client.js';
 import { presentAlgoProgress, type AlgoProgressView, type CreateTwapInput, type TwapParent } from '../../algo/index.js';
 import type { PovBasis } from '../../algo/types.js';
-import type { ChaseChildState } from '../../algo/twap-engine.js';
+import type { AlgoTickReport, ChaseChildState } from '../../algo/twap-engine.js';
 import { captureAlgoPlaceGrant, parseAlgoPlaceGrant, principalFromAlgoGrant } from '../../algo/durable-principal.js';
 import { assertBotVerification } from '../../algo/bots-verification.js';
 import { gateAlgoCreate } from '../../algo/create-gate.js';
@@ -464,8 +464,8 @@ export async function tickAlgo(svc: TradeServiceInternal, parentId: string) {
   return result;
 }
 
-/** Drive all active algos once. Hydrates durable active parents first. */
-export async function tickAllAlgos(svc: TradeServiceInternal) {
+/** Drive all active algos once. Hydrates durable active parents first. Answers what each parent's tick did. */
+export async function tickAllAlgos(svc: TradeServiceInternal): Promise<AlgoTickReport[]> {
   const active = await svc.algoStore.listActive();
   for (const rec of active) {
     if (!svc.algo.get(rec.parent.id)) {
@@ -473,11 +473,12 @@ export async function tickAllAlgos(svc: TradeServiceInternal) {
     }
     svc.installAlgoPlaceGrant(rec);
   }
-  await svc.algo.tickAll();
+  const reports = await svc.algo.tickAll();
   for (const rec of active) {
     const live = svc.algo.get(rec.parent.id);
     if (live) await persistAlgoMutation(svc.algo, svc.algoStore, live);
   }
+  return reports;
 }
 
 /**
