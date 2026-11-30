@@ -14,6 +14,7 @@ import { placesOf } from './text';
 import { MarketRulesList } from './MarketRules';
 import { zoneName } from './time';
 import { flowCopy } from './order-flow-copy';
+import { WorkbenchLink } from './WorkbenchLink';
 import { FEATURESETS, describeFeatureset } from '../../charts/featureset';
 import { CHART_SETTING_DEFAULT, CHART_SETTING_KEY, isChartSetting, type ChartSetting } from './chart-setting';
 
@@ -156,6 +157,7 @@ export const ChartPanel = memo(function ChartPanel({ market, openOrders, fills, 
               />
             </div>
             <div className="lt-row">
+              <WorkbenchLink symbol={market.symbol} />
               {onToggleDom ? (
                 <button type="button" aria-pressed={domOpen === true} data-testid="dk-open-dom" onClick={onToggleDom}>
                   {domOpen ? flow.t('Close DOM') : flow.t('Open DOM')}
