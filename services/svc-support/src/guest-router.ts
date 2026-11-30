@@ -1,16 +1,11 @@
-import { supportCommentSchema } from '@intafaced/contracts/support';
-import {
-  supportGuestCreateInputSchema,
-  supportGuestCreateResultSchema,
-  supportGuestReplyInputSchema,
-  supportGuestThreadInputSchema,
-  supportGuestThreadSchema,
-  supportGuestVerifyInputSchema,
-  supportGuestVerifyResultSchema,
-} from '@intafaced/contracts/support-guest';
-import { publicProcedure } from '@intafaced/contracts/trpc';
 import type { GuestRequests } from './guest-requests.js';
 import { SupportError } from './support-service.js';
+import { SUPPORT_GUEST_CREATE } from '@intafaced/contracts/support-guest-create-procedures';
+import { mountRecord } from '@intafaced/contracts/procedure-mount';
+import { supportRefusal } from './record-refusal.js';
+import { SUPPORT_GUEST_THREAD } from '@intafaced/contracts/support-guest-thread-procedures';
+import { SUPPORT_GUEST_REPLY } from '@intafaced/contracts/support-guest-reply-procedures';
+import { SUPPORT_GUEST_VERIFY } from '@intafaced/contracts/support-guest-verify-procedures';
 
 /**
  * The guest path (SP-tickets-01): public calls, no session. `GuestRequests` checks the tokens. The tokens travel in the body of a POST, never in an address. With no guest path wired, every call refuses
@@ -26,21 +21,9 @@ export function guestProcedures(guests: GuestRequests | undefined, mapError: (er
     }
   };
   return {
-    guestCreate: publicProcedure
-      .input(supportGuestCreateInputSchema)
-      .output(supportGuestCreateResultSchema)
-      .mutation(({ input }) => run((g) => g.create(input))),
-    guestVerify: publicProcedure
-      .input(supportGuestVerifyInputSchema)
-      .output(supportGuestVerifyResultSchema)
-      .mutation(({ input }) => run((g) => g.verify(input))),
-    guestThread: publicProcedure
-      .input(supportGuestThreadInputSchema)
-      .output(supportGuestThreadSchema)
-      .mutation(({ input }) => run((g) => g.thread(input))),
-    guestReply: publicProcedure
-      .input(supportGuestReplyInputSchema)
-      .output(supportCommentSchema)
-      .mutation(({ input }) => run((g) => g.reply(input))),
+    guestCreate: mountRecord(SUPPORT_GUEST_CREATE, ({ input }) => run((g) => g.create(input)), supportRefusal),
+    guestVerify: mountRecord(SUPPORT_GUEST_VERIFY, ({ input }) => run((g) => g.verify(input)), supportRefusal),
+    guestThread: mountRecord(SUPPORT_GUEST_THREAD, ({ input }) => run((g) => g.thread(input)), supportRefusal),
+    guestReply: mountRecord(SUPPORT_GUEST_REPLY, ({ input }) => run((g) => g.reply(input)), supportRefusal),
   };
 }

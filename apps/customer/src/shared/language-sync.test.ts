@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ApiClient } from './api';
+import { IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 import type { UiLocale } from './locale';
 import { accountDisplayRequestId, createLanguageSync } from './language-sync';
 
@@ -131,15 +132,11 @@ describe('language sync (RC-home-ia-05)', () => {
   it('a replay of one request id returns the first result; the same id with other contents conflicts and is never applied', async () => {
     const server = accountServer();
     const body = { namespace: 'account.display', value: { locale: 'es', displayCurrency: null }, ifVersion: 0, clientRequestId: 'k1' };
-    const mutate = server.api.mutate.bind(server.api) as (
-      m: string,
-      p: string,
-      i: unknown,
-    ) => Promise<{ ok: boolean; data?: { version: number } }>;
-    const first = await mutate('identity', 'preferences.set', body);
-    const replay = await mutate('identity', 'preferences.set', body);
+    const set = (input: typeof body) => server.api.call(IDENTITY_PREFERENCES_SET, input);
+    const first = await set(body);
+    const replay = await set(body);
     expect(replay).toEqual(first);
-    const other = await mutate('identity', 'preferences.set', { ...body, value: { locale: 'fr', displayCurrency: null } });
+    const other = await set({ ...body, value: { locale: 'fr', displayCurrency: null } });
     expect(other.ok).toBe(false);
     expect(server.record()).toEqual({ version: 1, value: { locale: 'es', displayCurrency: null } });
     expect(accountDisplayRequestId('U1', 0)).toBe(accountDisplayRequestId('u1', 0));
