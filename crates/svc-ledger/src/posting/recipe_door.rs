@@ -1647,7 +1647,7 @@ fn reward_pay(input: &Json) -> Result<Request, String> {
     })
 }
 
-/// `sweepFeesToRewards`: a module's fee revenue into the rewards engine (the record takes only `bank`'s).
+/// `sweepFeesToRewards`: a module's fee revenue into the rewards engine (svc-bank's `bank`, or an affiliate fee's own module).
 fn sweep_fees_to_rewards(input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
     require_positive("fee sweep amount", amount)?;

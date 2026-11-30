@@ -558,7 +558,7 @@ FIELDS.rewardPay = {
 };
 FIELDS.sweepFeesToRewards = {
   windowId: ['w', 'w'.repeat(128), 'w'.repeat(129), 'a b', '', 7, null],
-  sourceModule: ['trade', 'Bank', '', null],
+  sourceModule: ['trade', 'Bank', '', 'm'.repeat(32), 'm'.repeat(33), 'fees:bank', 7, null],
   assetId: ASSETS,
   amount: SOME_AMOUNTS,
 };
@@ -580,6 +580,22 @@ const BODIES_2 = [
   { recipe: 'deposit', input: { ...DEPOSIT, railRef: `cash-out-return:${SPACE}` } },
   { recipe: 'deposit', input: { ...DEPOSIT, rail: 'r'.repeat(60), railRef: 'r'.repeat(131) } },
   { recipe: 'deposit', input: { ...DEPOSIT, rail: 'r'.repeat(60), railRef: 'r'.repeat(132) } },
+  // svc-identity's affiliate payout (`affiliates/payout-engine.ts`): one sweep from the fee's own module and one payout
+  // per row, both keyed by the row (`affiliate:<feeEventId>:<beneficiary>:h<hop>`).
+  ...['trade', 'pay', 'identity'].map((sourceModule) => ({
+    recipe: 'sweepFeesToRewards',
+    input: { windowId: `affiliate:fill-7:${PAYEE}:h1`, sourceModule, assetId: 'USDT', amount: '1.25' },
+  })),
+  {
+    recipe: 'rewardPay',
+    input: {
+      rewardId: `affiliate:fill-7:${PAYEE}:h1`,
+      userId: PAYEE,
+      assetId: 'USDT',
+      amount: '1.25',
+      reason: 'identity.affiliate.commission',
+    },
+  },
   // One recipe's inputs under another's name.
   { recipe: 'loanDraw', input: COLLATERAL },
   { recipe: 'loanCollateralLock', input: DRAW },

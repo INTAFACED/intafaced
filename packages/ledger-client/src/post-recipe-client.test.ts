@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { MemoryLedger } from './memory-ledger.js';
-import { formatAmount } from './money.js';
+import { formatAmount, parseAmount } from './money.js';
 import { classifyPostOutcome } from './post-outcome.js';
 import { LEDGER_ACK_INVALID_MESSAGE } from './http-client.js';
 import { recipes } from './recipes/index.js';
@@ -414,7 +414,47 @@ describe("postRecipeRequest: svc-bank's loans, business, ramp and cashback recip
     refusesInput({ recipe: 'deposit', input: { ...RAMP, railRef: 'r', confirmed: false } });
     refusesInput({ recipe: 'withdrawHold', input: { ...WITHDRAW, fee: '0.1' } });
     refusesInput({ recipe: 'withdrawSettle', input: { ...WITHDRAW, amount: '0' } });
-    refusesInput({ recipe: 'sweepFeesToRewards', input: { windowId: 'w', sourceModule: 'trade', assetId: 'USDC', amount: '1' } });
+    refusesInput({ recipe: 'sweepFeesToRewards', input: { windowId: 'w', sourceModule: 'Trade', assetId: 'USDC', amount: '1' } });
+    refusesInput({ recipe: 'sweepFeesToRewards', input: { windowId: 'w', sourceModule: 'm'.repeat(33), assetId: 'USDC', amount: '1' } });
+  });
+});
+
+describe("postRecipeRequest: svc-identity's affiliate payout is the registry's, key and body", () => {
+  const BENEFICIARY = '33333333-3333-4333-8333-333333333333';
+  const ROW_KEY = `affiliate:fill-7:${BENEFICIARY}:h1`;
+
+  it("the sweep from the fee's own module and the payout are exactly the registry recipes, under the keys svc-identity expects", () => {
+    for (const sourceModule of ['trade', 'pay', 'identity', 'bank']) {
+      const { request } = postRecipeRequest({
+        recipe: 'sweepFeesToRewards',
+        input: { windowId: ROW_KEY, sourceModule, assetId: 'USDT', amount: '12.5' },
+      });
+      expect(request).toEqual(
+        recipes.sweepFeesToRewards({ windowId: ROW_KEY, sourceModule, assetId: 'USDT', amount: parseAmount('12.5') }),
+      );
+      expect(request.idempotencyKey).toBe(`token.fee.sweep:${ROW_KEY}:${sourceModule}:USDT`);
+    }
+    const { request } = postRecipeRequest({
+      recipe: 'rewardPay',
+      input: { rewardId: ROW_KEY, userId: BENEFICIARY, assetId: 'USDT', amount: '12.5', reason: 'identity.affiliate.commission' },
+    });
+    expect(request).toEqual(
+      recipes.rewardPay({
+        rewardId: ROW_KEY,
+        userId: BENEFICIARY,
+        assetId: 'USDT',
+        amount: parseAmount('12.5'),
+        reason: 'identity.affiliate.commission',
+      }),
+    );
+    expect(request.idempotencyKey).toBe(`reward:${ROW_KEY}`);
+  });
+
+  it('svc-identity may call the door, and holds a grant for both recipes', () => {
+    expect(LEDGER_POST_RECIPE.access.callers).toContain('svc-identity');
+    const grants = LEDGER_POST_ALLOWLIST['svc-identity'] as Record<string, unknown>;
+    expect(grants.sweepFeesToRewards).toBeDefined();
+    expect(grants.rewardPay).toBeDefined();
   });
 });
 

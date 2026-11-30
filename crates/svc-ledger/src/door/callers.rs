@@ -21,7 +21,10 @@ pub const DOOR_CALLERS: [(&str, &[&str]); 23] = [
             "svc-trade",
         ],
     ),
-    ("postRecipe", &["svc-academy", "svc-agents", "svc-bank"]),
+    (
+        "postRecipe",
+        &["svc-academy", "svc-agents", "svc-bank", "svc-identity"],
+    ),
     (
         "balance",
         &[
