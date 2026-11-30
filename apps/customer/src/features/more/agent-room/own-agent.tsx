@@ -1075,7 +1075,7 @@ function Sessions({
  * Every run asked of this agent, newest first: admitted with its exact cost, refused with its reason and 0, or a tool call
  * a rule holds for the person, waiting for approval, which has not run and cost 0 (AG-approvals-01).
  */
-export function Runs({ agent, version = 0 }: { agent: OwnAgent; version?: number }) {
+function Runs({ agent, version = 0 }: { agent: OwnAgent; version?: number }) {
   const api = useApi();
   const { t } = agentBuilderCopy.useCopy();
   const tools = agentGuardrailsCopy.useCopy().t;

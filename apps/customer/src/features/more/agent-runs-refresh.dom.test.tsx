@@ -17,7 +17,7 @@ vi.mock('../../shared/preferences', async (original) => {
 vi.mock('../session/session', () => {
   const answer = async (_service: string, procedure: string) => {
     reads[procedure] = (reads[procedure] ?? 0) + 1;
-    return answers[procedure];
+    return answers[procedure] ?? { ok: false, reason: 'unreachable', message: 'TEST: not answered here' };
   };
   const api = {
     query: answer,
@@ -40,9 +40,21 @@ vi.mock('../session/session', () => {
   return { useApi: () => api, useSession: () => ({ userId: 'u-test' }) };
 });
 
-const { Runs } = await import('./agent-room/own-agent');
+const { OwnAgentPage } = await import('./AgentBuilder');
 
-const AGENT = { id: '11111111-1111-4111-8111-111111111111' } as OwnAgent;
+const AGENT: OwnAgent = {
+  id: '11111111-1111-4111-8111-111111111111',
+  template: 'TEST',
+  name: 'TEST agent',
+  instructions: '',
+  tools: [],
+  perSessionCap: null,
+  version: 1,
+  state: 'draft',
+  findings: [],
+  createdAt: '2026-12-01T00:00:00.000Z',
+  updatedAt: '2026-12-01T00:00:00.000Z',
+};
 const RUN = {
   id: '22222222-2222-4222-8222-222222222222',
   ask: 'TEST ask',
@@ -61,11 +73,19 @@ describe('the Runs panel while a background run is going (#7533)', () => {
   it('reads the run again until it ends, so a run stopped at its next step reads Stopped without a reload, then stops reading', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
     try {
-      answers = { 'own.runs': { ok: true, data: [] }, 'own.backgroundRuns': { ok: true, data: [running] } };
+      answers = {
+        'own.get': { ok: true, data: AGENT },
+        'own.runs': { ok: true, data: [] },
+        'own.backgroundRuns': { ok: true, data: [running] },
+      };
       const host = document.createElement('div');
       document.body.append(host);
       const root = createRoot(host);
-      await act(async () => root.render(<Runs agent={AGENT} />));
+      await act(async () => root.render(<OwnAgentPage id={AGENT.id} />));
+      await act(async () => vi.advanceTimersByTimeAsync(0));
+      const tab = [...host.querySelectorAll<HTMLElement>('[role="tab"], button')].find((el) => el.textContent === 'Runs');
+      expect(tab).toBeDefined();
+      await act(async () => tab!.click());
       await act(async () => vi.advanceTimersByTimeAsync(0));
       expect(row(host)).toContain('Running in the background (TEST): step 29 of 6000');
 
