@@ -272,8 +272,9 @@ export async function selectOfferBoard(sql: Sql, filter: BoardFilter): Promise<B
          ${filter.methodId ?? null}::text IS NULL
          OR EXISTS (
            SELECT 1 FROM jsonb_array_elements(methods) elem
-            WHERE elem #>> '{}' = ${filter.methodId ?? null}
-               OR elem->>'id' = ${filter.methodId ?? null}
+            -- Case is not meaning (README, Payment methods): the maker's own spelling matches the canonical id.
+            WHERE lower(btrim(elem #>> '{}')) = lower(btrim(${filter.methodId ?? null}))
+               OR lower(btrim(elem->>'id')) = lower(btrim(${filter.methodId ?? null}))
          )
        )
        AND (
