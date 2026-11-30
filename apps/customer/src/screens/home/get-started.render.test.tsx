@@ -24,11 +24,12 @@ describe('Your next step: the step bar', () => {
   it('makes each step label a link to the same place as its row', () => {
     const html = renderToString(<GetStarted steps={steps} onHide={() => {}} />);
     const bar = labels(html);
-    const links = [...bar.matchAll(/<a [^>]*href="([^"]*)"[^>]*data-step="([^"]*)"[^>]*>(.*?)<\/a>/gs)].map((m) => ({
+    const links = [...bar.matchAll(/<a [^>]*href="([^"]*)"[^>]*data-label-step="([^"]*)"[^>]*>(.*?)<\/a>/gs)].map((m) => ({
       href: (m[1] ?? '').replaceAll('&amp;', '&'),
       step: m[2],
     }));
     expect(links).toEqual(steps.map((step) => ({ href: step.href, step: step.id })));
+    expect(html.match(/ data-step="/g)).toHaveLength(steps.length);
     expect(bar).toMatch(/href="\/notifications\?view=alerts"[^>]*>[^<]*(<[^>]*>)*Price alert/);
   });
 
