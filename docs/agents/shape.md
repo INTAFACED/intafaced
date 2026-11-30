@@ -23,9 +23,9 @@ What fails the other way: `garden/no-cross-feature-import` (an import that reach
 
 ## 3. Each piece of state: one owner
 
-Each service owns its tables and its settings; another service asks it through a record (rule 1) or an event declared in `packages/events/src/catalog.ts`. Only the ledger posts, and only through `packages/ledger-client/src/recipes/`. Only svc-identity owns people and freezes one account; the platform-wide posting freeze belongs to svc-ledger.
+Each service owns its tables and its settings; another service asks it through a record (rule 1) or an event declared in `packages/events/src/catalog.ts`. Only the ledger posts, and only through `packages/ledger-client/src/recipes/`: a service names the recipe and its inputs on the ledger's `postRecipe` door (`packages/ledger-client/src/post-recipe-client.ts`), never a post it built. Only svc-identity owns people and freezes one account; the platform-wide posting freeze belongs to svc-ledger.
 
-What fails the other way: `tooling/ci/boundary-scan.mjs` (one service's SQL on another's schema, a dependency on or import from another service), `pnpm scan:custody` (`tooling/ci/custody-scan.mjs`: a Protocol Plane service importing a ledger write recipe).
+What fails the other way: `tooling/ci/boundary-scan.mjs` (one service's SQL on another's schema, a dependency on or import from another service), `pnpm scan:custody` (`tooling/ci/custody-scan.mjs`: a Protocol Plane service importing a ledger write recipe), `garden/no-raw-ledger-post` (a `<ledger>.post(` the caller built; the ones on main are each file's ceiling).
 
 ## 4. One way to do each thing in the app
 
