@@ -27,7 +27,6 @@ import {
   PAYMENT_UNCONFIRMED,
   RewardPayer,
   SEND_UNANSWERED,
-  WAITS_ON_UNKNOWN_PAYMENT,
   WALLET_SHORT,
   rewardsPaidToWallet,
   unitsOf,
@@ -664,7 +663,7 @@ if (!db) {
       expect(await recordOf(missed.rewardKey)).toMatchObject({ state: 'owed', payout: null });
       expect(await recordOf(later.rewardKey)).toMatchObject({
         state: 'owed',
-        reason: WAITS_ON_UNKNOWN_PAYMENT,
+        reason: 'campaigns.reward_waits_on_unknown_payment',
         payout: null,
       });
       expect(world.transfers.filter((t) => t.to === MY_WALLET)).toEqual([]);
@@ -681,7 +680,7 @@ if (!db) {
       await payer.pass();
       expect(world.pending).toHaveLength(1);
       expect(world.transfers).toEqual([]);
-      expect(await recordOf(second.rewardKey)).toMatchObject({ state: 'owed', reason: WAITS_ON_UNKNOWN_PAYMENT });
+      expect(await recordOf(second.rewardKey)).toMatchObject({ state: 'owed', reason: 'campaigns.reward_waits_on_unknown_payment' });
 
       world.mine();
       await payer.pass();

@@ -58,7 +58,7 @@ export const SEND_UNANSWERED = 'campaigns.reward_send_unanswered';
  * chain tells those transfers apart by nothing `find` reads, so the later one's transfer could be booked on the earlier
  * reward. It goes once the earlier one is found on the chain.
  */
-export const WAITS_ON_UNKNOWN_PAYMENT = 'campaigns.reward_waits_on_unknown_payment';
+const WAITS_ON_UNKNOWN_PAYMENT = 'campaigns.reward_waits_on_unknown_payment';
 export const FROZEN = 'ledger.frozen';
 
 /** How long a send with no answer is looked for on the chain before its reward says so (the TEST chain mines at once). */
