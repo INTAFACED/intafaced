@@ -110,7 +110,8 @@ test('J-p2p-03 #1 Post an ad shows the posting checklist for the coin and fiat; 
   const checks = checklist.body.result.data.checks;
   expect(checks.map((check) => check.id)).toEqual(['kyc_tier', 'completed_orders', 'completion_rate', 'online_ads', 'jurisdiction']);
   const byId = Object.fromEntries(checks.map((check) => [check.id, check]));
-  expect(byId.kyc_tier).toMatchObject({ state: 'met', current: 'basic', required: 'basic' });
+  // `verify` raises the advertiser to the full level, above the basic EUR needs.
+  expect(byId.kyc_tier).toMatchObject({ state: 'met', current: 'full', required: 'basic' });
   expect(byId.completed_orders).toMatchObject({ state: 'met', current: '0', required: '0' });
   // The completion rate target: 0%, met with no finished order yet (no rate to show).
   expect(byId.completion_rate).toMatchObject({ state: 'met', current: null, required: '0' });
@@ -127,7 +128,7 @@ test('J-p2p-03 #1 Post an ad shows the posting checklist for the coin and fiat; 
   await fiatPicker(page.getByTestId('offer-form')).selectOption('EUR');
   await expect(panel).toContainText('What posting an ad in EUR needs');
   await expect(panel.locator('[data-check]')).toHaveCount(checks.length);
-  await expect(panel.locator('[data-check="kyc_tier"]')).toContainText('Met. You: basic. Needed: basic.');
+  await expect(panel.locator('[data-check="kyc_tier"]')).toContainText('Met. You: full. Needed: basic.');
   await expect(panel.locator('[data-check="completed_orders"]')).toContainText('Met. You: 0. Needed: 0.');
   await expect(panel.locator('[data-check="completion_rate"]')).toContainText('Met. You: not available. Needed: 0%.');
   await expect(panel.locator('[data-check="online_ads"]')).toContainText('Met. Open now: 0. At most: 100.');
