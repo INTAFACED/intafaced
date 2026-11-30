@@ -671,6 +671,9 @@ describe('multi-approval withdrawals (real Postgres)', () => {
       await outService.setPolicy('founder', policy());
       const req = await outService.propose(USER, sendAsk());
       expect(req.status).toBe('pending');
+      // An approver reads the network the send goes out on before approving it.
+      expect(req.networkId).toBe('base-sepolia');
+      await expect(outService.get(A1, req.id)).resolves.toMatchObject({ networkId: 'base-sepolia' });
       await outService.approve(A1, req.id);
       expect(sent).toEqual([]);
       await outService.approve(A2, req.id);

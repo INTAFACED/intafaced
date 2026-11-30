@@ -662,6 +662,7 @@ export class WithdrawalApprovalService {
       amount: formatAmount(parseAmount(r.amount)),
       rail: r.rail,
       destination: r.destination,
+      networkId: r.network_id,
       clientRef: r.client_ref,
       teamAccountId: r.team_account_id,
       requiredApprovals: r.required_approvals,

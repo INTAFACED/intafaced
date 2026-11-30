@@ -52267,6 +52267,9 @@
             "required": ["kind", "ref"],
             "additionalProperties": false
           },
+          "networkId": {
+            "type": ["string", "null"]
+          },
           "clientRef": {
             "type": "string"
           },
@@ -52328,6 +52331,7 @@
           "amount",
           "rail",
           "destination",
+          "networkId",
           "clientRef",
           "teamAccountId",
           "requiredApprovals",
@@ -52416,6 +52420,9 @@
             "required": ["kind", "ref"],
             "additionalProperties": false
           },
+          "networkId": {
+            "type": ["string", "null"]
+          },
           "clientRef": {
             "type": "string"
           },
@@ -52477,6 +52484,7 @@
           "amount",
           "rail",
           "destination",
+          "networkId",
           "clientRef",
           "teamAccountId",
           "requiredApprovals",
@@ -52571,6 +52579,9 @@
               "required": ["kind", "ref"],
               "additionalProperties": false
             },
+            "networkId": {
+              "type": ["string", "null"]
+            },
             "clientRef": {
               "type": "string"
             },
@@ -52632,6 +52643,7 @@
             "amount",
             "rail",
             "destination",
+            "networkId",
             "clientRef",
             "teamAccountId",
             "requiredApprovals",
