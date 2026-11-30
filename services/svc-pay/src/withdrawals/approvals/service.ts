@@ -4,6 +4,9 @@ import type { BankApproverEligibilityPort } from '@intafaced/contracts';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { PayError } from '../../payment-service.js';
+import { PayGuardRefusal } from '../../seams/guards.js';
+import { PurchaseHoldError } from '../purchase-holds/errors.js';
+import { WithdrawalQuoteError } from '../quotes/errors.js';
 import type { UserMoneyService } from '../../user-money-service.js';
 import { WithdrawalApprovalError } from './errors.js';
 import type {
@@ -117,6 +120,15 @@ const COLUMNS = `id, user_id, client_ref, asset_id, amount::text AS amount, rail
 
 /** A rail or ledger outcome nobody knows yet. The request stays `approved` and the same terms run again. */
 const RETRYABLE = new Set(['pay.ledger_outcome_unknown', 'pay.rail_outcome_unknown']);
+/**
+ * The code of a definite refusal: nothing ran, or what ran was undone, so the request can end. Null for an outcome nobody
+ * knows yet (a retryable PayError, or any error that is no typed refusal), which leaves the request to run again.
+ */
+function refusalCode(error: unknown): string | null {
+  if (error instanceof PayError) return RETRYABLE.has(error.code) ? null : error.code;
+  if (error instanceof PayGuardRefusal || error instanceof PurchaseHoldError || error instanceof WithdrawalQuoteError) return error.code;
+  return null;
+}
 /** A release that finds the withdrawal already past cancelling has nothing left to give back. */
 const NOTHING_TO_RELEASE = new Set(['pay.withdrawal_not_cancellable', 'pay.withdrawal_not_found']);
 
@@ -305,9 +317,8 @@ export class WithdrawalApprovalService {
       try {
         await this.deps.money.hold(terms(request));
       } catch (error) {
-        if (error instanceof PayError && !RETRYABLE.has(error.code)) {
-          await this.finish(request.id, ['pending'], 'failed', userId, error.code);
-        }
+        const code = refusalCode(error);
+        if (code !== null) await this.finish(request.id, ['pending'], 'failed', userId, code);
         throw error;
       }
     }
@@ -492,11 +503,12 @@ export class WithdrawalApprovalService {
     try {
       await this.deps.money.execute(terms(request));
     } catch (error) {
-      if (!(error instanceof PayError) || RETRYABLE.has(error.code)) throw error;
-      if (error.code === 'pay.withdrawal_canceled') {
-        await this.finish(request.id, ['approved'], 'canceled', request.user_id, error.code);
+      const code = refusalCode(error);
+      if (code === null) throw error;
+      if (code === 'pay.withdrawal_canceled') {
+        await this.finish(request.id, ['approved'], 'canceled', request.user_id, code);
       } else {
-        await this.finish(request.id, ['approved'], 'failed', request.user_id, error.code);
+        await this.finish(request.id, ['approved'], 'failed', request.user_id, code);
         await this.release((await this.byId(this.deps.sql, request.id))!);
       }
       throw error;
