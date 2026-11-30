@@ -105,9 +105,10 @@ import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketCon
  *                                                         below zero is the venue's rebate (J-cex-spot-10 #4)
  *        /test/fee-tier-update {owner}                     the venue's next update of that owner's fee tier, from its fills
  *        /test/market-add {symbol,baseAsset,quoteAsset,maxOrderQty,maxOrderNotional,minOrderNotional?,priceBandBps?,
- *                          maxOpenOrders?}               one more TEST cash spot market, tick 0.1, lot 0.001, no ladder,
+ *                          maxOpenOrders?,assetClass?}   one more TEST cash spot market, tick 0.1, lot 0.001, no ladder,
  *                                                         TEST_SPOT_RULES unless named (null: not published); refused
- *                                                         if already listed
+ *                                                         if already listed; `assetClass` 'crypto'|'equity' is the class
+ *                                                         the venue publishes for it (unset: none)
  *        /test/feed {symbol,state: 'live'|'stale'}        an oracle market's feed goes stale (the oracle stops) or live
  *        /test/session {symbol,state: 'open'|'off_hours',published?}  a stock perpetual's home market closes (the
  *                                                         venue's off-hours mode applies) or opens again; `published:
@@ -1120,6 +1121,14 @@ async function route(
                 throw new VenueWireError("zone is 'higher_risk' or null");
               })();
       const zoneOrderCap = 'zoneOrderCap' in body ? cap('zoneOrderCap') : null;
+      const assetClass: 'crypto' | 'equity' | null =
+        body.assetClass === undefined || body.assetClass === null
+          ? null
+          : body.assetClass === 'crypto' || body.assetClass === 'equity'
+            ? body.assetClass
+            : (() => {
+                throw new VenueWireError("assetClass is 'crypto', 'equity' or null");
+              })();
       const rawSession =
         typeof body.session === 'object' && body.session !== null && !Array.isArray(body.session)
           ? Object.fromEntries(Object.entries(body.session))
@@ -1164,6 +1173,7 @@ async function route(
         ...(openingWindowEndsAt ? { openingWindowEndsAt } : {}),
         ...(zone ? { zone, zoneOrderCap } : {}),
         ...(session ? { session } : {}),
+        ...(assetClass ? { assetClass } : {}),
       });
       return { ok: true, symbol, label: 'TEST' };
     }

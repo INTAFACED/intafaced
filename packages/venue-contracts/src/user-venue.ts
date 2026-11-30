@@ -1851,6 +1851,11 @@ export interface UserVenueMarket {
   /** Higher-risk zone flag (`'higher_risk'`) and its per-order quote cap (J-cex-spot-14 #7). Optional on the wire. */
   readonly zone?: 'higher_risk' | null;
   readonly zoneOrderCap?: Amount | null;
+  /**
+   * The asset class the venue publishes for the market (J-cex-spot-14 #10): `'equity'` for a tokenized equity, `'crypto'`
+   * for a token, or `null` (absent: an older venue) where it publishes none. Never our guess from the symbol.
+   */
+  readonly assetClass?: 'crypto' | 'equity' | null;
 }
 
 /** One settled funding interval as the venue published it: when it settled and its signed rate per interval. */

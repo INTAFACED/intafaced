@@ -381,6 +381,14 @@ describe('HTTP answers', () => {
     expect((await call('/test/market-add', { ...add, symbol: 'T16AC-USDC', baseAsset: 'bad asset' })).status).toBe(400);
     expect((await call('/test/market-add', { ...add, symbol: 'T16AD-USDC', maxOrderQty: 5 })).status).toBe(400);
     expect((await call('/test/market-add', { ...add, symbol: 'T16AE-USDC', maxOrderQty: a('0') })).status).toBe(400);
+    // J-cex-spot-14 #10: the class the venue publishes is the one the TEST control names, and none where it names none.
+    expect(listed.assetClass).toBeNull();
+    expect(
+      (await call('/test/market-add', { ...add, symbol: 'T16EQ-USD', baseAsset: 'T16EQ', quoteAsset: 'USD', assetClass: 'equity' })).status,
+    ).toBe(200);
+    const equity = (await call('/markets', { account: null })).raw.value.find((m: { symbol: string }) => m.symbol === 'T16EQ-USD');
+    expect(equity).toMatchObject({ kind: 'spot', quoteAsset: 'USD', assetClass: 'equity' });
+    expect((await call('/test/market-add', { ...add, symbol: 'T16AF-USDC', assetClass: 'bond' })).status).toBe(400);
     // An order rests on it at once, and its own largest order applies.
     sim.deposit(account, 'USDC', a('1000'), 'dep:added');
     const resting = await run(

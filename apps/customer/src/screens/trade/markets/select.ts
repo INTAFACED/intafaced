@@ -123,10 +123,11 @@ export function entriesFor(markets: readonly MarketData[], tickers: TickerMap, o
 export const isPaused = (entry: Entry) => !entry.market.orderable;
 
 /**
- * A listing the list shows although it does not trade (J-cex-spot-14 #1): one that is upcoming, or being delisted on a date.
- * Its row names the state and is never a tradeable row: only an open market is.
+ * A listing the list shows although it does not trade (J-cex-spot-14 #1): one that is upcoming, or being delisted on a date,
+ * or a tokenized equity while no equity licence is named (#10). Its row names the state and is never a tradeable row.
  */
-export const isAnnounced = (market: MarketData) => market.listing === 'upcoming' || market.listing === 'delisting';
+export const isAnnounced = (market: MarketData) =>
+  market.listing === 'upcoming' || market.listing === 'delisting' || market.assetClass === 'equity';
 
 /** Quote currencies present, USDT and USDC first. */
 export function quotesOf(markets: readonly MarketData[]): string[] {

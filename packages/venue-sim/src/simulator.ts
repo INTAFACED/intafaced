@@ -383,6 +383,8 @@ export interface SimMarketConfig {
   /** Higher-risk zone and per-order quote cap (J-cex-spot-14 #7). */
   readonly zone?: 'higher_risk' | null;
   readonly zoneOrderCap?: Amount | null;
+  /** The asset class the venue publishes for the market (J-cex-spot-14 #10); unset: none published. */
+  readonly assetClass?: 'crypto' | 'equity';
   /**
    * Set on a market whose deployer keeps its own margin account for it (a HIP-3 deployer's margin, apart from the main
    * account): its name, collateral asset and margin mode. Orders on it draw on that account only.
@@ -1550,6 +1552,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       openingWindowEndsAt: m.openingWindowEndsAt ?? null,
       zone: m.zone ?? null,
       zoneOrderCap: m.zoneOrderCap ?? null,
+      assetClass: m.assetClass ?? null,
     }));
     return this.asOf(list);
   }

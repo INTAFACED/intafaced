@@ -226,6 +226,7 @@ export const venueMarketSchema = z.object({
   openingWindowEndsAt: isoTime.nullable().optional(),
   zone: z.enum(['higher_risk']).nullable().optional(),
   zoneOrderCap: decimalSchema.nullable().optional(),
+  assetClass: z.enum(['crypto', 'equity']).nullable().optional(),
   upcomingMaintenance: venueUpcomingMaintenanceSchema.optional(),
 });
 export type VenueMarket = z.infer<typeof venueMarketSchema>;
@@ -886,6 +887,7 @@ export const venueMarketStateSchema = z.object({
   openingWindowEndsAt: isoTime.nullable().optional(),
   zone: z.enum(['higher_risk']).nullable().optional(),
   zoneOrderCap: decimalSchema.nullable().optional(),
+  assetClass: z.enum(['crypto', 'equity']).nullable().optional(),
   upcomingMaintenance: venueUpcomingMaintenanceSchema.optional(),
   /**
    * A perpetual's facts as the venue publishes them, each absent (or null) until a read carries it; the markets list then

@@ -77,6 +77,7 @@ const messages = {
   'This market is being delisted': 'This market is being delisted',
   'Not offered here': 'Not offered here',
   'Tokenized equities': 'Tokenized equities',
+  Equity: 'Equity',
   'Not available: licence not named': 'Not available: licence not named',
   'Retail price improvement': 'Retail price improvement',
   'Not available: priority class not specified': 'Not available: priority class not specified',
