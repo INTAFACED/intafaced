@@ -527,7 +527,6 @@ pub fn open(d: &Deps<'_>, ask: &OpenAsk<'_>) -> Result<Opened, Refusal> {
             "A loan needs positive collateral and positive principal",
         ));
     }
-    let opening_ltv = check_opening_ltv(d, &p, ask.collateral_amount, ask.principal, now)?;
     let loan_id = ask.loan_id;
     // A blank or unwired origination fee refuses a new loan before any row; a retry of a loan whose row exists replays
     // or finishes on the terms it opened under. The rate the borrower was shown is the one a new loan opens at.
@@ -540,6 +539,14 @@ pub fn open(d: &Deps<'_>, ask: &OpenAsk<'_>) -> Result<Opened, Refusal> {
             .map_err(|e| pg(&e))?
             .is_empty())
     })?;
+    // Only a new loan is held to the cap here. A retry of a known row may follow a draw that booked and lost its reply:
+    // the borrower already holds the principal, so recovery adopts that draw first and re-checks the cap only before
+    // posting a draw again (#10223).
+    let opening_ltv = if known {
+        current_opening_ltv(d, &p, ask.collateral_amount, ask.principal, now)?
+    } else {
+        check_opening_ltv(d, &p, ask.collateral_amount, ask.principal, now)?
+    };
     if !known {
         match origination_fee_refusal(d) {
             Some("bank.loan_fee_unset") => {
@@ -666,7 +673,7 @@ pub fn open(d: &Deps<'_>, ask: &OpenAsk<'_>) -> Result<Opened, Refusal> {
             draw_ledger_tx_id: draw_tx,
         });
     }
-    complete_pending(d, &l, ask.collateral_amount, opening_ltv, now, false)
+    complete_pending(d, &l, ask.collateral_amount, opening_ltv, now, known)
 }
 
 /// Epoch milliseconds as the float `to_timestamp` reads.
@@ -679,8 +686,31 @@ pub fn instant_f64(t: Instant) -> f64 {
     v
 }
 
-/// `checkOpeningLtv`: on marks that pass the marking guards, debt valued up and collateral down, under the product's cap.
+/// `checkOpeningLtv`: the opening LTV, under the product's cap.
 fn check_opening_ltv(
+    d: &Deps<'_>,
+    p: &Product,
+    collateral: Amount,
+    principal: Amount,
+    now: Instant,
+) -> Result<i64, Refusal> {
+    let ltv = current_opening_ltv(d, p, collateral, principal, now)?;
+    if ltv > p.max_ltv_bps {
+        return Err(refuse(
+            "bank.ltv_exceeded",
+            format!(
+                "Opening LTV {} exceeds the {} limit for \"{}\" — post more collateral or borrow less",
+                describe_ltv(ltv),
+                describe_ltv(p.max_ltv_bps),
+                p.name
+            ),
+        ));
+    }
+    Ok(ltv)
+}
+
+/// The opening LTV on marks that pass the marking guards, debt valued up and collateral down; no cap.
+fn current_opening_ltv(
     d: &Deps<'_>,
     p: &Product,
     collateral: Amount,
@@ -704,19 +734,7 @@ fn check_opening_ltv(
         mark(&marks, &p.collateral_asset_id)?.mark.price,
         Round::Floor,
     );
-    let ltv = ltv_bps(debt_value, collateral_value)?;
-    if ltv > p.max_ltv_bps {
-        return Err(refuse(
-            "bank.ltv_exceeded",
-            format!(
-                "Opening LTV {} exceeds the {} limit for \"{}\" — post more collateral or borrow less",
-                describe_ltv(ltv),
-                describe_ltv(p.max_ltv_bps),
-                p.name
-            ),
-        ));
-    }
-    Ok(ltv)
+    ltv_bps(debt_value, collateral_value)
 }
 
 /// `withOpenLock`: one open or abandon at a time per loan, across replicas.

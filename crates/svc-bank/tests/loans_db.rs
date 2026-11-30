@@ -843,3 +843,24 @@ fn same_id_open_retry_adopts_a_booked_draw_after_the_mark_falls() {
     assert_eq!(opened.loan.status, "active");
     assert_eq!(lossy.posts(), 1);
 }
+
+#[test]
+fn same_id_open_retry_without_a_booked_draw_re_checks_the_ltv_and_posts_no_draw() {
+    let Some(k) = kit() else { return };
+    k.fund(BORROWER, "BTC", "1");
+    let p = k.product();
+    // No reserve: the collateral locks, the draw is refused, and the loan sits pending with no draw booked.
+    open_pending(&k, &p.id);
+    assert_eq!(k.status(LOAN_ID), "pending");
+    k.fund_reserve("USDT", "100000");
+
+    k.prices.btc("8000");
+    let e = k
+        .open_as(BORROWER, LOAN_ID, &p.id, "1", "5000")
+        .err()
+        .unwrap();
+    assert_eq!(code(&e), "bank.ltv_exceeded");
+    assert_eq!(k.status(LOAN_ID), "pending");
+    assert_eq!(keyed(&k, "bank.loan.draw:"), 0);
+    assert_eq!(k.ledger.available(BORROWER, "USDT"), "0");
+}
