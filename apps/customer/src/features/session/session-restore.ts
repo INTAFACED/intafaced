@@ -380,7 +380,7 @@ export function createSessionController(
       if (forSession.subAccountId && wanted) {
         latestMain = outcome.session;
         await reenter('keep');
-      } else if (wanted) {
+      } else if (wanted?.userId === outcome.session.userId) {
         adopt(sessionSchema.parse(outcome.session));
       } else commit(outcome.session);
     } else if (outcome.kind === 'signed_out') signOut(noticeFor(outcome.code));
