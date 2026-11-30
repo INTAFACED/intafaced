@@ -866,7 +866,7 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
     }
   });
 
-  it('a silent refresh for another user while Use is pending drops the switch, and the next Use is not refused', async () => {
+  it('a silent refresh for another user while Use is pending signs the tab out, drops the switch, and the next Use is not refused', async () => {
     let release!: () => void;
     const pending = new Promise<void>((resolve) => {
       release = resolve;
@@ -888,12 +888,14 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
       const result = await switching;
       expect(result.ok).toBe(false);
       expect(ask.mock.calls.map(([main]) => main.accessToken)).toEqual(['main1']);
-      expect(controller.getState().session).toMatchObject({ accessToken: 'other2', userId: OTHER_USER });
-      expect(controller.getState().session?.subAccountId).toBeUndefined();
+      expect(controller.getState()).toMatchObject({ session: null, restoring: false, restoreFailed: false });
       expect(tab.value).toBeNull();
+      controller.commit({ ...session('other-signed-in', 60_000), userId: OTHER_USER });
       const again = await controller.enterSubAccount(SUB);
       expect(again.ok).toBe(true);
-      expect(ask.mock.calls.at(-1)?.[0].accessToken).toBe('other2');
+      expect(ask.mock.calls.at(-1)?.[0].accessToken).toBe('other-signed-in');
+      expect(controller.getState().session).toMatchObject({ subAccountId: SUB, userId: OTHER_USER });
+      expect(tab.value).toEqual({ userId: OTHER_USER, subAccountId: SUB });
     } finally {
       controller.stop();
     }
