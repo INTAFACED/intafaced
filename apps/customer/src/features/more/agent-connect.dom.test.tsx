@@ -39,9 +39,19 @@ const RECORD = {
   id: KEY_ID,
   name: 'TEST assistant',
   prefix: 'ifc_agent_TEST',
+  mode: 'live',
   scopes: ['trade:read', 'trade:write'],
-  kind: 'agent',
+  ipAllowlist: [],
+  requireSignature: true,
+  createdAt: '2026-11-01T00:00:00.000Z',
+  expiresAt: null,
+  lastUsedAt: null,
   revoked: false,
+  revokedAt: null,
+  revokedBy: null,
+  revokeReason: null,
+  accountId: null,
+  kind: 'agent',
 };
 
 vi.mock('../session/session', () => {
@@ -92,13 +102,13 @@ vi.mock('../session/session', () => {
       if (procedure === 'developerKeys.create') {
         if (input.scopes.includes('trade:withdraw'))
           return { ok: false, reason: 'error', message: 'An agent key cannot hold …', code: 'auth.agent_scope_forbidden' };
-        return { ok: true, data: { record: RECORD, key: 'ifc_agent_TEST_key', signingSecret: 'TEST_signing_secret' } };
+        return { ok: true, data: { record: RECORD, key: 'ifc_agent_TEST_key', signingSecret: 'TEST_signing_secret', replayed: false } };
       }
       return { ok: false, reason: 'error', message: 'unexpected' };
     },
-    /** A record call, answered as the query it is, by its path. */
-    call: async (record: { path: string; kind: 'query' | 'mutation' }) =>
-      record.kind === 'query' ? api.query('identity', record.path) : { ok: false, reason: 'error', message: 'unexpected' },
+    /** A record call, answered as the query or mutation it is, by its path. */
+    call: async (record: { path: string; kind: 'query' | 'mutation' }, input: { scopes: string[]; kind: string }) =>
+      record.kind === 'query' ? api.query('identity', record.path) : api.mutate('identity', record.path, input),
   };
   return { useSession: () => ({ api, userId: 'user-1' }) };
 });

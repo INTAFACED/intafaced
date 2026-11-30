@@ -331,6 +331,12 @@ const schema = serviceEnvSchema.merge(edgeEnvSchema).merge(
     PROTOCOL_EMBEDDED_WALLET_PROVIDER: blankIsUnset(z.string().max(64).optional()),
     PROTOCOL_EMBEDDED_WALLET_TEST_URL: blankIsUnset(z.string().max(200).optional()),
     /**
+     * The calendar month's (UTC) ceiling on signatures prepared for wallets at the owner's paid provider
+     * (src/embedded-wallet/paid-signatures.ts). The owner's setting, NO DEFAULT: blank refuses every one
+     * (`wallet.paid_signature_ceiling_unset`); a wallet at the TEST provider is never counted.
+     */
+    PROTOCOL_PAID_SIGNATURES_PER_MONTH: blankIsUnset(z.string().max(16).optional()),
+    /**
      * svc-identity's URL, read only when the provider is `turnkey`: svc-identity holds the provider's API key and makes
      * the wallet (`IDENTITY_EMBEDDED_WALLET_PROVISION`), so this service declares no key. Blank then refuses to boot.
      */
@@ -383,6 +389,9 @@ const schema = serviceEnvSchema.merge(edgeEnvSchema).merge(
     PROTOCOL_VENUE_VAULT_WRAP: z.string().optional(),
   }),
 );
+
+/** The schema the env is parsed with, for tests that read which keys this service declares. */
+export { schema };
 
 export const env = loadEnv(schema);
 export type Env = typeof env;

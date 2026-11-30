@@ -141,6 +141,8 @@
         "dropcopy_execution_missing": "BAD_REQUEST",
         "dropcopy_source_missing": "BAD_REQUEST",
         "dropcopy_price_missing": "BAD_REQUEST",
+        "dropcopy_qty_missing": "BAD_REQUEST",
+        "dropcopy_order_totals_missing": "BAD_REQUEST",
         "invalid_decimal": "BAD_REQUEST"
       },
       "input": {
@@ -182,6 +184,18 @@
             "type": "string",
             "pattern": "^\\d+(\\.\\d{1,18})?$"
           },
+          "cumQty": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,18})?$"
+          },
+          "leavesQty": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,18})?$"
+          },
+          "avgPx": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,18})?$"
+          },
           "ts": {
             "type": "string"
           },
@@ -206,6 +220,9 @@
           "quoteAmount",
           "feeAsset",
           "feeAmount",
+          "cumQty",
+          "leavesQty",
+          "avgPx",
           "ts",
           "source"
         ]
@@ -247,6 +264,9 @@
             "quoteAmount": "150.375",
             "feeAsset": "USDT",
             "feeAmount": "0.15",
+            "cumQty": "2.50",
+            "leavesQty": "0.50",
+            "avgPx": "100.15",
             "ts": "2026-09-18T00:00:00Z",
             "source": "rest",
             "sequence": 11
@@ -265,6 +285,9 @@
             "quoteAmount": "150.375",
             "feeAsset": "USDT",
             "feeAmount": "0.15",
+            "cumQty": "2.50",
+            "leavesQty": "0.50",
+            "avgPx": "100.15",
             "ts": "2026-09-18T00:00:00Z",
             "source": "rest"
           }
@@ -282,8 +305,30 @@
             "quoteAmount": "150.375",
             "feeAsset": "USDT",
             "feeAmount": "0.15",
+            "cumQty": "2.50",
+            "leavesQty": "0.50",
+            "avgPx": "100.15",
             "ts": "2026-09-18T00:00:00Z",
             "source": "ui"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "fillId": "fill-7",
+            "orderId": "ord-1",
+            "userId": "user-1",
+            "marketId": "BTC/USDT",
+            "side": "buy",
+            "price": "100.25",
+            "qty": "1.50",
+            "quoteAmount": "150.375",
+            "feeAsset": "USDT",
+            "feeAmount": "0.15",
+            "cumQty": "2.50",
+            "leavesQty": "0.50",
+            "ts": "2026-09-18T00:00:00Z",
+            "source": "rest"
           }
         }
       ]

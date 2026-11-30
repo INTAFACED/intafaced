@@ -7,6 +7,7 @@ import { bpsPercent, carriesBuilderFee, requiredBuilderFeeBps } from '../../../f
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { spotVenueCopy } from './venue-copy';
 import { useClock } from './VenueAccountPanel';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 const baseOf = (symbol: string) => symbol.split('-')[0] ?? symbol;
 const quoteOf = (symbol: string) => symbol.split('-')[1] ?? '';
@@ -141,7 +142,7 @@ export function VenueReviewRows({
           <div>
             <dt>{t('Expires review')}</dt>
             <dd data-line="expires" data-expire-at={expireAt}>
-              {new Date(expireAt).toLocaleString()}
+              {localeDateTime(new Date(expireAt))}
             </dd>
           </div>
         ) : null}

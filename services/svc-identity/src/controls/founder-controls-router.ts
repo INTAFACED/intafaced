@@ -2,14 +2,6 @@ import { z } from 'zod';
 import type { IdentityAccountControlInput, Context } from '@intafaced/contracts';
 import {
   accountOperatorEntitlementSchema,
-  accountLimitOverrideSetInputSchema,
-  accountLimitResultSchema,
-  customerDetailReviewSchema,
-  customerDetailReviewsInputSchema,
-  customerDetailsEditInputSchema,
-  customerDetailsLookupInputSchema,
-  customerDetailsResultSchema,
-  customerDetailsStateSchema,
   serviceOperatorEntitlementInputSchema,
   currentAuthorityInputSchema,
   currentAuthorityResultSchema,
@@ -45,6 +37,10 @@ import {
   IDENTITY_ACCOUNT_CONTROLS_CLOSURE_HISTORY,
   IDENTITY_ACCOUNT_CONTROLS_TIER_HISTORY,
   IDENTITY_ACCOUNT_CONTROLS_OPERATOR_STATUS,
+  IDENTITY_ACCOUNT_CONTROLS_LIMITS_SET,
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS,
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS_REVIEWS,
+  IDENTITY_ACCOUNT_CONTROLS_DETAILS_EDIT,
 } from '@intafaced/contracts/identity-account-controls-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from '../record-refusal.js';
@@ -203,23 +199,26 @@ export function createFounderControlsRouter(controls: FounderControlsPort, detai
       ),
       // Customer details (J-ops-console-04 #9): open details apply at once; name, date of birth and tax number go through a
       // compliance review the other founder passes. Values are encrypted at rest; the history names fields, never values.
-      details: protectedProcedure
-        .input(customerDetailsLookupInputSchema)
-        .output(customerDetailsStateSchema.nullable())
-        .query(({ ctx, input }) => controlCall(() => detailsDesk(details).state(ctx, input))),
-      detailsEdit: protectedProcedure
-        .input(customerDetailsEditInputSchema)
-        .output(customerDetailsResultSchema)
-        .mutation(({ ctx, input }) => controlCall(() => detailsDesk(details).edit(ctx, input))),
+      details: mountRecord(
+        IDENTITY_ACCOUNT_CONTROLS_DETAILS,
+        ({ ctx, input }) => controlCall(() => detailsDesk(details).state(ctx, input)),
+        codedRefusal,
+      ),
+      detailsEdit: mountRecord(
+        IDENTITY_ACCOUNT_CONTROLS_DETAILS_EDIT,
+        ({ ctx, input }) => controlCall(() => detailsDesk(details).edit(ctx, input)),
+        codedRefusal,
+      ),
       detailsDecide: mountRecord(
         IDENTITY_ACCOUNT_CONTROLS_DETAILS_DECIDE,
         ({ ctx, input }) => controlCall(() => detailsDesk(details).decide(ctx, input)),
         codedRefusal,
       ),
-      detailsReviews: protectedProcedure
-        .input(customerDetailReviewsInputSchema)
-        .output(z.array(customerDetailReviewSchema))
-        .query(({ ctx, input }) => controlCall(() => detailsDesk(details).reviews(ctx, input))),
+      detailsReviews: mountRecord(
+        IDENTITY_ACCOUNT_CONTROLS_DETAILS_REVIEWS,
+        ({ ctx, input }) => controlCall(() => detailsDesk(details).reviews(ctx, input)),
+        codedRefusal,
+      ),
       detailsHistory: mountRecord(
         IDENTITY_ACCOUNT_CONTROLS_DETAILS_HISTORY,
         ({ ctx, input }) => controlCall(() => detailsDesk(details).history(ctx, input)),
@@ -232,10 +231,11 @@ export function createFounderControlsRouter(controls: FounderControlsPort, detai
         ({ ctx, input }) => controlCall(() => limitsDesk(limits).state(ctx, input)),
         codedRefusal,
       ),
-      limitsSet: protectedProcedure
-        .input(accountLimitOverrideSetInputSchema)
-        .output(accountLimitResultSchema)
-        .mutation(({ ctx, input }) => controlCall(() => limitsDesk(limits).set(ctx, input))),
+      limitsSet: mountRecord(
+        IDENTITY_ACCOUNT_CONTROLS_LIMITS_SET,
+        ({ ctx, input }) => controlCall(() => limitsDesk(limits).set(ctx, input)),
+        codedRefusal,
+      ),
       limitsClear: mountRecord(
         IDENTITY_ACCOUNT_CONTROLS_LIMITS_CLEAR,
         ({ ctx, input }) => controlCall(() => limitsDesk(limits).clear(ctx, input)),

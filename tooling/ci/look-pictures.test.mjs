@@ -88,6 +88,17 @@ test('a page that grew: the change starts where the shared rows end, and the sho
   assert.equal(decodePng(band.after).height, vp.height);
 });
 
+test('a page that ended shorter: its band is padded in its own background, never transparent (#11334)', () => {
+  // /p2p/methods on #11333 (no app code changed): 1759 px before, 1183 after. A transparent pad (alpha 0) is drawn
+  // white, a band the room never had.
+  const vp = VIEWPORTS.computer;
+  const band = changedBand(picture(20, 1759), picture(20, 1183), vp);
+  const after = decodePng(band.after);
+  const last = (after.height - 1) * after.width * 4;
+  assert.ok(band.box.y + after.height > 1183, 'the band reaches past the shorter side');
+  assert.deepEqual(Array.from(after.data.subarray(last, last + 4)), [12, 12, 12, 255], "the pad is the page's own background");
+});
+
 function artifact({ link = false, badPath = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'look-pictures-'));
   const art = join(dir, 'look-pr-1');

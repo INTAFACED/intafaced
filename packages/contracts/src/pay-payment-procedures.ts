@@ -17,8 +17,10 @@ import {
   paymentViewDeletedSchema,
   paymentUnmaskInputSchema,
   paymentUnmaskedSchema,
+  paymentViewCreateInputSchema,
+  paymentViewSchema,
 } from './pay-payment-views.js';
-import { payRefundGetInputSchema, payRefundItemSchema } from './pay-portal-reads.js';
+import { payRefundGetInputSchema, payRefundItemSchema, payRefundListInputSchema } from './pay-portal-reads.js';
 import { limitInput, cursorInput } from './pay-founder-admin-procedures.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
@@ -273,6 +275,42 @@ export const PAY_PAYMENT_UNMASK = defineProcedure({
   output: paymentUnmaskedSchema,
   samples: [
     { verdict: 'accept', input: { paymentId: '11111111-1111-4111-8111-111111111111', field: 'customerEmail', reason: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_PAYMENT_VIEWS_CREATE = defineProcedure({
+  ...base,
+  name: 'pay.payment.views.create',
+  kind: 'mutation',
+  path: 'payment.views.create',
+  access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay', check: 'teamMember' },
+  refusals: {},
+  input: paymentViewCreateInputSchema,
+  checks: { view_columns_holds: { at: 'input.columns', says: 'a column is named twice' } },
+  output: paymentViewSchema,
+  samples: [
+    { verdict: 'accept', input: { name: 'USDC', visibility: 'private', filters: {}, columns: ['payment'] } },
+    { verdict: 'refuse', input: 42 },
+    {
+      verdict: 'refuse',
+      by: 'view_columns_holds',
+      input: { name: 'USDC', visibility: 'private', filters: {}, columns: ['payment', 'payment'] },
+    },
+  ],
+});
+
+export const PAY_PAYMENT_REFUNDS_LIST = defineProcedure({
+  ...base,
+  name: 'pay.payment.refunds.list',
+  kind: 'query',
+  path: 'payment.refunds.list',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: { 'pay.list_cursor_invalid': 'BAD_REQUEST', 'pay.refund_list_limit_unset': 'PRECONDITION_FAILED' },
+  input: payRefundListInputSchema,
+  output: payPageSchema(payRefundItemSchema),
+  samples: [
+    { verdict: 'accept', input: { merchantId: '11111111-1111-4111-8111-111111111111' } },
     { verdict: 'refuse', input: 42 },
   ],
 });

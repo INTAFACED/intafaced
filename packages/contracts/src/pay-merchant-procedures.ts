@@ -15,7 +15,14 @@ import {
   merchantProfileSecondApprovalInputSchema,
   merchantProfileSecondApprovalResultSchema,
 } from './merchant-portal.js';
-import { assetIdSchema, amountSchema, onboardingDraftSchema, onboardingDraftSaveInputSchema } from './pay-call-schemas.js';
+import {
+  assetIdSchema,
+  amountSchema,
+  onboardingDraftSchema,
+  onboardingDraftSaveInputSchema,
+  MAX_FEE_BPS,
+  merchantNameInputSchema,
+} from './pay-call-schemas.js';
 import {
   payLinkListInputSchema,
   payLinkListPageSchema,
@@ -32,6 +39,8 @@ import {
   payDestinationCancelHoldInputSchema,
   payDestinationCancelHoldOutputSchema,
   payDestinationRemoveOutputSchema,
+  payCheckoutSettingsGetInputSchema,
+  payCheckoutSettingsSchema,
 } from './pay-portal-reads.js';
 import { payPageSchema } from './pay-merchant-reads.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
@@ -96,7 +105,7 @@ export const PAY_MERCHANT_BALANCES = defineProcedure({
   kind: 'query',
   path: 'merchant.balances',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
+  refusals: { 'pay.merchant_not_found': 'NOT_FOUND' },
   input: z.object({ merchantId: z.string().guid(), assetId: assetIdSchema }),
   output: z.object({ clearing: amountSchema, available: amountSchema }),
   samples: [
@@ -111,7 +120,7 @@ export const PAY_MERCHANT_LIST_LINKS = defineProcedure({
   kind: 'query',
   path: 'merchant.listLinks',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
+  refusals: { 'pay.merchant_not_found': 'NOT_FOUND', 'pay.payment_link_list_limit_unset': 'PRECONDITION_FAILED' },
   input: payLinkListInputSchema,
   output: payLinkListPageSchema,
   samples: [
@@ -151,7 +160,7 @@ export const PAY_MERCHANT_GET_LINK = defineProcedure({
   kind: 'query',
   path: 'merchant.getLink',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
+  refusals: { 'pay.link_not_found': 'NOT_FOUND', 'pay.merchant_not_found': 'NOT_FOUND' },
   input: payGetLinkInputSchema,
   output: payLinkListItemSchema,
   samples: [
@@ -166,7 +175,14 @@ export const PAY_MERCHANT_STATEMENT_LIST = defineProcedure({
   kind: 'query',
   path: 'merchant.statement.list',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
+  refusals: {
+    'pay.merchant_not_found': 'NOT_FOUND',
+    'pay.statement_busy': 'TOO_MANY_REQUESTS',
+    'pay.statement_list_limit_unset': 'PRECONDITION_FAILED',
+    'pay.statement_range_required': 'PRECONDITION_FAILED',
+    'pay.statement_range_too_wide': 'PRECONDITION_FAILED',
+    'pay.statement_too_large': 'PRECONDITION_FAILED',
+  },
   input: payStatementListInputSchema,
   output: payStatementPageSchema,
   samples: [
@@ -181,7 +197,7 @@ export const PAY_MERCHANT_PAYOUT_DESTINATIONS_LIST = defineProcedure({
   kind: 'query',
   path: 'merchant.payoutDestinations.list',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
+  refusals: { 'pay.destination_list_limit_unset': 'PRECONDITION_FAILED', 'pay.merchant_not_found': 'NOT_FOUND' },
   input: payPayoutDestinationListInputSchema,
   output: payPageSchema(payPayoutDestinationItemSchema),
   samples: [
@@ -219,7 +235,7 @@ export const PAY_MERCHANT_PAYOUT_DESTINATIONS_SET_DEFAULT = defineProcedure({
   kind: 'mutation',
   path: 'merchant.payoutDestinations.setDefault',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
-  refusals: {},
+  refusals: { 'pay.merchant_not_found': 'NOT_FOUND' },
   input: z.object({ merchantId: z.string().guid(), destinationId: z.string().guid() }),
   output: payPayoutDestinationItemSchema,
   samples: [
@@ -237,7 +253,7 @@ export const PAY_MERCHANT_PAYOUT_DESTINATIONS_REMOVE = defineProcedure({
   kind: 'mutation',
   path: 'merchant.payoutDestinations.remove',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
-  refusals: {},
+  refusals: { 'pay.payout_destination_in_flight': 'CONFLICT', 'pay.payout_destination_not_found': 'NOT_FOUND' },
   input: z.object({ merchantId: z.string().guid(), destinationId: z.string().guid() }),
   output: payDestinationRemoveOutputSchema,
   samples: [
@@ -280,7 +296,15 @@ export const PAY_MERCHANT_CREATE_LINK = defineProcedure({
   kind: 'mutation',
   path: 'merchant.createLink',
   access: { caller: 'scope', scope: 'pay:write', module: 'pay' },
-  refusals: {},
+  refusals: {
+    'pay.idempotency_conflict': 'CONFLICT',
+    'pay.idempotency_required': 'BAD_REQUEST',
+    'pay.link_price_not_one_time': 'BAD_REQUEST',
+    'pay.link_price_terms_differ': 'BAD_REQUEST',
+    'pay.price_archived': 'PRECONDITION_FAILED',
+    'pay.price_not_found': 'NOT_FOUND',
+    'pay.product_archived': 'PRECONDITION_FAILED',
+  },
   input: payCreateLinkInputSchema,
   output: payCreateLinkOutputSchema,
   samples: [
@@ -365,7 +389,7 @@ export const PAY_MERCHANT_BUSINESS_PROFILE_GET = defineProcedure({
   kind: 'query',
   path: 'merchant.businessProfile.get',
   access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
-  refusals: {},
+  refusals: { 'pay.merchant_not_found': 'NOT_FOUND' },
   input: merchantPortalMerchantInputSchema,
   output: merchantBusinessProfileSchema,
   samples: [
@@ -381,7 +405,7 @@ export const PAY_MERCHANT_TERMS_ACCEPT = defineProcedure({
   kind: 'mutation',
   path: 'merchant.terms.accept',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay' },
-  refusals: {},
+  refusals: { 'pay.merchant_not_found': 'NOT_FOUND' },
   input: merchantTermsAcceptInputSchema,
   output: merchantTermsAcceptResultSchema,
   samples: [
@@ -497,11 +521,62 @@ export const PAY_MERCHANT_BUSINESS_PROFILE_SET_SECOND_APPROVAL = defineProcedure
   kind: 'mutation',
   path: 'merchant.businessProfile.setSecondApproval',
   access: { caller: 'anyScope', scopes: ['pay:write', 'pay:onboard'], module: 'pay' },
-  refusals: {},
+  refusals: { 'pay.merchant_not_found': 'NOT_FOUND' },
   input: merchantProfileSecondApprovalInputSchema,
   output: merchantProfileSecondApprovalResultSchema,
   samples: [
     { verdict: 'accept', input: { merchantId: '11111111-1111-4111-8111-111111111111', enabled: true } },
     { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_CHECKOUT_SETTINGS_GET = defineProcedure({
+  ...base,
+  name: 'pay.merchant.checkoutSettings.get',
+  kind: 'query',
+  path: 'merchant.checkoutSettings.get',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: { 'pay.checkout_settings_unreadable': 'BAD_REQUEST', 'pay.merchant_not_found': 'NOT_FOUND' },
+  input: payCheckoutSettingsGetInputSchema,
+  output: payCheckoutSettingsSchema,
+  samples: [
+    { verdict: 'accept', input: { merchantId: '11111111-1111-4111-8111-111111111111' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+/**
+ * Ownership: userId is always the authenticated principal. Body userId
+ * was dropped so a caller with pay:write cannot create a merchant under
+ * another account (full audit L2-1).
+ * Door is pay:onboard. Client mode and pricing are ignored: the server
+ * starter fee and gateway mode are the only account this door opens.
+ */
+export const PAY_MERCHANT_CREATE = defineProcedure({
+  ...base,
+  name: 'pay.merchant.create',
+  kind: 'mutation',
+  path: 'merchant.create',
+  access: { caller: 'scope', scope: 'pay:onboard', module: 'pay' },
+  refusals: {},
+  input: z.object({
+    mode: z.enum(['gateway', 'psp', 'payfac']).default('gateway'),
+    pricing: z.object({ feeBps: z.number().int().min(0).max(MAX_FEE_BPS) }),
+    settlementPrefs: z.record(z.string(), jsonValueSchema).optional(),
+    /** Optional names (0071). Stored once, for the signed-in principal's own merchant only. */
+    displayName: merchantNameInputSchema.optional(),
+    legalName: merchantNameInputSchema.optional(),
+  }),
+  checks: {
+    merchant_name_input_holds: {
+      at: ['input.displayName', 'input.legalName'],
+      says: 'A name must be 1 to 120 characters with no control characters',
+    },
+  },
+  output: z.object({ id: z.string().guid(), userId: z.string().guid(), mode: z.string(), feeBps: z.number().nullable() }),
+  samples: [
+    { verdict: 'accept', input: { pricing: { feeBps: 0 } } },
+    { verdict: 'refuse', input: 42 },
+    { verdict: 'refuse', by: 'merchant_name_input_holds', input: { pricing: { feeBps: 0 }, displayName: '' } },
   ],
 });

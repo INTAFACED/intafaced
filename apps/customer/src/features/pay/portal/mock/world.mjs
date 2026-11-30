@@ -357,8 +357,10 @@ function populate(world, now) {
       closedAt: closedDaysAgo === null ? null : iso(now - closedDaysAgo * DAY),
       // an answer is due a week after it opened, until it has been answered
       responseDueAt: status === 'open' ? iso(now + (7 - openedDaysAgo) * DAY) : null,
+      responseDueSource: status === 'open' ? 'rail_event' : null,
       ledgerWire: 'refused',
       ledgerRefuseCode: 'pay.chargeback_wire_absent',
+      openingLedger: { wire: 'refused', txId: null, refuseCode: 'pay.chargeback_wire_absent', refuseSocket: null },
     };
   });
 

@@ -3,10 +3,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatAmount, MemoryLedger, merchantClearing, parseAmount as amt, type LedgerClient } from '@intafaced/ledger-client';
 import { PayService, type PaymentView } from './payment-service.js';
-import { installPayoutDestinationShim } from './payout-destination-test-shim.js';
+import { installPayoutDestinationShim } from './payout-destination.testkit.js';
 import { truncatePayForTest } from './payment-events-test-reset.js';
 import { memoryPayoutDestinations } from './merchant-payout-destination.js';
 import { RailRegistry } from './rails/registry.js';
@@ -65,6 +65,7 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
 
   let restorePayoutShim: (() => void) | undefined;
   afterEach(() => {
+    vi.useRealTimers();
     restorePayoutShim?.();
     restorePayoutShim = undefined;
   });
@@ -221,7 +222,14 @@ describe('refund resumed after a lost rail reply', { timeout: 30_000 }, () => {
     };
     await expect(pay.refund(payment.id, amt('4'), options)).rejects.toThrow('before send');
     // The refund posted before the window opens; only its reversal posts inside it.
+    // The window is [from, to) at millisecond grain, so a `from` read off the wall clock can share the refund's
+    // millisecond and take it in. The clock is set past the refund's own ledger stamp before the window opens.
+    const forward = await ledger.getTxByKey(`payment.refund:${payment.id}:${options.refundId}`);
+    expect(forward).not.toBeNull();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(forward!.postedAt.getTime() + 1_000);
     const from = new Date();
+    expect(from.getTime()).toBeGreaterThan(forward!.postedAt.getTime());
 
     crypto.refund = async (railRef, amount) =>
       railFailure({

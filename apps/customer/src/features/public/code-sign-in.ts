@@ -1,7 +1,5 @@
 import type { ApiResult } from '../../shared/api';
 
-// hand-declared-ok: svc-identity's code sign-in answers (auth.loginCodeRequest, auth.loginCodeResend) have no browser-safe schema in packages/contracts yet
-
 /** The refusals the code sign-in words itself. Anything else falls back to the shared failure card. */
 export const CODE_SIGN_IN_CODES = [
   'auth.codes_unwired',

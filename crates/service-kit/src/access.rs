@@ -71,7 +71,7 @@ pub fn require_scope(p: &Principal, scope: &str) -> Result<(), Refused> {
     }
     let key_forbidden =
         INTERACTIVE_ONLY_SCOPES.contains(&scope) || PERSON_ONLY_SCOPES.contains(&scope);
-    if p.kid.is_some() && key_forbidden {
+    if p.kid.as_deref().is_some_and(|k| !k.is_empty()) && key_forbidden {
         return Err(Refused {
             message: format!(
                 "Scope \"{scope}\" requires an interactive session and cannot be used from an API key"
@@ -180,7 +180,7 @@ const SCREENING_FAIL_CLOSED_ENV: &str = "INTAFACED_SCREENING_FAIL_CLOSED";
 const UNRESOLVED_REGION: &str = "XX";
 
 /// `SANCTIONED_LIST_ROWS` (`packages/config/src/screening.ts`): unsigned, so used only when APP_ENV is dev or test.
-const SANCTIONED_LIST_ROWS: [(&str, &str); 8] = [
+const SANCTIONED_LIST_ROWS: [(&str, &str); 10] = [
     (
         "CU",
         "Cuba: comprehensively sanctioned (OFAC Cuba sanctions)",
@@ -212,6 +212,14 @@ const SANCTIONED_LIST_ROWS: [(&str, &str); 8] = [
     (
         "UA-09",
         "Luhansk region of Ukraine: comprehensively sanctioned (OFAC Ukraine-/Russia-related sanctions)",
+    ),
+    (
+        "UA-65",
+        "Kherson region of Ukraine: not served, as its occupied areas are under Ukraine-/Russia-related sanctions",
+    ),
+    (
+        "UA-23",
+        "Zaporizhzhia region of Ukraine: not served, as its occupied areas are under Ukraine-/Russia-related sanctions",
     ),
 ];
 const SANCTIONED_ROWS_SOURCE_UNSIGNED: &str = "config:SANCTIONED_LIST_ROWS (unsigned, agents' reading, not Hyperliquid's text; dev/test only)";
@@ -605,6 +613,12 @@ mod tests {
                 .message
                 .starts_with("Crimea")
         );
+        for (region, name) in [("UA-65", "Kherson"), ("UA-23", "Zaporizhzhia")] {
+            let refused = test.check_open(region).unwrap_err();
+            assert_eq!(refused.code, "denied.region_blocked", "{region}");
+            assert!(refused.message.starts_with(name), "{region}");
+            assert_eq!(test.blocked_by(region), Some("screening"), "{region}");
+        }
         assert_eq!(test.check_open("XX"), Ok(()));
         let prod = Jurisdiction::from_env(&env(&[
             ("APP_ENV", "prod"),

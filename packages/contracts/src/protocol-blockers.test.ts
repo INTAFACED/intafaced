@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BLOCKER_REFUSAL,
   blockersFor,
   INTACHAIN_P1_GO,
   networkLabel,
@@ -184,6 +185,13 @@ describe('network label', () => {
     expect(label.known).toBe(true);
   });
 
+  it('#11353 names the venue’s network (421614) as the Arbitrum Sepolia test network, not INTACHAIN', () => {
+    const label = networkLabel(421614);
+    expect(label.name).toBe('Arbitrum Sepolia test network');
+    expect(label.known).toBe(true);
+    expect(`${label.name} ${label.note}`).not.toMatch(/INTACHAIN mainnet|mainnet/i);
+  });
+
   it('never labels an unknown or missing chain as INTACHAIN or mainnet', () => {
     for (const id of [1, 8453, 999999, null, undefined]) {
       const label = networkLabel(id);
@@ -239,5 +247,16 @@ describe('protocol.blockers read', () => {
     expect(protocolBlockersInputSchema.safeParse({ plannedSelector: '0x095ea7b3' }).success).toBe(true);
     expect(protocolBlockersInputSchema.safeParse({ plannedSelector: '095ea7b3' }).success).toBe(false);
     expect(protocolBlockersInputSchema.safeParse({ plannedSelector: '0x095ea7b3', extra: 1 }).success).toBe(false);
+  });
+});
+
+describe('which allowlist code a blocker shows as', () => {
+  it('shows the INTACHAIN-native writes as chain.go and our own Base build gaps with no code', () => {
+    // J-dex-protocol-16: "chain.go for every write"; #2 "disabled with the chain.go blocker".
+    expect(BLOCKER_REFUSAL.no_chain_service).toBe('chain.go');
+    expect(BLOCKER_REFUSAL.no_bridge_service).toBe('chain.go');
+    expect(BLOCKER_REFUSAL.p1_go).toBeNull();
+    for (const own of ['suite_missing', 'token_factory_missing', 'amm_unwired', 'no_execution_path'] as const)
+      expect(BLOCKER_REFUSAL[own], own).toBeNull();
   });
 });

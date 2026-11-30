@@ -1,21 +1,20 @@
 import { Change, HeroFigure, type FigurePart } from '@intafaced/ui/lit';
 import { formatMoneyToParts, formatNumberToParts } from '@intafaced/i18n/format';
+import { displayLocale } from '@intafaced/i18n/display';
 
 /**
  * The Money room's figures, drawn from the Volt kit: the one hero total, a figure as text that hides with balances, and a
  * change line. Every figure arrives as a decimal string or the screen's own formatted text; nothing is held in a number.
  */
 
-const LOCALE = 'en-US';
-
 /** A USD total to the cent ("$12,481.91"), half-up, as the kit's figure parts. */
 export function usdParts(value: string): FigurePart[] {
-  return formatMoneyToParts(value, 'USD', LOCALE, { minFractionDigits: 2, maxFractionDigits: 2 });
+  return formatMoneyToParts(value, 'USD', displayLocale(), { minFractionDigits: 2, maxFractionDigits: 2 });
 }
 
 /** A BTC total to 8 places ("₿0.18406000"), as the kit's figure parts. */
 export function btcParts(value: string): FigurePart[] {
-  return [{ type: 'currency', value: '₿' }, ...formatNumberToParts(value, LOCALE, { minFractionDigits: 8, maxFractionDigits: 8 })];
+  return [{ type: 'currency', value: '₿' }, ...formatNumberToParts(value, displayLocale(), { minFractionDigits: 8, maxFractionDigits: 8 })];
 }
 
 /** The mask a hidden balance shows in a row. */

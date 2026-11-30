@@ -586,6 +586,24 @@ const frozenAt = new Map();
 export async function staffRestore(userId, reason = 'LOCAL TEST journey freeze lifted') {
   const expectedVersion = frozenAt.get(userId);
   if (!expectedVersion) throw new Error(`no staffFreeze of ${userId} in this run to lift`);
+  await restoreAt(userId, expectedVersion, reason);
+}
+
+/**
+ * Lifts a freeze a founder set some other way (the console's Account controls), at the version identity holds now, the
+ * same two-founder way as `staffRestore`.
+ */
+export async function staffRestoreCurrent(userId, reason = 'LOCAL TEST journey freeze lifted') {
+  const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
+  const ctx = await gates.makeContext({ log: () => {} });
+  const founders = await gates.approverSessions(ctx);
+  const read = await ctx.edge.query('identity', 'accountControls.getState', { target: { area: 'identity', userId } }, founders.a.token);
+  const current = read.json?.result?.data;
+  if (!current?.restricted) throw new Error(`no freeze of ${userId} to lift: ${read.status} ${read.text.slice(0, 300)}`);
+  await restoreAt(userId, current.version, reason);
+}
+
+async function restoreAt(userId, expectedVersion, reason) {
   const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
   const ctx = await gates.makeContext({ log: () => {} });
   const founders = await gates.approverSessions(ctx);

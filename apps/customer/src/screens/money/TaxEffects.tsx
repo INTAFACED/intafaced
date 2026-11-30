@@ -9,8 +9,6 @@ import { BANK_ACTIVITY_TAX_EFFECTS } from '@intafaced/contracts/bank-activity-pr
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;
 
-// hand-declared-ok: svc-bank activity.taxEffects declares its answer in its own router; packages/contracts has no schema for it
-
 const EFFECT_WORD: Record<KnownEffect, 'Tax effect income' | 'Tax effect disposal' | 'Tax effect neutral'> = {
   income: 'Tax effect income',
   disposal: 'Tax effect disposal',

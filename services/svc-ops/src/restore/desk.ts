@@ -148,7 +148,7 @@ export function createRestoreDesk(deps: RestoreDeskDeps) {
     const oldestFirst: WatermarkStamp[] = [...stamps].reverse();
     const joint = jointWatermark({
       cutOff: run.cutOff,
-      stamps: oldestFirst.map((s) => ({ service: stampService(s.service), watermark: s.watermark })),
+      stamps: oldestFirst.map((s) => ({ service: stampService(s.service), watermark: s.watermark, integrity: s.integrity })),
       reads: results.flatMap(([, r]) => (r.ok ? [r.value] : [])),
     });
     return {

@@ -235,6 +235,8 @@ import { MAX_EVIDENCE_PER_CALL } from '@intafaced/contracts/p2p-call-schemas';
 export type P2pErrorCode =
   // RC-p2p-02: the contract escrow.
   | 'p2p.contract_escrow_unavailable'
+  // The custody switch is off: INTAFACED holds no customer coins, so the ledger escrow is offered nowhere.
+  | 'p2p.ledger_escrow_off'
   | 'p2p.escrow_contract_held'
   | 'p2p.escrow_deal_mismatch'
   | 'p2p.escrow_kind_immutable'
@@ -900,6 +902,12 @@ export interface P2pServiceOptions {
    * leave posting as it was.
    */
   sellBalanceAtPost?: boolean;
+  /**
+   * Whether the ledger escrow is offered: only with the custody switch on (`index.ts`, `LEDGER_CUSTODY_LAYER`). Off,
+   * INTAFACED holds no customer coins, so a take with the ledger escrow refuses `p2p.ledger_escrow_off` before anything
+   * is locked, and the contract escrow is the escrow. Unset: offered, as before (tests built without it).
+   */
+  ledgerEscrow?: boolean;
   /** P-ads-merchant-05. Compliance's content rules for an ad's terms. Absent: no list is published, the filter is off. */
   adContentRules?: AdContentRules;
   /**
@@ -1589,6 +1597,8 @@ export class P2pService {
   private readonly paymentRail: PaymentRail | null;
   private readonly advertiserTerms: AdvertiserTerms | undefined;
   private readonly sellBalanceAtPost: boolean;
+  /** Whether a take may use the ledger escrow (the custody switch on); see the `ledgerEscrow` option. */
+  readonly ledgerEscrowOffered: boolean;
   private readonly adContentRules: AdContentRules;
   private readonly postingThresholds: PostingThresholds | undefined;
   private readonly counterpartyState: CounterpartyStatePort | undefined;
@@ -1636,6 +1646,7 @@ export class P2pService {
     this.paymentRail = options.paymentRail ?? null;
     this.advertiserTerms = options.advertiserTerms;
     this.sellBalanceAtPost = options.sellBalanceAtPost === true;
+    this.ledgerEscrowOffered = options.ledgerEscrow !== false;
     this.adContentRules = options.adContentRules ?? { status: 'absent' };
     this.postingThresholds = options.postingThresholds;
     this.counterpartyState = options.counterpartyState;
@@ -2618,7 +2629,12 @@ export class P2pService {
   }
 
   /** Hand over every followed-trader notice still owed, oldest first; each ad is read once per sweep. */
-  async sweepFollowerNotices(limit?: number): Promise<{ sent: number; failures: FollowerNoticeSweepFailure[] }> {
+  async sweepFollowerNotices(limit?: number): Promise<{
+    sent: number;
+    /** Each notice this pass handed to the bus, by its ad and follower. */
+    handed: { offerId: string; followerId: string }[];
+    failures: FollowerNoticeSweepFailure[];
+  }> {
     const lim = assertSweepSettlementsLimit(limit);
     const owed = z
       .object({ offer_id: z.string(), follower_id: z.string(), posted_at: z.date() })
@@ -2631,7 +2647,7 @@ export class P2pService {
        LIMIT ${lim}
     `,
       );
-    let sent = 0;
+    const handed: { offerId: string; followerId: string }[] = [];
     const failures: FollowerNoticeSweepFailure[] = [];
     const offers = new Map<string, Promise<OfferRecord>>();
     for (const row of owed) {
@@ -2641,7 +2657,9 @@ export class P2pService {
           offer = this.loadOfferRaw(row.offer_id);
           offers.set(row.offer_id, offer);
         }
-        if (await this.handOverFollowerNotice(await offer, row.follower_id, row.posted_at)) sent++;
+        if (await this.handOverFollowerNotice(await offer, row.follower_id, row.posted_at)) {
+          handed.push({ offerId: row.offer_id, followerId: row.follower_id });
+        }
       } catch (err) {
         const code = (err as { code?: unknown })?.code;
         failures.push({
@@ -2652,7 +2670,7 @@ export class P2pService {
         });
       }
     }
-    return { sent, failures };
+    return { sent: handed.length, handed, failures };
   }
 
   async listOffers(
@@ -3464,6 +3482,7 @@ export class P2pService {
     contract?: { chainId: number; token: string; decimals: number; buyerWallet: string; disputeWindowSeconds: number };
   }): Promise<TradeRecord> {
     this.assertTradingEnabled();
+    if (!input.contract) this.assertLedgerEscrowOffered();
 
     const tradeId = input.tradeId.trim();
     if (!tradeId) {
@@ -4137,7 +4156,12 @@ export class P2pService {
    * first. A trade that has moved on (released, disputed) is no longer owed one: "check the payment before you
    * release" would be wrong by then.
    */
-  async sweepFiatSentNotices(limit?: number): Promise<{ sent: number; failures: SweepFailure[] }> {
+  async sweepFiatSentNotices(limit?: number): Promise<{
+    sent: number;
+    /** The trades whose buyer-paid notice this pass handed to the bus. */
+    handed: string[];
+    failures: SweepFailure[];
+  }> {
     const lim = assertSweepSettlementsLimit(limit);
     // Close what is no longer owed first, so the owed index only ever holds live notices.
     await this.sql`
@@ -4157,7 +4181,7 @@ export class P2pService {
        LIMIT ${lim}
     `,
       );
-    let sent = 0;
+    const handed: string[] = [];
     const failures: SweepFailure[] = [];
     for (const row of owed) {
       try {
@@ -4167,12 +4191,12 @@ export class P2pService {
           sellerId: row.seller_id,
           markedAt: row.marked_at,
         });
-        sent++;
+        handed.push(row.trade_id);
       } catch (err) {
         failures.push(describeFailure(row.trade_id, 'fiat_sent', err));
       }
     }
-    return { sent, failures };
+    return { sent: handed.length, handed, failures };
   }
 
   // ── Seller reminders (P-trade-orders-15) ─────────────────────────────────────
@@ -7045,6 +7069,15 @@ export class P2pService {
   }
 
   // ── internals ──────────────────────────────────────────────────────────────
+
+  /** With the custody switch off the ledger escrow is offered nowhere: refused by name, before anything is locked. */
+  assertLedgerEscrowOffered(): void {
+    if (!this.ledgerEscrowOffered)
+      throw new P2pError(
+        'The ledger escrow is off: INTAFACED holds no customer coins in this build, so a contract holds the seller’s. Choose the contract escrow',
+        'p2p.ledger_escrow_off',
+      );
+  }
 
   private assertTradingEnabled(): void {
     if (!this.tradingEnabled) {

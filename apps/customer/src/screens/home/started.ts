@@ -76,9 +76,23 @@ export function depositStatus(venue: VenueAccounts): StepStatus {
  */
 export type EverRead = 'loading' | 'failed' | 'found' | 'none';
 
-/** First trade: one trade line anywhere in the history. */
-export function tradeStatus(history: EverRead): StepStatus {
-  return history === 'found' ? 'done' : history === 'none' ? 'todo' : history === 'loading' ? 'checking' : 'unknown';
+/**
+ * What the venue reports of the person's own trades: for each trading account (the venue account each connected wallet
+ * owns), whether the venue lists a fill on it, or null where it gave no answer. On the launch model a person trades on
+ * their own venue account, so a fill there is a first trade though our ledger holds no line of it.
+ */
+export type VenueTrades = { state: 'loading' } | { state: 'unread' } | { state: 'read'; accounts: ReadonlyArray<boolean | null> };
+
+/**
+ * First trade: one trade line anywhere in the money history, or one fill the venue reports on one of the person's
+ * trading accounts. Either found is done. Otherwise a read still arriving is "checking", and one that failed is unknown,
+ * never done and never "to do".
+ */
+export function tradeStatus(history: EverRead, venue: VenueTrades): StepStatus {
+  if (history === 'found' || (venue.state === 'read' && venue.accounts.some((traded) => traded === true))) return 'done';
+  if (history === 'loading' || venue.state === 'loading') return 'checking';
+  if (history === 'failed' || venue.state === 'unread' || venue.accounts.some((traded) => traded === null)) return 'unknown';
+  return 'todo';
 }
 
 export function buildSteps(statuses: Record<StepId, StepStatus>): Step[] {

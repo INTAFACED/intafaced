@@ -38,6 +38,7 @@ import { ChartAlerts } from './alerts/ChartAlerts';
 import { CompareTools } from './CompareTools';
 import { useNow } from '../trade/desk/hooks';
 import { DateInput } from '@intafaced/ui/lit';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** The chart's tools start open, except on a phone-width screen (charts.css's phone width), where the chart comes first. */
 function toolsOpenAtFirst(): boolean {
@@ -219,15 +220,18 @@ export const MarketChartWidget = memo(function MarketChartWidget({
   }, [market.symbol, interval, mode]);
   const day = useCallback(
     (ms: number) =>
-      new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : language, {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23',
-        ...(zoneName(timeZone) ? { timeZone: zoneName(timeZone) } : {}),
-      }).format(ms),
+      dateTimeFormatter(
+        {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hourCycle: 'h23',
+          ...(zoneName(timeZone) ? { timeZone: zoneName(timeZone) } : {}),
+        },
+        language === 'en' ? 'en-GB' : language,
+      ).format(ms),
     [language, timeZone],
   );
   const labels = useMemo(

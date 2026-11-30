@@ -168,6 +168,32 @@ pub(super) struct Evidence {
 }
 
 impl Evidence {
+    /// The cases in the order kept, and the journalled keys sorted: for [`MatchingEngine::cold_view`].
+    pub(super) fn view(&self) -> Json {
+        let mut keys: Vec<&(String, String, String)> = self.journalled.iter().collect();
+        keys.sort();
+        Json::obj([
+            (
+                "cases",
+                Json::Array(self.cases.iter().map(SurveillanceCase::to_json).collect()),
+            ),
+            (
+                "journalled",
+                Json::Array(
+                    keys.into_iter()
+                        .map(|(a, m, r)| {
+                            Json::Array(vec![
+                                Json::str(a.clone()),
+                                Json::str(m.clone()),
+                                Json::str(r.clone()),
+                            ])
+                        })
+                        .collect(),
+                ),
+            ),
+        ])
+    }
+
     fn put(&mut self, c: &SurveillanceCase) {
         let key = case_key(c);
         if let Some(slot) = self.cases.iter_mut().find(|k| case_key(k) == key) {

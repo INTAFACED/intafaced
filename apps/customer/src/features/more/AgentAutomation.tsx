@@ -20,6 +20,7 @@ import {
   AGENTS_OWN_SCHEDULES_CANCEL,
   AGENTS_OWN_TRIGGERS_LIST,
 } from '@intafaced/contracts/agents-own-procedures';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * An own agent's Schedules and Triggers pages (AG-sessions-02). Every answer is svc-agents': a schedule's status, next
@@ -110,7 +111,7 @@ function Outcome({ run }: { run: OwnAgentAutoRun }) {
   return <>{t(`outcome_${run.state}`)}</>;
 }
 
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : null);
+const when = (iso: string | null) => (iso ? localeDateTime(new Date(iso)) : null);
 
 export function SchedulesPage({ agent }: { agent: OwnAgent }) {
   const api = useApi();

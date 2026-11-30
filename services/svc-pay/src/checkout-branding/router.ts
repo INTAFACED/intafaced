@@ -1,12 +1,14 @@
 import type { Sql } from 'postgres';
-import { checkoutBrandingSaveInputSchema, checkoutBrandingSavedSchema } from '@intafaced/contracts/merchant-checkout-branding';
-import { anyScopeProcedure, router } from '@intafaced/contracts/trpc';
+import { router } from '@intafaced/contracts/trpc';
 import { MerchantOpsError, wrapOps } from '../merchant-ops/errors.js';
 import { resolveMerchantCaller } from '../merchant-ops/roles.js';
-import { PAY_OR_ONBOARD, teamMemberCheck } from '../team-member-write.js';
+import { teamMemberCheck } from '../team-member-write.js';
 import { CheckoutBrandings } from './branding.js';
 import type { CheckoutLogoRule } from './logo-rules.js';
-import { PAY_MERCHANT_CHECKOUT_BRANDING_GET } from '@intafaced/contracts/pay-merchant-checkout-procedures';
+import {
+  PAY_MERCHANT_CHECKOUT_BRANDING_GET,
+  PAY_MERCHANT_CHECKOUT_BRANDING_SAVE,
+} from '@intafaced/contracts/pay-merchant-checkout-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../record-refusal.js';
 
@@ -28,7 +30,6 @@ export function createCheckoutBrandingRouter(deps: CheckoutBrandingMountDeps | u
     return { brandings, sql: deps.sql };
   };
   const teamMember = teamMemberCheck(() => need().sql);
-  const write = anyScopeProcedure(PAY_OR_ONBOARD, { module: 'pay', check: teamMember });
   const callerOf = (ctx: { principal: { userId: string; kid?: string | undefined; mfa?: boolean; sub_account?: string | undefined } }) =>
     resolveMerchantCaller(need().sql, ctx.principal);
   return router({
@@ -39,10 +40,11 @@ export function createCheckoutBrandingRouter(deps: CheckoutBrandingMountDeps | u
           ({ ctx }) => wrapOps(async () => need().brandings.get(await callerOf(ctx))),
           payRefusal,
         ),
-        save: write
-          .input(checkoutBrandingSaveInputSchema)
-          .output(checkoutBrandingSavedSchema)
-          .mutation(({ ctx, input }) => wrapOps(async () => need().brandings.save(await callerOf(ctx), input))),
+        save: mountRecord(
+          PAY_MERCHANT_CHECKOUT_BRANDING_SAVE,
+          ({ ctx, input }) => wrapOps(async () => need().brandings.save(await callerOf(ctx), input)),
+          { refusalOf: payRefusal, checks: { teamMember } },
+        ),
       }),
     }),
   });

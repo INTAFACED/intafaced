@@ -22,6 +22,7 @@ import { Button, EmptyState, Page } from '../../shared/ui';
 import { decimalSchema } from '../../shared/money';
 import { useSession } from '../session';
 import { validateTransfer, type Space } from './client';
+import { LinkLine } from './link-line';
 import {
   amount,
   funds,
@@ -50,9 +51,7 @@ import { useBankView } from './bank-context';
 import { CardsRoom } from './cards-room/CardsRoom';
 import { BankOverview } from './bank-overview/BankOverviewRoom';
 import { SpacesRoom } from './spaces/SpacesRoom';
-import { AddMoney } from './AddMoney';
-import { WalletProvider } from '../protocol';
-import { addMoneyCopy } from './add-money-copy';
+import { AddMoneyRoom } from './add-money/AddMoneyRoom';
 import { LinkedAccountsRoom } from './linked-accounts/LinkedAccountsRoom';
 import { DirectDebitsRoom } from './direct-debits/DirectDebitsRoom';
 import { directDebitsCopy } from './direct-debits-copy';
@@ -77,7 +76,7 @@ import { BankAccountPage } from './bank-account/BankAccountRoom';
 import { RecipientPicker } from './RecipientPicker';
 import { BusinessBankRoom } from './business-bank/BusinessBankRoom';
 import { RampsRoom } from './ramps/RampsRoom';
-import type { Payee } from './payees';
+import type { Payee } from '../../shared/payees';
 import { transferDepthCopy } from './transfer-depth-copy';
 import { personSendStepUp, readPersonSendTerms } from './person-send-terms';
 import { cleanText, noteProblem, referenceProblem } from './transfer-message';
@@ -694,29 +693,10 @@ function Transfers({ open, search }: { open: (spec: ActionSpec) => void; search:
     </BankPage>
   );
 }
-/** `/bank/ramps/new`: add money, inside the Ramps room. */
-function AddMoneyRoom() {
-  const { t } = addMoneyCopy.useCopy();
-  return (
-    <BankPage room="Ramps" title={t('title')} description={t('description')}>
-      {/* The browser wallet's connection, so a purchase can be delivered straight to it (J-dex-protocol-05 #4). */}
-      <WalletProvider>
-        <AddMoney />
-      </WalletProvider>
-    </BankPage>
-  );
-}
 /** The way into the direct debits room from Transfers. */
 function DirectDebitsLink() {
   const { t } = directDebitsCopy.useCopy();
-  return (
-    <p className="lt-muted">
-      <a className="lt-link" href="/bank/direct-debits">
-        {t('open')}
-      </a>{' '}
-      {t('openHint')}
-    </p>
-  );
+  return <LinkLine href="/bank/direct-debits" label={t('open')} hint={t('openHint')} />;
 }
 /** `/bank/recovery` (RC-identity-08): where a person named to receive someone's account claims it with their keys. */
 function RecoveryClaimRoom() {
@@ -731,26 +711,12 @@ function RecoveryClaimRoom() {
 /** The way into the money calendar from Transfers. */
 function CalendarLink() {
   const { t } = calendarCopy.useCopy();
-  return (
-    <p className="lt-muted">
-      <a className="lt-link" href="/bank/calendar">
-        {t('open')}
-      </a>{' '}
-      {t('openHint')}
-    </p>
-  );
+  return <LinkLine href="/bank/calendar" label={t('open')} hint={t('openHint')} />;
 }
 /** The way into reminders, failure notices and notification choices from Transfers. */
 function RulesLink() {
   const { t } = rulesCopy.useCopy();
-  return (
-    <p className="lt-muted">
-      <a className="lt-link" href="/bank/rules">
-        {t('open')}
-      </a>{' '}
-      {t('openHint')}
-    </p>
-  );
+  return <LinkLine href="/bank/rules" label={t('open')} hint={t('openHint')} />;
 }
 /** `/bank/loans/apply?product=<id>`: choose a loan, work out its collateral, check what applies and open it (J-bank-09). */
 function LoanApplyRoom({ search, open }: { search: string; open: (spec: ActionSpec) => void }) {

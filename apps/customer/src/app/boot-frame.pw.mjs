@@ -11,28 +11,20 @@ const USER = '11111111-1111-4111-8111-111111111111';
 /** [name, frame selector under #boot-frame, Home selector under #root, every match] */
 const BLOCKS = [
   ['top bar', '.bf-top', 'header.tb'],
-  ['title row', '.lt-room > .lt-title-row', '.lt-room > .lt-title-row'],
-  ['title head', '.bf-title', '.lt-room > .lt-title-row h1'],
-  ['room key', '.bf-key', '.lt-room-action'],
-  ['hero', '[data-region="hero"]', '[data-region="hero"]'],
+  ['hero', '.hm-hero', '.hm-hero'],
   ['label', '.bf-label', '[data-testid="home-label"]'],
   ['figure', '.bf-total > *', '[data-testid="home-total"] > *'],
   ['figure bar', '.bf-total .lt-ghost-item', '[data-testid="home-total"] .lt-ghost-item'],
   ['change', '.bf-change > *', '[data-testid="home-change"] > *'],
-  ['actions', '[data-region="actions"]', '[data-region="actions"]'],
+  ['ranges', '.bf-ranges', '.hm-hero .lt-segmented'],
+  ['chart', '.hm-chart', '.hm-chart'],
   ['keys tray', '.bf-keys', '[data-testid="home-actions"]'],
   ['key', '.bf-keys .lt-ghost-item', '[data-testid="home-actions"] .lt-ghost-item', true],
-  ['needs you', '[data-region="needs-you"]', '[data-region="needs-you"]'],
-  ['needs head', '.bf-work-head', '#home-work-title'],
-  ['needs card', '.bf-work', '[data-testid="home-work__rows"]'],
-  ['needs bar', '.bf-work .lt-ghost-item', '[data-testid="home-work__rows"] .lt-ghost-item', true],
-  ['money object', '.lit-stack', '.lit-stack'],
-  ['stack card', '.lit-stack > .lit-stack__card', '.lit-stack > .lit-stack__card', true],
-  ['stack figure bar', '.lit-stack [data-part="skeleton"]', '.lit-stack [data-part="skeleton"]'],
-  ['markets head', '.bf-markets-head', '#home-markets-title'],
-  ['card', '.bf-cards .lt-ghost-item', '[data-testid="home-cards"] .lt-ghost-item', true],
-  ['watching', '[data-region="watching"]', '[data-region="watching"]'],
-  ['side card', '.bf-side > *', '[data-testid="home-side"] > section', true],
+  // the markets panel's head: its title is for screen readers only, so the view switch is what it draws
+  ['markets view', '.bf-markets-view', '.hm-markets > .lt-panel-head .lt-segmented'],
+  // the rail's sections, each one's visible title and its loading bars (the frame draws no words, so a title is a bar)
+  ['side section', '.bf-side > .hm-rail-sec', '[data-testid="home-side"] > .hm-rail-sec', true],
+  ['side head', '.bf-side-head', '[data-testid="home-side"] > .hm-rail-sec h2:not([data-sr-only])', true],
   ['side bar', '.bf-side .lt-ghost-item', '[data-testid="home-side"] .lt-ghost-item', true],
 ];
 

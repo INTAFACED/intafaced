@@ -21,6 +21,7 @@ import { NotificationTargets } from './NotificationTargets';
 import './notifications.css';
 import { NOTIFY_LIST, NOTIFY_MUTE_PREFS, NOTIFY_SET_MUTE } from '@intafaced/contracts/notify-notify-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 const notification = accountNotificationSchema;
 const outOfApp = accountNotifyOutOfAppSchema;
@@ -156,7 +157,7 @@ function NotificationRoom({ userId }: { userId: string }) {
                           <span>
                             <Copy k={item.severity} /> · <Copy k={item.readAt ? 'read' : 'unread'} />
                           </span>
-                          <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString(requestedLocale)}</time>
+                          <time dateTime={item.createdAt}>{localeDateTime(new Date(item.createdAt), undefined, requestedLocale)}</time>
                         </div>
                         <h3 id={`notification-title-${item.id}`} lang="und">
                           {!item.title || item.title === item.titleKey ? <Copy k="titleAbsent" /> : item.title}
@@ -274,12 +275,12 @@ function DeliveryDetails({ item }: { item: Notification }) {
                     </span>
                     {row.attemptedAt && (
                       <time dateTime={row.attemptedAt}>
-                        <Copy k="attemptedAt" />: {new Date(row.attemptedAt).toLocaleString(requestedLocale)}
+                        <Copy k="attemptedAt" />: {localeDateTime(new Date(row.attemptedAt), undefined, requestedLocale)}
                       </time>
                     )}
                     {row.acceptedAt && (
                       <time dateTime={row.acceptedAt}>
-                        <Copy k="acceptedAt" />: {new Date(row.acceptedAt).toLocaleString(requestedLocale)}
+                        <Copy k="acceptedAt" />: {localeDateTime(new Date(row.acceptedAt), undefined, requestedLocale)}
                       </time>
                     )}
                     {row.refusalCode && (

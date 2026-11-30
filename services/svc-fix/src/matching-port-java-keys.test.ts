@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServiceVerifier, verifyServiceRequest, type Keyring, type ServiceAuthMode } from '@intafaced/contracts';
+import { createMarketLifecycleAdmissionProof } from '@intafaced/exchange-contract';
 import { temurinJavaHome } from '../scripts/ensure-toolchain.mjs';
 
 /**
@@ -19,6 +20,27 @@ const javaSrc = join(root, 'src', 'main', 'java', 'io', 'intafaced', 'fix');
 const cliSrc = join(root, 'src', 'test', 'java', 'io', 'intafaced', 'fix', 'S2sSignCli.java');
 const SECRET = randomBytes(24).toString('hex');
 const OWNER_MAP = '{"CLIENT":"acct-desk"}';
+/** A TEST lifecycle proof: matching refuses a submit without one, so the Java port sends none without it. */
+const PROOF_JSON = JSON.stringify(
+  createMarketLifecycleAdmissionProof(
+    {
+      marketId: 'BTC-USDT',
+      ruleVersion: 'test.rules.v1',
+      instrumentId: 'BTC-USDT',
+      instrumentVersion: 'test.instrument.v1',
+      state: 'OPEN',
+      reasonCategory: 'NORMAL',
+      reasonCode: 'trade.lifecycle.ready',
+      effectiveAt: '2026-08-25T16:00:00.000Z',
+      observedAt: '2026-08-25T16:00:00.000Z',
+      lastGoodState: 'OPEN',
+      allowedActions: ['PLACE', 'PLACE_POST_ONLY'],
+      transitionId: 'test.transition',
+      evidenceRefs: ['test.evidence'],
+    },
+    'PLACE',
+  ),
+);
 
 function findJavaHome(): string | null {
   const unpacked = temurinJavaHome(join(root, '.tools', 'jdk'));
@@ -45,6 +67,7 @@ beforeAll(() => {
     'MatchingAck',
     'MatchingOrderCommand',
     'Json',
+    'TradeLifecycleProof',
   ].map((name) => join(javaSrc, `${name}.java`));
   execFileSync(bin('javac'), ['-d', classes, ...files, cliSrc], { stdio: ['ignore', 'pipe', 'pipe'] });
 }, 120_000);
@@ -73,6 +96,7 @@ function javaSigns(env: Record<string, string>, secret: string | undefined = SEC
       PATH: process.env.PATH ?? '',
       MATCHING_BASE_URL: 'http://matching.test',
       FIX_COMPID_ACCOUNT_JSON: OWNER_MAP,
+      FIX_TEST_LIFECYCLE_PROOF_JSON: PROOF_JSON,
       ...(secret === undefined ? {} : { INTERNAL_SERVICE_SECRET: secret }),
       ...env,
     },
@@ -106,7 +130,7 @@ describe('Java live path signs what the TypeScript contracts verifier accepts', 
   it('dual: key signature plus v2 HMAC, accepted as the keypair caller svc-fix', { timeout: 60_000 }, () => {
     const k = keys();
     const w = javaSigns({ S2S_AUTH_MODE: 'dual', ...k.env });
-    expect(w.url).toBe('http://matching.test/markets/BTC%2FUSDT/orders');
+    expect(w.url).toBe('http://matching.test/markets/BTC-USDT/orders');
     expect(w.headers['x-intafaced-service']).toBe('svc-fix');
     expect(w.headers['x-intafaced-s2s-aud']).toBe('svc-matching');
     expect(judged(w, k.keyring, undefined)).toEqual({ service: 'svc-fix', scheme: 'keypair', rejected: null });

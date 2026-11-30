@@ -31,6 +31,7 @@ import type { UiLocale } from '../../shared/i18n';
 import { AGENTS_ROUTES_LIST } from '@intafaced/contracts/agents-routes-procedures';
 import { AGENTS_AGENT_GET, AGENTS_AGENT_CATALOGUE } from '@intafaced/contracts/agents-agent-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const KINDS: readonly (AgentKind | 'all')[] = ['all', 'session', 'room', 'staff', 'unwired'];
 const SORTS: readonly CatalogueSort[] = ['catalogue', 'name'];
@@ -395,8 +396,7 @@ function MyAgents({ log, reload }: { log: Resource<ActionRow[]>; reload: () => v
   const { Copy, t } = agentsCatalogueCopy.useCopy();
   const preferences = usePreferences();
   const [exported, setExported] = useState<'done' | 'fail' | 'none' | null>(null);
-  const when = (at: string) =>
-    new Intl.DateTimeFormat(preferences.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at));
+  const when = (at: string) => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, preferences.language).format(new Date(at));
   return (
     <Section className="lt-region" title={t('mineTitle')}>
       <p className="lt-muted">

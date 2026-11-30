@@ -15,6 +15,7 @@ import { CourseTeamContact } from './AcademyCourseMessages';
 import { ACADEMY_AUTHORED_COURSE } from '@intafaced/contracts/academy-authored-course-procedures';
 import { ACADEMY_PUBLIC_AUTHORED_COURSE } from '@intafaced/contracts/academy-public-authored-course-procedures';
 import { ACADEMY_PUBLIC_COURSE_BY_LINK } from '@intafaced/contracts/academy-public-course-by-link-procedures';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * Courses staff made on the founder console, on the learner side (AC-catalogue-03, AC-enrolment-01): the catalogue
@@ -33,7 +34,7 @@ const LOCKS = {
 /** An instant in the reader's own time zone and language. */
 const localTime = (iso: string, language: string) => {
   try {
-    return new Intl.DateTimeFormat(language, { dateStyle: 'long', timeStyle: 'short' }).format(new Date(iso));
+    return dateTimeFormatter({ dateStyle: 'long', timeStyle: 'short' }, language).format(new Date(iso));
   } catch {
     return iso;
   }

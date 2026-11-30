@@ -306,7 +306,16 @@ test(`${J} #2 reads unrealised profit and loss for the coin, as an amount and a 
 }) => {
   test.setTimeout(300_000);
   const s = trader();
-  const { symbol, base, qty, cost } = trades.read();
+  const { symbol, base } = trades.read();
+  if (!symbol || !base) throw new Error(`${J} #1 bought no TEST coin on its own market, so #2 has no open lot to value`);
+  // Read the open holding and its lot basis straight from the venue's own record (fills and balance).
+  const buys = await fillsOf(s.owner, symbol, 'buy', new Date(0).toISOString());
+  expect(buys.length).toBeGreaterThan(0);
+  const qty = sumOf(buys, (f) => gotOf(f, base));
+  const cost = sumOf(buys, (f) => paidOf(f, 'USDC'));
+  expect(qty).toBeGreaterThan(0n);
+  expect(cost).toBeGreaterThan(0n);
+  expect(toUnits((await venueBalance(s.owner, base)).total)).toBe(qty);
   // Another TEST trader quotes the coin on both sides of the book, so the venue has a price now: what a sale gets, its bid, 100.
   const quoter = await otherTrader(s.owner, 'quote', base, '10');
   await testDeposit(otherTraderKey(quoter).address, 'USDC', '10000', `seed:${quoter}:USDC`);
@@ -319,16 +328,17 @@ test(`${J} #2 reads unrealised profit and loss for the coin, as an amount and a 
   const row = await venueRow(main, s.owner, base);
   // By hand: worth now is the open coins at what selling them there would get, the venue's best bid (half-up at 18
   // places), less the lot's cost.
-  const worth = (toUnits(qty) * book.bid + ONE / 2n) / ONE;
-  const unrealised = worth - toUnits(cost);
-  await expect(row.locator('[data-col="unrealised"]')).toHaveText(`${usd(unrealised, true)} (${pct(unrealised, toUnits(cost))})`, {
+  const worth = (qty * book.bid + ONE / 2n) / ONE;
+  const unrealised = worth - cost;
+  await expect(row.locator('[data-col="unrealised"]')).toHaveText(`${usd(unrealised, true)} (${pct(unrealised, cost)})`, {
     timeout: 30_000,
   });
   await expect(row.locator('td').nth(3)).toHaveText(usd(worth));
   await expect(main.locator('[data-figure="unrealised"]')).toHaveText(usd(unrealised, true));
-  // The venue's book is as it was: nothing the page read moved it.
+  // The venue's book and the person's own balance are as they were: nothing the page read moved them.
   const after = await venueBook(symbol);
   expect([after.bid, after.ask]).toEqual([book.bid, book.ask]);
+  expect(toUnits((await venueBalance(s.owner, base)).total)).toBe(qty);
 });
 
 test(`${J} #3 sells the coins on the venue desk: a sale row with what was received, the cost of the lot it used and the realised result; the lot closes`, async ({
@@ -532,11 +542,20 @@ test(`${J} #6 sells coins that arrived from outside: the lot's cost is unknown u
   const wallet = await openVenueDesk(page, s.account, DESK, s.walletKey);
   expect(wallet.address.toLowerCase()).toBe(owner);
   await page.locator('[role=tab]', { hasText: /^Limit$/ }).click();
-  await page.getByRole('textbox', { name: 'Price', exact: true }).nth(1).fill(fromUnits(price));
+  // The ticket shows one side at a time: Sell first.
+  await page
+    .getByTestId('dk-order')
+    .getByRole('group', { name: 'Buy or sell', exact: true })
+    .getByRole('button', { name: 'Sell', exact: true })
+    .click();
+  await page
+    .locator('form[data-testid="dk-form"][data-side="sell"]')
+    .getByRole('textbox', { name: 'Price', exact: true })
+    .fill(fromUnits(price));
   const preview = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/venue/preview' && r.request().method() === 'POST');
-  await page.getByRole('textbox', { name: 'Amount', exact: true }).nth(1).fill(SOLD);
+  await page.locator('form[data-testid="dk-form"][data-side="sell"]').getByRole('textbox', { name: 'Amount', exact: true }).fill(SOLD);
   expect((await preview).status()).toBe(200);
-  await page.getByRole('button', { name: 'Sell BTC', exact: true }).click();
+  await page.locator('form[data-testid="dk-form"][data-side="sell"]').getByRole('button', { name: 'Sell BTC', exact: true }).click();
   const sheet = reviewSheet(page);
   await expect(sheet).toBeVisible();
   // A sell carries our builder fee: the wallet approves it first, then Confirm sell signs the order.

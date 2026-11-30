@@ -1012,11 +1012,15 @@ export class AlertService {
       await this.store.setLastSide(alert.userId, alert.id, outcome.side);
     }
 
-    if (outcome.kind === 'fire') {
+    const repeating = alert.frequency === 'every_crossing';
+    let firing = outcome.kind === 'fire' ? { markPrice: outcome.markPrice, at } : null;
+    if (firing === null && !ooa && !repeating && alert.status === 'active') firing = await this.unfinishedFiring(alert);
+
+    if (firing !== null) {
       // A repeating alert numbers its triggers, so each crossing is its own inbox row even at the same mark.
-      const repeating = alert.frequency === 'every_crossing';
       const seq = repeating ? alert.fireCount + 1 : 1;
-      const created = await this.fireNotification(alert, outcome.markPrice, at, repeating ? seq : null);
+      const { markPrice, at: firedAt } = firing;
+      const created = await this.fireNotification(alert, markPrice, firedAt, repeating ? seq : null);
       const reachedInbox = created.notification !== null || created.dispatch !== null;
       if (reachedInbox) {
         // A replay finds the notification already written: its id comes back on the dispatch, so the trigger still names it and
@@ -1030,26 +1034,40 @@ export class AlertService {
             seq,
             userId: alert.userId,
             url: alert.webhookUrl,
-            body: await this.webhookBody(alert, outcome.markPrice, at, seq),
-            at,
+            body: await this.webhookBody(alert, markPrice, firedAt, seq),
+            at: firedAt,
           });
         }
         // Logged after the inbox has it and before the watch is counted or marked fired: a crash between the two retries and
         // the (alert id, number) key makes the second record a no-op. A blank retention writes no log; the alert fires regardless.
         if ((await this.ownerLimits()).triggerLogDays !== null) {
-          await this.triggerLog.record(triggerOf(alert, outcome.markPrice, at, notificationId, seq));
+          await this.triggerLog.record(triggerOf(alert, markPrice, firedAt, notificationId, seq));
         }
         // Known limit: a crash between the inbox write above and this count leaves the count and the remembered side as they
         // were. The retry sends nothing new (same key). If the mark has fallen back across the level before that retry, the
         // next crossing reuses this number and its inbox key, so that one crossing goes unannounced. It takes a crash inside
         // this window and a reversal inside one sweep; the trigger log and the count still agree.
         if (repeating)
-          await this.store.recordRepeat(alert.userId, alert.id, alert.fireCount, at, outcome.side ?? null, this.burstRule() ?? undefined);
-        else await this.store.markFired(alert.userId, alert.id, at);
+          await this.store.recordRepeat(
+            alert.userId,
+            alert.id,
+            alert.fireCount,
+            firedAt,
+            outcome.kind === 'fire' ? (outcome.side ?? null) : null,
+            this.burstRule() ?? undefined,
+          );
+        else if (!created.dispatch?.retry) await this.store.markFired(alert.userId, alert.id, firedAt);
       }
     }
 
     return { outcome, notificationId };
+  }
+
+  private async unfinishedFiring(alert: PriceAlert): Promise<{ markPrice: string; at: Date } | null> {
+    if (typeof this.notify.findBySource !== 'function') return null;
+    const row = await this.notify.findBySource(alert.userId, FIRE_COPY[alert.kind].sourceSubject, `${alert.id}:once`);
+    const markPrice = row?.params['markPrice'];
+    return row && typeof markPrice === 'string' ? { markPrice, at: row.createdAt } : null;
   }
 
   /** What the webhook receives: the alert's own facts and the mark that fired it, nothing more. */

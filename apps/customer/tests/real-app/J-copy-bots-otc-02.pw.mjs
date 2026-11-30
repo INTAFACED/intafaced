@@ -2,7 +2,7 @@
 import { test, expect } from './journey.mjs';
 import { EDGE, ORIGIN, api, journeyState, tool, toolAwaited } from './stack.mjs';
 import { fundedTrader, signIn } from './desk.mjs';
-import { copiedOrders, followOnScreen, leadFill, listLeader, openFollow, takeBest, weekAhead, wizardAtLimits } from './copy.mjs';
+import { copiedOrders, followOnScreen, listLeader, openFollow, takeBest, weekAhead, wizardAtLimits } from './copy.mjs';
 
 // J-copy-bots-otc-02, in the running app (docs/roadmap/journeys.json): keep my copying inside my own limits. One test per
 // step, titled "J-copy-bots-otc-02 #<n>", run in order. #1 makes the journey's start: a TEST leader listed by the stack's
@@ -301,7 +301,7 @@ test(`${J} #3 a lead order past the per-contract cap: refused with the cap code,
   // The leader buys BTC worth more than the follower's 25 USDT per-contract cap at 20 a copy, twice; then ETH once.
   await takeBest(leader, 'buy', '0.001', `${J}-3-btc1-${tag}`);
   await takeBest(leader, 'buy', '0.001', `${J}-3-btc2-${tag}`);
-  await leadFill(leader, 'buy', '0.01', `${J}-3-eth-${tag}`, 'ETH/USDT');
+  await takeBest(leader, 'buy', '0.01', `${J}-3-eth-${tag}`, 'ETH/USDT');
   await expect.poll(async () => (await skips(follower, followId)).map((s) => s.reason), { timeout: 60_000 }).toContain('per_contract_cap');
   // The service lists one BTC copy and one ETH copy before the screen is read; a copy missing here names every reason the
   // follow skipped, so an empty Copied orders table is told apart from copies that were never placed.

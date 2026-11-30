@@ -752,8 +752,8 @@
       "body": "{\"error\":{\"message\":\"Scope \\\"support:ops\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"assign\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
     },
     "assign extra-key ops": {
-      "status": 409,
-      "body": "{\"error\":{\"message\":\"support.idempotency_conflict\",\"code\":-32009,\"data\":{\"code\":\"CONFLICT\",\"httpStatus\":409,\"path\":\"assign\",\"requestId\":\"<request>\"}}}"
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"support.not_lead\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"assign\",\"requestId\":\"<request>\"}}}"
     },
     "assign extra-key none": {
       "status": 403,
@@ -1972,8 +1972,8 @@
       "body": "{\"error\":{\"message\":\"support.chat_not_found\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"chatClose\",\"requestId\":\"<request>\"}}}"
     },
     "chatClose valid none": {
-      "status": 500,
-      "body": "{\"error\":{\"message\":\"Scope \\\"support:write\\\" is required\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"path\":\"chatClose\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:write\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"chatClose\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
     },
     "chatClose absent anon": {
       "status": 400,
@@ -2052,8 +2052,8 @@
       "body": "{\"error\":{\"message\":\"support.chat_not_found\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"chatContinueByEmail\",\"requestId\":\"<request>\"}}}"
     },
     "chatContinueByEmail valid none": {
-      "status": 500,
-      "body": "{\"error\":{\"message\":\"Scope \\\"support:write\\\" is required\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"path\":\"chatContinueByEmail\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:write\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"chatContinueByEmail\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
     },
     "chatContinueByEmail absent anon": {
       "status": 400,
@@ -2612,8 +2612,8 @@
       "body": "{\"error\":{\"message\":\"support.chat_not_found\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"chatPoll\",\"requestId\":\"<request>\"}}}"
     },
     "chatPoll valid none": {
-      "status": 500,
-      "body": "{\"error\":{\"message\":\"Scope \\\"support:write\\\" is required\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"path\":\"chatPoll\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:write\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"chatPoll\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
     },
     "chatPoll absent anon": {
       "status": 400,
@@ -2772,8 +2772,8 @@
       "body": "{\"error\":{\"message\":\"support.chat_not_found\",\"code\":-32004,\"data\":{\"code\":\"NOT_FOUND\",\"httpStatus\":404,\"path\":\"chatSend\",\"requestId\":\"<request>\"}}}"
     },
     "chatSend valid none": {
-      "status": 500,
-      "body": "{\"error\":{\"message\":\"Scope \\\"support:write\\\" is required\",\"code\":-32603,\"data\":{\"code\":\"INTERNAL_SERVER_ERROR\",\"httpStatus\":500,\"path\":\"chatSend\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
+      "status": 403,
+      "body": "{\"error\":{\"message\":\"Scope \\\"support:write\\\" is required\",\"code\":-32003,\"data\":{\"code\":\"FORBIDDEN\",\"httpStatus\":403,\"path\":\"chatSend\",\"requestId\":\"<request>\",\"intafacedCode\":\"scope.denied\",\"cause\":{\"code\":\"scope.denied\"}}}}"
     },
     "chatSend absent anon": {
       "status": 400,

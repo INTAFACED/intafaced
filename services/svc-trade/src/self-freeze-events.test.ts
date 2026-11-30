@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
-import { subscribeSelfFreeze, subscribeSupportAccountFreeze, type SelfFreezeConsumers } from './self-freeze-events.js';
+import {
+  subscribeSelfFreeze,
+  subscribeStaffAccountFreeze,
+  subscribeSupportAccountFreeze,
+  type SelfFreezeConsumers,
+} from './self-freeze-events.js';
 
 // J-wallet-13 #1 at svc-trade's edge: identity's `selfFreezeApplied` reaches each of the three places svc-trade keeps an
 // agent permission (live runs, agent accounts and their assistant, own-agent allowances), once per freeze. Each part's
@@ -82,6 +87,23 @@ describe("a support agent's account freeze event in svc-trade (J-support-public-
     const supportKey = `identity.support_account_freeze.frozen:${FREEZE}`;
     await bus.publish('supportAccountFrozen', payload, { idempotencyKey: supportKey });
     await bus.publish('supportAccountFrozen', payload, { idempotencyKey: supportKey });
+    expect(calls).toEqual([
+      ['liveRuns', USER],
+      ['agentOrders', USER],
+      ['ownAgentTrading', USER],
+    ]);
+  });
+});
+
+describe("a founder's account freeze event in svc-trade (J-ops-console-04 #1)", () => {
+  it('revokes in every part for the frozen customer, once per freeze', async () => {
+    const bus = new MemoryEventBus('svc-identity');
+    const { consumers, calls } = recorder();
+    await subscribeStaffAccountFreeze(bus, consumers);
+    const payload = { userId: USER, freezeId: FREEZE, since: '2026-11-29T16:00:00.000Z' };
+    const staffKey = `identity.staff_account_freeze.frozen:${FREEZE}`;
+    await bus.publish('staffAccountFrozen', payload, { idempotencyKey: staffKey });
+    await bus.publish('staffAccountFrozen', payload, { idempotencyKey: staffKey });
     expect(calls).toEqual([
       ['liveRuns', USER],
       ['agentOrders', USER],

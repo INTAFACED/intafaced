@@ -3,7 +3,7 @@ import { test, expect } from './journey.mjs';
 import { ADMIN, founderSignIn } from './admin.mjs';
 import { api, bestPrices, journeyState, toUnits, tool } from './stack.mjs';
 import { fundedTrader, signIn } from './desk.mjs';
-import { copiedOrders, followOnScreen, leadFill, listLeader, openFollow } from './copy.mjs';
+import { copiedOrders, followOnScreen, listLeader, openFollow, takeBest } from './copy.mjs';
 import { tableIn, bodyRows } from './tables.mjs';
 import { HOLD_MAX_MS } from '../../../../tooling/scripts/local-test-market.mjs';
 import { chooseTab } from './tabs.mjs';
@@ -192,6 +192,31 @@ async function algoGet(who, algoId) {
 /** The slices an algo bot has taken: children placed and misses recorded. */
 const slicesOf = (parent) => (parent.children?.length ?? 0) + (parent.misses?.length ?? 0);
 
+let stackCtx;
+/**
+ * One whole pass of svc-trade's grid tick and TWAP scheduler now, through its signed bot pass door, after any pass
+ * already running: the pass the algo jobs timer would run next, without waiting for it. Answers the live grids it
+ * ticked and each TWAP parent's tick result; anything but a 200 fails the step with the answer.
+ */
+async function botPass() {
+  stackCtx ??= import('../../../../tooling/scripts/local-test-gates.mjs').then((gates) => gates.makeContext({ log: () => {} }));
+  const ctx = await stackCtx;
+  const raw = '{}';
+  const res = await fetch(`${ctx.url('trade')}/internal/jobs/bot-pass`, {
+    method: 'POST',
+    redirect: 'error',
+    headers: {
+      'content-type': 'application/json',
+      ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
+    },
+    body: raw,
+    signal: AbortSignal.timeout(60_000),
+  });
+  const answer = await res.json().catch(() => null);
+  if (res.status !== 200) throw new Error(`svc-trade bot pass door refused: ${res.status} ${JSON.stringify(answer).slice(0, 300)}`);
+  return answer;
+}
+
 const codeOf = (body) => body?.error?.data?.cause?.code ?? body?.error?.json?.data?.cause?.code;
 
 test.afterAll(async ({ browser }) => {
@@ -235,7 +260,7 @@ test(`${J} #1 pauses one lead: the next mirror for that lead is refused as pause
   // Timed from before the ask, as the hold's own lapse is (it is asked, then waits for a cycle to pass).
   const heldAt = Date.now();
   hold();
-  await leadFill(leader, 'buy', '0.001', `${J}-1-a-${tag}`);
+  await takeBest(leader, 'buy', '0.001', `${J}-1-a-${tag}`);
   await expect(async () => {
     await expect(copiedOrders(await openFollow(page, leaderRef))).toHaveCount(1, { timeout: 2_000 });
   }).toPass({ timeout: 60_000 });
@@ -252,7 +277,7 @@ test(`${J} #1 pauses one lead: the next mirror for that lead is refused as pause
   expect(request).toMatchObject({ op: 'pause', scope: { kind: 'lead', value: leaderRef } });
 
   // The lead's next fill: the mirror is refused, named as paused by the platform, and nothing is copied.
-  await leadFill(leader, 'buy', '0.001', `${J}-1-b-${tag}`);
+  await takeBest(leader, 'buy', '0.001', `${J}-1-b-${tag}`);
   await skippedAs(follower, followId, 1);
   await expect(copiedOrders(await openFollow(page, leaderRef))).toHaveCount(1);
   // What the follower already holds keeps running: the copied position is untouched.
@@ -287,8 +312,9 @@ test(`${J} #2 pauses a bot type such as grid: a new grid is refused and running 
   expect(refused.status, JSON.stringify(refused.body).slice(0, 400)).not.toBe(200);
   expect(codeOf(refused.body), JSON.stringify(refused.body).slice(0, 400)).toBe('trade.bots_paused_by_platform');
   expect((await gridList(owner)).length).toBe(listed);
-  // The running grid continues: still live after the bot ticks have passed, with its level orders still working.
-  await page.waitForTimeout(20_000);
+  // The running grid continues: one whole bot pass after the pause ticks it, and it is still live with its level orders
+  // still working.
+  expect((await botPass()).grids, 'the bot pass after the pause ticked the running grid').toContain(gridId);
   const after = await gridGet(owner, gridId);
   expect(after.status).toMatch(/^(running|paused_range)$/);
   expect(after.statusReason ?? '').not.toContain('paused_by_platform');
@@ -315,7 +341,7 @@ test(`${J} #3 halts a symbol: copy mirrors and bot slices on it stop`, async ({ 
   run.write({ leader2, leader2Ref });
   await signIn(page, follower);
   const follow2Id = await followOnScreen(page, follower, leader2Ref, { perOrder: '50', total: '300', fixed: '20', markets: ['ETH/USDT'] });
-  await leadFill(leader2, 'buy', '0.01', `${J}-3-a-${tag}`, 'ETH/USDT');
+  await takeBest(leader2, 'buy', '0.01', `${J}-3-a-${tag}`, 'ETH/USDT');
   await expect(async () => {
     await expect(copiedOrders(await openFollow(page, leader2Ref))).toHaveCount(1, { timeout: 2_000 });
   }).toPass({ timeout: 60_000 });
@@ -346,10 +372,14 @@ test(`${J} #3 halts a symbol: copy mirrors and bot slices on it stop`, async ({ 
 
   await twoFounders(browser, pauseScope('symbol', 'ETH/USDT'));
 
-  // Bot slices on ETH/USDT stop: over three slice intervals the bot takes no slice (no child placed, no miss), and it is
-  // still live, not ended.
+  // Bot slices on ETH/USDT stop: one whole scheduler pass after the halt answers the halt for this bot, ahead of whether
+  // its slice is due, and the bot takes no slice (no child placed, no miss); it is still live, not ended.
   const slicesAtHalt = slicesOf(await algoGet(owner, twapId));
-  await page.waitForTimeout(65_000);
+  const pass = await botPass();
+  expect(
+    pass.algos.find((a) => a.id === twapId)?.result,
+    `the scheduler pass after the halt: ${JSON.stringify(pass.algos).slice(0, 400)}`,
+  ).toEqual({ kind: 'idle', reason: 'paused_by_platform' });
   const halted = await algoGet(owner, twapId);
   expect(slicesOf(halted), `no slice while the symbol is halted: ${JSON.stringify(halted).slice(0, 400)}`).toBe(slicesAtHalt);
   expect(halted.status).toBe('active');
@@ -369,7 +399,7 @@ test(`${J} #3 halts a symbol: copy mirrors and bot slices on it stop`, async ({ 
   expect(codeOf(another.body), JSON.stringify(another.body).slice(0, 300)).toBe('trade.bots_paused_by_platform');
 
   // Copy mirrors on ETH/USDT stop: the leader's next ETH fill is refused as paused by the platform, nothing is copied.
-  await leadFill(leader2, 'buy', '0.01', `${J}-3-b-${tag}`, 'ETH/USDT');
+  await takeBest(leader2, 'buy', '0.01', `${J}-3-b-${tag}`, 'ETH/USDT');
   await skippedAs(follower, follow2Id, 1);
   // The TWAP owner was made on this page after the follower signed in, and fundedTrader's verify() signs the page out
   // (desk.mjs signOutBrowser), so the follower signs in again here.
@@ -407,7 +437,7 @@ test(`${J} #5 resumes with two founders: the scope runs again and an audit row e
   expect(request).toMatchObject({ op: 'resume', scope: { kind: 'lead', value: leaderRef } });
 
   // The lead runs again: its next fill is copied.
-  await leadFill(state('leader'), 'buy', '0.001', `${J}-5-${state('tag')}`);
+  await takeBest(state('leader'), 'buy', '0.001', `${J}-5-${state('tag')}`);
   await signIn(page, state('follower'));
   await expect(async () => {
     await expect(copiedOrders(await openFollow(page, leaderRef))).toHaveCount(2, { timeout: 2_000 });
