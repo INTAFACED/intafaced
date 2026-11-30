@@ -2,7 +2,15 @@ import { z } from 'zod';
 import type { Scope } from '@intafaced/auth';
 import type { KycTier, ModuleId, Plane } from '@intafaced/config';
 import type { ServiceName, ServingServiceName } from './service-keys.js';
-import { portabilityFindings, REFINEMENT, SchemaNotPortableError, strictJsonSchema } from './procedure-strict-schema.js';
+import {
+  exportJsonSchema,
+  portabilityFindings,
+  REFINEMENT,
+  REWRITTEN_CHECK,
+  SchemaNotPortableError,
+  strictJsonSchema,
+  type PortabilityFinding,
+} from './procedure-strict-schema.js';
 
 /**
  * ONE WRITTEN RECORD PER CALL. A call between an app and a service, or between two services, is declared once here or in a
@@ -41,7 +49,8 @@ export interface HttpTransport {
 /**
  * Who may call. The serving side mounts the matching guard (`procedure-mount.ts`): `public` checks nothing, `scope` is
  * `scopedProcedure(scope, guards)`, `anyScope` is `anyScopeProcedure(scopes, guards)`, `service` is `serviceProcedureFor(callers)` or, on a plain HTTP door, the service's
- * own signed-caller check against the same list; `signedIn` is `signedInProcedure(guards)`. `jurisdiction` needs no
+ * own signed-caller check against the same list; `signedIn` is `signedInProcedure(guards)`; `founder` is the serving service's
+ * own founder guard, handed to the mount (`ServiceParts` in `procedure-mount.ts`); `person` is `personProcedure(scope, guards)`. `jurisdiction` needs no
  * principal but refuses a region the module is not served in (`publicJurisdictionProcedure(module, plane)`). The record
  * names the rule; the receiver reads the live facts.
  */
@@ -55,6 +64,10 @@ export type Access =
       readonly plane?: Plane;
       readonly tier?: KycTier;
       readonly person?: boolean;
+      /** The person's own session: an API key or a sub-account is refused FORBIDDEN with this code (`GuardOptions.ownSession`). */
+      readonly ownSession?: string;
+      /** The serving service's own check, by the name it hands the mount (`ServiceParts.checks`; `GuardOptions.check`). */
+      readonly check?: string;
     }
   /** The first of these scopes the caller holds (`anyScopeProcedure(scopes, guards)`): a read open to a member and an operator alike. */
   | {
@@ -62,10 +75,28 @@ export type Access =
       readonly scopes: readonly [Scope, ...Scope[]];
       readonly module?: ModuleId;
       readonly plane?: Plane;
+      /** The serving service's own check, run last, as on a `scope` record. */
+      readonly check?: string;
     }
-  | { readonly caller: 'service'; readonly callers: readonly ServiceName[] }
+  | {
+      readonly caller: 'service';
+      readonly callers: readonly ServiceName[];
+      /** The message a signed service not on the list is refused with (FORBIDDEN, no code), where the door's own wording stands (`serviceProcedureFor`). */
+      readonly forbidden?: string;
+    }
+  /**
+   * The signed-in person's own session only: an API key, a sub-account token or a service on the same request is refused
+   * (`auth.person_session_required`) whatever it holds; then `scope`, when named, and the guards (`personProcedure`).
+   */
+  | { readonly caller: 'person'; readonly scope?: Scope; readonly module?: ModuleId; readonly plane?: Plane; readonly tier?: KycTier }
   /** Any signed-in principal, no scope; then the module's jurisdiction check when `module` is named (`signedInProcedure`). */
-  | { readonly caller: 'signedIn'; readonly module?: ModuleId; readonly plane?: Plane };
+  | { readonly caller: 'signedIn'; readonly module?: ModuleId; readonly plane?: Plane; readonly check?: string }
+  /**
+   * A founder at the console: a signed interactive principal with MFA and no API key, whose founder entitlement the serving
+   * service reads live before the input is parsed. No scope says it (`admin:read` can sit on a long-lived key), so the
+   * service passes its own founder guard to the mount, and the handler reads `ctx.founderUserId`.
+   */
+  | { readonly caller: 'founder' };
 
 /** The tRPC codes a refusal is sent with (a plain HTTP door maps them to its status). */
 export type RefusalStatus =
@@ -146,6 +177,12 @@ export type ProcedureRecord<I extends z.ZodType = z.ZodType, O extends z.ZodType
   /** The input checks JSON Schema cannot carry, by name. */
   readonly checks?: Readonly<Record<string, InputCheck>>;
   /**
+   * The answer's own refinements JSON Schema cannot carry, by name, as `checks` names the input's: `at` is where one
+   * sits (`output`, `output.personalCap`). The schema still runs it (the mount and every caller parse with `output`);
+   * naming it makes every other implementation of the record carry it too. The export refuses an unnamed one.
+   */
+  readonly outputChecks?: Readonly<Record<string, InputCheck>>;
+  /**
    * The callers' own checks over the reply, beyond its schema, by name: a caller holding the answer to a stricter rule
    * writes it here, where every caller (`api.call`, `callHttpRecord`) runs it, rather than in one caller's copy. A reply one
    * of them refuses reads as unverified, never as data.
@@ -211,8 +248,9 @@ export function procedureJsonSchema(record: ProcedureRecord): Record<string, unk
     access: record.access,
     refusals: record.refusals,
     ...inputJsonSchema(record),
-    output: strictJsonSchema(`${record.name}.output`, record.output, 'output'),
+    output: outputJsonSchema(record),
     ...(record.checks === undefined ? {} : { checks: record.checks }),
+    ...(record.outputChecks === undefined ? {} : { outputChecks: record.outputChecks }),
     ...(record.accept === undefined
       ? {}
       : { accept: Object.fromEntries(Object.entries(record.accept).map(([name, check]) => [name, check.says])) }),
@@ -224,6 +262,42 @@ export function procedureJsonSchema(record: ProcedureRecord): Record<string, unk
   };
 }
 
+/** The refinements a record names (`checks` or `outputChecks`), by where each sits. */
+function namedAt(checks: Readonly<Record<string, InputCheck>> | undefined): Map<string, string> {
+  return new Map(
+    Object.entries(checks ?? {}).flatMap(([name, check]) =>
+      (typeof check.at === 'string' ? [check.at] : check.at).map((at) => [at, name] as const),
+    ),
+  );
+}
+
+/** What the export can't carry once the record's named refinements are set aside, and each name that names none. */
+function unnamed(findings: readonly PortabilityFinding[], named: Map<string, string>, side: string): PortabilityFinding[] {
+  const used = new Set<string>();
+  const left = findings.filter((f) => {
+    if ((f.construct !== REFINEMENT && f.construct !== REWRITTEN_CHECK) || !named.has(f.at)) return true;
+    used.add(f.at);
+    return false;
+  });
+  const stale = [...named]
+    .filter(([at]) => !used.has(at))
+    .map(([at, name]) => ({ at, construct: `${side} check ${name} names no refinement here` }));
+  return [...left, ...stale];
+}
+
+/** The output side of the export: a refinement must be named in `outputChecks` at the place it sits. */
+function outputJsonSchema(record: ProcedureRecord): Record<string, unknown> {
+  const left = unnamed(portabilityFindings(record.output, 'output', 'output'), namedAt(record.outputChecks), 'output');
+  // Named from `output`, as `outputChecks` names them; reported from the record's name, as the export always has.
+  const label = `${record.name}.output`;
+  if (left.length > 0)
+    throw new SchemaNotPortableError(
+      label,
+      left.map((f) => ({ ...f, at: f.at.replace(/^output/, label) })),
+    );
+  return exportJsonSchema(record.output, 'output');
+}
+
 /**
  * The input side of the export. No input is `input: null`. An input that may be absent as a whole is
  * `inputOptional: true` beside the schema of what it is when present, since JSON Schema has no absent document. A
@@ -233,23 +307,9 @@ function inputJsonSchema(record: ProcedureRecord): Record<string, unknown> {
   if (record.input === NO_INPUT) return { input: null };
   const optional = record.input instanceof z.ZodOptional;
   const present = record.input instanceof z.ZodOptional ? record.input.unwrap() : record.input;
-  const named = new Map(
-    Object.entries(record.checks ?? {}).flatMap(([name, check]) =>
-      (typeof check.at === 'string' ? [check.at] : check.at).map((at) => [at, name] as const),
-    ),
-  );
-  const findings = portabilityFindings(present, 'input', 'input');
-  const used = new Set<string>();
-  const left = findings.filter((f) => {
-    if (f.construct !== REFINEMENT || !named.has(f.at)) return true;
-    used.add(f.at);
-    return false;
-  });
-  const stale = [...named]
-    .filter(([at]) => !used.has(at))
-    .map(([at, name]) => ({ at, construct: `input check ${name} names no refinement here` }));
-  if (left.length > 0 || stale.length > 0) throw new SchemaNotPortableError(`${record.name}.input`, [...left, ...stale]);
-  const schema: Record<string, unknown> = z.toJSONSchema(present, { io: 'input', unrepresentable: 'throw' });
+  const left = unnamed(portabilityFindings(present, 'input', 'input'), namedAt(record.checks), 'input');
+  if (left.length > 0) throw new SchemaNotPortableError(`${record.name}.input`, left);
+  const schema: Record<string, unknown> = exportJsonSchema(present, 'input');
   return optional ? { inputOptional: true, input: schema } : { input: schema };
 }
 

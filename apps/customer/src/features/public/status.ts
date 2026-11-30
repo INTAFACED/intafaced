@@ -1,9 +1,9 @@
-// hand-declared-ok: the markets answer adds `lifecycle`, which the exchange-contract market schema does not carry
 import { z } from 'zod';
 import { marketSchema } from '@intafaced/exchange-contract/schemas';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import type { Fetcher } from '../../data/poll';
-import { statusPageSchema } from '@intafaced/contracts/status-page';
+import { NOTIFY_STATUS_PAGE_READ } from '@intafaced/contracts/notify-status-page-procedures';
+import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import {
   statusChallengeMet,
   statusChallengeSchema,
@@ -18,7 +18,14 @@ import {
 } from '@intafaced/contracts/status-subscriptions';
 import { readStatusFeed, type StatusFeed } from '../../shared/notify-reads';
 import { maintenanceOf, upcomingMaintenanceSchema, type MaintenanceWindowSoon } from '../../shared/market-maintenance';
-import { contractProcedure, readContract, type ContractData } from '../../shared/contract-call';
+import { contractProcedure, readContract } from '../../shared/contract-call';
+import { venueDoorOff, venueModeOf, type VenueMarketStates } from '../../data/venue-market-states';
+import type { Loadable } from '../../data/types';
+import {
+  publishedPostmortemSchema,
+  publishedPostmortemsInputSchema,
+  statusLifecycleSchema,
+} from '@intafaced/contracts/customer-public-status';
 
 export type MaintenanceWindow = StatusFeed['maintenance'][number];
 
@@ -42,7 +49,7 @@ export interface MarketMode {
 }
 
 const statusListingSchema = marketSchema.pick({ symbol: true, spot: true, paper: true }).extend({
-  lifecycle: z.object({ state: z.string(), reasonCode: z.string().nullish(), observedAt: z.string().nullish() }).passthrough().nullish(),
+  lifecycle: statusLifecycleSchema.nullish(),
   upcomingMaintenance: upcomingMaintenanceSchema,
 });
 
@@ -63,6 +70,24 @@ export function marketModesFetcher(api: ApiClient): Fetcher<MarketMode[]> {
           maintenance: maintenanceOf(m.upcomingMaintenance),
         })),
     };
+  };
+}
+
+/** The venue's modes while its read answers, today's read where the door is off, and the venue read's own state otherwise. */
+export function modesFrom(venue: Loadable<VenueMarketStates>, own: Loadable<MarketMode[]>): Loadable<MarketMode[]> {
+  if (venueDoorOff(venue)) return own;
+  if (venue.status !== 'ready') return venue as Loadable<MarketMode[]>;
+  const observedAt = venue.data.asOf;
+  return {
+    status: 'ready',
+    asOf: venue.asOf,
+    data: venue.data.value.markets.map((m) => ({
+      symbol: m.symbol,
+      state: venueModeOf(m),
+      reasonCode: null,
+      observedAt,
+      maintenance: maintenanceOf(m.upcomingMaintenance),
+    })),
   };
 }
 
@@ -99,26 +124,17 @@ export function knownMode(state: string | null): ModeKey | null {
   return state !== null && KNOWN.has(state) ? (state as ModeKey) : null;
 }
 
-export type StatusPage = ContractData<typeof statusPageRead>;
-
-const statusPageRead = contractProcedure('notify', 'statusPage.read', { output: statusPageSchema });
+export type StatusPage = ProcedureOutput<typeof NOTIFY_STATUS_PAGE_READ>;
 
 /** The founders' status page: defined components, their states, the uptime strip and incidents. Signed-out. */
 export function statusPageFetcher(api: ApiClient): Fetcher<StatusPage> {
-  return (signal) => readContract(api, statusPageRead, undefined, { signal });
+  return (signal) => api.call(NOTIFY_STATUS_PAGE_READ, undefined, { signal });
 }
 
-// hand-declared-ok: svc-notify's published postmortem output (statusPage.postmortems.published), not in contracts yet
-const publishedPostmortemSchema = z.object({
-  incidentId: z.string(),
-  body: z.string(),
-  version: z.number().int(),
-  publishedAt: z.string(),
-});
 export type PublishedPostmortem = z.infer<typeof publishedPostmortemSchema>;
 
 const statusPostmortemsRead = contractProcedure('notify', 'statusPage.postmortems.published', {
-  input: z.object({ limit: z.number().int() }),
+  input: publishedPostmortemsInputSchema,
   output: z.array(publishedPostmortemSchema),
 });
 

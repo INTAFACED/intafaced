@@ -1,12 +1,7 @@
 import { parseAbiItem, parseUnits, type Address, type Hex, type PublicClient } from 'viem';
-import {
-  PORTFOLIO_TRANSFERS_SHOWN,
-  TOKENS_READ_TOO_LARGE,
-  type ProtocolPortfolio,
-  type ProtocolPortfolioHolding,
-  type ProtocolPortfolioTransfer,
-  type ProtocolSwapPairs,
-} from '@intafaced/contracts';
+import type { ProtocolPortfolio, ProtocolPortfolioHolding, ProtocolPortfolioTransfer, ProtocolSwapPairs } from '@intafaced/contracts';
+import { PORTFOLIO_TRANSFERS_SHOWN } from '@intafaced/contracts/protocol-portfolio';
+import { TOKENS_READ_TOO_LARGE } from '@intafaced/contracts/protocol-tokens';
 import { classifyChainError } from '../chain/availability.js';
 import { listPairs } from './pairs.js';
 import { priceTokens, usdText, type PriceSetting } from './prices.js';
@@ -309,7 +304,7 @@ export function replay({ transfers, syncs, pairs, setting, holder, poolSet }: Re
       balance.set(token, (balance.get(token) ?? 0n) + (into ? entry.value : -entry.value));
       moved.push(entry);
     }
-    if (!heldBefore && !holdsAnything()) continue;
+    if (!heldBefore && !holdsAnything() && moved.length === 0) continue;
     const prices = pricesNow();
     let flow = 0n;
     for (const entry of moved) {

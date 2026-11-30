@@ -843,9 +843,52 @@
             },
             "required": ["status", "code"],
             "additionalProperties": false
+          },
+          "blocked": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "string"
+                  }
+                },
+                "required": ["reason", "since"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "permissioned": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "pool": {
+                    "type": "string"
+                  },
+                  "checkerAddress": {
+                    "type": "string"
+                  },
+                  "approvedAt": {
+                    "type": "string"
+                  }
+                },
+                "required": ["pool", "checkerAddress", "approvedAt"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
-        "required": ["chainId", "address", "reputation", "labels", "openReports", "screening"],
+        "required": ["chainId", "address", "reputation", "labels", "openReports", "screening", "blocked", "permissioned"],
         "additionalProperties": false
       },
       "samples": [
@@ -2061,6 +2104,7 @@
       "refusals": {
         "protocol.swap_slippage_unset": "PRECONDITION_FAILED",
         "protocol.swap_min_out_below_bound": "BAD_REQUEST",
+        "protocol.token_blocked": "FORBIDDEN",
         "amm.zero_input": "BAD_REQUEST",
         "amm.no_liquidity": "BAD_REQUEST",
         "amm.bad_fee": "BAD_REQUEST",
@@ -2185,6 +2229,7 @@
         "protocol.permit.allowance_low": "CONFLICT",
         "protocol.swap.simulation_reverted": "CONFLICT",
         "protocol.swap.price_moved": "CONFLICT",
+        "protocol.token_blocked": "FORBIDDEN",
         "protocol.chain_unreachable": "SERVICE_UNAVAILABLE",
         "protocol.contract_not_deployed": "SERVICE_UNAVAILABLE",
         "protocol.chain_not_configured": "SERVICE_UNAVAILABLE",
@@ -3212,6 +3257,7 @@
         "dex.route.over_max_hops": "BAD_REQUEST",
         "protocol.route_same_token": "BAD_REQUEST",
         "dex.route.no_path": "NOT_FOUND",
+        "protocol.token_blocked": "FORBIDDEN",
         "protocol.chain_unreachable": "SERVICE_UNAVAILABLE",
         "protocol.contract_not_deployed": "SERVICE_UNAVAILABLE",
         "protocol.chain_not_configured": "SERVICE_UNAVAILABLE",
@@ -4948,6 +4994,7 @@
       "refusals": {
         "protocol.amm_factory_unset": "PRECONDITION_FAILED",
         "protocol.route_same_token": "BAD_REQUEST",
+        "protocol.token_blocked": "FORBIDDEN",
         "amm.zero_input": "BAD_REQUEST",
         "amm.no_liquidity": "BAD_REQUEST",
         "amm.bad_fee": "BAD_REQUEST",
@@ -6201,6 +6248,642 @@
         }
       ]
     },
+    "protocol.bridge.transfers.burnSubmitted": {
+      "service": "svc-protocol",
+      "module": "protocol",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "bridge.transfers.burnSubmitted",
+      "access": {
+        "caller": "jurisdiction",
+        "module": "protocol",
+        "plane": "protocol"
+      },
+      "refusals": {
+        "bridge.routes_unset": "PRECONDITION_FAILED",
+        "bridge.provider_unset": "PRECONDITION_FAILED",
+        "bridge.routes_invalid": "SERVICE_UNAVAILABLE",
+        "bridge.route_kind_forbidden": "SERVICE_UNAVAILABLE",
+        "bridge.unreachable": "SERVICE_UNAVAILABLE",
+        "bridge.transfer_not_found": "NOT_FOUND",
+        "bridge.burn_mismatch": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "wallet": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "txHash": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{64}$"
+          }
+        },
+        "required": ["wallet", "id", "txHash"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "intentId": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{64}$"
+          },
+          "wallet": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "from": {
+            "type": "object",
+            "properties": {
+              "chainId": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["chainId", "name"],
+            "additionalProperties": false
+          },
+          "to": {
+            "type": "object",
+            "properties": {
+              "chainId": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["chainId", "name"],
+            "additionalProperties": false
+          },
+          "token": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "provider": {
+            "type": ["string", "null"]
+          },
+          "state": {
+            "type": "string",
+            "enum": ["awaiting_burn", "burn_submitted", "mint_ready", "minted"]
+          },
+          "burnTx": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^0x[0-9a-fA-F]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "burnCall": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "chainId": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "to": {
+                    "type": "string",
+                    "pattern": "^0x[0-9a-fA-F]{40}$"
+                  },
+                  "data": {
+                    "type": "string",
+                    "pattern": "^0x([0-9a-fA-F]{2})*$"
+                  }
+                },
+                "required": ["chainId", "to", "data"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mintCall": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "chainId": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "to": {
+                    "type": "string",
+                    "pattern": "^0x[0-9a-fA-F]{40}$"
+                  },
+                  "data": {
+                    "type": "string",
+                    "pattern": "^0x([0-9a-fA-F]{2})*$"
+                  }
+                },
+                "required": ["chainId", "to", "data"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "intentId",
+          "wallet",
+          "from",
+          "to",
+          "token",
+          "amount",
+          "provider",
+          "state",
+          "burnTx",
+          "burnCall",
+          "mintCall",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "wallet": "0x00000000000000000000000000000000000a11ce",
+            "id": "00000000-0000-4000-8000-000000000001",
+            "txHash": "0xabababababababababababababababababababababababababababababababab"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "wallet": "0x00000000000000000000000000000000000a11ce",
+            "id": "00000000-0000-4000-8000-000000000001",
+            "txHash": "0x1234"
+          }
+        }
+      ]
+    },
+    "protocol.bridge.transfers.list": {
+      "service": "svc-protocol",
+      "module": "protocol",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "bridge.transfers.list",
+      "access": {
+        "caller": "jurisdiction",
+        "module": "protocol",
+        "plane": "protocol"
+      },
+      "refusals": {
+        "bridge.routes_unset": "PRECONDITION_FAILED",
+        "bridge.provider_unset": "PRECONDITION_FAILED",
+        "bridge.routes_invalid": "SERVICE_UNAVAILABLE",
+        "bridge.route_kind_forbidden": "SERVICE_UNAVAILABLE",
+        "bridge.unreachable": "SERVICE_UNAVAILABLE"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "wallet": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          }
+        },
+        "required": ["wallet"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "transfers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "intentId": {
+                  "type": "string",
+                  "pattern": "^0x[0-9a-fA-F]{64}$"
+                },
+                "wallet": {
+                  "type": "string",
+                  "pattern": "^0x[0-9a-fA-F]{40}$"
+                },
+                "from": {
+                  "type": "object",
+                  "properties": {
+                    "chainId": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["chainId", "name"],
+                  "additionalProperties": false
+                },
+                "to": {
+                  "type": "object",
+                  "properties": {
+                    "chainId": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["chainId", "name"],
+                  "additionalProperties": false
+                },
+                "token": {
+                  "type": "string"
+                },
+                "amount": {
+                  "type": "string"
+                },
+                "provider": {
+                  "type": ["string", "null"]
+                },
+                "state": {
+                  "type": "string",
+                  "enum": ["awaiting_burn", "burn_submitted", "mint_ready", "minted"]
+                },
+                "burnTx": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^0x[0-9a-fA-F]{64}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "burnCall": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "chainId": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "to": {
+                          "type": "string",
+                          "pattern": "^0x[0-9a-fA-F]{40}$"
+                        },
+                        "data": {
+                          "type": "string",
+                          "pattern": "^0x([0-9a-fA-F]{2})*$"
+                        }
+                      },
+                      "required": ["chainId", "to", "data"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "mintCall": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "chainId": {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "to": {
+                          "type": "string",
+                          "pattern": "^0x[0-9a-fA-F]{40}$"
+                        },
+                        "data": {
+                          "type": "string",
+                          "pattern": "^0x([0-9a-fA-F]{2})*$"
+                        }
+                      },
+                      "required": ["chainId", "to", "data"],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "intentId",
+                "wallet",
+                "from",
+                "to",
+                "token",
+                "amount",
+                "provider",
+                "state",
+                "burnTx",
+                "burnCall",
+                "mintCall",
+                "createdAt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["transfers"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "wallet": "0x00000000000000000000000000000000000a11ce"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "wallet": "0x1234"
+          }
+        }
+      ]
+    },
+    "protocol.bridge.transfers.start": {
+      "service": "svc-protocol",
+      "module": "protocol",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "bridge.transfers.start",
+      "access": {
+        "caller": "jurisdiction",
+        "module": "protocol",
+        "plane": "protocol"
+      },
+      "refusals": {
+        "bridge.routes_unset": "PRECONDITION_FAILED",
+        "bridge.provider_unset": "PRECONDITION_FAILED",
+        "bridge.routes_invalid": "SERVICE_UNAVAILABLE",
+        "bridge.route_kind_forbidden": "SERVICE_UNAVAILABLE",
+        "bridge.unreachable": "SERVICE_UNAVAILABLE",
+        "bridge.route_unknown": "BAD_REQUEST",
+        "bridge.amount_invalid": "BAD_REQUEST",
+        "bridge.key_conflict": "CONFLICT",
+        "bridge.too_many_waiting": "CONFLICT"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "wallet": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "fromChainId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "toChainId": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "asset": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16
+          },
+          "amount": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "clientKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9:_-]{8,80}$"
+          }
+        },
+        "required": ["wallet", "fromChainId", "toChainId", "asset", "amount", "clientKey"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "intentId": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{64}$"
+          },
+          "wallet": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "from": {
+            "type": "object",
+            "properties": {
+              "chainId": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["chainId", "name"],
+            "additionalProperties": false
+          },
+          "to": {
+            "type": "object",
+            "properties": {
+              "chainId": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["chainId", "name"],
+            "additionalProperties": false
+          },
+          "token": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string"
+          },
+          "provider": {
+            "type": ["string", "null"]
+          },
+          "state": {
+            "type": "string",
+            "enum": ["awaiting_burn", "burn_submitted", "mint_ready", "minted"]
+          },
+          "burnTx": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^0x[0-9a-fA-F]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "burnCall": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "chainId": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "to": {
+                    "type": "string",
+                    "pattern": "^0x[0-9a-fA-F]{40}$"
+                  },
+                  "data": {
+                    "type": "string",
+                    "pattern": "^0x([0-9a-fA-F]{2})*$"
+                  }
+                },
+                "required": ["chainId", "to", "data"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mintCall": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "chainId": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "to": {
+                    "type": "string",
+                    "pattern": "^0x[0-9a-fA-F]{40}$"
+                  },
+                  "data": {
+                    "type": "string",
+                    "pattern": "^0x([0-9a-fA-F]{2})*$"
+                  }
+                },
+                "required": ["chainId", "to", "data"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "intentId",
+          "wallet",
+          "from",
+          "to",
+          "token",
+          "amount",
+          "provider",
+          "state",
+          "burnTx",
+          "burnCall",
+          "mintCall",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "wallet": "0x00000000000000000000000000000000000a11ce",
+            "fromChainId": 84532,
+            "toChainId": 31337,
+            "asset": "TUSDC",
+            "amount": "1",
+            "clientKey": "bridge-sample-0001"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "wallet": "0x00000000000000000000000000000000000a11ce",
+            "fromChainId": 84532,
+            "toChainId": 31337,
+            "asset": "TUSDC",
+            "amount": "1",
+            "clientKey": "short"
+          }
+        }
+      ]
+    },
     "protocol.buildRevokeAllSessions": {
       "service": "svc-protocol",
       "module": "protocol",
@@ -7010,6 +7693,153 @@
         }
       ]
     },
+    "protocol.compliance.blocklist.add": {
+      "service": "svc-protocol",
+      "module": "protocol",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "compliance.blocklist.add",
+      "access": {
+        "caller": "scope",
+        "scope": "admin:write",
+        "module": "protocol",
+        "plane": "protocol"
+      },
+      "refusals": {
+        "protocol.blocklist.already_blocked": "CONFLICT"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "reason": {
+            "type": "string",
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
+          }
+        },
+        "required": ["token", "reason"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "addedBy": {
+            "type": "string"
+          },
+          "addedAt": {
+            "type": "string"
+          }
+        },
+        "required": ["token", "reason", "addedBy", "addedAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "token": "0x00000000000000000000000000000000000a11ce",
+            "reason": "TEST"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "token": "0x00000000000000000000000000000000000a11ce",
+            "reason": ""
+          }
+        }
+      ]
+    },
+    "protocol.compliance.blocklist.list": {
+      "service": "svc-protocol",
+      "module": "protocol",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "compliance.blocklist.list",
+      "access": {
+        "caller": "scope",
+        "scope": "admin:read",
+        "module": "protocol",
+        "plane": "protocol"
+      },
+      "refusals": {},
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "chainId": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "blocked": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "token": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "addedBy": {
+                  "type": "string"
+                },
+                "addedAt": {
+                  "type": "string"
+                }
+              },
+              "required": ["token", "reason", "addedBy", "addedAt"],
+              "additionalProperties": false
+            }
+          },
+          "permissioned": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "token": {
+                  "type": "string"
+                },
+                "pool": {
+                  "type": "string"
+                },
+                "checkerAddress": {
+                  "type": "string"
+                },
+                "approvedAt": {
+                  "type": "string"
+                }
+              },
+              "required": ["token", "pool", "checkerAddress", "approvedAt"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["asOf", "chainId", "blocked", "permissioned"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
     "protocol.compliance.labels.approve": {
       "service": "svc-protocol",
       "module": "protocol",
@@ -7118,8 +7948,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["reportId", "kind", "reason"]
@@ -7436,13 +8265,11 @@
           },
           "tag": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 60
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,58}\\S)\\s*$"
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["address", "tag", "reason"]
@@ -7566,8 +8393,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["checklistId", "reason"]
@@ -7835,14 +8661,13 @@
         "properties": {
           "pool": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 120
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,118}\\S)\\s*$"
           },
           "legalEntity": {
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 200
+                "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
               },
               {
                 "type": "null"
@@ -7886,7 +8711,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 200
+                "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,198}\\S)\\s*$"
               },
               {
                 "type": "null"
@@ -8312,8 +9137,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["token", "tier", "reason"]
@@ -8602,8 +9426,7 @@
           },
           "reason": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 500
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
           }
         },
         "required": ["token", "reason"]
@@ -9552,6 +10375,35 @@
               "algorithm": {
                 "type": "number",
                 "const": -7
+              },
+              "registration": {
+                "type": "object",
+                "properties": {
+                  "challenge": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "pattern": "^[A-Za-z0-9_-]+$"
+                  },
+                  "clientDataJson": {
+                    "type": "string",
+                    "maxLength": 4000,
+                    "pattern": "^[A-Za-z0-9_-]+$"
+                  },
+                  "attestationObject": {
+                    "type": "string",
+                    "maxLength": 8000,
+                    "pattern": "^[A-Za-z0-9_-]+$"
+                  },
+                  "transports": {
+                    "maxItems": 6,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": ["ble", "internal", "nfc", "usb", "hybrid", "smart-card"]
+                    }
+                  }
+                },
+                "required": ["challenge", "clientDataJson", "attestationObject", "transports"]
               }
             },
             "required": ["credentialId", "publicKey", "algorithm"]
@@ -9624,6 +10476,153 @@
         {
           "verdict": "refuse",
           "input": {}
+        }
+      ]
+    },
+    "protocol.embeddedWallet.outcome": {
+      "service": "svc-protocol",
+      "module": "protocol",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "embeddedWallet.outcome",
+      "access": {
+        "caller": "scope",
+        "scope": "protocol:read",
+        "module": "protocol",
+        "plane": "protocol",
+        "person": true
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": ["signed", "quota", "refused", "down"]
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 599
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["outcome", "status"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "recorded": {
+            "type": "boolean"
+          }
+        },
+        "required": ["recorded"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "outcome": "quota",
+            "status": 429
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "outcome": "down",
+            "status": null
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "outcome": "busy",
+            "status": 429
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "outcome": "signed",
+            "status": 42
+          }
+        }
+      ]
+    },
+    "protocol.embeddedWallet.spend": {
+      "service": "svc-protocol",
+      "module": "protocol",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "embeddedWallet.spend",
+      "access": {
+        "caller": "scope",
+        "scope": "protocol:read",
+        "module": "protocol",
+        "plane": "protocol",
+        "person": true
+      },
+      "refusals": {
+        "wallet.paid_signatures_spent": "TOO_MANY_REQUESTS",
+        "wallet.paid_signature_ceiling_unset": "PRECONDITION_FAILED"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "pattern": "^0x[0-9a-fA-F]{40}$"
+          },
+          "actionKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "required": ["address", "actionKey"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "counted": {
+            "type": "boolean"
+          }
+        },
+        "required": ["counted"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "address": "0x00000000000000000000000000000000000a11ce",
+            "actionKey": "venue:owner:approve-agent:1"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "address": "0x12",
+            "actionKey": "venue:owner:approve-agent:1"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "address": "0x00000000000000000000000000000000000a11ce",
+            "actionKey": ""
+          }
         }
       ]
     },
@@ -9719,9 +10718,24 @@
                 "type": "null"
               }
             ]
+          },
+          "gasSponsor": {
+            "type": "object",
+            "properties": {
+              "set": {
+                "type": "boolean",
+                "const": false
+              },
+              "code": {
+                "type": "string",
+                "const": "wallet.gas_sponsor_unset"
+              }
+            },
+            "required": ["set", "code"],
+            "additionalProperties": false
           }
         },
-        "required": ["provider", "wallet"],
+        "required": ["provider", "wallet", "gasSponsor"],
         "additionalProperties": false
       },
       "samples": [
@@ -13001,7 +14015,7 @@
           },
           "amount": {
             "type": "string",
-            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+            "pattern": "^\\s*(?:(0|[1-9][0-9]*)(\\.[0-9]{1,18})?)\\s*$"
           }
         },
         "required": ["account", "side", "amount"],
@@ -13153,7 +14167,7 @@
           },
           "amount": {
             "type": "string",
-            "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+            "pattern": "^\\s*(?:(0|[1-9][0-9]*)(\\.[0-9]{1,18})?)\\s*$"
           }
         },
         "required": ["account", "side", "amount"],
@@ -13427,7 +14441,9 @@
         "protocol.wallet_sanctioned": "FORBIDDEN",
         "protocol.wallet_session_unset": "PRECONDITION_FAILED",
         "protocol.venue_connection_ttl_unset": "PRECONDITION_FAILED",
-        "protocol.wallet_session_origin_unlisted": "BAD_REQUEST"
+        "protocol.wallet_session_origin_unlisted": "BAD_REQUEST",
+        "wallet.paid_signatures_spent": "TOO_MANY_REQUESTS",
+        "wallet.paid_signature_ceiling_unset": "PRECONDITION_FAILED"
       },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",

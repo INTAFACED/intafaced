@@ -1,7 +1,7 @@
 // node --test tooling/ci/journey-touch.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +16,7 @@ import {
   ROOT_DEPLOY_FILE,
   RUN_FILE,
   STACK_FILE,
+  UNPLACED,
   PICK_ARTIFACT,
   afterReuse,
   checkoutJourneyTexts,
@@ -33,6 +34,7 @@ import {
   CRATE,
   PR_MAX_FILES,
   pullPick,
+  roomReach,
   DISPATCH_GROUP_MAX,
   dispatchGroup,
 } from './journey-touch.mjs';
@@ -126,6 +128,20 @@ test('pathKind: what needs the full run, what touches only its own journey file,
     kind: 'file',
     file: 'J-ops-console-02-documents.pw.mjs',
   });
+  // A venue journey's recording runs the file named after it; any other recording stays a product path.
+  assert.deepEqual(pathKind('packages/venue-hyperliquid/recordings/J-cex-spot-04-hl-venue.json'), {
+    kind: 'file',
+    file: 'J-cex-spot-04-hl-venue.pw.mjs',
+  });
+  for (const p of ['packages/venue-hyperliquid/recordings/order-btc-perp.json', 'packages/venue-hyperliquid/recordings/J-x-venue.ts'])
+    assert.equal(pathKind(p).kind, 'full', p);
+  assert.deepEqual(
+    journeyTouch([
+      'packages/venue-hyperliquid/recordings/J-cex-spot-04-hl-venue.json',
+      'packages/venue-hyperliquid/recordings/J-derivatives-01-hl-venue.json',
+    ]).files,
+    ['J-cex-spot-04-hl-venue.pw.mjs', 'J-derivatives-01-hl-venue.pw.mjs'],
+  );
   // A look sweep holds no journey steps, so no report's `ran` lists it: a files verdict could never seal it.
   assert.equal(pathKind('apps/customer/tests/real-app/look-sweep-390.pw.mjs').kind, 'full');
   assert.equal(pathKind('apps/customer/tests/real-app/registry-blockers.pw.mjs').kind, 'full');
@@ -529,7 +545,7 @@ test('planted 1: a shared-setup pull request whose run misses its bounded set fa
   const bad = await seal({ files, runs: [run(1)], reports: { 1: partial } });
   assert.equal(bad.ok, false);
   assert.equal(bad.fullOk, false);
-  assert.match(bad.lines.join('\n'), /no finished Real-app journeys run on this exact head ran J-cex-spot-01\.pw\.mjs/);
+  assert.match(bad.lines.join('\n'), /no finished Real-app journeys run on this exact head ran [^;]*J-cex-spot-01\.pw\.mjs/);
   const good = await seal({ files, runs: [run(1)], reports: { 1: canaryRun } });
   assert.equal(good.ok, true, good.lines.join('\n'));
   assert.doesNotMatch(good.lines.join('\n'), /full run: /);
@@ -864,15 +880,13 @@ test('14 Nov, #8322: a named change to venue-reads.mjs runs the journeys importi
   assert.equal(v.mode, 'files');
   assert.deepEqual(v.files, ['J-bank-13.pw.mjs', 'J-cex-spot-01.pw.mjs', 'J-cex-spot-03.pw.mjs']);
   assert.deepEqual(v.stack, [VENUE_READS]);
-  // The real folder: the journeys that import it (J-cex-spot-05 and J-copy-bots-otc-14 through venue.mjs, on the venue).
+  // The real folder: a direct importer (J-cex-spot-01) and one through venue.mjs (J-cex-spot-05) are found. Held as a
+  // subset, never the exact list: a new journey importing it is not a tooling change (#9174 and #9367 each lost a push
+  // to the exact list; weed project-state#3684).
   const real = checkoutJourneyTexts(ROOT);
-  assert.deepEqual(stackImporters([VENUE_READS], real), [
-    'J-cex-spot-01.pw.mjs',
-    'J-cex-spot-02.pw.mjs',
-    'J-cex-spot-03.pw.mjs',
-    'J-cex-spot-05.pw.mjs',
-    'J-copy-bots-otc-14.pw.mjs',
-  ]);
+  const found = stackImporters([VENUE_READS], real);
+  for (const f of ['J-cex-spot-01.pw.mjs', 'J-cex-spot-05.pw.mjs']) assert.ok(found.includes(f), `${f} imports venue-reads.mjs`);
+  assert.deepEqual(found, [...found].sort(), 'sorted');
 });
 
 test('14 Nov, #8310: a named change to look-fixtures.mjs with product code runs the named journey and its importers', () => {
@@ -944,6 +958,9 @@ test('STACK_HELPERS holds every helper that code outside the journey files names
     .filter((f) => !f.startsWith(`${dir}/`) && !f.startsWith('docs/') && !/\.md$/.test(f) && !/\.(test|spec)\./.test(f))
     // This classifier names helpers only as its own data.
     .filter((f) => !['tooling/ci/journey-reach-map.json', 'tooling/ci/journey-touch.mjs'].includes(f))
+    // The futures selector contract reads the helpers' source as text and lists them as its sources; it never runs
+    // them, and a change to one is caught by its own staleness test (apps/customer/scripts/futures-selectors.test.mjs).
+    .filter((f) => !f.startsWith('apps/customer/scripts/futures-selectors.'))
     // A lint rule names a helper only in its message (garden/no-stale-read names navigation.mjs as the fix); the lint
     // never runs it, so a change to the helper can't break the rule or the stack.
     .filter((f) => !f.startsWith('tooling/lint/'))
@@ -1151,6 +1168,25 @@ test('--json --files-from: a pull request file list, judged against this checkou
   assert.equal(run(['.github/workflows/ci.yml', 'services/svc-bank/src/a.test.ts']).mode, 'none', 'nothing a journeys run reads');
   assert.equal(run(['apps/customer/tests/real-app/J-zzz-99.pw.mjs']).mode, 'none', 'a journey file the head removed runs nothing');
   rmSync(dir, { recursive: true, force: true });
+});
+
+// 22 Nov 2026: tooling no rule places made the CLI import tooling-reach.mjs, which imports this file back; with main()
+// awaited at the top level the import waited on this file's own evaluation, so the run exited 13 and the journeys run
+// fell back to the CANARY while the seal demanded the bounded set (#9640). Run from an empty folder: the import cycle is
+// the same, and no tree is scanned, so the test costs well under a second of the tooling-tests gate's budget.
+test('--json --files-from: tooling no rule places is judged, not left unsettled (the tooling-reach import cycle)', () => {
+  const path = 'tooling/design/volt-prune.mjs';
+  assert.equal(pathKind(path).why, UNPLACED, `${path} is a path no rule places, so the CLI imports tooling-reach.mjs`);
+  const dir = execFileSync('mktemp', ['-d'], { encoding: 'utf8' }).trim();
+  writeFileSync(join(dir, 'changed.txt'), `${path}\n`);
+  const r = spawnSync('node', [join(ROOT, 'tooling/ci/journey-touch.mjs'), '--json', '--files-from', 'changed.txt'], {
+    cwd: dir,
+    encoding: 'utf8',
+    timeout: 60_000,
+  });
+  rmSync(dir, { recursive: true, force: true });
+  assert.equal(r.status, 0, `exit ${r.status}\n${r.stderr}`);
+  assert.ok(['none', 'files'].includes(JSON.parse(r.stdout).mode), r.stdout);
 });
 
 test('real-app-journeys.yml runs on ready pull requests, tests their head, and an empty plan says nothing', () => {
@@ -1613,7 +1649,13 @@ test("real-app-journeys.yml's one-run-per-head step: off a pull request, or when
     mkdirSync(base, { recursive: true });
     const says = (json) => writeFileSync(join(base, 'journey-touch.mjs'), `console.log(${JSON.stringify(JSON.stringify(json))})`);
     says({ target: '', mode: 'none', why: 'covered' });
-    assert.deepEqual(step({ ...pick, EVENT: 'pull_request' }), { mode: 'none', target: '' });
+    assert.deepEqual(step({ ...pick, EVENT: 'pull_request' }), { mode: 'none', target: '', waits: '' });
+    // A run on an earlier commit whose runs count for the head covers it, still going: this run waits for it (#11076).
+    says({ target: '', mode: 'none', why: 'carried', waits: [45963553721] });
+    assert.deepEqual(step({ ...pick, EVENT: 'pull_request' }), { mode: 'none', target: '', waits: '45963553721' });
+    // Planted: a wait that is not a run id never reaches the outputs.
+    says({ target: '', mode: 'none', why: 'carried', waits: ['1; rm -rf /', 7] });
+    assert.deepEqual(step({ ...pick, EVENT: 'pull_request' }), { mode: 'none', target: '', waits: '7' });
     // Planted: a target that is not journey file names never reaches the outputs; the pick stands.
     says({ target: 'J-a-01.pw.mjs\nmode=none', mode: 'run', why: '' });
     assert.deepEqual(step({ ...pick, EVENT: 'pull_request' }), { mode: 'run', target: 'J-a-01.pw.mjs' });
@@ -1666,9 +1708,12 @@ test('15 Nov: a run by hand that names one file of a journey runs every file of 
   assert.equal(dispatchTarget('J-derivatives-02.pw.mjs', head), 'J-derivatives-02.pw.mjs', 'a one-file journey stays one file');
   assert.equal(dispatchTarget('nope.txt', head), 'nope.txt', 'a name that is no journey file stays, so the run refuses it');
   assert.equal(dispatchTarget('', head), '');
-  // At this checkout: the real derivatives-01 pair.
+  // At this checkout: the real derivatives-01 files, its Hyperliquid file and its custodial part file included (#11102).
   const real = new Set(readdirSync(join(ROOT, 'apps/customer/tests/real-app')));
-  assert.equal(dispatchTarget('J-derivatives-01.pw.mjs', real), 'J-derivatives-01-venue.pw.mjs J-derivatives-01.pw.mjs');
+  assert.equal(
+    dispatchTarget('J-derivatives-01-venue.pw.mjs', real),
+    'J-derivatives-01-custodial.pw.mjs J-derivatives-01-hl-venue.pw.mjs J-derivatives-01-venue.pw.mjs',
+  );
 });
 
 test('20 Nov: a run by hand given a bare journey id runs every file of that journey (run 44808167679, #9286)', () => {
@@ -1678,9 +1723,9 @@ test('20 Nov: a run by hand given a bare journey id runs every file of that jour
   assert.equal(dispatchTarget('J-home-ia-01', head), 'J-home-ia-01-venue.pw.mjs', 'an id whose only file is a part file');
   assert.equal(dispatchTarget('J-nope-01', head), 'J-nope-01', 'an id with no file at the head stays, so the run refuses it');
   assert.equal(dispatchTarget('J-cex-spot-10', null), 'J-cex-spot-10', 'the head unknown: the input as given');
-  // At this checkout: the real cex-spot-10 pair.
+  // At this checkout: the real cex-spot-10 files, its custodial part file included.
   const real = new Set(readdirSync(join(ROOT, 'apps/customer/tests/real-app')));
-  assert.equal(dispatchTarget('J-cex-spot-10', real), 'J-cex-spot-10-venue.pw.mjs J-cex-spot-10.pw.mjs');
+  assert.equal(dispatchTarget('J-cex-spot-10', real), 'J-cex-spot-10-custodial.pw.mjs J-cex-spot-10-venue.pw.mjs J-cex-spot-10.pw.mjs');
 });
 
 // The named rule's reach (17 Nov 2026): four real pull requests that each named one journey, ran only it and the
@@ -1916,6 +1961,30 @@ test('pullPick: a pick within the bound stands; a full change runs its changed a
   for (const f of CANARY) assert.ok(bare.files.includes(f), f);
 });
 
+// #11139: PR #11136's second run on an unchanged head (run 46006107912) ran main's journey-touch.mjs, whose CANARY had
+// gained J-cex-spot-01-hl-venue.pw.mjs (62be92b2a5, #11135) after the head; the bounded set asked for it, and
+// journey-shards.mjs's Plan threw "not a journey file under apps/customer/tests/real-app". A map built on that newer
+// main may name such a file among its `full` journeys too (alwaysRun).
+test('pullPick: the bounded set never asks for a journey file main added after the head (#11139)', async () => {
+  const { targetFiles } = await import('../scripts/journey-shards.mjs');
+  const added = 'J-cex-spot-01-hl-venue.pw.mjs';
+  assert.ok(CANARY.includes(added), 'the past mistake: a CANARY file main added');
+  const head = new Set([...BOUND_HEAD].filter((f) => f !== added));
+  const newer = { ...BOUND_MAP, full: { ...BOUND_MAP.full, 'J-later-01.pw.mjs': 'no run speaks for it' } };
+  const reach = { ...boundReach, map: newer, journeyFiles: head };
+  const paths = ['tooling/scripts/local-test-market.mjs'];
+  const pick = pullPick(paths, journeyTouch(paths), { reach });
+  assert.equal(pick.mode, 'files');
+  for (const f of [added, 'J-later-01.pw.mjs']) assert.ok(!pick.files.includes(f), `${f}: ${pick.files.join(' ')}`);
+  assert.ok(pick.files.includes('J-agents-12.pw.mjs'), 'a full journey the head holds still runs');
+  for (const f of CANARY.filter((f) => f !== added)) assert.ok(pick.files.includes(f), `${f}: the CANARY the head holds`);
+  // The Plan step's own check on the head's journey files: it plans, never throws.
+  assert.deepEqual(targetFiles(pick.files.join(' '), [...head]), pick.files);
+  // A CANARY file the pull request removes is still asked for: that run can't plan and its seal holds.
+  const removes = ['tooling/scripts/local-test-market.mjs', `apps/customer/tests/real-app/${added}`];
+  assert.ok(pullPick(removes, journeyTouch(removes), { atHead: () => false, reach }).files.includes(added));
+});
+
 test('pullPick: a pick past PR_MAX_FILES runs the bounded set, and keeps the journeys it names', () => {
   assert.equal(PR_MAX_FILES, 100);
   const many = Array.from({ length: PR_MAX_FILES + 1 }, (_, i) => `J-many-${String(i).padStart(3, '0')}.pw.mjs`);
@@ -1929,6 +1998,39 @@ test('pullPick: a pick past PR_MAX_FILES runs the bounded set, and keeps the jou
   assert.match(pick.bounded, /101 journey files, past a pull request's 100/);
   const at = touch.files.slice(0, PR_MAX_FILES);
   assert.deepEqual(pullPick(['x'], { ...touch, files: at }).files, at, 'exactly at the bound: as it is');
+});
+
+test('pullPick: a change that draws a Customer room runs every journey the map records reaching what it changes, past the bound (#9960)', () => {
+  // Planted, the past mistake: #9960 changed a shared order table and a render record. The record is a path the map
+  // can't narrow, so the change was full and ran its bounded set, which left out J-home-ia-05, a journey the map records
+  // reaching the table; it broke on main (revert #10027).
+  const head = new Set([...BOUND_HEAD, 'J-home-ia-05.pw.mjs', 'J-other-01.pw.mjs']);
+  const journeys = [...BOUND_MAP.journeys, 'J-home-ia-05.pw.mjs', 'J-other-01.pw.mjs'];
+  const table = 'apps/customer/src/screens/trade/desk/OrderTables.tsx';
+  const map = { ...BOUND_MAP, journeys, customer: { [table]: [journeys.indexOf('J-home-ia-05.pw.mjs')] } };
+  const reach = { ...boundReach, map, journeyFiles: head };
+  const paths = [table, 'apps/customer/render-record/trade__orders.html'];
+  const touch = journeyTouch(paths, () => true, reach);
+  assert.equal(touch.mode, 'full', 'the render record still makes it full');
+  const pick = pullPick(paths, touch, { reach });
+  assert.ok(pick.files.includes('J-home-ia-05.pw.mjs'), 'the journey the map records reaching the table runs');
+  assert.ok(!pick.files.includes('J-other-01.pw.mjs'), 'a journey nothing it changes reaches does not');
+  for (const f of CANARY) assert.ok(pick.files.includes(f), f);
+  assert.match(
+    pick.bounded,
+    /the 1 journey file\(s\) the map records reaching the 1 path\(s\) it can narrow \(it draws a Customer room or kit part/,
+  );
+  // Main's rule before this change (a planted fault): the bounded set alone, without the table's journeys.
+  assert.ok(!pullPick(paths, touch, { reach: { ...reach, map: { ...map, customer: {} } } }).files.includes('J-home-ia-05.pw.mjs'));
+  // Past the bound: a room change runs every file its paths reach; a service change keeps the bounded set.
+  const many = Array.from({ length: PR_MAX_FILES + 1 }, (_, i) => `J-many-${String(i).padStart(3, '0')}.pw.mjs`);
+  const wide = { ...reach, map: { ...map, journeys: [...journeys, ...many] }, journeyFiles: new Set([...head, ...many]) };
+  const over = { mode: 'files', full: [], files: many, reach: [] };
+  assert.equal(pullPick([table], over, { reach: wide }).files.length, many.length);
+  assert.match(pullPick([table], over, { reach: wide }).room, /draws a Customer room or kit part .*all 101 journey files/);
+  assert.ok(pullPick(['services/svc-bank/src/a.ts'], over, { reach: wide }).files.length <= PR_MAX_FILES);
+  // A test of the room draws nothing: a journey test or a unit test beside a full path keeps the bounded set.
+  assert.equal(roomReach(['apps/customer/src/app/beta-volt.test.ts', 'Cargo.lock'], reach), null);
 });
 
 test("the lint config, the lint plugins and the agents' files run no journeys; a crate is its service (project-state#3377 item 3)", () => {
@@ -1999,7 +2101,7 @@ test("real-app-journeys.yml: a pull request's run is never the full suite", () =
 
 // The bar of project-state#3377: every pull request merged on 19 Nov 2026 (147, fixtures/journey-touch-19-nov.json),
 // replayed through the touch job's rules with the committed map and this checkout's journey files: none would run the
-// full suite or need more than PR_MAX_SHARDS (30) shards (planned with every step at UNTIMED_STEP_MS, as the planner counts an untimed
+// full suite or need more than PR_MAX_SHARDS (60) shards (planned with every step at UNTIMED_STEP_MS, as the planner counts an untimed
 // file), each still runs every journey it names, and a planted copy of the old rule (journeyTouch alone) fails.
 test('replay, 19 Nov 2026: no merged pull request picks the full suite or more than PR_MAX_SHARDS shards, and each keeps the journeys it names', async () => {
   const { loadMap } = await import('./journey-reach-map.mjs');

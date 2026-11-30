@@ -101,6 +101,13 @@ export function recordSignIn(url, body) {
 }
 
 /** One file per journey run, so a later step (a new worker after a failure) finds the account an earlier step made. */
+/** The account an earlier step of `journey` kept in its journey state (`run.write({ who })`); a step with none fails in words. */
+export function stepAccount(run, journey) {
+  const kept = run.read().who;
+  if (!kept) throw new Error(`${journey}: step 1 left no account, so this step has no one to sign in`);
+  return kept;
+}
+
 export function journeyState(id) {
   const file = path.join(RUN, `${id}.json`);
   return {
@@ -375,6 +382,18 @@ export function restartWithSetting(service, envKey, value) {
   }
 }
 
+/** The LOCAL-TEST text-message codes the stack sent to `phone` (svc-identity's sms-outbox.log), oldest first. */
+export function textedCodes(phone) {
+  const file = stackFile('sms-outbox.log');
+  if (!existsSync(file)) return [];
+  const digits = phone.replace(/\D/g, '');
+  return readFileSync(file, 'utf8')
+    .split('\n')
+    .filter((line) => line.replace(/\D/g, '').includes(digits))
+    .map((line) => /code=(\d{6})/.exec(line)?.[1])
+    .filter(Boolean);
+}
+
 /** Every LOCAL-TEST sign-up code the stack's identity service mailed to `email`, oldest first (its outbox file). */
 export function mailedCodes(email, purpose = 'signup-code') {
   const file = path.join(STATE, 'email-outbox.log');
@@ -579,6 +598,24 @@ const frozenAt = new Map();
 export async function staffRestore(userId, reason = 'LOCAL TEST journey freeze lifted') {
   const expectedVersion = frozenAt.get(userId);
   if (!expectedVersion) throw new Error(`no staffFreeze of ${userId} in this run to lift`);
+  await restoreAt(userId, expectedVersion, reason);
+}
+
+/**
+ * Lifts a freeze a founder set some other way (the console's Account controls), at the version identity holds now, the
+ * same two-founder way as `staffRestore`.
+ */
+export async function staffRestoreCurrent(userId, reason = 'LOCAL TEST journey freeze lifted') {
+  const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
+  const ctx = await gates.makeContext({ log: () => {} });
+  const founders = await gates.approverSessions(ctx);
+  const read = await ctx.edge.query('identity', 'accountControls.getState', { target: { area: 'identity', userId } }, founders.a.token);
+  const current = read.json?.result?.data;
+  if (!current?.restricted) throw new Error(`no freeze of ${userId} to lift: ${read.status} ${read.text.slice(0, 300)}`);
+  await restoreAt(userId, current.version, reason);
+}
+
+async function restoreAt(userId, expectedVersion, reason) {
   const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
   const ctx = await gates.makeContext({ log: () => {} });
   const founders = await gates.approverSessions(ctx);

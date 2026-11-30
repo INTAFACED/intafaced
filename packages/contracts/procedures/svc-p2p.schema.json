@@ -831,6 +831,930 @@
         }
       ]
     },
+    "p2p.disputes.appendEvidence": {
+      "service": "svc-p2p",
+      "module": "p2p",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "disputes.appendEvidence",
+      "access": {
+        "caller": "scope",
+        "scope": "p2p:write",
+        "module": "p2p",
+        "check": "merchantApi"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "tradeId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "evidence": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/__schema0"
+            }
+          }
+        },
+        "required": ["tradeId", "evidence"],
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "disputeId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "tradeId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "seq": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "submittedBy": {
+                  "type": ["string", "null"]
+                },
+                "submittedAt": {
+                  "type": ["string", "null"]
+                },
+                "item": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              "required": ["seq", "submittedBy", "submittedAt", "item"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["disputeId", "tradeId", "evidence"],
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "tradeId": "11111111-1111-4111-8111-111111111111",
+            "evidence": [{}]
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "p2p.disputes.backlog": {
+      "service": "svc-p2p",
+      "module": "p2p",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "disputes.backlog",
+      "access": {
+        "caller": "scope",
+        "scope": "p2p:read",
+        "module": "p2p"
+      },
+      "refusals": {},
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "open": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "overdue": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "escalated": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "neverSeen": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "moderationConfigured": {
+            "type": "boolean"
+          },
+          "moderation": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "const": "absent"
+                  },
+                  "code": {
+                    "type": "string",
+                    "const": "p2p.moderation_unreachable"
+                  }
+                },
+                "required": ["status", "code"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "const": "configured"
+                  },
+                  "code": {
+                    "type": "string",
+                    "const": "p2p.moderation_unprobed"
+                  }
+                },
+                "required": ["status", "code"],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": ["open", "overdue", "escalated", "neverSeen", "moderationConfigured", "moderation"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
+    "p2p.disputes.escalate": {
+      "service": "svc-p2p",
+      "module": "p2p",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "disputes.escalate",
+      "access": {
+        "caller": "scope",
+        "scope": "p2p:read",
+        "module": "p2p",
+        "check": "merchantApi"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "disputeId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "clientRequestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": ["disputeId", "reason", "clientRequestId"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "disputeId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "tradeId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "escalatedAt": {
+            "type": "string"
+          },
+          "escalations": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "deadlineAt": {
+            "type": "string"
+          },
+          "actorId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "replay": {
+            "type": "boolean"
+          }
+        },
+        "required": ["disputeId", "tradeId", "escalatedAt", "escalations", "deadlineAt", "actorId", "reason", "replay"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "disputeId": "11111111-1111-4111-8111-111111111111",
+            "reason": "USDC",
+            "clientRequestId": "USDC"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "p2p.disputes.get": {
+      "service": "svc-p2p",
+      "module": "p2p",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "disputes.get",
+      "access": {
+        "caller": "scope",
+        "scope": "p2p:read",
+        "module": "p2p",
+        "check": "merchantApi"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "tradeId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          }
+        },
+        "required": ["tradeId"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "tradeId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "openedBy": {
+            "type": "string"
+          },
+          "openedVia": {
+            "type": "string",
+            "enum": ["party", "timeout"]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "chatThreadId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["open", "resolved"]
+          },
+          "moderatorId": {
+            "type": ["string", "null"]
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["release", "refund"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resolutionNotes": {
+            "type": ["string", "null"]
+          },
+          "deadlineAt": {
+            "type": "string"
+          },
+          "openedAt": {
+            "type": "string"
+          },
+          "resolvedAt": {
+            "type": ["string", "null"]
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "seq": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "submittedBy": {
+                  "type": ["string", "null"]
+                },
+                "submittedAt": {
+                  "type": ["string", "null"]
+                },
+                "item": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              "required": ["seq", "submittedBy", "submittedAt", "item"],
+              "additionalProperties": false
+            }
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "escalatedAt": {
+            "type": ["string", "null"]
+          },
+          "escalations": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "escalatedBy": {
+            "type": ["string", "null"]
+          },
+          "escalationReason": {
+            "type": ["string", "null"]
+          },
+          "fourEyes": {
+            "type": ["boolean", "null"]
+          },
+          "lastSeenByModeratorAt": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": [
+          "id",
+          "tradeId",
+          "openedBy",
+          "openedVia",
+          "reason",
+          "chatThreadId",
+          "status",
+          "moderatorId",
+          "resolution",
+          "resolutionNotes",
+          "deadlineAt",
+          "openedAt",
+          "resolvedAt",
+          "evidence",
+          "overdue",
+          "escalatedAt",
+          "escalations",
+          "escalatedBy",
+          "escalationReason",
+          "fourEyes",
+          "lastSeenByModeratorAt"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "tradeId": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "p2p.disputes.list": {
+      "service": "svc-p2p",
+      "module": "p2p",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "disputes.list",
+      "access": {
+        "caller": "scope",
+        "scope": "p2p:read",
+        "module": "p2p",
+        "check": "merchantApi"
+      },
+      "refusals": {},
+      "inputOptional": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["open", "resolved"]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "disputes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                "tradeId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                "openedBy": {
+                  "type": "string"
+                },
+                "openedVia": {
+                  "type": "string",
+                  "enum": ["party", "timeout"]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "chatThreadId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["open", "resolved"]
+                },
+                "moderatorId": {
+                  "type": ["string", "null"]
+                },
+                "resolution": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": ["release", "refund"]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "resolutionNotes": {
+                  "type": ["string", "null"]
+                },
+                "deadlineAt": {
+                  "type": "string"
+                },
+                "openedAt": {
+                  "type": "string"
+                },
+                "resolvedAt": {
+                  "type": ["string", "null"]
+                },
+                "evidence": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "seq": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "submittedBy": {
+                        "type": ["string", "null"]
+                      },
+                      "submittedAt": {
+                        "type": ["string", "null"]
+                      },
+                      "item": {
+                        "$ref": "#/$defs/__schema0"
+                      }
+                    },
+                    "required": ["seq", "submittedBy", "submittedAt", "item"],
+                    "additionalProperties": false
+                  }
+                },
+                "overdue": {
+                  "type": "boolean"
+                },
+                "escalatedAt": {
+                  "type": ["string", "null"]
+                },
+                "escalations": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "escalatedBy": {
+                  "type": ["string", "null"]
+                },
+                "escalationReason": {
+                  "type": ["string", "null"]
+                },
+                "fourEyes": {
+                  "type": ["boolean", "null"]
+                },
+                "lastSeenByModeratorAt": {
+                  "type": ["string", "null"]
+                }
+              },
+              "required": [
+                "id",
+                "tradeId",
+                "openedBy",
+                "openedVia",
+                "reason",
+                "chatThreadId",
+                "status",
+                "moderatorId",
+                "resolution",
+                "resolutionNotes",
+                "deadlineAt",
+                "openedAt",
+                "resolvedAt",
+                "evidence",
+                "overdue",
+                "escalatedAt",
+                "escalations",
+                "escalatedBy",
+                "escalationReason",
+                "fourEyes",
+                "lastSeenByModeratorAt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["disputes", "nextCursor"],
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {}
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "p2p.disputes.open": {
+      "service": "svc-p2p",
+      "module": "p2p",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "disputes.open",
+      "access": {
+        "caller": "scope",
+        "scope": "p2p:write",
+        "module": "p2p",
+        "check": "merchantApi"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "tradeId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "evidence": {
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/__schema0"
+            }
+          }
+        },
+        "required": ["tradeId", "reason"],
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "disputeId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "tradeId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "chatThreadId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "deadlineAt": {
+            "type": "string"
+          },
+          "ifNobodyRules": {
+            "type": "string",
+            "const": "escalated_and_held"
+          },
+          "moderationConfigured": {
+            "type": "boolean"
+          },
+          "moderation": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "const": "absent"
+                  },
+                  "code": {
+                    "type": "string",
+                    "const": "p2p.moderation_unreachable"
+                  }
+                },
+                "required": ["status", "code"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "const": "configured"
+                  },
+                  "code": {
+                    "type": "string",
+                    "const": "p2p.moderation_unprobed"
+                  }
+                },
+                "required": ["status", "code"],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": ["disputeId", "tradeId", "chatThreadId", "deadlineAt", "ifNobodyRules", "moderationConfigured", "moderation"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "tradeId": "11111111-1111-4111-8111-111111111111",
+            "reason": "USDC"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
     "p2p.fees.schedule": {
       "service": "svc-p2p",
       "module": "p2p",
@@ -1004,6 +1928,1680 @@
       "samples": [
         {
           "verdict": "accept"
+        }
+      ]
+    },
+    "p2p.instruments.accessLog": {
+      "service": "svc-p2p",
+      "module": "p2p",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "instruments.accessLog",
+      "access": {
+        "caller": "scope",
+        "scope": "p2p:read",
+        "module": "p2p"
+      },
+      "refusals": {
+        "p2p.access_log_limit_unset": "PRECONDITION_FAILED"
+      },
+      "inputOptional": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500
+          }
+        }
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+            },
+            "instrumentId": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "viewerId": {
+              "type": "string"
+            },
+            "viewerRole": {
+              "type": "string",
+              "enum": ["owner", "counterparty", "moderator", "other"]
+            },
+            "tradeId": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "outcome": {
+              "type": "string",
+              "enum": ["revealed", "denied"]
+            },
+            "denyReason": {
+              "type": ["string", "null"]
+            },
+            "at": {
+              "type": "string"
+            }
+          },
+          "required": ["id", "instrumentId", "viewerId", "viewerRole", "tradeId", "outcome", "denyReason", "at"],
+          "additionalProperties": false
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "limit": 100
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "limit": 501
+          }
+        }
+      ]
+    },
+    "p2p.instruments.create": {
+      "service": "svc-p2p",
+      "module": "p2p",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "instruments.create",
+      "access": {
+        "caller": "scope",
+        "scope": "p2p:write",
+        "module": "p2p"
+      },
+      "refusals": {
+        "p2p.instrument_kms_required": "PRECONDITION_FAILED",
+        "auth.step_up_required": "FORBIDDEN",
+        "auth.step_up_failed": "FORBIDDEN",
+        "p2p.step_up_unverifiable": "PRECONDITION_FAILED",
+        "p2p.instrument_id_required": "BAD_REQUEST",
+        "p2p.instrument_country_invalid": "BAD_REQUEST",
+        "p2p.instrument_method_unknown": "BAD_REQUEST",
+        "p2p.instrument_method_disabled": "BAD_REQUEST",
+        "p2p.instrument_schema_invalid": "BAD_REQUEST",
+        "p2p.instrument_field_missing": "BAD_REQUEST",
+        "p2p.instrument_field_undeclared": "BAD_REQUEST",
+        "p2p.instrument_field_invalid": "BAD_REQUEST",
+        "p2p.account_format_invalid": "BAD_REQUEST",
+        "p2p.holder_name_mismatch": "BAD_REQUEST",
+        "p2p.holder_name_unverified": "FORBIDDEN",
+        "p2p.holder_name_unverifiable": "PRECONDITION_FAILED",
+        "p2p.instrument_slot_taken": "CONFLICT"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "instrumentId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "methodId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "country": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 2
+          },
+          "fiatCurrency": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 3
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "details": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "stepUpApprovalId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": ["instrumentId", "methodId", "country", "fiatCurrency", "details"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "methodId": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "fiatCurrency": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["active", "removed"]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "removedAt": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["id", "methodId", "country", "fiatCurrency", "label", "status", "createdAt", "updatedAt", "removedAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "instrumentId": "66666666-6666-4666-8666-666666666666",
+            "methodId": "bank_transfer",
+            "country": "NG",
+            "fiatCurrency": "NGN",
+            "details": {
+              "account": "0123456789"
+            },
+            "stepUpApprovalId": "appr-1"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "instrumentId": "66666666-6666-4666-8666-666666666666",
+            "methodId": "bank_transfer",
+            "country": "NGA",
+            "fiatCurrency": "NGN",
+            "details": {}
+          }
+        }
+      ]
+    },
+    "p2p.instruments.list": {
+      "service": "svc-p2p",
+      "module": "p2p",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "instruments.list",
+      "access": {
+        "caller": "scope",
+        "scope": "p2p:read",
+        "module": "p2p"
+      },
+      "refusals": {
+        "p2p.instrument_list_limit_unset": "PRECONDITION_FAILED"
+      },
+      "inputOptional": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "includeRemoved": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        }
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+            },
+            "methodId": {
+              "type": "string"
+            },
+            "country": {
+              "type": "string"
+            },
+            "fiatCurrency": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "enum": ["active", "removed"]
+            },
+            "createdAt": {
+              "type": "string"
+            },
+            "updatedAt": {
+              "type": "string"
+            },
+            "removedAt": {
+              "type": ["string", "null"]
+            }
+          },
+          "required": ["id", "methodId", "country", "fiatCurrency", "label", "status", "createdAt", "updatedAt", "removedAt"],
+          "additionalProperties": false
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "limit": 200
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "limit": 201
+          }
+        }
+      ]
+    },
+    "p2p.instruments.methods.list": {
+      "service": "svc-p2p",
+      "module": "p2p",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "instruments.methods.list",
+      "access": {
+        "caller": "scope",
+        "scope": "p2p:read",
+        "module": "p2p"
+      },
+      "refusals": {
+        "p2p.method_schema_list_limit_unset": "PRECONDITION_FAILED",
+        "p2p.instrument_country_invalid": "BAD_REQUEST",
+        "p2p.instrument_schema_invalid": "BAD_REQUEST",
+        "p2p.instrument_method_unknown": "BAD_REQUEST"
+      },
+      "inputOptional": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "country": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 2
+          },
+          "methodId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        }
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "methodId": {
+              "type": "string"
+            },
+            "country": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "fields": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "key": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "required": {
+                    "type": "boolean"
+                  },
+                  "pattern": {
+                    "type": "string"
+                  },
+                  "minLength": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "maxLength": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "sensitive": {
+                    "type": "boolean"
+                  },
+                  "help": {
+                    "type": "string"
+                  },
+                  "holderName": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["key", "label", "required"],
+                "additionalProperties": false
+              }
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "settlement": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "instant": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": ["instant"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "instant": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "windowSeconds": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "exclusiveMinimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["instant", "windowSeconds"],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "enum": ["transfer", "cash_in_person"]
+            },
+            "noteRules": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "guidance": {
+                      "type": "string"
+                    },
+                    "forbidden": {
+                      "readOnly": true,
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": ["guidance", "forbidden"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cashRules": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "meetingGuidance": {
+                      "type": "string"
+                    },
+                    "proof": {
+                      "type": "string"
+                    },
+                    "releaseWindowSeconds": {
+                      "type": "number"
+                    }
+                  },
+                  "required": ["meetingGuidance", "proof", "releaseWindowSeconds"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": ["methodId", "country", "label", "fields", "enabled", "settlement", "kind", "noteRules", "cashRules"],
+          "additionalProperties": false
+        }
+      },
+      "accept": {
+        "cashWindow": "a cash release window is a whole number of seconds"
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "country": "NG",
+            "limit": 200
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "limit": 0
+          }
+        }
+      ]
+    },
+    "p2p.instruments.methods.register": {
+      "service": "svc-p2p",
+      "module": "p2p",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "instruments.methods.register",
+      "access": {
+        "caller": "scope",
+        "scope": "admin:compliance",
+        "module": "p2p"
+      },
+      "refusals": {
+        "action_approval.identity_unwired": "PRECONDITION_FAILED",
+        "action_approval.missing": "PRECONDITION_FAILED",
+        "action_approval.consume_failed": "PRECONDITION_FAILED",
+        "p2p.instrument_country_invalid": "BAD_REQUEST",
+        "p2p.instrument_schema_invalid": "BAD_REQUEST",
+        "p2p.delist_reason_required": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "methodId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "country": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "fields": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/__schema0"
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "settlement": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "instant": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "required": ["instant"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "instant": {
+                    "type": "boolean",
+                    "const": false
+                  },
+                  "windowSeconds": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 60,
+                        "maximum": 2592000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["instant", "windowSeconds"]
+              }
+            ]
+          },
+          "noteRules": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "guidance": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "forbidden": {
+                    "readOnly": true,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    }
+                  }
+                },
+                "required": ["guidance", "forbidden"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cashRules": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "meetingGuidance": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "proof": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "releaseWindowSeconds": {
+                    "type": "integer",
+                    "minimum": 300,
+                    "maximum": 86400
+                  }
+                },
+                "required": ["meetingGuidance", "proof", "releaseWindowSeconds"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confirmOperatorId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approvalId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operationId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["methodId", "country", "label", "fields"],
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "methodId": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "required": {
+                  "type": "boolean"
+                },
+                "pattern": {
+                  "type": "string"
+                },
+                "minLength": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "maxLength": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "sensitive": {
+                  "type": "boolean"
+                },
+                "help": {
+                  "type": "string"
+                },
+                "holderName": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["key", "label", "required"],
+              "additionalProperties": false
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "settlement": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "instant": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "required": ["instant"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "instant": {
+                    "type": "boolean",
+                    "const": false
+                  },
+                  "windowSeconds": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["instant", "windowSeconds"],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["transfer", "cash_in_person"]
+          },
+          "noteRules": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "guidance": {
+                    "type": "string"
+                  },
+                  "forbidden": {
+                    "readOnly": true,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": ["guidance", "forbidden"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cashRules": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "meetingGuidance": {
+                    "type": "string"
+                  },
+                  "proof": {
+                    "type": "string"
+                  },
+                  "releaseWindowSeconds": {
+                    "type": "number"
+                  }
+                },
+                "required": ["meetingGuidance", "proof", "releaseWindowSeconds"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confirmOperatorId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "methodId",
+          "country",
+          "label",
+          "fields",
+          "enabled",
+          "settlement",
+          "kind",
+          "noteRules",
+          "cashRules",
+          "confirmOperatorId"
+        ],
+        "additionalProperties": false
+      },
+      "accept": {
+        "cashWindow": "a cash release window is a whole number of seconds"
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "methodId": "bank_transfer",
+            "country": "NG",
+            "label": "Bank transfer",
+            "fields": [
+              {
+                "label": "Account number",
+                "required": true,
+                "key": "example"
+              }
+            ],
+            "approvalId": "appr-1",
+            "operationId": "op-1"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "methodId": "bank_transfer",
+            "country": "NG",
+            "label": "Bank transfer",
+            "fields": []
+          }
+        }
+      ]
+    },
+    "p2p.instruments.methods.setEnabled": {
+      "service": "svc-p2p",
+      "module": "p2p",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "instruments.methods.setEnabled",
+      "access": {
+        "caller": "scope",
+        "scope": "admin:compliance",
+        "module": "p2p"
+      },
+      "refusals": {
+        "action_approval.identity_unwired": "PRECONDITION_FAILED",
+        "action_approval.missing": "PRECONDITION_FAILED",
+        "action_approval.consume_failed": "PRECONDITION_FAILED",
+        "p2p.delist_reason_required": "BAD_REQUEST",
+        "p2p.instrument_country_invalid": "BAD_REQUEST",
+        "p2p.instrument_schema_invalid": "BAD_REQUEST",
+        "p2p.instrument_method_unknown": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "methodId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "country": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "enum": ["regulation", "provider_withdrawn", "fraud_risk", "low_demand"]
+          },
+          "confirmOperatorId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "approvalId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "operationId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["methodId", "country", "enabled"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "methodId": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "required": {
+                  "type": "boolean"
+                },
+                "pattern": {
+                  "type": "string"
+                },
+                "minLength": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "maxLength": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "sensitive": {
+                  "type": "boolean"
+                },
+                "help": {
+                  "type": "string"
+                },
+                "holderName": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["key", "label", "required"],
+              "additionalProperties": false
+            }
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "settlement": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "instant": {
+                    "type": "boolean",
+                    "const": true
+                  }
+                },
+                "required": ["instant"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "instant": {
+                    "type": "boolean",
+                    "const": false
+                  },
+                  "windowSeconds": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": ["instant", "windowSeconds"],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["transfer", "cash_in_person"]
+          },
+          "noteRules": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "guidance": {
+                    "type": "string"
+                  },
+                  "forbidden": {
+                    "readOnly": true,
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": ["guidance", "forbidden"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cashRules": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "meetingGuidance": {
+                    "type": "string"
+                  },
+                  "proof": {
+                    "type": "string"
+                  },
+                  "releaseWindowSeconds": {
+                    "type": "number"
+                  }
+                },
+                "required": ["meetingGuidance", "proof", "releaseWindowSeconds"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confirmOperatorId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "methodId",
+          "country",
+          "label",
+          "fields",
+          "enabled",
+          "settlement",
+          "kind",
+          "noteRules",
+          "cashRules",
+          "confirmOperatorId"
+        ],
+        "additionalProperties": false
+      },
+      "accept": {
+        "cashWindow": "a cash release window is a whole number of seconds"
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "methodId": "bank_transfer",
+            "country": "NG",
+            "enabled": false,
+            "reason": "regulation",
+            "approvalId": "appr-1"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "methodId": "bank_transfer",
+            "country": "NG",
+            "enabled": false,
+            "reason": "whim"
+          }
+        }
+      ]
+    },
+    "p2p.instruments.removalImpact": {
+      "service": "svc-p2p",
+      "module": "p2p",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "instruments.removalImpact",
+      "access": {
+        "caller": "scope",
+        "scope": "p2p:read",
+        "module": "p2p"
+      },
+      "refusals": {
+        "p2p.instrument_not_found": "NOT_FOUND"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "instrumentId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          }
+        },
+        "required": ["instrumentId"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "instrumentId": {
+            "type": "string"
+          },
+          "methodId": {
+            "type": "string"
+          },
+          "fiatCurrency": {
+            "type": "string"
+          },
+          "ads": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "offerId": {
+                  "type": "string"
+                },
+                "asset": {
+                  "type": "string"
+                },
+                "fiatCurrency": {
+                  "type": "string"
+                },
+                "pauses": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["offerId", "asset", "fiatCurrency", "pauses"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["instrumentId", "methodId", "fiatCurrency", "ads"],
+        "additionalProperties": false
+      },
+      "accept": {
+        "ids": "the instrument id and every ad id are UUIDs, and every coin code is 1 to 16 characters"
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "instrumentId": "66666666-6666-4666-8666-666666666666"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "instrumentId": "not-a-uuid"
+          }
+        }
+      ]
+    },
+    "p2p.instruments.remove": {
+      "service": "svc-p2p",
+      "module": "p2p",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "instruments.remove",
+      "access": {
+        "caller": "scope",
+        "scope": "p2p:write",
+        "module": "p2p"
+      },
+      "refusals": {
+        "p2p.instrument_not_found": "NOT_FOUND",
+        "p2p.method_in_use": "CONFLICT",
+        "auth.step_up_required": "FORBIDDEN",
+        "auth.step_up_failed": "FORBIDDEN",
+        "p2p.step_up_unverifiable": "PRECONDITION_FAILED"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "instrumentId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "stepUpApprovalId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "pauseOfferIds": {
+            "maxItems": 1000,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+            }
+          }
+        },
+        "required": ["instrumentId"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "methodId": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "fiatCurrency": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["active", "removed"]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "removedAt": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["id", "methodId", "country", "fiatCurrency", "label", "status", "createdAt", "updatedAt", "removedAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "instrumentId": "66666666-6666-4666-8666-666666666666",
+            "stepUpApprovalId": "appr-1",
+            "pauseOfferIds": ["33333333-3333-4333-8333-333333333333"]
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "instrumentId": "66666666-6666-4666-8666-666666666666",
+            "pauseOfferIds": ["not-a-uuid"]
+          }
+        }
+      ]
+    },
+    "p2p.instruments.reveal": {
+      "service": "svc-p2p",
+      "module": "p2p",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "instruments.reveal",
+      "access": {
+        "caller": "scope",
+        "scope": "p2p:write",
+        "module": "p2p"
+      },
+      "refusals": {
+        "p2p.instrument_not_found": "NOT_FOUND",
+        "p2p.instrument_kms_required": "PRECONDITION_FAILED"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "instrumentId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          }
+        },
+        "required": ["instrumentId"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "methodId": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "fiatCurrency": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["active", "removed"]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "removedAt": {
+            "type": ["string", "null"]
+          },
+          "details": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["id", "methodId", "country", "fiatCurrency", "label", "status", "createdAt", "updatedAt", "removedAt", "details"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "instrumentId": "66666666-6666-4666-8666-666666666666"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {}
+        }
+      ]
+    },
+    "p2p.instruments.revealMasked": {
+      "service": "svc-p2p",
+      "module": "p2p",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "instruments.revealMasked",
+      "access": {
+        "caller": "scope",
+        "scope": "p2p:write",
+        "module": "p2p"
+      },
+      "refusals": {
+        "p2p.instrument_not_found": "NOT_FOUND",
+        "p2p.instrument_kms_required": "PRECONDITION_FAILED",
+        "p2p.instrument_schema_invalid": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "instrumentId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          }
+        },
+        "required": ["instrumentId"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "methodId": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "fiatCurrency": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["active", "removed"]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "removedAt": {
+            "type": ["string", "null"]
+          },
+          "details": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["id", "methodId", "country", "fiatCurrency", "label", "status", "createdAt", "updatedAt", "removedAt", "details"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "instrumentId": "66666666-6666-4666-8666-666666666666"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {}
+        }
+      ]
+    },
+    "p2p.instruments.update": {
+      "service": "svc-p2p",
+      "module": "p2p",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "instruments.update",
+      "access": {
+        "caller": "scope",
+        "scope": "p2p:write",
+        "module": "p2p"
+      },
+      "refusals": {
+        "p2p.instrument_kms_required": "PRECONDITION_FAILED",
+        "auth.step_up_required": "FORBIDDEN",
+        "auth.step_up_failed": "FORBIDDEN",
+        "p2p.step_up_unverifiable": "PRECONDITION_FAILED",
+        "p2p.instrument_not_found": "NOT_FOUND",
+        "p2p.instrument_method_unknown": "BAD_REQUEST",
+        "p2p.instrument_method_disabled": "BAD_REQUEST",
+        "p2p.instrument_schema_invalid": "BAD_REQUEST",
+        "p2p.instrument_field_missing": "BAD_REQUEST",
+        "p2p.instrument_field_undeclared": "BAD_REQUEST",
+        "p2p.instrument_field_invalid": "BAD_REQUEST",
+        "p2p.account_format_invalid": "BAD_REQUEST",
+        "p2p.holder_name_mismatch": "BAD_REQUEST",
+        "p2p.holder_name_unverified": "FORBIDDEN",
+        "p2p.holder_name_unverifiable": "PRECONDITION_FAILED"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "instrumentId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "details": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "stepUpApprovalId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": ["instrumentId"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          },
+          "methodId": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "fiatCurrency": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["active", "removed"]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "removedAt": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["id", "methodId", "country", "fiatCurrency", "label", "status", "createdAt", "updatedAt", "removedAt"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "instrumentId": "66666666-6666-4666-8666-666666666666",
+            "label": "Salary account",
+            "stepUpApprovalId": "appr-1"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "instrumentId": "not-a-uuid"
+          }
         }
       ]
     },
@@ -6244,6 +8842,517 @@
         }
       ]
     },
+    "p2p.ops.counts": {
+      "service": "svc-p2p",
+      "module": "p2p",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "ops.counts",
+      "access": {
+        "caller": "scope",
+        "scope": "admin:compliance",
+        "module": "p2p"
+      },
+      "refusals": {},
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "offers": {
+            "type": "object",
+            "properties": {
+              "active": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "paused": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "closed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": ["active", "paused", "closed"],
+            "additionalProperties": false
+          },
+          "trades": {
+            "type": "object",
+            "properties": {
+              "created": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "escrowed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "fiat_sent": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "released": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "cancelled": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "disputed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": ["created", "escrowed", "fiat_sent", "released", "cancelled", "disputed"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["offers", "trades"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
+    "p2p.ops.disputeRate24h": {
+      "service": "svc-p2p",
+      "module": "p2p",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "ops.disputeRate24h",
+      "access": {
+        "caller": "scope",
+        "scope": "admin:compliance",
+        "module": "p2p"
+      },
+      "refusals": {},
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "disputesOpened24h": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "tradesCreated24h": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "rate": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["disputesOpened24h", "tradesCreated24h", "rate"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
+    "p2p.ops.lateSettlements": {
+      "service": "svc-p2p",
+      "module": "p2p",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "ops.lateSettlements",
+      "access": {
+        "caller": "scope",
+        "scope": "admin:compliance",
+        "module": "p2p"
+      },
+      "refusals": {},
+      "inputOptional": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        }
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "trades": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tradeId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["created", "escrowed", "fiat_sent", "released", "cancelled", "disputed"]
+                },
+                "resolution": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": ["released", "refunded", "voided"]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "resolutionReason": {
+                  "type": ["string", "null"]
+                },
+                "resolvedAt": {
+                  "type": "string"
+                },
+                "ageSeconds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "lastSettleError": {
+                  "type": ["string", "null"]
+                },
+                "lastSettleErrorAt": {
+                  "type": ["string", "null"]
+                }
+              },
+              "required": [
+                "tradeId",
+                "status",
+                "resolution",
+                "resolutionReason",
+                "resolvedAt",
+                "ageSeconds",
+                "lastSettleError",
+                "lastSettleErrorAt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["trades"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {}
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "p2p.ops.offers": {
+      "service": "svc-p2p",
+      "module": "p2p",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "ops.offers",
+      "access": {
+        "caller": "scope",
+        "scope": "admin:compliance",
+        "module": "p2p"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["active", "paused", "closed"]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["status"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "offers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                "makerId": {
+                  "type": "string"
+                },
+                "side": {
+                  "type": "string",
+                  "enum": ["buy", "sell"]
+                },
+                "asset": {
+                  "type": "string"
+                },
+                "fiatCurrency": {
+                  "type": "string"
+                },
+                "price": {
+                  "type": "string"
+                },
+                "minAmount": {
+                  "type": "string"
+                },
+                "maxAmount": {
+                  "type": "string"
+                },
+                "totalAmount": {
+                  "type": "string"
+                },
+                "remainingAmount": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["active", "paused", "closed"]
+                },
+                "methodIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "createdAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "makerId",
+                "side",
+                "asset",
+                "fiatCurrency",
+                "price",
+                "minAmount",
+                "maxAmount",
+                "totalAmount",
+                "remainingAmount",
+                "status",
+                "methodIds",
+                "createdAt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["offers", "nextCursor"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "status": "active"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "p2p.ops.trades": {
+      "service": "svc-p2p",
+      "module": "p2p",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "ops.trades",
+      "access": {
+        "caller": "scope",
+        "scope": "admin:compliance",
+        "module": "p2p"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["created", "escrowed", "fiat_sent", "released", "cancelled", "disputed"]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["status"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "trades": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                "offerId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                "makerId": {
+                  "type": "string"
+                },
+                "takerId": {
+                  "type": "string"
+                },
+                "buyerId": {
+                  "type": "string"
+                },
+                "sellerId": {
+                  "type": "string"
+                },
+                "asset": {
+                  "type": "string"
+                },
+                "fiatCurrency": {
+                  "type": "string"
+                },
+                "amount": {
+                  "type": "string"
+                },
+                "price": {
+                  "type": "string"
+                },
+                "fiatAmount": {
+                  "type": "string"
+                },
+                "method": {
+                  "type": "string"
+                },
+                "feeBps": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["created", "escrowed", "fiat_sent", "released", "cancelled", "disputed"]
+                },
+                "resolution": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": ["released", "refunded", "voided"]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "createdAt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "offerId",
+                "makerId",
+                "takerId",
+                "buyerId",
+                "sellerId",
+                "asset",
+                "fiatCurrency",
+                "amount",
+                "price",
+                "fiatAmount",
+                "method",
+                "feeBps",
+                "status",
+                "resolution",
+                "createdAt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "nextCursor": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["trades", "nextCursor"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "status": "created"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
     "p2p.reputation.appeal": {
       "service": "svc-p2p",
       "module": "p2p",
@@ -8436,9 +11545,53 @@
           "audited": {
             "type": "boolean",
             "const": false
+          },
+          "ledgerEscrow": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "available": {
+                    "type": "boolean",
+                    "const": true
+                  },
+                  "blocker": {
+                    "type": "null"
+                  }
+                },
+                "required": ["available", "blocker"],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "available": {
+                    "type": "boolean",
+                    "const": false
+                  },
+                  "blocker": {
+                    "type": "string",
+                    "const": "p2p.ledger_escrow_off"
+                  }
+                },
+                "required": ["available", "blocker"],
+                "additionalProperties": false
+              }
+            ]
           }
         },
-        "required": ["available", "blocker", "reason", "network", "token", "disputeWindowSeconds", "timeout", "mainnet", "audited"],
+        "required": [
+          "available",
+          "blocker",
+          "reason",
+          "network",
+          "token",
+          "disputeWindowSeconds",
+          "timeout",
+          "mainnet",
+          "audited",
+          "ledgerEscrow"
+        ],
         "additionalProperties": false
       },
       "samples": [
@@ -10698,8 +13851,7 @@
           },
           "remark": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 280
+            "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,278}\\S)\\s*$"
           }
         },
         "required": ["caseId", "tradeId", "remark"]
@@ -11268,6 +14420,7 @@
         "p2p.contact_unverifiable": "PRECONDITION_FAILED",
         "p2p.take_gate_unwired": "PRECONDITION_FAILED",
         "p2p.contract_escrow_unavailable": "PRECONDITION_FAILED",
+        "p2p.ledger_escrow_off": "PRECONDITION_FAILED",
         "p2p.counterparty_unverifiable": "PRECONDITION_FAILED",
         "p2p.counterparty_unavailable": "CONFLICT",
         "p2p.quote_not_found": "NOT_FOUND",

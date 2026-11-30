@@ -52,6 +52,7 @@ impl LedgerDoor {
             custody: self.cfg.custody,
             statement_timeout_ms: self.cfg.reconcile_statement_timeout_ms,
             now_ms: self.cfg.now_ms,
+            controls: Some(&*self.cfg.reconciliation_sources),
         }
     }
 
@@ -83,7 +84,7 @@ impl LedgerDoor {
                 return respond(400, &errors::operator_failed(&message).1);
             }
         };
-        let confirm = consumed.approver_id.unwrap_or(consumed.requester_id);
+        let confirm = consumed.other_than(&operator.user_id);
         self.cfg.log.info(
             vec![
                 ("actor", Json::str(operator.user_id.clone())),

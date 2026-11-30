@@ -16,10 +16,11 @@ import {
   readStoredBacktest,
 } from '../engine/run.js';
 import { type BacktestLake, missingLake } from '../backtest/lake.js';
-import { type Context, type QuantBacktestResult, type QuantLifecycle, type QuantLiveCheck, TRPCError } from '@intafaced/contracts';
+import type { Context, QuantBacktestResult, QuantLifecycle, QuantLiveCheck } from '@intafaced/contracts';
+import { TRPCError } from '@intafaced/contracts/trpc';
 import { DEFAULT_FLOOR_POLICY } from '../risk/rules.js';
 import { type DisclosureRepository } from '../disclosure/repository.js';
-import { type FeePort, type HistoryPort, missingFees, missingHistory } from '../engine/ports.js';
+import { type FeePort, type HistoryPort, type VenuePricePort, missingFees, missingHistory, missingVenuePrices } from '../engine/ports.js';
 import { type KeyIdempotencyRepository, createMemoryKeyIdempotencyRepository } from '../key-api/key-api.js';
 import { type LakeSettings, type LakeStore } from '../lake/lake.js';
 import { type LibraryRepository } from '../library/repository.js';
@@ -171,105 +172,112 @@ export function organisationOf(input: { name?: unknown; folder?: unknown; descri
   return { name, folder, description };
 }
 
-/** svc-quant's one reader of its refusals for a record-mounted call: the `QuantError` `toTrpc` sent, by its code. */
-export const quantRefusal: RefusalOf = (err) =>
-  err instanceof TRPCError && err.cause instanceof QuantError ? { code: err.cause.code, error: err } : undefined;
+/**
+ * svc-quant's one reader of its refusals for a record-mounted call: a `QuantError` a handler throws, raw or already
+ * sent through `toTrpc`, as the refusal its record declares.
+ */
+export const quantRefusal: RefusalOf = (err) => {
+  if (err instanceof QuantError) return { code: err.code, error: trpcOf(err) };
+  return err instanceof TRPCError && err.cause instanceof QuantError ? { code: err.cause.code, error: err } : undefined;
+};
 
 export function toTrpc(err: unknown): never {
-  if (err instanceof QuantError) {
-    const code =
-      err.code === QUANT_STUDIO_NOT_FOUND ||
-      err.code === QUANT_RUN_NOT_FOUND ||
-      err.code === QUANT_SHARE_NOT_FOUND ||
-      err.code === QUANT_VERSION_NOT_FOUND ||
-      err.code === QUANT_TEMPLATE_NOT_FOUND ||
-      err.code === QUANT_LISTING_NOT_FOUND ||
-      err.code === QUANT_DISPUTE_NOT_FOUND
-        ? 'NOT_FOUND'
-        : err.code === QUANT_PERMISSION_DENIED ||
-            err.code === QUANT_LISTING_ACCESS_DENIED ||
-            err.code === QUANT_LISTING_SOURCE_PROTECTED ||
-            err.code === QUANT_APPROVAL_SELF_REVIEW ||
-            err.code === QUANT_APPROVAL_NOT_REVIEWER
-          ? 'FORBIDDEN'
-          : err.code === QUANT_EDIT_LOCKED ||
-              err.code === QUANT_LISTING_STALE ||
-              err.code === QUANT_MODERATION_STATE_INVALID ||
-              err.code === QUANT_IDEMPOTENCY_KEY_REUSED ||
-              err.code === QUANT_APPROVAL_HASH_STALE ||
-              err.code === QUANT_APPROVAL_DECIDED
-            ? 'CONFLICT'
-            : err.code === QUANT_SANDBOX_UNWIRED ||
-                err.code === QUANT_SANDBOX_MAX_OPS_UNSET ||
-                err.code === QUANT_SANDBOX_MAX_SOURCE_UNSET ||
-                err.code === QUANT_PAPER_FEE_UNSET ||
-                err.code === QUANT_BACKTEST_LAKE_MISSING ||
-                err.code === QUANT_BACKTEST_FILLS_MISSING ||
-                err.code === QUANT_STUDIO_LIST_LIMIT_UNSET ||
-                err.code === QUANT_TEMPLATE_LIST_LIMIT_UNSET ||
-                err.code === QUANT_RUN_UNFINISHED ||
-                err.code === QUANT_RUN_NOT_SIMULATED ||
-                err.code === QUANT_RUN_RESULT_CAP_UNSET ||
-                err.code === QUANT_RUN_RESULT_TOO_LARGE ||
-                err.code === QUANT_CLAIM_PNL_UNSET ||
-                err.code === QUANT_DISCLOSURE_UNSET ||
-                err.code === QUANT_EMBED_ORIGINS_UNSET ||
-                err.code === QUANT_SHARE_RATE_UNSET ||
-                err.code === QUANT_RELEASE_NOTE_LIMIT_UNSET ||
-                err.code === QUANT_SHARE_WINDOW_UNSET ||
-                err.code === QUANT_SHARE_RATE_LIMITED ||
-                err.code === QUANT_SIGNAL_RULES_SANDBOX ||
-                err.code === QUANT_QUOTA_UNSET ||
-                err.code === QUANT_QUOTA_EXCEEDED ||
-                err.code === QUANT_QUOTA_PROFILE_UNSET ||
-                err.code === QUANT_SANDBOX_LIMIT_UNSET ||
-                err.code === QUANT_GATE_CRITERIA_UNSET ||
-                err.code === QUANT_RISK_CAP_UNSET ||
-                err.code === QUANT_STAGE_TRANSITION_INVALID ||
-                err.code === QUANT_EDIT_LOCK_UNSET ||
-                err.code === QUANT_PAPER_MANUAL_ORDER_UNSUPPORTED ||
-                err.code === QUANT_LIBRARY_LICENCES_UNSET ||
-                err.code === QUANT_REALISM_CHECKLIST_UNSET ||
-                err.code === QUANT_REALISM_CHECKLIST_UNACCEPTED ||
-                err.code === QUANT_LISTING_CHECK_FAILED ||
-                err.code === QUANT_REVIEW_NEEDS_RUN ||
-                err.code === QUANT_LIBRARY_QUEUE_LIMIT_UNSET ||
-                err.code === QUANT_LIVE_DISABLED ||
-                err.code === QUANT_LIVE_DEPLOY_UNAVAILABLE ||
-                err.code === QUANT_MONTECARLO_RUNS_UNSET ||
-                err.code === QUANT_MONTECARLO_MIN_TRADES_UNSET ||
-                err.code === QUANT_MONTECARLO_TRADES_INSUFFICIENT ||
-                err.code === QUANT_LAKE_STORE_UNSET ||
-                err.code === QUANT_LAKE_RETENTION_UNSET ||
-                err.code === QUANT_APPROVAL_POLICY_UNSET ||
-                err.code === QUANT_APPROVAL_REQUIRED ||
-                err.code === 'quant.venue_vault_unset'
-              ? 'PRECONDITION_FAILED'
-              : err.code === QUANT_DATABASE_URL_UNSET || err.code === QUANT_DATABASE_POOL_MAX_UNSET
-                ? 'PRECONDITION_FAILED'
-                : err.code === QUANT_STUDIO_RISK_BLOCK_REQUIRED ||
-                    err.code === QUANT_BACKTEST_WALK_FORWARD_REQUIRED ||
-                    err.code === QUANT_BACKTEST_SURFACE_REFUSED ||
-                    err.code === QUANT_ENVIRONMENT_REQUIRED ||
-                    err.code === QUANT_ENVIRONMENT_UNKNOWN ||
-                    err.code === QUANT_SIMULATED_AS_LIVE ||
-                    err.code === QUANT_CASH_UNSET ||
-                    err.code === QUANT_CLIENT_STRATEGY_ID_UNSET ||
-                    err.code === QUANT_IDEMPOTENCY_KEY_UNSET ||
-                    err.code === QUANT_IDEMPOTENCY_CONFLICT ||
-                    err.code === QUANT_STRATEGY_VERSION_UNSET ||
-                    err.code === QUANT_LIST_CURSOR_INVALID ||
-                    err.code === QUANT_OPS_RUNS_LIMIT_UNSET ||
-                    err.code === QUANT_OPS_RUNS_FROM_UNSET ||
-                    err.code === QUANT_OPS_RUNS_TO_UNSET ||
-                    err.code === QUANT_RISK_CAP_INVALID
-                  ? 'BAD_REQUEST'
-                  : err.code === 'quant.sandbox_timeout'
-                    ? 'TIMEOUT'
-                    : 'BAD_REQUEST';
-    throw new TRPCError({ code, message: err.message, cause: err });
-  }
+  if (err instanceof QuantError) throw trpcOf(err);
   throw err;
+}
+
+function trpcOf(err: QuantError): TRPCError {
+  const code =
+    err.code === QUANT_STUDIO_NOT_FOUND ||
+    err.code === QUANT_RUN_NOT_FOUND ||
+    err.code === QUANT_SHARE_NOT_FOUND ||
+    err.code === QUANT_VERSION_NOT_FOUND ||
+    err.code === QUANT_TEMPLATE_NOT_FOUND ||
+    err.code === QUANT_LISTING_NOT_FOUND ||
+    err.code === QUANT_DISPUTE_NOT_FOUND
+      ? 'NOT_FOUND'
+      : err.code === QUANT_PERMISSION_DENIED ||
+          err.code === QUANT_LISTING_ACCESS_DENIED ||
+          err.code === QUANT_LISTING_SOURCE_PROTECTED ||
+          err.code === QUANT_APPROVAL_SELF_REVIEW ||
+          err.code === QUANT_APPROVAL_NOT_REVIEWER
+        ? 'FORBIDDEN'
+        : err.code === QUANT_EDIT_LOCKED ||
+            err.code === QUANT_LISTING_STALE ||
+            err.code === QUANT_MODERATION_STATE_INVALID ||
+            err.code === QUANT_IDEMPOTENCY_KEY_REUSED ||
+            err.code === QUANT_APPROVAL_HASH_STALE ||
+            err.code === QUANT_APPROVAL_DECIDED
+          ? 'CONFLICT'
+          : err.code === QUANT_SANDBOX_UNWIRED ||
+              err.code === QUANT_SANDBOX_MAX_OPS_UNSET ||
+              err.code === QUANT_SANDBOX_MAX_SOURCE_UNSET ||
+              err.code === QUANT_PAPER_FEE_UNSET ||
+              err.code === QUANT_BACKTEST_LAKE_MISSING ||
+              err.code === QUANT_BACKTEST_FILLS_MISSING ||
+              err.code === QUANT_STUDIO_LIST_LIMIT_UNSET ||
+              err.code === QUANT_TEMPLATE_LIST_LIMIT_UNSET ||
+              err.code === QUANT_RUN_UNFINISHED ||
+              err.code === QUANT_RUN_NOT_SIMULATED ||
+              err.code === QUANT_RUN_RESULT_CAP_UNSET ||
+              err.code === QUANT_RUN_RESULT_TOO_LARGE ||
+              err.code === QUANT_CLAIM_PNL_UNSET ||
+              err.code === QUANT_DISCLOSURE_UNSET ||
+              err.code === QUANT_EMBED_ORIGINS_UNSET ||
+              err.code === QUANT_SHARE_RATE_UNSET ||
+              err.code === QUANT_RELEASE_NOTE_LIMIT_UNSET ||
+              err.code === QUANT_SHARE_WINDOW_UNSET ||
+              err.code === QUANT_SHARE_RATE_LIMITED ||
+              err.code === QUANT_SIGNAL_RULES_SANDBOX ||
+              err.code === QUANT_QUOTA_UNSET ||
+              err.code === QUANT_QUOTA_EXCEEDED ||
+              err.code === QUANT_QUOTA_PROFILE_UNSET ||
+              err.code === QUANT_SANDBOX_LIMIT_UNSET ||
+              err.code === QUANT_GATE_CRITERIA_UNSET ||
+              err.code === QUANT_RISK_CAP_UNSET ||
+              err.code === QUANT_STAGE_TRANSITION_INVALID ||
+              err.code === QUANT_EDIT_LOCK_UNSET ||
+              err.code === QUANT_PAPER_MANUAL_ORDER_UNSUPPORTED ||
+              err.code === QUANT_LIBRARY_LICENCES_UNSET ||
+              err.code === QUANT_REALISM_CHECKLIST_UNSET ||
+              err.code === QUANT_REALISM_CHECKLIST_UNACCEPTED ||
+              err.code === QUANT_LISTING_CHECK_FAILED ||
+              err.code === QUANT_REVIEW_NEEDS_RUN ||
+              err.code === QUANT_LIBRARY_QUEUE_LIMIT_UNSET ||
+              err.code === QUANT_LIVE_DISABLED ||
+              err.code === QUANT_LIVE_DEPLOY_UNAVAILABLE ||
+              err.code === QUANT_MONTECARLO_RUNS_UNSET ||
+              err.code === QUANT_MONTECARLO_MIN_TRADES_UNSET ||
+              err.code === QUANT_MONTECARLO_TRADES_INSUFFICIENT ||
+              err.code === QUANT_LAKE_STORE_UNSET ||
+              err.code === QUANT_LAKE_RETENTION_UNSET ||
+              err.code === QUANT_APPROVAL_POLICY_UNSET ||
+              err.code === QUANT_APPROVAL_REQUIRED ||
+              err.code === 'quant.venue_vault_unset'
+            ? 'PRECONDITION_FAILED'
+            : err.code === QUANT_DATABASE_URL_UNSET || err.code === QUANT_DATABASE_POOL_MAX_UNSET
+              ? 'PRECONDITION_FAILED'
+              : err.code === QUANT_STUDIO_RISK_BLOCK_REQUIRED ||
+                  err.code === QUANT_BACKTEST_WALK_FORWARD_REQUIRED ||
+                  err.code === QUANT_BACKTEST_SURFACE_REFUSED ||
+                  err.code === QUANT_ENVIRONMENT_REQUIRED ||
+                  err.code === QUANT_ENVIRONMENT_UNKNOWN ||
+                  err.code === QUANT_SIMULATED_AS_LIVE ||
+                  err.code === QUANT_CASH_UNSET ||
+                  err.code === QUANT_CLIENT_STRATEGY_ID_UNSET ||
+                  err.code === QUANT_IDEMPOTENCY_KEY_UNSET ||
+                  err.code === QUANT_IDEMPOTENCY_CONFLICT ||
+                  err.code === QUANT_STRATEGY_VERSION_UNSET ||
+                  err.code === QUANT_LIST_CURSOR_INVALID ||
+                  err.code === QUANT_OPS_RUNS_LIMIT_UNSET ||
+                  err.code === QUANT_OPS_RUNS_FROM_UNSET ||
+                  err.code === QUANT_OPS_RUNS_TO_UNSET ||
+                  err.code === QUANT_RISK_CAP_INVALID
+                ? 'BAD_REQUEST'
+                : err.code === 'quant.sandbox_timeout'
+                  ? 'TIMEOUT'
+                  : 'BAD_REQUEST';
+  return new TRPCError({ code, message: err.message, cause: err });
 }
 
 export const costBreakdown = z
@@ -325,6 +333,8 @@ export interface QuantRouterDeps extends SandboxDeps {
   readonly history?: HistoryPort;
   /** The published fee schedule read. Omitted refuses `quant.cost_unset` naming fees. */
   readonly fees?: FeePort;
+  /** The venue's candle read a paper run prices from (J-algo-dev-04 #2). Omitted: every paper run is unpriced, saying why. */
+  readonly venuePrices?: VenuePricePort;
   /** Decides only whether a backtest window has closed, and where a rolling holdout begins. */
   readonly now?: () => number;
   /** The owner's out-of-sample criteria and holdout. Omitted, every one is blank: verdicts read inconclusive by name. */
@@ -394,18 +404,6 @@ export interface QuantRouterDeps extends SandboxDeps {
   };
 }
 
-export const strategyMetadata = z.object({
-  id: z.string(),
-  accountId: z.string().guid().nullable(),
-  name: z.string(),
-  language: z.literal('javascript'),
-  environment: z.enum(['paper', 'backtest', 'shadow']),
-  kind: z.enum(['paper', 'simulated']),
-  claimLabel: z.enum(['Paper — not live performance', 'Historical simulation — not a forecast', 'Shadow — not live performance']),
-  live: z.literal(false),
-  simulated: z.literal(true),
-});
-
 /** A stored alert as the screen reads it. */
 export function alertView(row: StoredAlert) {
   return {
@@ -430,6 +428,7 @@ export function createQuantCore(deps: QuantRouterDeps) {
   const lake = deps.lake ?? missingLake();
   const history = deps.history ?? missingHistory();
   const fees = deps.fees ?? missingFees();
+  const venuePrices = deps.venuePrices ?? missingVenuePrices();
   const now = deps.now ?? (() => Date.now());
   const judgement = deps.judgement ?? NO_JUDGEMENT;
   const disclosure = deps.disclosure ?? openDisclosureRepository({}).repository;
@@ -574,13 +573,19 @@ export function createQuantCore(deps: QuantRouterDeps) {
   }
   /**
    * The deploy wizard's compile check of one version (AL-live-02; J-algo-dev-06 #6), with the platform's live switch as
-   * the owner set it now (`live.enabled`; blank, unreadable or anything but `on` is off). Writes nothing.
+   * the owner set it now (`live.enabled`; blank, unreadable or anything but `on` is off) and the account's
+   * second-approver rule for the version (RC-algo-dev-01; J-algo-dev-06 #3). Writes nothing.
    */
   async function liveCheckOf(accountId: string, strategyId: string, strategyVersion: number): Promise<QuantLiveCheck> {
     const found = await strategies.get({ accountId, id: strategyId });
     const version = found && !found.deletedAt ? found.versions.find((row) => row.version === strategyVersion) : undefined;
     if (!found || !version) missingStrategy();
     const reading = liveCheck(version);
+    // The account's second-approver rule, read as the approval panel reads it: a different member's approval counts only
+    // while its hash is the version's hash now, so any change to the version or its risk settings asks again.
+    const [policy, rows] = await Promise.all([approvals.policy(found.accountId), approvals.approvals(found.id)]);
+    const required = policy?.required === true;
+    const allowed = !required || (await approvedVersionsOf(found, rows)).includes(strategyVersion);
     return {
       strategyId: found.id,
       strategyVersion,
@@ -589,6 +594,7 @@ export function createQuantCore(deps: QuantRouterDeps) {
       orderTypes: reading.orderTypes,
       compiles: reading.compiles,
       liveEnabled: await liveSwitchOn(),
+      approval: { required, allowed },
       asOf: new Date(now()).toISOString(),
     };
   }
@@ -610,7 +616,7 @@ export function createQuantCore(deps: QuantRouterDeps) {
     return paperView(
       paper,
       { id: found.id, version: version.version, modules: version.modules, risk: version.risk },
-      { fees, history },
+      { fees, prices: venuePrices },
       now(),
     );
   }
@@ -844,6 +850,7 @@ export function createQuantCore(deps: QuantRouterDeps) {
     lake,
     history,
     fees,
+    venuePrices,
     now,
     judgement,
     disclosure,

@@ -32,12 +32,29 @@ import { VoltStack } from '../../screens/home/VoltStack';
 import type { HomePortfolio } from '../../screens/home/deps';
 import { MobileTabs } from '../TopBar';
 import { useResolvedColours } from '../../shared/resolved-colours';
+import {
+  Book,
+  CandleChart,
+  ComputerRail,
+  Controls,
+  Icons,
+  MarketList,
+  MoneyParts,
+  Overlays,
+  PayParts,
+  ScanCodes,
+  SmallCandles,
+  StepsAndSpark,
+  TypeRoles,
+} from './KitParts';
+import { TimeLines } from './KitTimeLine';
+import { ChartBoxes } from './KitChartBox';
+import { RoomBarAndRanges } from './KitRoomBar';
 import './kit.css';
 
 /**
  * The Volt kit (intafaced issue 9302): every building block of the app in the chosen look, on one page, for the owner's
- * one approval. Only under the look's preview switch (`/kit?look=lit&direction=volt`, `&scheme=light` for light; App.tsx
- * opens it only then); with the switch off `/kit` is the ordinary "Page not found". Every block is the shipped component
+ * one approval. At `/kit` (`?scheme=light` for the light values behind the scheme switch). Every block is the shipped component
  * drawn by the shipped role tokens; every figure and name is TEST sample data, marked as such.
  */
 
@@ -122,15 +139,42 @@ const SWATCHES = [
   ['warn-text', 'Warning'],
 ] as const;
 
-const SWATCH_VALUES = SWATCHES.map(([role]) => `var(--lit-${role})`);
+// Lime A, the new perp desk's palette (issue 11365): every role its table names, drawn inside its own scope.
+const LIME_A_SWATCHES = [
+  ['page', 'Page'],
+  ['solid-bg', 'Panel'],
+  ['solid-bg-raised', 'Raised'],
+  ['line', 'Line'],
+  ['line-strong', 'Line, second'],
+  ['grid-line', 'Grid'],
+  ['text-1', 'Text 1'],
+  ['text-2', 'Text 2'],
+  ['text-3', 'Text 3'],
+  ['primary-bg', 'Key'],
+  ['primary-fg', 'Text on key'],
+  ['up', 'Up'],
+  ['down', 'Down'],
+  ['warn-text', 'Warning'],
+  ['link-1', 'Link group 1'],
+  ['link-2', 'Link group 2'],
+  ['link-3', 'Link group 3'],
+  ['link-4', 'Link group 4'],
+  ['top-glow', 'Top glow'],
+  ['header-tint', 'Header tint'],
+] as const;
 
-/** Each role, named and printed as the browser resolved it. */
-function Swatches() {
-  const { probe, colours } = useResolvedColours(SWATCH_VALUES, readHex);
+type SwatchList = readonly (readonly [string, string])[];
+const valuesOf = (list: SwatchList) => list.map(([role]) => `var(--lit-${role})`);
+const SWATCH_VALUES = valuesOf(SWATCHES);
+const LIME_A_VALUES = valuesOf(LIME_A_SWATCHES);
+
+/** Each role, named and printed as the browser resolved it where the list is drawn. */
+function Swatches({ list = SWATCHES, values = SWATCH_VALUES }: { list?: SwatchList; values?: readonly string[] }) {
+  const { probe, colours } = useResolvedColours(values, readHex);
   return (
     <ul className="vk-swatches">
       <span ref={probe} hidden />
-      {SWATCHES.map(([role, name], i) => (
+      {list.map(([role, name], i) => (
         <li key={role} className="vk-swatch">
           <span className="vk-swatch__chip" style={{ background: `var(--lit-${role})` }} />
           <span className="vk-swatch__name">{name}</span>
@@ -233,7 +277,7 @@ function Contrast() {
 function SheetAndToast() {
   const toast = useToast();
   return (
-    <div className="vk-row">
+    <div className="lt-toolbar">
       <Dialog>
         <DialogTrigger render={<Button variant="secondary" size={40} data-kit="open-sheet" />}>Open the sheet</DialogTrigger>
         <DialogContent closeLabel="Close">
@@ -290,26 +334,22 @@ export default function VoltKit() {
         <Contrast />
       </Block>
 
-      <Block id="type" title="Type" note="Figures in Archivo at its widest; words in Archivo at its normal width.">
-        <dl className="vk-type">
-          {(
-            [
-              ['Figure', 'Archivo, widest, 600', <p className="vk-type__figure">$12,468.50</p>],
-              ['Title', 'Archivo, 600', <p className="vk-type__title">Buy crypto in a few steps</p>],
-              ['Heading', 'Archivo, 600', <p className="vk-type__heading">Recent activity</p>],
-              ['Body', 'Archivo, 400', <p className="vk-type__body">Bitcoin, Ether and more, paid from your USDT or USDC balance.</p>],
-              ['Label', 'Archivo, capitals, tracked', <p className="vk-type__micro">Est. total value</p>],
-            ] as const
-          ).map(([name, spec, sample]) => (
-            <div key={name} className="vk-type__row">
-              <dt>
-                <strong>{name}</strong>
-                <small>{spec}</small>
-              </dt>
-              <dd>{sample}</dd>
-            </div>
-          ))}
-        </dl>
+      <Block
+        id="lime-a"
+        title="Lime A, the new perp desk's palette"
+        note="A role set scoped to the new desk: lime is the key and the gain, colour stays on prices. No room carries it yet."
+      >
+        <div className="vk-palette" data-palette="lime-a" data-testid="kit-lime-a">
+          <Swatches list={LIME_A_SWATCHES} values={LIME_A_VALUES} />
+        </div>
+      </Block>
+
+      <Block
+        id="type"
+        title="Type roles"
+        note="A room sets type with one of these, never with raw type classes. Figures in Archivo at its widest."
+      >
+        <TypeRoles />
       </Block>
 
       <Block id="balance" title="The big balance" note="Heavy and wide, its cents a step back.">
@@ -333,9 +373,25 @@ export default function VoltKit() {
         </div>
       </Block>
 
+      <Block
+        id="money-parts"
+        title="Money parts"
+        note="An asset's mark (a lettered disc when the kit has no art), the info tip, the hero figure shown, hidden and missing, the small-balances fold and the card stack."
+      >
+        <MoneyParts />
+      </Block>
+
+      <Block
+        id="pay-parts"
+        title="Pay parts"
+        note="The money box with its unit, what is available and Max, and a refusal; the handle box; the person found; where a send stands; a confirmation."
+      >
+        <PayParts />
+      </Block>
+
       <Block id="buttons" title="Buttons" note="One primary per view. Every variant at rest, disabled and busy.">
-        <div className="vk-grid">
-          <div className="vk-row">
+        <div className="lt-stack">
+          <div className="lt-toolbar">
             <Button variant="primary" size={48}>
               Review buy
             </Button>
@@ -346,7 +402,7 @@ export default function VoltKit() {
               Not now
             </Button>
           </div>
-          <div className="vk-row">
+          <div className="lt-toolbar">
             <Button variant="primary" size={40} disabled>
               Review buy
             </Button>
@@ -357,7 +413,7 @@ export default function VoltKit() {
               Sending
             </Button>
           </div>
-          <div className="vk-row">
+          <div className="lt-toolbar">
             <Button variant="buy" size={40}>
               Buy BTC
             </Button>
@@ -416,6 +472,30 @@ export default function VoltKit() {
         </div>
       </Block>
 
+      <Block id="controls" title="Text fields, boxes, switches, choices and tabs" note="Each with its error or disabled state.">
+        <Controls />
+      </Block>
+
+      <Block
+        id="overlays"
+        title="Menu, tooltip, popover, search and the money review"
+        note="The review shows what you send, the fee and what arrives before you confirm."
+      >
+        <Overlays />
+      </Block>
+
+      <Block id="steps" title="Stepper and sparklines">
+        <StepsAndSpark />
+      </Block>
+
+      <Block
+        id="list"
+        title="A markets list: filter chips, a sortable table and row sparklines"
+        note="120 TEST rows; only those near the view are drawn."
+      >
+        <MarketList />
+      </Block>
+
       <Block id="rows" title="Rows, lists, a table and tags">
         <ul className="vk-list">
           {[
@@ -440,7 +520,7 @@ export default function VoltKit() {
           <Table label="TEST orders" columns={ORDER_COLUMNS} rows={TEST_ORDERS} getRowId={(r) => r.id} minWidth="36rem" />
         </div>
         <p className="vk-table-note">On a phone the table scrolls sideways; the last columns sit past the edge.</p>
-        <div className="vk-row">
+        <div className="lt-toolbar">
           <Badge tone="neutral">TEST</Badge>
           <Badge tone="lime">New</Badge>
           <Badge tone="up">+3.49%</Badge>
@@ -462,6 +542,14 @@ export default function VoltKit() {
         <div className="vk-tabbar">
           <MobileTabs door="Home" language="en" />
         </div>
+      </Block>
+
+      <Block id="rail" title="Computer navigation" note="On a computer the doors sit in a rail at the side.">
+        <ComputerRail />
+      </Block>
+
+      <Block id="icons" title="Icons" note="One line weight, drawn decorative beside their words.">
+        <Icons />
       </Block>
 
       <Block id="chart" title="Balance over time" note="One line in the spark, a soft fill under it. New.">
@@ -491,8 +579,53 @@ export default function VoltKit() {
         </div>
       </Block>
 
+      <Block
+        id="time-line"
+        title="A line over time"
+        note="TEST profit and loss placed by time, so a gap keeps its width, with its dashed zero line. Point at it, or focus it and use the arrow keys, to read a point. Below, its empty line."
+      >
+        <TimeLines />
+      </Block>
+
+      <Block
+        id="chart-box"
+        title="A box for a drawn chart"
+        note="A definite size a charting library draws into, the coin page's: TEST drawing, and a state in its place at the same size."
+      >
+        <ChartBoxes />
+      </Block>
+
+      <Block
+        id="room-bar"
+        title="A room bar, and range pills"
+        note="The coin page's bar: in a room it stays right under the top bar while the page scrolls. Its range pills are pressed buttons; the arrow keys move between them, Home and End to the ends. TEST coin."
+      >
+        <RoomBarAndRanges />
+      </Block>
+
+      <Block
+        id="candles"
+        title="The candle chart"
+        note="TEST hourly candles, with volume and moving averages. Below, the small one for a pool or a token: placed by time, so a quiet stretch is a gap, and its empty line."
+      >
+        <CandleChart />
+        <SmallCandles />
+      </Block>
+
+      <Block id="book" title="The order book" note="TEST levels: asks above the price, bids below, the depth bar behind each row.">
+        <Book />
+      </Block>
+
       <Block id="people" title="Quick send" note="The people you send to most, a tap away. New.">
         <QuickSend label="Quick send" people={TEST_PEOPLE} add={{ label: 'Add new', href: '/pay/send' }} />
+      </Block>
+
+      <Block
+        id="qr"
+        title="A code to scan"
+        note="Dark on a light ground in every theme, so a phone reads it; its words underneath when asked, and its failure line."
+      >
+        <ScanCodes />
       </Block>
 
       <Block id="states" title="Empty, loading and error">

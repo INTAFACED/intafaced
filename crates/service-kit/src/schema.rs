@@ -219,6 +219,8 @@ pub struct Issue {
     path: Vec<Json>,
     message: String,
     cont: Cont,
+    /// `ctx.addIssue({ code, message, path })`: the message ahead of the path, in the order the call wrote them.
+    message_first: bool,
 }
 
 impl Issue {
@@ -228,6 +230,7 @@ impl Issue {
             path: Vec::new(),
             message,
             cont,
+            message_first: false,
         }
     }
 
@@ -243,8 +246,13 @@ impl Issue {
             .iter()
             .map(|(k, v)| ((*k).to_owned(), v.clone()))
             .collect();
-        out.push(("path".to_owned(), Json::Array(self.path.clone())));
-        out.push(("message".to_owned(), Json::str(self.message.clone())));
+        let path = ("path".to_owned(), Json::Array(self.path.clone()));
+        let message = ("message".to_owned(), Json::str(self.message.clone()));
+        if self.message_first {
+            out.extend([message, path]);
+        } else {
+            out.extend([path, message]);
+        }
         Json::Object(out)
     }
 
@@ -283,11 +291,41 @@ pub fn issues_json(issues: &[Issue]) -> Json {
 /// `Err(message)` is a refine that threw.
 pub trait Refiner {
     fn refine(&self, id: &str, value: &Value) -> Result<bool, String>;
-    /// A `superRefine` named `id`: the issues its `ctx.addIssue` calls add, each a path and a message (code `custom`,
-    /// and the parse goes on, as zod 3's form of `addIssue` sets it). A service without one refuses the name.
-    fn super_refine(&self, id: &str, value: &Value) -> Result<Vec<(Vec<Json>, String)>, String> {
+    /// A `superRefine` named `id`: the issues its `ctx.addIssue` calls add (code `custom`, and the parse goes on, as zod
+    /// 3's form of `addIssue` sets it). A service without one refuses the name.
+    fn super_refine(&self, id: &str, value: &Value) -> Result<Vec<Added>, String> {
         let _ = value;
         Err(format!("no superRefine named {id}"))
+    }
+}
+
+/// One `ctx.addIssue({ code: 'custom', ... })`: its path and message, and which of the two the call wrote first (an
+/// absent path is written after the message).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Added {
+    pub path: Vec<Json>,
+    pub message: String,
+    pub message_first: bool,
+}
+
+impl Added {
+    /// `ctx.addIssue({ code, path, message })`, or `{ code, message }` when the path is empty: zod then writes the path
+    /// after the message.
+    pub fn at(path: Vec<Json>, message: impl Into<String>) -> Added {
+        Added {
+            message_first: path.is_empty(),
+            path,
+            message: message.into(),
+        }
+    }
+
+    /// `ctx.addIssue({ code, message, path })`, or `{ code, message }` with no path.
+    pub fn saying(message: impl Into<String>, path: Vec<Json>) -> Added {
+        Added {
+            path,
+            message: message.into(),
+            message_first: true,
+        }
     }
 }
 
@@ -299,6 +337,8 @@ pub struct Thrown(pub String);
 enum Check {
     MinLength(usize),
     MaxLength(usize),
+    /// `.length(n)`: exactly `n` (code points for a string, as the length checks count them).
+    LengthEquals(usize),
     Regex(Regex, Option<String>),
     StartsWith(String, Option<String>),
     Format(&'static str, Regex, Option<String>),
@@ -447,6 +487,7 @@ fn read_check(c: &Json) -> Result<Check, String> {
     Ok(match k {
         "min_length" => Check::MinLength(field_usize(c, "n")?),
         "max_length" => Check::MaxLength(field_usize(c, "n")?),
+        "length_equals" => Check::LengthEquals(field_usize(c, "n")?),
         "regex" => Check::Regex(
             Regex::new(field_str(c, "src").ok_or("a regex without its source")?)?,
             msg,
@@ -462,6 +503,7 @@ fn read_check(c: &Json) -> Result<Check, String> {
                 Some("guid") => "guid",
                 Some("datetime") => "datetime",
                 Some("uuid") => "uuid",
+                Some("date") => "date",
                 other => return Err(format!("an unknown format {other:?}")),
             };
             Check::Format(
@@ -567,7 +609,8 @@ fn read_node(n: &Json) -> Result<Node, String> {
             field_usize(n, "in")?,
             n.get("value").cloned().unwrap_or(Json::Null),
         ),
-        "lazy" => Kind::Lazy(field_usize(n, "in")?),
+        // `.readonly()` parses as its inner part does (it only freezes the output), as a lazy part does.
+        "lazy" | "readonly" => Kind::Lazy(field_usize(n, "in")?),
         "union" => Kind::Union(ids(n, "options")?),
         "dunion" => Kind::Dunion(
             field_str(n, "disc")
@@ -800,7 +843,10 @@ impl Schema {
     ) -> Result<Payload, Thrown> {
         let mut is_aborted = aborted(&p.issues, 0);
         for ch in checks {
-            if matches!(ch, Check::MinLength(_) | Check::MaxLength(_)) {
+            if matches!(
+                ch,
+                Check::MinLength(_) | Check::MaxLength(_) | Check::LengthEquals(_)
+            ) {
                 if explicitly_aborted(&p.issues) || matches!(length_of(&p.value), Length::None) {
                     continue;
                 }
@@ -868,6 +914,38 @@ impl Schema {
                     Cont::Yes,
                 ));
             }
+            Check::LengthEquals(n) => {
+                let length = match length_of(&p.value) {
+                    Length::None => return Ok(()),
+                    Length::Str(u, cp) => usize_f64(if u >= *n && u <= n * 2 { cp } else { u }),
+                    Length::Count(c) => c,
+                };
+                if length == usize_f64(*n) {
+                    return Ok(());
+                }
+                let o = origin(&p.value);
+                let big = length > usize_f64(*n);
+                let (code, bound, word) = if big {
+                    ("too_big", "maximum", "Too big")
+                } else {
+                    ("too_small", "minimum", "Too small")
+                };
+                let message = match units(o) {
+                    Some(u) => format!("{word}: expected {o} to have exactly {n} {u}"),
+                    None => format!("{word}: expected {o} to be exactly {n}"),
+                };
+                p.issues.push(Issue::new(
+                    vec![
+                        ("origin", Json::str(o)),
+                        ("code", Json::str(code)),
+                        (bound, num(*n)),
+                        ("inclusive", Json::Bool(true)),
+                        ("exact", Json::Bool(true)),
+                    ],
+                    message,
+                    Cont::Yes,
+                ));
+            }
             Check::Regex(re, msg) => {
                 let Some(s) = p.value.as_str() else {
                     return Ok(());
@@ -899,6 +977,7 @@ impl Schema {
                 let name = match *format {
                     "guid" => "GUID",
                     "uuid" => "UUID",
+                    "date" => "ISO date",
                     _ => "ISO datetime",
                 };
                 p.issues.push(Issue::new(
@@ -1065,11 +1144,15 @@ impl Schema {
                 );
             }
             Check::Super(id) => {
-                for (path, message) in refiner.super_refine(id, &p.value).map_err(Thrown)? {
-                    p.issues.push(
-                        Issue::new(vec![("code", Json::str("custom"))], message, Cont::Yes)
-                            .at(path),
-                    );
+                for added in refiner.super_refine(id, &p.value).map_err(Thrown)? {
+                    let mut issue = Issue::new(
+                        vec![("code", Json::str("custom"))],
+                        added.message,
+                        Cont::Yes,
+                    )
+                    .at(added.path);
+                    issue.message_first = added.message_first;
+                    p.issues.push(issue);
                 }
             }
         }

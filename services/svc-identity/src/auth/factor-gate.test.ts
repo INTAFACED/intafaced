@@ -48,7 +48,7 @@ function softAuthenticator() {
   const cose = coseKeyFromJwk(publicKey.export({ format: 'jwk' }) as { x: string; y: string });
   const credId = randomBytes(16);
   return {
-    registrationResponse(challenge: string): RegistrationResponseJSON {
+    registrationResponse(challenge: string): Omit<RegistrationResponseJSON, 'clientExtensionResults'> {
       const clientDataJSON = buildClientDataJSON({ type: 'webauthn.create', challenge, origin: webauthnConfig.origin });
       const authData = buildAuthenticatorData({
         rpID: webauthnConfig.rpID,

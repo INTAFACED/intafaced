@@ -75,7 +75,7 @@ function scanProductionRecipeCallers(): Map<string, string[]> {
   }
 
   // A Rust service (`crates/svc-<x>`) sends a recipe through its client's `.post_recipe(`: in a file that calls it, each
-  // string literal naming a recipe is a caller. Its tests (the `#[cfg(test)]` module, and `tests/`) are not production.
+  // string literal naming a recipe, and each `Recipe::<Name>` variant it builds (crates/svc-agents), is a caller. Its tests (the `#[cfg(test)]` module, and `tests/`) are not production.
   const cratesRoot = join(repoRoot, 'crates');
   const rustSources = (dir: string): string[] =>
     readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -86,11 +86,38 @@ function scanProductionRecipeCallers(): Map<string, string[]> {
   for (const service of existsSync(cratesRoot) ? readdirSync(cratesRoot) : []) {
     const src = join(cratesRoot, service, 'src');
     if (!service.startsWith('svc-') || !existsSync(src)) continue;
-    for (const full of rustSources(src)) {
-      const text = (readFileSync(full, 'utf8').split('#[cfg(test)]')[0] ?? '').replace(/\/\/.*$/gm, '');
-      if (!/\.post_recipe\(/.test(text)) continue;
+    const live = rustSources(src).map(
+      (full) => [full, (readFileSync(full, 'utf8').split('#[cfg(test)]')[0] ?? '').replace(/\/\/.*$/gm, '')] as const,
+    );
+    // The crate's recipe wrappers: a `fn` with a `recipe: &str` parameter in a file that posts (crates/svc-bank's
+    // `loans::service::post`). A file that hands one a string literal naming a recipe is that recipe's caller too.
+    const wrappers = [
+      ...new Set(
+        live
+          .filter(([, text]) => /\.post_recipe\(/.test(text))
+          .flatMap(([, text]) => [...text.matchAll(/\bfn\s+([a-z_][a-z0-9_]*)\s*(?:<[^>]*>)?\s*\(([^)]*)\)/g)])
+          .filter((m) => /\brecipe\s*:\s*&str\b/.test(m[2] ?? ''))
+          .map((m) => m[1] ?? ''),
+      ),
+    ].filter(Boolean);
+    const wrapperCall = wrappers.length > 0 ? new RegExp(`(?<![.\\w])(?:${wrappers.join('|')})\\s*\\(([^;]*)`, 'g') : undefined;
+    for (const [full, text] of live) {
       const rel = relative(repoRoot, full).replace(/\\/g, '/');
-      for (const [, name] of text.matchAll(/"([A-Za-z][A-Za-z0-9_]*)"/g)) {
+      if (!/\.post_recipe\(/.test(text)) {
+        for (const m of wrapperCall === undefined ? [] : text.matchAll(wrapperCall))
+          for (const [, name] of (m[1] ?? '').matchAll(/"([A-Za-z][A-Za-z0-9_]*)"/g)) {
+            if (name === undefined || !Object.hasOwn(recipes, name)) continue;
+            const list = found.get(name) ?? [];
+            if (!list.includes(rel)) list.push(rel);
+            found.set(name, list);
+          }
+        continue;
+      }
+      const variants = [...text.matchAll(/\bRecipe::([A-Z][A-Za-z0-9]*)/g)].map(([, v]) => [
+        '',
+        (v ?? '').charAt(0).toLowerCase() + (v ?? '').slice(1),
+      ]);
+      for (const [, name] of [...text.matchAll(/"([A-Za-z][A-Za-z0-9_]*)"/g), ...variants]) {
         if (name === undefined || !Object.hasOwn(recipes, name)) continue;
         const list = found.get(name) ?? [];
         if (!list.includes(rel)) list.push(rel);
@@ -120,15 +147,6 @@ const PINNED_SOCKETS: readonly { name: RecipeName; fingerprint: string }[] = [
 ];
 
 /**
- * S2S `/trpc/post` catalog (`services/svc-ledger/src/recipe-gate.ts`) samples
- * every registry recipe to freeze (module, reason, legs) signatures. It never
- * `ledger.post` — not a second chargeback door (or any money writer).
- * `chargeback-ledger.ts` posts `chargebackOpen`, `chargebackShortfall`,
- * `chargebackWon`, and `chargebackShortfallRecovered`.
- */
-const RECIPE_GATE_CATALOG = 'services/svc-ledger/src/recipe-gate.ts';
-
-/**
  * svc-trade's buyback door places these, but svc-ledger has not granted svc-trade the three recipes yet. Until that
  * grant lands and the rows turn live, a key-signed (S2S v3 keypair) post is refused at the ledger; a shared-secret post
  * is only logged there as a binding violation.
@@ -137,20 +155,9 @@ const BUYBACK_PLACE = 'services/svc-trade/src/spot/trade-service/buyback.ts';
 const BUYBACK_ORDER = 'services/svc-trade/src/spot/buyback-order.ts';
 const BUYBACK_FILLS = 'services/svc-trade/src/spot/trade-service/fills.ts';
 const SOCKET_CALLER_ALLOWLIST: ReadonlyMap<RecipeName, readonly string[]> = new Map([
-  ['marketMakerSeedFund', [RECIPE_GATE_CATALOG]],
-  ['feeSharePayOut', [RECIPE_GATE_CATALOG]],
-  ['partnerFeeSettle', [RECIPE_GATE_CATALOG]],
-  ['feeGiveBackOwe', [RECIPE_GATE_CATALOG]],
-  ['feeGiveBackPayOut', [RECIPE_GATE_CATALOG]],
-  ['tradeFillFeeCorrection', [RECIPE_GATE_CATALOG]],
-  ['orderHoldAmend', [RECIPE_GATE_CATALOG]],
-  ['marketListingFee', [RECIPE_GATE_CATALOG]],
-  ['marketPremiumPlacement', [RECIPE_GATE_CATALOG]],
-  ['buybackOrderHold', [RECIPE_GATE_CATALOG, BUYBACK_PLACE]],
-  ['buybackOrderHoldRelease', [RECIPE_GATE_CATALOG, BUYBACK_ORDER]],
-  ['buybackTakerFill', [RECIPE_GATE_CATALOG, BUYBACK_FILLS]],
-  ['bankTransferReversal', [RECIPE_GATE_CATALOG]],
-  ['subAccountTransfer', [RECIPE_GATE_CATALOG]],
+  ['buybackOrderHold', [BUYBACK_PLACE]],
+  ['buybackOrderHoldRelease', [BUYBACK_ORDER]],
+  ['buybackTakerFill', [BUYBACK_FILLS]],
 ]);
 
 describe('D26-P2-11 recipe matrix inventory (live path closure)', () => {
@@ -185,9 +192,8 @@ describe('D26-P2-11 recipe matrix inventory (live path closure)', () => {
 
   it('production scan: live recipes have callers; socket callers stay explicitly allowlisted', () => {
     const callers = scanProductionRecipeCallers();
-    // The recipe-gate catalog samples every recipe and never posts, so it proves nothing live.
     for (const name of inventory.live) {
-      const posters = (callers.get(name) ?? []).filter((file) => file !== RECIPE_GATE_CATALOG);
+      const posters = callers.get(name) ?? [];
       expect(posters, `live recipe ${name} has no production caller: wire it, or give it a §13 row in RECIPE_SOCKETS`).not.toEqual([]);
     }
     for (const name of inventory.sockets) {

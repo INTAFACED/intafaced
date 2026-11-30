@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { useApi, useSession } from '../session';
 import { useResource } from '../../shared/resource';
-import { decimalSchema, signedDecimalSchema, displayAmount } from '../../shared/money';
+import { signedDecimalSchema, displayAmount } from '../../shared/money';
 import { Button, Failure, Field, Loading, Panel } from '../../shared/ui';
 import { Details, presentActionFailure, Read, Select, TextArea, useAction } from './common';
 import { preservePaperHref } from './trade-context';
@@ -52,73 +52,12 @@ import {
   PaperOrders,
 } from '../quant';
 import './quant-analysis.css';
+import { runSchema } from '@intafaced/contracts/customer-more-quant';
 /** A service sometimes answers with its own refusal code; customers read the plain sentence for it instead. */
 const RAW_CODE = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/i;
-const stamp = z.object({
-  environment: z.enum(['paper', 'backtest', 'shadow']),
-  kind: z.enum(['paper', 'simulated']),
-  claimLabel: z.enum(['Paper — not live performance', 'Historical simulation — not a forecast', 'Shadow — not live performance']),
-  live: z.literal(false),
-  simulated: z.literal(true),
-});
 type SandboxLanguage = (typeof QUANT_SANDBOX_LANGUAGES)[number];
-const runSchema = stamp.extend({
-  ok: z.literal(true),
-  language: z.enum(['javascript', 'typescript', 'python']),
-  logs: z.array(z.string()),
-  cash: signedDecimalSchema,
-  pnl: signedDecimalSchema,
-  fills: z.array(
-    z.object({ side: z.enum(['buy', 'sell']), symbol: z.string(), qty: decimalSchema, price: decimalSchema, venue: z.literal('internal') }),
-  ),
-  positions: z.array(z.object({ symbol: z.string(), qty: signedDecimalSchema })),
-  events: z.array(
-    z.object({
-      seq: z.number().int(),
-      order: z.string(),
-      kind: z.enum(['new', 'accepted', 'filled', 'rejected', 'cancel_pending', 'cancelled']),
-      type: z.enum(['market', 'limit']),
-      side: z.enum(['buy', 'sell']),
-      symbol: z.string(),
-      qty: z.string(),
-      tif: z.enum(['gtc', 'ioc']),
-      market: z.string(),
-      limit: z.string().optional(),
-      price: z.string().optional(),
-      reason: z.string().optional(),
-      notional: z.string().optional(),
-      fee: z.string().optional(),
-      cash: z.string().optional(),
-      position: z.string().optional(),
-      reserved: z.string().optional(),
-    }),
-  ),
-  legs: z.array(
-    z.object({
-      leg: z.enum(['close', 'open']),
-      side: z.enum(['buy', 'sell']),
-      symbol: z.string(),
-      qty: z.string(),
-      checked: z.literal(true),
-      outcome: z.enum(['filled', 'refused']),
-      order: z.string(),
-      reason: z.string().nullable(),
-    }),
-  ),
-  ticks: z.object({ label: z.literal('TEST'), path: z.record(z.string(), z.array(z.string())) }),
-  venue: z.literal('internal'),
-  venueVault: z.enum(['unset', 'set']),
-  limits: z
-    .object({
-      wallClockMs: z.number().int().nullable(),
-      memoryBytes: z.number().int().nullable(),
-      outputBytes: z.number().int().nullable(),
-      maxOps: z.number().int().nullable(),
-      maxSource: z.number().int().nullable(),
-    })
-    .nullable()
-    .optional(),
-});
+/** Each sandbox language by its own name, as its makers write it. */
+const LANGUAGE_NAME: Record<SandboxLanguage, string> = { javascript: 'JavaScript', typescript: 'TypeScript', python: 'Python' };
 /** A result table that carries its own name, so the fills and positions read as named tables. */
 function NamedTable({ headers, label, children }: { headers: readonly ReactNode[]; label: string; children: ReactNode }) {
   return (
@@ -274,7 +213,7 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
   }, [api]);
   return (
     <div className="more-grid">
-      <QuantRooms active={mode} paper={paper} />
+      {mode === 'backtest' ? null : <QuantRooms paper={paper} />}
       <p className="more-badge">
         <Text k="quant.simulated.no.live.trading.authority" />
       </p>
@@ -283,7 +222,7 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
           <Panel title={copyText('quant.strategy.sandbox')}>
             <Read resource={capabilities.resource} retry={capabilities.reload}>
               {(c) => (
-                <p className="muted">
+                <p className="lt-muted">
                   <Text k={c.isolate === 'wired' ? 'quant.isolate' : 'quant.runner.off'} />{' '}
                   <Text k={c.venueVault === 'trade-only' ? 'quant.trade.only.vault' : 'quant.exchange.off'} />
                   {c.refuse && <span lang="zxx"> {RAW_CODE.test(c.refuse) ? refusalCopy(c.refuse).body : c.refuse}</span>}
@@ -301,7 +240,7 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                   content: () => (
                     <Details
                       items={[
-                        [copyText('quant.language'), <span lang="zxx">{language}</span>],
+                        [copyText('quant.language'), <span lang="zxx">{LANGUAGE_NAME[language]}</span>],
                         [copyText('quant.starting.cash'), copyText('quant.simulated.units', { amount: cash })],
                         [copyText('quant.environment'), copyText('quant.paper.never.live.performance')],
                       ]}
@@ -345,7 +284,7 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                   const picked = QUANT_SANDBOX_LANGUAGES.find((option) => option === value);
                   if (picked) setLanguage(picked);
                 }}
-                options={QUANT_SANDBOX_LANGUAGES}
+                options={QUANT_SANDBOX_LANGUAGES.map((option) => ({ value: option, label: LANGUAGE_NAME[option] }))}
               />
               <Field
                 label={copyText('quant.simulated.starting.cash')}
@@ -357,7 +296,7 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
               <TextArea label={copyText('quant.strategy.source')} value={source} onChange={setSource} maxLength={200000} />
               <section aria-label={researchCopy.t('pyTitle')} data-testid="quant-python">
                 <h4>{researchCopy.t('pyTitle')}</h4>
-                <p className="muted">{researchCopy.t('pyIntro')}</p>
+                <p className="lt-muted">{researchCopy.t('pyIntro')}</p>
                 <Button
                   type="button"
                   variant="secondary"
@@ -368,7 +307,7 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                 >
                   {researchCopy.t('pyTemplate')}
                 </Button>{' '}
-                <a className="text-link" href="/developers/quant#python" data-testid="quant-python-package">
+                <a className="lt-link" href="/developers/quant#python" data-testid="quant-python-package">
                   {researchCopy.t('pyPackage')}
                 </a>
               </section>
@@ -385,7 +324,7 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                 <Text k="quant.review.simulation" />
               </Button>
             </form>
-            <p className="muted">
+            <p className="lt-muted">
               <Text k="quant.live.deployment.requires.a.separate.approved.execution" />
             </p>
           </Panel>
@@ -455,7 +394,7 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                 )}
               </>
             ) : (
-              <p className="muted">
+              <p className="lt-muted">
                 <Text k="quant.run.the.connected.isolate.to.receive.its" />
               </p>
             )}
@@ -499,7 +438,10 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                       label={copyText('quant.block.side', { value1: i + 1 })}
                       value={b.side}
                       onChange={(v) => setBlocks((rows) => rows.map((r, j) => (j === i ? { ...r, side: v as 'buy' | 'sell' } : r)))}
-                      options={['buy', 'sell']}
+                      options={[
+                        { value: 'buy', label: copyText('quant.side.buy') },
+                        { value: 'sell', label: copyText('quant.side.sell') },
+                      ]}
                     />
                     <Field
                       label={copyText('quant.block.symbol', { value1: i + 1 })}
@@ -614,14 +556,14 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                 <Copy k="originalAttempt" />
               </p>
               <code lang="zxx">{action.unresolvedId}</code>
-              <p className="muted">
+              <p className="lt-muted">
                 <Copy k="unknownBody" />
               </p>
-              <div className="actions">
-                <a className="button button--secondary" href="/support">
+              <div className="lt-actions">
+                <a className="lt-button lt-button-secondary" href="/support">
                   <Copy k="contact" />
                 </a>
-                <a className="button button--secondary" href={preservePaperHref('/quant/studio', paper)}>
+                <a className="lt-button lt-button-secondary" href={preservePaperHref('/quant/studio', paper)}>
                   <Text k="quant.studio" />
                 </a>
               </div>
@@ -642,13 +584,13 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
             </div>
             <div className="quant-analysis-draft" ref={draft}>
               <Panel title={t('draft')}>
-                <p className="muted">
+                <p className="lt-muted">
                   <Copy k="draftBody" />
                 </p>
-                <p className="muted">
+                <p className="lt-muted">
                   <Copy k="fullStrategy" />
                 </p>
-                <p className="muted">
+                <p className="lt-muted">
                   <Copy k="utc" />
                 </p>
                 <form
@@ -711,7 +653,7 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                               ),
                             ]}
                           />
-                          <p className="muted">
+                          <p className="lt-muted">
                             <Copy k="fullStrategy" />
                           </p>
                         </>
@@ -747,16 +689,16 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                           ...strategyNames.map((name) => ({ value: name, label: name })),
                         ]}
                       />
-                      <p className="muted">
+                      <p className="lt-muted">
                         <Copy k="strategyNote" />
                       </p>
                     </>
                   ) : (
-                    <div className="field" role="group" aria-label={t('strategyLabel')}>
+                    <div className="lt-field" role="group" aria-label={t('strategyLabel')}>
                       <span>{t('strategyLabel')}</span>
-                      <p className="muted">
+                      <p className="lt-muted">
                         <Copy k={studioDraft ? 'strategyUnnamed' : 'strategyNone'} />{' '}
-                        <a className="text-link" href={preservePaperHref('/quant/studio', paper)}>
+                        <a className="lt-link" href={preservePaperHref('/quant/studio', paper)}>
                           <Copy k="strategyOpenStudio" />
                         </a>
                       </p>
@@ -792,7 +734,7 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                     onChange={(value) => setVerdict(value as (typeof HYPOTHESES)[number])}
                     options={HYPOTHESES.map((value) => ({ value, label: t(HYPOTHESIS_COPY[value]) }))}
                   />
-                  <p className="muted">
+                  <p className="lt-muted">
                     <Copy k="hypothesisNote" />
                   </p>
                   <Field
@@ -820,7 +762,7 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                     </fieldset>
                   ))}
                   {!validAnalysis && (
-                    <p className="muted" id="quant-backtest-reason">
+                    <p className="lt-muted" id="quant-backtest-reason">
                       <Copy k="invalid" />
                     </p>
                   )}

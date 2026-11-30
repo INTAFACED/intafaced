@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { z } from 'zod';
 import { useSession } from '../session';
 import { fetchMe } from '../../data/identity';
 import type { ApiResult } from '../../shared/api';
-import { Button, Failure, Field } from '../../shared/ui';
+import { Button, Field } from '@intafaced/ui/lit';
+import { Failure } from './kit-parts';
 import { verifyEmailCopy } from './verify-email-copy';
-
-// hand-declared-ok: svc-identity's auth.requestEmailConfirmation and auth.confirmEmailCode answers have no browser-safe schema in packages/contracts yet
-const acceptedSchema = z.object({ accepted: z.literal(true) });
-const confirmedSchema = z.object({ confirmed: z.literal(true) });
+import { IDENTITY_AUTH_REQUEST_EMAIL_CONFIRMATION, IDENTITY_AUTH_CONFIRM_EMAIL_CODE } from '@intafaced/contracts/identity-auth-procedures';
+import { callAs } from '../../shared/api';
+import { confirmedSchema } from '@intafaced/contracts/customer-account-verifyemail';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Status = 'unknown' | 'verified' | 'unverified';
@@ -70,7 +69,7 @@ export function VerifyEmail() {
     if (busy) return;
     setBusy('send');
     clear();
-    const answer = await api.mutate('identity', 'auth.requestEmailConfirmation', undefined, acceptedSchema);
+    const answer = await api.call(IDENTITY_AUTH_REQUEST_EMAIL_CONFIRMATION, undefined);
     if (!mounted.current) return;
     setBusy(null);
     if (answer.ok) setSent(true);
@@ -88,7 +87,7 @@ export function VerifyEmail() {
       return;
     }
     setBusy('code');
-    const answer = await api.mutate('identity', 'auth.confirmEmailCode', { code }, confirmedSchema);
+    const answer = await callAs(api, IDENTITY_AUTH_CONFIRM_EMAIL_CODE, { code }, confirmedSchema);
     if (!mounted.current) return;
     setBusy(null);
     if (answer.ok) setStatus('verified');
@@ -114,7 +113,7 @@ export function VerifyEmail() {
   if (status === 'unknown') return null;
   if (status === 'verified') {
     return (
-      <section className="subaccounts__identity" aria-label={t('label')}>
+      <section aria-label={t('label')}>
         <p role="status">{t('verified')}</p>
       </section>
     );
@@ -135,7 +134,7 @@ export function VerifyEmail() {
           ? t(code as 'vendor.email')
           : null;
   return (
-    <section className="notice verify-email" aria-labelledby="verify-email-title">
+    <section aria-labelledby="verify-email-title">
       <h2 id="verify-email-title">{t('title')}</h2>
       <p>{t('body')}</p>
       {sent && <p role="status">{t('sent')}</p>}
@@ -151,7 +150,7 @@ export function VerifyEmail() {
       {/* The code field stays, so a code mailed before a reload or a later visit can still be typed; it goes only when
           no mail can be sent at all. */}
       {code !== 'vendor.email' && code !== 'auth.email_confirm_unwired' && (
-        <form className="verify-email__code" onSubmit={(event) => void enter(event)}>
+        <form className="lt-toolbar" onSubmit={(event) => void enter(event)}>
           <Field
             label={t('code')}
             name="code"
@@ -161,16 +160,16 @@ export function VerifyEmail() {
             required
             disabled={busy !== null}
           />
-          <Button type="submit" disabled={busy !== null}>
+          <Button tone="primary" type="submit" disabled={busy !== null}>
             {busy === 'code' ? t('confirming') : t('confirm')}
           </Button>
         </form>
       )}
-      <Button variant={sent ? 'secondary' : undefined} onClick={() => void send()} disabled={busy !== null}>
+      <Button tone={sent ? 'secondary' : 'primary'} onClick={() => void send()} disabled={busy !== null}>
         {busy === 'send' ? t('sending') : t('send')}
       </Button>{' '}
       {sent && (
-        <Button variant="secondary" onClick={() => void check()} disabled={busy !== null}>
+        <Button tone="secondary" onClick={() => void check()} disabled={busy !== null}>
           {busy === 'check' ? t('checking') : t('check')}
         </Button>
       )}

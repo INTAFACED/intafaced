@@ -5,6 +5,7 @@ import { Button, Popover, PopoverContent, PopoverTitle, PopoverTrigger, StateBlo
 import { notifyCopy } from './copy';
 import { announceChange } from './notify-api';
 import { InboxFailure, NotificationRow } from './NotificationRow';
+import { Loading } from './parts';
 import { badgeText, useInboxPolicy, useInboxView, useUnreadCount } from './use-notifications';
 
 /** How many notifications the popover lists; the rest are one click away under "See all". */
@@ -54,6 +55,9 @@ export function BellPopover({ path }: { path?: string }) {
         side="bottom"
         align="end"
         sideOffset={8}
+        // The bell sits in the sticky top bar: fixed, the popover stays under it while the page scrolls, so a row never
+        // moves under a press.
+        positionMethod="fixed"
         data-testid="nf-pop"
         className="nf-pop w-[400px] max-w-[calc(100vw-16px)] p-0"
         initialFocus={inner}
@@ -82,7 +86,7 @@ function BellContent({ unread, onClose, innerRef }: { unread: number; onClose: (
       </div>
       <div className="nf-pop__body">
         {state.status === 'loading' ? (
-          <StateBlock kind="loading" rows={3} rowHeight={72} label={copy.t('Latest notifications')} className="nf-pop__loading" />
+          <Loading rows={3} label={copy.t('Latest notifications')} className="nf-pop__loading" />
         ) : state.status === 'failed' ? (
           <InboxFailure state={state} onRetry={inbox.reload} />
         ) : state.items.length === 0 ? (

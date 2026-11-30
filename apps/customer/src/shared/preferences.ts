@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { z } from 'zod';
 import { UI_ACTIVE_PROFILE_PATTERN, UI_DISPLAY_CURRENCIES } from '@intafaced/contracts/ui-view-preferences';
+import { dateTimeFormatter, setDisplayLocale } from '@intafaced/i18n/display';
 import { canonicalUiLocale } from './locale';
 
 const fields = z.object({
@@ -29,7 +30,7 @@ const fields = z.object({
     .transform((value, context) => {
       try {
         if (!/^[A-Za-z_+-]+(?:\/[A-Za-z0-9_+-]+)*$/.test(value.trim())) throw new Error();
-        return new Intl.DateTimeFormat('en', { timeZone: value.trim() }).resolvedOptions().timeZone;
+        return dateTimeFormatter({ timeZone: value.trim() }, 'en').resolvedOptions().timeZone;
       } catch {
         context.addIssue({ code: z.ZodIssueCode.custom, message: 'Unsupported time zone' });
         return z.NEVER;
@@ -77,6 +78,7 @@ try {
 } catch {
   /* Device storage is optional. */
 }
+setDisplayLocale(snapshot.language);
 const listeners = new Set<() => void>();
 let dailyEpoch = 0;
 let preferenceObservation = 0;
@@ -146,6 +148,7 @@ if (typeof window !== 'undefined') {
       return;
     }
     snapshot = next;
+    setDisplayLocale(snapshot.language);
     notifyChanges();
   });
 }
@@ -153,6 +156,7 @@ export type PreferencePersistence = 'device' | 'visit';
 export function savePreferences(patch: Partial<Preferences>): PreferencePersistence {
   snapshot = schema.parse({ ...snapshot, ...patch, ...(patch.timeZone !== undefined ? { timeZoneChosen: true } : {}) });
   observeDaily(snapshot);
+  setDisplayLocale(snapshot.language);
   let persistence: PreferencePersistence = 'visit';
   try {
     const raw = JSON.stringify(snapshot);
@@ -209,7 +213,7 @@ export function resolvePreviewScheme(search: string = typeof location === 'undef
 /**
  * The theme the app draws. Light is out of scope, so every stored value (`light`, `system`, or an old `light` from an
  * earlier build) still renders dark; the stored value is kept untouched, ready for the day light ships. The one way to
- * see light is the look's preview switch (`?scheme=light`, look.ts), asked for on this device.
+ * see light is the scheme switch (`?scheme=light`), asked for on this device; the beta is dark only.
  */
 export function useResolvedTheme(_theme: Preferences['theme']): 'light' | 'dark' {
   return resolvePreviewScheme();

@@ -119,6 +119,7 @@ export function tabSpecs(layoutMode: 'simple' | 'pro', signedIn = true): TabSpec
         { id: 'spot', href: `/trade/spot/${defaultDeskPair}`, icon: 'spot', title: 'Spot', description: 'Charts, order book and orders' },
         { id: 'buy', href: '/trade/buy', icon: 'buy', title: 'Buy and sell', description: 'Buy crypto in a few steps' },
         { id: 'convert', href: '/trade/convert', icon: 'convert', title: 'Convert', description: 'Swap one asset for another' },
+        { id: 'trading-account', href: '/trade/account', icon: 'wallet' },
         { id: 'margin', href: '/trade/margin', icon: 'margin', group: 'Advanced' },
         { id: 'futures', href: '/trade/futures', icon: 'futures', group: 'Advanced' },
         { id: 'options', href: '/trade/options', icon: 'options', group: 'Advanced' },
@@ -137,7 +138,7 @@ export function tabSpecs(layoutMode: 'simple' | 'pro', signedIn = true): TabSpec
         },
         {
           id: 'orders',
-          href: '/money/activity?tab=orders',
+          href: '/trade/orders',
           icon: 'activity',
           title: 'Orders',
           description: 'Open and past orders',
@@ -179,7 +180,12 @@ export function tabSpecs(layoutMode: 'simple' | 'pro', signedIn = true): TabSpec
         : [{ id: 'help', href: '/help', icon: 'help', title: 'Help', description: 'Answers and support' }],
     },
   ];
-  return all.map((tab) => ({ ...tab, items: tab.items.filter((item) => !isHiddenPath(pathOf(item.href))) }));
+  // A door whose own room is hidden opens its first row that is not; a door left with neither is dropped (the beta's build).
+  return all.flatMap((tab) => {
+    const items = tab.items.filter((item) => !isHiddenPath(pathOf(item.href)));
+    if (!isHiddenPath(pathOf(tab.href))) return [{ ...tab, items }];
+    return items[0] ? [{ ...tab, href: items[0].href, items }] : [];
+  });
 }
 
 /** The words of a row: its own, or those of the room its link opens. */

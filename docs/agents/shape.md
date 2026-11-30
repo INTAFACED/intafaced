@@ -19,7 +19,7 @@ What fails the other way: `apps/customer/src/app/recorded-calls.test.ts` (a reco
 
 A screen goes in `apps/customer/src/screens/<id>/index.tsx` when its id is in `apps/customer/src/app/screens.ts`; every other room goes in `apps/customer/src/features/<area>/`, with its screens, calls and words together. Other code imports a feature only through its entry, `apps/customer/src/features/<area>/index.ts` (copy `apps/customer/src/features/pay/index.ts`), never a file inside it.
 
-What fails the other way: nothing yet for an import into another feature's inside.
+What fails the other way: `garden/no-cross-feature-import` (an import that reaches a file inside another feature, in the customer app or the console).
 
 ## 3. Each piece of state: one owner
 
@@ -33,13 +33,13 @@ What fails the other way: `tooling/ci/boundary-scan.mjs` (one service's SQL on a
 - **Route** through the area's routes file named in `apps/customer/README.md`; a new top-level screen id goes in `ScreenId` (`apps/customer/src/app/screen-types.ts`) first.
 - **Draw** with `packages/ui` and its role tokens (`.claude/rules/design.md`); a part being moved keeps its exact output, bugs included.
 
-What fails the other way: `garden/no-effect-in-product` (an effect in product code), `apps/customer/src/app/one-main.test.ts` (a page with two main landmarks), `tooling/ci/look-drift.mjs` (a raw colour, size or physical side). A second live stream fails nothing yet.
+What fails the other way: `garden/no-effect-in-product` (an effect in product code), `apps/customer/src/app/one-main.test.ts` (a page with two main landmarks), `tooling/ci/look-drift.mjs` (a raw colour, size or physical side), `garden/no-restyled-kit-part`, `garden/no-raw-control` and `garden/no-raw-type-class` (a kit part given colour, type, radius or shadow; a raw `<button>` or `<input>`; a raw `text-sm`: use the part's variant, the kit's control or `Text`), each room file held under its count in `apps/customer/kit-ceilings.json` (`tooling/lint/kit-ceilings.test.mjs`). A second live stream fails nothing yet.
 
 ## 5. A service is put together in one place
 
-A service builds its parts and passes them in once, at start-up, in `services/<service>/src/index.ts` (copy `services/svc-quant/src/index.ts`: each store and client is made there and handed to the service's constructor; a Rust service does the same in `crates/<service>/src/service.rs`, as `crates/svc-tax/src/service.rs` does). No module replaces another's function after start-up (`proto.placeOrder = ...`) or installs itself by being imported.
+A service builds its parts and passes them in once, at start-up, in `services/<service>/src/index.ts` (copy `services/svc-quant/src/index.ts`: each store and client is made there and handed to the service's constructor; a Rust service does the same in `crates/<service>/src/service.rs`, as `crates/svc-tax/src/service.rs` does). No module replaces another's function after start-up (`proto.placeOrder = ...`) or installs itself by being imported: behaviour added to another module's class is a layer, a function from the class to a subclass (copy `withFokPlace` in `services/svc-trade/src/spot/fok-place.ts`), applied in `index.ts` with `layered()` (`services/svc-trade/src/layered.ts`).
 
-What fails the other way: nothing yet.
+What fails the other way: `garden/no-runtime-swap` (a method replaced on another module's class; none are left, so any new one fails the lint ratchet). A module that installs itself by being imported some other way fails nothing yet.
 
 ## 6. A list is made by code
 

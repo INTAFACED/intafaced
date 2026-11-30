@@ -26,7 +26,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi, afterEach } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
@@ -115,7 +115,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 
   try {
-    const container = await new PostgreSqlContainer(H8A_IMAGE)
+    const container = await testPostgres(H8A_IMAGE)
       .withDatabase('intafaced_h8a_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -196,6 +196,8 @@ function stubP2p(overrides: Partial<Record<string, unknown>> = {}) {
     listOfferBoard: async () => ({ offers: [], nextCursor: null }),
     releasedTradeCounts: async () => new Map<string, number>(),
     tradesInWindow: async () => 0,
+    ledgerEscrowOffered: true,
+    assertLedgerEscrowOffered: () => undefined,
     ...overrides,
   } as unknown as P2pService;
 }

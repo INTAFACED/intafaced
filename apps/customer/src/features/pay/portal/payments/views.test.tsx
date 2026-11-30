@@ -163,6 +163,8 @@ describe('disputes', () => {
     responseDueAt: null,
     ledgerWire: 'refused',
     ledgerRefuseCode: 'pay.chargeback_wire_absent',
+    responseDueSource: null,
+    openingLedger: { wire: 'refused', txId: null, refuseCode: 'pay.chargeback_wire_absent', refuseSocket: null },
     ...patch,
   });
   const sum = ready({

@@ -25,7 +25,7 @@
 
 use postgres::{Client, GenericClient, IsolationLevel, NoTls};
 use service_kit::json::Json;
-use service_kit::money::{Amount, format_amount, parse_amount};
+use service_kit::money::{Amount, format_amount, format_difference, parse_amount};
 use service_kit::time::Instant;
 
 use crate::chain::{HashEntry, HashTx, hash_tx};
@@ -420,7 +420,7 @@ pub fn reconcile_balances(c: &mut impl GenericClient) -> Result<Balances, ProofE
                 asset_id: row.try_get(1)?,
                 cached: format_amount(cached),
                 replayed: format_amount(replayed),
-                difference: format_amount(cached.saturating_sub(replayed)),
+                difference: format_difference(cached, replayed),
             });
         }
     }
@@ -454,6 +454,10 @@ pub struct ChainWalk<'a> {
     previous: Option<String>,
     last_id: Option<String>,
     after_seq: String,
+    /// With `as_of`, the first `seq` posted after it (`i64::MAX` when none), read once with the first page: the walk
+    /// takes the sequence prefix before it, as the restore watermark does, so a post whose clock ran behind its
+    /// predecessor's never splits the prefix (#10098).
+    first_after: Option<String>,
     length: i64,
     page: Option<Vec<TxRow>>,
 }
@@ -467,27 +471,42 @@ impl<'a> ChainWalk<'a> {
             previous: None,
             last_id: None,
             after_seq: "0".to_owned(),
+            first_after: None,
             length: 0,
             page: None,
         }
     }
 
     fn fetch(&mut self, c: &mut impl GenericClient) -> Result<(), ProofError> {
+        // `posted_at` is the posting process's clock, which may run backwards between two posts; `seq` is the commit
+        // order. So `as_of` picks a sequence prefix, never a set of rows by their own clocks.
         let rows = c.query(
-            "SELECT t.id::text, t.seq::text, t.module, t.reason,
+            "WITH cut AS (
+               SELECT CASE WHEN $2::text IS NULL THEN NULL
+                           ELSE COALESCE($4::text::bigint,
+                                         (SELECT MIN(seq) FROM ledger.ledger_tx WHERE posted_at > $2::text::timestamptz),
+                                         9223372036854775807)
+                      END AS first_after
+             )
+             SELECT t.id::text, t.seq::text, t.module, t.reason,
                     CASE WHEN isfinite(t.posted_at) THEN floor(extract(epoch FROM t.posted_at) * 1000)::bigint END,
                     t.hash, t.previous_hash,
                     (k.idempotency_key IS NOT DISTINCT FROM t.idempotency_key
                      AND k.posted_hash IS NOT DISTINCT FROM t.hash
-                     AND k.posted_meta IS NOT DISTINCT FROM t.meta)
+                     AND k.posted_meta IS NOT DISTINCT FROM t.meta),
+                    cut.first_after::text
                FROM ledger.ledger_tx t
+              CROSS JOIN cut
                LEFT JOIN ledger.ledger_posted_keys k ON k.tx_id = t.id
               WHERE t.seq > $1::text::bigint
-                AND ($2::text IS NULL OR t.posted_at <= $2::text::timestamptz)
+                AND (cut.first_after IS NULL OR t.seq < cut.first_after)
               ORDER BY t.seq ASC
               LIMIT $3",
-            &[&self.after_seq, &self.as_of, &self.batch],
+            &[&self.after_seq, &self.as_of, &self.batch, &self.first_after],
         )?;
+        if let Some(r) = rows.first() {
+            self.first_after = r.try_get(8)?;
+        }
         let mut page = Vec::with_capacity(rows.len());
         for r in &rows {
             page.push(TxRow {
@@ -675,7 +694,7 @@ pub fn customer_balances(
         }
         checked += 1;
         let balance = amount(row.try_get(4)?, "accounts.balance")?;
-        if balance != 0 {
+        if balance != Amount::ZERO {
             open.push(CustomerHit {
                 account_id: row.try_get(0)?,
                 asset_id: row.try_get(1)?,
@@ -1409,7 +1428,7 @@ pub fn read_last_verified(store: &Store) -> Result<LastVerified, StoreError> {
             "SELECT floor(extract(epoch FROM finished_at) * 1000)::bigint, through_seq::text
                FROM ledger.reconcile_runs
               WHERE outcome = 'ok'
-              ORDER BY through_seq DESC, id DESC
+              ORDER BY reconcile_runs.through_seq DESC, id DESC
               LIMIT 1",
             &[],
         )?;

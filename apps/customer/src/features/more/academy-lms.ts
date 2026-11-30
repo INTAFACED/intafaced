@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { AcademyCurriculumSummary } from '@intafaced/contracts/academy-catalogue';
 import type { AcademyCertDefinition, AcademyCertProgress } from '@intafaced/contracts/academy-learner-procedures';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * Academy learning-management logic. Pure functions only: everything here is derived from what
@@ -23,7 +24,7 @@ const ref = z.string().min(1);
 export type LessonSummary = AcademyCurriculumSummary;
 
 /** The XP Academy publishes to the rank ladder per certificate (`certXpPlane`). Only the fields the sheet reads. */
-export const certXpPlaneRow = z.object({
+const certXpPlaneRow = z.object({
   emitEnabled: z.boolean(),
   policies: z.array(z.object({ certId: ref, xpDelta: z.number().int().safe() })),
 });
@@ -41,7 +42,7 @@ export function certificateXp(plane: CertXpPlaneRow, certId: string): { kind: 'w
 
 export type CertDefinition = AcademyCertDefinition;
 /** One learning path with its published certificate, or Academy's refusal for a path with no published design. */
-export const certPathRow = z.object({
+const certPathRow = z.object({
   path: z.enum(academyPaths),
   certId: ref.nullable(),
   refusal: z.literal('academy.certificate_unpublished').nullable(),
@@ -50,7 +51,7 @@ export type CertPathRow = z.infer<typeof certPathRow>;
 export type CertProgressRow = AcademyCertProgress;
 /** The code anyone can paste into the public check: 32 lowercase hex characters, the same rule the service applies. */
 export const publicCertCode = z.string().regex(/^[0-9a-f]{32}$/);
-export const certGrant = z.object({
+const certGrant = z.object({
   userId: z.string().guid(),
   certId: ref,
   grantedAt: z.string().datetime({ offset: true }),
@@ -80,8 +81,7 @@ export const certGrant = z.object({
 export type CertGrant = z.infer<typeof certGrant>;
 
 /** One lesson completion Academy lists for this account. */
-export const completionRow = z.object({ itemSlug: ref, completedAt: z.string().datetime({ offset: true }) });
-export const completionPage = z.object({ items: z.array(completionRow).max(200), nextCursor: z.string().min(1).nullable() });
+const completionRow = z.object({ itemSlug: ref, completedAt: z.string().datetime({ offset: true }) });
 export type CompletionRow = z.infer<typeof completionRow>;
 
 /** What the service tells us about this account's lesson completions. */
@@ -344,7 +344,7 @@ export function formatDay(iso: string, locale: string): string {
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return iso;
   try {
-    return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(date);
+    return dateTimeFormatter({ dateStyle: 'long', timeZone: 'UTC' }, locale).format(date);
   } catch {
     return iso.slice(0, 10);
   }
@@ -355,7 +355,7 @@ export function formatMoment(iso: string, locale: string): string {
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return iso;
   try {
-    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(date) + ' UTC';
+    return dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, locale).format(date) + ' UTC';
   } catch {
     return iso.slice(0, 16).replace('T', ' ') + ' UTC';
   }

@@ -3,10 +3,10 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { accents, directions, roleNames, roleVar, templateSlots, templates, typeRoles } from './contracts.js';
+import { roleNames, roleVar, templateSlots, templates, typeRoles } from './contracts.js';
 import { formattedLitCss } from './format.js';
 import { looks } from '../theme/tokens.js';
-import { accentSets, accentTextLight, directionSets, flat, flatTypeMap, lit, litLight } from './tokens.js';
+import { flat, flatTypeMap, limeA, lit, litLight, pro } from './tokens.js';
 import { contrastRatio, deltaE2000, hue, toHex } from './colour.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -112,10 +112,26 @@ describe('lit tokens: lit.ts and lit.css cannot drift', () => {
     }
   });
 
-  it('light and accent sets only re-value known roles', () => {
+  it('the light set only re-values known roles', () => {
     const known = new Set<string>(roleNames);
     for (const k of Object.keys(litLight)) expect(known.has(k), k).toBe(true);
-    for (const a of accents) for (const k of Object.keys(accentSets[a])) expect(known.has(k), `${a}.${k}`).toBe(true);
+  });
+
+  it('draws Volt on the root with no switch: no direction or accent selector is left in lit.css', () => {
+    expect(css).not.toMatch(/data-direction|data-accent/);
+    expect(css.toLowerCase()).toContain(`--lit-accent: ${lit.accent.toLowerCase()};`);
+    // Volt's lime is the main action's (primary-bg) and the older rooms' primary fill; the accent family is bone.
+    expect(lit['primary-bg']).toBe('#E0F83A');
+    expect(lit['accent-fill']).toBe('#E0F83A');
+    expect(lit.accent).toBe('#F3F2EC');
+  });
+
+  it("today's medium and large radii are box radii, never the control's pill (a tall box drawn with a pill clips into an ellipse)", () => {
+    for (const name of ['--if-r-md', '--if-r-lg']) {
+      const role = css.match(new RegExp(`${name}: var\\(--lit-([a-z-]+)\\);`))?.[1];
+      expect(role, name).toBeDefined();
+      expect(parseFloat(String(lit[role as keyof typeof lit])), `${name} → --lit-${role}`).toBeLessThan(40);
+    }
   });
 });
 
@@ -126,6 +142,7 @@ describe('lit tokens: contrast at the worst point (text sits on opaque surfaces)
     'text-1',
     'text-2',
     'text-3',
+    'text-disabled',
     'accent-text',
     'up-text',
     'down-text',
@@ -147,13 +164,6 @@ describe('lit tokens: contrast at the worst point (text sits on opaque surfaces)
     for (const s of lightSurfaces) expect(contrast(L[t], L[s]), `${t} on ${s}`).toBeGreaterThanOrEqual(4.5);
   });
 
-  it.each(accents)('accent text of %s meets 4.5:1 in both schemes', (a) => {
-    const dark = { ...lit, ...accentSets[a] }['accent-text'];
-    for (const s of darkSurfaces) expect(contrast(dark, lit[s]), `${a} dark on ${s}`).toBeGreaterThanOrEqual(4.5);
-    const L = { ...lit, ...litLight };
-    for (const s of lightSurfaces) expect(contrast(accentTextLight[a], L[s]), `${a} light on ${s}`).toBeGreaterThanOrEqual(4.5);
-  });
-
   it('the risk band text is high contrast and its border is visible (COBS 4.12A: prominent, never faded)', () => {
     expect(contrast(lit['legal-fg'], lit['legal-bg'])).toBeGreaterThanOrEqual(7);
     expect(contrast(lit['legal-border'], lit['legal-bg'])).toBeGreaterThanOrEqual(3);
@@ -162,8 +172,8 @@ describe('lit tokens: contrast at the worst point (text sits on opaque surfaces)
     expect(contrast(L['legal-border'], L['legal-bg'])).toBeGreaterThanOrEqual(3);
   });
 
-  it.each(accents)('text on a %s lit fill meets 4.5:1', (a) => {
-    const m = { ...lit, ...accentSets[a] };
+  it('text on the lit fill meets 4.5:1', () => {
+    const m = lit;
     expect(contrast(m['on-accent'], m['accent-fill'])).toBeGreaterThanOrEqual(4.5);
     expect(contrast(m['on-accent'], m['accent-fill-2'])).toBeGreaterThanOrEqual(4.5);
   });
@@ -182,9 +192,8 @@ describe('lit tokens: contrast at the worst point (text sits on opaque surfaces)
       lit['accent-text'],
       lit['accent-fill'],
       lit['accent-fill-2'],
-      ...Object.values(accentTextLight),
+      litLight['accent-text'] ?? lit['accent-text'],
     ]);
-    for (const a of accents) for (const x of Object.values(accentSets[a])) brand.add(x);
     for (const m of [lit, { ...lit, ...litLight }]) {
       for (const r of ['legal-bg', 'legal-fg', 'legal-border', 'refusal-bg', 'refusal-fg', 'refusal-border'] as const) {
         expect(m[r], r).not.toContain('accent');
@@ -202,90 +211,9 @@ describe('lit tokens: contrast at the worst point (text sits on opaque surfaces)
   });
 });
 
-describe('look directions: each keeps the lit budgets in both schemes', () => {
-  const surfaces = ['solid-bg', 'solid-bg-raised', 'solid-bg-sunken', 'page', 'refusal-bg'] as const;
-  const textRoles = ['text-1', 'text-2', 'text-3', 'accent-text', 'up-text', 'down-text', 'warn-text', 'error-text'] as const;
-  // as lit.css cascades: the dark set only while the light preview is off, `both` in either scheme, the light set last
-  const schemesOf = (d: (typeof directions)[number]) => {
-    const set = directionSets[d];
-    return [
-      ['dark', { ...lit, ...set.both, ...set.dark }],
-      ['light', { ...lit, ...litLight, ...set.both, ...set.light }],
-    ] as const;
-  };
-
-  it.each(directions)("%s only re-values known roles, and re-points today's names only to roles", (d) => {
-    const known = new Set<string>(roleNames);
-    const set = directionSets[d];
-    for (const k of [...Object.keys(set.dark), ...Object.keys(set.both), ...Object.keys(set.light)]) expect(known.has(k), k).toBe(true);
-    for (const v of Object.values(set.today ?? {})) expect(v).toMatch(/^(var|color-mix)\(/);
-  });
-
-  it.each(directions)('%s: text roles meet 4.5:1 on every solid surface in both schemes', (d) => {
-    for (const [scheme, m] of schemesOf(d))
-      for (const t of textRoles)
-        for (const s of surfaces) expect(contrast(m[t], m[s]), `${scheme} ${t} on ${s}`).toBeGreaterThanOrEqual(4.5);
-  });
-
-  it.each(directions)('%s: text on its fill, the risk band and the focus ring hold in both schemes', (d) => {
-    for (const [scheme, m] of schemesOf(d)) {
-      expect(contrast(m['on-accent'], m['accent-fill']), scheme).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(m['legal-fg'], m['legal-bg']), scheme).toBeGreaterThanOrEqual(7);
-      expect(contrast(m['legal-border'], m['legal-bg']), scheme).toBeGreaterThanOrEqual(3);
-      expect(contrast(m.focus, m['solid-bg']), scheme).toBeGreaterThanOrEqual(3);
-      expect(m.focus, scheme).not.toBe(m.accent);
-      for (const r of ['legal-bg', 'legal-fg', 'legal-border', 'refusal-bg', 'refusal-fg'] as const) expect(m[r], r).not.toBe(m.accent);
-    }
-  });
-});
-
-describe('lit directions keep the same contrast floors in both schemes', () => {
-  const surfaces = ['solid-bg', 'solid-bg-raised', 'solid-bg-sunken', 'page', 'refusal-bg'] as const;
-  const textRoles = ['text-1', 'text-2', 'text-3', 'accent-text', 'up-text', 'down-text', 'warn-text', 'error-text'] as const;
-  const schemesOf = (d: (typeof directions)[number]) => ({
-    dark: { ...lit, ...directionSets[d].both, ...directionSets[d].dark },
-    light: { ...lit, ...litLight, ...directionSets[d].both, ...directionSets[d].light },
-  });
-  it.each(directions)('%s: every text role meets 4.5:1 on every solid surface, dark and light', (d) => {
-    for (const [scheme, m] of Object.entries(schemesOf(d)))
-      for (const t of textRoles)
-        for (const s of surfaces) expect(contrast(m[t], m[s]), `${scheme} ${t} on ${s}`).toBeGreaterThanOrEqual(4.5);
-  });
-  it.each(directions)('%s: text on its lit fill meets 4.5:1, controls 3:1, the focus ring 3:1 and never a lit colour', (d) => {
-    for (const m of Object.values(schemesOf(d))) {
-      expect(contrast(m['on-accent'], m['accent-fill'])).toBeGreaterThanOrEqual(4.5);
-      for (const s of ['solid-bg', 'solid-bg-raised', 'control-bg'] as const)
-        expect(contrast(over(m['control-rim'], m[s]), m[s]), `rim on ${s}`).toBeGreaterThanOrEqual(3);
-      expect(contrast(m.focus, m['solid-bg'])).toBeGreaterThanOrEqual(3);
-      for (const r of ['accent', 'accent-text'] as const) expect(m.focus).not.toBe(m[r]);
-    }
-  });
-  it.each(directions)('%s: the risk band and refusals never take a brand colour', (d) => {
-    const brand = new Set(Object.values({ ...directionSets[d].dark, ...directionSets[d].light }).filter((x) => x.startsWith('#')));
-    for (const m of Object.values(schemesOf(d)))
-      for (const r of ['legal-bg', 'legal-fg', 'legal-border', 'refusal-fg', 'refusal-border'] as const) {
-        expect(m[r], r).not.toContain('accent');
-        if (r !== 'legal-fg') expect([m['accent'], m['accent-text'], m['accent-fill']]).not.toContain(m[r]);
-      }
-    expect(brand.size).toBeGreaterThan(0);
-  });
-  it('ember is told apart from the warning amber and from Bitcoin orange (hue at least 15 degrees away)', () => {
-    const hue = (h: string) => {
-      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex(h).slice(i, i + 2), 16) / 255) as [number, number, number];
-      const max = Math.max(r, g, b);
-      const d = max - Math.min(r, g, b);
-      const x = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-      return (x * 60 + 360) % 360;
-    };
-    const ember = directionSets.ember.dark.accent!;
-    expect(Math.abs(hue(ember) - hue('#F7931A')), 'Bitcoin orange').toBeGreaterThanOrEqual(15);
-    expect(Math.abs(hue(ember) - hue(lit['warn-text'])), 'warning amber').toBeGreaterThanOrEqual(15);
-  });
-});
-
 describe('Volt: the chartreuse spark (intafaced issue 9302)', () => {
-  const dark = { ...lit, ...directionSets.volt.both, ...directionSets.volt.dark };
-  const light = { ...lit, ...litLight, ...directionSets.volt.both, ...directionSets.volt.light };
+  const dark = lit;
+  const light = { ...lit, ...litLight };
   const stops = (gradient: string) => [...gradient.matchAll(/#[0-9A-F]{6}/gi)].map((m) => m[0]);
 
   it('the colour measures agree with known values', () => {
@@ -299,9 +227,14 @@ describe('Volt: the chartreuse spark (intafaced issue 9302)', () => {
   });
 
   it('is chartreuse, not lemon: its hue sits on the green side of yellow, as in the references', () => {
-    expect(hue(dark.accent)).toBeGreaterThanOrEqual(64);
-    expect(hue(dark.accent)).toBeLessThanOrEqual(80);
+    expect(hue(dark['primary-bg'])).toBeGreaterThanOrEqual(64);
+    expect(hue(dark['primary-bg'])).toBeLessThanOrEqual(80);
     expect(hue('#FAF33E')).toBeLessThan(64);
+  });
+
+  it('keeps lime on the one main action: in dark, a link, a current step, a checked box and a chart line are bone', () => {
+    for (const role of ['accent', 'accent-text', 'accent-pair'] as const) expect(dark[role], role).toBe(dark['text-1']);
+    expect(dark['primary-bg']).toBe('#E0F83A');
   });
 
   it('reads as another colour than the warning and the gain, in both schemes (CIEDE2000 at least 20)', () => {
@@ -370,21 +303,192 @@ describe('lit fonts are self-hosted and named as the roles name them', () => {
     expect([...fonts.matchAll(/@import '([^']+)'/g)].map((m) => m[1])).toEqual([
       '@fontsource-variable/geist/index.css',
       '@fontsource-variable/geist-mono/index.css',
-      '@fontsource-variable/bricolage-grotesque/index.css',
-      '@fontsource-variable/archivo/wdth.css',
+      '@fontsource-variable/manrope/index.css',
+      '@fontsource-variable/inter/index.css',
     ]);
   });
   it('the font roles lead with the families those packages declare', () => {
-    expect(lit['font-ui'].startsWith("'Geist Variable'")).toBe(true);
-    expect(lit['font-figure'].startsWith("'Geist Variable'")).toBe(true);
+    expect(lit['font-ui'].startsWith("'Manrope Variable'")).toBe(true);
+    expect(lit['font-figure'].startsWith("'Manrope Variable'")).toBe(true);
+    expect(readFileSync(require.resolve('@fontsource-variable/manrope/index.css'), 'utf8')).toContain("font-family: 'Manrope Variable'");
     expect(lit['font-mono'].startsWith("'Geist Mono Variable'")).toBe(true);
-    expect(directionSets.ember.both['font-figure']?.startsWith("'Bricolage Grotesque Variable'")).toBe(true);
-    expect(readFileSync(require.resolve('@fontsource-variable/bricolage-grotesque/index.css'), 'utf8')).toContain(
-      "font-family: 'Bricolage Grotesque Variable'",
-    );
     for (const pkg of ['geist', 'geist-mono']) {
       const css = readFileSync(require.resolve(`@fontsource-variable/${pkg}/index.css`), 'utf8');
       expect(css).toContain(pkg === 'geist' ? "font-family: 'Geist Variable'" : "font-family: 'Geist Mono Variable'");
     }
+  });
+  it('every Volt family draws arrows, shapes and check marks from its own symbol faces, not a system fallback', () => {
+    const faces = [...fonts.matchAll(/@font-face\s*{([^}]*)}/g)].map((m) => m[1] ?? '');
+    for (const family of ['Manrope Variable', 'Inter Variable', 'Geist Variable', 'Geist Mono Variable']) {
+      const own = faces.filter((f) => f.includes(`font-family: '${family}'`));
+      const ranges = own.map((f) => /unicode-range:\s*([^;]+);/.exec(f)?.[1] ?? '').join(',');
+      // → ↗ ← ↔ ↙ ↘ ↕ ↻ ▲ ▼ ▾ ▸ ○ ● ✓ ✕: every symbol the Customer app types today.
+      for (const ch of '→↗←↔↙↘↕↻▲▼▾▸○●✓✕') {
+        const cp = ch.codePointAt(0)!;
+        const covered = ranges.split(',').some((r) => {
+          const [a = '', b = a] = r.trim().replace(/^U\+/, '').split('-');
+          return cp >= parseInt(a, 16) && cp <= parseInt(b, 16);
+        });
+        expect(covered, `${family} draws ${ch}`).toBe(true);
+      }
+      for (const f of own) {
+        const file = /url\(\.\/(fonts\/[^)]+)\)/.exec(f)?.[1];
+        expect(file && statSync(join(here, file)).size).toBeGreaterThan(0);
+      }
+    }
+  });
+});
+
+describe('one part per role', () => {
+  /**
+   * Names main's kit exports that are defined in two files under src/lit: Segmented and RefusalBox twice on main, and
+   * Select (a combobox beside main's native one) and Checkbox beside main's. Folding a name main exports changes every
+   * layer that imports it, so these are the kit owner's to fold. The list only shrinks: a folded name fails the second
+   * test until it comes off.
+   */
+  const mainOwned = ['Checkbox', 'RefusalBox', 'Segmented', 'Select'];
+
+  const files = (dir: string): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) return name === '__gallery__' ? [] : files(path);
+      return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : [];
+    });
+  const definedTwice = () => {
+    const where = new Map<string, string[]>();
+    for (const file of files(here)) {
+      for (const m of readFileSync(file, 'utf8').matchAll(/^export (?:function|const|class) ([A-Z][A-Za-z0-9]*)\b/gm)) {
+        const name = m[1]!;
+        where.set(name, [...(where.get(name) ?? []), file.slice(here.length)]);
+      }
+    }
+    return [...where].filter(([, at]) => at.length > 1);
+  };
+
+  it('no other part is defined twice in the kit: each exported name lives in one file under src/lit', () => {
+    expect(definedTwice().filter(([name]) => !mainOwned.includes(name))).toEqual([]);
+  });
+
+  it("every name on the kit owner's list is still defined twice (a folded name comes off the list)", () => {
+    expect(mainOwned.filter((name) => !definedTwice().some(([n]) => n === name))).toEqual([]);
+  });
+});
+
+describe('the kit draws the arrows its faces lack', () => {
+  // Manrope and Geist carry no ▲ ▼ → ← ↗ (look gate run 45061471946: ▲ in WenQuanYi Zen Hei); fonts.css now gives each
+  // family symbol faces for typed text, and the kit's own parts still draw theirs: lt-arrow-up, lt-arrow-down,
+  // lt-arrow-go, lt-arrow-back, lt-arrow-out.
+  it('no kit component types one outside a comment', () => {
+    const typed = walk(here)
+      .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f))
+      .flatMap((f) =>
+        readFileSync(f, 'utf8')
+          .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ''))
+          .split('\n')
+          .map((line, i) => ({ at: `${f.slice(here.length)}:${i + 1}`, code: line.replace(/\/\/.*$/, '') }))
+          .filter(({ code }) => /[▲▼→←↗]/.test(code))
+          .map(({ at }) => at),
+      );
+    expect(typed).toEqual([]);
+  });
+});
+
+describe("Volt's material is the owner's pick (1A, 2B, 3A)", () => {
+  it('sets type and figures in Manrope, cents dimmed on the line, a black page, a flat lime primary and unpainted panels', () => {
+    expect(lit['font-figure'].startsWith("'Manrope Variable'")).toBe(true);
+    expect(lit['cents-size']).toBe('0.6em');
+    expect(lit['cents-shift']).toBe('0');
+    expect(lit['cents-tone']).toBe('var(--lit-text-3)');
+    expect(lit.page).toBe('#000000');
+    expect(lit['primary-bg']).toBe('#E0F83A');
+    expect(lit['solid-bg']).toBe('#000000');
+    // An unpainted panel keeps one even hairline, as the picked samples draw it, so a panel still has an edge on black.
+    expect(lit['solid-rim']).toBe(lit['solid-rim-dim']);
+    expect(lit['solid-rim']).not.toMatch(/,\s*0\)$/);
+  });
+  it("draws every big figure at the figure weight (the owner's pick: Manrope 300), never a fixed bold", () => {
+    const css = readFileSync(join(here, 'components/components.css'), 'utf8');
+    for (const sel of ['.lt-mover-price', '.lt-featured-price', ".lit-stack__card[data-card='front'] [data-part='figure']"]) {
+      const rule = css.slice(css.indexOf(`${sel} {`), css.indexOf('}', css.indexOf(`${sel} {`)));
+      expect(rule, sel).toContain('font-weight: var(--lit-type-figure-weight);');
+    }
+  });
+  it('draws flat tiles in Pro and on a board that asks for them', () => {
+    const css = readFileSync(join(here, 'lit.css'), 'utf8');
+    expect(css).toMatch(/\[data-panels='tiles'\] \{\n {2}--lit-solid-bg: #0d0e0e;/i);
+    expect(pro['solid-bg']).toBe('#0D0E0E');
+    expect(pro['radius-panel']).toBe('6px');
+    expect(pro['solid-rim']).toMatch(/,\s*0\)$/);
+  });
+});
+
+describe("Lime A: the new perp desk's palette, scoped to the desk (intafaced issue 11365)", () => {
+  const m = { ...lit, ...limeA };
+  const scope = (() => {
+    const start = css.indexOf("[data-palette='lime-a'] {");
+    expect(start, 'the Lime A scope is in lit.css').toBeGreaterThan(-1);
+    return css.slice(start, css.indexOf('}', start));
+  })();
+
+  it("holds the owner's palette table exactly", () => {
+    expect([m.page, m['solid-bg'], m['solid-bg-raised']]).toEqual(['#07080C', '#0F1117', '#1A1D26']);
+    expect([m.line, m['line-strong'], m['grid-line']]).toEqual(['#232734', '#323848', '#171A22']);
+    expect([m['text-1'], m['text-2'], m['text-3']]).toEqual(['#EDF0F7', '#AAB1C2', '#8D95A8']);
+    expect([m['primary-bg'], m['accent-fill'], m.up, m['up-text']]).toEqual(['#A6D94E', '#A6D94E', '#A6D94E', '#A6D94E']);
+    expect([m['primary-fg'], m['on-accent']]).toEqual(['#0E1206', '#0E1206']);
+    expect([m.down, m['down-text'], m['warn-text']]).toEqual(['#FF4D6A', '#FF4D6A', '#F2C14E']);
+    expect([m['link-1'], m['link-2'], m['link-3'], m['link-4']]).toEqual(['#A6D94E', '#D99BFF', '#F2C14E', '#FF94B0']);
+    expect([m['top-glow'], m['header-tint']]).toEqual(['#1C2410', '#171B10']);
+  });
+
+  it('meets its contrast floors on panel and raised, and text on the key', () => {
+    const floors: [keyof typeof m, number, number][] = [
+      ['text-1', 16.5, 14.8],
+      ['text-2', 8.8, 7.8],
+      ['text-3', 6.3, 5.6],
+      ['up-text', 11.4, 10.1],
+      ['down-text', 5.9, 5.2],
+    ];
+    // The table rounds to one decimal: a value within 0.05 under its printed floor rounds to it.
+    for (const [t, panel, raised] of floors) {
+      expect(contrast(m[t], m['solid-bg']), `${t} on panel`).toBeGreaterThanOrEqual(panel - 0.05);
+      expect(contrast(m[t], m['solid-bg-raised']), `${t} on raised`).toBeGreaterThanOrEqual(raised - 0.05);
+    }
+    expect(contrast(m['primary-fg'], m['primary-bg'])).toBeGreaterThanOrEqual(11.4 - 0.05);
+    expect(contrast(m['on-accent'], m['accent-fill'])).toBeGreaterThanOrEqual(11.4 - 0.05);
+  });
+
+  it('keeps every text role at 4.5:1 on every solid surface it re-values', () => {
+    const texts = [
+      'text-1',
+      'text-2',
+      'text-3',
+      'text-disabled',
+      'accent-text',
+      'up-text',
+      'down-text',
+      'warn-text',
+      'error-text',
+    ] as const;
+    for (const t of texts)
+      for (const s of ['solid-bg', 'solid-bg-raised', 'solid-bg-sunken', 'page'] as const)
+        expect(contrast(m[t], m[s]), `${t} on ${s}`).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('re-values only known roles and is emitted only inside its scope, never on the root', () => {
+    const known = new Set<string>(roleNames);
+    for (const k of Object.keys(limeA)) expect(known.has(k), k).toBe(true);
+    expect(css).toContain(":where([data-look='lit']) [data-palette='lime-a'] {");
+    for (const role of roleNames) {
+      const value = limeA[role];
+      if (value) expect(scope, role).toContain(`${roleVar(role)}: ${value.toLowerCase()};`);
+    }
+    // Volt still holds the root: the look's page stays black outside the scope.
+    expect(css).toMatch(/:root:where\(\[data-look='lit'\]\) \{\n {2}--lit-page: #000000;/);
+  });
+
+  it("re-declares today's names inside the scope, so a widget written on --if-* draws Lime A, not Volt", () => {
+    for (const name of ['--if-bg', '--if-panel', '--if-raised', '--if-fg', '--if-fg-2', '--if-line', '--if-lime', '--color-surface'])
+      expect(scope, name).toMatch(new RegExp(`\\n {2}${name}: `));
   });
 });

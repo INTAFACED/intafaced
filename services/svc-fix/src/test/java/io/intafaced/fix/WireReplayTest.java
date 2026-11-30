@@ -3,7 +3,6 @@ package io.intafaced.fix;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -49,7 +48,7 @@ class WireReplayTest {
     private static final String WRONG_SECRET = "not-the-secret-svc-fix-holds-but-long-enough";
     private static final String COMPID_MAP = "{\"TEST-CLIENT\":\"TEST-fix-account\",\"TEST-DESK\":\"TEST-desk-account\"}";
     private static final String FILL =
-            "{\"fillId\":\"fill-7\",\"orderId\":\"ord-1\",\"userId\":\"user-1\",\"marketId\":\"BTC/USDT\",\"side\":\"buy\",\"price\":\"100.25\",\"qty\":\"1.50\",\"quoteAmount\":\"150.375\",\"feeAsset\":\"USDT\",\"feeAmount\":\"0.15\",\"sequence\":11,\"ts\":\"2026-09-18T00:00:00Z\",\"source\":\"rest\"}";
+            "{\"fillId\":\"fill-7\",\"orderId\":\"ord-1\",\"userId\":\"user-1\",\"marketId\":\"BTC/USDT\",\"side\":\"buy\",\"price\":\"100.25\",\"qty\":\"1.50\",\"quoteAmount\":\"150.375\",\"feeAsset\":\"USDT\",\"feeAmount\":\"0.15\",\"cumQty\":\"2.50\",\"leavesQty\":\"0.50\",\"avgPx\":\"100.15\",\"sequence\":11,\"ts\":\"2026-09-18T00:00:00Z\",\"source\":\"rest\"}";
 
     /** The bodies a fill route is sent. {@code null} here means no body at all. */
     private static final List<String[]> FILL_BODIES = List.of(
@@ -155,18 +154,19 @@ class WireReplayTest {
     }
 
     private Map<String, String> env(String config) throws Exception {
+        int[] ports = TestPorts.distinct(3);
         Map<String, String> env = new LinkedHashMap<>();
         env.put(FixAcceptorConfig.BEGIN_STRING_ENV, "FIX.4.4");
         env.put(FixAcceptorConfig.SENDER_COMP_ID_ENV, "INTAFACED-TEST");
         env.put(FixAcceptorConfig.TARGET_COMP_ID_ENV, "TEST-CLIENT");
-        env.put(FixAcceptorConfig.SOCKET_ACCEPT_PORT_ENV, Integer.toString(freePort()));
+        env.put(FixAcceptorConfig.SOCKET_ACCEPT_PORT_ENV, Integer.toString(ports[0]));
         env.put(FixAcceptorConfig.HEARTBTINT_ENV, "30");
         env.put(FixDropCopyConfig.BEGIN_STRING_ENV, "FIX.4.4");
         env.put(FixDropCopyConfig.SENDER_COMP_ID_ENV, "INTAFACED-TEST-DC");
         env.put(FixDropCopyConfig.TARGET_COMP_ID_ENV, "TEST-CLIENT-DC");
-        env.put(FixDropCopyConfig.SOCKET_ACCEPT_PORT_ENV, Integer.toString(freePort()));
+        env.put(FixDropCopyConfig.SOCKET_ACCEPT_PORT_ENV, Integer.toString(ports[1]));
         env.put(FixDropCopyConfig.HEARTBTINT_ENV, "30");
-        env.put(DropCopyIngestConfig.PORT_ENV, Integer.toString(freePort()));
+        env.put(DropCopyIngestConfig.PORT_ENV, Integer.toString(ports[2]));
         // Nothing listens here: no request in the matrix reaches matching.
         env.put(MatchingSubmitPort.BASE_URL_ENV, "http://127.0.0.1:9");
         env.put(ServiceAuth.SECRET_ENV, FLEET_SECRET);
@@ -290,12 +290,5 @@ class WireReplayTest {
             out.put(key.substring(1, key.length() - 1).replace("\\\"", "\"").replace("\\\\", "\\"), m.group(2));
         }
         return out;
-    }
-
-    private static int freePort() throws Exception {
-        try (ServerSocket socket = new ServerSocket(0)) {
-            socket.setReuseAddress(true);
-            return socket.getLocalPort();
-        }
     }
 }

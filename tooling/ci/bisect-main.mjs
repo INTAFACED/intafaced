@@ -24,6 +24,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { countCall } from './api-count.mjs';
 
 export const SHA = /^[0-9a-f]{40}$/;
 const TEST_PATH = /^(apps|services|packages|tooling)\/[\w.-]+\/[\w./@-]+\.(test|spec)\.[cm]?[jt]sx?$/;
@@ -39,7 +40,8 @@ export const JOB_PROBES = {
 /**
  * The pick 1 labels of the "Main is red" issue (project-state BUILDER.md; RULING 7, project-state #2065): it opens as
  * `main-unknown-red` (main-trust.mjs) and switches to `regression` once this bisect names the merge that broke it.
- * Defined here, not in main-trust.mjs, because this file runs alone from RUNNER_TEMP and may import nothing of ours.
+ * Defined here, not in main-trust.mjs, because this file runs from RUNNER_TEMP with only the files main-bisect.yml
+ * copies beside it (api-count.mjs; tooling/ci/runner-temp-copies.test.mjs).
  */
 export const RED_LABELS = { untraced: 'main-unknown-red', traced: 'regression' };
 
@@ -180,6 +182,7 @@ async function gh(method, path, body) {
     },
     body: body ? JSON.stringify(body) : undefined,
   });
+  countCall(res);
   if (res.status === 403 || res.status === 429) throw new Error(`GitHub ${res.status} on ${method} ${path}: stopping, not retrying`);
   const text = await res.text();
   return { status: res.status, json: text ? JSON.parse(text) : null };

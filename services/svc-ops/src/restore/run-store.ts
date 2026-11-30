@@ -1,7 +1,7 @@
 import type { Queryable } from '@intafaced/db';
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
-import type { RestoreStep } from '@intafaced/contracts';
+import type { RestoreStep, RestoreStepDetail } from '@intafaced/contracts';
 import { OPS_IDEMPOTENCY_CONFLICT, OpsError } from '../codes.js';
 import { OPS_LIST_LIMIT_CAP } from '../list-limit.js';
 
@@ -17,7 +17,7 @@ export interface RestoreStepRow {
   readonly step: RestoreStep;
   readonly actor: string;
   readonly approverId: string | null;
-  readonly detail: Record<string, unknown>;
+  readonly detail: RestoreStepDetail;
   readonly at: string;
 }
 
@@ -115,7 +115,7 @@ interface StepRow {
   step: RestoreStep;
   actor: string;
   approver_id: string | null;
-  detail: Record<string, unknown>;
+  detail: RestoreStepDetail;
   at: Date;
   fingerprint?: string;
 }
@@ -142,16 +142,25 @@ export function createPgRestoreRunStore(sql: Sql): RestoreRunStore {
   return {
     async start(key, fingerprint, run, event) {
       return sql.begin(async (tx) => {
-        const [existing] = await tx<RunRow[]>`SELECT restore_no,cut_off,started_by,started_at,fingerprint
-          FROM ops.restore_runs WHERE idempotency_key=${key}`;
+        const byKey = async () =>
+          (
+            await tx<RunRow[]>`SELECT restore_no,cut_off,started_by,started_at,fingerprint
+            FROM ops.restore_runs WHERE idempotency_key=${key}`
+          )[0];
+        const existing = await byKey();
         if (existing) {
           if (existing.fingerprint !== fingerprint) throw conflict();
           return toRun(existing);
         }
         const [row] = await tx<RunRow[]>`INSERT INTO ops.restore_runs (restore_no,idempotency_key,fingerprint,cut_off,started_by,started_at)
           VALUES (${run.restoreNo},${key},${fingerprint},${run.cutOff},${run.startedBy},${run.startedAt})
-          ON CONFLICT (restore_no) DO NOTHING RETURNING restore_no,cut_off,started_by,started_at`;
-        if (!row) throw conflict();
+          ON CONFLICT DO NOTHING RETURNING restore_no,cut_off,started_by,started_at`;
+        if (!row) {
+          // Either key may have clashed: a racing retry of this key returns its stored run; any other clash is a conflict.
+          const won = await byKey();
+          if (!won || won.fingerprint !== fingerprint) throw conflict();
+          return toRun(won);
+        }
         await queue(tx, event);
         return toRun(row);
       });
@@ -174,18 +183,24 @@ export function createPgRestoreRunStore(sql: Sql): RestoreRunStore {
     },
     async appendStep(key, fingerprint, row, event) {
       return sql.begin(async (tx) => {
-        const [byKey] = await tx<StepRow[]>`SELECT restore_no,step,actor,approver_id,detail,at,fingerprint
-          FROM ops.restore_steps WHERE idempotency_key=${key}`;
-        if (byKey) {
-          if (byKey.fingerprint !== fingerprint) throw conflict();
-          return toStep(byKey);
-        }
+        // The stored step for this key, if any: read before the insert and again after it, because the insert names no
+        // conflict target and an overlapping retry of the same key loses on its idempotency key as often as on the step.
+        const byKey = async () => {
+          const [stored] = await tx<StepRow[]>`SELECT restore_no,step,actor,approver_id,detail,at,fingerprint
+            FROM ops.restore_steps WHERE idempotency_key=${key}`;
+          if (stored && stored.fingerprint !== fingerprint) throw conflict();
+          return stored ? toStep(stored) : null;
+        };
+        const before = await byKey();
+        if (before) return before;
         const [inserted] = await tx<
           StepRow[]
         >`INSERT INTO ops.restore_steps (restore_no,step,idempotency_key,fingerprint,actor,approver_id,detail,at)
           VALUES (${row.restoreNo},${row.step},${key},${fingerprint},${row.actor},${row.approverId},${tx.json(row.detail as never)},${row.at})
-          ON CONFLICT (restore_no,step) DO NOTHING RETURNING restore_no,step,actor,approver_id,detail,at`;
+          ON CONFLICT DO NOTHING RETURNING restore_no,step,actor,approver_id,detail,at`;
         if (!inserted) {
+          const sameKey = await byKey();
+          if (sameKey) return sameKey;
           const [first] = await tx<StepRow[]>`SELECT restore_no,step,actor,approver_id,detail,at FROM ops.restore_steps
             WHERE restore_no=${row.restoreNo} AND step=${row.step}`;
           if (!first) throw new Error('ops.restore_step_vanished');

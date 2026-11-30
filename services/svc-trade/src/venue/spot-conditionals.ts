@@ -3,7 +3,7 @@ import { keccak256, toHex, type TypedDataDefinition } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { add, compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { AuthError, type Principal } from '@intafaced/auth';
-import { JurisdictionError } from '@intafaced/contracts';
+import { JurisdictionError } from '@intafaced/contracts/trpc';
 import {
   VenueRefusalError,
   type PlaceUserOrderIntent,
@@ -23,6 +23,7 @@ import {
   type UserVenueDoor,
   type VenueOrderByKey,
 } from './user-venue-door.js';
+import { agentSignerOf, orderSigner } from './request-signer.js';
 
 /**
  * CONDITIONAL SPOT ORDERS ON THE PERSON'S OWN VENUE ACCOUNT (J-cex-spot-08; SP-conditional-algo-01, -02).
@@ -126,6 +127,12 @@ export interface SpotConditionalRequest {
   /** A good-till-date order's expiry, an ISO time in the future. */
   readonly expireAt?: unknown;
   readonly clientOrderId?: unknown;
+  /**
+   * Who signs the person's own orders here (a stop the venue holds, an entry): the owner's wallet when absent, or the
+   * trading session's key on a venue whose trades only a session key signs (request-signer.ts). Our engine's own
+   * orders are always its spot-order key's.
+   */
+  readonly signer?: unknown;
 }
 
 export type SpotLegRole = 'stop' | 'take_profit' | 'stop_loss' | 'entry' | 'close';
@@ -218,6 +225,11 @@ export interface SpotConditionalsDeps {
 const DECIMAL_RE = /^\d+(\.\d+)?$/;
 const CLIENT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const FINAL: ReadonlySet<string> = new Set(['filled', 'canceled', 'rejected', 'expired']);
+/**
+ * How long a new OCO's take profit belongs to the request that created it: the engine's pass leaves it alone that long,
+ * so the two never send the same key at once, and finishes it after, when that request stopped short (a crash).
+ */
+const PLACING_OWNED_BY_REQUEST_MS = 30_000;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/;
 const TEN_THOUSAND = parseAmount('10000');
 
@@ -439,11 +451,13 @@ export class VenueSpotConditionals {
   async prepareAgent(principal: Principal, owner: string): Promise<PreparedAnswer> {
     const account = await this.deps.door.account(owner);
     const address = this.spotKey(principal.userId, account.owner).address.toLowerCase();
+    // A try the venue refused is tried again under a new key; an accepted one is never sent twice.
+    const actionKey = await this.deps.door.fixedAgentApprovalKey(principal, address, `spot-agent:${account.owner}:${address}`);
     return this.deps.door.prepare(principal, {
       owner: account.owner,
       signer: { role: 'owner', address: account.owner },
       intent: { kind: 'approve_agent', agentAddress: address, agentName: SPOT_AGENT_NAME, validUntil: null },
-      actionKey: `spot-agent:${account.owner}:${address}`,
+      actionKey,
     });
   }
 
@@ -465,6 +479,7 @@ export class VenueSpotConditionals {
 
   async create(principal: Principal, req: SpotConditionalRequest, region = ''): Promise<SpotConditionalCreated> {
     const p = parse(req);
+    const agentSigner = agentSignerOf(req.signer, bad);
     const { account, venue, market } = await this.spotMarket(typeof req.owner === 'string' ? req.owner : '', p.symbol);
     for (const f of FIELDS) {
       const price = p.prices[f];
@@ -491,12 +506,12 @@ export class VenueSpotConditionals {
       );
     }
 
-    // A stop the venue holds on spot rests there as its own trigger order, for the person's wallet to sign.
+    // A stop the venue holds on spot rests there as its own trigger order, for the person's wallet (or session key) to sign.
     if ((p.kind === 'stop_limit' || p.kind === 'stop_market') && spotStopRestsOn(market) === 'venue') {
       const trigger = p.prices.triggerPrice!;
       const answer = await this.deps.door.prepare(principal, {
         owner: account.owner,
-        signer: { role: 'owner', address: account.owner },
+        signer: orderSigner(agentSigner, account.owner),
         intent: {
           kind: 'place_order',
           symbol: p.symbol,
@@ -563,10 +578,10 @@ export class VenueSpotConditionals {
     const reused = stored.createdAt.getTime() !== now.getTime() || existing !== undefined;
     let entry: PreparedAnswer | null = null;
     if (ENTRY_KINDS.has(stored.kind)) {
-      // The entry is the person's own order, signed in their own wallet; our engine watches it on the venue.
+      // The entry is the person's own order, signed in their own wallet (or session key); our engine watches it on the venue.
       entry = await this.deps.door.prepare(principal, {
         owner: account.owner,
-        signer: { role: 'owner', address: account.owner },
+        signer: orderSigner(agentSigner, account.owner),
         intent: {
           kind: 'place_order',
           symbol: stored.symbol,
@@ -742,8 +757,10 @@ export class VenueSpotConditionals {
       try {
         if (row.status === 'firing') await this.fire(row);
         else if (row.status === 'cancelling') await this.finishCancel(row);
-        else if (row.status === 'placing') await this.placeExit(row);
-        else if (row.status === 'entry' && row.kind === 'gtd') await this.watchGoodTillDate(row);
+        else if (row.status === 'placing') {
+          if (row.kind === 'oco' && this.deps.now().getTime() - row.createdAt.getTime() < PLACING_OWNED_BY_REQUEST_MS) continue;
+          await this.placeExit(row);
+        } else if (row.status === 'entry' && row.kind === 'gtd') await this.watchGoodTillDate(row);
         else if (row.status === 'entry') await this.watchEntry(row);
         else if (row.status === 'open' || row.status === 'armed') {
           if (row.status === 'open' && (await this.takeProfitEnded(row))) continue;
@@ -771,7 +788,7 @@ export class VenueSpotConditionals {
   }
 
   /** The venue's record of one of this conditional's orders, by its key; null when no such order was ever prepared. */
-  private async orderOf(row: SpotConditional, key: string): Promise<VenueOrderByKey | null> {
+  async orderOf(row: Pick<SpotConditional, 'userId'>, key: string): Promise<VenueOrderByKey | null> {
     try {
       return await this.deps.door.orderByKey(engineActor(row.userId, 'none'), key);
     } catch (err) {
@@ -971,9 +988,10 @@ export class VenueSpotConditionals {
   /**
    * One action on the person's venue account signed by the spot-order key, after the person's level, freeze and region
    * are read again. `pending` when the venue has not answered definitely: the same key is sent again on the next pass.
+   * The venue TWAP (venue-algo.ts) sends its slices through here too, under the same key the person approved.
    */
-  private async sendAsAgent(
-    row: SpotConditional,
+  async sendAsAgent(
+    row: Pick<SpotConditional, 'userId' | 'owner' | 'region'>,
     intent: PlaceUserOrderIntent | { kind: 'cancel_order'; symbol: string; clientOrderKey: string },
   ): Promise<{ kind: 'done'; order: UserVenueOrder | null } | { kind: 'refused'; detail: string } | { kind: 'pending' }> {
     if (!this.deps.liveTier) throw new Error('the verification level cannot be read here, so our engine sends no order');

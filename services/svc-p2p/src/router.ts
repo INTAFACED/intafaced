@@ -1,16 +1,16 @@
+import { jsonValueSchema } from '@intafaced/contracts/procedure-strict-schema';
 import { z } from 'zod';
 import { contractEscrowOffer, contractTermsFor, type ContractEscrowSetting } from './contract-escrow.js';
 import { AuthError, requireMfa, type Principal } from '@intafaced/auth';
-import { mergeRouters, router, scopedProcedure, TRPCError, type Context } from '@intafaced/contracts';
-import { mountRecords, type RefusalOf } from '@intafaced/contracts/procedure-mount';
+import type { Context } from '@intafaced/contracts';
+import { mergeRouters, router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
+import { mountRecords, type RefusalOf, type ServiceParts, mountRecord } from '@intafaced/contracts/procedure-mount';
 import {
   P2P_MERCHANTS_PRESENCE,
-  P2P_MODERATION,
   P2P_OFFER,
   P2P_PROCEDURES,
   P2P_REMARK_CASE,
   P2P_REVIEW,
-  P2P_SETTLEMENT,
   P2P_SHARE_LINK,
   P2P_TRADE,
   P2P_TRADE_MISMATCH,
@@ -30,7 +30,6 @@ import {
 import { OpsReads } from './ops/ops-reads.js';
 import type { P2pErasure } from './erasure.js';
 import {
-  MAX_EVIDENCE_PER_CALL,
   P2pError,
   PricingError,
   unknownTrade,
@@ -41,22 +40,11 @@ import {
   type RemarkCase,
   type ShareLinkRecord,
 } from './p2p-service.js';
-import {
-  CASH_RELEASE_MAX_SECONDS,
-  CASH_RELEASE_MIN_SECONDS,
-  CASH_TEXT_MAX,
-  InstrumentError,
-  methodIdFromOfferEntry,
-  NOTE_FORBIDDEN_MAX_WORDS,
-  NOTE_FORBIDDEN_WORD_MAX,
-  NOTE_GUIDANCE_MAX,
-  parseFieldSpecs,
-  type MethodSettlement,
-} from './instruments.js';
+import { InstrumentError, methodIdFromOfferEntry, parseFieldSpecs, type MethodSettlement } from './instruments.js';
 import type { BoardSort } from './customer-depth.js';
 import type { Presence } from './merchant-console.js';
 import { TakeGateError, unwiredTakeGate, type TakeGate } from './take-eligibility.js';
-import { DELIST_REASONS, type InstrumentService } from './instrument-service.js';
+import type { InstrumentService } from './instrument-service.js';
 import { assertModerator, isModerationConfigured, isModerator } from './moderation-auth.js';
 import { TakeStepUpError, unwiredTakeStepUp, type TakeStepUp, type TakeStepUpCaller } from './take-step-up.js';
 import { unwiredReleaseStepUp, type ReleaseStepUp } from './release-step-up.js';
@@ -83,6 +71,22 @@ import { refuseLiveOffersUntilOwnerKms } from './instrument-kms.js';
 import { AdvertiserTermsError } from './advertiser-terms.js';
 import { instrumentKeyHealth } from './instrument-key-provider.js';
 import { cancelReasonOf } from './cancel-reasons.js';
+import {
+  P2P_OPS_OFFERS,
+  P2P_OPS_TRADES,
+  P2P_OPS_LATE_SETTLEMENTS,
+  P2P_OPS_COUNTS,
+  P2P_OPS_DISPUTE_RATE24H,
+} from '@intafaced/contracts/p2p-ops-procedures';
+import { evidenceOutput, disputeOutput } from '@intafaced/contracts/p2p-call-schemas';
+import {
+  P2P_DISPUTES_BACKLOG,
+  P2P_DISPUTES_LIST,
+  P2P_DISPUTES_ESCALATE,
+  P2P_DISPUTES_GET,
+  P2P_DISPUTES_OPEN,
+  P2P_DISPUTES_APPEND_EVIDENCE,
+} from '@intafaced/contracts/p2p-disputes-procedures';
 
 export type P2pRouterOptions = {
   /** Natural-person ids from `P2P_MODERATOR_USER_IDS`. Empty = unconfigured. */
@@ -204,66 +208,6 @@ const blockQuoteOutput = z.object({
   lastLook: z.literal(false),
   bookFill: z.literal(false),
   midInvented: z.literal(false),
-});
-
-/**
- * ONE PIECE OF EVIDENCE, ON THE WIRE.
- *
- * `item` is `z.unknown()` because it is whatever the party submitted and this
- * service has no business asserting a shape for a screenshot reference or a
- * bank narrative. What it does assert is the envelope: who, when, and in what
- * order — the part a moderator has to be able to trust.
- */
-const evidenceOutput = z.object({
-  seq: z.number().int(),
-  submittedBy: z.string().nullable(),
-  submittedAt: z.string().nullable(),
-  item: z.unknown(),
-});
-
-/**
- * A DISPUTE, ON THE WIRE — the same shape for `.get` and `.list`.
- *
- * `evidence` was the missing field. It was accepted by `disputes.open`, stored
- * in `p2p_disputes.evidence`, carried on `DisputeRecord`, and then never
- * serialised by anything: write-only, so a moderator could not read what they
- * were ruling on. It is here on both reads now.
- */
-const disputeOutput = z.object({
-  id: z.string().guid(),
-  tradeId: z.string().guid(),
-  openedBy: z.string(),
-  /**
-   * How the dispute was opened. `timeout` means the fiat_sent clock filed it;
-   * `openedBy` is then the party of interest (buyer), not a claim they pressed
-   * "open dispute". Same honesty class as evidence going write-only.
-   */
-  openedVia: z.enum(['party', 'timeout']),
-  reason: z.string(),
-  /** Null only on disputes opened before chat threads were persisted. */
-  chatThreadId: z.string().guid().nullable(),
-  status: z.enum(['open', 'resolved']),
-  moderatorId: z.string().nullable(),
-  resolution: z.enum(['release', 'refund']).nullable(),
-  /**
-   * Moderator notes on the ruling. Accepted by `disputes.resolve`, stored, and
-   * previously never serialised — the same write-only trap evidence had.
-   * Reviewable afterwards is half of ADR D-S-08's "recorded and reviewable".
-   */
-  resolutionNotes: z.string().nullable(),
-  deadlineAt: z.string(),
-  openedAt: z.string(),
-  resolvedAt: z.string().nullable(),
-  evidence: z.array(evidenceOutput),
-  /** True when the SLA has passed. The queue's whole reason to exist. */
-  overdue: z.boolean(),
-  escalatedAt: z.string().nullable(),
-  escalations: z.number().int(),
-  escalatedBy: z.string().nullable(),
-  escalationReason: z.string().nullable(),
-  fourEyes: z.boolean().nullable(),
-  /** Null until a moderator has actually been served this row. */
-  lastSeenByModeratorAt: z.string().nullable(),
 });
 
 type OfferOut = z.infer<typeof P2P_OFFER>;
@@ -585,6 +529,7 @@ export function toTrpcError(err: unknown): TRPCError {
       // RC-p2p-02: the contract escrow is not offered here (blocker named), a ledger path was asked of a contract order,
       // or a deal does not match its order.
       case 'p2p.contract_escrow_unavailable':
+      case 'p2p.ledger_escrow_off':
         return new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
       case 'p2p.escrow_contract_held':
       case 'p2p.escrow_deal_mismatch':
@@ -623,80 +568,9 @@ async function guard<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * A method's field requirements, as the "add a payment method" screen needs
- * them. About METHODS, never about people — the one instrument-adjacent surface
- * a browsing user may read.
- */
-const fieldSpecOutput = z.object({
-  key: z.string(),
-  label: z.string(),
-  required: z.boolean(),
-  pattern: z.string().optional(),
-  minLength: z.number().int().optional(),
-  maxLength: z.number().int().optional(),
-  /** A hint for the input control. Not an access-control decision. */
-  sensitive: z.boolean().optional(),
-  help: z.string().optional(),
-  /** P-ads-merchant-18: the account holder's name, checked against the person's verified legal name. */
-  holderName: z.boolean().optional(),
-});
-
-const noteRulesInput = z.object({
-  guidance: z.string().min(1).max(NOTE_GUIDANCE_MAX),
-  forbidden: z.array(z.string().min(1).max(NOTE_FORBIDDEN_WORD_MAX)).max(NOTE_FORBIDDEN_MAX_WORDS).readonly(),
-});
-const cashRulesInput = z.object({
-  meetingGuidance: z.string().min(1).max(CASH_TEXT_MAX),
-  proof: z.string().min(1).max(CASH_TEXT_MAX),
-  releaseWindowSeconds: z.number().int().min(CASH_RELEASE_MIN_SECONDS).max(CASH_RELEASE_MAX_SECONDS),
-});
-
 function toRemarkCaseOut(report: RemarkCase): z.infer<typeof P2P_REMARK_CASE> {
   return { ...report, openedAt: report.openedAt.toISOString() };
 }
-
-const methodSchemaOutput = z.object({
-  methodId: z.string(),
-  country: z.string(),
-  label: z.string(),
-  fields: z.array(fieldSpecOutput),
-  enabled: z.boolean(),
-  settlement: P2P_SETTLEMENT,
-  /** P-ads-merchant-19: cash in person when the row carries cash rules; the rules themselves, or null. */
-  kind: z.enum(['transfer', 'cash_in_person']),
-  // Unbounded on the way out: the bounds judge what an operator registers, never a stored row on a read.
-  noteRules: z.object({ guidance: z.string(), forbidden: z.array(z.string()).readonly() }).nullable(),
-  cashRules: z.object({ meetingGuidance: z.string(), proof: z.string(), releaseWindowSeconds: z.number() }).nullable(),
-});
-
-/**
- * AN INSTRUMENT WITHOUT ITS VALUES. The only shape any list returns.
- *
- * There is deliberately no masked hint, no last-four, no partial anything. A
- * mask is still the data, it rides a path that is not access-logged, and it is
- * one helpful refactor away from being the whole value. The owner tells two
- * destinations apart by the label they chose.
- *
- * `fingerprint` is deliberately absent too: it is a hash of the account
- * details, and a hash handed to a caller is an oracle against which a guessed
- * account number can be checked. It stays server-side, where the audit trail
- * needs it and nobody can query it.
- */
-const instrumentHeaderOutput = z.object({
-  id: z.string().guid(),
-  methodId: z.string(),
-  country: z.string(),
-  fiatCurrency: z.string(),
-  label: z.string(),
-  status: z.enum(['active', 'removed']),
-  createdAt: z.string(),
-  updatedAt: z.string(),
-  removedAt: z.string().nullable(),
-});
-
-/** The values. Only ever produced by a call that wrote an access-log row. */
-const instrumentDetailsOutput = z.record(z.string(), z.string());
 
 /** One review on the wire. A viewer who is neither its author nor its subject gets no trade id, author or hide reason. */
 function toReviewOut(row: ReviewRecord, viewerId?: string): z.infer<typeof P2P_REVIEW> {
@@ -910,6 +784,31 @@ export function createP2pRouter(
   const offerLimitsPostureValue = offerLimitsPosture(offerLimits);
 
   /**
+   * An API key reaches a `merchantApi` call only while its account is an approved merchant. Standing is read on every
+   * key request, so a suspension removes access at once. An interactive session passes. A failed standing read is sent
+   * as tRPC sends an unknown error, as the hand-written middleware sent it.
+   */
+  const merchantApi = async ({ principal }: Context): Promise<void> => {
+    if (!principal?.kid) return;
+    let record: MerchantRecord | null;
+    try {
+      record = await requireMerchants().get(principal.userId);
+    } catch (err) {
+      if (err instanceof TRPCError) throw err;
+      throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', cause: err });
+    }
+    if (!record || !isActiveMerchant(record.status)) {
+      throw new TRPCError({
+        code: 'FORBIDDEN',
+        message: 'P2P API-key access requires current approved merchant standing. Use an interactive session to review or apply.',
+      });
+    }
+  };
+
+  /** The service's own guard checks, handed to the mount by the names its records give (`access.check`). */
+  const p2pParts: ServiceParts = { refusalOf: p2pRefusal, checks: { merchantApi } };
+
+  /**
    * Programme-gated P2P API procedure.
    *
    * `kid` comes from identity's verified API-key exchange. We do not mint,
@@ -920,19 +819,7 @@ export function createP2pRouter(
    * access immediately rather than waiting for a token to expire. Interactive
    * sessions remain ordinary P2P users and are not made merchant-only.
    */
-  const merchantApiProcedure = (scope: 'p2p:read' | 'p2p:write') =>
-    scopedProcedure(scope, { module: 'p2p' }).use(async ({ ctx, next }) => {
-      if (!ctx.principal.kid) return next({ ctx });
-
-      const record = await requireMerchants().get(ctx.principal.userId);
-      if (!record || !isActiveMerchant(record.status)) {
-        throw new TRPCError({
-          code: 'FORBIDDEN',
-          message: 'P2P API-key access requires current approved merchant standing. Use an interactive session to review or apply.',
-        });
-      }
-      return next({ ctx });
-    });
+  const merchantApiProcedure = (scope: 'p2p:read' | 'p2p:write') => scopedProcedure(scope, { module: 'p2p', check: merchantApi });
 
   /**
    * The owner's own instruments, mapped for the wire.
@@ -1058,460 +945,10 @@ export function createP2pRouter(
         ),
     }),
 
-    /**
-     * PAYMENT INSTRUMENTS (§6.2 "any payment method").
-     *
-     * Who can see a seller's account details, stated once:
-     *
-     *   nobody, except the owner and the counterparty of a trade whose escrow
-     *   is currently HELD — plus a moderator, and only while a dispute on that
-     *   trade is open. Never on an offer, never to a browsing user, never after
-     *   the trade closes. Every one of those reads is logged, including the
-     *   owner's own and including the refusals.
-     *
-     * Nothing in this branch returns a field value except `reveal`, and
-     * `reveal` cannot return one without having written an access-log row in
-     * the same SQL statement (see `instrument-service.ts`).
-     */
-    instruments: router({
-      methods: router({
-        /**
-         * The registry — what each method needs, per country.
-         *
-         * Ships empty. What a payer needs in order to send money differs by
-         * method and by country, and it is not this repo's knowledge to invent;
-         * an operator registers what a market actually requires and until they
-         * do, that market refuses instruments. A seeded guess would be a wrong
-         * answer that looks like a right one.
-         */
-        list: merchantApiProcedure('p2p:read')
-          .input(
-            z
-              .object({
-                country: z.string().length(2).optional(),
-                methodId: z.string().max(64).optional(),
-                /**
-                 * Page size. Optional here so omit reaches the service named
-                 * refuse (`p2p.method_schema_list_limit_unset`) instead of a
-                 * Zod "Required" that looks like a typo. Blank is not 50;
-                 * pass 50 explicitly when that is the page you want.
-                 */
-                limit: z.number().int().min(1).max(200).optional(),
-              })
-              .optional(),
-          )
-          .output(z.array(methodSchemaOutput))
-          .query(async ({ input }) =>
-            guard(async () =>
-              (
-                await instruments.listMethodSchemas({
-                  ...(input?.country ? { country: input.country } : {}),
-                  ...(input?.methodId ? { methodId: input.methodId } : {}),
-                  limit: input?.limit,
-                })
-              ).map((s) => ({ ...s, fields: [...s.fields] })),
-            ),
-          ),
-
-        /**
-         * OPERATOR ONLY. `admin:compliance`, not `admin:write`.
-         *
-         * What a market's payment rails require is the same class of content as
-         * a sanctions list: it is researched, it is jurisdictional, and getting
-         * it wrong produces instruments that look complete and cannot be paid.
-         * Dual-control: MFA + identity-consumed approval. A typed-in
-         * `confirmOperatorId` is not a second person. Missing approval ids
-         * refuse — one operator cannot rewrite the rails a stranger pays against.
-         * `admin:compliance` is not in INTERACTIVE_ONLY_SCOPES; MFA is applied
-         * locally, same as merchants.decide / edge kill-switch.
-         */
-        register: scopedProcedure('admin:compliance', { module: 'p2p' })
-          .input(
-            z.object({
-              methodId: z.string().min(1).max(64),
-              /** ISO 3166-1 alpha-2, or `*` for "the same everywhere". */
-              country: z.string().min(1).max(2),
-              label: z.string().min(1).max(120),
-              fields: z.array(z.unknown()).min(1),
-              enabled: z.boolean().optional(),
-              /**
-               * P-disputes-security-09: whether money on the method arrives at once here, or within `windowSeconds`
-               * (null: the published payment deadline applies). Omitted keeps a row's profile; a new row is instant.
-               */
-              settlement: z
-                .discriminatedUnion('instant', [
-                  z.object({ instant: z.literal(true) }),
-                  z.object({ instant: z.literal(false), windowSeconds: z.number().int().min(60).max(2_592_000).nullable() }),
-                ])
-                .optional(),
-              /** P-ads-merchant-19: payment-note rules. Omitted keeps the row's; null clears them. */
-              noteRules: noteRulesInput.nullable().optional(),
-              /** P-ads-merchant-19: rules make the method cash in person; null makes it a transfer; omitted keeps. */
-              cashRules: cashRulesInput.nullable().optional(),
-              confirmOperatorId: z.string().max(128).nullish(),
-              approvalId: z.string().max(128).nullish(),
-              operationId: z.string().max(128).nullish(),
-            }),
-          )
-          .output(methodSchemaOutput.extend({ confirmOperatorId: z.string() }))
-          .mutation(async ({ ctx, input }) =>
-            guard(async () => {
-              try {
-                requireMfa(ctx.principal);
-              } catch (err) {
-                if (err instanceof AuthError && err.code === 'mfa.required') {
-                  throw new TRPCError({ code: 'UNAUTHORIZED', message: err.message, cause: err });
-                }
-                throw err;
-              }
-              void requireUser(ctx);
-              const confirmOperatorId = await consumeOperatorApproval(input, 'p2p.method_register', {
-                methodId: input.methodId,
-                country: input.country,
-                label: input.label,
-                fields: JSON.stringify(parseFieldSpecs(input.fields)),
-                enabled: input.enabled === undefined ? 'preserve-or-default' : input.enabled ? 'true' : 'false',
-                // The approval covers the profile only when one is sent, so a register without it hashes as before.
-                ...(input.settlement === undefined ? {} : { settlement: JSON.stringify(input.settlement) }),
-                // The same for the rules: a register that sends none hashes as before.
-                ...(input.noteRules === undefined ? {} : { noteRules: JSON.stringify(input.noteRules) }),
-                ...(input.cashRules === undefined ? {} : { cashRules: JSON.stringify(input.cashRules) }),
-              });
-              const schema = await instruments.registerMethodSchema({
-                methodId: input.methodId,
-                country: input.country,
-                label: input.label,
-                fields: input.fields,
-                ...(input.enabled === undefined ? {} : { enabled: input.enabled }),
-                ...(input.settlement === undefined ? {} : { settlement: input.settlement }),
-                ...(input.noteRules === undefined ? {} : { noteRules: input.noteRules }),
-                ...(input.cashRules === undefined ? {} : { cashRules: input.cashRules }),
-              });
-              return { ...schema, fields: [...schema.fields], confirmOperatorId };
-            }),
-          ),
-
-        /**
-         * OPERATOR ONLY. Dual-control: MFA + identity-consumed approval.
-         * Disabling a rail is the same class of mutate as registering one —
-         * one operator cannot silently take a market offline.
-         */
-        setEnabled: scopedProcedure('admin:compliance', { module: 'p2p' })
-          .input(
-            z.object({
-              methodId: z.string().min(1).max(64),
-              country: z.string().min(1).max(2),
-              enabled: z.boolean(),
-              /** Required when retiring (`enabled: false`); the customer is told it on a take. */
-              reason: z.enum(DELIST_REASONS).optional(),
-              confirmOperatorId: z.string().max(128).nullish(),
-              approvalId: z.string().max(128).nullish(),
-              operationId: z.string().max(128).nullish(),
-            }),
-          )
-          .output(methodSchemaOutput.extend({ confirmOperatorId: z.string() }))
-          .mutation(async ({ ctx, input }) =>
-            guard(async () => {
-              try {
-                requireMfa(ctx.principal);
-              } catch (err) {
-                if (err instanceof AuthError && err.code === 'mfa.required') {
-                  throw new TRPCError({ code: 'UNAUTHORIZED', message: err.message, cause: err });
-                }
-                throw err;
-              }
-              void requireUser(ctx);
-              // Checked here as well as in the service so a refused change never spends the approval.
-              if (!input.enabled && !input.reason) {
-                throw new InstrumentError('Retiring a payment method needs a reason', 'p2p.delist_reason_required');
-              }
-              if (input.enabled && input.reason) {
-                throw new TRPCError({ code: 'BAD_REQUEST', message: 'A payment method switched on has no retirement reason' });
-              }
-              const reason = input.enabled ? undefined : input.reason;
-              const confirmOperatorId = await consumeOperatorApproval(input, 'p2p.method_set_enabled', {
-                methodId: input.methodId,
-                country: input.country,
-                enabled: input.enabled ? 'true' : 'false',
-                ...(reason ? { reason } : {}),
-              });
-              const schema = await instruments.setMethodSchemaEnabled(input.methodId, input.country, input.enabled, reason);
-              return { ...schema, fields: [...schema.fields], confirmOperatorId };
-            }),
-          ),
-      }),
-
-      create: merchantApiProcedure('p2p:write')
-        .input(
-          z.object({
-            instrumentId: z.string().guid(),
-            methodId: z.string().min(1).max(64),
-            country: z.string().length(2),
-            fiatCurrency: z.string().length(3),
-            label: z.string().max(120).optional(),
-            /** Exactly the fields the method schema declared. An extra key is refused. */
-            details: z.record(z.string(), z.string()),
-            /** Identity's approval of exactly this change and these details (P-ads-merchant-18). Without it, refused. */
-            stepUpApprovalId: z.string().min(1).max(200).optional(),
-          }),
-        )
-        .output(instrumentHeaderOutput)
-        .mutation(async ({ ctx, input }) =>
-          guard(async () => {
-            // Saved details are sealed with the instrument key: without it nothing is saved, before any confirmation.
-            if (options.instrumentKeyProvider !== 'local-test') refuseLiveOffersUntilOwnerKms();
-            await instrumentStepUp.assertConfirmed(stepUpCaller(ctx.principal), {
-              instrumentId: input.instrumentId,
-              change: 'create',
-              details: input.details,
-              approvalId: input.stepUpApprovalId,
-            });
-            return toHeaderOut(
-              await instruments.createInstrument({
-                instrumentId: input.instrumentId,
-                ownerId: ctx.principal.userId,
-                methodId: input.methodId,
-                country: input.country,
-                fiatCurrency: input.fiatCurrency,
-                ...(input.label === undefined ? {} : { label: input.label }),
-                details: input.details,
-              }),
-            );
-          }),
-        ),
-
-      /**
-       * Edit. Does NOT reach any trade already holding a snapshot — that is the
-       * point of the snapshot, not a limitation of this call.
-       */
-      update: merchantApiProcedure('p2p:write')
-        .input(
-          z.object({
-            instrumentId: z.string().guid(),
-            label: z.string().max(120).optional(),
-            details: z.record(z.string(), z.string()).optional(),
-            stepUpApprovalId: z.string().min(1).max(200).optional(),
-          }),
-        )
-        .output(instrumentHeaderOutput)
-        .mutation(async ({ ctx, input }) =>
-          guard(async () => {
-            if (input.details !== undefined && options.instrumentKeyProvider !== 'local-test') refuseLiveOffersUntilOwnerKms();
-            await instrumentStepUp.assertConfirmed(stepUpCaller(ctx.principal), {
-              instrumentId: input.instrumentId,
-              change: 'update',
-              details: input.details,
-              approvalId: input.stepUpApprovalId,
-            });
-            return toHeaderOut(
-              await instruments.updateInstrument({
-                instrumentId: input.instrumentId,
-                ownerId: ctx.principal.userId,
-                ...(input.label === undefined ? {} : { label: input.label }),
-                ...(input.details === undefined ? {} : { details: input.details }),
-              }),
-            );
-          }),
-        ),
-
-      /**
-       * P-ads-merchant-18: the caller's active sell ads that list this method, and which of them it is the last payable
-       * method for (`pauses`). Read before removing, so the warning names the ads. Ad ids and coins only.
-       */
-      removalImpact: merchantApiProcedure('p2p:read')
-        .input(z.object({ instrumentId: z.string().guid() }))
-        .output(
-          z.object({
-            instrumentId: z.string(),
-            methodId: z.string(),
-            fiatCurrency: z.string(),
-            ads: z.array(z.object({ offerId: z.string(), asset: z.string(), fiatCurrency: z.string(), pauses: z.boolean() })),
-          }),
-        )
-        .query(async ({ ctx, input }) => guard(async () => p2p.methodRemovalImpact(input.instrumentId, ctx.principal.userId))),
-
-      /**
-       * Removal is a state change. An in-flight trade keeps working. When the method is the last payable one of an active
-       * sell ad, the removal is refused `p2p.method_in_use` unless `pauseOfferIds` names each of those ads.
-       */
-      remove: merchantApiProcedure('p2p:write')
-        .input(
-          z.object({
-            instrumentId: z.string().guid(),
-            stepUpApprovalId: z.string().min(1).max(200).optional(),
-            /** The ads `removalImpact` marked `pauses`, which the person agreed to pause with the method. */
-            pauseOfferIds: z.array(z.string().guid()).max(1000).optional(),
-          }),
-        )
-        .output(instrumentHeaderOutput)
-        .mutation(async ({ ctx, input }) =>
-          guard(async () => {
-            const pauseOfferIds = input.pauseOfferIds ?? [];
-            // A removal the ads would refuse is refused before the person's confirmation is spent on it.
-            await p2p.assertRemovalConfirmed(input.instrumentId, ctx.principal.userId, pauseOfferIds);
-            await instrumentStepUp.assertConfirmed(stepUpCaller(ctx.principal), {
-              instrumentId: input.instrumentId,
-              change: 'remove',
-              details: undefined,
-              approvalId: input.stepUpApprovalId,
-            });
-            return toHeaderOut(
-              await p2p.removeMethod({
-                instrumentId: input.instrumentId,
-                ownerId: ctx.principal.userId,
-                pauseOfferIds,
-              }),
-            );
-          }),
-        ),
-
-      /** The caller's own instruments. Headers only — no field values, ever. */
-      list: merchantApiProcedure('p2p:read')
-        .input(
-          z
-            .object({
-              includeRemoved: z.boolean().optional(),
-              /**
-               * Page size. Optional here so omit reaches the service named
-               * refuse (`p2p.instrument_list_limit_unset`) instead of a Zod
-               * "Required" that looks like a typo. Blank is not 50; pass 50
-               * explicitly when that is the page you want.
-               */
-              limit: z.number().int().min(1).max(200).optional(),
-            })
-            .optional(),
-        )
-        .output(z.array(instrumentHeaderOutput))
-        .query(async ({ ctx, input }) =>
-          guard(async () =>
-            (await instruments.listInstruments(ctx.principal.userId, input?.includeRemoved === true, input?.limit)).map(toHeaderOut),
-          ),
-        ),
-
-      /**
-       * The owner reads their own account details — and it is logged like
-       * anyone else's read.
-       *
-       * The owner is not exempt because an account takeover reads exactly like
-       * an owner: it holds the session. A log with a hole shaped like "the
-       * owner" says nothing about the one attack it most needs to describe.
-       *
-       * `p2p:write` rather than `p2p:read`: this is the only procedure whose
-       * scope IS the whole gate, so making it the stronger one costs nothing
-       * and stops a read-only API key dumping a user's stored bank details.
-       */
-      reveal: merchantApiProcedure('p2p:write')
-        .input(z.object({ instrumentId: z.string().guid() }))
-        .output(instrumentHeaderOutput.extend({ details: instrumentDetailsOutput }))
-        .mutation(async ({ ctx, input }) =>
-          guard(async () => {
-            const revealed = await instruments.revealOwn({ instrumentId: input.instrumentId, viewerId: ctx.principal.userId });
-            return { ...toHeaderOut(revealed), details: { ...revealed.details } };
-          }),
-        ),
-
-      /**
-       * The owner's own details masked (J-p2p-04 #3): the account holder whole, every other value as its last four.
-       * Logged like `reveal`, and `p2p:write` for the same reason. The room shows this; the whole values stay behind
-       * `reveal`.
-       */
-      revealMasked: merchantApiProcedure('p2p:write')
-        .input(z.object({ instrumentId: z.string().guid() }))
-        .output(instrumentHeaderOutput.extend({ details: instrumentDetailsOutput }))
-        .mutation(async ({ ctx, input }) =>
-          guard(async () => {
-            const revealed = await instruments.revealOwnMasked({ instrumentId: input.instrumentId, viewerId: ctx.principal.userId });
-            return { ...toHeaderOut(revealed), details: { ...revealed.details } };
-          }),
-        ),
-
-      /**
-       * "Who has looked at my account details, and when."
-       *
-       * Exposed to the owner on purpose. A log only compliance can read is a
-       * log the person whose data it is cannot use — and they are the one who
-       * knows whether a look was expected.
-       */
-      accessLog: merchantApiProcedure('p2p:read')
-        .input(
-          z
-            .object({
-              /**
-               * Page size. Optional here so omit reaches the service named
-               * refuse (`p2p.access_log_limit_unset`) instead of a Zod
-               * "Required" that looks like a typo. Blank is not 100; pass 100
-               * explicitly when that is the page you want.
-               */
-              limit: z.number().int().min(1).max(500).optional(),
-            })
-            .optional(),
-        )
-        .output(
-          z.array(
-            z.object({
-              id: z.string().guid(),
-              instrumentId: z.string().guid().nullable(),
-              viewerId: z.string(),
-              viewerRole: z.enum(['owner', 'counterparty', 'moderator', 'other']),
-              tradeId: z.string().guid().nullable(),
-              outcome: z.enum(['revealed', 'denied']),
-              denyReason: z.string().nullable(),
-              at: z.string(),
-            }),
-          ),
-        )
-        .query(async ({ ctx, input }) =>
-          guard(async () =>
-            (await instruments.accessLogFor(ctx.principal.userId, input?.limit)).map((e) => ({
-              id: e.id,
-              instrumentId: e.instrumentId,
-              viewerId: e.viewerId,
-              viewerRole: e.viewerRole,
-              tradeId: e.tradeId,
-              outcome: e.outcome,
-              denyReason: e.denyReason,
-              at: e.at.toISOString(),
-            })),
-          ),
-        ),
-    }),
-
     disputes: router({
-      open: merchantApiProcedure('p2p:write')
-        .input(
-          z.object({
-            tradeId: z.string().guid(),
-            reason: z.string().min(1).max(2000),
-            evidence: z.array(z.unknown()).max(MAX_EVIDENCE_PER_CALL).optional(),
-          }),
-        )
-        .output(
-          z.object({
-            disputeId: z.string().guid(),
-            tradeId: z.string().guid(),
-            chatThreadId: z.string().guid(),
-            deadlineAt: z.string(),
-            /**
-             * THE DISPOSITION, DISCLOSED BEFORE IT CAN HAPPEN.
-             *
-             * The ADR asks that a party entering a dispute be told what happens
-             * if nobody rules. The honest answer is now short, and it is this
-             * literal rather than a configurable string because there is no
-             * configuration that could make it say anything else.
-             */
-            ifNobodyRules: z.literal('escalated_and_held'),
-            /**
-             * Whether this deployment has named human moderators. False means
-             * the dispute will escalate-and-hold with nobody able to resolve
-             * until an operator sets `P2P_MODERATOR_USER_IDS` — disclosed here
-             * so a client never implies a console is watching. Named ids are
-             * configured, not a live probe of a person on shift.
-             */
-            moderationConfigured: z.boolean(),
-            moderation: P2P_MODERATION,
-          }),
-        )
-        .mutation(async ({ ctx, input }) =>
+      open: mountRecord(
+        P2P_DISPUTES_OPEN,
+        async ({ ctx, input }) =>
           guard(async () => {
             const dispute = await p2p.openDispute({
               tradeId: input.tradeId,
@@ -1531,7 +968,8 @@ export function createP2pRouter(
               ...moderationPublic,
             };
           }),
-        ),
+        p2pParts,
+      ),
 
       /**
        * ADD EVIDENCE TO AN OPEN DISPUTE. A party, and append-only.
@@ -1540,15 +978,9 @@ export function createP2pRouter(
        * but the shape of the thing. A dispute record whose earlier entries can
        * change is a record whose last writer decides what was said.
        */
-      appendEvidence: merchantApiProcedure('p2p:write')
-        .input(
-          z.object({
-            tradeId: z.string().guid(),
-            evidence: z.array(z.unknown()).min(1).max(MAX_EVIDENCE_PER_CALL),
-          }),
-        )
-        .output(z.object({ disputeId: z.string().guid(), tradeId: z.string().guid(), evidence: z.array(evidenceOutput) }))
-        .mutation(async ({ ctx, input }) =>
+      appendEvidence: mountRecord(
+        P2P_DISPUTES_APPEND_EVIDENCE,
+        async ({ ctx, input }) =>
           guard(async () => {
             const dispute = await p2p.appendDisputeEvidence({
               tradeId: input.tradeId,
@@ -1563,12 +995,12 @@ export function createP2pRouter(
               evidence: evidenceVisibleTo(dispute, ctx.principal.userId).map(toEvidenceOut),
             };
           }),
-        ),
+        p2pParts,
+      ),
 
-      get: merchantApiProcedure('p2p:read')
-        .input(z.object({ tradeId: z.string().guid() }))
-        .output(disputeOutput)
-        .query(async ({ ctx, input }) =>
+      get: mountRecord(
+        P2P_DISPUTES_GET,
+        async ({ ctx, input }) =>
           guard(async () => {
             const trade = await p2p.getTrade(input.tradeId);
             const isParty = trade.buyerId === ctx.principal.userId || trade.sellerId === ctx.principal.userId;
@@ -1587,7 +1019,8 @@ export function createP2pRouter(
 
             return toDisputeOut(d, moderator ? null : ctx.principal.userId);
           }),
-        ),
+        p2pParts,
+      ),
 
       /**
        * THE MODERATOR QUEUE. Open disputes, most overdue first, paginated.
@@ -1602,24 +1035,9 @@ export function createP2pRouter(
        * `P2P_MODERATOR_USER_IDS`. An empty allowlist honest-refuses with
        * `p2p.moderation_unreachable` — mounted is not the same as reachable.
        */
-      list: merchantApiProcedure('p2p:read')
-        .input(
-          z
-            .object({
-              status: z.enum(['open', 'resolved']).optional(),
-              /**
-               * Page size. Optional here so omit reaches the service named
-               * refuse (`p2p.dispute_list_limit_unset`) instead of a Zod
-               * "Required" that looks like a typo. Blank is not 50; pass 50
-               * explicitly when that is the page you want.
-               */
-              limit: z.number().int().min(1).max(200).optional(),
-              cursor: z.string().max(200).nullable().optional(),
-            })
-            .optional(),
-        )
-        .output(z.object({ disputes: z.array(disputeOutput), nextCursor: z.string().nullable() }))
-        .query(async ({ ctx, input }) =>
+      list: mountRecord(
+        P2P_DISPUTES_LIST,
+        async ({ ctx, input }) =>
           guard(async () => {
             assertModerator(ctx.principal, moderatorUserIds);
             const page = await p2p.listDisputes({
@@ -1633,7 +1051,8 @@ export function createP2pRouter(
             // round trip for every row, which is how a queue stops being used.
             return { disputes: page.disputes.map((d) => toDisputeOut(d, null)), nextCursor: page.nextCursor };
           }),
-        ),
+        p2pParts,
+      ),
 
       /**
        * P-ads-merchant-19: the open sensitive-remark cases, oldest first, for the same moderators as the dispute queue.
@@ -1665,27 +1084,9 @@ export function createP2pRouter(
        * A moderator re-arms an open dispute the way the timeout sweep does.
        * No escrow movement. The same clientRequestId returns the first result.
        */
-      escalate: merchantApiProcedure('p2p:read')
-        .input(
-          z.object({
-            disputeId: z.string().guid(),
-            reason: z.string().min(1).max(2000),
-            clientRequestId: z.string().min(1).max(128),
-          }),
-        )
-        .output(
-          z.object({
-            disputeId: z.string().guid(),
-            tradeId: z.string().guid(),
-            escalatedAt: z.string(),
-            escalations: z.number().int(),
-            deadlineAt: z.string(),
-            actorId: z.string(),
-            reason: z.string(),
-            replay: z.boolean(),
-          }),
-        )
-        .mutation(async ({ ctx, input }) =>
+      escalate: mountRecord(
+        P2P_DISPUTES_ESCALATE,
+        async ({ ctx, input }) =>
           guard(async () => {
             assertModerator(ctx.principal, moderatorUserIds);
             const row = await p2p.escalateOpenDispute({
@@ -1705,7 +1106,8 @@ export function createP2pRouter(
               replay: row.replay,
             };
           }),
-        ),
+        p2pParts,
+      ),
 
       resolve: merchantApiProcedure('p2p:read')
         .input(
@@ -1821,24 +1223,16 @@ export function createP2pRouter(
        * `p2p:read` could list rows but not see the SLA shape of the backlog
        * (the number that grows when nobody is on shift). Same gate as `list`.
        */
-      backlog: scopedProcedure('p2p:read', { module: 'p2p' })
-        .output(
-          z.object({
-            open: z.number().int().nonnegative(),
-            overdue: z.number().int().nonnegative(),
-            escalated: z.number().int().nonnegative(),
-            neverSeen: z.number().int().nonnegative(),
-            moderationConfigured: z.boolean(),
-            moderation: P2P_MODERATION,
-          }),
-        )
-        .query(async ({ ctx }) =>
+      backlog: mountRecord(
+        P2P_DISPUTES_BACKLOG,
+        async ({ ctx }) =>
           guard(async () => {
             assertModerator(ctx.principal, moderatorUserIds);
             const backlog = await p2p.moderationBacklog();
             return { ...backlog, ...moderationPublic };
           }),
-        ),
+        p2pRefusal,
+      ),
     }),
 
     /**
@@ -1850,37 +1244,9 @@ export function createP2pRouter(
      * only — not either party's `p2p:write`.
      */
     ops: router({
-      lateSettlements: scopedProcedure('admin:compliance', { module: 'p2p' })
-        .input(
-          z
-            .object({
-              /**
-               * Page size. Optional here so omit reaches the service named
-               * refuse (`p2p.late_settlements_list_limit_unset`) instead of a
-               * Zod "Required" that looks like a typo. Blank is not 100; pass
-               * 100 explicitly when that is the page you want.
-               */
-              limit: z.number().int().min(1).max(200).optional(),
-            })
-            .optional(),
-        )
-        .output(
-          z.object({
-            trades: z.array(
-              z.object({
-                tradeId: z.string().guid(),
-                status: z.enum(['created', 'escrowed', 'fiat_sent', 'released', 'cancelled', 'disputed']),
-                resolution: z.enum(['released', 'refunded', 'voided']).nullable(),
-                resolutionReason: z.string().nullable(),
-                resolvedAt: z.string(),
-                ageSeconds: z.number().int().nonnegative(),
-                lastSettleError: z.string().nullable(),
-                lastSettleErrorAt: z.string().nullable(),
-              }),
-            ),
-          }),
-        )
-        .query(async ({ input }) =>
+      lateSettlements: mountRecord(
+        P2P_OPS_LATE_SETTLEMENTS,
+        async ({ input }) =>
           guard(async () => {
             const rows = await p2p.listLateSettlements(input?.limit);
             return {
@@ -1896,39 +1262,12 @@ export function createP2pRouter(
               })),
             };
           }),
-        ),
+        p2pRefusal,
+      ),
 
-      offers: scopedProcedure('admin:compliance', { module: 'p2p' })
-        .input(
-          z.object({
-            status: z.enum(['active', 'paused', 'closed']),
-            limit: z.number().int().min(1).max(200).optional(),
-            cursor: z.string().max(500).nullable().optional(),
-          }),
-        )
-        .output(
-          z.object({
-            offers: z.array(
-              z.object({
-                id: z.string().guid(),
-                makerId: z.string(),
-                side: z.enum(['buy', 'sell']),
-                asset: z.string(),
-                fiatCurrency: z.string(),
-                price: z.string(),
-                minAmount: z.string(),
-                maxAmount: z.string(),
-                totalAmount: z.string(),
-                remainingAmount: z.string(),
-                status: z.enum(['active', 'paused', 'closed']),
-                methodIds: z.array(z.string()),
-                createdAt: z.string(),
-              }),
-            ),
-            nextCursor: z.string().nullable(),
-          }),
-        )
-        .query(async ({ input }) =>
+      offers: mountRecord(
+        P2P_OPS_OFFERS,
+        async ({ input }) =>
           guard(async () =>
             requireOpsReads().offers({
               status: input.status,
@@ -1936,42 +1275,12 @@ export function createP2pRouter(
               ...(input.cursor ? { cursor: input.cursor } : {}),
             }),
           ),
-        ),
+        p2pRefusal,
+      ),
 
-      trades: scopedProcedure('admin:compliance', { module: 'p2p' })
-        .input(
-          z.object({
-            status: z.enum(['created', 'escrowed', 'fiat_sent', 'released', 'cancelled', 'disputed']),
-            limit: z.number().int().min(1).max(200).optional(),
-            cursor: z.string().max(500).nullable().optional(),
-          }),
-        )
-        .output(
-          z.object({
-            trades: z.array(
-              z.object({
-                id: z.string().guid(),
-                offerId: z.string().guid(),
-                makerId: z.string(),
-                takerId: z.string(),
-                buyerId: z.string(),
-                sellerId: z.string(),
-                asset: z.string(),
-                fiatCurrency: z.string(),
-                amount: z.string(),
-                price: z.string(),
-                fiatAmount: z.string(),
-                method: z.string(),
-                feeBps: z.number().int(),
-                status: z.enum(['created', 'escrowed', 'fiat_sent', 'released', 'cancelled', 'disputed']),
-                resolution: z.enum(['released', 'refunded', 'voided']).nullable(),
-                createdAt: z.string(),
-              }),
-            ),
-            nextCursor: z.string().nullable(),
-          }),
-        )
-        .query(async ({ input }) =>
+      trades: mountRecord(
+        P2P_OPS_TRADES,
+        async ({ input }) =>
           guard(async () =>
             requireOpsReads().trades({
               status: input.status,
@@ -1979,37 +1288,12 @@ export function createP2pRouter(
               ...(input.cursor ? { cursor: input.cursor } : {}),
             }),
           ),
-        ),
+        p2pRefusal,
+      ),
 
-      counts: scopedProcedure('admin:compliance', { module: 'p2p' })
-        .output(
-          z.object({
-            offers: z.object({
-              active: z.number().int().nonnegative(),
-              paused: z.number().int().nonnegative(),
-              closed: z.number().int().nonnegative(),
-            }),
-            trades: z.object({
-              created: z.number().int().nonnegative(),
-              escrowed: z.number().int().nonnegative(),
-              fiat_sent: z.number().int().nonnegative(),
-              released: z.number().int().nonnegative(),
-              cancelled: z.number().int().nonnegative(),
-              disputed: z.number().int().nonnegative(),
-            }),
-          }),
-        )
-        .query(async () => guard(async () => requireOpsReads().counts())),
+      counts: mountRecord(P2P_OPS_COUNTS, async () => guard(async () => requireOpsReads().counts()), p2pRefusal),
 
-      disputeRate24h: scopedProcedure('admin:compliance', { module: 'p2p' })
-        .output(
-          z.object({
-            disputesOpened24h: z.number().int().nonnegative(),
-            tradesCreated24h: z.number().int().nonnegative(),
-            rate: z.string().nullable(),
-          }),
-        )
-        .query(async () => guard(async () => requireOpsReads().disputeRate24h())),
+      disputeRate24h: mountRecord(P2P_OPS_DISPUTE_RATE24H, async () => guard(async () => requireOpsReads().disputeRate24h()), p2pRefusal),
     }),
 
     /**
@@ -2091,33 +1375,23 @@ export function createP2pRouter(
     }),
   });
 
-  /**
-   * An API key reaches a `merchantApi` call only while its account is an approved merchant. Standing is read on every
-   * key request, so a suspension removes access at once. An interactive session passes. A failed standing read is sent
-   * as tRPC sends an unknown error, as the hand-written middleware sent it.
-   */
-  const merchantApi = async ({ principal }: Context): Promise<void> => {
-    if (!principal?.kid) return;
-    let record: MerchantRecord | null;
-    try {
-      record = await requireMerchants().get(principal.userId);
-    } catch (err) {
-      if (err instanceof TRPCError) throw err;
-      throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', cause: err });
-    }
-    if (!record || !isActiveMerchant(record.status)) {
-      throw new TRPCError({
-        code: 'FORBIDDEN',
-        message: 'P2P API-key access requires current approved merchant standing. Use an interactive session to review or apply.',
-      });
-    }
-  };
   /** The signed caller of a scope-guarded record: the guard has already refused a call without one. */
   const signed = (ctx: Context): Context & { principal: Principal } => {
     if (!ctx.principal) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Not signed in' });
     return { ...ctx, principal: ctx.principal };
   };
   const userOf = (ctx: Context): string => signed(ctx).principal.userId;
+  /** An operator's change needs a session that passed MFA: without it, UNAUTHORIZED with identity's message. */
+  const operatorMfa = (ctx: Context): void => {
+    try {
+      requireMfa(signed(ctx).principal);
+    } catch (err) {
+      if (err instanceof AuthError && err.code === 'mfa.required') {
+        throw new TRPCError({ code: 'UNAUTHORIZED', message: err.message, cause: err });
+      }
+      throw err;
+    }
+  };
   const setContact = async (
     ctx: Context,
     change: { peerId: string; idempotencyKey: string; kind: 'follow' | 'block'; present: boolean },
@@ -2313,14 +1587,7 @@ export function createP2pRouter(
       },
       /** Support's decision on one submitted appeal; the actor comes from the principal, never the body. */
       'p2p.reputation.decideAppeal': async ({ ctx, input }) => {
-        try {
-          requireMfa(signed(ctx).principal);
-        } catch (err) {
-          if (err instanceof AuthError && err.code === 'mfa.required') {
-            throw new TRPCError({ code: 'UNAUTHORIZED', message: err.message, cause: err });
-          }
-          throw err;
-        }
+        operatorMfa(ctx);
         return p2p.decideCompletionAppeal({
           appealId: input.appealId,
           actorId: requireUser(ctx),
@@ -2434,14 +1701,7 @@ export function createP2pRouter(
        * approval and unfreeze re-check the live reputation snapshot; they do not stamp badges.
        */
       'p2p.merchants.decide': async ({ ctx, input }) => {
-        try {
-          requireMfa(signed(ctx).principal);
-        } catch (err) {
-          if (err instanceof AuthError && err.code === 'mfa.required') {
-            throw new TRPCError({ code: 'UNAUTHORIZED', message: err.message, cause: err });
-          }
-          throw err;
-        }
+        operatorMfa(ctx);
         const actorId = requireUser(ctx);
         const confirmOperatorId = await consumeOperatorApproval(input, 'p2p.merchants_decide', {
           userId: input.userId,
@@ -2670,6 +1930,9 @@ export function createP2pRouter(
           const offer = await p2p.getOffer(input.offerId, principal.userId, input.shareToken);
           const terms = await contractTermsFor(contractEscrow, caller, offer.asset);
           contract = { ...terms, buyerWallet: input.buyerWallet };
+        } else {
+          // Before the confirmation is spent: with the custody switch off the ledger escrow is offered nowhere.
+          p2p.assertLedgerEscrowOffered();
         }
         // Then the fresh confirmation, over the strings this take carries.
         await takeStepUp.assertConfirmed(
@@ -2699,7 +1962,12 @@ export function createP2pRouter(
       },
       'p2p.trades.contractEscrow': async ({ ctx, input }) => {
         await merchantApi(ctx);
-        return contractEscrowOffer(contractEscrow, signed(ctx), input.asset);
+        return {
+          ...(await contractEscrowOffer(contractEscrow, signed(ctx), input.asset)),
+          ledgerEscrow: p2p.ledgerEscrowOffered
+            ? { available: true as const, blocker: null }
+            : { available: false, blocker: 'p2p.ledger_escrow_off' as const },
+        };
       },
       /** The deal is read from the chain through svc-protocol, never taken from the caller. No ledger call. */
       'p2p.trades.attachContractDeal': async ({ ctx, input }) => {
@@ -2915,8 +2183,161 @@ export function createP2pRouter(
           payeeChange: view.payeeChange && { kind: view.payeeChange.kind },
         };
       },
+      /*
+       * PAYMENT INSTRUMENTS (§6.2 "any payment method"). Who can see a seller's account details, stated once: nobody,
+       * except the owner and the counterparty of a trade whose escrow is currently HELD, plus a moderator only while a
+       * dispute on that trade is open. Never on an offer, never to a browsing user, never after the trade closes. Every
+       * one of those reads is logged, the owner's own and the refusals included. Nothing here returns a field value
+       * except `reveal` and `revealMasked`, and neither can without writing an access-log row in the same SQL statement
+       * (see `instrument-service.ts`).
+       */
+      'p2p.instruments.methods.list': async ({ ctx, input }) => {
+        await merchantApi(ctx);
+        return (
+          await instruments.listMethodSchemas({
+            ...(input?.country ? { country: input.country } : {}),
+            ...(input?.methodId ? { methodId: input.methodId } : {}),
+            limit: input?.limit,
+          })
+        ).map((s) => ({ ...s, fields: [...s.fields] }));
+      },
+      'p2p.instruments.methods.register': async ({ ctx, input }) => {
+        operatorMfa(ctx);
+        void requireUser(ctx);
+        const confirmOperatorId = await consumeOperatorApproval(input, 'p2p.method_register', {
+          methodId: input.methodId,
+          country: input.country,
+          label: input.label,
+          fields: JSON.stringify(parseFieldSpecs(input.fields)),
+          enabled: input.enabled === undefined ? 'preserve-or-default' : input.enabled ? 'true' : 'false',
+          // The approval covers the profile only when one is sent, so a register without it hashes as before.
+          ...(input.settlement === undefined ? {} : { settlement: JSON.stringify(input.settlement) }),
+          // The same for the rules: a register that sends none hashes as before.
+          ...(input.noteRules === undefined ? {} : { noteRules: JSON.stringify(input.noteRules) }),
+          ...(input.cashRules === undefined ? {} : { cashRules: JSON.stringify(input.cashRules) }),
+        });
+        const schema = await instruments.registerMethodSchema({
+          methodId: input.methodId,
+          country: input.country,
+          label: input.label,
+          fields: input.fields,
+          ...(input.enabled === undefined ? {} : { enabled: input.enabled }),
+          ...(input.settlement === undefined ? {} : { settlement: input.settlement }),
+          ...(input.noteRules === undefined ? {} : { noteRules: input.noteRules }),
+          ...(input.cashRules === undefined ? {} : { cashRules: input.cashRules }),
+        });
+        return { ...schema, fields: [...schema.fields], confirmOperatorId };
+      },
+      'p2p.instruments.methods.setEnabled': async ({ ctx, input }) => {
+        operatorMfa(ctx);
+        void requireUser(ctx);
+        // Checked here as well as in the service so a refused change never spends the approval.
+        if (!input.enabled && !input.reason) {
+          throw new InstrumentError('Retiring a payment method needs a reason', 'p2p.delist_reason_required');
+        }
+        if (input.enabled && input.reason) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: 'A payment method switched on has no retirement reason' });
+        }
+        const reason = input.enabled ? undefined : input.reason;
+        const confirmOperatorId = await consumeOperatorApproval(input, 'p2p.method_set_enabled', {
+          methodId: input.methodId,
+          country: input.country,
+          enabled: input.enabled ? 'true' : 'false',
+          ...(reason ? { reason } : {}),
+        });
+        const schema = await instruments.setMethodSchemaEnabled(input.methodId, input.country, input.enabled, reason);
+        return { ...schema, fields: [...schema.fields], confirmOperatorId };
+      },
+      'p2p.instruments.create': async ({ ctx, input }) => {
+        await merchantApi(ctx);
+        const { principal } = signed(ctx);
+        // Saved details are sealed with the instrument key: without it nothing is saved, before any confirmation.
+        if (options.instrumentKeyProvider !== 'local-test') refuseLiveOffersUntilOwnerKms();
+        await instrumentStepUp.assertConfirmed(stepUpCaller(principal), {
+          instrumentId: input.instrumentId,
+          change: 'create',
+          details: input.details,
+          approvalId: input.stepUpApprovalId,
+        });
+        return toHeaderOut(
+          await instruments.createInstrument({
+            instrumentId: input.instrumentId,
+            ownerId: principal.userId,
+            methodId: input.methodId,
+            country: input.country,
+            fiatCurrency: input.fiatCurrency,
+            ...(input.label === undefined ? {} : { label: input.label }),
+            details: input.details,
+          }),
+        );
+      },
+      /** Does NOT reach any trade already holding a snapshot: that is the point of the snapshot. */
+      'p2p.instruments.update': async ({ ctx, input }) => {
+        await merchantApi(ctx);
+        const { principal } = signed(ctx);
+        if (input.details !== undefined && options.instrumentKeyProvider !== 'local-test') refuseLiveOffersUntilOwnerKms();
+        await instrumentStepUp.assertConfirmed(stepUpCaller(principal), {
+          instrumentId: input.instrumentId,
+          change: 'update',
+          details: input.details,
+          approvalId: input.stepUpApprovalId,
+        });
+        return toHeaderOut(
+          await instruments.updateInstrument({
+            instrumentId: input.instrumentId,
+            ownerId: principal.userId,
+            ...(input.label === undefined ? {} : { label: input.label }),
+            ...(input.details === undefined ? {} : { details: input.details }),
+          }),
+        );
+      },
+      'p2p.instruments.removalImpact': async ({ ctx, input }) => {
+        await merchantApi(ctx);
+        return p2p.methodRemovalImpact(input.instrumentId, userOf(ctx));
+      },
+      'p2p.instruments.remove': async ({ ctx, input }) => {
+        await merchantApi(ctx);
+        const { principal } = signed(ctx);
+        const pauseOfferIds = input.pauseOfferIds ?? [];
+        // A removal the ads would refuse is refused before the person's confirmation is spent on it.
+        await p2p.assertRemovalConfirmed(input.instrumentId, principal.userId, pauseOfferIds);
+        await instrumentStepUp.assertConfirmed(stepUpCaller(principal), {
+          instrumentId: input.instrumentId,
+          change: 'remove',
+          details: undefined,
+          approvalId: input.stepUpApprovalId,
+        });
+        return toHeaderOut(await p2p.removeMethod({ instrumentId: input.instrumentId, ownerId: principal.userId, pauseOfferIds }));
+      },
+      'p2p.instruments.list': async ({ ctx, input }) => {
+        await merchantApi(ctx);
+        return (await instruments.listInstruments(userOf(ctx), input?.includeRemoved === true, input?.limit)).map(toHeaderOut);
+      },
+      'p2p.instruments.reveal': async ({ ctx, input }) => {
+        await merchantApi(ctx);
+        const revealed = await instruments.revealOwn({ instrumentId: input.instrumentId, viewerId: userOf(ctx) });
+        return { ...toHeaderOut(revealed), details: { ...revealed.details } };
+      },
+      'p2p.instruments.revealMasked': async ({ ctx, input }) => {
+        await merchantApi(ctx);
+        const revealed = await instruments.revealOwnMasked({ instrumentId: input.instrumentId, viewerId: userOf(ctx) });
+        return { ...toHeaderOut(revealed), details: { ...revealed.details } };
+      },
+      'p2p.instruments.accessLog': async ({ ctx, input }) => {
+        await merchantApi(ctx);
+        return (await instruments.accessLogFor(userOf(ctx), input?.limit)).map((e) => ({
+          id: e.id,
+          instrumentId: e.instrumentId,
+          viewerId: e.viewerId,
+          viewerRole: e.viewerRole,
+          tradeId: e.tradeId,
+          outcome: e.outcome,
+          denyReason: e.denyReason,
+          at: e.at.toISOString(),
+        }));
+      },
     },
-    p2pRefusal,
+    p2pParts,
   );
 
   return mergeRouters(fromRecords, handWritten);
@@ -2985,7 +2406,8 @@ function toEvidenceOut(entry: DisputeRecord['evidence'][number]): z.infer<typeof
     seq: entry.seq,
     submittedBy: entry.submittedBy,
     submittedAt: entry.submittedAt?.toISOString() ?? null,
-    item: entry.item,
+    // Read from a jsonb column, so a JSON value: parsed here, where the answer's schema says so.
+    item: jsonValueSchema.parse(entry.item),
   };
 }
 

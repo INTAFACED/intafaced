@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type http from 'node:http';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { keccak256, toHex, type TypedDataDefinition } from 'viem';
@@ -155,6 +156,7 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       listings: new StoreVenueRoutingGate(listings),
       ordersPageMax: 100,
       slippageCapBps: 500,
+      closeSlippageBps: 1000,
       spreadLimitBps: 5000,
       now: () => new Date(),
     } as never);
@@ -327,6 +329,47 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
     expect(await door.stored(person, spotKeys.fire(store.rows.get(made.conditional.id)!))).toBeNull();
   });
 
+  it('an engine pass that runs while the person’s OCO is being placed leaves its take profit to that request (#9113)', async () => {
+    await approveAgent();
+    // The engine's pass starts the moment the new OCO is stored, before the request sends its take profit. Any venue
+    // send the pass makes is held open, so a pass that took the take profit's key would still hold it when the request
+    // sends: the race the failing run hit, every time.
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    let passSending!: () => void;
+    const passSent = new Promise<void>((r) => (passSending = r));
+    let pass: Promise<unknown> = Promise.resolve();
+    const inPass = new AsyncLocalStorage<true>();
+    const venue = await door.venue();
+    const submit = venue.submit.bind(venue);
+    venue.submit = async (...x: Parameters<typeof submit>) => {
+      if (inPass.getStore()) {
+        passSending();
+        await held;
+      }
+      return submit(...x);
+    };
+    const createOnce = store.createOnce.bind(store);
+    store.createOnce = async (row) => {
+      const stored = await createOnce(row);
+      pass = inPass.run(true, () => s.tick());
+      await Promise.race([passSent, pass]);
+      return stored;
+    };
+    try {
+      const made = await s.create(person, req({ kind: 'oco', takeProfitPrice: '110', triggerPrice: '95' }), REGION);
+      if (made.restsOn !== 'engine') throw new Error('expected the engine');
+      expect(made.conditional).toMatchObject({ kind: 'oco', status: 'open' });
+      expect(made.conditional.legs[0]).toMatchObject({ role: 'take_profit', status: 'open', locked: '1' });
+    } finally {
+      release();
+      await pass;
+      venue.submit = submit;
+    }
+    expect((await sim.openOrders(account())).value.filter((o) => o.symbol === SYM)).toHaveLength(1);
+    expect((await balance(BASE)).locked).toBe(a('1'));
+  });
+
   it('a partial take-profit fill keeps the remaining lock for the remaining leg, and a cancel releases exactly that', async () => {
     await approveAgent();
     const made = await s.create(person, req({ kind: 'oco', takeProfitPrice: '110', triggerPrice: '95' }), REGION);
@@ -481,6 +524,74 @@ describe('conditional spot orders on the venue (J-cex-spot-08)', { timeout: 60_0
       code: 'trade.spot_conditional_wrong_side',
     });
     expect(store.rows.get(made.conditional.id)!.triggerPrice).toBe(a('96'));
+  });
+
+  it("on a venue whose trades a session key signs, an entry and a stop the venue holds are prepared for the person's session key", async () => {
+    await approveAgent();
+    // The person's trading session key, approved on the venue by their wallet (as session-key.ts starts one).
+    const session = privateKeyToAccount(keccak256(toHex(`intafaced TEST spot conditional session ${id('k')}`)));
+    const agent = session.address.toLowerCase();
+    const approve = await door.prepare(person, {
+      owner,
+      signer: { role: 'owner', address: owner },
+      intent: { kind: 'approve_agent', agentAddress: agent, agentName: 'desk', validUntil: null },
+      actionKey: `agent-approve:${USER}:${id('a')}`,
+    });
+    expect((await signAndSend(approve)).outcome).toMatchObject({ accepted: true });
+    const signer = { role: 'agent', address: agent } as const;
+
+    // A bracket's entry is the person's own order: the session key signs it, and the venue takes it.
+    const made = await s.create(
+      person,
+      req({ kind: 'bracket', side: 'buy', entryPrice: '98', takeProfitPrice: '110', triggerPrice: '95', signer }),
+      REGION,
+    );
+    if (made.restsOn !== 'engine' || !made.entry) throw new Error('expected an entry to sign');
+    expect(made.entry.prepared.signer).toEqual(signer);
+    const t = made.entry.prepared.typedData as TypedDataDefinition;
+    const signature = await session.signTypedData(t);
+    const sent = await door.submit(person, made.entry.actionKey, { digest: made.entry.prepared.digest, signature, signedBy: agent });
+    expect(sent.outcome).toMatchObject({ accepted: true, order: { status: 'open' } });
+
+    // A stop the venue holds on spot (a market that judges stops on its last trade): its trigger order is the key's too.
+    const asked: Array<{ signer: unknown }> = [];
+    const venueOf = door.venue.bind(door);
+    const holding = Object.create(door) as UserVenueDoor;
+    holding.venue = async () => {
+      const v = await venueOf();
+      return {
+        ...v,
+        markets: async (acc: UserVenueAccount | null) => {
+          const read = await v.markets(acc);
+          return { ...read, value: read.value.map((m) => (m.symbol === SYM ? { ...m, triggerSources: ['last' as const] } : m)) };
+        },
+      } as typeof v;
+    };
+    holding.prepare = async (_p, request) => {
+      asked.push({ signer: request.signer });
+      return { actionKey: 'stop', prepared: {} as PreparedVenueAction, reused: false, signed: false, lastOutcome: null } as never;
+    };
+    const held = new VenueSpotConditionals({
+      door: holding,
+      store,
+      keySeed: SEED,
+      liveTier: async () => 'basic',
+      freeze,
+      now: () => new Date(),
+    });
+    expect((await held.create(person, req({ kind: 'stop_market', triggerPrice: '95', signer }), REGION)).restsOn).toBe('venue');
+    expect(asked).toEqual([{ signer }]);
+
+    // The wallet stays the default, and a signer that is neither is refused before anything is stored or prepared.
+    expect((await held.create(person, req({ kind: 'stop_market', triggerPrice: '95' }), REGION)).restsOn).toBe('venue');
+    expect(asked[1]).toEqual({ signer: { role: 'owner', address: owner } });
+    const rows = store.rows.size;
+    expect(
+      await refused(
+        s.create(person, req({ kind: 'stop_market', triggerPrice: '95', signer: { role: 'builder', address: agent } }), REGION),
+      ),
+    ).toMatchObject({ code: 'trade.spot_conditional_invalid', status: 400 });
+    expect(store.rows.size).toBe(rows);
   });
 
   // J-cex-spot-03 #7: the venue offers no good-till-date; the owner chose that we build it.

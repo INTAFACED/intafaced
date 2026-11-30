@@ -2,49 +2,15 @@ import { useState } from 'react';
 import { z } from 'zod';
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
-import { Button, DataTable, Field, Panel } from '../../shared/ui';
+import { Button } from '@intafaced/ui/lit';
+import { DataTable, Field, Panel } from './agent-room/parts';
 import type { ApiResult } from '../../shared/api';
-import { decimalSchema } from '../../shared/money';
 import { useVenueMode, VenueFrame } from '../trade';
 import { agentPortfolioCopy } from './agent-portfolio-copy';
 import type { OwnAgent } from '@intafaced/contracts/agents-own';
+import { proposalSchema, listSchema, ordersSchema, approvedSchema } from '@intafaced/contracts/customer-more-agentportfolio';
 
-/**
- * An own agent's Portfolio page (RC-agents-03, AG-approvals-01, AG-spend-03; J-agents-18 #1 #2). The person sets target
- * weights and asks the Portfolio planner for a rebalance of the sub-account the agent trades under its allowance; the
- * proposal lists what the venue reports the sub-account holds and each order, and sends nothing. They approve one, and
- * svc-trade places its orders through the agent permission within the allowance, each once; or reject one, and nothing
- * changes. Every figure is svc-trade's or the venue's own; the page works none out.
- */
-
-const iso = z.string().datetime({ offset: true });
-const proposalSchema = z.object({
-  proposalId: z.string(),
-  status: z.enum(['proposed', 'approved', 'rejected']),
-  asset: z.string(),
-  subAccount: z.string(),
-  targets: z.array(z.object({ asset: z.string(), percent: decimalSchema })),
-  holdings: z.array(z.object({ asset: z.string(), total: decimalSchema, price: decimalSchema, value: decimalSchema })),
-  totalValue: decimalSchema,
-  orders: z.array(
-    z.object({
-      orderId: z.string(),
-      symbol: z.string(),
-      base: z.string(),
-      side: z.enum(['buy', 'sell']),
-      size: decimalSchema,
-      price: decimalSchema,
-      notional: decimalSchema,
-    }),
-  ),
-  createdAt: iso,
-  test: z.boolean().optional(),
-});
 type Proposal = z.infer<typeof proposalSchema>;
-const listSchema = z.object({ rebalances: z.array(proposalSchema) });
-const orderStateSchema = z.object({ orderId: z.string(), state: z.enum(['accepted', 'refused', 'unknown', 'unsent']) });
-const ordersSchema = z.object({ orders: z.array(orderStateSchema) });
-const approvedSchema = z.object({ proposal: proposalSchema, orders: z.array(orderStateSchema) });
 
 const KNOWN = new Set([
   'agents.allowance_unset',
@@ -106,15 +72,15 @@ export function PortfolioPage({ agent }: { agent: OwnAgent }) {
   const mode = useVenueMode();
   return (
     <Panel title={t('title')} role="region" aria-label={t('title')}>
-      <p className="muted">{t('intro')}</p>
+      <p className="lt-muted">{t('intro')}</p>
       {mode.mode === 'on' ? (
         <VenueFrame mode={mode}>
           <Planner agent={agent} />
         </VenueFrame>
       ) : mode.mode === 'checking' ? (
-        <p className="muted">{t('checking')}</p>
+        <p className="lt-muted">{t('checking')}</p>
       ) : (
-        <p className="muted">{t('venueOff')}</p>
+        <p className="lt-muted">{t('venueOff')}</p>
       )}
     </Panel>
   );
@@ -197,7 +163,7 @@ function Planner({ agent }: { agent: OwnAgent }) {
           disabled={busy}
           onChange={(event) => setText(event.target.value)}
         />
-        <Button type="submit" disabled={busy}>
+        <Button tone="primary" type="submit" disabled={busy}>
           {t('ask')}
         </Button>
       </form>
@@ -205,7 +171,7 @@ function Planner({ agent }: { agent: OwnAgent }) {
       {said ? <p role="status">{said}</p> : null}
       <section role="region" aria-label={t('proposals')}>
         <h3>{t('proposals')}</h3>
-        {shown && shown.length === 0 ? <p className="muted">{t('none')}</p> : null}
+        {shown && shown.length === 0 ? <p className="lt-muted">{t('none')}</p> : null}
         {(shown ?? []).map((p) => (
           <article key={p.proposalId} aria-label={`${t('proposal')} ${p.proposalId}`} data-proposal-id={p.proposalId}>
             <h4>
@@ -218,19 +184,19 @@ function Planner({ agent }: { agent: OwnAgent }) {
                 return (
                   <tr key={h.asset}>
                     <td>{h.asset}</td>
-                    <td className="numeric">{h.total}</td>
-                    <td className="numeric">
+                    <td className="lt-num">{h.total}</td>
+                    <td className="lt-num">
                       {h.price} {p.asset}
                     </td>
-                    <td className="numeric">
+                    <td className="lt-num">
                       {h.value} {p.asset}
                     </td>
-                    <td className="numeric">{target ? `${target.percent}%` : t('rest')}</td>
+                    <td className="lt-num">{target ? `${target.percent}%` : t('rest')}</td>
                   </tr>
                 );
               })}
             </DataTable>
-            <p className="muted numeric" data-testid="proposal-total">
+            <p className="lt-muted lt-num" data-testid="proposal-total">
               {t('total', { value: p.totalValue, asset: p.asset })}
             </p>
             <DataTable
@@ -241,11 +207,11 @@ function Planner({ agent }: { agent: OwnAgent }) {
                 <tr key={o.orderId} data-order-id={o.orderId}>
                   <td>{t(`side_${o.side}`)}</td>
                   <td>{o.symbol}</td>
-                  <td className="numeric">{o.size}</td>
-                  <td className="numeric">
+                  <td className="lt-num">{o.size}</td>
+                  <td className="lt-num">
                     {o.price} {p.asset}
                   </td>
-                  <td className="numeric">
+                  <td className="lt-num">
                     {o.notional} {p.asset}
                   </td>
                   <td data-testid="proposal-order-state">{t(`state_${states.get(o.orderId) ?? 'none'}`)}</td>
@@ -254,10 +220,10 @@ function Planner({ agent }: { agent: OwnAgent }) {
             </DataTable>
             {p.status === 'proposed' ? (
               <p>
-                <Button type="button" disabled={busy} onClick={() => void decide(p, 'approve')}>
+                <Button tone="primary" type="button" disabled={busy} onClick={() => void decide(p, 'approve')}>
                   {t('approve')}
                 </Button>{' '}
-                <Button type="button" disabled={busy} onClick={() => void decide(p, 'reject')}>
+                <Button tone="primary" type="button" disabled={busy} onClick={() => void decide(p, 'reject')}>
                   {t('reject')}
                 </Button>
               </p>

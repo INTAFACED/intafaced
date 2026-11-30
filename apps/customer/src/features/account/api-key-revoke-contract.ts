@@ -2,21 +2,10 @@ import { z } from 'zod';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { createMinimalOriginalJournal, type JournalPorts } from '../../shared/minimal-original-journal';
 import type { ApiKeyRecord } from './api-key-records-api';
+import { IDENTITY_API_KEYS_REVOKE } from '@intafaced/contracts/identity-api-keys-procedures';
+import { type ProcedureOutput } from '@intafaced/contracts/procedure';
+import { uuid, originalSchema } from './api-key-revoke-contract-stored';
 
-const uuid = z.string().guid();
-const timestamp = z.string().refine((value) => {
-  const time = Date.parse(value);
-  return Number.isFinite(time) && new Date(time).toISOString() === value;
-});
-const originalSchema = z
-  .object({
-    kind: z.literal('api-key-revoke'),
-    owner: uuid,
-    keyId: uuid,
-    originalId: uuid,
-    createdAt: timestamp,
-  })
-  .strict();
 export type ApiKeyRevokeOriginal = Readonly<z.infer<typeof originalSchema>>;
 
 // List IDs are published as arbitrary strings. Only the exact UUID accepted
@@ -39,13 +28,12 @@ export function createApiKeyRevokeJournal(owner: string, ports: JournalPorts) {
   return createMinimalOriginalJournal(apiKeyRevokeStorageKey(owner), (raw) => decodeApiKeyRevokeOriginal(raw, owner), ports);
 }
 
-const resultSchema = z.object({ revoked: z.boolean() }).strict();
-export type ApiKeyRevokeResult = z.infer<typeof resultSchema>;
+export type ApiKeyRevokeResult = ProcedureOutput<typeof IDENTITY_API_KEYS_REVOKE>;
 
 export async function revokeApiKey(api: ApiClient, keyId: string, signal: AbortSignal): Promise<ApiResult<ApiKeyRevokeResult>> {
   // Original identity is local only. No operation ID/idempotency protocol is
   // mounted here; do not put local correlation or an owner into the wire body.
-  return api.mutate('identity', 'apiKeys.revoke', { keyId: uuid.parse(keyId) }, resultSchema, { signal });
+  return api.call(IDENTITY_API_KEYS_REVOKE, { keyId: uuid.parse(keyId) }, { signal });
 }
 
 export type DirectApiKeyRevokeProof = 'marked-revoked' | 'no-matching-change' | 'denied-before-effect';

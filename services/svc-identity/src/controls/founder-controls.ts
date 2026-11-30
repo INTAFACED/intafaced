@@ -16,10 +16,35 @@ import {
 import { identityActionPayloadHash } from '../auth/privileged-dual-control.js';
 import { sqlCasConsume, sqlGetApprovalForUpdate, type StoredApproval } from '../auth/action-approval-store.js';
 import { lockFounderControls } from './founder-control-lock.js';
+import { recordStaffAccountFreeze } from './staff-account-freeze.js';
 import type { KycRejectReasons } from '../kyc/cases.js';
 import { blankTierTerms } from './account-tiers.js';
 import { TRADING_CHECKS_REVIEWER } from '../kyc/trading-checks.js';
 import { assertRestrictedListReader, listRestrictedAccounts, type RestrictedAccountPage } from './restricted-accounts.js';
+import type {
+  AccountArchiveInput,
+  AccountArchiveProposals,
+  AccountArchiveReasonCode,
+  AccountArchiveResult,
+  AccountArchiveState,
+  AccountTier,
+  AccountTierList,
+  AccountTierMoveInput,
+  AccountTierResult,
+  AccountTierState,
+  AccountClosureInput,
+  AccountClosureResult,
+  AccountClosureState,
+  AccountCloseReasonCode,
+  AccountOperatorEntitlement,
+  IdentityAccountControlInput,
+  AccountControlResult,
+  AccountControlState,
+  Context,
+  CurrentAuthorityInput,
+  CurrentAuthorityResult,
+  ServiceOperatorEntitlementInput,
+} from '@intafaced/contracts';
 import {
   identityAccountControlInputSchema,
   accountControlLookupInputSchema,
@@ -37,33 +62,11 @@ import {
   accountArchiveHistoryInputSchema,
   accountArchiveResultSchema,
   accountArchiveProposalsSchema,
-  type AccountArchiveInput,
-  type AccountArchiveProposals,
-  type AccountArchiveReasonCode,
-  type AccountArchiveResult,
-  type AccountArchiveState,
   accountTierMoveInputSchema,
   accountTierLookupInputSchema,
   accountTierHistoryInputSchema,
   accountTierResultSchema,
-  type AccountTier,
-  type AccountTierList,
-  type AccountTierMoveInput,
-  type AccountTierResult,
-  type AccountTierState,
-  type AccountClosureInput,
-  type AccountClosureResult,
-  type AccountClosureState,
-  type AccountCloseReasonCode,
-  type AccountOperatorEntitlement,
-  type IdentityAccountControlInput,
-  type AccountControlResult,
-  type AccountControlState,
-  type Context,
-  type CurrentAuthorityInput,
-  type CurrentAuthorityResult,
-  type ServiceOperatorEntitlementInput,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/account-controls';
 
 export class FounderControlError extends Error {
   constructor(
@@ -619,6 +622,7 @@ export class FounderControls {
                   await tx`UPDATE api_keys SET revoked = true, revoked_at = now(), revoked_cause = 'account_freeze' WHERE user_id = ${targetId} AND revoked = false`;
                   await tx`UPDATE sub_accounts SET revoked = true WHERE parent_user_id = ${targetId} AND revoked = false`;
                   await tx`UPDATE navigator_session_projections SET status = 'closed', published_at = now() WHERE user_id = ${targetId} AND status = 'open'`;
+                  await recordStaffAccountFreeze(tx, { auditId, userId: targetId });
                 }
                 result = accountControlResultSchema.parse({
                   ...common,

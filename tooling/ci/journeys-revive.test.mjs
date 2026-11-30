@@ -18,6 +18,7 @@ import {
   issueTitle,
   mainInputOnly,
   nameRefusal,
+  notUpdated,
   prCandidates,
   prTick,
   rowStep,
@@ -490,7 +491,7 @@ const heldPull = (over = {}) => ({
 
 /** main: [{ run, rows }] (newest last is fine; heldTick sorts); prs: [{ pr, run, rows, jobs? }]. */
 function heldIo({ main, prs, update = 202, message, changed = new Set(), mergeable = true }) {
-  const calls = { updated: [], logs: [], changedReads: [] };
+  const calls = { updated: [], rebased: [], logs: [], changedReads: [] };
   const logs = new Map();
   const jobsOf = new Map();
   for (const m of main) {
@@ -516,6 +517,7 @@ function heldIo({ main, prs, update = 202, message, changed = new Set(), mergeab
       jobs: async (r) => jobsOf.get(r.id),
       jobLog: async (j) => (calls.logs.push(j.id), logs.get(j.id) ?? ''),
       updateBranch: async (pr) => (calls.updated.push(pr.number), { ok: update >= 200 && update < 300, status: update, message }),
+      rebaseBranch: async (pr) => (calls.rebased.push(pr.number), { ok: update >= 200 && update < 300, status: update, message }),
       pull: async (n) => ({ number: n, mergeable }),
       testsChangedSince: async (head, mainSha, ids) => {
         calls.changedReads.push([head, mainSha, ids]);
@@ -542,6 +544,21 @@ test('main has lost the reds a pull request was held by: its branch is updated f
     lines[0],
     /#8165: run 4494 red only on J-campaigns-01#2, J-campaigns-01#3, J-campaigns-01#6, J-campaigns-01#7, .* 4600 is no longer red on; branch updated from main/,
   );
+});
+
+test("main-bisect's revert held only by main's lost reds is rebased onto main, never given a merge commit", async () => {
+  // intafaced #11548 (issue #11559): opened while J-support-public-20 #2 was red on main; #11545 fixed #2, nothing ran its
+  // journeys again, and a merge of main dropped its one-commit exemption. A rebase keeps it one `git revert` commit.
+  const revert = heldPull({
+    number: 11548,
+    user: { login: 'intafaced-mac-agents[bot]', type: 'Bot' },
+    head: { ref: 'revert/auto-1d7106c2e1', sha: PR_SHA, repo: { full_name: REPO } },
+  });
+  const { io, calls } = heldIo({ main: [RED_MAIN, GREEN_MAIN], prs: [{ pr: revert, run: heldPrRun(), rows: CAMPAIGN_ROWS }] });
+  const lines = await heldTick({ repo: REPO, now: H_NOW, io });
+  assert.deepEqual(calls.updated, [], 'no merge commit');
+  assert.deepEqual(calls.rebased, [11548]);
+  assert.match(lines[0], /#11548: .*; rebased onto main, still its one revert commit, a fresh head/);
 });
 
 test('main still red on the steps: nothing moves', async () => {
@@ -733,7 +750,7 @@ test('a pull request that conflicts with main is not sent to GitHub, and a 422 s
   assert.match((await heldTick({ repo: REPO, now: H_NOW, io: moved.io }))[0], /its head moved since it was read \(422\)/);
 });
 
-test("18 Nov replayed: a run's jobs come in pages of 50, so the attempt GitHub answers 502 at per_page=100 is read whole", async () => {
+test("18 Nov replayed: a run's jobs come in pages of 30, so the attempt GitHub answers 502 at per_page=100 is read whole", async () => {
   // Run 44350969050 attempt 2: 71 jobs; GitHub gave 502 on every try at per_page=100 and the jobs at 50, and that one
   // 502 stopped Main trust's revive for every pull request and main (factory red project-state#2548).
   const all = Array.from({ length: 71 }, (_, i) => ({ id: i + 1, name: `shard ${i + 1}` }));
@@ -745,7 +762,7 @@ test("18 Nov replayed: a run's jobs come in pages of 50, so the attempt GitHub a
     const u = new URL(url);
     asked.push(u.pathname + u.search);
     const per = Number(u.searchParams.get('per_page'));
-    if (per >= 100) return new Response('{"message":"Server Error"}', { status: 502 });
+    if (per > 30) return new Response('{"message":"Server Error"}', { status: 502 });
     const page = Number(u.searchParams.get('page') ?? 1);
     const jobs = all.slice((page - 1) * per, page * per);
     return new Response(JSON.stringify({ total_count: all.length, jobs }), { status: 200 });
@@ -757,8 +774,9 @@ test("18 Nov replayed: a run's jobs come in pages of 50, so the attempt GitHub a
       all.map((j) => j.id),
     );
     assert.deepEqual(asked, [
-      '/repos/INTAFACED/intafaced/actions/runs/44350969050/attempts/2/jobs?per_page=50&page=1',
-      '/repos/INTAFACED/intafaced/actions/runs/44350969050/attempts/2/jobs?per_page=50&page=2',
+      '/repos/INTAFACED/intafaced/actions/runs/44350969050/attempts/2/jobs?per_page=30&page=1',
+      '/repos/INTAFACED/intafaced/actions/runs/44350969050/attempts/2/jobs?per_page=30&page=2',
+      '/repos/INTAFACED/intafaced/actions/runs/44350969050/attempts/2/jobs?per_page=30&page=3',
     ]);
   } finally {
     globalThis.fetch = realFetch;
@@ -806,6 +824,59 @@ test('19 Nov replayed (#9093): a spent hourly budget stops the tick and opens no
     answer.headers = { 'x-ratelimit-remaining': '4321' };
     answer.message = 'Resource not accessible by integration';
     assert.equal((await named(await stopOf())).length, 1, 'a missing permission is a refusal to read');
+  } finally {
+    globalThis.fetch = realFetch;
+    if (realToken === undefined) delete process.env.GH_TOKEN;
+    else process.env.GH_TOKEN = realToken;
+  }
+});
+
+test('22 Nov replayed (project-state #3718): the held pass reads on the job token and mints the App token only to update a branch', async () => {
+  // Main trust's held pass at 10:47 UTC on 22 Nov stopped on "API rate limit exceeded for installation" of the App every
+  // agent reads through: it had put the App's token in GH_TOKEN, so each of its reads spent the App's hourly budget.
+  const realFetch = globalThis.fetch;
+  const realToken = process.env.GH_TOKEN;
+  process.env.GH_TOKEN = 'job-token';
+  const asked = [];
+  globalThis.fetch = async (url, init) => {
+    asked.push(`${init.method} ${new URL(url).pathname} ${init.headers.authorization}`);
+    if (init.method === 'PUT') return new Response('{"message":"Updating pull request branch."}', { status: 202 });
+    if (new URL(url).pathname.endsWith('/logs')) return new Response('log', { status: 200 });
+    return new Response(JSON.stringify(new URL(url).pathname.endsWith('/pulls') ? [] : { workflow_runs: [] }), { status: 200 });
+  };
+  let mints = 0;
+  const io = githubIo(REPO, { writeToken: async () => (mints++, 'app-token') });
+  try {
+    await io.openPulls();
+    await io.headRuns('f20569a2d0000000000000000000000000000000');
+    await io.jobLog({ id: 7 });
+    assert.equal(mints, 0, 'a read minted the App token');
+    const r = await io.updateBranch({ number: 9700, head: { sha: 'a'.repeat(40) } });
+    assert.equal(r.ok, true);
+    assert.equal(mints, 1);
+    assert.deepEqual(asked, [
+      'GET /repos/INTAFACED/intafaced/pulls Bearer job-token',
+      'GET /repos/INTAFACED/intafaced/actions/workflows/real-app-journeys.yml/runs Bearer job-token',
+      'GET /repos/INTAFACED/intafaced/actions/jobs/7/logs Bearer job-token',
+      'PUT /repos/INTAFACED/intafaced/pulls/9700/update-branch Bearer app-token',
+    ]);
+    // main-bisect's revert: a rebase on the same App token, on the head it was read at (#11559).
+    asked.length = 0;
+    const head = 'b'.repeat(40);
+    globalThis.fetch = async (url, init) => {
+      asked.push(`${init.method} ${new URL(url).pathname} ${init.headers.authorization} ${JSON.parse(init.body).variables.oid}`);
+      return new Response(JSON.stringify({ data: { updatePullRequestBranch: { pullRequest: { headRefOid: 'c'.repeat(40) } } } }), {
+        status: 200,
+      });
+    };
+    assert.equal((await io.rebaseBranch({ number: 11548, node_id: 'PR_1', head: { sha: head } })).ok, true);
+    assert.deepEqual(asked, [`POST /graphql Bearer app-token ${head}`]);
+    globalThis.fetch = async () => new Response(JSON.stringify({ data: null, errors: [{ message: 'merge conflict' }] }), { status: 200 });
+    const refused = await io.rebaseBranch({ number: 11548, node_id: 'PR_1', head: { sha: head } });
+    assert.deepEqual(
+      [refused.ok, refused.status, notUpdated(refused)],
+      [false, 422, notUpdated({ status: 422, message: 'merge conflict' })],
+    );
   } finally {
     globalThis.fetch = realFetch;
     if (realToken === undefined) delete process.env.GH_TOKEN;

@@ -190,6 +190,7 @@ import { openRefreshToken, sealRefreshToken } from './refresh-grace.js';
 import { credentialsFor, type PasskeyPurpose } from './passkey-purposes.js';
 import type { RankService } from '../rank/rank-service.js';
 import { effectiveIdleSeconds, endOldestBeyondLimit, type SessionLimits } from './session-limits.js';
+import { SELF_FREEZE_REASONS, SUB_ACCOUNT_KINDS } from '@intafaced/contracts/identity-call-schemas';
 
 /**
  * AUTH (§4.1, §9).
@@ -301,10 +302,7 @@ export class AuthError extends Error {
 /** Sign-in's `details` for a non-active account, once the person proved who they are. Only `closed` is final. */
 const accountStateOf = (status: string) => ({ accountState: status === 'closed' ? ('closed' as const) : ('frozen' as const) });
 
-/** Blank / non-integer / out of 1..200 KYC pending queue limit. Never invent 50. */
-export const SELF_FREEZE_REASONS = ['compromise', 'temporary', 'personal'] as const;
 export type SelfFreezeReason = (typeof SELF_FREEZE_REASONS)[number];
-export const SUB_ACCOUNT_KINDS = ['standard', 'managed', 'derivatives', 'spot'] as const;
 export type SubAccountKind = (typeof SUB_ACCOUNT_KINDS)[number];
 /** 5 to 20 letters or digits. */
 export const SUB_ACCOUNT_NICKNAME = /^[A-Za-z0-9]{5,20}$/;
@@ -1048,12 +1046,15 @@ export class AuthService {
     device?: string;
     ip?: string;
     deviceKey?: string | null;
+    /** Throws to refuse the draft's address before any account is made (the invited-list gate). */
+    admit?: (email: string) => void;
   }): Promise<{ session: SessionTokens; accountType: AccountType; referrerId: string | null }> {
     // A code asked for before the list was switched off makes no account while it is off (J-identity-22 #1).
     this.assertCountryListSet();
-    const { userId, draft } = await confirmSignUp(this.signUpDeps(), input, (tx, d) =>
-      this.insertNewUser(tx, { handle: d.handle, email: d.email, password: '', region: d.country }, d.passwordHash),
-    );
+    const { userId, draft } = await confirmSignUp(this.signUpDeps(), input, (tx, d) => {
+      input.admit?.(d.email);
+      return this.insertNewUser(tx, { handle: d.handle, email: d.email, password: '', region: d.country }, d.passwordHash);
+    });
     const session = await this.finishRegistration(userId, {
       handle: draft.handle,
       email: draft.email,
@@ -2894,7 +2895,7 @@ export class AuthService {
   async confirmWebauthnAuthentication(
     identifier: string,
     response: AuthenticationResponseJSON,
-    options: { device?: string; ip?: string } = {},
+    options: { device?: string; ip?: string; deviceKey?: string | null } = {},
   ): Promise<SessionTokens> {
     const rows = PasskeyUserRow.array().parse(
       await this.sql`SELECT id, status, webauthn_creds FROM users WHERE handle = ${identifier} OR email = ${identifier}`,
@@ -2910,7 +2911,14 @@ export class AuthService {
     const held = await this.challenges.take(clientChallenge, 'authentication');
     if (!held || held.userId !== user.id) return refuse();
     await this.verifyAssertionAndAdvanceCounter(user.id, held.challenge, response, refuse, 'signin');
-    return this.issueSession(user.id, { device: options.device, ip: options.ip, mfa: true });
+    const device = await this.gateDevice(user.id, true, options.deviceKey);
+    const session = await this.issueSession(user.id, {
+      device: options.device,
+      ip: options.ip,
+      mfa: true,
+      trustedDeviceId: device.trustedDeviceId,
+    });
+    return device.deviceKey ? { ...session, deviceKey: device.deviceKey } : session;
   }
 
   /**
@@ -3514,7 +3522,17 @@ export class AuthService {
       const heldTier = levels
         .filter((r) => r.status === 'approved')
         .reduce<KycTier>((best, r) => (TIER_ORDER[r.tier] > TIER_ORDER[best] ? r.tier : best), 'none');
-      await markRequested(tx, this.kycCapabilities, { userId: record.userId, tier: record.tier, heldTier, caseId, at: record.createdAt });
+      // A live trading clear keeps its trading capabilities active while the bank's request is reviewed.
+      const tradingCleared = existing.some((r) => r.status === 'approved' && r.reviewed_by === TRADING_CHECKS_REVIEWER);
+      const alsoHeld = tradingCleared ? TRADING_CAPABILITIES : [];
+      await markRequested(tx, this.kycCapabilities, {
+        userId: record.userId,
+        tier: record.tier,
+        heldTier,
+        caseId,
+        at: record.createdAt,
+        alsoHeld,
+      });
       return record;
     });
   }
@@ -4419,3 +4437,4 @@ export function signinPhone(identifier: string): string {
   if (!/^\+[0-9 ()-]+$/.test(trimmed)) return '';
   return `+${trimmed.replace(/\D/g, '')}`;
 }
+export { SUB_ACCOUNT_KINDS };

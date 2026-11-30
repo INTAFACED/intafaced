@@ -1,5 +1,5 @@
 import { formatAmount } from '@intafaced/ledger-client/money';
-import { TRPCError } from '@intafaced/contracts';
+import { TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecords, type RefusalOf } from '@intafaced/contracts/procedure-mount';
 import {
   INDEXER_PROCEDURES,
@@ -384,6 +384,8 @@ export function createIndexerRouter(deps: IndexerRouterDeps) {
               revertReason: row.revertReason,
               transfers: row.transfers.map((transfer) => ({
                 token: { address: transfer.token.address, symbol: transfer.token.symbol, decimals: transfer.token.decimals },
+                from: transfer.from,
+                to: transfer.to,
                 amount: transfer.amount.toString(),
                 direction: directionOf(transfer, address),
               })),

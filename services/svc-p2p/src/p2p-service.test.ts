@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { describe, expect, it, beforeAll, beforeEach, afterAll } from 'vitest';
 import { MemoryEventBus, type Envelope, type EventName, type Payload, type PublishOptions } from '@intafaced/events';
@@ -102,7 +102,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 
   try {
-    const container = await new PostgreSqlContainer(H8A_IMAGE)
+    const container = await testPostgres(H8A_IMAGE)
       .withDatabase('intafaced_h8a_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -541,7 +541,7 @@ describe('svc-p2p escrow', () => {
       });
       expect(await noticeOwed(trade.id)).toBe(false);
       // Nothing is left for the sweep.
-      expect(await p2p.sweepFiatSentNotices(100)).toEqual({ sent: 0, failures: [] });
+      expect(await p2p.sweepFiatSentNotices(100)).toEqual({ sent: 0, handed: [], failures: [] });
       expect(fiatSentNotices()).toHaveLength(1);
     });
 
@@ -829,7 +829,7 @@ describe('svc-p2p escrow', () => {
       expect(fiatSentNotices()).toHaveLength(0);
       expect(await noticeOwed(trade.id)).toBe(true);
 
-      expect(await p2p.sweepFiatSentNotices(100)).toEqual({ sent: 1, failures: [] });
+      expect(await p2p.sweepFiatSentNotices(100)).toEqual({ sent: 1, handed: [trade.id], failures: [] });
       expect(fiatSentNotices()).toHaveLength(1);
       expect(fiatSentNotices()[0]!.idempotencyKey).toBe(`p2p.trade_fiat.sent:${trade.id}`);
       expect(await noticeOwed(trade.id)).toBe(false);
@@ -843,7 +843,7 @@ describe('svc-p2p escrow', () => {
       await p2p.confirmFiatReceived(trade.id, MAKER);
 
       // Released before the notice left: "check the payment before you release" would be wrong now.
-      expect(await p2p.sweepFiatSentNotices(100)).toEqual({ sent: 0, failures: [] });
+      expect(await p2p.sweepFiatSentNotices(100)).toEqual({ sent: 0, handed: [], failures: [] });
       expect(fiatSentNotices()).toHaveLength(0);
       // And it is closed, not owed forever.
       const [row] = await sql<Array<{ handed: boolean; dropped: boolean }>>`

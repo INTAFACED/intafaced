@@ -1,7 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseAmount, formatAmount } from '@intafaced/ledger-client/money';
 import type { MarketDataAdapter, VenueBookSnapshot } from '@intafaced/venue-contracts';
 import type { HttpPort } from '@intafaced/venue-adapter';
@@ -17,6 +14,8 @@ import {
 } from './mark-from-venue.js';
 import { DEFAULT_MIN_BEST_LEVEL_NOTIONAL, depthRequirement } from './mark-from-depth.js';
 import type { MarkSource } from './liquidation-tick.js';
+import { bootTrade } from '../__tests__/entry.js';
+import { tradeEnvWith } from './testing/doors.js';
 
 /** One wei. The smallest order the ledger's 18-decimal scale can express. */
 const DUST = '0.000000000000000001';
@@ -227,14 +226,6 @@ describe('createVenueMarketDataAdapter', () => {
     expect(a!.venue.kind).toBe('external-cex');
     expect(a!.venue.sequencedDepth).toBe(true);
     expect(createVenueMarketDataAdapter('  OKX-SPOT  ')!.venue.id).toBe('okx-spot');
-  });
-
-  it('boot warn and env comments list okx-spot now that the factory knows it', () => {
-    const root = dirname(fileURLToPath(import.meta.url));
-    const indexSrc = readFileSync(join(root, '../index.ts'), 'utf8');
-    const envSrc = readFileSync(join(root, '../env.ts'), 'utf8');
-    expect(indexSrc).toMatch(/Supported: binance-spot, bybit-spot, okx-spot/);
-    expect(envSrc).toMatch(/`binance-spot`, `bybit-spot`, `okx-spot`/);
   });
 
   it('the three ids resolve to DIFFERENT adapters — a median of one is not a check', () => {
@@ -705,4 +696,29 @@ describe('markSourceFromMaintainedVenueBook', () => {
     expect(await cfg!.source.markPrice({ marketId: 'm1', at: observedAt })).toBe('101');
     expect(snapshotBook).not.toHaveBeenCalled();
   });
+});
+
+describe('the boot warning and the env name the venues the factory knows, okx-spot included', () => {
+  it('an unknown TRADE_VENUE_MARK_VENUE boots with venue mark off and a warning listing every id the factory builds', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    let warned: string[] = [];
+    try {
+      const booted = await bootTrade({ TRADE_VENUE_MARK_VENUE: 'not-a-venue', TRADE_VENUE_MARK_SYMBOLS: 'm1:BTC/USDT' });
+      warned = warn.mock.calls.map((args) => String(args[0])).filter((line) => line.includes('TRADE_VENUE_MARK_VENUE='));
+      const health = (await (await booted.request('/health')).json()) as { futuresJobs: { venueMarkConfigured: unknown } };
+      await booted.close();
+      expect(health.futuresJobs.venueMarkConfigured).toBe(false);
+    } finally {
+      warn.mockRestore();
+    }
+    expect(warned).toHaveLength(1);
+    const named = /Supported: (.*)$/.exec(warned[0]!)?.[1]?.split(', ') ?? [];
+    expect(named).toEqual(['binance-spot', 'bybit-spot', 'okx-spot']);
+    // Each id the warning names is one the factory builds, and the env carries it to the boot unchanged.
+    for (const id of named) {
+      expect(createVenueMarketDataAdapter(id)?.venue.id, id).toBe(id);
+      expect(tradeEnvWith({ TRADE_VENUE_MARK_VENUE: id }).TRADE_VENUE_MARK_VENUE, id).toBe(id);
+    }
+    expect(createVenueMarketDataAdapter('not-a-venue')).toBeNull();
+  }, 60_000);
 });

@@ -10,6 +10,7 @@ import { bpsText } from './desk';
 import { daysSince, MODE_WORD, roomLeft } from './LeaderDirectory';
 import { useLive } from './live';
 import { AccountBadge, Freshness, InfoNote, ModeNav, RefusalNote } from './parts';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 const METRIC_WORD: Record<LeaderProfile['metrics'][number]['key'], string> = {
   publishedReturn: 'Published return',
@@ -53,7 +54,7 @@ export function LeaderPage({ leaderRef, onFollow }: { leaderRef: string; onFollo
       header: t('State'),
       cell: (r) => <Badge tone={r.state === 'open' ? 'lime' : 'neutral'}>{r.state === 'open' ? t('Open') : t('Closed')}</Badge>,
     },
-    { id: 'opened', header: t('Opened'), value: (r) => (r.openedAt ? new Date(r.openedAt).toLocaleString() : t('Before this record')) },
+    { id: 'opened', header: t('Opened'), value: (r) => (r.openedAt ? localeDateTime(new Date(r.openedAt)) : t('Before this record')) },
     {
       id: 'entry',
       header: t('Entry price'),
@@ -102,7 +103,7 @@ export function LeaderPage({ leaderRef, onFollow }: { leaderRef: string; onFollo
   if (profile.status === 'error' && profile.failure) {
     return (
       <Page width="full" className="cb-page" landmark={false}>
-        <ModeNav active="copy" />
+        <ModeNav />
         <PageHeader title={t('Leader')} actions={back} />
         <RefusalNote failure={profile.failure} retry={profile.reload} />
       </Page>
@@ -111,7 +112,7 @@ export function LeaderPage({ leaderRef, onFollow }: { leaderRef: string; onFollo
 
   return (
     <Page width="full" className="cb-page" landmark={false}>
-      <ModeNav active="copy" />
+      <ModeNav />
       <PageHeader
         title={leader?.displayName ?? t('Leader')}
         description={t('What the platform published about this leader, and the leader’s own trades.')}

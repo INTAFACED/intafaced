@@ -1,7 +1,8 @@
 import type { ResearchProvenance as Provenance } from '@intafaced/contracts/agents-research';
 import { usePreferences } from '../../shared/preferences';
-import { Details } from './common';
+import { Details } from './catalogue-parts';
 import { researchProvenanceCopy } from './research-provenance-copy';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * Where a Navigator research answer's facts came from (RC-agents-09; J-agents-10 #4), as svc-agents built it: the
@@ -11,11 +12,14 @@ import { researchProvenanceCopy } from './research-provenance-copy';
  */
 
 function observed(at: string, preferences: ReturnType<typeof usePreferences>) {
-  return new Intl.DateTimeFormat(preferences.language, {
-    dateStyle: 'medium',
-    timeStyle: 'medium',
-    ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
-  }).format(new Date(at));
+  return dateTimeFormatter(
+    {
+      dateStyle: 'medium',
+      timeStyle: 'medium',
+      ...(preferences.timeZone === 'device' ? {} : { timeZone: preferences.timeZone === 'UTC+8' ? 'Asia/Singapore' : 'UTC' }),
+    },
+    preferences.language,
+  ).format(new Date(at));
 }
 
 /** The reply, sentence by sentence as the service read it, with each unsupported sentence marked. */
@@ -27,7 +31,7 @@ export function ResearchReply({ text, provenance }: { text: string; provenance: 
     .map((s) => s.trim())
     .filter(Boolean);
   return (
-    <p data-testid="more-body" className="more-body">
+    <p data-testid="more-body" className="lt-pre-wrap">
       {sentences.map((sentence, index) => (
         <span key={index}>
           {index > 0 ? ' ' : null}

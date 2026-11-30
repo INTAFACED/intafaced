@@ -14,7 +14,7 @@
     reason = "a test: a failure is the point"
 )]
 
-mod support;
+use crate::support;
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -671,6 +671,7 @@ fn a_freeze_or_thaw_without_approval_ids_refuses_and_writes_nothing() {
     assert!(approvals.seen.lock().unwrap().is_empty());
     assert!(state(d.store()).frozen);
 
+    let prior = state(d.store());
     let (status, b) = call(
         &d,
         "POST",
@@ -682,7 +683,18 @@ fn a_freeze_or_thaw_without_approval_ids_refuses_and_writes_nothing() {
     assert_eq!(b.get("frozen"), Some(&Json::Bool(false)));
     assert_eq!(b.get("reason"), Some(&Json::Null));
     assert_eq!(b.get("confirmOperatorId"), Some(&Json::str(APPROVER)));
-    assert_eq!(approvals.seen.lock().unwrap()[0].3, "posting_unfreeze");
+    // The thaw is bound to the empty payload, its target and the version the door read first, as the stack's
+    // proposal binds it (tooling/scripts/local-test-gates.test.mjs).
+    assert_eq!(
+        approvals.seen.lock().unwrap()[0],
+        (
+            "appr-1".to_owned(),
+            "op-1".to_owned(),
+            approval::payload_hash("ledger.unfreeze", &[]),
+            "posting_unfreeze".to_owned(),
+            prior.changed_at_precise
+        )
+    );
 }
 
 #[test]
@@ -826,4 +838,55 @@ fn the_clock_door_answers_412_unset_503_past_the_bound_and_200_within_it() {
     let (status, b) = call(&d, "GET", "/operator/integrity/clock", treasury(), "");
     assert_eq!((status, b.get("ok")), (200, Some(&Json::Bool(true))));
     assert_eq!(b.get("code"), Some(&Json::Null));
+}
+
+// The approving founder may submit the action the other founder proposed: the confirming operator is then the
+// proposer, never the caller a second time (#10113).
+const PROPOSER: &str = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+
+#[test]
+fn a_thaw_submitted_by_the_approving_founder_names_the_proposer_and_thaws() {
+    let Some(db) = migrated() else { return };
+    let d = door(
+        &db,
+        Arc::default(),
+        Box::new(Shared(stub(Some(OPERATOR), Some(true)))),
+        None,
+        system_ms,
+    );
+    freeze::write(d.store(), halt("drift", CHECKER)).unwrap();
+    let (status, body) = call(
+        &d,
+        "POST",
+        "/operator/unfreeze",
+        treasury(),
+        r#"{"approvalId":"appr-1","operationId":"op-1"}"#,
+    );
+    assert_eq!(status, 200, "{body:?}");
+    assert_eq!(body.get("confirmOperatorId"), Some(&Json::str(PROPOSER)));
+    assert_eq!(body.get("frozen"), Some(&Json::Bool(false)));
+    assert!(!state(d.store()).frozen);
+}
+
+#[test]
+fn a_freeze_submitted_by_the_approver_names_the_proposer_as_the_confirming_operator() {
+    let Some(db) = migrated() else { return };
+    let d = door(
+        &db,
+        Arc::default(),
+        Box::new(Shared(stub(Some(OPERATOR), None))),
+        None,
+        system_ms,
+    );
+    let (status, body) = call(
+        &d,
+        "POST",
+        "/operator/freeze",
+        treasury(),
+        r#"{"reason":"suspected USDT chain drift","approvalId":"appr-1","operationId":"op-1"}"#,
+    );
+    assert_eq!(status, 200, "{body:?}");
+    assert_eq!(body.get("actor"), Some(&Json::str(OPERATOR)));
+    assert_eq!(body.get("confirmOperatorId"), Some(&Json::str(PROPOSER)));
+    assert!(state(d.store()).frozen);
 }

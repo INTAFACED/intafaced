@@ -12,15 +12,23 @@ import {
   type AcademyGradeReportFile,
 } from '@intafaced/contracts/academy-grade-reports';
 import {
-  founderCall,
   parseWith,
   type FounderCallContext,
   type FounderCallResult,
   partFrom,
   type PartLabels,
   explainRefusal,
+  founderRecordRead,
 } from '@/lib/desk';
 import type { GradebookDeskReply, GradebookView } from './gradebook-model';
+import {
+  ACADEMY_ADMIN_COURSE_GRADE_REPORTS,
+  ACADEMY_ADMIN_GRADE_REPORT_FILE,
+  ACADEMY_ADMIN_MAKE_GRADE_REPORT,
+  ACADEMY_ADMIN_COURSE_GRADEBOOK,
+  ACADEMY_ADMIN_SAVE_GRADING_POLICY,
+  ACADEMY_ADMIN_SAVE_LATE_POLICY,
+} from '@intafaced/contracts/academy-admin-records';
 
 /**
  * A course's grading policy and gradebook as the signed-in founder (AC-assignments-04). svc-academy records the founder
@@ -42,8 +50,8 @@ const readReportFile = parseWith(academyGradeReportFileSchema);
 
 export async function loadGradebook(ctx: FounderCallContext, courseId: string): Promise<GradebookView> {
   const [book, stored] = await Promise.all([
-    founderCall(ctx, 'academy', 'admin.courseGradebook', 'GET', { courseId }, readGradebook),
-    founderCall(ctx, 'academy', 'admin.courseGradeReports', 'GET', { courseId }, readReports),
+    founderRecordRead(ctx, ACADEMY_ADMIN_COURSE_GRADEBOOK, { courseId }, readGradebook),
+    founderRecordRead(ctx, ACADEMY_ADMIN_COURSE_GRADE_REPORTS, { courseId }, readReports),
   ]);
   return { gradebook: partFrom(book, (d) => d, ACADEMY), reports: partFrom(stored, (d) => d, ACADEMY), asOf: new Date().toISOString() };
 }
@@ -54,7 +62,7 @@ export async function loadGradeReportFile(
   courseId: string,
   n: number,
 ): Promise<{ file: AcademyGradeReportFile } | { status: number; reply: GradebookDeskReply }> {
-  const result = await founderCall(ctx, 'academy', 'admin.gradeReportFile', 'GET', { courseId, n }, readReportFile);
+  const result = await founderRecordRead(ctx, ACADEMY_ADMIN_GRADE_REPORT_FILE, { courseId, n }, readReportFile);
   return result.kind === 'ok' && result.data ? { file: result.data } : refusal(result);
 }
 
@@ -97,7 +105,7 @@ export async function changeGradebook(
   if (op === 'makeReport') {
     const asked = academyMakeGradeReportInputSchema.safeParse(input);
     if (!asked.success) return { why: 'Which course, and which report number?' };
-    const made = await founderCall(ctx, 'academy', 'admin.makeGradeReport', 'POST', asked.data, readReport);
+    const made = await founderRecordRead(ctx, ACADEMY_ADMIN_MAKE_GRADE_REPORT, asked.data, readReport);
     if (made.kind !== 'ok' || !made.data) return refusal(made);
     // A retried or stale request for a number already made answers that stored report: the time says when it was made.
     return { status: 200, reply: { ok: true, what: `grade report ${made.data.n} made at ${made.data.madeAt}`, report: made.data } };
@@ -106,7 +114,7 @@ export async function changeGradebook(
     const late = academySaveLatePolicyInputSchema.safeParse(input);
     if (!late.success)
       return { why: input.policy === null ? 'Say why you are clearing the late policy, in up to 500 characters.' : LATE_WHY };
-    const saved = await founderCall(ctx, 'academy', 'admin.saveLatePolicy', 'POST', late.data, readGradebook);
+    const saved = await founderRecordRead(ctx, ACADEMY_ADMIN_SAVE_LATE_POLICY, late.data, readGradebook);
     if (saved.kind !== 'ok' || !saved.data) return refusal(saved);
     // svc-academy writes nothing when the course already holds what was sent: the revision read is still the one stored.
     const what =
@@ -119,7 +127,7 @@ export async function changeGradebook(
   }
   const parsed = academySaveGradingPolicyInputSchema.safeParse(input);
   if (!parsed.success) return { why: WHY };
-  const saved = await founderCall(ctx, 'academy', 'admin.saveGradingPolicy', 'POST', parsed.data, readGradebook);
+  const saved = await founderRecordRead(ctx, ACADEMY_ADMIN_SAVE_GRADING_POLICY, parsed.data, readGradebook);
   if (saved.kind !== 'ok' || !saved.data) return refusal(saved);
   return { status: 200, reply: { ok: true, what: 'grading policy saved', gradebook: saved.data } };
 }

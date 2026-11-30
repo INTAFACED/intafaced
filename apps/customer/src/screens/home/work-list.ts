@@ -53,13 +53,16 @@ export const HOME_CONFIG_UNWIRED = 'home.config_unwired' as const;
 /** Home's owner values were read but refused or not understood. */
 export const HOME_CONFIG_FAILED = 'home.config_failed' as const;
 
+/** An owner's answer broke the contract or held another owner's kind: the whole answer is dropped. */
+export const WORK_ITEMS_INVALID = 'home.work_items_invalid' as const;
+
 /**
  * An owner's raw answer as a source read: it must parse as the contract and hold only that owner's kinds, else the
  * whole answer is dropped (a row another owner should answer for is never shown on this one's word).
  */
 export function sourceAnswer(source: WorkItemSource, answer: unknown): SourceRead {
   const parsed = workItemsOutputSchema.safeParse(answer);
-  if (!parsed.success || !ownsAll(source, parsed.data)) return { state: 'failed', code: 'home.work_items_invalid' };
+  if (!parsed.success || !ownsAll(source, parsed.data)) return { state: 'failed', code: WORK_ITEMS_INVALID };
   return { state: 'ready', items: parsed.data.items };
 }
 
@@ -119,6 +122,17 @@ export function needsYouShown(list: WorkList): NeedsYouShown {
 export function shownInNeedsYou(notice: { kind: string; params: Readonly<Record<string, unknown>> }, shown: NeedsYouShown | null): boolean {
   const key = notice.params.noticeKey;
   return shown !== null && notice.kind === NEW_DEVICE_NOTICE_KIND && typeof key === 'string' && shown.noticeKeys.has(key);
+}
+
+/**
+ * The rows "Needs you" draws: every item, except that new-device sign-ins ask once, by the newest. Each one reads the
+ * same ("a new device signed in; if this wasn't you, open Security") and leads to the same room, where every device is
+ * listed to confirm or remove, so a second row only repeats the first. The inbox still leaves every one of their notices
+ * to this list (`needsYouShown` reads all the items).
+ */
+export function rowsShown(items: readonly WorkItem[]): WorkItem[] {
+  const first = items.findIndex((item) => item.kind === 'new_device');
+  return items.filter((item, at) => item.kind !== 'new_device' || at === first);
 }
 
 /** A ratio from the owner's record ("0.8512", where 1 is 100%) as the percent it reads as ("85.12%"), without a float. */

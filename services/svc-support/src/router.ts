@@ -1,8 +1,11 @@
 import { routingProcedures } from './desk-routing-router.js';
 import type { DeskRouting } from './desk-routing.js';
 import { TRPCError } from '@trpc/server';
+import { AuthError } from '@intafaced/auth';
 import { WithdrawalFreezes } from './withdrawal-freeze.js';
 import { withdrawalFreezeProcedures } from './withdrawal-freeze-router.js';
+import { AccountFreezes } from './account-freeze.js';
+import { accountFreezeProcedures } from './account-freeze-router.js';
 import { MemoryLinkBook, TicketLinks } from './ticket-links.js';
 import { ticketLinkProcedures } from './ticket-links-router.js';
 import { guestProcedures } from './guest-router.js';
@@ -14,6 +17,7 @@ import { safetyRouter } from './safety-router.js';
 import { MemorySafetyBook, SafetyCases } from './safety-cases.js';
 import type { GuestRequests } from './guest-requests.js';
 import { z } from 'zod';
+import type { SupportAttachment } from '@intafaced/contracts';
 import {
   SUPPORT_CATEGORY_UNKNOWN,
   SUPPORT_CATEGORY_GUIDED,
@@ -21,22 +25,13 @@ import {
   supportTicketCategorySchema,
   kbAudienceChangesInputSchema,
   supportKbAudienceChangeListSchema,
-  type SupportAttachment,
-  publicProcedure,
-  router,
-  scopedProcedure,
-  supportChartsLookupInputSchema,
-  supportChartsLookupSchema,
-  supportAttachmentIdInputSchema,
-  supportAttachmentSchema,
-  supportAwaitingMineSchema,
   supportTicketSchema,
-  supportTicketStatusSchema,
   supportViewDeleteInputSchema,
-  supportViewListSchema,
-  supportViewSaveInputSchema,
   supportViewSchema,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/support';
+import { supportAttachmentIdInputSchema, supportAttachmentSchema } from '@intafaced/contracts/support-attachments';
+import { supportAwaitingMineSchema } from '@intafaced/contracts/support-awaiting';
+import { publicProcedure, router, scopedProcedure } from '@intafaced/contracts/trpc';
 import { MemoryContactBook, type ContactBook } from './contact-channels.js';
 import { contactProcedures } from './contact-router.js';
 import type { AttachmentMeta } from './store.js';
@@ -51,6 +46,7 @@ import { DeskMacros, MemoryMacroBook } from './desk-macros.js';
 import { macroProcedures } from './desk-macros-router.js';
 import { MemoryCheckBook, VerificationChecks } from './verification-checks.js';
 import { verificationCheckProcedures } from './verification-checks-router.js';
+import { MemoryReadGrantBook, ReadGrants } from './read-grants.js';
 import { mapRequestForm, requestFormProcedures } from './request-forms-router.js';
 import { MemoryKbLibraryBook, type KbLibraryBook } from './kb-library.js';
 import { kbLibraryProcedures } from './kb-library-router.js';
@@ -127,20 +123,11 @@ import {
 } from '@intafaced/contracts/support-customer-procedures';
 import { SUPPORT_DESK_ATTACH_OPS, SUPPORT_DESK_ATTACHMENT_DOWNLOAD_OPS } from '@intafaced/contracts/support-desk-settings-procedures';
 import { SLA_POLICY_STALE, SLA_TARGETS_UNSET } from './response-targets.js';
-
-const queueEntrySchema = z.object({
-  ticketId: z.string().guid(),
-  userId: z.string().guid(),
-  category: z.string().min(1),
-  status: supportTicketStatusSchema,
-  subject: z.string().min(1),
-  score: z.number().finite(),
-  ageMs: z.number().nonnegative(),
-  createdAt: z.string().datetime(),
-  timingKind: z.literal('score_not_promise'),
-  sla: z.literal(false),
-  responseDue: z.object({ dueAt: z.string().datetime(), targetMinutes: z.number().int().positive() }).nullable(),
-});
+import { queueEntrySchema } from '@intafaced/contracts/support-call-schemas';
+import { SUPPORT_LIST_QUEUE } from '@intafaced/contracts/support-list-queue-procedures';
+import { SUPPORT_VIEWS_LIST } from '@intafaced/contracts/support-views-list-procedures';
+import { SUPPORT_TICKET_CHARTS_LOOKUP } from '@intafaced/contracts/support-ticket-charts-lookup-procedures';
+import { SUPPORT_VIEWS_SAVE } from '@intafaced/contracts/support-views-save-procedures';
 
 /** The caller a scoped procedure has already checked; a missing one is refused, never assumed. */
 function principalOf<P>(principal: P | null | undefined): P {
@@ -155,13 +142,10 @@ const responseTargetPolicySchema = z.object({
   updatedAt: z.string().datetime().nullable(),
 });
 
-const queueResultSchema = z.discriminatedUnion('status', [
-  z.object({ status: z.literal('ok'), entries: z.array(queueEntrySchema) }),
-  z.object({ status: z.literal('empty') }),
-]);
-
 export function mapError(err: unknown): never {
   if (err instanceof SupportError) throw supportTrpcError(err);
+  // A guard's refusal (a missing scope) is the 403 the scoped doors answer, with its code on `cause`.
+  if (err instanceof AuthError) throw new TRPCError({ code: 'FORBIDDEN', message: err.message, cause: err });
   throw err;
 }
 
@@ -205,11 +189,16 @@ export function createSupportRouter(
   freezes: WithdrawalFreezes = new WithdrawalFreezes(support, null),
   /** A request's links to the customer's own records (J-support-public-20 #1). Left out, every link refuses unverifiable. */
   links: TicketLinks = new TicketLinks(new MemoryLinkBook(), support, null, null),
+  /** The customer's grants for support to read, and the reads under them (J-support-public-20 #2). Left out, no owner is wired. */
+  reads: ReadGrants = new ReadGrants({ book: new MemoryReadGrantBook(), support, linkedWithdrawals: async () => [] }),
+  /** Account freezes asked from a request (J-support-public-20 #7). Left out, no identity is wired and each ask refuses. */
+  accountFreezes: AccountFreezes = new AccountFreezes(support, null),
 ) {
   const helpCentreOpen = helpCentreGate(helpCentre);
   return router({
     ...chatProcedures(chat, mapError),
     ...withdrawalFreezeProcedures(freezes, mapError),
+    ...accountFreezeProcedures(accountFreezes),
     ...macroProcedures(macros),
     ...(routing ? routingProcedures(routing, support) : {}),
     ...contactProcedures(contact, support),
@@ -222,7 +211,7 @@ export function createSupportRouter(
     ...kbReviewProcedures(kbAuthoring, kbLibrary),
     ...guestProcedures(guests, mapError),
     ...kbSegmentProcedures(kbSegmentCap),
-    ...verificationCheckProcedures(checks),
+    ...verificationCheckProcedures(checks, reads),
     ...ticketLinkProcedures(links, mapError),
     ...officialChannelProcedures(officialChannels),
     safety: safetyRouter(safety),
@@ -496,10 +485,9 @@ export function createSupportRouter(
      * `userId` is refused rather than silently dropped, as on `accountState`. One `charts_lookup` trail row is written
      * before anything is read; when it does not land the lookup is refused.
      */
-    ticketChartsLookup: scopedProcedure('support:ops')
-      .input(supportChartsLookupInputSchema)
-      .output(supportChartsLookupSchema)
-      .query(async ({ ctx, input }) => {
+    ticketChartsLookup: mountRecord(
+      SUPPORT_TICKET_CHARTS_LOOKUP,
+      async ({ ctx, input }) => {
         try {
           const principal = principalOf(ctx.principal);
           requireSupportOps(principal);
@@ -507,7 +495,9 @@ export function createSupportRouter(
         } catch (err) {
           mapError(err);
         }
-      }),
+      },
+      supportRefusal,
+    ),
 
     /** Escalate with a case file. Refuses when nothing was read. No money. */
     escalate: mountRecord(
@@ -609,27 +599,9 @@ export function createSupportRouter(
     ),
 
     /** Stage-2 — prioritised operator queue (open/pending only). */
-    listQueue: scopedProcedure('support:ops')
-      .input(
-        z
-          .object({
-            /**
-             * Page size. Optional here so omit reaches the service named
-             * refuse (`support.queue_list_limit_unset`) instead of a Zod
-             * "Required" that looks like a typo. Blank is not 100; pass 100
-             * explicitly when that is the page you want.
-             */
-            limit: z.number().int().positive().max(500).optional(),
-            /** Only tickets carrying this label. */
-            label: z.string().max(200).optional(),
-            filter: z.unknown().optional(),
-            sort: z.unknown().nullable().optional(),
-            q: z.string().max(200).optional(),
-          })
-          .optional(),
-      )
-      .output(queueResultSchema)
-      .query(async ({ ctx, input }) => {
+    listQueue: mountRecord(
+      SUPPORT_LIST_QUEUE,
+      async ({ ctx, input }) => {
         try {
           requireSupportOps(ctx.principal!);
           const asked = input?.filter !== undefined || (input?.sort !== undefined && input.sort !== null) || Boolean(input?.q?.trim());
@@ -656,7 +628,9 @@ export function createSupportRouter(
         } catch (err) {
           mapError(err);
         }
-      }),
+      },
+      supportRefusal,
+    ),
 
     /** The desk's response targets (SP-sla-01): the first-reply target in minutes, or null, and whether it is on. */
     responseTargets: scopedProcedure('support:ops')
@@ -1169,29 +1143,32 @@ export function createSupportRouter(
     ),
 
     /** Saved filters this operator may open, and whether the owner has set a cap. */
-    viewsList: scopedProcedure('support:ops')
-      .output(supportViewListSchema)
-      .query(async ({ ctx }) => {
+    viewsList: mountRecord(
+      SUPPORT_VIEWS_LIST,
+      async ({ ctx }) => {
         try {
           requireSupportOps(ctx.principal!);
           return await support.listDeskViews(ctx.principal!.userId);
         } catch (err) {
           mapError(err);
         }
-      }),
+      },
+      supportRefusal,
+    ),
 
     /** Create or replace one view. Keyed by the caller's id, the name and the revision they read. */
-    viewsSave: scopedProcedure('support:ops')
-      .input(supportViewSaveInputSchema)
-      .output(supportViewSchema)
-      .mutation(async ({ ctx, input }) => {
+    viewsSave: mountRecord(
+      SUPPORT_VIEWS_SAVE,
+      async ({ ctx, input }) => {
         try {
           requireSupportOps(ctx.principal!);
           return await support.saveDeskView({ actorId: ctx.principal!.userId, ...input });
         } catch (err) {
           mapError(err);
         }
-      }),
+      },
+      supportRefusal,
+    ),
 
     viewsDelete: scopedProcedure('support:ops')
       .input(supportViewDeleteInputSchema)

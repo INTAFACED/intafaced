@@ -18,7 +18,11 @@ vi.mock('./use-alerts', () => ({
     state: { status: 'ready', items: reads.items, evaluation: { markSource: 'live', canFire: true, code: null } },
     reload: () => undefined,
   }),
-  useAlertMarkets: () => ({ status: 'ready', markets: [{ id: 'm1', label: 'BTC/USDT', quote: 'USDT' }] }),
+  useAlertMarkets: () => ({
+    status: 'ready',
+    markets: [{ id: 'm1', symbol: 'BTC/USDT', label: 'BTC/USDT', quote: 'USDT', tickSize: '0.01' }],
+    tradable: [{ id: 'm1', symbol: 'BTC/USDT', label: 'BTC/USDT', quote: 'USDT', tickSize: '0.01' }],
+  }),
 }));
 vi.mock('./use-triggers', () => ({
   useTriggers: () => ({
@@ -174,7 +178,8 @@ describe('a stop the platform made, and a modified time', () => {
     await mount();
     const rows = [...host.querySelectorAll('[data-testid="alert-row"]')];
     const muted = (name: string) =>
-      rows.find((r) => r.querySelector('[data-testid="nf-title"]')?.textContent === name)!.querySelector('.nf-muted')!.textContent;
+      rows.find((r) => r.querySelector('[data-testid="nf-title"]')?.textContent === name)!.querySelector('[data-testid="alert-dates"]')!
+        .textContent;
     expect(muted('edited')).toContain('Modified ');
     expect(muted('untouched')).not.toContain('Modified');
     expect(muted('ended')).not.toContain('Modified');

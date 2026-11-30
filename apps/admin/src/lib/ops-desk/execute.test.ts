@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { DeskRequest } from '@/lib/desk/approval-packet';
+import type { DeskRequest } from '@/lib/desk';
 import { opsExecute, readAmbassadorAnswer, readCardStatusAnswer, readResidencyAnswer } from './execute';
 
 const FOUNDER = '11111111-1111-4111-8111-111111111111';
@@ -18,6 +18,17 @@ const ctx = {
 };
 const ids = { approvalId: 'appr_1', operationId: 'op_1' };
 const ok = (data: unknown) => Response.json({ result: { data } });
+// svc-academy's whole answer for one ambassador (ACADEMY_FREEZE_AMBASSADOR's output), in the state named.
+const ambassadorRow = (status: 'frozen' | 'active') => ({
+  userId: USER,
+  status,
+  appointedBy: FOUNDER,
+  appointedAt: '2026-01-01T00:00:00.000Z',
+  frozenAt: status === 'frozen' ? '2026-01-02T00:00:00.000Z' : null,
+  frozenBy: status === 'frozen' ? FOUNDER : null,
+  freezeReason: status === 'frozen' ? 'conduct complaint under review' : null,
+  confirmOperatorId: 'x',
+});
 const err = (status: number, message: string, code?: string) =>
   Response.json(
     { error: { message, code: -32603, data: { code: 'X', httpStatus: status, ...(code ? { cause: { code } } : {}) } } },
@@ -132,7 +143,7 @@ describe('academy ambassador freeze and unfreeze', () => {
   const freeze: DeskRequest = { kind: 'academy.ambassador.freeze', userId: USER, reason: 'conduct complaint under review' };
   const unfreeze: DeskRequest = { kind: 'academy.ambassador.unfreeze', userId: USER };
   it('freeze sends the reason and ids and needs the record to say frozen', async () => {
-    const fn = vi.fn(async (_u: string, _i?: RequestInit) => ok({ userId: USER, status: 'frozen', confirmOperatorId: 'x' }));
+    const fn = vi.fn(async (_u: string, _i?: RequestInit) => ok(ambassadorRow('frozen')));
     vi.stubGlobal('fetch', fn);
     expect(await opsExecute(ctx)(freeze, ids)).toMatchObject({ ok: true });
     const [url, init] = fn.mock.calls[0]!;
@@ -140,7 +151,7 @@ describe('academy ambassador freeze and unfreeze', () => {
     expect(JSON.parse(String(init!.body))).toEqual({ userId: USER, reason: 'conduct complaint under review', ...ids });
   });
   it('unfreeze sends no reason and needs the record to say active', async () => {
-    const fn = vi.fn(async (_u: string, _i?: RequestInit) => ok({ userId: USER, status: 'active' }));
+    const fn = vi.fn(async (_u: string, _i?: RequestInit) => ok(ambassadorRow('active')));
     vi.stubGlobal('fetch', fn);
     expect(await opsExecute(ctx)(unfreeze, ids)).toMatchObject({ ok: true });
     const [url, init] = fn.mock.calls[0]!;
@@ -163,10 +174,25 @@ describe('academy ambassador freeze and unfreeze', () => {
   });
 });
 
+// svc-academy's whole answers (each record's answer schema, which the door's answers are replayed against): a fake
+// answer carries every field the real one does.
+const AT = '2026-10-17T02:00:00.000Z';
+const ambassador = (over: Record<string, unknown>) => ({
+  userId: USER,
+  status: 'active',
+  appointedBy: USER,
+  appointedAt: AT,
+  frozenAt: null,
+  frozenBy: null,
+  freezeReason: null,
+  confirmOperatorId: 'x',
+  ...over,
+});
+
 describe('academy appoint ambassador', () => {
   const appoint: DeskRequest = { kind: 'academy.ambassador.appoint', userId: USER };
   it('sends the person and both approval ids as the founder, and needs the record to say active', async () => {
-    const fn = vi.fn(async (_u: string, _i?: RequestInit) => ok({ userId: USER, status: 'active', confirmOperatorId: 'x' }));
+    const fn = vi.fn(async (_u: string, _i?: RequestInit) => ok(ambassador({})));
     vi.stubGlobal('fetch', fn);
     expect(await opsExecute(ctx)(appoint, ids)).toMatchObject({ ok: true });
     const [url, init] = fn.mock.calls[0]!;
@@ -226,8 +252,20 @@ describe('academy appoint ambassador', () => {
 describe('academy residency decision', () => {
   const APPLICATION = '5a3b9c10-1111-4222-8333-444455556666';
   const decide = (decision: 'accepted' | 'rejected'): DeskRequest => ({ kind: 'academy.residency.decide', id: APPLICATION, decision });
+  const residency = (status: 'accepted' | 'rejected') => ({
+    id: APPLICATION,
+    userId: USER,
+    cohortSlug: 'cohort',
+    statement: 'a statement',
+    status,
+    appliedAt: AT,
+    decidedAt: AT,
+    decidedBy: USER,
+    decisionNote: null,
+    confirmOperatorId: 'x',
+  });
   it('sends the application, the decision and both approval ids, and needs the record to carry that decision', async () => {
-    const fn = vi.fn(async (_u: string, _i?: RequestInit) => ok({ id: APPLICATION, status: 'accepted', confirmOperatorId: 'x' }));
+    const fn = vi.fn(async (_u: string, _i?: RequestInit) => ok(residency('accepted')));
     vi.stubGlobal('fetch', fn);
     expect(await opsExecute(ctx)(decide('accepted'), ids)).toMatchObject({ ok: true });
     const [url, init] = fn.mock.calls[0]!;
@@ -237,12 +275,12 @@ describe('academy residency decision', () => {
   it('rejected is sent as rejected; an answer that says the opposite is unknown, not success', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => ok({ id: APPLICATION, status: 'accepted' })),
+      vi.fn(async () => ok(residency('accepted'))),
     );
     expect(await opsExecute(ctx)(decide('rejected'), ids)).toMatchObject({ ok: false, refusal: { changed: 'unknown' } });
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => ok({ id: APPLICATION, status: 'rejected' })),
+      vi.fn(async () => ok(residency('rejected'))),
     );
     expect(await opsExecute(ctx)(decide('rejected'), ids)).toMatchObject({ ok: true });
   });

@@ -14,11 +14,14 @@
 //! asset registry's doors (the `assets` slice, `assets.rs`), the history doors (the `history` slice, `history.rs`),
 //! `/operator/reconcile` (the `reconcile` slice, `reconcile.rs`), the account and transaction reads (the `balances`
 //! slice, `crate::balances`), the five report doors (the `reports` slice, `crate::reports`), the ledger desk's reads
-//! and account metadata writes (the `desk` slice, `desk.rs` over `crate::desk`) and svc-ops' five reads (the
-//! `ops-reads` slice, `crate::ops_reads`).
+//! and account metadata writes (the `desk` slice, `desk.rs` over `crate::desk`), svc-ops' five reads (the
+//! `ops-reads` slice, `crate::ops_reads`), `post` (the `posting` slice, `crate::posting`), `postRecipe` (the
+//! `post-recipe` slice, `crate::posting::recipe_door`) and the reconciliation control doors (the `controls` slice,
+//! `controls.rs` over `crate::controls`).
 
 mod assets;
 mod callers;
+mod controls;
 mod desk;
 mod freeze;
 mod history;
@@ -29,6 +32,7 @@ pub use callers::DOOR_CALLERS;
 use std::sync::{Arc, LazyLock};
 
 use service_kit::json::{self, Json};
+use service_kit::metrics::{GaugeSample, Metrics};
 use service_kit::s2s::Mode;
 use service_kit::s2s_verify::{self, BodyBind, Incoming, ServiceVerifier};
 use service_kit::schema::{self, Outcome as Parsed, Schema, Value};
@@ -42,7 +46,7 @@ use crate::freeze::Bus;
 use crate::errors::{self, Failure};
 use crate::refines::LedgerRefines;
 
-/// The slices the port is cut into (`PORT.md`, `## Slices`): which one owes a call past the door.
+/// The slices the port is cut into (`README.md`, `## Slices`): which one owes a call past the door.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Slice {
     Store,
@@ -75,7 +79,7 @@ impl Slice {
         Slice::Desk,
     ];
 
-    /// The slice's name in `PORT.md`.
+    /// The slice's name in `README.md`.
     pub fn name(self) -> &'static str {
         match self {
             Slice::Store => "store",
@@ -114,6 +118,9 @@ pub enum Input {
     Body(&'static str),
     /// An operator write: `schema.parse(body ?? {})`; a refusal is `guarded`'s 400 with the error's message.
     BodyOrEmpty(&'static str),
+    /// A reconciliation control door: `schema.safeParse(body ?? {})`; a refusal is `invalidControl`'s 400, each issue's
+    /// message joined by `; `.
+    ControlBody(&'static str),
     /// An operator write: `schema.parse(body)`, an absent body included; a refusal as [`Input::BodyOrEmpty`]'s.
     OperatorBody(&'static str),
     /// An operator lookup: `schema.safeParse(<from the path or query>)`; a refusal is 400 with the door's sentence.
@@ -374,7 +381,7 @@ pub const ROUTES: [Route; 44] = [
         Input::None,
         Assets,
     ),
-    // The control doors check their source, then their input: both the reconcile slice's.
+    // The control doors (`operator-http.ts`): each parses its body, or `{}` when it is absent.
     op(
         "GET",
         "/operator/reconciliation/controls",
@@ -386,29 +393,41 @@ pub const ROUTES: [Route; 44] = [
         "POST",
         "/operator/reconciliation/controls/runs",
         ControlList,
-        Input::None,
+        Input::ControlBody("controlRuns"),
         Controls,
     ),
     op(
         "POST",
         "/operator/reconciliation/controls",
         Treasury,
-        Input::None,
+        Input::ControlBody("controlDefine"),
         Controls,
     ),
     op(
         "POST",
         "/operator/reconciliation/controls/update",
         Treasury,
-        Input::None,
+        Input::ControlBody("controlUpdate"),
         Controls,
     ),
     op(
         "POST",
         "/operator/reconciliation/controls/run",
         Treasury,
-        Input::None,
+        Input::ControlBody("controlRunInput"),
         Controls,
+    ),
+];
+
+/// The routes born in Rust, after the TypeScript service was recorded and deleted: the wire recording holds none of
+/// them (`tests/wire_replay.rs` holds [`ROUTES`] to it), so each is proved by its own Postgres suite.
+pub const RUST_ROUTES: [Route; 1] = [
+    // An operator's corrective reversal, built by the ledger from the stored original (`crate::reversal`).
+    s2s(
+        "operatorReverse",
+        "/trpc/operatorReverse",
+        Input::Body("operatorReverse"),
+        Posting,
     ),
 ];
 
@@ -458,12 +477,18 @@ pub struct DoorConfig {
     pub indexer_url: Option<String>,
     /// The wire every outgoing call goes through.
     pub fetch: Arc<dyn service_kit::http::Fetch>,
+    /// The `posting` slice: its bus, custody switch and engine settings.
+    pub posting: crate::posting::Posting,
+    /// The `controls` slice: the outside side of a control (`reconciliationSourcesFrom` over the rail URLs).
+    pub reconciliation_sources: Arc<dyn crate::controls::sources::Sources>,
 }
 
 /// The door.
 pub struct LedgerDoor {
     cfg: DoorConfig,
     ids: RequestIds,
+    /// The process's request metrics, served at `GET /metrics` (`registerMetrics` in `index.ts`).
+    metrics: Metrics,
 }
 
 /// The recorded input schemas and which part each door starts at.
@@ -600,6 +625,7 @@ fn find(method: &str, path: &str) -> Option<(&'static Route, Vec<(&'static str, 
     let segments: Vec<&str> = path.split('/').collect();
     ROUTES
         .iter()
+        .chain(RUST_ROUTES.iter())
         .filter(|r| r.method == method || (method == "HEAD" && r.method == "GET"))
         .find_map(|r| {
             let pattern: Vec<&str> = r.path.split('/').collect();
@@ -656,12 +682,18 @@ impl LedgerDoor {
         Ok(LedgerDoor {
             cfg,
             ids: RequestIds::new(),
+            metrics: Metrics::default(),
         })
     }
 
     /// The book every slice reads and writes.
     pub fn store(&self) -> &crate::db::Store {
         &self.cfg.store
+    }
+
+    /// The `posting` slice's parts, for the outbox relay the binary drives.
+    pub fn posting(&self) -> &crate::posting::Posting {
+        &self.cfg.posting
     }
 
     /// `sql.end()`.
@@ -791,6 +823,32 @@ impl LedgerDoor {
         if route.slice == Slice::Assets {
             return Outcome::Answer(self.assets_service(door, body_value(body)));
         }
+        // Posting judges the caller the door proved, so both posting doors are answered here rather than past the door.
+        let caller = if auth.scheme == Some("keypair") {
+            crate::posting::gate::Caller::Bound(service)
+        } else {
+            crate::posting::gate::Caller::Legacy(Some(service))
+        };
+        let mode = match keys.map(|k| k.mode) {
+            Some(Mode::Keypair) => "keypair",
+            _ => "dual",
+        };
+        if route.slice == Slice::PostRecipe {
+            let sent = match body {
+                Body::Absent => None,
+                Body::Parsed(j) => Some(j),
+            };
+            return match crate::posting::recipe_door::answer(
+                &self.cfg.store,
+                &self.cfg.posting,
+                Some(&caller),
+                mode,
+                sent,
+            ) {
+                Ok(receipt) => answer((200, receipt)),
+                Err(failure) => answer(errors::http_error(&failure)),
+            };
+        }
         let Input::Body(name) = route.input else {
             return self.past_the_door(route, door, &Value::Undefined, body);
         };
@@ -803,6 +861,24 @@ impl LedgerDoor {
             return answer(errors::http_error(&crate::history::page_socket(f).into()));
         }
         match parse(name, body_value(body)) {
+            Ok(Parsed::Ok(input)) if door == "operatorReverse" => answer(crate::reversal::answer(
+                &self.cfg.store,
+                &self.cfg.posting,
+                &input,
+            )),
+            Ok(Parsed::Ok(input)) if route.slice == Slice::Posting => {
+                let parsed = input.to_json().unwrap_or(Json::Null);
+                match crate::posting::post(
+                    &self.cfg.store,
+                    &self.cfg.posting,
+                    Some(&caller),
+                    mode,
+                    &parsed,
+                ) {
+                    Ok(ack) => answer((200, ack)),
+                    Err(failure) => answer(errors::http_error(&failure)),
+                }
+            }
             Ok(Parsed::Ok(input)) => self.past_the_door(route, door, &input, body),
             Ok(Parsed::Issues(issues)) => {
                 answer(errors::http_error(&Failure::Zod(schema::message(&issues))))
@@ -861,14 +937,17 @@ impl LedgerDoor {
                 Outcome::Answer(self.desk_door(route, &principal, &input, body, params, request_id))
             }
             Slice::Reconcile => Outcome::Answer(self.reconcile_door(&principal, &input)),
+            Slice::Controls => {
+                Outcome::Answer(self.controls_door(route, &principal, &input, request_id))
+            }
             slice => Outcome::Owed(slice),
         };
         match route.input {
             Input::None | Input::Body(_) => past(Value::Undefined),
-            Input::BodyOrEmpty(name) | Input::OperatorBody(name) => {
+            Input::BodyOrEmpty(name) | Input::OperatorBody(name) | Input::ControlBody(name) => {
                 let value = match body {
                     Body::Absent | Body::Parsed(Json::Null)
-                        if matches!(route.input, Input::BodyOrEmpty(_)) =>
+                        if !matches!(route.input, Input::OperatorBody(_)) =>
                     {
                         Value::from_json(&Json::Object(Vec::new()))
                     }
@@ -877,6 +956,10 @@ impl LedgerDoor {
                 };
                 match parse(name, value) {
                     Ok(Parsed::Ok(input)) => past(input),
+                    Ok(Parsed::Issues(issues)) if matches!(route.input, Input::ControlBody(_)) => {
+                        let joined: Vec<&str> = issues.iter().map(schema::Issue::message).collect();
+                        answer(errors::operator_failed(&joined.join("; ")))
+                    }
                     Ok(Parsed::Issues(issues)) => {
                         answer(errors::operator_failed(&schema::message(&issues)))
                     }
@@ -1003,5 +1086,14 @@ impl Door for LedgerDoor {
     /// `/health` and `/ready` read the freeze from the book, so the door answers them, not the kit's fixed bodies.
     fn status(&self, req: &Request<'_>) -> Option<Response> {
         Some(self.handle_as(req, &self.ids.next()))
+    }
+
+    fn metrics(&self) -> Option<&Metrics> {
+        Some(&self.metrics)
+    }
+
+    /// `reconcileGauges(await ledger.lastVerified())`, read from the book on each scrape.
+    fn gauges(&self) -> Result<Vec<GaugeSample>, String> {
+        crate::metrics::gauges(&self.cfg.store)
     }
 }
