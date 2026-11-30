@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from 'react';
+import { PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_DECLARE } from '@intafaced/contracts/pay-custody-deposit-procedures';
 import { PAY_DEPOSIT_WALLET_TYPES, type PayDepositWalletType, type PayTravelRuleField } from '@intafaced/contracts/pay-custody-deposit';
 import { Button } from '../../shared/ui';
 import { displayAmount } from '../../shared/money';
-import { writeContract } from '../../shared/contract-call';
 import { useSession } from '../session';
 import { ReportedTime } from './bank-context';
 import { depositRecordsCopy } from './deposit-records-copy';
-import { depositTravelRuleDeclare, useDepositTravelRule, type DepositTravelRuleView } from './deposit-reads';
+import { useDepositTravelRule, type DepositTravelRuleView } from './deposit-reads';
 
 /** svc-pay's refusals this form explains in its own words; any other reads as the service wrote it. */
 const REFUSALS = ['travel_rule.fields_missing', 'travel_rule.cipher_unwired', 'travel_rule.deposit_state_refused'] as const;
@@ -93,7 +93,7 @@ function DeclarationForm({ view, onDeclared }: { view: DepositTravelRuleView; on
     setSending(true);
     setProblem(null);
     const fields = Object.fromEntries(view.requiredFields.map((f) => [f, values[f]!.trim()]));
-    const result = await writeContract(api, depositTravelRuleDeclare, { depositId: view.depositId, walletType, fields });
+    const result = await api.call(PAY_CUSTODY_DEPOSIT_TRAVEL_RULE_DECLARE, { depositId: view.depositId, walletType, fields });
     setSending(false);
     if (result.ok) {
       onDeclared();

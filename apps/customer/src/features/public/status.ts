@@ -1,31 +1,16 @@
 import { z } from 'zod';
+import { NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISHED } from '@intafaced/contracts/notify-status-page-procedures';
 import { marketSchema } from '@intafaced/exchange-contract/schemas';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import type { Fetcher } from '../../data/poll';
 import { NOTIFY_STATUS_PAGE_READ } from '@intafaced/contracts/notify-status-page-procedures';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
-import {
-  statusChallengeMet,
-  statusChallengeSchema,
-  statusChallengeText,
-  statusLinkInputSchema,
-  statusSubscribeInputSchema,
-  statusSubscribeResultSchema,
-  statusSubscriptionPolicySchema,
-  statusSubscriptionSchema,
-  statusSubscriptionUpdateInputSchema,
-  type StatusChallenge,
-} from '@intafaced/contracts/status-subscriptions';
+import { statusChallengeMet, statusChallengeText, type StatusChallenge } from '@intafaced/contracts/status-subscriptions';
 import { readStatusFeed, type StatusFeed } from '../../shared/notify-reads';
 import { maintenanceOf, upcomingMaintenanceSchema, type MaintenanceWindowSoon } from '../../shared/market-maintenance';
-import { contractProcedure, readContract } from '../../shared/contract-call';
 import { venueDoorOff, venueModeOf, type VenueMarketStates } from '../../data/venue-market-states';
 import type { Loadable } from '../../data/types';
-import {
-  publishedPostmortemSchema,
-  publishedPostmortemsInputSchema,
-  statusLifecycleSchema,
-} from '@intafaced/contracts/customer-public-status';
+import { publishedPostmortemSchema, statusLifecycleSchema } from '@intafaced/contracts/customer-public-status';
 
 export type MaintenanceWindow = StatusFeed['maintenance'][number];
 
@@ -133,11 +118,6 @@ export function statusPageFetcher(api: ApiClient): Fetcher<StatusPage> {
 
 export type PublishedPostmortem = z.infer<typeof publishedPostmortemSchema>;
 
-const statusPostmortemsRead = contractProcedure('notify', 'statusPage.postmortems.published', {
-  input: publishedPostmortemsInputSchema,
-  output: z.array(publishedPostmortemSchema),
-});
-
 /** The most svc-notify answers in one read (POSTMORTEMS_LIST_MAX). */
 const POSTMORTEMS_READ_MAX = 200;
 
@@ -146,35 +126,8 @@ const POSTMORTEMS_READ_MAX = 200;
  * 200: more than the incidents of the 90 days /status lists are likely to carry.
  */
 export function statusPostmortemsFetcher(api: ApiClient): Fetcher<PublishedPostmortem[]> {
-  return (signal) => readContract(api, statusPostmortemsRead, { limit: POSTMORTEMS_READ_MAX }, { signal });
+  return (signal) => api.call(NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISHED, { limit: POSTMORTEMS_READ_MAX }, { signal });
 }
-
-export const statusSubscriptionPolicy = contractProcedure('notify', 'statusPage.subscriptions.policy', {
-  output: statusSubscriptionPolicySchema,
-});
-export const statusSubscriptionChallenge = contractProcedure('notify', 'statusPage.subscriptions.challenge', {
-  output: statusChallengeSchema,
-});
-export const statusSubscribe = contractProcedure('notify', 'statusPage.subscriptions.subscribe', {
-  input: statusSubscribeInputSchema,
-  output: statusSubscribeResultSchema,
-});
-export const statusSubscriptionConfirm = contractProcedure('notify', 'statusPage.subscriptions.confirm', {
-  input: statusLinkInputSchema,
-  output: statusSubscriptionSchema.extend({ manageToken: z.string() }),
-});
-export const statusSubscriptionGet = contractProcedure('notify', 'statusPage.subscriptions.get', {
-  input: statusLinkInputSchema,
-  output: statusSubscriptionSchema,
-});
-export const statusSubscriptionUpdate = contractProcedure('notify', 'statusPage.subscriptions.update', {
-  input: statusSubscriptionUpdateInputSchema,
-  output: statusSubscriptionSchema,
-});
-export const statusUnsubscribe = contractProcedure('notify', 'statusPage.subscriptions.unsubscribe', {
-  input: statusLinkInputSchema,
-  output: statusSubscriptionSchema,
-});
 
 /**
  * Finds a nonce whose sha256 over `token:nonce` starts with the challenge's zero bits. Runs in the browser with the
