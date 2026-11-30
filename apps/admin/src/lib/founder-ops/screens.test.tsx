@@ -178,6 +178,26 @@ describe('fraud read validation and rendering', () => {
       { id: claimed.id, status: 'claimed' },
     ]);
   });
+  it('names who claimed a review and when, in the queue and the detail (#11917)', () => {
+    const claimedAt = new Date(now.getTime() - 5 * 60_000).toISOString();
+    const claimed = { ...sample, status: 'claimed', claimedBy: 'operator-7', claimedAt };
+    const rows = parseFraud([claimed]);
+    expect(rows).toMatchObject([{ status: 'claimed', claimedBy: 'operator-7', claimedAt }]);
+    const screen = SCREENS.find((s) => s.id === 'F30')!;
+    const data = { readAt: now.toISOString(), userId: USER, expiresAt: session.expiresAt, fraud: { kind: 'ok' as const, data: rows! } };
+    const queue = renderToStaticMarkup(<FounderScreenView screen={screen} data={data} path="/fraud" />);
+    expect(queue).toContain('Claimed by operator-7');
+    const detailScreen = SCREENS.find((s) => s.route === '/fraud/:id')!;
+    const detail = renderToStaticMarkup(
+      <FounderScreenView screen={detailScreen} data={data} path="/fraud/review-1" resourceId="review-1" />,
+    );
+    expect(detail).toContain('Claimed by operator-7');
+    expect(detail).toContain(claimedAt);
+  });
+  it('refuses a claimed review with no claimant, and a claimant on an open one', () => {
+    expect(parseFraud([{ ...sample, status: 'claimed', claimedBy: null, claimedAt: null }])).toBeNull();
+    expect(parseFraud([{ ...sample, status: 'open', claimedBy: 'operator-7', claimedAt: now.toISOString() }])).toBeNull();
+  });
   it('does not turn unavailable into zero or empty', () => {
     const screen = SCREENS.find((s) => s.id === 'F30')!;
     const html = renderToStaticMarkup(
