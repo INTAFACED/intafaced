@@ -308,6 +308,16 @@ describe.skipIf(!available)('airdrop distributions (J-campaigns-13)', () => {
     expect(await mine(EVE)).toMatchObject({ standing: 'counted', equity: '0', share: '0', rewardKey: null, state: null });
   });
 
+  it('the tick runs an airdrop activated before its start time, whose stored state is still scheduled (#10260)', async () => {
+    const c = await live();
+    await db!.sql`UPDATE campaigns.campaigns SET state = 'scheduled' WHERE id = ${c.id}`;
+    equities.set(ANN, '100');
+    await joinedThenSnapshot(c.id, [ANN]);
+    await distributions.tick();
+    expect((await intents(c.id)).map((r) => [r.account_id, r.amount])).toEqual([[ANN, '0.050000000000000000']]);
+    await reconciles(c.id);
+  });
+
   it('leaves out an account that joined after the snapshot', async () => {
     const c = await live();
     equities.set(ANN, '10').set(BEN, '10');
