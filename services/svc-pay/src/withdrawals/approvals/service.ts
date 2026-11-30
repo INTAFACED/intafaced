@@ -4,6 +4,7 @@ import type { BankApproverEligibilityPort } from '@intafaced/contracts';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { PayError } from '../../payment-service.js';
+import { WithdrawalQuoteError } from '../quotes/errors.js';
 import type { UserMoneyService } from '../../user-money-service.js';
 import { WithdrawalApprovalError } from './errors.js';
 import type {
@@ -123,6 +124,16 @@ const COLUMNS = `id, user_id, client_ref, asset_id, amount::text AS amount, rail
 
 /** A rail or ledger outcome nobody knows yet. The request stays `approved` and the same terms run again. */
 const RETRYABLE = new Set(['pay.ledger_outcome_unknown', 'pay.rail_outcome_unknown']);
+/**
+ * The code of a refusal that ends a request: the withdrawal door said no, and asking again with the same frozen terms would
+ * say no again. A quote refusal counts (expired, used by another withdrawal, for other terms), except an unwired quote
+ * store, which may answer later. Null for an outcome nobody knows yet, which keeps the request `approved` for a retry.
+ */
+function finalRefusal(error: unknown): string | null {
+  if (error instanceof PayError) return RETRYABLE.has(error.code) ? null : error.code;
+  if (error instanceof WithdrawalQuoteError) return error.code === 'withdrawal_quote.unwired' ? null : error.code;
+  return null;
+}
 /** A release that finds the withdrawal already past cancelling has nothing left to give back. */
 const NOTHING_TO_RELEASE = new Set(['pay.withdrawal_not_cancellable', 'pay.withdrawal_not_found']);
 
@@ -317,9 +328,8 @@ export class WithdrawalApprovalService {
       try {
         await this.deps.money.hold(terms(request));
       } catch (error) {
-        if (error instanceof PayError && !RETRYABLE.has(error.code)) {
-          await this.finish(request.id, ['pending'], 'failed', userId, error.code);
-        }
+        const refused = finalRefusal(error);
+        if (refused) await this.finish(request.id, ['pending'], 'failed', userId, refused);
         throw error;
       }
     }
@@ -446,7 +456,10 @@ export class WithdrawalApprovalService {
     const note = (requestId: string, error: unknown) =>
       result.failures.push({
         requestId,
-        code: error instanceof PayError || error instanceof WithdrawalApprovalError ? error.code : 'unexpected',
+        code:
+          error instanceof PayError || error instanceof WithdrawalApprovalError || error instanceof WithdrawalQuoteError
+            ? error.code
+            : 'unexpected',
       });
 
     const due = await this.deps.sql<Array<{ id: string }>>`
@@ -504,11 +517,12 @@ export class WithdrawalApprovalService {
     try {
       await this.deps.money.execute(terms(request));
     } catch (error) {
-      if (!(error instanceof PayError) || RETRYABLE.has(error.code)) throw error;
-      if (error.code === 'pay.withdrawal_canceled') {
-        await this.finish(request.id, ['approved'], 'canceled', request.user_id, error.code);
+      const refused = finalRefusal(error);
+      if (!refused) throw error;
+      if (refused === 'pay.withdrawal_canceled') {
+        await this.finish(request.id, ['approved'], 'canceled', request.user_id, refused);
       } else {
-        await this.finish(request.id, ['approved'], 'failed', request.user_id, error.code);
+        await this.finish(request.id, ['approved'], 'failed', request.user_id, refused);
         await this.release((await this.byId(this.deps.sql, request.id))!);
       }
       throw error;
@@ -639,6 +653,8 @@ export class WithdrawalApprovalService {
       rail: r.rail,
       destination: r.destination,
       clientRef: r.client_ref,
+      networkId: r.network_id,
+      quoteRef: r.quote_ref,
       teamAccountId: r.team_account_id,
       requiredApprovals: r.required_approvals,
       approvalCount: counts?.n ?? 0,

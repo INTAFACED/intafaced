@@ -75,6 +75,9 @@ export const requestViewSchema = z.object({
   rail: z.string(),
   destination: z.object({ kind: z.string(), ref: z.string() }),
   clientRef: z.string(),
+  /** A send out of the platform's network and accepted fee quote, so an approver sees where it goes; null for any other. */
+  networkId: z.string().nullable(),
+  quoteRef: z.string().nullable(),
   teamAccountId: id,
   requiredApprovals: z.number().int(),
   approvalCount: z.number().int(),

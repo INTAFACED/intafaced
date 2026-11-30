@@ -52235,6 +52235,12 @@
           "clientRef": {
             "type": "string"
           },
+          "networkId": {
+            "type": ["string", "null"]
+          },
+          "quoteRef": {
+            "type": ["string", "null"]
+          },
           "teamAccountId": {
             "type": "string",
             "format": "uuid",
@@ -52294,6 +52300,8 @@
           "rail",
           "destination",
           "clientRef",
+          "networkId",
+          "quoteRef",
           "teamAccountId",
           "requiredApprovals",
           "approvalCount",
@@ -52384,6 +52392,12 @@
           "clientRef": {
             "type": "string"
           },
+          "networkId": {
+            "type": ["string", "null"]
+          },
+          "quoteRef": {
+            "type": ["string", "null"]
+          },
           "teamAccountId": {
             "type": "string",
             "format": "uuid",
@@ -52443,6 +52457,8 @@
           "rail",
           "destination",
           "clientRef",
+          "networkId",
+          "quoteRef",
           "teamAccountId",
           "requiredApprovals",
           "approvalCount",
@@ -52539,6 +52555,12 @@
             "clientRef": {
               "type": "string"
             },
+            "networkId": {
+              "type": ["string", "null"]
+            },
+            "quoteRef": {
+              "type": ["string", "null"]
+            },
             "teamAccountId": {
               "type": "string",
               "format": "uuid",
@@ -52598,6 +52620,8 @@
             "rail",
             "destination",
             "clientRef",
+            "networkId",
+            "quoteRef",
             "teamAccountId",
             "requiredApprovals",
             "approvalCount",

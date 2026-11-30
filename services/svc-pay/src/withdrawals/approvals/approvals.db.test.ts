@@ -558,6 +558,7 @@ describe('multi-approval withdrawals (real Postgres)', () => {
     const OUT_ADDRESS = '0x00000000000000000000000000000000000000aa';
     let sent: WithdrawalTerms[];
     let outService: WithdrawalApprovalService;
+    let wired: UserMoneyService;
 
     beforeEach(() => {
       const sendOut = new SendOutDoor({
@@ -566,7 +567,7 @@ describe('multi-approval withdrawals (real Postgres)', () => {
         destinations: { check: async () => ({ state: 'ready', destinationId: null, coolingOffEndsAt: null }) },
       });
       const cryptoRail = new CryptoNativeAdapter({ chain: new MemoryChain(), secret: SECRET, minConfirmations: 2, toleranceSeconds: 300 });
-      const wired = new UserMoneyService(db.sql, ledger, new RailRegistry([cryptoRail]), {
+      wired = new UserMoneyService(db.sql, ledger, new RailRegistry([cryptoRail]), {
         operatorCreditRails: [],
         sendOut,
         claimGuards: createWithdrawalApprovalGuards({ now: () => clock }),
@@ -592,7 +593,7 @@ describe('multi-approval withdrawals (real Postgres)', () => {
     it('a request naming its network and quote is accepted, and its approvals send exactly those', async () => {
       await outService.setPolicy('founder', policy());
       const req = await outService.propose(USER, sendAsk());
-      expect(req.status).toBe('pending');
+      expect(req).toMatchObject({ status: 'pending', networkId: 'base-sepolia', quoteRef: 'q:1' });
       await outService.approve(A1, req.id);
       expect(sent).toEqual([]);
       await outService.approve(A2, req.id);
@@ -602,6 +603,29 @@ describe('multi-approval withdrawals (real Postgres)', () => {
       // The same client reference on another network or quote is another withdrawal, never a retry of this one.
       await expect(code(outService.propose(USER, sendAsk({ networkId: 'ethereum' })))).resolves.toBe('withdrawal_approval.conflict');
       await expect(code(outService.propose(USER, sendAsk({ quoteRef: 'q:2' })))).resolves.toBe('withdrawal_approval.conflict');
+    });
+
+    it('a quote the withdrawal door refuses at execute ends the request as failed, never left approved to retry', async () => {
+      // The real door this time: the quote "q:1" was never issued, so accepting it in the claim refuses not_found.
+      const real = new WithdrawalApprovalService({ sql: db.sql, money: approvalMoneyOf(wired), eligibility: team, now: () => clock });
+      await real.setPolicy('founder', policy());
+      const req = await real.propose(USER, sendAsk());
+      await real.approve(A1, req.id);
+      await expect(code(real.approve(A2, req.id))).rejects.toMatchObject({ code: 'withdrawal_quote.not_found' });
+      expect(await real.get(USER, req.id)).toMatchObject({ status: 'failed', failureCode: 'withdrawal_quote.not_found' });
+      expect(await real.settleDue('system')).toMatchObject({ resumed: 0, failures: [] });
+      expect(await rowOf('w-out')).toBeUndefined();
+      expect(await availableOf()).toBe('100');
+    });
+
+    it('a quote refused while placing the hold at submission fails the request and holds nothing', async () => {
+      const real = new WithdrawalApprovalService({ sql: db.sql, money: approvalMoneyOf(wired), eligibility: team, now: () => clock });
+      await real.setPolicy('founder', policy({ holdAtSubmit: true }));
+      await expect(code(real.propose(USER, sendAsk()))).rejects.toMatchObject({ code: 'withdrawal_quote.not_found' });
+      const [r] = await db.sql<Array<{ status: string; failure_code: string | null }>>`
+        SELECT status, failure_code FROM pay.withdrawal_approval_requests WHERE user_id = ${USER} AND client_ref = 'w-out'`;
+      expect(r).toEqual({ status: 'failed', failure_code: 'withdrawal_quote.not_found' });
+      expect(await availableOf()).toBe('100');
     });
 
     it('a request naming no network, or no quote, is refused at submission and leaves no request', async () => {
