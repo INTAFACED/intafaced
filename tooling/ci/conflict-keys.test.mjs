@@ -11,13 +11,16 @@ import {
   insertsWithTarget,
   judge,
   resolveTable,
-  rustBoundValues,
-  rustSqlText,
   scan,
   schemaFromSql,
   targetText,
   unabsorbedKeys,
 } from './conflict-keys.mjs';
+import * as conflictKeys from './conflict-keys.mjs';
+
+// The Rust readers came with #11797's fix; read off the module so this file still loads on the code before it, where
+// the crate test below fails by its own assertion.
+const { rustBoundValues, rustSqlText } = conflictKeys;
 
 /** What the check says about one source file against one service's migrations: the open keys per insert. */
 function check(migrations, source) {
