@@ -143,9 +143,10 @@ const containsSetTimeout = (node) => {
 };
 // What a fixed wait in a test becomes. A record's expiry or window passing: age that record with the TEST age door
 // (agePast, the test-age helper in apps/customer/tests/real-app). Something that happens: await its locator, response or event.
-// A unit test's timer: vi.useFakeTimers(). Proving nothing happens for a while has no event: keep the wait and say why.
+// A unit test's timer: vi.useFakeTimers(). Proving a timer's worker did nothing: run one pass of it through its service's
+// signed job door (jobPass) and check what the pass did. Only a wait no pass replaces is kept, with its reason.
 const waitFix = (rule) =>
-  `an expiry or window: age the record with agePast (the test-age helper in apps/customer/tests/real-app; a service with TEST_AGE_DOOR in tooling/scripts/local-stack-services has the door, another mounts packages/service-kit test-age-door.ts first); an outcome: await its locator, response or event; a unit test's timer: vi.useFakeTimers(); proving nothing happens: keep the wait with \`// oxlint-disable-next-line garden/${rule} -- why\``;
+  `an expiry or window: age the record with agePast (the test-age helper in apps/customer/tests/real-app; a service with TEST_AGE_DOOR in tooling/scripts/local-stack-services has the door, another mounts packages/service-kit test-age-door.ts first); an outcome: await its locator, response or event; a unit test's timer: vi.useFakeTimers(); proving a timer's worker did nothing: run one pass through its service's signed job door with jobPass (apps/customer/tests/real-app/job-pass.mjs; export the service's pass there, as botPass is) and check what the pass did; a wait no pass replaces: keep it with \`// oxlint-disable-next-line garden/${rule} -- why\``;
 const SLEEP_CALLS = new Set(['sleep', 'delay', 'wait', 'pause', 'waitMs']);
 const noRealClockWaitInTests = {
   meta: { type: 'problem', docs: { description: 'Tests wait on an event or a fake clock, never on the wall clock.' } },
