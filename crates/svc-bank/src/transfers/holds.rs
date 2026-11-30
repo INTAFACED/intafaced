@@ -611,7 +611,7 @@ fn place(d: &Deps<'_>, row: &Hold, now: Instant) -> Result<(), Refusal> {
     if claimed.is_empty() {
         return Ok(());
     }
-    let tx_id = match super::post_customer(d, "payReceivedHold", &hold_input(row), &key) {
+    let tx_id = match super::moves::post_customer(d, "payReceivedHold", &hold_input(row), &key) {
         Ok(tx) => tx.id,
         Err(err) => match d.ledger.tx_by_key(&key).map_err(Refusal::Other)? {
             Some(booked) => booked.id,
@@ -717,7 +717,7 @@ fn finish(d: &Deps<'_>, row: &Hold, now: Instant) -> Result<Hold, Refusal> {
         ));
     }
     // Each recipe is named in this call, so `pnpm scan:custody` reads it.
-    let posted = super::post_customer(
+    let posted = super::moves::post_customer(
         d,
         if done == "returned" {
             "payReceivedReturn"

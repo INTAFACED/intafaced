@@ -5,8 +5,8 @@
 //! (`transfers/booked-transfer.ts`). The router's half: the destination gate (`router/shared.ts` `gateDestination`,
 //! `hideDestinationDetail`) and the caller's own figures on a refusal for too little money (`insufficient-funds.ts`).
 //!
-//! The money posts through svc-ledger's `bankTransfer` recipe (`super::post_customer`), or, when the partner bank holds both
-//! people's money, as ONE partner move under the same business key. If this crashes after the post and before the
+//! The money posts through svc-ledger's `bankTransfer` recipe ([`post_customer`]), or, when the partner bank holds
+//! both people's money, as ONE partner move under the same business key. If this crashes after the post and before the
 //! answer, nobody's funds are stranded: the movement is booked under its key and a retry with the same id is answered
 //! with it.
 
@@ -338,6 +338,25 @@ pub fn is_ledger_insufficient(r: &Refusal) -> bool {
     matches!(r, Refusal::Trpc(e) if e.cause.as_deref() == Some(LEDGER_INSUFFICIENT))
 }
 
+/// The slice's one door to svc-ledger's recipes: every recipe it posts moves a customer balance, so with the custodial
+/// layer off the post is refused `bank.no_partner_bank` on the only attempt, before svc-ledger is asked. A free
+/// function in a posting site, so `pnpm scan:custody` reads each recipe named at its calls.
+pub fn post_customer(
+    d: &Deps<'_>,
+    recipe: &str,
+    input: &service_kit::json::Json,
+    key: &str,
+) -> Result<crate::spaces::ports::LedgerTx, crate::spaces::ports::PostFailure> {
+    if d.partner.custody_layer != "on" {
+        return Err(crate::spaces::ports::PostFailure::Coded {
+            code: super::NO_PARTNER_BANK.to_owned(),
+            message: super::NO_PARTNER_BANK_MESSAGE.to_owned(),
+            attempts: 1,
+        });
+    }
+    d.ledger.post_recipe(recipe, input, key)
+}
+
 /// `recipes.bankTransfer` on svc-ledger's recipe door: `amount` out of `from` and into `to` under
 /// `bank.transfer.<keySpace>:<transferId>:<occurrence>`.
 pub fn post_bank_transfer(
@@ -358,7 +377,7 @@ pub fn post_bank_transfer(
         ("kind", Json::str(kind_of(key_space))),
         ("keySpace", Json::str(key_space)),
     ]);
-    super::post_customer(
+    post_customer(
         d,
         "bankTransfer",
         &input,
