@@ -1336,8 +1336,11 @@ test(`${J} #10 a USD-quoted pair and an equity-class market: the quote label rea
   // Each desk names its quote USD.
   await openVenueDesk(page, who, `/trade/spot/${usd.symbol}`, walletKey);
   await expect(page.getByTestId('dk-pair')).toHaveText(`${usd.base}/USD`);
-  await openVenueDesk(page, who, `/trade/spot/${eq.symbol}`, walletKey);
-  await expect(page.getByTestId('dk-pair')).toHaveText(`${eq.base}/USD`);
+  // A second tab of the same browser, with its own TEST wallet (a page holds one wallet).
+  const eqTab = await page.context().newPage();
+  await openVenueDesk(eqTab, who, `/trade/spot/${eq.symbol}`, walletKey);
+  await expect(eqTab.getByTestId('dk-pair')).toHaveText(`${eq.base}/USD`);
+  await eqTab.close();
 
   // The markets list labels each pair's quote /USD, and names the equity market's class on its row (the token pair has none).
   await page.goto('/trade');
