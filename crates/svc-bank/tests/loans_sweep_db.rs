@@ -889,7 +889,7 @@ fn finishes_a_pending_rung_that_already_has_a_ledger_tx_while_the_loan_is_liquid
 // Reconciliation
 
 #[test]
-fn the_reserve_identity_holds_funded_minus_bad_debt_equals_reserve_plus_outstanding_independent() {
+fn the_reserve_identity_holds_funded_equals_reserve_plus_outstanding_independent() {
     let Some(k) = kit() else { return };
     k.fund_reserve("USDT", "100000");
     k.fund(BORROWER, "BTC", "1");
