@@ -134,7 +134,7 @@ export function CardProgrammeDesk({
 }) {
   if (desk.kind === 'failed')
     return (
-      <div className="dk-stack" data-testid="card-programme-desk">
+      <div className="dk-stack">
         <h2>Card programme</h2>
         <PartFailed part={desk} testId="cp-failed" />
       </div>
