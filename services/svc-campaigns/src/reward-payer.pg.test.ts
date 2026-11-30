@@ -844,5 +844,17 @@ if (!db) {
       expect(world.transfers).toEqual([]);
       await reconciles('20');
     });
+
+    it('reaches payable rewards behind a wallet-short reward', async () => {
+      await seed('50', '5');
+      const tooLarge = await claimed();
+      const payable = await claimed({ reward: { asset: 'USDC', amount: '1' } });
+
+      await payer.pass(1);
+      await payer.pass(1);
+
+      expect(await recordOf(tooLarge.rewardKey)).toMatchObject({ state: 'owed', reason: WALLET_SHORT });
+      expect(await recordOf(payable.rewardKey)).toMatchObject({ state: 'paid' });
+    });
   });
 }
