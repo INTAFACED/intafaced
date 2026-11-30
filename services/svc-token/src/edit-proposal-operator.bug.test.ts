@@ -59,7 +59,9 @@ describe('editProposal operator access', () => {
         .withPassword('intafaced')
         .start();
       url = container.getConnectionUri();
-      stopPg = () => container.stop();
+      stopPg = async () => {
+        await container.stop();
+      };
     }
     db = await createTestDatabase({ service: 'token', url, migrations });
     await db.sql`
