@@ -7,6 +7,7 @@ import { copiedOrders, followOnScreen, listLeader, openFollow, takeBest } from '
 import { tableIn, bodyRows } from './tables.mjs';
 import { HOLD_MAX_MS } from '../../../../tooling/scripts/local-test-market.mjs';
 import { chooseTab } from './tabs.mjs';
+import { botPass } from './job-pass.mjs';
 
 // J-copy-bots-otc-12, in the running app (docs/roadmap/journeys.json): two founders pause copy or bots by lead, bot type
 // or symbol on the console's /trade-ops/kill-switch, "Copy and bots" tab. One test per step, titled
@@ -191,31 +192,6 @@ async function algoGet(who, algoId) {
 
 /** The slices an algo bot has taken: children placed and misses recorded. */
 const slicesOf = (parent) => (parent.children?.length ?? 0) + (parent.misses?.length ?? 0);
-
-let stackCtx;
-/**
- * One whole pass of svc-trade's grid tick and TWAP scheduler now, through its signed bot pass door, after any pass
- * already running: the pass the algo jobs timer would run next, without waiting for it. Answers the live grids it
- * ticked and each TWAP parent's tick result; anything but a 200 fails the step with the answer.
- */
-async function botPass() {
-  stackCtx ??= import('../../../../tooling/scripts/local-test-gates.mjs').then((gates) => gates.makeContext({ log: () => {} }));
-  const ctx = await stackCtx;
-  const raw = '{}';
-  const res = await fetch(`${ctx.url('trade')}/internal/jobs/bot-pass`, {
-    method: 'POST',
-    redirect: 'error',
-    headers: {
-      'content-type': 'application/json',
-      ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
-    },
-    body: raw,
-    signal: AbortSignal.timeout(60_000),
-  });
-  const answer = await res.json().catch(() => null);
-  if (res.status !== 200) throw new Error(`svc-trade bot pass door refused: ${res.status} ${JSON.stringify(answer).slice(0, 300)}`);
-  return answer;
-}
 
 const codeOf = (body) => body?.error?.data?.cause?.code ?? body?.error?.json?.data?.cause?.code;
 
