@@ -1056,11 +1056,26 @@ export class AlertService {
             outcome.kind === 'fire' ? (outcome.side ?? null) : null,
             this.burstRule() ?? undefined,
           );
-        else if (!created.dispatch?.retry) await this.store.markFired(alert.userId, alert.id, firedAt);
+        else if (!(await this.deliveryOwed(alert.userId, created, notificationId)))
+          await this.store.markFired(alert.userId, alert.id, firedAt);
       }
     }
 
     return { outcome, notificationId };
+  }
+
+  /**
+   * Whether a one-shot alert's firing still owes a send, so the alert stays active for the next sweep to finish it.
+   * This pass's own report is not the whole answer: a "check now" racing another finds a channel held by the other and asks
+   * for another go, though the other then sends it. So a report asking for another go is checked against the delivery rows:
+   * only a row that failed and will be tried again, or one still being sent, holds the alert. The check that settles the last
+   * row reads them after it and marks the alert fired.
+   */
+  private async deliveryOwed(userId: string, created: CreateResult, notificationId: string | null): Promise<boolean> {
+    if (!created.dispatch?.retry) return false;
+    if (notificationId === null || typeof this.notify.deliveriesFor !== 'function') return true;
+    const rows = await this.notify.deliveriesFor(userId, notificationId);
+    return rows.some((row) => row.status === 'failed' || (row.status === 'pending' && row.attempts > 0));
   }
 
   private async unfinishedFiring(alert: PriceAlert): Promise<{ markPrice: string; at: Date } | null> {

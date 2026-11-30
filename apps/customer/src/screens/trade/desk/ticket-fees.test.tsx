@@ -62,9 +62,10 @@ vi.mock('../../../shared/preferences', async (original) => {
 vi.mock('../../../data/hooks', () => ({ useDataEnv: () => ({ poller: { recordExternalRequest: () => undefined } }) }));
 vi.mock('../../../features/session/session', () => ({ useSession: () => ({ userId: 'u-fees', api: { rest: refused, call: refused } }) }));
 
-import { venueStatusSchema, type VenueMarket } from '../../../features/trade/venue-api';
+import { venueStatusSchema, type VenueMarket, type VenueUp } from '../../../features/trade/venue-api';
 import type { VenueAccount } from '../../../features/trade/venue/VenueKit';
 import { VenueSideForm } from './VenueSideForm';
+import { useTicketRates } from './use-ticket-rates';
 
 const MARKET: VenueMarket = {
   symbol: 'PURR-USDC',
@@ -129,31 +130,37 @@ const ACCOUNT: VenueAccount = {
   reload: () => undefined,
 };
 
+// The buy ticket with the rates the desk reads for it, as the spot desk hands them down.
+function BuyTicket({ status }: { status: VenueUp }) {
+  const { rates } = useTicketRates(MARKET, status);
+  return (
+    <VenueSideForm
+      side="buy"
+      type="limit"
+      tif="GTC"
+      protectionBps={null}
+      market={MARKET}
+      status={status}
+      owner={null}
+      access="verified"
+      account={ACCOUNT}
+      worst={null}
+      capSet={false}
+      run={() => Promise.reject(new Error('TEST: nothing is sent'))}
+      onPlaced={() => undefined}
+      waiting={false}
+      settledKeys={[]}
+      rates={rates}
+    />
+  );
+}
+
 async function ticket() {
   if (!STATUS.enabled || !STATUS.available) throw new Error('the TEST status is an enabled venue');
+  const status = STATUS;
   root = createRoot(host);
   const mounted = root;
-  await act(async () =>
-    mounted.render(
-      <VenueSideForm
-        side="buy"
-        type="limit"
-        tif="GTC"
-        protectionBps={null}
-        market={MARKET}
-        status={STATUS}
-        owner={null}
-        access="verified"
-        account={ACCOUNT}
-        worst={null}
-        capSet={false}
-        run={() => Promise.reject(new Error('TEST: nothing is sent'))}
-        onPlaced={() => undefined}
-        waiting={false}
-        settledKeys={[]}
-      />,
-    ),
-  );
+  await act(async () => mounted.render(<BuyTicket status={status} />));
   return () => document.querySelector('[data-testid="dk-form"]')?.textContent ?? '';
 }
 

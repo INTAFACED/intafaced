@@ -54,7 +54,7 @@ import { VerifyNote } from './VenueVerifyDesk';
 import { SpotShortOffer, useAccountMode } from '../../../features/trade';
 import { localeDateTime } from '@intafaced/i18n/display';
 import { TicketFees } from './TicketFees';
-import { useTicketRates } from './use-ticket-rates';
+import type { TicketRates } from './ticket-fees';
 
 /** What a ticket is asked to hold by the DOM, the chart or one-click close (J-charts-desk-14). */
 export interface TicketPick {
@@ -112,6 +112,7 @@ export function VenueSideForm({
   settledKeys,
   handle,
   hidden = false,
+  rates,
 }: {
   side: VenueSide;
   type: VenueOrderType;
@@ -137,12 +138,13 @@ export function VenueSideForm({
   handle?: Ref<TicketHandle>;
   /** The other side while this one is chosen: kept mounted, so a pick from the book or chart still lands on it. */
   hidden?: boolean;
+  /** The venue's maker and taker rates the ticket states before review, read once by the desk (`useTicketRates`). */
+  rates: TicketRates | null;
 }) {
   const { t } = spotVenueCopy.useCopy();
   const d = deskCopy.useCopy().t;
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
-  const { rates } = useTicketRates(market, status);
   const sign = useSignPrepared(owner ?? '');
   const entrySigner = useExitSigner(owner ?? '');
   // Good till date: the order rests on the venue good till cancelled, and our engine cancels it at the expiry.

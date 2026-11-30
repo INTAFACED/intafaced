@@ -767,8 +767,8 @@ pub fn execute_auto_run(deps: &AutoRuns<'_>, run_id: &str) -> Result<(), OwnErro
 
 /// `claimDue`: one worker's claim of the occurrences it woke for. Under the schedule's row lock: still active and still
 /// on that ordinal, the worker writes the occurrence row and moves the schedule on; already taken, it counts its wake
-/// on the row the other worker wrote. Returns the ids this worker claimed.
-fn claim_due(pool: &Pool, due: &[(String, i64)]) -> Result<Vec<String>, OwnError> {
+/// on the row the other worker wrote. Returns the id and run key of each run this worker claimed.
+fn claim_due(pool: &Pool, due: &[(String, i64)]) -> Result<Vec<(String, String)>, OwnError> {
     let mut claimed = Vec::new();
     for (id, ordinal) in due {
         let key = schedule_run_key(id, *ordinal);
@@ -819,7 +819,7 @@ fn claim_due(pool: &Pool, due: &[(String, i64)]) -> Result<Vec<String>, OwnError
             }
         })?;
         if let Some(run) = run {
-            claimed.push(run);
+            claimed.push((run, key));
         }
     }
     Ok(claimed)
@@ -861,9 +861,11 @@ fn due_schedules(
 }
 
 /// What one tick did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tick {
     pub claimed: usize,
+    /// The run key of each occurrence this tick claimed (`agents:schedule:<schedule>:<ordinal>`).
+    pub runs: Vec<String>,
     pub resumed: usize,
 }
 
@@ -892,12 +894,12 @@ pub fn tick_schedules(deps: &AutoRuns<'_>, workers: u32) -> Result<Tick, OwnErro
         let handles: Vec<_> = woke
             .iter()
             .map(|due| {
-                scope.spawn(move || -> Result<usize, OwnError> {
+                scope.spawn(move || -> Result<Vec<String>, OwnError> {
                     let ids = claim_due(pool, due)?;
-                    for id in &ids {
+                    for (id, _) in &ids {
                         execute_auto_run(deps, id)?;
                     }
-                    Ok(ids.len())
+                    Ok(ids.into_iter().map(|(_, key)| key).collect())
                 })
             })
             .collect();
@@ -910,8 +912,10 @@ pub fn tick_schedules(deps: &AutoRuns<'_>, workers: u32) -> Result<Tick, OwnErro
             })
             .collect::<Result<Vec<_>, _>>()
     })?;
+    let runs: Vec<String> = claimed.into_iter().flatten().collect();
     Ok(Tick {
-        claimed: claimed.iter().sum(),
+        claimed: runs.len(),
+        runs,
         resumed: stale.len(),
     })
 }
