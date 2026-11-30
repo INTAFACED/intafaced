@@ -1,4 +1,3 @@
-import { z } from 'zod';
 import type { StatusPage } from '@intafaced/contracts';
 import { statusPageSchema, statusBadgeInputSchema, statusBadgeSchema, STATUS_UPTIME_DAYS_MAX } from '@intafaced/contracts/status-page';
 import { router, publicProcedure, TRPCError } from '@intafaced/contracts/trpc';
@@ -11,7 +10,7 @@ import { TemplateError, type IncidentTemplate, type IncidentTemplates } from './
 import { statusSubscriptionsRouter } from './subscriptions-router.js';
 import { MaintenanceError, type MaintenanceLifecycle, type MaintenanceWindow } from '../notices/maintenance.js';
 import { toOperatorNotice } from '../notices/board.js';
-import { POSTMORTEMS_LIST_MAX, PostmortemError, type Postmortem, type Postmortems } from './postmortems.js';
+import { PostmortemError, type Postmortem, type Postmortems } from './postmortems.js';
 import {
   postmortemOutput,
   definitionOutput,
@@ -29,6 +28,7 @@ import {
   NOTIFY_STATUS_PAGE_READ,
   NOTIFY_STATUS_PAGE_RECORD,
   NOTIFY_STATUS_PAGE_CONFIGURE,
+  NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISHED,
 } from '@intafaced/contracts/notify-status-page-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { notifyRefusal } from '../record-refusal.js';
@@ -47,14 +47,6 @@ export type StatusPageDeps = {
   publicOrigin?: string | null;
   now?: () => Date;
 };
-
-/** What a visitor reads: who wrote it stays with the founders. */
-const publishedPostmortemOutput = z.object({
-  incidentId: z.string(),
-  body: z.string(),
-  version: z.number().int(),
-  publishedAt: z.string(),
-});
 
 const maintenanceWire = (w: MaintenanceWindow) =>
   maintenanceWindowOutput.parse({
@@ -218,15 +210,9 @@ export function statusPageRouter(deps?: StatusPageDeps) {
      * read by anyone once published.
      */
     postmortems: router({
-      published: publicProcedure
-        .input(
-          z
-            .object({ limit: z.number().int().min(1).max(POSTMORTEMS_LIST_MAX).default(50) })
-            .strict()
-            .optional(),
-        )
-        .output(z.array(publishedPostmortemOutput))
-        .query(({ input }) =>
+      published: mountRecord(
+        NOTIFY_STATUS_PAGE_POSTMORTEMS_PUBLISHED,
+        ({ input }) =>
           call(async ({ postmortems }) =>
             (await requirePostmortems(postmortems).published(input?.limit ?? 50)).map((p) => ({
               incidentId: p.incidentId,
@@ -235,7 +221,8 @@ export function statusPageRouter(deps?: StatusPageDeps) {
               publishedAt: p.publishedAt!,
             })),
           ),
-        ),
+        notifyRefusal,
+      ),
       forIncidents: mountRecord(
         NOTIFY_STATUS_PAGE_POSTMORTEMS_FOR_INCIDENTS,
         ({ input }) =>

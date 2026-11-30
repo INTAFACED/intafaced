@@ -13,7 +13,7 @@ Every call from the app to a service, or from one service to another, is written
 
 Never call by name (`api.query('bank', 'spaces.list', ...)`, `api.mutate(...)`), and never write a second schema for a call's input or reply.
 
-What fails the other way: `apps/customer/src/app/recorded-calls.test.ts` (a recorded call named by its module and path in the app), `packages/contracts/src/procedure-registry.test.ts` (a stale registry or schema file), the record's own sample test (`crates/svc-tax/tests/procedure_samples.rs`), and `garden/no-hand-schema` (a schema copied by hand). A call by name to a call with no record yet fails nothing yet.
+What fails the other way: `apps/customer/src/app/recorded-calls.test.ts` (a recorded call named by its module and path in the app), `packages/contracts/src/procedure-registry.test.ts` (a stale registry or schema file), the record's own sample test (`crates/svc-tax/tests/procedure_samples.rs`), and `garden/no-hand-schema` (a schema copied by hand). The customer app's client has no call by name, only `api.call` (`apps/customer/src/shared/api.ts`), so one there fails its typecheck; in the console a call by name to a call with no record yet fails nothing yet.
 
 ## 2. A feature: one folder, one entry
 

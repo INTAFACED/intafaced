@@ -201,6 +201,7 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'trade.convert_invalid_qty': 'quoteFailed',
 
   'ledger.insufficient_funds': 'insufficient',
+  'bank.insufficient_funds': 'insufficient',
   'market.insufficient_funds': 'insufficient',
   'trade.hold_uncovered': 'insufficient',
   'trade.insufficient_margin': 'insufficient',

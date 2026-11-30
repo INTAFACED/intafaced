@@ -62,7 +62,7 @@ async function harness(custody: PaymentCustody) {
     ledger,
     rails: new RailRegistry([]),
     getPayment: (id: string) => getPayment(svc, id),
-    view: async (_q: unknown, row: PaymentRow) => ({ ...toPayment(row), capturedAmount: amount, refundedAmount: 0n }),
+    view: async (_q: unknown, row: PaymentRow) => ({ ...toPayment(row), capturedAmount: amount, refundedAmount: 0n, customerRef: null }),
     getMerchant: async () => ({
       id: merchantId,
       userId,

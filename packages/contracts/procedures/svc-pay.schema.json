@@ -5175,6 +5175,307 @@
         }
       ]
     },
+    "pay.custodyDeposit.travelRule.declare": {
+      "service": "svc-pay",
+      "module": "pay",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "custodyDeposit.travelRule.declare",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:write",
+        "module": "ledger"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "depositId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "walletType": {
+            "type": "string",
+            "enum": ["exchange", "self_hosted"]
+          },
+          "fields": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "enum": [
+                "originator_name",
+                "originator_address",
+                "originator_date_of_birth",
+                "originator_national_identifier",
+                "beneficiary_name",
+                "beneficiary_address",
+                "beneficiary_account",
+                "beneficiary_institution",
+                "beneficiary_wallet_type",
+                "transfer_purpose",
+                "self_or_third_party"
+              ]
+            },
+            "additionalProperties": {
+              "type": "string",
+              "pattern": "^\\s*(?:\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
+            }
+          }
+        },
+        "required": ["depositId", "walletType", "fields"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "depositId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "assetId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{1,16}$"
+          },
+          "networkId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,32}$"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(0|[1-9]\\d{0,29})(\\.\\d{1,18})?$"
+          },
+          "threshold": {
+            "type": "string",
+            "pattern": "^(0|[1-9]\\d{0,29})(\\.\\d{1,18})?$"
+          },
+          "state": {
+            "type": "string",
+            "enum": ["awaiting_declaration", "under_review", "counterparty_pending", "blocking_time_expired", "released"]
+          },
+          "requiredFields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "originator_name",
+                "originator_address",
+                "originator_date_of_birth",
+                "originator_national_identifier",
+                "beneficiary_name",
+                "beneficiary_address",
+                "beneficiary_account",
+                "beneficiary_institution",
+                "beneficiary_wallet_type",
+                "transfer_purpose",
+                "self_or_third_party"
+              ]
+            }
+          },
+          "walletType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["exchange", "self_hosted"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "declaredAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waitDeadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "depositId",
+          "assetId",
+          "networkId",
+          "amount",
+          "threshold",
+          "state",
+          "requiredFields",
+          "walletType",
+          "declaredAt",
+          "waitDeadline"
+        ],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "depositId": "11111111-1111-4111-8111-111111111111",
+            "walletType": "exchange",
+            "fields": {}
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "pay.custodyDeposit.travelRule.get": {
+      "service": "svc-pay",
+      "module": "pay",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "custodyDeposit.travelRule.get",
+      "access": {
+        "caller": "scope",
+        "scope": "trade:read",
+        "module": "ledger"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "depositId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": ["depositId"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "depositId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "assetId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{1,16}$"
+          },
+          "networkId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,32}$"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(0|[1-9]\\d{0,29})(\\.\\d{1,18})?$"
+          },
+          "threshold": {
+            "type": "string",
+            "pattern": "^(0|[1-9]\\d{0,29})(\\.\\d{1,18})?$"
+          },
+          "state": {
+            "type": "string",
+            "enum": ["awaiting_declaration", "under_review", "counterparty_pending", "blocking_time_expired", "released"]
+          },
+          "requiredFields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "originator_name",
+                "originator_address",
+                "originator_date_of_birth",
+                "originator_national_identifier",
+                "beneficiary_name",
+                "beneficiary_address",
+                "beneficiary_account",
+                "beneficiary_institution",
+                "beneficiary_wallet_type",
+                "transfer_purpose",
+                "self_or_third_party"
+              ]
+            }
+          },
+          "walletType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["exchange", "self_hosted"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "declaredAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waitDeadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "depositId",
+          "assetId",
+          "networkId",
+          "amount",
+          "threshold",
+          "state",
+          "requiredFields",
+          "walletType",
+          "declaredAt",
+          "waitDeadline"
+        ],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "depositId": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
     "pay.deposit.credit": {
       "service": "svc-pay",
       "module": "pay",
@@ -42438,6 +42739,9 @@
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
           },
+          "customerRef": {
+            "type": ["string", "null"]
+          },
           "pricingSnapshot": {
             "anyOf": [
               {
@@ -42626,6 +42930,7 @@
           "capturedAmount",
           "refundedAmount",
           "createdAt",
+          "customerRef",
           "pricingSnapshot",
           "failure"
         ],
@@ -42738,6 +43043,9 @@
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
           },
+          "customerRef": {
+            "type": ["string", "null"]
+          },
           "pricingSnapshot": {
             "anyOf": [
               {
@@ -42926,6 +43234,7 @@
           "capturedAmount",
           "refundedAmount",
           "createdAt",
+          "customerRef",
           "pricingSnapshot",
           "failure"
         ],
@@ -43095,6 +43404,9 @@
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
           },
+          "customerRef": {
+            "type": ["string", "null"]
+          },
           "pricingSnapshot": {
             "anyOf": [
               {
@@ -43283,6 +43595,7 @@
           "capturedAmount",
           "refundedAmount",
           "createdAt",
+          "customerRef",
           "pricingSnapshot",
           "failure"
         ],
@@ -43391,6 +43704,9 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "customerRef": {
+            "type": ["string", "null"]
           },
           "pricingSnapshot": {
             "anyOf": [
@@ -43640,6 +43956,7 @@
           "capturedAmount",
           "refundedAmount",
           "createdAt",
+          "customerRef",
           "pricingSnapshot",
           "failure",
           "attempts",
@@ -43985,6 +44302,9 @@
                   "format": "date-time",
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
                 },
+                "customerRef": {
+                  "type": ["string", "null"]
+                },
                 "pricingSnapshot": {
                   "anyOf": [
                     {
@@ -44176,6 +44496,7 @@
                 "capturedAmount",
                 "refundedAmount",
                 "createdAt",
+                "customerRef",
                 "pricingSnapshot",
                 "failure",
                 "customerEmail"
@@ -44338,6 +44659,9 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "customerRef": {
+            "type": ["string", "null"]
           },
           "pricingSnapshot": {
             "anyOf": [
@@ -44527,6 +44851,7 @@
           "capturedAmount",
           "refundedAmount",
           "createdAt",
+          "customerRef",
           "pricingSnapshot",
           "failure"
         ],

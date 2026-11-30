@@ -707,7 +707,7 @@ const pspMode = new PspModeService(sql);
  * anyway.
  */
 const actionApprovals = env.IDENTITY_URL
-  ? createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET)
+  ? createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey)
   : unwiredApprovalConsumer();
 
 /** One live founder authority, shared by the founder console writer and every founder-only namespace. */
