@@ -794,7 +794,7 @@ export default function AlertsPage() {
       />
 
       <FollowListAlert
-        markets={tradableList}
+        markets={marketList}
         blockedReason={blockedReason}
         stamp={(iso) => stamp(iso, timeZone)}
         onChanged={() => {
