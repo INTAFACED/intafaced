@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import { api, fromUnits, fund, journeyState, tool, toUnits } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
-import { METHOD, p2p, refusalCode, testInstrument } from './p2p.mjs';
+import { METHOD, p2p, readyTaker, refusalCode, testInstrument } from './p2p.mjs';
 
 // J-p2p-03, in the running app (docs/roadmap/journeys.json): I post an ad to buy or sell. One test per step part,
 // titled "J-p2p-03 #<n>", run in order on one verified TEST advertiser with TEST 1000 USDT and a saved TEST bank
@@ -321,9 +321,26 @@ test('J-p2p-03 #4 the per-order limits for my level are shown, and a buy ad whos
   await expect(page.getByTestId('offer-level-limits')).toContainText(`): ${grouped(orderMin)} to ${grouped(orderMax)} ${currency}.`);
 });
 
-test('J-p2p-03 #5 a flagged phrase in the terms refuses with the rule class, and nothing is posted', async () => {
+test('J-p2p-03 #5 methods over the owner cap refuse; a taker below the requirement is refused with what they would need; a flagged phrase refuses with the rule class', async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(240_000);
   const state = journey();
   const s = await advertiser(state);
+
+  // Methods over the owner's cap. TEST cap for the stack (tooling/profiles/test-owner-values/p2p.json,
+  // P2P_AD_MAX_METHODS): 3. Four methods refuse with the cap, before any of them is looked up, and nothing is posted.
+  const capMarker = `${state.marker}-cap`;
+  const overCap = await s.raw.mutate('offers.create', {
+    ...sellAd(state, { methods: [METHOD, 'test-cap-a', 'test-cap-b', 'test-cap-c'], terms: `TEST terms ${capMarker}` }),
+    idempotencyKey: `${J}:methods-cap:${state.seller.handle}`,
+  });
+  expect(refusalCode(overCap), 'no owner cap on an ad’s methods yet (P-ads-merchant-04)').toBe('p2p.methods_over_cap');
+  expect(overCap.body.error.data.p2pLimit).toEqual({ until: null, cap: '3' });
+  expect(await adsMarked(state, capMarker)).toHaveLength(0);
+
+  // A flagged phrase in the terms refuses with the rule class, never the phrase it matched, and nothing is listed.
   const marker = `${state.marker}-flagged`;
   const flagged = await s.raw.mutate('offers.create', {
     ...sellAd(state, { terms: `TEST terms ${marker}: message me on telegram before you pay` }),
@@ -331,10 +348,52 @@ test('J-p2p-03 #5 a flagged phrase in the terms refuses with the rule class, and
   });
   if (flagged.status === 200) await s.mutate('offers.close', { offerId: flagged.body.result.data.id });
   expect(refusalCode(flagged), 'ad terms are not screened yet (P-ads-merchant-05)').toBe('p2p.content_rule_violation');
-  // The refusal names the rule class, never the phrase it matched, and nothing is listed.
   expect(flagged.body.error.data.p2pLimit).toEqual({ until: null, ruleClass: 'messenger' });
   expect(JSON.stringify(flagged.body.error)).not.toMatch(/telegram/i);
   expect(await adsMarked(state, marker)).toHaveLength(0);
+
+  // Counterparty requirements, set in the form: a taker needs at least 1 finished order. The summary says so, and the
+  // posted ad carries it.
+  const reqMarker = `${state.marker}-requires`;
+  await signIn(page, state.seller);
+  await openPostAd(page);
+  await fillAd(page, `TEST terms ${reqMarker}: pay from an account in your own name.`);
+  const requirements = page.getByTestId('offer-requirements');
+  await expect(requirements, 'the form has no counterparty requirements yet (P-ads-merchant-04)').toBeVisible(UNBUILT);
+  await requirements.getByLabel('Fewest finished orders', { exact: true }).fill('1');
+  await page.getByTestId('offer-submit').click();
+  await expect(page.getByTestId('offer-summary')).toContainText('Counterparty requirements');
+  await expect(page.getByTestId('offer-summary')).toContainText('at least 1 finished orders');
+  await page.getByTestId('offer-confirm').click();
+  await expect(page.getByTestId('offer-receipt')).toContainText('Listed');
+  const [ad] = await adsMarked(state, reqMarker);
+  expect(ad?.takerRequirements).toEqual({ minCompletedOrders: '1' });
+
+  // A new verified taker with no finished order is refused with what they have and what they would need, and nothing is
+  // reserved: the ad's remaining quantity and the advertiser's free balance stay as they were.
+  const taker = await signUp(page, 'p2p03t');
+  await verify(page, taker);
+  const t = await readyTaker(await api(taker), taker);
+  const refused = await t.raw.mutate('trades.take', { offerId: ad.id, tradeId: randomUUID(), amount: AD.min, method: METHOD });
+  expect(refusalCode(refused)).toBe('p2p.requirement_not_met');
+  expect(refused.body.error.data.p2pLimit).toEqual({ until: null, check: 'completed_orders', current: '0', required: '1' });
+  expect((await t.query('offers.get', { offerId: ad.id })).remainingAmount).toBe(AD.total);
+  expect((await s.query('offers.sellBalance', { asset: 'USDT' })).available).toBe(FUNDS);
+
+  // In the app, as the taker: the order form refuses while they type, with both numbers.
+  await signIn(page, taker);
+  await page.goto('/p2p');
+  await page.getByText('Open a specific offer', { exact: true }).click();
+  await page.getByLabel('Offer ID', { exact: true }).fill(ad.id);
+  await page.getByRole('button', { name: 'Inspect current offer', exact: true }).click();
+  const take = page.getByTestId('take-offer');
+  await take.locator('select').selectOption(METHOD);
+  await take.getByTestId('take-fiat-amount').fill('20');
+  const failure = take.getByTestId('take-failure');
+  await expect(failure).toHaveAttribute('data-kind', 'requirementNotMet');
+  await expect(failure).toContainText('This ad asks for at least 1 finished orders; you have 0. Nothing was placed.');
+  await s.mutate('offers.close', { offerId: ad.id });
+  await stepPicture();
 });
 
 test('J-p2p-03 #6 the summary lists every field; confirming twice posts one ad, listed on the board and in My Ads', async ({ page }) => {
