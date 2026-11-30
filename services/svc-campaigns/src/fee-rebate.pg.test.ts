@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -186,7 +187,7 @@ if (!db) {
       book = new MemoryLedger();
       saga = new PayoutSaga({
         sql: db.sql,
-        ledger: custodyOff(book),
+        ledger: campaignsLedgerOver(custodyOff(book)),
         reconcileAfterSeconds: 1,
         rewardCeiling: { perCampaign: parseAmount('100'), total: parseAmount('1000') },
       });

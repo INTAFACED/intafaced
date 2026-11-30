@@ -49,6 +49,7 @@ import {
 } from './merchant-programme.js';
 import { snapshotOf, type ReputationCounters } from './reputation.js';
 import { confirmedReleaseStepUp, confirmedTakeStepUp, metTakeGate } from './take-gate-fixture.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 // Attributed local fixture for downstream doors; never a production screening declaration.
 beforeEach(() => {
@@ -832,7 +833,7 @@ describe('D26-P2-01f public doors money', () => {
   const houseOf = async () => formatAmount((await ledger.balance(houseFees('p2p', ASSET))).amount);
 
   async function mountMoney(feeBps: number, moderatorUserIds: readonly string[] = [MODERATOR]): Promise<void> {
-    p2p = new P2pService(sql, ledger, bus, {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       feeBps,
       deadlines: {

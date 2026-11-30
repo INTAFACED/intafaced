@@ -26,6 +26,8 @@ This is also why §5's rule about moderators falls out for free — the ruling _
 
 ### 2 · Re-drive, don't interrogate
 
+Every escrow movement names its recipe (`escrowLock`, `escrowRelease`, `escrowRefund`) and its inputs on svc-ledger's `postRecipe` door, and the ledger builds the post; svc-p2p's ledger client (`src/ledger-client.ts`, `P2pLedger`) has no raw `post`, only that door and the `balance` read.
+
 "Did the escrow lock post?" is answered by **calling `escrowLock` again**. Its business key `p2p.escrow.lock:<tradeId>` makes a retry return the original transaction if it did, and fail on `ledger.insufficient_funds` if it did not — because the ledger checks idempotency _before_ it checks funds.
 
 A transport error, failed SQL commit, or lost acknowledgement can leave a trade in `created` with an uncertain ledger outcome. Only a complete definitive `ledger.insufficient_funds` refusal on the first durably claimed attempt permits a void; concurrent attempts serialize on the same trade row through the post and its outcome. This matters more than it looks: each lock lands in a **per-trade** escrow pot (`tradeEscrowAccount(seller, asset, tradeId)`), but a refund posted against a lock that never happened would still be wrong — it would invent a pot credit with no matching lock history, and the refund path is therefore unreachable from `created`. `created` is the only state where the lock is not provably done.

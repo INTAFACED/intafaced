@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -106,8 +107,21 @@ describe.skipIf(!available)('a reward withheld at payout keeps the hold it has n
     let clock = t0;
     const now = () => new Date(clock);
     const campaigns = new CampaignService({ sql: db!.sql, timeZone: () => 'UTC', participants, now });
-    const risk = new RiskService({ sql: db!.sql, ledger: book, participants, threshold: 2, appealWindowSeconds: 600, now });
-    const saga = new PayoutSaga({ sql: db!.sql, ledger: book, reconcileAfterSeconds: 1, rewardCeiling: CEILING, gate: risk });
+    const risk = new RiskService({
+      sql: db!.sql,
+      ledger: campaignsLedgerOver(book),
+      participants,
+      threshold: 2,
+      appealWindowSeconds: 600,
+      now,
+    });
+    const saga = new PayoutSaga({
+      sql: db!.sql,
+      ledger: campaignsLedgerOver(book),
+      reconcileAfterSeconds: 1,
+      rewardCeiling: CEILING,
+      gate: risk,
+    });
     const wallets: VenueDepositSource = {
       wallets: async (fwd) => (fwd['x-intafaced-principal'] === ME ? [MY_WALLET] : null),
       deposits: async () => null,
@@ -123,7 +137,14 @@ describe.skipIf(!available)('a reward withheld at payout keeps the hold it has n
       rewardsPaidTo: rewardsPaidToWallet(db!.sql),
       now,
     });
-    const payer = new RewardPayer({ sql: db!.sql, ledger: book, chain, wallet: WALLET, postingEnabled: async () => true, now });
+    const payer = new RewardPayer({
+      sql: db!.sql,
+      ledger: campaignsLedgerOver(book),
+      chain,
+      wallet: WALLET,
+      postingEnabled: async () => true,
+      now,
+    });
 
     const def: CampaignDefinitionInput = {
       name: 'TEST hold bypass on re-claim',

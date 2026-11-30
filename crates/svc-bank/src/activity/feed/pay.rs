@@ -1,13 +1,15 @@
-//! svc-bank's client for svc-pay's withdrawal addresses (`pay-withdrawal-addresses-client.ts`, J-portfolio-03 #2):
-//! one bounded POST of `{userId, withdrawalIds}` to `/internal/withdrawals/addresses`, signed over its body with the
-//! shared service secret. A missing or malformed URL, a secret under 32 characters, a non-2xx reply, a reply that does
-//! not parse or names an id that was not asked, a timeout and a failed fetch all answer `None`: no address is assumed.
+//! svc-bank's client for svc-pay's withdrawal addresses (J-portfolio-03 #2):
+//! one bounded POST of `{userId, withdrawalIds}` to `/internal/withdrawals/addresses`, signed as svc-bank's other calls
+//! are (`CallSigner`: its key in dual or keypair mode, the shared secret otherwise; svc-pay's door refuses the secret
+//! alone in keypair mode, #9765). A missing or malformed URL, a shared secret under 32 characters when no key signs, a
+//! non-2xx reply, a reply that does not parse or names an id that was not asked, a timeout and a failed fetch all answer
+//! `None`: no address is assumed.
 
 use std::collections::BTreeMap;
 
 use service_kit::http::{Fetch, HttpRequest};
 use service_kit::json::{self, Json};
-use service_kit::s2s::{js_length, legacy_headers, system_seconds};
+use service_kit::s2s::{CallSigner, js_length};
 
 use super::service::{PayAddresses, is_uuid};
 
@@ -19,7 +21,7 @@ const TIMEOUT_MS: u64 = 3_000;
 
 pub struct PayHttp {
     base: Option<String>,
-    secret: Option<String>,
+    signer: CallSigner,
     fetch: Box<dyn Fetch>,
 }
 
@@ -40,10 +42,10 @@ fn base_of(pay_url: Option<&str>) -> Option<String> {
 }
 
 impl PayHttp {
-    pub fn new(pay_url: Option<&str>, secret: Option<&str>, fetch: Box<dyn Fetch>) -> PayHttp {
+    pub fn new(pay_url: Option<&str>, signer: CallSigner, fetch: Box<dyn Fetch>) -> PayHttp {
         PayHttp {
             base: base_of(pay_url),
-            secret: secret.map(str::to_owned),
+            signer,
             fetch,
         }
     }
@@ -106,7 +108,9 @@ impl PayAddresses for PayHttp {
             return Some(BTreeMap::new());
         }
         let base = self.base.as_ref()?;
-        let secret = self.secret.as_deref().filter(|s| js_length(s) >= 32)?;
+        if self.signer.s2s.is_none() && js_length(&self.signer.legacy_secret) < 32 {
+            return None;
+        }
         let mut ids: Vec<String> = Vec::new();
         for id in withdrawal_ids {
             if !ids.contains(id) {
@@ -129,7 +133,11 @@ impl PayAddresses for PayHttp {
             ("content-type".to_owned(), "application/json".to_owned()),
             ("cache-control".to_owned(), "no-store".to_owned()),
         ];
-        headers.extend(legacy_headers("svc-bank", secret, &body, system_seconds()).ok()?);
+        headers.extend(
+            self.signer
+                .sign(&body, "POST", PATH, "application/json")
+                .ok()?,
+        );
         let response = self
             .fetch
             .fetch(&HttpRequest {
@@ -184,7 +192,14 @@ mod tests {
                 body: body.to_owned(),
             }),
         );
-        (PayHttp::new(url, Some(SECRET), Box::new(fake)), seen)
+        (
+            PayHttp::new(
+                url,
+                CallSigner::new("svc-bank", "svc-pay", SECRET, None),
+                Box::new(fake),
+            ),
+            seen,
+        )
     }
 
     #[test]
@@ -269,7 +284,7 @@ mod tests {
         assert!(seen.lock().unwrap().is_empty());
         let short = PayHttp::new(
             Some("http://pay"),
-            Some("short"),
+            CallSigner::new("svc-bank", "svc-pay", "short", None),
             Box::new(Fake(
                 Arc::default(),
                 Err(FetchError {

@@ -74,6 +74,8 @@ export const requestViewSchema = z.object({
   amount: z.string(),
   rail: z.string(),
   destination: z.object({ kind: z.string(), ref: z.string() }),
+  /** The network a send out of the platform goes out on, frozen at submission; null for a withdrawal on any other rail. */
+  networkId: z.string().nullable(),
   clientRef: z.string(),
   teamAccountId: id,
   requiredApprovals: z.number().int(),
@@ -345,6 +347,9 @@ export const fraudReviewRowSchema = z
     reason: z.string(),
     createdAt: z.string().min(1),
     reasons: z.array(z.object({ ruleId: z.string(), detail: z.string() }).strict()),
+    /** Who claimed a claimed review and when; null while the review is open. */
+    claimedBy: z.string().min(1).nullable(),
+    claimedAt: z.string().min(1).nullable(),
   })
   .strict();
 

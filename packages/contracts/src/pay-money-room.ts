@@ -145,6 +145,8 @@ export const payApprovalRequestSchema = z.object({
   amount,
   rail: z.string(),
   destination,
+  /** The network a send out of the platform goes out on; null for a withdrawal on any other rail. */
+  networkId: z.string().nullable(),
   clientRef: z.string(),
   teamAccountId: id,
   requiredApprovals: z.number().int().min(1),

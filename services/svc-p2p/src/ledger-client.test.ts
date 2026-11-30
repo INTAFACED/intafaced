@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { InsufficientFundsError, MemoryLedger, recipes, parseAmount, tradeEscrowAccount, userAvailable } from '@intafaced/ledger-client';
 import { rehydrateLedgerHttpError } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { verifyServiceHeaders } from '@intafaced/contracts';
 import { createLedgerClient } from './ledger-client.js';
 import { fakeLedgerDoor, type DoorCall } from './ledger-door-fake.js';
@@ -60,19 +61,20 @@ it('accepts the actual published ACK fields without inventing transaction-ID or 
     'fetch',
     vi.fn(
       async () =>
-        new Response(JSON.stringify({ txId: 'opaque-server-id', hash: 'opaque-server-hash', postedAt: '2026-10-11T00:00:00.000Z' })),
+        new Response(
+          JSON.stringify({
+            txId: 'opaque-server-id',
+            hash: 'opaque-server-hash',
+            postedAt: '2026-10-11T00:00:00.000Z',
+            ...named(lock()),
+            entries: [],
+          }),
+        ),
     ),
   );
   try {
     const ledger = createLedgerClient('http://fixture.invalid', 'synthetic-p2p-fixture-internal-secret');
-    const request = recipes.escrowLock({
-      tradeId: '00000000-0000-4000-8000-0000000000a6',
-      sellerId: '11111111-1111-4111-8111-111111111111',
-      buyerId: '22222222-2222-4222-8222-222222222222',
-      assetId: 'USDT',
-      amount: parseAmount('100'),
-    });
-    await expect(ledger.post(request)).resolves.toMatchObject({
+    await expect(ledger.postRecipe(lock())).resolves.toMatchObject({
       id: 'opaque-server-id',
       hash: 'opaque-server-hash',
       postedAt: new Date('2026-10-11T00:00:00.000Z'),
@@ -90,8 +92,17 @@ const TRADE = '00000000-0000-4000-8000-0000000000a6';
 const SCRIPT_SECRET = 'scripted-p2p-fixture-internal-secret';
 const DOOR_SECRET = 'door-internal-service-secret-32-chars!!';
 
-const lock = (amount = '100') =>
-  recipes.escrowLock({ tradeId: TRADE, sellerId: SELLER, buyerId: BUYER, assetId: 'USDT', amount: parseAmount(amount) });
+/** svc-p2p's escrow lock as it names it on the door; `posted(call)` is the post the door builds from it. */
+const lock = (amount = '100'): PostRecipeCall => ({
+  recipe: 'escrowLock',
+  input: { tradeId: TRADE, sellerId: SELLER, buyerId: BUYER, assetId: 'USDT', amount },
+});
+const posted = (call: PostRecipeCall) => postRecipeRequest(call).request;
+/** What a door receipt names beside the booking: the key, module and reason the recipe builds. */
+const named = (call: PostRecipeCall) => {
+  const { idempotencyKey, module, reason } = posted(call);
+  return { idempotencyKey, module, reason };
+};
 
 function retained(body: string) {
   return { retained: true as const, bytes: Buffer.from(body, 'utf8') };
@@ -133,68 +144,74 @@ describe('svc-p2p over the shared client: credentials and wire shape', () => {
     await book.post(recipes.deposit({ userId: SELLER, assetId: 'USDT', amount: parseAmount('500'), rail: 'test', railRef: 'p2p-door' }));
     const ledger = createLedgerClient('http://ledger.test', DOOR_SECRET);
 
-    const request = lock();
-    await ledger.post(request);
+    await ledger.postRecipe(lock());
     await ledger.balance(userAvailable(SELLER, 'USDT'));
-    await ledger.getTxByKey(request.idempotencyKey);
 
     expect(calls.map((c) => [c.path, c.service])).toEqual([
-      ['/trpc/post', 'svc-p2p'],
+      ['/trpc/postRecipe', 'svc-p2p'],
       ['/trpc/balance', 'svc-p2p'],
-      ['/trpc/txByKey', 'svc-p2p'],
-      ['/trpc/txById', 'svc-p2p'],
     ]);
     await expect(
       createLedgerClient('http://ledger.test', 'a-different-secret-of-32-characters!!').balance(userAvailable(SELLER, 'USDT')),
     ).rejects.toThrow(/401|unauthenticated/);
   });
 
-  it('sends amounts as decimal strings with a v2 body-bound signature the ledger verifies', async () => {
-    const seen = scripted(() => ({ status: 200, body: { txId: 'tx-1', hash: 'h1', postedAt: '2026-10-11T00:00:00.000Z' } }));
-    await createLedgerClient('http://ledger.test/', 'synthetic-p2p-fixture-internal-secret').post(lock('0.000000000000000001'));
+  it('names the recipe with its amount as a decimal string, with a v2 body-bound signature the ledger verifies', async () => {
+    const call = lock('0.000000000000000001');
+    const seen = scripted(() => ({
+      status: 200,
+      body: { txId: 'tx-1', hash: 'h1', postedAt: '2026-10-11T00:00:00.000Z', ...named(call), entries: [] },
+    }));
+    await createLedgerClient('http://ledger.test/', 'synthetic-p2p-fixture-internal-secret').postRecipe(call);
 
     expect(seen).toHaveLength(1);
-    const wire = JSON.parse(seen[0]!.raw) as { entries: Array<{ amount: unknown }>; idempotencyKey: string };
-    expect(wire.idempotencyKey).toBe(`p2p.escrow.lock:${TRADE}`);
-    for (const entry of wire.entries) expect(entry.amount).toBe('0.000000000000000001');
+    expect(seen[0]!.path).toBe('/trpc/postRecipe');
+    expect(JSON.parse(seen[0]!.raw)).toEqual({
+      recipe: 'escrowLock',
+      input: { tradeId: TRADE, sellerId: SELLER, buyerId: BUYER, assetId: 'USDT', amount: '0.000000000000000001' },
+    });
+    expect(posted(call).idempotencyKey).toBe(`p2p.escrow.lock:${TRADE}`);
     expect(
       verifyServiceHeaders(seen[0]!.headers, 'synthetic-p2p-fixture-internal-secret', { rawBody: retained(seen[0]!.raw), mode: 'require' }),
     ).toEqual({ service: 'svc-p2p', rejected: null, scheme: 'v2' });
   });
 
-  it('returns the entries the ledger booked on the post receipt, and reads a booking back by key and id', async () => {
+  it('returns the entries the ledger booked on the door receipt, the same booking the book holds under the recipe key', async () => {
     const book = new MemoryLedger();
     vi.stubGlobal('fetch', fakeLedgerDoor(book, DOOR_SECRET));
     await book.post(recipes.deposit({ userId: SELLER, assetId: 'USDT', amount: parseAmount('500'), rail: 'test', railRef: 'p2p-door' }));
     const ledger = createLedgerClient('http://ledger.test', DOOR_SECRET);
 
-    const request = lock();
-    const posted = await ledger.post(request);
-    expect(posted.entries).toHaveLength(request.entries.length);
+    const request = posted(lock());
+    const tx = await ledger.postRecipe(lock());
+    expect(tx.entries).toHaveLength(request.entries.length);
+    expect(tx).toMatchObject(named(lock()));
 
-    // svc-p2p's old client threw on both; the shared client answers them (nothing in svc-p2p calls them today).
-    const byKey = await ledger.getTxByKey(request.idempotencyKey);
-    expect(byKey).toMatchObject({ id: posted.id, hash: posted.hash, module: 'p2p' });
+    const byKey = await book.getTxByKey(request.idempotencyKey);
+    expect(byKey).toMatchObject({ id: tx.id, hash: tx.hash, module: 'p2p' });
     expect(byKey!.entries.map((e) => [e.accountId, e.direction, e.amount]).sort()).toEqual(
-      posted.entries.map((e) => [e.accountId, e.direction, e.amount]).sort(),
+      tx.entries.map((e) => [e.accountId, e.direction, e.amount]).sort(),
     );
-    await expect(ledger.getTxByKey('p2p.escrow.lock:never')).resolves.toBeNull();
+    // A retry is the same body, so the same key: the ledger answers it with the original transaction.
+    expect((await ledger.postRecipe(lock())).id).toBe(tx.id);
   });
 });
 
 describe('svc-p2p budgets: a post is never retried, a read may be', () => {
-  const ack = { txId: 'tx-ok', hash: 'h-ok', postedAt: '2026-10-11T00:00:00.000Z' };
+  const ack = { txId: 'tx-ok', hash: 'h-ok', postedAt: '2026-10-11T00:00:00.000Z', ...named(lock()), entries: [] };
 
   it('sends a post once even when the ledger answers 503: p2p claims every remote invocation, so a hidden retry would be unclaimed', async () => {
     const seen = scripted(() => ({ status: 503, body: 'busy' }));
-    await expect(createLedgerClient('http://ledger.test', SCRIPT_SECRET).post(lock())).rejects.toThrow(/\/trpc\/post failed \(503\)/);
+    await expect(createLedgerClient('http://ledger.test', SCRIPT_SECRET).postRecipe(lock())).rejects.toThrow(
+      /\/trpc\/postRecipe failed \(503\)/,
+    );
     expect(seen).toHaveLength(1);
   });
 
   it('sends a post once when it times out, and surfaces the timeout (what the sweep and the uncertainty bookkeeping read)', async () => {
     const seen = scripted(() => 'hang');
     const failed = await createLedgerClient('http://ledger.test', SCRIPT_SECRET, { timeoutMs: 50 })
-      .post(lock())
+      .postRecipe(lock())
       .catch((error: unknown) => error as Error);
     expect(['TimeoutError', 'AbortError']).toContain((failed as Error).name);
     expect(seen).toHaveLength(1);
@@ -211,15 +228,15 @@ describe('svc-p2p budgets: a post is never retried, a read may be', () => {
 
   it('gives up a read after one retry', async () => {
     const seen = scripted(() => ({ status: 503, body: 'busy' }));
-    await expect(createLedgerClient('http://ledger.test', SCRIPT_SECRET).balances('user', SELLER)).rejects.toThrow(
-      /\/trpc\/balances failed \(503\)/,
+    await expect(createLedgerClient('http://ledger.test', SCRIPT_SECRET).balance(userAvailable(SELLER, 'USDT'))).rejects.toThrow(
+      /\/trpc\/balance failed \(503\)/,
     );
     expect(seen).toHaveLength(2);
   });
 
   it('refuses a malformed acknowledgement as an unknown outcome', async () => {
     scripted(() => ({ status: 200, body: { ...ack, postedAt: 'not-a-date' } }));
-    await expect(createLedgerClient('http://ledger.test', SCRIPT_SECRET).post(lock())).rejects.toThrow(
+    await expect(createLedgerClient('http://ledger.test', SCRIPT_SECRET).postRecipe(lock())).rejects.toThrow(
       'svc-ledger invalid post acknowledgement; outcome unknown',
     );
   });
@@ -246,11 +263,11 @@ describe('funds refusal is definitive only when the ledger body and the balance 
   const door = (
     body: unknown,
     balance: { status: number; body: unknown } = { status: 200, body: { accountId: 'acct-seller', amount: '3' } },
-  ) => scripted((path) => (path === '/trpc/post' ? { status: 400, body } : balance));
+  ) => scripted((path) => (path === '/trpc/postRecipe' ? { status: 400, body } : balance));
 
   const run = () =>
     createLedgerClient('http://ledger.test', SCRIPT_SECRET)
-      .post(lock('100'))
+      .postRecipe(lock('100'))
       .catch((error: unknown) => error as Error);
 
   it('refuses with a typed InsufficientFundsError carrying the ledger fields, after reading the CREDITED account', async () => {
@@ -265,9 +282,9 @@ describe('funds refusal is definitive only when the ledger body and the balance 
       requested: '100',
       availableBalance: '3',
     });
-    expect(seen.map((c) => c.path)).toEqual(['/trpc/post', '/trpc/balance']);
-    // The account read is the escrow lock's credit leg, rebuilt from the wire body the shared transport sent.
-    const credit = lock('100').entries.find((e) => e.direction === 'credit')!;
+    expect(seen.map((c) => c.path)).toEqual(['/trpc/postRecipe', '/trpc/balance']);
+    // The account read is the escrow lock's credit leg, rebuilt from the recipe call the transport sent.
+    const credit = posted(lock('100')).entries.find((e) => e.direction === 'credit')!;
     expect(JSON.parse(seen[1]!.raw)).toEqual(credit.account);
   });
 
@@ -278,14 +295,14 @@ describe('funds refusal is definitive only when the ledger body and the balance 
     await book.post(recipes.deposit({ userId: SELLER, assetId: 'USDT', amount: parseAmount('3'), rail: 'test', railRef: 'p2p-short' }));
 
     const error = (await createLedgerClient('http://ledger.test', DOOR_SECRET)
-      .post(lock('100'))
+      .postRecipe(lock('100'))
       .catch((e: unknown) => e)) as InsufficientFundsError;
 
     expect(error).toBeInstanceOf(InsufficientFundsError);
     expect(error.assetId).toBe('USDT');
     expect(error.requested).toBe('100');
     expect(error.availableBalance).toBe('3');
-    expect(calls.map((c) => c.path)).toEqual(['/trpc/post', '/trpc/balance']);
+    expect(calls.map((c) => c.path)).toEqual(['/trpc/postRecipe', '/trpc/balance']);
     expect((await book.balance(tradeEscrowAccount(SELLER, 'USDT', TRADE))).amount).toBe(0n);
   });
 
@@ -314,7 +331,7 @@ describe('funds refusal is definitive only when the ledger body and the balance 
   ])('never types %s as a funds refusal, and reads nothing more', async (_what, body) => {
     const seen = door(body);
     expect(await run()).not.toBeInstanceOf(InsufficientFundsError);
-    expect(seen.map((c) => c.path)).toEqual(['/trpc/post']);
+    expect(seen.map((c) => c.path)).toEqual(['/trpc/postRecipe']);
   });
 
   it.each([
@@ -342,7 +359,7 @@ describe('funds refusal is definitive only when the ledger body and the balance 
     const error = (await run()) as Error & { code?: string };
     expect(error).not.toBeInstanceOf(InsufficientFundsError);
     expect(error.code).toBe('ledger.frozen');
-    expect(seen.map((c) => c.path)).toEqual(['/trpc/post']);
+    expect(seen.map((c) => c.path)).toEqual(['/trpc/postRecipe']);
   });
 
   it('does not type a funds failure on a READ as definitive evidence about a post (reads carry no request to check)', async () => {

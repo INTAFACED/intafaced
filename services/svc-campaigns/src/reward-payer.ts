@@ -1,15 +1,7 @@
 import type postgres from 'postgres';
 import { transaction } from '@intafaced/db';
-import {
-  LedgerError,
-  REWARD_ASSET,
-  classifyPostOutcome,
-  formatAmount,
-  parseAmount,
-  recipes,
-  type Amount,
-  type LedgerClient,
-} from '@intafaced/ledger-client';
+import { LedgerError, REWARD_ASSET, classifyPostOutcome, formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
+import type { CampaignsLedger } from './ledger-client.js';
 import { ledgerRewardId } from './payouts.js';
 
 /**
@@ -94,7 +86,7 @@ export interface RewardWallet {
 
 export interface RewardPayerOptions {
   sql: Sql;
-  ledger: LedgerClient;
+  ledger: CampaignsLedger;
   chain: RewardChain;
   wallet: RewardWallet;
   /** True while the ledger takes posts, false while the platform posting freeze is on, null when it could not be read. */
@@ -139,7 +131,7 @@ export function rewardsPaidToWallet(sql: Sql): (wallet: string) => Promise<Amoun
 
 export class RewardPayer {
   private readonly sql: Sql;
-  private readonly ledger: LedgerClient;
+  private readonly ledger: CampaignsLedger;
   private readonly chain: RewardChain;
   private readonly wallet: RewardWallet;
   private readonly postingEnabled: () => Promise<boolean | null>;
@@ -365,16 +357,17 @@ export class RewardPayer {
   private async book(p: PaymentRow, chainTx: string): Promise<boolean> {
     let txId: string;
     try {
-      const tx = await this.ledger.post(
-        recipes.rewardPayOut({
+      const tx = await this.ledger.postRecipe({
+        recipe: 'rewardPayOut',
+        input: {
           rewardId: ledgerRewardId(p.campaign_id, p.reward_key),
           from: { kind: 'treasury-wallet', walletId: this.wallet.walletId },
           toWallet: p.to_wallet,
           chainTx,
           assetId: REWARD_ASSET,
-          amount: parseAmount(p.amount),
-        }),
-      );
+          amount: formatAmount(parseAmount(p.amount)),
+        },
+      });
       txId = tx.id;
     } catch (err) {
       const reason = err instanceof LedgerError ? err.code : 'ledger.answer_lost';

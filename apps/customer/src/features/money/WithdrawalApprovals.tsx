@@ -242,6 +242,7 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
           {request.destination.kind} · {request.destination.ref}
         </span>,
       ],
+      [t('network'), request.networkId === null ? t('noNetwork') : <span lang="und">{request.networkId}</span>],
       [t('rail'), <span lang="und">{request.rail}</span>],
       [t('hold'), request.holdAtSubmit ? t('holdPlaced') : t('holdLater')],
       [t('expires'), <time dateTime={request.expiresAt}>{date(request.expiresAt)}</time>],

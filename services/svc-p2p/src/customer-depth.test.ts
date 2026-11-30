@@ -11,6 +11,7 @@ import { P2pService, P2pError } from './p2p-service.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { createP2pRouter } from './router.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * Acceptance for the P2P screens that were built with these controls off.
@@ -60,7 +61,7 @@ describe('svc-p2p customer depth', () => {
     bus = new MemoryEventBus('svc-p2p');
     instruments = new InstrumentService(sql);
     referenceFeed = null;
-    p2p = new P2pService(sql, ledger, bus, {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       feeBps: 100,
       referencePrices: { price: async (asset, fiat) => (asset === ASSET && fiat === 'USD' ? referenceFeed : null) },
@@ -196,7 +197,7 @@ describe('svc-p2p customer depth', () => {
   });
 
   it('refuses an offer edit that lifts maxAmt past the standard ceiling', async () => {
-    const capped = new P2pService(sql, ledger, bus, {
+    const capped = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       offerLimits: {
         standardMaxAmount: parseAmount('100'),
@@ -255,7 +256,7 @@ describe('svc-p2p customer depth', () => {
   });
 
   it('refuses a quote when the fee policy is unset', async () => {
-    const bare = new P2pService(sql, ledger, bus, { instruments });
+    const bare = new P2pService(sql, p2pLedgerOver(ledger), bus, { instruments });
     const offer = await sell();
     await expect(bare.quoteTake({ offerId: offer.id, takerId: TAKER, amount: parseAmount('100'), method: 'sepa' })).rejects.toMatchObject({
       code: 'p2p.fee_bps_unset',
@@ -461,7 +462,7 @@ describe('svc-p2p customer depth', () => {
       id: listed?.id,
     });
     await expect(sell({ price: parseAmount('1'), idempotencyKey: 'ref-fixed-unfed' })).resolves.toMatchObject({ status: 'active' });
-    const fed = new P2pService(sql, ledger, bus, {
+    const fed = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       feeBps: 100,
       referencePrices: { price: async (asset, fiat) => (asset === ASSET && fiat === 'USD' ? parseAmount('0.99') : null) },
@@ -471,7 +472,7 @@ describe('svc-p2p customer depth', () => {
   });
 
   it('refuses a floating ad when the feed fails, and resumes a paused one only while a reference prices it', async () => {
-    const failing = new P2pService(sql, ledger, bus, {
+    const failing = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       feeBps: 100,
       referencePrices: {
