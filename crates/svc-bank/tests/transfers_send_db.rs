@@ -49,6 +49,7 @@ use svc_bank::transfers::ports::{
     PartyHandles, RecipientState, RecipientStatus, RecipientUnavailable, SecurityLock,
 };
 use svc_bank::transfers::requests::{self, NewRequest};
+use svc_bank::transfers::safety;
 use svc_bank::transfers::{self, Settings, Wiring as TransfersWiring, moves};
 
 use support::TestDb;
@@ -2299,6 +2300,41 @@ fn an_operator_release_posts_it_once_under_its_own_id_a_repeat_changes_nothing_t
         .svc(|d| personal::reject_held(d, "held-send-4", "operator-1"))
         .unwrap_err();
     assert_eq!(code_of(&refused), "bank.held_send_decided");
+}
+
+/// J-bank-18 #3 (#10065): svc-support's `safety.transferSent` reads a send held for review, or being released, as sent
+/// by its sender, and by nobody else; a rejected one, which never moved, reads not sent; a released one reads sent.
+#[test]
+fn a_send_held_for_review_reads_sent_by_its_sender_until_rejected_and_a_released_one_reads_sent() {
+    let Some(b) = bank_with(review_owner()) else {
+        return;
+    };
+    let sent = |user: &str, id: &str| b.svc(|d| safety::sent_by(d, user, id)).unwrap();
+    let from = b.ready(true);
+    held(
+        &to_user(&b, ADA, &send_of("held-sent-1", &from, BOB, "60")),
+        "held-sent-1",
+    );
+    held(
+        &to_user(&b, ADA, &send_of("held-sent-2", &from, BOB, "60")),
+        "held-sent-2",
+    );
+    assert_eq!(b.count("SELECT count(*) FROM bank.personal_transfers"), 0);
+    assert!(sent(ADA, "held-sent-1"));
+    assert!(!sent(BOB, "held-sent-1"));
+    // An operator's release under way, not yet posted.
+    b.sql("UPDATE bank.personal_send_reviews SET status = 'releasing', decided_by = 'operator-1' WHERE transfer_id = 'held-sent-2'");
+    assert!(sent(ADA, "held-sent-2"));
+    b.sql("UPDATE bank.personal_send_reviews SET status = 'in_review', decided_by = NULL WHERE transfer_id = 'held-sent-2'");
+    // Rejected: nothing ever moved, so it was never sent.
+    b.svc(|d| personal::reject_held(d, "held-sent-1", "operator-1"))
+        .unwrap();
+    assert!(!sent(ADA, "held-sent-1"));
+    // Released: it posted under its own id.
+    b.svc(|d| personal::release_held(d, "held-sent-2", "operator-1"))
+        .unwrap();
+    assert!(sent(ADA, "held-sent-2"));
+    assert!(!sent(BOB, "held-sent-2"));
 }
 
 #[test]
