@@ -320,7 +320,7 @@ describe('invoice line items and exact totals', () => {
     const problem = draftProblems({ ...blankDraft('USDT'), lineItems: big }).lineItems;
     expect(problem).toBe('totalTooLarge');
     expect(problem).not.toBe('total');
-    const words = paymentsCopy.t(`inv_problem_${problem!}` as Parameters<typeof paymentsCopy.t>[0]);
+    const words = paymentsCopy.t('inv_problem_totalTooLarge');
     expect(words).toBe('The total is too large. Lower a quantity or a price.');
     expect(words).not.toBe(paymentsCopy.t('inv_problem_total'));
   });
