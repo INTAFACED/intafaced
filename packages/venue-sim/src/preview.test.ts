@@ -386,7 +386,7 @@ describe('HTTP answers', () => {
     expect(
       (await call('/test/market-add', { ...add, symbol: 'T16EQ-USD', baseAsset: 'T16EQ', quoteAsset: 'USD', assetClass: 'equity' })).status,
     ).toBe(200);
-    const equity = (await call('/markets', { account: null })).raw.value.find((m: any) => m.symbol === 'T16EQ-USD');
+    const equity = (await call('/markets', { account: null })).raw.value.find((m: { symbol: string }) => m.symbol === 'T16EQ-USD');
     expect(equity).toMatchObject({ kind: 'spot', quoteAsset: 'USD', assetClass: 'equity' });
     expect((await call('/test/market-add', { ...add, symbol: 'T16AF-USDC', assetClass: 'bond' })).status).toBe(400);
     // An order rests on it at once, and its own largest order applies.

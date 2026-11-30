@@ -253,7 +253,6 @@ export function MarketsList({
               <Tag tone="neutral" data-testid="mkt-kind">
                 {perp ? (leverageText(entry.perp) ?? t('Perp')) : t('Spot')}
               </Tag>
-              {/* The asset class the venue publishes, where it names a tokenized equity (J-cex-spot-14 #10). */}
               {market.assetClass === 'equity' ? (
                 <Tag tone="neutral" data-testid="mkt-class" data-class="equity">
                   {t('Equity')}

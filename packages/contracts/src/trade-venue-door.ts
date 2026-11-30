@@ -226,7 +226,6 @@ export const venueMarketSchema = z.object({
   openingWindowEndsAt: isoTime.nullable().optional(),
   zone: z.enum(['higher_risk']).nullable().optional(),
   zoneOrderCap: decimalSchema.nullable().optional(),
-  // J-cex-spot-14 #10: the asset class the venue publishes, null where it publishes none. Absent from an older door: none.
   assetClass: z.enum(['crypto', 'equity']).nullable().optional(),
   upcomingMaintenance: venueUpcomingMaintenanceSchema.optional(),
 });
@@ -888,7 +887,6 @@ export const venueMarketStateSchema = z.object({
   openingWindowEndsAt: isoTime.nullable().optional(),
   zone: z.enum(['higher_risk']).nullable().optional(),
   zoneOrderCap: decimalSchema.nullable().optional(),
-  // J-cex-spot-14 #10: the asset class the venue publishes, null where it publishes none. Absent from an older door: none.
   assetClass: z.enum(['crypto', 'equity']).nullable().optional(),
   upcomingMaintenance: venueUpcomingMaintenanceSchema.optional(),
   /**
