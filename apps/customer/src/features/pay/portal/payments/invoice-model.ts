@@ -97,7 +97,10 @@ export const draftAmount = (draft: InvoiceDraft): string =>
 
 export type DraftField = 'assetId' | 'amount' | 'customerRef' | 'customerEmail' | 'description' | 'dueDate' | 'lineItems';
 export type DraftProblems = Partial<
-  Record<DraftField, 'empty' | 'format' | 'places' | 'zero' | 'long' | 'control' | 'email' | 'past' | 'lines' | 'total' | 'tooManyLines'>
+  Record<
+    DraftField,
+    'empty' | 'format' | 'places' | 'zero' | 'long' | 'control' | 'email' | 'past' | 'lines' | 'total' | 'totalTooLarge' | 'tooManyLines'
+  >
 >;
 /** Every problem with a draft, keyed by field. An empty object means it can be reviewed. */
 export function draftProblems(draft: InvoiceDraft, today: string = localDay(new Date())): DraftProblems {
@@ -106,7 +109,11 @@ export function draftProblems(draft: InvoiceDraft, today: string = localDay(new 
   if (draft.lineItems.length > 0) {
     if (draft.lineItems.length > MAX_INVOICE_LINES) out.lineItems = 'tooManyLines';
     else if (draft.lineItems.some((line) => lineProblem(line))) out.lineItems = 'lines';
-    else if (parseAmount(linesTotal(draft.lineItems) ?? '0') <= 0n) out.lineItems = 'total';
+    else {
+      const total = linesTotal(draft.lineItems);
+      if (total === null) out.lineItems = 'totalTooLarge';
+      else if (parseAmount(total) <= 0n) out.lineItems = 'total';
+    }
   } else {
     const amount = amountProblem(draft.amount);
     if (amount) out.amount = amount;
