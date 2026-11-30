@@ -43,6 +43,23 @@ describe("the beta's menus", () => {
     }
   });
 
+  it("give the phone a More tile for each trading record the computer's Money and Trade menus reach (#11941)", () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+    // The phone's bottom tabs are plain links with no dropdown, so More is the phone's one menu (tap More, tap the tile).
+    const records = [
+      '/money/activity',
+      '/money/pnl',
+      '/trade/orders',
+      '/trade/positions',
+      '/trade/journal',
+      '/trade/risk/rules',
+      '/trade/markets/downloads',
+    ];
+    for (const path of records) expect(shownRooms.has(path), path).toBe(true);
+    const tiles = visibleSections().flatMap((group) => group.tiles.map((tile) => tile.href));
+    expect(records.filter((path) => !tiles.includes(path))).toEqual([]);
+  });
+
   it("keep Trade's Orders row, whose room (/trade/orders, More's Order history) counts in Volt", () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
     expect(shownRooms.has('/trade/orders')).toBe(true);
