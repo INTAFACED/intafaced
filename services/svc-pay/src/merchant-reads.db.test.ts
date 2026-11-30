@@ -329,7 +329,14 @@ describe('merchant team reads, list pages, and stored detail', () => {
       code: 'pay.list_amount_invalid',
     });
 
+    // The reference the merchant typed comes back on both reads; a payment created without one reads null.
+    const listed = (await owner.payment.list({ merchantId: mine.id, limit: 10 })).items;
+    expect(listed.find((item) => item.id === other.id)?.customerRef).toBe('cust-beta');
+    expect(listed.find((item) => item.id === named.id)?.customerRef).toBeNull();
+    expect((await owner.payment.get({ paymentId: other.id })).customerRef).toBe('cust-beta');
+
     const detail = await owner.payment.get({ paymentId: named.id });
+    expect(detail.customerRef).toBeNull();
     expect(detail.railRef).toEqual(expect.any(String));
     expect(detail.attempts).toHaveLength(1);
     expect(detail.attempts[0]).toMatchObject({ status: 'authorized', mapsTo: 'authorized' });

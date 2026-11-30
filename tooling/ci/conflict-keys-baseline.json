@@ -100,15 +100,6 @@
       "why": "applyBlock takes pg_advisory_xact_lock(schema:indexer.projection:<chain>) before any read (postgres-store.ts:617), and the unwind paths take the same lock (:787, :807), so all writers of blocks are serialised. A second canonical block at a height is a real competing-block conflict the comment at :699-702 intends the index to refuse."
     },
     {
-      "file": "services/svc-mining-pool/src/window-store.ts",
-      "table": "windows",
-      "target": "(window_id)",
-      "constraint": "windows_epoch_asset_uidx",
-      "verdict": "race",
-      "issue": 8910,
-      "why": "window_id and epoch are both caller-supplied in the share batch body (submit-share.ts:268-270, :333-350); persistShares inserts with no lock before it (window-store.ts:83-93). Two share batches for the same new window with an epoch (concurrent miners, or a client retry) both insert; the loser raises 23505 windows_epoch_asset_uidx, not caught anywhere in src (no 23505 handling), instead of the DO UPDATE path."
-    },
-    {
       "file": "services/svc-notify/src/gateway/relay.ts",
       "table": "mailbox_relay_receipts",
       "target": "(key_hash)",
