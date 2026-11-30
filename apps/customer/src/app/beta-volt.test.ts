@@ -56,8 +56,12 @@ describe("the beta's menus", () => {
       '/trade/markets/downloads',
     ];
     for (const path of records) expect(shownRooms.has(path), path).toBe(true);
-    const tiles = visibleSections().flatMap((group) => group.tiles.map((tile) => tile.href));
-    expect(records.filter((path) => !tiles.includes(path))).toEqual([]);
+    // Positions reads the person's venue account, so like every venue room it waits for the venue door.
+    setBetaAccess({ business: false, venue: true });
+    const tiles = () => visibleSections().flatMap((group) => group.tiles.map((tile) => tile.href));
+    expect(records.filter((path) => !tiles().includes(path))).toEqual([]);
+    setBetaAccess({ business: false, venue: false });
+    expect(records.filter((path) => !tiles().includes(path))).toEqual(['/trade/positions']);
   });
 
   it("keep Trade's Orders row, whose room (/trade/orders, More's Order history) counts in Volt", () => {
