@@ -351,6 +351,45 @@ describe('svc-p2p customer depth', () => {
     ]);
   });
 
+  it('the board shows a floating ad at its resolved price, the reference times the multiplier, as an exact decimal (J-p2p-03 #3)', async () => {
+    const floating = await sell({ price: parseAmount('1.025'), priceType: 'float', idempotencyKey: 'resolved-float' });
+    vi.stubEnv('INTAFACED_SANCTIONS_REGIONS', 'none');
+    vi.stubEnv('INTAFACED_SANCTIONS_LIST_SOURCE', 'test-fixture:p2p-depth');
+    vi.stubEnv('INTAFACED_SCREENING_FAIL_CLOSED', 'false');
+    const secret = 'p2p-depth-edge-secret-long-enough-ok';
+    const edge = createEdgeContext({ secret, serviceName: 'svc-p2p' });
+    const raw = encodePrincipal({
+      sub: TAKER,
+      userId: TAKER,
+      sid: '55555555-5555-4555-8555-555555555556',
+      scopes: ['p2p:read'],
+      tier: 'basic',
+      mfa: false,
+      expiresAt: new Date(Date.now() + 60_000),
+    } as Principal);
+    const board = createP2pRouter(p2p, instruments).createCaller(
+      edge({
+        headers: {
+          'x-intafaced-principal': raw,
+          'x-intafaced-principal-sig': signPrincipalHeader(raw, secret, 'DE'),
+          'x-intafaced-region': 'DE',
+        },
+        id: 'req-board-resolved',
+      }),
+    );
+    // 0.99 × 1.025 = 1.01475 exactly, with no rounding of the price.
+    referenceFeed = TEST_REFERENCE;
+    try {
+      const [ad] = (await board.offers.page({ limit: 10 })).offers.filter((o) => o.id === floating.id);
+      expect([ad?.referencePrice, ad?.resolvedPrice]).toEqual(['0.99', '1.01475']);
+    } finally {
+      referenceFeed = null;
+    }
+    // With no reference the ad has no price now either.
+    const [unpriced] = (await board.offers.page({ limit: 10 })).offers.filter((o) => o.id === floating.id);
+    expect([unpriced?.referencePrice, unpriced?.resolvedPrice]).toEqual([null, null]);
+  });
+
   it('sorts fixed-price ads cheapest or dearest first, floating ads last, and pages each sort without a gap or a repeat', async () => {
     const at = async (price: string, key: string, priceType: 'fixed' | 'float' = 'fixed') =>
       (await sell({ price: parseAmount(price), priceType, idempotencyKey: key })).id;
