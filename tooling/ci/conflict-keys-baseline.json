@@ -27,15 +27,6 @@
       "why": "participation_key is `campaign:join:<campaignId>:<accountId>` (campaigns.ts:613), so it is 1:1 with (campaign_id, account_id). For non-competition campaigns only `FOR SHARE` on the campaign row is held (campaigns.ts:1750), which does not serialise; two Join presses at once both pass the existence checks (1744, 1753) and the loser can raise 23505 participations_one_per_account instead of getting the winner's row. Competition joins are safe (advisory lock at 1776 plus re-check)."
     },
     {
-      "file": "services/svc-campaigns/src/campaigns.ts",
-      "table": "vouchers",
-      "target": "(issue_key)",
-      "constraint": "vouchers_code_hash_uq",
-      "verdict": "race",
-      "issue": 8904,
-      "why": "Same-issue duplicates are serialised by pg_advisory_xact_lock on the code hash (campaigns.ts:1510), but the loser then finds the winner's row by code_hash (campaigns.ts:1512) and throws campaigns.voucher_code_taken instead of returning it, though the docstring (campaigns.ts:1499) promises the same issue returns the stored voucher; the ON CONFLICT (issue_key) never fires. Also the batch writer (watch.ts:593) inserts code_hash without that lock, so an issue racing a batch on the same code gets raw 23505 vouchers_code_hash_uq (nothing maps it)."
-    },
-    {
       "file": "services/svc-campaigns/src/reward-payer.ts",
       "table": "reward_payments",
       "target": "(reward_key)",
