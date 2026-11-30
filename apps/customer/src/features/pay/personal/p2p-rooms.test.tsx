@@ -40,6 +40,7 @@ const trade = (over: Partial<Trade> = {}): Trade => ({
   ...over,
 });
 const offer: Offer = {
+  takerRequirements: null,
   id: 'o1',
   makerId: SELLER,
   side: 'sell',

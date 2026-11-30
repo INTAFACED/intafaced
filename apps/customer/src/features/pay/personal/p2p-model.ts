@@ -338,6 +338,7 @@ export type TakeFailure =
   | 'quoteChanged'
   | 'quoteExpired'
   | 'orderCap'
+  | 'requirementNotMet'
   | 'pairLimit'
   | 'verificationLimit'
   | 'limitsUnset'
@@ -407,6 +408,7 @@ export const DEFINITE_TAKE_CODES: ReadonlySet<string> = new Set([
   'p2p.share_link_revoked',
   // P-ads-merchant-08: the ad's maker is away; refused before anything is reserved.
   'p2p.maker_offline',
+  'p2p.requirement_not_met',
   // #4689: the ad's maker may not trade, or identity could not say; refused before anything is reserved.
   'p2p.counterparty_unavailable',
   'p2p.counterparty_unverifiable',
@@ -471,6 +473,8 @@ export function takeFailureKind(failure: { reason: string; code?: string; status
       return 'quoteExpired';
     case 'p2p.active_order_cap':
       return 'orderCap';
+    case 'p2p.requirement_not_met':
+      return 'requirementNotMet';
     case 'p2p.pair_limit_exceeded':
       return 'pairLimit';
     case 'p2p.verification_order_min':
@@ -620,6 +624,38 @@ export interface OfferFormValues {
   terms: string;
   /** P-disputes-security-09: the seller accepts methods that are not instant. Set at post; an edit keeps it. */
   acceptsNonInstant: boolean;
+  /** P-ads-merchant-04: what a taker must have, set at post; blank asks nothing. An edit keeps what the ad was posted with. */
+  reqLevel: '' | RequiredLevel;
+  reqOrders: string;
+  reqRate: string;
+}
+
+/** A verification level an ad may ask a taker for. */
+export type RequiredLevel = 'basic' | 'full' | 'institutional';
+export const REQUIRED_LEVELS: readonly RequiredLevel[] = ['basic', 'full', 'institutional'];
+
+/** The counterparty requirement fields that are not blank and not well formed: a whole number, a percent to 100. */
+export function requirementProblems(values: OfferFormValues): { reqOrders?: 'invalid'; reqRate?: 'invalid' } {
+  const orders = values.reqOrders.trim();
+  const rate = values.reqRate.trim();
+  return {
+    ...(orders === '' || /^\d{1,9}$/.test(orders) ? {} : { reqOrders: 'invalid' as const }),
+    ...(rate === '' || /^(?:100(?:\.0{1,2})?|\d{1,2}(?:\.\d{1,2})?)$/.test(rate) ? {} : { reqRate: 'invalid' as const }),
+  };
+}
+
+/** The requirements as `offers.create` takes them, or undefined when every field is blank. */
+export function requirementsInput(
+  values: OfferFormValues,
+): { minKycTier?: RequiredLevel; minCompletedOrders?: string; minCompletionRatePct?: string } | undefined {
+  const orders = values.reqOrders.trim();
+  const rate = values.reqRate.trim();
+  const out = {
+    ...(values.reqLevel === '' ? {} : { minKycTier: values.reqLevel }),
+    ...(orders === '' ? {} : { minCompletedOrders: orders }),
+    ...(rate === '' ? {} : { minCompletionRatePct: rate }),
+  };
+  return Object.keys(out).length === 0 ? undefined : out;
 }
 
 export type OfferFormField = 'asset' | 'fiatCurrency' | 'price' | 'minAmount' | 'maxAmount' | 'totalAmount' | 'methods' | 'terms';
@@ -637,6 +673,9 @@ export const emptyOffer = (): OfferFormValues => ({
   methods: [],
   terms: '',
   acceptsNonInstant: false,
+  reqLevel: '',
+  reqOrders: '',
+  reqRate: '',
 });
 
 /** An existing offer as form values. The service does not return the original total, so that field starts empty. */
@@ -652,6 +691,9 @@ export const offerToForm = (offer: Offer): OfferFormValues => ({
   methods: offerMethodIds(offer),
   terms: offer.terms,
   acceptsNonInstant: offer.acceptsNonInstant ?? false,
+  reqLevel: offer.takerRequirements?.minKycTier ?? '',
+  reqOrders: offer.takerRequirements?.minCompletedOrders ?? '',
+  reqRate: offer.takerRequirements?.minCompletionRatePct ?? '',
 });
 
 const exact = (value: string): bigint | null => {

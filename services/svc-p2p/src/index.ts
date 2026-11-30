@@ -207,6 +207,7 @@ const p2p: P2pService = new P2pService(sql, ledger, bus, {
   ledgerEscrow: env.LEDGER_CUSTODY_LAYER === 'on',
   adContentRules: parseAdContentRules(env.P2P_AD_CONTENT_RULES),
   postingThresholds: parsePostingThresholds(env.P2P_POSTING_THRESHOLDS),
+  adMaxMethods: parseActiveOrderCap(env.P2P_AD_MAX_METHODS),
   deadlines: {
     escrowSeconds: publishedEscrowDeadlineSeconds(env.P2P_ESCROW_DEADLINE_SECONDS),
     paymentSeconds: publishedPaymentDeadlineSeconds(env.P2P_PAYMENT_DEADLINE_SECONDS),

@@ -165,6 +165,12 @@ const schema = serviceEnvSchema
       ),
 
       /**
+       * P-ads-merchant-04. The most payment methods one ad may list. Empty is unset: every post then refuses
+       * `p2p.config_unset`. No default.
+       */
+      P2P_AD_MAX_METHODS: ownerInt,
+
+      /**
        * P-ads-merchant-05. Compliance's content rules for an ad's terms: a JSON
        * object of rule class to the phrases an ad may not carry, for example
        * `{"messenger":["telegram"],"link":["https://"]}`. Empty means no list is

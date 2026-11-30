@@ -52,6 +52,8 @@ export function takeFailureText(t: CopyT, kind: TakeFailure, context: 'quote' | 
       return t('failQuoteExpired');
     case 'orderCap':
       return t('failOrderCapPlain');
+    case 'requirementNotMet':
+      return t('failRequirementPlain');
     case 'pairLimit':
       return t('failPairLimitPlain');
     case 'verificationLimit':
@@ -139,6 +141,7 @@ function limitText(
   }
   if (kind === 'methodRetired' && reason) return t(RETIRED_COPY[reason]);
   if (kind === 'orderCap' && cap) return t('failOrderCap', { cap });
+  if (kind === 'requirementNotMet') return requirementText(t, limit);
   if (kind === 'pairLimit' && min && max && currency) {
     return t('failPairLimit', { min: displayAmount(min), max: displayAmount(max), currency });
   }
@@ -154,6 +157,26 @@ function limitText(
       return min ? t('failVerificationMin', { min: displayAmount(min), currency }) : null;
     case 'p2p.verification_order_max':
       return max ? t('failVerificationMax', { max: displayAmount(max), currency }) : null;
+  }
+  return null;
+}
+
+const REQ_LEVEL = { none: 'reqLevelNone', basic: 'reqLevelBasic', full: 'reqLevelFull', institutional: 'reqLevelInstitutional' } as const;
+const levelName = (t: CopyT, level: string) => (level in REQ_LEVEL ? t(REQ_LEVEL[level as keyof typeof REQ_LEVEL]) : level);
+
+/** P-ads-merchant-04: the ad's counterparty requirement the taker is below: what they have and what they would need. */
+function requirementText(t: CopyT, limit: { check?: string; current?: string; required?: string }): string | null {
+  const { check, current, required } = limit;
+  if (!required) return null;
+  switch (check) {
+    case 'completed_orders':
+      return current === undefined ? null : t('failReqOrders', { required, current });
+    case 'completion_rate':
+      return current === undefined ? t('failReqRateNone', { required }) : t('failReqRate', { required, current });
+    case 'kyc_tier':
+      return current === undefined
+        ? t('failReqLevelNone', { required: levelName(t, required) })
+        : t('failReqLevel', { required: levelName(t, required), current: levelName(t, current) });
   }
   return null;
 }
