@@ -7,6 +7,9 @@ import { JetStreamEventBus } from '@intafaced/events';
 import { env } from './env.js';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { installP2pS2sRawBody, p2pInternalServiceOf } from './s2s-auth.js';
+import { registerTestAgeDoor, testAgeDoorOpen } from '@intafaced/service-kit';
+import { type SweepPassHanded, registerSweepDoor, sweepPasses } from './sweep-door.js';
+import { ageTakeQuote } from './test-age-door.js';
 import { registerClosureCheck } from './closure/closure-check.js';
 import {
   P2pService,
@@ -70,6 +73,7 @@ registerProcessHooks(
 
 // Local-test stand-ins refuse unless APP_ENV is exactly dev/test. Unset is not dev.
 assertNoLocalTestFixtures(process.env);
+const testAgeDoor = testAgeDoorOpen(process.env);
 
 /**
  * svc-p2p — peer-to-peer trading with escrow (§6.2).
@@ -192,12 +196,15 @@ const p2p: P2pService = new P2pService(sql, ledger, bus, {
   shareLinkMaxSeconds: parseActiveOrderCap(env.P2P_SHARE_LINK_MAX_SECONDS),
   mismatchToleranceBps: parseToleranceBps(env.P2P_MISMATCH_TOLERANCE_BPS),
   // P-ads-merchant-01: every new ad needs the published advertiser terms accepted (blank refuses every post), and a
-  // sell ad's total is checked against the maker's free balance. Nothing is reserved at post.
+  // sell ad's total is checked against the maker's free balance while custody is on. Nothing is reserved at post. Custody
+  // off, the maker holds nothing in our ledger to check (the contract escrow holds the coins at take).
   advertiserTerms: createAdvertiserTerms({
     acceptances: new AdvertiserTermsAcceptances(sql),
     version: advertiserTermsVersion(env.P2P_ADVERTISER_TERMS_VERSION),
   }),
-  sellBalanceAtPost: true,
+  sellBalanceAtPost: env.LEDGER_CUSTODY_LAYER === 'on',
+  // Custody off, INTAFACED holds no customer coins: a take with the ledger escrow refuses `p2p.ledger_escrow_off`.
+  ledgerEscrow: env.LEDGER_CUSTODY_LAYER === 'on',
   adContentRules: parseAdContentRules(env.P2P_AD_CONTENT_RULES),
   postingThresholds: parsePostingThresholds(env.P2P_POSTING_THRESHOLDS),
   deadlines: {
@@ -241,7 +248,7 @@ const takeGate = createTakeGate({
 });
 
 const actionApprovals = env.IDENTITY_URL
-  ? createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET)
+  ? createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey)
   : unwiredApprovalConsumer();
 
 // P-trade-orders-07: a take is confirmed with identity's single-use same-person approval; without IDENTITY_URL
@@ -289,6 +296,13 @@ const edgeContext = buildEdgeContext(env);
 const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 });
 installP2pS2sRawBody(app);
 registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
+registerTestAgeDoor(app, {
+  open: testAgeDoor,
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  subjects: { take_quote: ageTakeQuote(sql) },
+  installRawBody: false,
+});
 
 const moderationPublic = moderationOnPublicDoor(isModerationConfigured(moderatorUserIds));
 
@@ -354,13 +368,7 @@ app.get<{ Params: { userId: string } }>('/internal/reputation/:userId', async (r
 
 // ── The sweeps ───────────────────────────────────────────────────────────────
 
-let sweeping = false;
-
-async function sweep(): Promise<void> {
-  // Never overlap: two concurrent sweeps would contend on the same row locks
-  // and turn a slow ledger into a lock storm.
-  if (sweeping) return;
-  sweeping = true;
+async function sweep(): Promise<SweepPassHanded | null> {
   try {
     const settled = await p2p.sweepSettlements(100);
     const swept = await p2p.sweepDeadlines(undefined, 100);
@@ -368,7 +376,7 @@ async function sweep(): Promise<void> {
     // notice that cannot be read must not cost the settlement and timeout lines below their log, or the purge its run.
     const notices = await p2p.sweepFiatSentNotices(100).catch((err: unknown) => {
       app.log.error({ err, sweep: 'fiat_sent_notice' }, 'p2p buyer-paid notice sweep failed — sellers may not be told yet');
-      return { sent: 0, failures: [] };
+      return { sent: 0, handed: [], failures: [] };
     });
     // Seller reminders the fast path did not hand over, on their own catch for the same reason.
     const reminders = await p2p.sweepReminders(100).catch((err: unknown) => {
@@ -383,7 +391,7 @@ async function sweep(): Promise<void> {
     // Followed-trader notices (a new ad) the fast path did not hand over, on their own catch likewise.
     const followers = await p2p.sweepFollowerNotices(100).catch((err: unknown) => {
       app.log.error({ err, sweep: 'follower_notice' }, 'p2p followed-trader notice sweep failed — followers may not be told yet');
-      return { sent: 0, failures: [] };
+      return { sent: 0, handed: [], failures: [] };
     });
     // Remark-case notices (a reported payment note) the fast path did not hand over, on their own catch likewise.
     const remarks = await p2p.sweepRemarkCases(100).catch((err: unknown) => {
@@ -443,18 +451,22 @@ async function sweep(): Promise<void> {
       const backlog = await p2p.moderationBacklog();
       app.log.warn({ escalated: swept.escalated, backlog }, 'p2p disputes past the moderator SLA — escrow held, awaiting a human ruling');
     }
+    return { fiatSentNotices: notices.handed, followerNotices: followers.handed };
   } catch (err) {
     // Never let a sweep failure kill the interval. The one thing worse than a
     // failing sweep is a sweep that stopped running.
     app.log.error({ err }, 'p2p sweep failed');
-  } finally {
-    sweeping = false;
+    return null;
   }
 }
 
-const sweepTimer = setInterval(() => void sweep(), publishedSweepIntervalSeconds(env.P2P_SWEEP_INTERVAL_SECONDS) * 1000);
+// Never overlap: two concurrent sweeps would contend on the same row locks and turn a slow ledger into a lock storm.
+const sweeps = sweepPasses(sweep);
+registerSweepDoor(app, { secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, pass: sweeps.pass });
+
+const sweepTimer = setInterval(() => void sweeps.tick(), publishedSweepIntervalSeconds(env.P2P_SWEEP_INTERVAL_SECONDS) * 1000);
 sweepTimer.unref();
-await sweep();
+await sweeps.tick();
 
 await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',

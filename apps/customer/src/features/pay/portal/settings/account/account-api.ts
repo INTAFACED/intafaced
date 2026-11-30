@@ -24,6 +24,7 @@ import {
   PAY_MERCHANT_BUSINESS_PROFILE_HISTORY,
   PAY_MERCHANT_BUSINESS_PROFILE_CONFIRM,
   PAY_MERCHANT_BUSINESS_PROFILE_SET_SECOND_APPROVAL,
+  PAY_MERCHANT_BUSINESS_PROFILE_SUBMIT,
 } from '@intafaced/contracts/pay-merchant-procedures';
 import { PAY_MERCHANT_OPS_ACTIVITY_LIST, PAY_MERCHANT_OPS_TEAM_LIST } from '@intafaced/contracts/pay-merchant-ops-procedures';
 
@@ -38,7 +39,7 @@ type TeamListInput = ProcedureInput<typeof PAY_MERCHANT_OPS_TEAM_LIST>;
 
 type PermissionChange = { granteeMerchantId: string; subjectMerchantId: string; area: string; reason: string };
 
-export const accountApi = ({ mutate, mutateRecord, queryRecord, listRecord }: PortalTools) => {
+export const accountApi = ({ mutateRecord, queryRecord, listRecord }: PortalTools) => {
   /** A grant or revoke, sent only for an area the service lists: any other is refused here, as the service would. */
   const permissionChange = async (
     record: typeof PAY_SUBMERCHANT_PERMISSION_GRANT | typeof PAY_SUBMERCHANT_PERMISSION_REVOKE,
@@ -53,7 +54,7 @@ export const accountApi = ({ mutate, mutateRecord, queryRecord, listRecord }: Po
     profileHistory: (merchantId: string, cursor: string | undefined, signal?: AbortSignal) =>
       queryRecord(PAY_MERCHANT_BUSINESS_PROFILE_HISTORY, { merchantId, limit: 25, ...cursorPart(cursor) }, signal),
     profileSubmit: (input: { merchantId: string; expectedVersion: string; reason: string } & Partial<s.ProfileFields>) =>
-      mutate('merchant.businessProfile.submit', input, s.profileSubmitResultSchema),
+      mutateRecord(PAY_MERCHANT_BUSINESS_PROFILE_SUBMIT, input),
     profileConfirm: (input: {
       merchantId: string;
       requestId: string;

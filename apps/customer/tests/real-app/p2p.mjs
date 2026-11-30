@@ -370,13 +370,13 @@ export async function verifiedName(session, who, name = holderOf(who)) {
 }
 
 /** A TEST bank transfer destination for `who`, held in their verified TEST legal name, so their sell ads can be taken. */
-export async function testInstrument(client, who) {
+export async function testInstrument(client, who, fiatCurrency = 'EUR') {
   const holder = await verifiedName(client.session, who);
   return client.mutate('instruments.create', {
     instrumentId: randomUUID(),
     methodId: METHOD,
     country: 'DE',
-    fiatCurrency: 'EUR',
+    fiatCurrency,
     label: 'TEST account',
     details: { account_holder: holder, iban: TEST_IBAN },
   });
@@ -516,4 +516,29 @@ export async function browserHoldsPasskey(page, saved) {
       signCount: saved.signCount + 1,
     },
   });
+}
+
+let sweepCtx;
+/**
+ * One whole pass of svc-p2p's sweeps, begun after this call, through its signed job door (`/internal/jobs/sweep`): what
+ * the timer's next pass does, without waiting for it. Answers what that pass handed over again (`handed`); anything but
+ * a 200 fails the step with the answer.
+ */
+export async function sweepP2p() {
+  sweepCtx ??= import('../../../../tooling/scripts/local-test-gates.mjs').then((gates) => gates.makeContext({ log: () => {} }));
+  const ctx = await sweepCtx;
+  const raw = '{}';
+  const res = await fetch(`${ctx.url('p2p')}/internal/jobs/sweep`, {
+    method: 'POST',
+    redirect: 'error',
+    headers: {
+      'content-type': 'application/json',
+      ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
+    },
+    body: raw,
+    signal: AbortSignal.timeout(60_000),
+  });
+  const answer = await res.json().catch(() => null);
+  if (res.status !== 200) throw new Error(`svc-p2p sweep door refused: ${res.status} ${JSON.stringify(answer).slice(0, 300)}`);
+  return answer;
 }

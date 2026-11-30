@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { compare, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { VenueDescriptor } from './adapter.js';
 import type { VenueOrderStatus, VenueOrderType } from './account.js';
@@ -111,6 +112,23 @@ export type VenueSelfTradeMode = 'cancel_resting' | 'cancel_new' | 'cancel_both'
 export type VenueOrderOrigin = 'user' | 'stop' | 'take_profit' | 'liquidation' | 'adl';
 export const VENUE_ORDER_ORIGINS: readonly VenueOrderOrigin[] = ['user', 'stop', 'take_profit', 'liquidation', 'adl'];
 
+/** Where an order came from, using the venue's own `origin` first and falling back to its trigger role. */
+export function orderOriginOf(order: Pick<UserVenueOrder, 'origin' | 'trigger'>): VenueOrderOrigin {
+  if (order.origin) return order.origin;
+  if (order.trigger) return order.trigger.role === 'take_profit' ? 'take_profit' : 'stop';
+  return 'user';
+}
+
+/**
+ * A venue order as the door shows it to its owner: its resolved origin and origin ref, and the person's own label
+ * (J-derivatives-04 #2) from `labels` (by lower-case venue client order id) where the venue carries none. The door and
+ * the person's browser (which reads their own orders from the venue itself) both show an order through this one function.
+ */
+export function withOwnOrderLabel(order: UserVenueOrder, labels: ReadonlyMap<string, string>): UserVenueOrder {
+  const label = order.label ?? (order.venueClientOrderId ? (labels.get(order.venueClientOrderId.toLowerCase()) ?? null) : null);
+  return { ...order, origin: orderOriginOf(order), originRef: order.originRef ?? null, label };
+}
+
 export interface PlaceUserOrderIntent {
   readonly kind: 'place_order';
   readonly symbol: string;
@@ -212,6 +230,22 @@ export interface ReplaceUserOrderIntent {
   readonly symbol: string;
   readonly venueClientOrderId: string;
   readonly order: PlaceUserOrderIntent;
+}
+
+/**
+ * A resting stop or take profit moved in place (J-derivatives-32 #3, #4, #7): the same trigger order, named by the venue's
+ * own client id, now waiting at `triggerPrice`, its worst price (a market exit) or limit price now `price`. The venue
+ * changes nothing else: its side, size, reduce-only, role, source and builder fee stay as they rest. A refused move
+ * leaves the order exactly as it rested, so a position is never left with two of one role or none. Offered only on a
+ * venue whose descriptor declares `movesTriggersInPlace`. Stored under the caller's business key
+ * (`trigger-move:<owner>:<client id>:<trigger price>`), so the same move sent again is the same action.
+ */
+export interface MoveTriggerIntent {
+  readonly kind: 'move_trigger';
+  readonly symbol: string;
+  readonly venueClientOrderId: string;
+  readonly triggerPrice: Amount;
+  readonly price: Amount;
 }
 
 /**
@@ -494,6 +528,7 @@ export type VenueIntent =
   | UpdateLeverageIntent
   | AmendUserOrderIntent
   | ReplaceUserOrderIntent
+  | MoveTriggerIntent
   | CancelUserOrderIntent
   | CancelUserOrdersIntent
   | ScheduleCancelIntent
@@ -707,6 +742,11 @@ export type VenueRefusalCode =
    * A "nonce already used" answer is never this: that is `already_submitted`.
    */
   | 'nonce_rejected'
+  /**
+   * The venue still holds an ended agent's removal and refuses any agent approval until it clears, a few seconds. Nothing
+   * was applied; the same signed approval may be sent again once it clears.
+   */
+  | 'agent_removal_pending'
   /** The venue refused for its own stated reason; the text is in `detail`. */
   | 'venue_rejected'
   /** No sub-account with that id under this owner on the venue. */
@@ -975,10 +1015,43 @@ export interface UserVenueAccountSummary {
   readonly maintenanceMargin: Amount;
   readonly marginRatio: MaybeKnown<Amount>;
   /**
+   * The most a withdrawal of `asset` may ask for now, as the venue reports it (J-derivatives-25 #10 #11): the amount a
+   * `withdraw` action of exactly this figure is accepted at, the venue's own fee and any loss its cross positions hold
+   * already counted. Absent where the venue reports none: the app then refuses a move out before anything is signed.
+   */
+  readonly withdrawable?: Amount;
+  /**
    * The account's cross margin as the venue judges it (J-derivatives-26), or `null` with no cross position open (and on a
    * venue that reads none). Absent where the venue reports no cross figure at all.
    */
   readonly cross?: UserVenueCrossMargin | null;
+  /** The account's margin mode as the venue reports it (J-derivatives-25 #5). Absent where the venue reports none. */
+  readonly marginMode?: VenueMarginMode;
+  /**
+   * The venue's cross maintenance tiers, lowest notional first (J-derivatives-25 #5 #6), or `known: false` where it
+   * publishes none: a switch to cross is then refused before anything is signed. Absent: the venue reports none.
+   */
+  readonly crossTiers?: MaybeKnown<readonly UserVenueMarginTier[]>;
+  /**
+   * What the venue counts as the account's cross collateral (J-derivatives-25 #7): each asset it takes, with its haircut
+   * and credit value, or `known: false` where it publishes none. Absent: the venue reports none.
+   */
+  readonly collateral?: MaybeKnown<readonly UserVenueCollateralHolding[]>;
+  /** The account's buying power as the venue reports it: the sum of its collateral's credit values (J-derivatives-25 #7). */
+  readonly buyingPower?: Amount;
+}
+
+/**
+ * One asset the venue counts as the account's cross collateral (J-derivatives-25 #7), every figure the venue's own:
+ * `amount` held, `value` in the summary's asset at the venue's price, its `haircut` (a scaled fraction) and its
+ * `creditValue`, `value` times (1 minus `haircut`).
+ */
+export interface UserVenueCollateralHolding {
+  readonly asset: string;
+  readonly amount: Amount;
+  readonly value: Amount;
+  readonly haircut: Amount;
+  readonly creditValue: Amount;
 }
 
 /**
@@ -1009,6 +1082,26 @@ export interface UserVenueAccountMode {
   readonly spot: readonly UserVenueBalance[] | null;
   readonly perps: readonly UserVenueBalance[] | null;
   readonly actions: { readonly usedToday: number; readonly dailyLimit: number | null } | null;
+  /**
+   * The venue's portfolio-margin rule and how this account stands against it (J-derivatives-25 #13 #14), each figure the
+   * venue's own; absent or `null` where the venue reports none, and the app hard-codes no rule of its own.
+   */
+  readonly portfolioMargin?: UserVenuePortfolioMarginRule | null;
+}
+
+/** The venue's portfolio-margin rule as it states it, and this account against it (J-derivatives-25 #13 #14). */
+export interface UserVenuePortfolioMarginRule {
+  /** The rule in the venue's own words. */
+  readonly rule: string;
+  /** The account value the rule asks for: more than `minAccountValue` of `asset`; `null` where the venue names none. */
+  readonly minAccountValue: Amount | null;
+  readonly asset: string;
+  /** The account's value as the venue counts it for the rule; `null` where it reports none. */
+  readonly accountValue: Amount | null;
+  /** What the venue says holds this account back now, each in its own words; empty when it may switch. */
+  readonly blocking: readonly string[];
+  /** The venue's own verdict: the account may switch to portfolio margin now. */
+  readonly eligible: boolean;
 }
 
 // ── Liquidation and its aftermath, as the venue reports them (J-derivatives-07) ─────────────────────────────────────
@@ -1678,6 +1771,12 @@ export interface UserVenueMarket {
    */
   readonly maxOpenOrders: number | null;
   /**
+   * Whether this venue links a trigger order to an entry order (`PlaceUserOrderIntent.parentClientOrderKey`), arming it
+   * on what the entry fills. Absent or `false`: an intent with a parent is refused `not_offered`, and an exit for a
+   * filled entry is sent as a plain reduce-only trigger on the position (svc-trade protections.ts `create`).
+   */
+  readonly attachedExits?: boolean;
+  /**
    * The most builder fee the venue lets any builder attach to an order on this market, in bps of notional (scaled, as
    * `maxFeeBps`), as the venue publishes it; `known: false` when it publishes none. An order carrying more is refused
    * `builder_fee_above_cap`, and our builder-fee versions are never written above it (J-cex-spot-17 #3).
@@ -1774,6 +1873,20 @@ export interface VenueBestPrices {
   readonly symbol: string;
   readonly bid: Amount | null;
   readonly ask: Amount | null;
+}
+
+/**
+ * A perpetual's prices as the venue publishes them in one public read, no account: its mark, its oracle (index) price,
+ * its price 24 hours ago and its 24h volume in contracts (`baseVolume`) and in the quote asset (`volume`). A figure the
+ * venue does not publish is left out, never guessed.
+ */
+export interface VenuePerpetualPrice {
+  readonly symbol: string;
+  readonly markPrice: Amount;
+  readonly indexPrice?: Amount;
+  readonly openPrice?: Amount;
+  readonly baseVolume?: Amount;
+  readonly volume?: Amount;
 }
 
 /**
@@ -1918,6 +2031,12 @@ export interface VenueFeeStatus {
   readonly account: VenueAccountFees | null;
   /** The venue's settlement and other fees (J-derivatives-12 #2); absent or `null`: the venue publishes none. */
   readonly otherFees?: readonly VenueOtherFee[] | null;
+  /**
+   * `true` when the venue charges each fill by the account's tier and publishes no rate of a market's own, so a market
+   * read with no account has none: a new account pays the first tier's rate on every market of that kind. Absent: the
+   * venue's markets carry their own rates, and a blank one is blank.
+   */
+  readonly ratesByTier?: boolean;
 }
 
 /**
@@ -1957,6 +2076,12 @@ export interface VenueOrderPreview {
    * say. Like the rest of a preview, it is not a quote: the book can move.
    */
   readonly fill: MaybeKnown<VenuePreviewFill>;
+  /**
+   * The refusal `submit` would give this order on the book as it stands (a post-only order that would take), in the
+   * venue's own words; then nothing would fill or rest, so both fee lines are known zero. The preview still answers, so
+   * the order can be reviewed and sent and the venue refuses it there. `null` or absent: the venue names none now.
+   */
+  readonly refusal?: VenueRefusal | null;
   /** Perpetuals only; `null` on spot. */
   readonly perpetual: {
     readonly leverageBps: number;
@@ -2022,6 +2147,11 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    * venue that declares none is changed by a cancel-and-replace signed once (`replace_order`).
    */
   readonly amendsInPlace?: boolean;
+  /**
+   * True when this venue moves a resting trigger order's price in place (`move_trigger`, J-derivatives-32), the order
+   * unchanged if it refuses. A venue that declares none has its stops and targets moved from the position's exit orders.
+   */
+  readonly movesTriggersInPlace?: boolean;
   /** The most orders this venue cancels in one signed action (`cancel_orders`). None declared: one cancel per signature. */
   readonly cancelsPerAction?: number;
   /**
@@ -2124,6 +2254,12 @@ export interface UserVenue {
    * does not list. Optional: a venue that publishes no book leaves it out, and a market order then has no worst price.
    */
   bestPrices?(symbol: string): Promise<AsOf<VenueBestPrices>>;
+
+  /**
+   * Every listed perpetual's published prices in one read, no account (the markets list's perpetual rows). Optional: a
+   * venue (or an adapter) that publishes none leaves it out, and those rows then show no price.
+   */
+  perpetualPrices?(): Promise<AsOf<readonly VenuePerpetualPrice[]>>;
 
   /**
    * The funding rates this venue published for the perpetual `symbol` at each settled interval since `since`, oldest
@@ -2384,7 +2520,8 @@ const BUSINESS_KEY_RE = /^[a-z][a-z0-9.-]*:.+$/;
  */
 export function venueClientOrderId(venueId: string, clientOrderKey: string): string {
   const key = assertBusinessKey(venueId, clientOrderKey, 'client order key');
-  const hex = createHash('sha256').update(`${venueId}\u0000${key}`).digest('hex').slice(0, 32);
+  // sha256 from @noble/hashes, not node:crypto, so the app's browser bundle can carry this package.
+  const hex = bytesToHex(sha256(utf8ToBytes(`${venueId}\u0000${key}`))).slice(0, 32);
   return `0x${hex}`;
 }
 

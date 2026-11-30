@@ -325,9 +325,14 @@ export function LoanApply({ productId, open }: { productId: string | null; open:
             </label>
           ))}
         {products.resource.status === 'ready' && products.resource.data.length > 0 && !chosen && (
-          <p className="lt-muted" data-testid="loan-apply-hint">
-            {t('chooseHint')}
-          </p>
+          <>
+            <p className="lt-muted" data-testid="loan-apply-hint">
+              {t('chooseHint')}
+            </p>
+            <p className="lt-muted" data-testid="loan-apply-terms-unset">
+              {t('termsUnset')}
+            </p>
+          </>
         )}
       </DepthPanel>
       {chosen && <ProductApplication key={chosen} productId={chosen} open={open} />}

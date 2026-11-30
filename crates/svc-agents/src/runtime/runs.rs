@@ -127,12 +127,15 @@ pub fn admit(
     task: Option<&str>,
 ) -> Result<(StoredRun, bool), RunError> {
     let key = run_key_of(session_id, request_id);
+    // No conflict target: `run_key` and `(session_id, request_id)` name the same row (the key is made from them), and
+    // Postgres absorbs a racing insert only on a key the target names, so a target of one let the loser raise 23505 on
+    // the other (intafaced#8909).
     db::transaction_retrying(pool, IsolationLevel::ReadCommitted, 1, |tx| {
         let inserted = tx.query(
             &format!(
                 "INSERT INTO agents.agent_runs (run_key, user_id, session_id, request_id, agent_id, task, state)
                  VALUES ($1::text, $2::text, $3::text::uuid, $4::text, $5::text, $6::text, 'admitted')
-                 ON CONFLICT (run_key) DO NOTHING
+                 ON CONFLICT DO NOTHING
                  RETURNING {}",
                 columns()
             ),

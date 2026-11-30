@@ -86,6 +86,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { COMPOSE_RUNTIME, localStackState, assertActiveLocalStack, composeSqlRead, localPgBin } from './local-test-state.mjs';
+import { profileOff } from './local-stack-profile.mjs';
 import { GuardError, assertLocalTarget as assertMarketTarget } from './local-test-market.mjs';
 import { FOUNDER_STEPS_NAME, FOUNDER_VAULT_NAME, enrolledFounderPair } from './local-test-founders.mjs';
 import { TEST_AGREEMENTS, TEST_ELIGIBILITY_RULES } from './local-test-futures-terms.mjs';
@@ -440,8 +441,8 @@ export function listAccountsAndTiers(secrets) {
   const users = psqlRead(
     secrets,
     'svc_identity',
-    'SELECT id::text, handle::text, email::text FROM identity.users ORDER BY created_at, id',
-  ).map(([id, handle, email]) => ({ id, handle, email }));
+    `SELECT id::text, handle::text, email::text, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') FROM identity.users ORDER BY created_at, id`,
+  ).map(([id, handle, email, createdAt]) => ({ id, handle, email, createdAt }));
   const approved = new Map();
   for (const [uid, tier] of psqlRead(
     secrets,
@@ -460,6 +461,23 @@ export function listAccountsAndTiers(secrets) {
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Read-only: the support requests (svc-support's tickets) the named accounts opened, oldest first, each subject and body
+ * on one line (the first 500 characters). The beta's reporter files an issue per request (tooling/beta/beta-reports.mjs).
+ */
+export function listSupportRequests(secrets, userIds) {
+  const ids = userIds.filter((id) => UUID_RE.test(id));
+  if (ids.length === 0) return [];
+  const oneLine = (col, n) => `regexp_replace(left(${col}, ${n}), '\\s+', ' ', 'g')`;
+  return psqlRead(
+    secrets,
+    'svc_support',
+    `SELECT id::text, user_id, category, status, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+            ${oneLine('subject', 200)}, ${oneLine('body', 500)}
+       FROM support.tickets WHERE user_id IN (${ids.map((id) => `'${id}'`).join(', ')}) ORDER BY created_at, id`,
+  ).map(([id, userId, category, status, at, subject, body]) => ({ id, userId, category, status, at, subject, body }));
+}
 
 /** Read-only: each named account's newest live session (not revoked, not expired), as a Map userId -> sessionId. */
 export function liveSessions(secrets, userIds) {
@@ -3030,14 +3048,14 @@ export async function approvePending(ctx, sessions = null, { userIds = null } = 
         token,
       );
       const ok = data(res)?.status === 'approved';
-      out.push({ handle: who, recordId: r.id, tier: r.tier, ok, why: ok ? 'approved' : refusalText(res) });
+      out.push({ handle: who, userId: r.userId, recordId: r.id, tier: r.tier, ok, why: ok ? 'approved' : refusalText(res) });
       ctx.log(
         ok
           ? `verify ${who}: ${r.tier} approved by ${pair.a.op.handle}, confirmed by ${pair.b.op.handle} (${MARKERS.label}); record ${r.id}`
           : `verify ${who}: REFUSED ${refusalText(res)}`,
       );
     } catch (err) {
-      out.push({ handle: who, recordId: r.id, tier: r.tier, ok: false, why: String(err.message ?? err) });
+      out.push({ handle: who, userId: r.userId, recordId: r.id, tier: r.tier, ok: false, why: String(err.message ?? err) });
       ctx.log(`verify ${who}: FAILED ${String(err.message ?? err).slice(0, 300)}`);
     }
   }
@@ -3573,7 +3591,9 @@ async function main() {
       await seedPayKybRequirements(ctx);
       await publishFuturesTerms(ctx);
       for (const r of await publishLifecycles(ctx)) say(`  lifecycle ${r.symbol.padEnd(10)} ${r.status}`);
-      for (const r of await openBooks(ctx)) say(`  open      ${r.symbol.padEnd(10)} accepted`);
+      // A stack whose profile leaves a service off (LOCAL_STACK_PROFILE, the beta) skips that service's step and says so.
+      if (profileOff('matching')) say('  open      skipped: svc-matching is off in this profile');
+      else for (const r of await openBooks(ctx)) say(`  open      ${r.symbol.padEnd(10)} accepted`);
       for (const r of await publishTransferTerms(ctx)) say(`  terms     ${r.assetId.padEnd(10)} published`);
       for (const r of await publishAssetRegistry(ctx)) say(`  asset     ${r.assetId.padEnd(10)} ${r.status}`);
       for (const r of await publishPairRisk(ctx))
@@ -3588,8 +3608,10 @@ async function main() {
       await sleep(EDGE_AUTHORITY_CACHE_MAX_MS + 100);
       // After verify: svc-p2p refuses an operator without a verified tier, and a fresh stack's founders have none
       // before it (every journeys shard stopped here in run 231).
-      for (const r of await publishP2pMethods(ctx))
-        say(`  p2p       ${r.methodId} ${r.country} ${r.changed ? 'registered' : 'already registered'}`);
+      if (profileOff('p2p')) say('  p2p       skipped: svc-p2p is off in this profile');
+      else
+        for (const r of await publishP2pMethods(ctx))
+          say(`  p2p       ${r.methodId} ${r.country} ${r.changed ? 'registered' : 'already registered'}`);
       // Last: a svc-pay refusal here stops nothing the trading and transfer journeys need.
       for (const r of await publishDepositTerms(ctx)) say(`  deposits  ${r.what}: ${r.status}`);
       for (const r of await publishWithdrawalLimits(ctx)) say(`  withdraw  ${r.what}: ${r.status}`);

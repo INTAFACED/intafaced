@@ -1,4 +1,3 @@
-// hand-declared-ok: svc-identity declares the profile.get answer inside its router and packages/contracts has no browser-safe schema for it
 import { useId } from 'react';
 import { SegmentedControl } from '@intafaced/ui';
 import { IDENTITY_ME } from '@intafaced/contracts/identity-handles';

@@ -800,6 +800,8 @@ export interface PaymentRecord {
 export interface PaymentView extends PaymentRecord {
   capturedAmount: Amount;
   refundedAmount: Amount;
+  /** The merchant's own reference for the customer, from the `created` event. Null when none was given. */
+  customerRef: string | null;
 }
 
 /** A payment read: the row, plus the fee snapshot and failure stored for it. Both are null when nothing was stored. */
@@ -3192,7 +3194,7 @@ export class PayService {
 
   private async view(sql: Queryable, row: PaymentRow): Promise<PaymentView> {
     const totals = await totalsFor(sql, row.id);
-    return { ...toPayment(row), capturedAmount: totals.captured, refundedAmount: totals.refunded };
+    return { ...toPayment(row), capturedAmount: totals.captured, refundedAmount: totals.refunded, customerRef: totals.customerRef };
   }
 
   /**

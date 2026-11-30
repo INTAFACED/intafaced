@@ -27,6 +27,7 @@ import {
   AGENTS_OWN_POLICY_REQUIRE,
 } from '@intafaced/contracts/agents-own-procedures';
 import { callAs, type AppProcedure } from '../../shared/api';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * An own agent's Access page (AG-spend-02, J-agents-08 #1 #2): the person's allow and deny rules by action and account,
@@ -188,7 +189,7 @@ function AccountAccessGrant({ agent, venueId }: { agent: OwnAgent; venueId: stri
             <tr key={g.id}>
               <td>{g.name}</td>
               <td data-testid="access-ends">
-                <time dateTime={g.endsAt}>{new Date(g.endsAt).toLocaleString()}</time>
+                <time dateTime={g.endsAt}>{localeDateTime(new Date(g.endsAt))}</time>
               </td>
             </tr>
           ))}

@@ -279,6 +279,10 @@ export class NotifyService {
     });
   }
 
+  async findBySource(userId: string, sourceSubject: string, sourceIdempotencyKey: string): Promise<Notification | null> {
+    return this.store.findBySource(userId, sourceSubject, sourceIdempotencyKey);
+  }
+
   /**
    * One audience-all inbox notice, shown to every user with their own read mark.
    * Inbox only: no out-of-app channel is attempted for a platform-wide notice.

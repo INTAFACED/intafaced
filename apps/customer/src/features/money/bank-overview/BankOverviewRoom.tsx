@@ -5,7 +5,7 @@ import { OverviewTemplate } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
 import { usePreferences, savePreferences } from '../../../shared/preferences';
 import { ReadFailure, ReadView } from '../../../shared/read-state';
-import { useResource } from '../../../shared/resource';
+import { held, useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { BankSection, BankTabs, Continuation, NoRows } from '../bank-frame/BankFrame';
 import { createMoneyClient, type MoneyOverview } from '../client';
@@ -57,15 +57,17 @@ function RecoveryClaimLink() {
  * yet still reads as a place.
  */
 export function BankOverview() {
-  const { api, userId, mode } = useSession();
+  const { api, userId, mode, profiles } = useSession();
   const { hideBalances } = usePreferences();
   const [limit, setLimit] = useState(50);
   const { resource, reload } = useResource<MoneyOverview>(async (signal) => {
     if (!userId) return { ok: false, reason: 'unauthorized', message: copyText('index.sign.in.to.see.your.money') };
+    // A stored business choice not proved yet shows no personal money in its place (J-bank-01 #7).
+    if (profiles.unproved) return held();
     if (mode === 'Business')
       return { ok: false, reason: 'not_supported', message: copyText('index.a.verified.company.ledger.owner.and.company') };
     return { ok: true, data: await createMoneyClient(api).overview(userId, limit, signal) };
-  }, `${userId}:${mode}:bank-overview:${limit}`);
+  }, `${userId}:${mode}:${profiles.unproved}:bank-overview:${limit}`);
   return (
     <OverviewTemplate
       title={copyText('index.bank')}

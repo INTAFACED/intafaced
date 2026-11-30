@@ -22,12 +22,13 @@ import { pathLabel } from './academy-labels';
 import { AcademyRefusal } from './academy-refusal';
 import { KitGuardedButton as GuardedButton } from './academy-guarded';
 import { EmptyNote as EmptyState, Section as Panel, Waiting as Loading } from './volt-parts';
+import { numberFormatter } from '@intafaced/i18n/display';
 
 type Failure = Extract<ApiResult<never>, { ok: false }>;
 
 /** A decimal-string percentage with one decimal place, in the reader's number format (33,3 in French). */
 export const localPercent = (value: string, language: string, fixed = true) =>
-  new Intl.NumberFormat(language, { minimumFractionDigits: fixed ? 1 : 0, maximumFractionDigits: fixed ? 1 : 2 }).format(Number(value));
+  numberFormatter({ minimumFractionDigits: fixed ? 1 : 0, maximumFractionDigits: fixed ? 1 : 2 }, language).format(Number(value));
 
 /** A share done, 0 to 100, as the kit's meter with its percent as words. */
 function ProgressMeter({ percent, label }: { percent: number; label: string }) {

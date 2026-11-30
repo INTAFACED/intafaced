@@ -12,6 +12,7 @@ import { useHoldings } from './holdings';
 import { Refusal } from './CardJourney';
 import './bank-depth.css';
 import { BANK_CARDS_CATALOGUE, BANK_CARDS_ACCEPT_TERMS, BANK_CARDS_ORDER } from '@intafaced/contracts/bank-cards-procedures';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * `/bank/cards/new` (J-bank-13 #1 to #3; BK-cissue-01 to -03): which cards the bank offers where the person lives and why
@@ -183,9 +184,7 @@ export function CardOrderRoom() {
             <p role="status">
               {t('accepted', {
                 version: accepted.version,
-                date: new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric' }).format(
-                  new Date(accepted.acceptedAt),
-                ),
+                date: dateTimeFormatter({ day: 'numeric', month: 'short', year: 'numeric' }, 'en').format(new Date(accepted.acceptedAt)),
               })}
             </p>
           ) : (

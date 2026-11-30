@@ -6,7 +6,7 @@
  * asks for Full verification (the beta approves an invited tester), walks the key rooms signed out and signed in, and
  * keeps every market read the rooms make (`GET /api/v1/...`) with its answer. Nothing about the tester is kept: identity,
  * bank and every other module's calls are never recorded, and the tester's address, handle and email are replaced in
- * what is.
+ * what is. The tester's user id becomes the look gate's TEST account's, so a kept read is that person's, as the rooms check.
  *
  *   pnpm shots:record   (node tooling/shots/record-demo.mjs [--out tooling/shots/recording]
  *
@@ -25,6 +25,8 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { owner as TEST_OWNER } from '../../apps/customer/src/screens/account/account.fixtures.mjs';
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BETA = join(homedir(), '.intafaced', 'beta');
 const PUBLIC = 'https://beta.intafaced.com';
@@ -37,7 +39,7 @@ const OUT = resolve(ROOT, argOut > 0 ? process.argv[argOut + 1] : 'tooling/shots
 export const WALK = [
   '/',
   '/trade',
-  '/trade/spot/BTC-USDC',
+  '/trade/spot/PURR-USDC',
   '/trade/futures',
   '/trade/futures?symbol=ETH-PERP',
   '/trade/convert',
@@ -46,6 +48,12 @@ export const WALK = [
   '/verification',
   '/fees',
 ];
+
+/**
+ * Public reads the beta answers that its own walk may not ask yet (a screen whose read is not on the beta's build): each
+ * read once from the front, signed out, so the demo world answers it for the build the pictures are taken of.
+ */
+export const PUBLIC_READS = ['/api/v1/venue/tickers', '/api/v1/venue/spreads'];
 
 /** The reads kept: market and venue reads under /api/v1. Every other call (identity, bank, notify...) is the TEST account's. */
 export const KEPT = /^\/api\/v1\//;
@@ -61,6 +69,15 @@ const CARRIES_TOKEN = /eyJ[A-Za-z0-9_-]{10,}|bearer\s/i;
 
 /** The public feed recorded per venue market: each read as the desks ask it, and every chart interval they offer. */
 export const FEED = { bookDepth: [10, 20], tradeLimit: [30, 50], candleIntervals: ['15m', '1h', '4h', '1d'], candleLimit: 240 };
+
+/** The venue's own fee schedule and a fresh account's rates, read from the venue for the shared zero address. */
+async function venueFeeTier() {
+  const dist = (pkg) => pathToFileURL(join(ROOT, 'packages', pkg, 'dist/index.js')).href;
+  const { HyperliquidTestnetUserVenue } = await import(dist('venue-hyperliquid'));
+  const { encodeVenueWire } = await import(dist('venue-contracts'));
+  const venue = new HyperliquidTestnetUserVenue({ appEnv: 'dev' });
+  return { status: 200, json: encodeVenueWire({ ...(await venue.feeStatus(null)), test: true }) };
+}
 
 /** The venue's public feed for each of `symbols`, keyed as the door's routes answer it, wire-encoded: one map a market. */
 async function venueFeeds(symbols) {
@@ -137,6 +154,14 @@ async function main() {
   page.setDefaultTimeout(20_000);
   page.on('response', async (r) => {
     const u = new URL(r.url());
+    // Who signed in: the session read is never kept, but its user id is replaced wherever a kept read names it.
+    if (u.pathname.endsWith('/identity/trpc/auth.refresh')) {
+      const id = await r
+        .json()
+        .then((j) => j?.result?.data?.userId)
+        .catch(() => null);
+      if (typeof id === 'string' && id) who.userId = id;
+    }
     if (r.request().method() !== 'GET') return;
     const trpc = phase === 'signedIn' && KEPT_TRPC.test(u.pathname) && !NEVER_TRPC.test(u.pathname);
     if (!KEPT.test(u.pathname) && !trpc) return;
@@ -251,6 +276,12 @@ async function main() {
   phase = 'signedIn';
   await walk();
   await browser.close();
+  for (const path of PUBLIC_READS) {
+    const key = callKey('GET', path);
+    if (Object.hasOwn(calls.signedOut, key)) continue;
+    const res = await fetch(new URL(path, FRONT));
+    calls.signedOut[key] = { status: res.status, json: await res.json() };
+  }
 
   // The venue's own public feed for every market the beta lists there, signed in or out alike.
   const states =
@@ -258,6 +289,8 @@ async function main() {
   const symbols = (states?.json?.value?.markets ?? []).map((m) => m.symbol);
   if (symbols.length === 0) throw new Error('the beta listed no venue market: nothing to record a feed for');
   const feeds = await venueFeeds(symbols);
+  // The venue's fee schedule with a fresh account's rates on it (no volume: every new account's), for the seeded trader.
+  calls.signedIn[callKey('GET', '/api/v1/venue/fee-tier')] = await venueFeeTier();
 
   // One file for the beta's own reads and one a market for its feed, each small enough for the CI review to read.
   const at = new Date().toISOString();
@@ -274,6 +307,7 @@ async function main() {
   for (const [name, body] of Object.entries(files)) {
     let text = JSON.stringify(body);
     for (const h of hidden) text = text.split(h).join('demo-tester');
+    if (who.userId) text = text.split(who.userId).join(TEST_OWNER);
     writeFileSync(join(OUT, name), text + '\n');
   }
   execFileSync('pnpm', ['exec', 'prettier', '--write', OUT], { cwd: ROOT, stdio: 'ignore' }); // the format check's own layout

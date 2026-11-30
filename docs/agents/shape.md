@@ -13,7 +13,7 @@ Every call from the app to a service, or from one service to another, is written
 
 Never call by name (`api.query('bank', 'spaces.list', ...)`, `api.mutate(...)`), and never write a second schema for a call's input or reply.
 
-What fails the other way: `apps/customer/src/app/recorded-calls.test.ts` (a recorded call named by its module and path in the app), `packages/contracts/src/procedure-registry.test.ts` (a stale registry or schema file), the record's own sample test (`crates/svc-tax/tests/procedure_samples.rs`), and `garden/no-hand-schema` (a schema copied by hand). A call by name to a call with no record yet fails nothing yet.
+What fails the other way: `apps/customer/src/app/recorded-calls.test.ts` (a recorded call named by its module and path in the app), `packages/contracts/src/procedure-registry.test.ts` (a stale registry or schema file), the record's own sample test (`crates/svc-tax/tests/procedure_samples.rs`), and `garden/no-hand-schema` (a schema copied by hand). The customer app's client has no call by name, only `api.call` (`apps/customer/src/shared/api.ts`), so one there fails its typecheck; in the console a call by name to a call with no record yet fails nothing yet.
 
 ## 2. A feature: one folder, one entry
 
@@ -37,9 +37,9 @@ What fails the other way: `garden/no-effect-in-product` (an effect in product co
 
 ## 5. A service is put together in one place
 
-A service builds its parts and passes them in once, at start-up, in `services/<service>/src/index.ts` (copy `services/svc-quant/src/index.ts`: each store and client is made there and handed to the service's constructor; a Rust service does the same in `crates/<service>/src/service.rs`, as `crates/svc-tax/src/service.rs` does). No module replaces another's function after start-up (`proto.placeOrder = ...`) or installs itself by being imported.
+A service builds its parts and passes them in once, at start-up, in `services/<service>/src/index.ts` (copy `services/svc-quant/src/index.ts`: each store and client is made there and handed to the service's constructor; a Rust service does the same in `crates/<service>/src/service.rs`, as `crates/svc-tax/src/service.rs` does). No module replaces another's function after start-up (`proto.placeOrder = ...`) or installs itself by being imported: behaviour added to another module's class is a layer, a function from the class to a subclass (copy `withFokPlace` in `services/svc-trade/src/spot/fok-place.ts`), applied in `index.ts` with `layered()` (`services/svc-trade/src/layered.ts`).
 
-What fails the other way: nothing yet.
+What fails the other way: `garden/no-runtime-swap` (a method replaced on another module's class; none are left, so any new one fails the lint ratchet). A module that installs itself by being imported some other way fails nothing yet.
 
 ## 6. A list is made by code
 

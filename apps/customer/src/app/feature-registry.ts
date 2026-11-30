@@ -290,18 +290,21 @@ export const features: readonly Feature[] = [
     id: 'bank-earn',
     label: 'Earn',
     paths: ['/bank/earn', '/bank/earn/pool'],
-    status: 'blocked',
-    reason: 'Earn products and rates are set by operators, and daily interest is switched off on the local stack',
-    unlock: 'operator earn products and rates, then a proof run of this room',
+    status: 'live',
+    reason: 'Earn pools and their rates come from svc-bank; on a test stack they are the labelled TEST pools of the TEST seed',
+    unlock: 'already live',
     tab: 'money',
+    checked:
+      'Real-app journeys run 46289041521 on main at 1fffa44 (2026-11-29): J-bank-08 #1 opens Earn and compares the seeded TEST pools side by side with their rates, and J-bank-08 #2 to #8 open a pool, save, pay out and withdraw.',
   },
   {
     id: 'bank-loans',
     label: 'Loans',
     paths: ['/bank/loans'],
     status: 'blocked',
-    reason: 'Loan terms are set by operators, and loan accrual and the risk sweep are switched off on the local stack',
-    unlock: 'operator loan terms, then a proof run of this room',
+    reason:
+      "Loan terms are set by operators; the TEST stack seeds labelled TEST products, which the room lists, but no journey proves this room yet: J-bank-09 #1 waits on the owner's rate tiers (BK-loan-02), and the loan risk sweep is switched off on the local stack",
+    unlock: 'J-bank-09 #1 passing on main, then a proof run of this room',
     tab: 'money',
   },
   {
@@ -551,14 +554,26 @@ export const features: readonly Feature[] = [
     tab: 'pay',
   },
   {
+    id: 'developer-apps',
+    label: 'Registered apps',
+    paths: ['/developers/apps'],
+    status: 'live',
+    reason:
+      "A developer registers an app, reads its status and changes a server app's secret through svc-identity; while the owner has not published the token lifetimes the room says so (oauth.lifetime_unset) and no app can sign a person in.",
+    unlock: 'already live',
+    tab: 'person',
+    checked:
+      'apps.render.test.tsx: registration, the one-time secret and the oauth.lifetime_unset notice; J-cex-spot-15 #1 opens it (issue 11177)',
+  },
+  {
     id: 'oauth-apps',
-    label: 'Registered apps and app sign-in',
-    paths: ['/developers/apps', '/oauth/authorize'],
+    label: 'App sign-in',
+    paths: ['/oauth/authorize'],
     status: 'blocked',
     reason:
-      'oauth.lifetime_unset: the owner has not published the authorisation code and access token lifetimes, no service accepts an issued token, and the operator approval queue is not in the admin app',
+      'oauth.lifetime_unset: the owner has not published the authorisation code and access token lifetimes, so no app can sign a person in and no token is issued',
     unlock:
-      'publish OAUTH_CODE_TTL_SECONDS and OAUTH_ACCESS_TOKEN_TTL_SECONDS, add the token check to the services and the approval queue to admin',
+      'publish OAUTH_CODE_TTL_SECONDS and OAUTH_ACCESS_TOKEN_TTL_SECONDS, and add the token check to the services that will accept an app token',
     tab: 'person',
   },
   {
@@ -585,11 +600,13 @@ export const features: readonly Feature[] = [
     id: 'developer-portal',
     label: 'Developer portal',
     paths: ['/developers', '/developers/*'],
-    status: 'blocked',
+    status: 'live',
     reason:
-      'developer.hosts: no read for the owner host settings is connected, so every base address reads host not set; most section pages are not written',
-    unlock: 'add the developer.hosts read in the payments settings and publish the section pages',
+      'The portal reads the published hosts, terms and bot policy from svc-trade (developer-portal-rest.ts): a blank owner setting reads not set and refuses with its typed code. A section whose page is not written shows the slice it waits for.',
+    unlock: 'already live',
     tab: 'public',
+    checked:
+      'Real-app journeys run 12722 on main (2026-11-27): J-developer-01 #1 to #7 and J-cex-spot-15 #1 to #4, #6 and #7 passed. /developers/apps has its own developer-apps row.',
   },
   {
     id: 'trade-news-calendar',
@@ -822,14 +839,37 @@ export const features: readonly Feature[] = [
     checked: '2026-11-24, Real-app journeys run 11739 (J-identity-13 #1 passed on the real stack with proof v2 FAITHFUL).',
   },
   {
-    id: 'owner-blank-pages',
-    label: 'Platform status, trading rulebook, support chat and the money mule policy',
-    paths: ['/status', '/rulebook', '/support/chat', '/help/mule-policy'],
-    status: 'blocked',
+    id: 'platform-status',
+    label: 'Platform status',
+    paths: ['/status'],
+    status: 'live',
     reason:
-      'Owner values not set: the components the status page reports on, the published rulebook, support hours and the mule policy wording, so each page says it is blank or shows TEST text',
-    unlock: 'the owner sets the status components, publishes the rulebook and the mule policy, and sets support hours',
+      "svc-notify serves the founders' status components and maintenance notices, and each market's trading mode is its own reported state; with no components set the page says so and shows no overall status",
+    unlock: 'already live',
     tab: 'public',
+    checked:
+      '2026-11-27, Real-app journeys run 12722 on main (J-cex-spot-14 #2, #3, #4 and #5 passed on the real stack; their only hidden path was /status).',
+  },
+  {
+    id: 'owner-blank-pages',
+    label: 'Trading rulebook and support chat',
+    paths: ['/rulebook', '/support/chat'],
+    status: 'blocked',
+    reason: 'Owner values not set: the published rulebook and support hours, so each page says it is blank or shows TEST text',
+    unlock: 'the owner publishes the rulebook and sets support hours',
+    tab: 'public',
+  },
+  {
+    id: 'mule-policy',
+    label: 'Money mule policy',
+    paths: ['/help/mule-policy'],
+    status: 'live',
+    reason:
+      "svc-support serves the owner's mule policy (support.safety.mulePolicy); with none published the page says so in place of any words of ours, and its ways to report a mule or a scam work either way",
+    unlock: 'already live',
+    tab: 'public',
+    checked:
+      "2026-11-30, Real-app journeys run 14417 on main (J-support-public-20 #6 opened it and followed its Contact support link; J-bank-18 #3 checks the owner's wording and the not-published notice).",
   },
   {
     id: 'chain-protocol',

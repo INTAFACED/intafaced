@@ -27,6 +27,13 @@ export type SurfaceMode = (typeof surfaceModes)[number];
 export const schemes = ['dark', 'light'] as const;
 export type Scheme = (typeof schemes)[number];
 
+/**
+ * `data-palette` on one part of the page: a role set that re-values the look's colour roles inside that part only.
+ * `lime-a` is the owner's pick for the new perp desk (29 Nov): it scopes the desk, and no other room carries it.
+ */
+export const palettes = ['lime-a'] as const;
+export type Palette = (typeof palettes)[number];
+
 /** Simple is the default for everyone; Pro is the switch that turns on the trading desk. */
 export const modes = ['simple', 'pro'] as const;
 export type Mode = (typeof modes)[number];
@@ -53,6 +60,7 @@ export const roles = {
   'text-disabled': 'Disabled text only; still 4.5:1 on every solid surface, quieter than text-3',
   line: 'Hairline dividers',
   'line-strong': 'Outlines of fields and tables',
+  'grid-line': "A chart's grid: quieter than a hairline",
 
   // The light (accent). The accent is used as light, never as fill on large areas.
   accent: 'The light colour: glows, lit keys, active door, focus',
@@ -82,6 +90,8 @@ export const roles = {
   sheen: 'Top highlight laid over a solid panel (a background layer)',
   'fill-shadow': 'Highlight, drop and glow of a lit fill (selected segment, current door)',
   'corner-glow': 'Colour of the light pooling in a tile corner (components place it; `transparent` when flat)',
+  'top-glow': 'Colour of the soft light along the top of a desk (components place it; `transparent` where a look draws none)',
+  'header-tint': "A panel head's tint, drawn as a gradient from it down into the panel",
   'glass-bg': 'Nav and sheet layers only: translucent body',
   'glass-blur': 'backdrop-filter value for nav and sheet; `none` in solid mode',
   'glass-rim': 'Rim colour of a glass layer on the lit side',
@@ -130,10 +140,19 @@ export const roles = {
   'status-unknown': 'Money status unknown ("We are checking"), as text or icon; meets 4.5:1',
   'status-stale': 'A figure older than its freshness limit, as text; meets 4.5:1',
 
+  // Link groups: the colour of each group of desk panels that follow each other, shown as a small mark, never as text
+  'link-1': 'Link group 1',
+  'link-2': 'Link group 2',
+  'link-3': 'Link group 3',
+  'link-4': 'Link group 4',
+
   // Type
   'font-ui': 'Interface face',
   'font-mono': 'Fine print, codes, tick scales',
   'font-figure': 'Money figures (tabular numerals)',
+  'cents-size': "A big figure's cents, as a share of the figure's size",
+  'cents-shift': "How far a big figure's cents sit above its baseline",
+  'cents-tone': "The colour of a big figure's cents",
 
   // Shape
   'radius-panel': 'Panels and cards',
@@ -364,12 +383,25 @@ export const components = {
   ActivityRow: 'One line of activity: a circle, what and when, the signed amount at the end (in reads up), masked with hide-balances',
   ActivityList: 'The named list ActivityRows sit in',
   ButtonLink: "A link drawn as the kit's Button (primary, secondary, quiet; sm, md, lg): a call to action that goes somewhere",
+  ChoiceTile:
+    "One answer of a short choice drawn as a tile (title and a quiet line); the browser's own radio inside a fieldset, sent with the form",
+  RadioTrack: "Two or three answers on one sunken pill track, each the browser's own radio; sent with the form, may start unanswered",
+  WalletCard:
+    'The hero object of the auth pages: a tilted matte card with the brand mark, a label and a short value, lit by one soft spark',
   Display: "The page's display headline in the wide face, with an optional dimmed second line",
   SectionTitle: "A front page's section title in the wide face, a step under Display",
   LiveDot: 'A small glowing dot in the up colour beside its words; grey when off',
   TrustStrip: 'Equal cells in one panel divided by hairlines: a title, an optional badge, a short body',
   WarnBadge: 'A warn-toned pill for a value that is not real yet',
   FeaturedMarket: 'The busiest market in a sunken tile: mark and name, the price large, its change, its chart filling the end',
+  MarketBoard: "A markets screen's board: its panels in a column on the page, the region it fills drawing no panel",
+  MarketHero:
+    'One market large: chips to pick it, mark and name, the price at the big-figure size, its move, one action, six figures, its day as a soft chart beside them',
+  MarketBoardSkeleton: 'The board at its final size while the markets load: the hero and a row of mover tiles',
+  Dim: 'Quieter words inside a hero or a board head',
+  ToolbarEnd: "A toolbar's end slot (a search), a whole row on a phone",
+  FootNotes: 'Short quiet lines under a list, a bold lead on each',
+  StarToggle: "A market's favourite star, grey when off and white when on",
 } as const;
 export type ComponentName = keyof typeof components;
 

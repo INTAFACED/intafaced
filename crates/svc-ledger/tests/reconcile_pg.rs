@@ -1842,6 +1842,27 @@ fn the_door_runs_the_real_proof_and_answers_the_report_shape() {
 }
 
 #[test]
+fn a_treasury_drift_below_zero_answers_the_completed_verdict() {
+    let Some(b) = book() else { return };
+    b.deposit().unwrap();
+    b.sql(
+        "UPDATE ledger.accounts SET balance = balance - 1
+           WHERE owner_type = 'treasury' AND owner_id = 'rail:test'",
+    );
+    let (status, body) = call(
+        &operator_door(&b),
+        "POST",
+        "/operator/reconcile",
+        treasury(),
+        APPROVED,
+    );
+    assert_eq!(b.outcomes(), ["mismatch"]);
+    assert_eq!(b.status().frozen_by.as_deref(), Some("reconciliation"));
+    assert_eq!(status, 200, "{body:?}");
+    assert_eq!(body.get("ok"), Some(&Json::Bool(false)));
+}
+
+#[test]
 fn a_failed_book_answers_ok_false_and_the_service_froze_it() {
     let Some(b) = book() else { return };
     b.deposit().unwrap();

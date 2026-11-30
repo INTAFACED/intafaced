@@ -224,6 +224,22 @@ function focusPendingRow(scroll: HTMLDivElement | null, pending: React.RefObject
   }
 }
 
+// A table wider than its scroller (`minWidth`) is an inline size container, so its empty or error state can sit pinned to the
+// scroller's start at the width that shows (100cqi) and wrap there, instead of running past the edge until scrolled.
+function scrollStyle(maxHeight: number | undefined, sideways: boolean): React.CSSProperties | undefined {
+  if (!maxHeight && !sideways) return undefined;
+  return { ...(sideways ? { containerType: 'inline-size' as const } : {}), ...(maxHeight ? { maxHeight } : {}) };
+}
+
+function StatePin({ pinned, children }: { pinned: boolean; children: React.ReactNode }) {
+  if (!pinned) return <>{children}</>;
+  return (
+    <div data-slot="table-state-pin" className="sticky start-0 w-[100cqi]">
+      {children}
+    </div>
+  );
+}
+
 function Spacer({ height, colSpan }: { height: number; colSpan: number }) {
   if (height <= 0) return null;
   return (
@@ -325,6 +341,8 @@ export function Table<Row>({
   const windowed = virtualize && showRows;
   const scrollHeight = maxHeight ?? (virtualize ? 480 : undefined);
   const scrollable = scrollHeight !== undefined || minWidth !== undefined;
+  // A row takes focus when it can; with no rows to focus (or a windowed list), the scroller itself does, so the keyboard can scroll it.
+  const scrollerFocusable = scrollable && (!interactive || windowed || !showRows);
   const columnCount = columns.length + (selection === 'multiple' ? 1 : 0);
   const rowIds = React.useMemo(() => rows.map(getRowId), [rows, getRowId]);
 
@@ -385,9 +403,9 @@ export function Table<Row>({
         data-slot="table-scroll"
         role={scrollable ? 'region' : undefined}
         aria-label={scrollable ? label : undefined}
-        tabIndex={scrollable && (!interactive || windowed) ? 0 : undefined}
-        style={scrollHeight ? { maxHeight: scrollHeight } : undefined}
-        className={cn('w-full overflow-x-auto', scrollHeight && 'overflow-y-auto', scrollable && (!interactive || windowed) && focusRing)}
+        tabIndex={scrollerFocusable ? 0 : undefined}
+        style={scrollStyle(scrollHeight, minWidth !== undefined)}
+        className={cn('w-full overflow-x-auto', scrollHeight && 'overflow-y-auto', scrollerFocusable && focusRing)}
       >
         <table
           role={selection !== 'none' || onRowActivate ? 'grid' : undefined}
@@ -490,13 +508,15 @@ export function Table<Row>({
             ) : status === 'error' ? (
               <tr data-slot="table-error-row">
                 <td colSpan={columnCount} className="p-0">
-                  {errorState ?? <StateBlock kind="error" thing={label} onRetry={onRetry ?? (() => undefined)} />}
+                  <StatePin pinned={minWidth !== undefined}>
+                    {errorState ?? <StateBlock kind="error" thing={label} onRetry={onRetry ?? (() => undefined)} />}
+                  </StatePin>
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr data-slot="table-empty-row">
                 <td colSpan={columnCount} className="p-0">
-                  {emptyState ?? <StateBlock kind="empty" title="Nothing to show" />}
+                  <StatePin pinned={minWidth !== undefined}>{emptyState ?? <StateBlock kind="empty" title="Nothing to show" />}</StatePin>
                 </td>
               </tr>
             ) : windowed ? (

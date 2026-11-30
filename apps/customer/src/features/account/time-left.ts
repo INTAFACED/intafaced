@@ -1,3 +1,4 @@
+import { numberFormatter } from '@intafaced/i18n/display';
 const UNITS = [
   ['day', 86_400],
   ['hour', 3_600],
@@ -15,5 +16,5 @@ export function timeLeft(seconds: number, locale: string): string {
   let i = UNITS.findIndex(([, n]) => s >= n);
   if (i > 0 && Math.ceil(s / UNITS[i]![1]) * UNITS[i]![1] >= UNITS[i - 1]![1]) i -= 1;
   const [unit, size] = UNITS[i]!;
-  return new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'long' }).format(Math.ceil(s / size));
+  return numberFormatter({ style: 'unit', unit, unitDisplay: 'long' }, locale).format(Math.ceil(s / size));
 }

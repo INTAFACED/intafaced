@@ -17,7 +17,8 @@ import {
   P2P_TRADE_REMINDERS,
 } from '@intafaced/contracts/p2p-procedures';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
-import { enabledFiat } from '@intafaced/config';
+import { checkAccess, enabledFiat } from '@intafaced/config';
+import { asKycTier } from './posting-eligibility.js';
 import { formatAmount, mulBps, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
 import {
   ActionApprovalConsumeError,
@@ -529,6 +530,7 @@ export function toTrpcError(err: unknown): TRPCError {
       // RC-p2p-02: the contract escrow is not offered here (blocker named), a ledger path was asked of a contract order,
       // or a deal does not match its order.
       case 'p2p.contract_escrow_unavailable':
+      case 'p2p.ledger_escrow_off':
         return new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
       case 'p2p.escrow_contract_held':
       case 'p2p.escrow_deal_mismatch':
@@ -1654,10 +1656,20 @@ export function createP2pRouter(
       /** P-ads-merchant-12: the posting checklist for one fiat; posting there refuses on the same checks. */
       'p2p.merchants.postingEligibility': async ({ ctx, input }) => {
         await merchantApi(ctx);
+        const tier = signed(ctx).principal.tier;
+        const decision = checkAccess({ module: 'p2p', plane: 'fiat', region: ctx.region, kycTier: asKycTier(tier) ?? 'none' });
+        const regionMet = decision.allowed || decision.code === 'denied.kyc_required';
         const eligibility = await p2p.postingEligibility({
           userId: requireUser(ctx),
-          tier: signed(ctx).principal.tier,
+          tier,
           fiatCurrency: input.fiatCurrency,
+          jurisdiction: {
+            id: 'jurisdiction',
+            state: regionMet ? 'met' : 'not_met',
+            current: /^[A-Z]{2}$/.test(ctx.region) ? ctx.region : null,
+            required: null,
+            reason: regionMet ? 'region.allowed' : decision.code,
+          },
         });
         return { fiatCurrency: input.fiatCurrency.toUpperCase(), ...eligibility };
       },
@@ -1929,6 +1941,9 @@ export function createP2pRouter(
           const offer = await p2p.getOffer(input.offerId, principal.userId, input.shareToken);
           const terms = await contractTermsFor(contractEscrow, caller, offer.asset);
           contract = { ...terms, buyerWallet: input.buyerWallet };
+        } else {
+          // Before the confirmation is spent: with the custody switch off the ledger escrow is offered nowhere.
+          p2p.assertLedgerEscrowOffered();
         }
         // Then the fresh confirmation, over the strings this take carries.
         await takeStepUp.assertConfirmed(
@@ -1958,7 +1973,12 @@ export function createP2pRouter(
       },
       'p2p.trades.contractEscrow': async ({ ctx, input }) => {
         await merchantApi(ctx);
-        return contractEscrowOffer(contractEscrow, signed(ctx), input.asset);
+        return {
+          ...(await contractEscrowOffer(contractEscrow, signed(ctx), input.asset)),
+          ledgerEscrow: p2p.ledgerEscrowOffered
+            ? { available: true as const, blocker: null }
+            : { available: false, blocker: 'p2p.ledger_escrow_off' as const },
+        };
       },
       /** The deal is read from the chain through svc-protocol, never taken from the caller. No ledger call. */
       'p2p.trades.attachContractDeal': async ({ ctx, input }) => {

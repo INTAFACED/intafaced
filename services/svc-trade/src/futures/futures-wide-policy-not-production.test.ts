@@ -1,25 +1,32 @@
 /**
  * Unit card — WIDE_POLICY is a test harness, not production D3
- * 1. Promise: partial-liq real-book tests do not claim production uses DEFAULT ladder
- * 2. Break: comment says Production still uses DEFAULT_FUTURES_LADDER_POLICY
- * 3. Done bar: that sentence is absent; live jobs omit ladderPolicy
+ * 1. Promise: production never runs the tests' wide ladder or any default ladder; the live jobs take none until the owner names one
+ * 2. Break: the live boot hands startFuturesJobs a ladder policy with TRADE_FUTURES_LADDER_POLICY unset
+ * 3. Done bar: the booted service's startFuturesJobs call carries no ladderPolicy, and its ladder gate holds none
  * 4. Class N
- * 5. Paths: svc-trade/src/futures/partial-liquidation-real-book.test.ts
- * 6. RED: Production still uses DEFAULT_FUTURES_LADDER_POLICY
+ * 5. Paths: svc-trade/src/index.ts, svc-trade/src/futures/futures-jobs-host.ts
+ * 6. RED: ladderPolicy: DEFAULT_FUTURES_LADDER_POLICY (or WIDE_POLICY) on the live host
  * 7. Collision: none
  */
 
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { bootTrade } from '../__tests__/entry.js';
+import type { FuturesJobsDeps, FuturesJobsHandle } from './futures-jobs.js';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const src = readFileSync(join(here, 'partial-liquidation-real-book.test.ts'), 'utf8');
-
-describe('WIDE_POLICY is not claimed as production D3', () => {
-  it('does not tell the next reader that production uses DEFAULT_FUTURES_LADDER_POLICY', () => {
-    expect(src).not.toMatch(/Production still uses DEFAULT_FUTURES_LADDER_POLICY/);
-    expect(src).toMatch(/Test harness only/);
-  });
+describe('WIDE_POLICY is not production D3', () => {
+  it('the live boot, with no owner ladder set, hands the futures jobs no ladder policy at all', async () => {
+    for (const ladder of [undefined, '']) {
+      const boot = await bootTrade({ TRADE_FUTURES_LADDER_POLICY: ladder }, { spy: { 'futures/futures-jobs.js': ['startFuturesJobs'] } });
+      try {
+        const calls = boot.calls.startFuturesJobs ?? [];
+        expect(calls, String(ladder)).toHaveLength(1);
+        const deps = calls[0]![0] as FuturesJobsDeps;
+        expect(deps.ladderPolicy, String(ladder)).toBeUndefined();
+        const handle = boot.results.startFuturesJobs![0] as FuturesJobsHandle;
+        expect(handle.ladderGate.policy, String(ladder)).toBeUndefined();
+      } finally {
+        await boot.close();
+      }
+    }
+  }, 120_000);
 });

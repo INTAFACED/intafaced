@@ -15,6 +15,7 @@ import {
   secondReason,
   writeReads,
 } from './step-read.mjs';
+import * as stepPictures from './step-pictures.mjs';
 import { STEP_PICTURE, attach, fetchRun, picturesIn, waitOver } from './step-pictures.mjs';
 
 const HEAD = 'a'.repeat(40);
@@ -111,6 +112,24 @@ test('a step whose own test changed is read, with its words and its journey file
   assert.match(prompt, /BEGIN UNTRUSTED FILE at the head .* apps\/customer\/tests\/real-app\/J-x-01\.pw\.mjs\n[^]*toBeTruthy/);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'schema.json'), 'utf8')), READ_SCHEMA);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8')).required, ['J-x-01 #2']);
+});
+
+test('a step with tests in two files of a split journey is read from both; its test_file is the one the PR changed (#7905)', async () => {
+  // `-` sorts before `.`, so the sibling J-x-01-blocked.pw.mjs comes first: the read once gave the reader only it.
+  const sibling = JFILE.replace('toBe(1);', "toBe('SIBLING_CHECK');");
+  const src = fakeSrc(DIFF, { [`${RA}/J-x-01-blocked.pw.mjs`]: sibling });
+  const journeys = src.journeys;
+  src.journeys = async () => [...(await journeys()), `${RA}/J-x-01-blocked.pw.mjs`].sort();
+  const dir = tmp();
+  await writeReads(dir, { src, base: BASE, head: HEAD, pr: 7, loadWords: words, runId: RUN });
+  const prompt = readFileSync(join(dir, 'prompt.txt'), 'utf8');
+  assert.match(prompt, /BEGIN UNTRUSTED FILE at the head .* apps\/customer\/tests\/real-app\/J-x-01\.pw\.mjs\n[^]*toBeTruthy/);
+  assert.match(prompt, /BEGIN UNTRUSTED FILE at the head .* apps\/customer\/tests\/real-app\/J-x-01-blocked\.pw\.mjs\n[^]*SIBLING_CHECK/);
+  const meta = JSON.parse(readFileSync(join(dir, 'meta.json'), 'utf8'));
+  assert.deepEqual(
+    meta.read.steps.map((s) => [s.step, s.test_file]),
+    [['J-x-01 #2', `${RA}/J-x-01.pw.mjs`]],
+  );
 });
 
 test("a journey file's own helpers are read with it, and theirs in turn; another journey file and a path outside its folder are not", async () => {
@@ -425,6 +444,43 @@ test('#2693: the wait ends when every step has its picture or every journeys run
   assert.equal(waitOver({ steps: ['J-x-01 #2'], pictures, runs: [{ id: 1, status: 'in_progress' }] }).over, false);
   assert.equal(waitOver({ steps: ['J-x-01 #2'], pictures, runs: [{ id: 1, status: 'completed', deferred: true }] }).over, false);
   assert.equal(waitOver({ steps: ['J-x-01 #2'], pictures, runs: [{ id: 1, status: 'completed' }] }).over, true);
+});
+
+test("#11343: a head that carries an earlier commit's journeys run takes the step's picture from that run", async () => {
+  // #11342 at 6a23210c07: its own run 46193184529 ran no journey and carried run 46192749893 on fed77818e2, which ran
+  // J-derivatives-25 and held its picture; the wait read only the head's runs and the step read picture NOT READ.
+  const HEAD_SHA = 'a'.repeat(40);
+  const CARRIED = 'b'.repeat(40);
+  const picDir = tmp();
+  const runsOn = {
+    [HEAD_SHA]: [{ id: 46193184529, head_sha: HEAD_SHA, status: 'completed' }],
+    [CARRIED]: [{ id: 46192749893, head_sha: CARRIED, status: 'completed' }],
+  };
+  const fetched = [];
+  const io = {
+    runsOn: async (sha) => runsOn[sha] ?? [],
+    carried: async () => [CARRIED],
+    deferred: async () => false,
+    fetch: async (run) => {
+      fetched.push(run.id);
+      if (run.id === 46192749893) shards({ 'J-derivatives-25 #1 sees': true }, { root: picDir, run: `${run.id}-1` });
+      else mkdirSync(join(picDir, `${run.id}-1`), { recursive: true });
+    },
+  };
+  // Before the fix the wait read only the head's runs, with no poll that reads a carried commit's.
+  const { pollOnce } = stepPictures;
+  assert.equal(typeof pollOnce, 'function', 'the wait has no poll that reads the runs a head carries');
+  const state = {};
+  const v = await pollOnce({ sha: HEAD_SHA, steps: ['J-derivatives-25 #1'], picDir, io, state });
+  assert.deepEqual(fetched.sort(), [46192749893, 46193184529]);
+  assert.equal(v.over, true);
+  assert.equal(v.why, 'every step has its picture');
+  assert.equal(picturesIn(picDir).get('J-derivatives-25#1').run, '46192749893');
+  // A carried run still going holds the wait, as the head's own does.
+  runsOn[CARRIED][0].status = 'in_progress';
+  const going = await pollOnce({ sha: HEAD_SHA, steps: ['J-derivatives-25 #2'], picDir: tmp(), io, state: {} });
+  assert.equal(going.over, false);
+  assert.match(going.why, /46192749893 not finished/);
 });
 
 test('#2693 review S5 planted: a picture that is a link, or that climbs out of its shard, is no picture', async () => {

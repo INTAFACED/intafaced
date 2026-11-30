@@ -1604,12 +1604,13 @@ export class CampaignService {
           ${face.asset}, ${face.amount}, ${kindColumns.kind}, ${kindColumns.fee_discount_bps}, ${kindColumns.fee_rebate_bps},
           ${kindColumns.fee_rebate_delay_seconds}, ${input.actor},
           ${row.vouchers?.claimBy ?? null}, ${row.vouchers?.useBy ?? null})
-        ON CONFLICT (issue_key) DO NOTHING
+        ON CONFLICT DO NOTHING
         RETURNING *`,
       );
       if (!made) {
         const [raced] = VoucherRow.array().parse(await tx`SELECT * FROM campaigns.vouchers WHERE issue_key = ${key}`);
-        return toVoucher(raced!);
+        if (raced) return toVoucher(raced);
+        throw new CampaignsError('campaigns.voucher_code_taken', 'This campaign already holds this code in a batch');
       }
       await audit(tx, input.actor, 'campaign.voucher.issue', row.id, { voucher: made.id, code, revision: made.revision });
       return toVoucher(made);

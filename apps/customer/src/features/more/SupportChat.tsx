@@ -1,28 +1,20 @@
 // volt-room: /support/chat
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { SUPPORT_CHAT_AVAILABILITY } from '@intafaced/contracts/support-chat-availability-procedures';
+import { SUPPORT_CHAT_CLOSE } from '@intafaced/contracts/support-chat-close-procedures';
+import { SUPPORT_CHAT_CONTINUE_BY_EMAIL } from '@intafaced/contracts/support-chat-continue-by-email-procedures';
+import { SUPPORT_CHAT_OPEN } from '@intafaced/contracts/support-chat-open-procedures';
+import { SUPPORT_CHAT_POLL } from '@intafaced/contracts/support-chat-poll-procedures';
+import { SUPPORT_CHAT_SEND } from '@intafaced/contracts/support-chat-send-procedures';
 import type { SupportChatAvailability, SupportChatMessage, SupportChatSession } from '@intafaced/contracts/support-chat';
 import { useDataEnv } from '../../data/hooks';
-import { readContract, writeContract } from '../../shared/contract-call';
 import type { ApiResult } from '../../shared/api';
 import { ServiceOffNotice } from '../../shared/service-off';
 import { Button } from '@intafaced/ui/lit';
 import { ReadingTemplate, TextField } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
 import { chatCopy } from './support-chat-copy';
-import {
-  chatAvailability,
-  chatClose,
-  chatContinueByEmail,
-  chatOpen,
-  chatPoll,
-  chatRefusalCode,
-  chatSend,
-  keepChat,
-  mergeMessages,
-  newChatKey,
-  readKeptChat,
-  type KeptChat,
-} from './support-chat';
+import { chatRefusalCode, keepChat, mergeMessages, newChatKey, readKeptChat, type KeptChat } from './support-chat';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type ChatT = ReturnType<typeof chatCopy.useCopy>['t'];
@@ -100,7 +92,8 @@ export function SupportChatRoom() {
 
   const loadAvailability = useCallback(
     (signal?: AbortSignal) =>
-      readContract(api, chatAvailability, undefined, { signal })
+      api
+        .call(SUPPORT_CHAT_AVAILABILITY, undefined, { signal })
         .then((answer) => {
           if (!signal?.aborted) setAvailability(answer.ok ? answer.data : 'unread');
         })
@@ -121,7 +114,7 @@ export function SupportChatRoom() {
     if (!kept || pollMs === null || chat?.status === 'closed') return;
     let stopped = false;
     const read = async () => {
-      const answer = await writeContract(api, chatPoll, {
+      const answer = await api.call(SUPPORT_CHAT_POLL, {
         sessionId: kept.sessionId,
         accessToken: kept.accessToken,
         after: lastSeq.current,
@@ -155,7 +148,7 @@ export function SupportChatRoom() {
     const content = JSON.stringify([form.message.trim(), prechat]);
     if (!opening.current || opening.current.content !== content) opening.current = { content, key: newChatKey() };
     const clientKey = opening.current.key;
-    const answer = await writeContract(api, chatOpen, {
+    const answer = await api.call(SUPPORT_CHAT_OPEN, {
       clientKey,
       message: form.message.trim(),
       ...(Object.keys(prechat).length ? { prechat } : {}),
@@ -181,7 +174,7 @@ export function SupportChatRoom() {
     if (!pending.current || pending.current.body !== body) pending.current = { body, key: newChatKey() };
     setBusy('send');
     setRefusal(null);
-    const answer = await writeContract(api, chatSend, {
+    const answer = await api.call(SUPPORT_CHAT_SEND, {
       sessionId: kept.sessionId,
       accessToken: kept.accessToken,
       clientMessageId: pending.current.key,
@@ -198,7 +191,7 @@ export function SupportChatRoom() {
     if (!kept) return;
     setBusy('end');
     setRefusal(null);
-    const answer = await writeContract(api, chatClose, { sessionId: kept.sessionId, accessToken: kept.accessToken });
+    const answer = await api.call(SUPPORT_CHAT_CLOSE, { sessionId: kept.sessionId, accessToken: kept.accessToken });
     setBusy(null);
     if (!answer.ok) return setRefusal(answer);
     setChat(answer.data);
@@ -208,7 +201,7 @@ export function SupportChatRoom() {
     if (!kept) return;
     setBusy('email');
     setRefusal(null);
-    const answer = await writeContract(api, chatContinueByEmail, { sessionId: kept.sessionId, accessToken: kept.accessToken });
+    const answer = await api.call(SUPPORT_CHAT_CONTINUE_BY_EMAIL, { sessionId: kept.sessionId, accessToken: kept.accessToken });
     setBusy(null);
     if (!answer.ok) return setRefusal(answer);
     setChat(answer.data.session);

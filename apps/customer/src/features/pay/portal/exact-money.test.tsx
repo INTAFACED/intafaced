@@ -88,6 +88,8 @@ describe('money in a review is exact, wherever it was opened from', () => {
       responseDueAt: null,
       ledgerWire: 'refused',
       ledgerRefuseCode: 'pay.chargeback_wire_absent',
+      responseDueSource: null,
+      openingLedger: { wire: 'refused', txId: null, refuseCode: 'pay.chargeback_wire_absent', refuseSocket: null },
       canRespond: true,
       evidence: [],
       responses: [],

@@ -552,16 +552,9 @@ fn pages_approval_history_by_handle_and_keeps_pending_as_the_waiting_queue() {
         &waiting[0],
         r#"{"makerHandle":"Max_Maker","receiverOwnerHandle":"Pat_Payee","status":"pending"}"#,
     );
-    assert!(
-        waiting[0].get("makerUserId").is_none(),
-        "{}",
-        waiting[0].compact()
-    );
-    assert!(
-        waiting[0].get("checkerUserId").is_none(),
-        "{}",
-        waiting[0].compact()
-    );
+    // The room tells your own waiting payment from a teammate's by these ids (#9792).
+    assert_eq!(field(&waiting[0], "makerUserId"), &Json::str(MAKER));
+    assert_eq!(field(&waiting[0], "checkerUserId"), &Json::Null);
 
     let history = c(
         &b,
@@ -575,13 +568,9 @@ fn pages_approval_history_by_handle_and_keeps_pending_as_the_waiting_queue() {
     let Some(Json::String(cursor)) = history.get("nextCursor") else {
         panic!("nextCursor is not a string: {}", history.compact());
     };
+    assert_eq!(field(&first[0], "makerUserId"), &Json::str(MAKER));
     assert!(
-        first[0].get("makerUserId").is_none(),
-        "{}",
-        first[0].compact()
-    );
-    assert!(
-        first[0].get("checkerUserId").is_none(),
+        first[0].get("checkerUserId").is_some(),
         "{}",
         first[0].compact()
     );
@@ -847,4 +836,68 @@ fn lets_an_administrator_withdraw_a_pending_threshold_so_another_proposal_can_st
         .map(|r| s(r, "requestId"))
         .collect();
     assert_eq!(ids, vec![next_id]);
+}
+
+/// #10267: a history page's cursor holds its last approval's time to the millisecond, so an older approval in that
+/// same millisecond is the next page's first row, never skipped.
+#[test]
+fn the_approvals_cursor_keeps_older_approvals_in_the_same_millisecond() {
+    let Some(b) = seeded() else { return };
+    let account = open_team(&b);
+    let from = b.primary(MAKER, "USDT");
+    let to = b.primary(PAYEE, "USDT");
+    b.ledger.fund_user(MAKER, "USDT", "500");
+    for _ in 0..2 {
+        assert_eq!(
+            s(&propose(&b, &account, &from, &to, "100"), "kind"),
+            "pending"
+        );
+    }
+    let mut sql = b.sql();
+    let rows = sql
+        .query(
+            "SELECT id::text FROM bank.business_approvals WHERE account_id = $1::text::uuid ORDER BY id",
+            &[&account],
+        )
+        .unwrap();
+    let all: Vec<String> = rows.iter().map(|r| r.get(0)).collect();
+    assert_eq!(all.len(), 2);
+    // The lower id gets the later time, so the full-precision order and the id order disagree.
+    for (id, stamp) in [
+        (&all[0], "2026-11-20T12:00:00.123900Z"),
+        (&all[1], "2026-11-20T12:00:00.123100Z"),
+    ] {
+        sql.execute(
+            "UPDATE bank.business_approvals SET created_at = $2::text::timestamptz WHERE id = $1::text::uuid",
+            &[id, &stamp],
+        )
+        .unwrap();
+    }
+    let ids = |page: &Json| {
+        arr(field(page, "items"))
+            .iter()
+            .map(|r| s(r, "id"))
+            .collect::<Vec<_>>()
+    };
+    let first = c(
+        &b,
+        CHECKER,
+        "business.approvals",
+        &format!(r#"{{"accountId":"{account}","limit":1}}"#),
+    )
+    .ok();
+    let Some(Json::String(cursor)) = first.get("nextCursor") else {
+        panic!("nextCursor is not a string: {}", first.compact());
+    };
+    let second = c(
+        &b,
+        CHECKER,
+        "business.approvals",
+        &format!(r#"{{"accountId":"{account}","limit":1,"cursor":"{cursor}"}}"#),
+    )
+    .ok();
+    let mut both = ids(&first);
+    both.extend(ids(&second));
+    both.sort();
+    assert_eq!(both, all, "{} then {}", first.compact(), second.compact());
 }

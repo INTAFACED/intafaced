@@ -12,6 +12,7 @@ import { changeRefusal, readDeveloperKeys, readKeySubaccounts, revokeDeveloperKe
 import { OrgKeys } from './OrgKeys';
 import { ApiVersionPanel } from './ApiVersionPanel';
 import { RevokeAllKeys } from './ApiKeysRevokeAll';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** What to do with a key, said once on the list and once on the create form. */
 export function KeySafety() {
@@ -144,7 +145,7 @@ export function ApiKeys() {
   // account every row would only say "This account".
   const showAccount = labels.size > 0 || (resource.status === 'ready' && resource.data.keys.some((key) => key.accountId !== null));
   const when = useMemo(
-    () => new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }),
+    () => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, requestedLocale),
     [requestedLocale],
   );
   const at = (iso: string) => (

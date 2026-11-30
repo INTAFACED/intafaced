@@ -6,7 +6,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { CampaignParticipant } from '@intafaced/contracts';
 import type { CampaignDefinitionInput, ParticipationRules, RuleGroup } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignService, effectiveState, eligibilityOf, participationKeyOf, reviewKeyOf, zonedClock } from './campaigns.js';
-import { CampaignsError } from './codes.js';
+import { CampaignsError, codeHashOf } from './codes.js';
 
 /**
  * The campaign object against real Postgres (CM-campaign-types-01, J-campaigns-01 #1-#3, #6, #7): a private database per
@@ -503,6 +503,74 @@ if (!db) {
       expect(audits[0]!.n).toBe(3);
       // An active campaign still cannot be archived.
       expect(await code(s.transition({ id: c.id, action: 'archive', revision: 2, actor: A }))).toBe('campaign.archive_active');
+    });
+
+    /** Waits until `n` other sessions are blocked on a lock, so a race is set up on purpose, not by timing. */
+    async function blocked(n: number, locktype: 'advisory' | 'transactionid') {
+      for (let i = 0; i < 400; i++) {
+        const [w] = await db!.sql<{ n: number }[]>`
+          SELECT (SELECT count(*)::int FROM pg_locks WHERE NOT granted AND locktype = ${locktype}) AS n, pg_sleep(0.025)`;
+        if (w!.n >= n) return;
+      }
+      throw new Error(`fewer than ${n} sessions blocked on a ${locktype} lock`);
+    }
+
+    it('the same voucher issued three times at once is one voucher, returned to every call (#8904)', async () => {
+      const c = await live({ type: 'voucher', reward: { asset: 'USDT', amount: '5' } });
+      // Hold the issue's code lock, so all three pass the first read before any of them writes.
+      const held = await db!.sql.reserve();
+      let out: Awaited<ReturnType<CampaignService['issueVoucher']>>[];
+      try {
+        await held`BEGIN`;
+        await held`SELECT pg_advisory_xact_lock(hashtext(${`voucher:code:${codeHashOf('TEST-RACE')}`}))`;
+        const issuing = Promise.all([A, B, A].map((actor) => service().issueVoucher({ campaignId: c.id, code: 'TEST-RACE', actor })));
+        await blocked(3, 'advisory');
+        await held`COMMIT`;
+        out = await issuing;
+      } finally {
+        held.release();
+      }
+      expect(new Set(out.map((v) => v.id)).size).toBe(1);
+      for (const v of out) expect(v).toEqual(out[0]);
+      expect(out[0]).toMatchObject({ code: 'TEST-RACE', revision: 1, face: { asset: 'USDT', amount: '5' } });
+      const rows = await db!.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM campaigns.vouchers WHERE campaign_id = ${c.id}`;
+      expect(rows[0]!.n).toBe(1);
+      const audits = await db!.sql<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM campaigns.audit_log WHERE action = 'campaign.voucher.issue' AND target = ${c.id}`;
+      expect(audits[0]!.n).toBe(1);
+    });
+
+    it('an issue that meets a batch row of the same code still being written refuses voucher_code_taken, never 23505 (#8904)', async () => {
+      const c = await live({ type: 'voucher', reward: { asset: 'USDT', amount: '5' } });
+      // A batch writer (watch.ts) inserts by code hash without the issue's code lock: hold its row uncommitted.
+      const held = await db!.sql.reserve();
+      let err: unknown;
+      try {
+        await held`BEGIN`;
+        await held`
+          INSERT INTO campaigns.code_batches (id, campaign_id, reference, source, count, created_by)
+          VALUES ('cbt_race', ${c.id}, 'TEST race', 'imported', 1, ${A})`;
+        await held`
+          INSERT INTO campaigns.vouchers (id, campaign_id, code, code_hash, code_last4, issue_key, revision, face_asset, face_amount,
+            issued_by, state, batch_id)
+          VALUES ('vch_batch_race', ${c.id}, NULL, ${codeHashOf('TEST-BATCH')}, 'ATCH', 'voucher:batch:cbt_race:1', 1, 'USDT', '5',
+            ${A}, 'generated', 'cbt_race')`;
+        const issuing = service()
+          .issueVoucher({ campaignId: c.id, code: 'TEST-BATCH', actor: A })
+          .then(
+            () => null,
+            (e: unknown) => e,
+          );
+        await blocked(1, 'transactionid');
+        await held`COMMIT`;
+        err = await issuing;
+      } finally {
+        held.release();
+      }
+      expect(err).toBeInstanceOf(CampaignsError);
+      expect((err as CampaignsError).code).toBe('campaigns.voucher_code_taken');
+      const rows = await db!.sql<{ id: string }[]>`SELECT id FROM campaigns.vouchers WHERE campaign_id = ${c.id}`;
+      expect(rows.map((r) => r.id)).toEqual(['vch_batch_race']);
     });
 
     it('only an approved voucher campaign that has not ended issues vouchers; a voucher names an approved revision', async () => {

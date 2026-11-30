@@ -13,6 +13,7 @@ import { Button, Field } from '@intafaced/ui/lit';
 import { FailureBox, LoadingLine, RecordTable } from '../../shared/record/record-parts';
 import { EmptyNote } from './volt-parts';
 import { campaignVouchersCopy } from './campaign-vouchers-copy';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * My vouchers at /campaigns/mine (J-campaigns-08, CM-vouchers-coupons-01): check a code, claim it, and redeem part or all
@@ -47,14 +48,17 @@ const codeOf = (code: string | undefined): Code | null => (CODES as readonly str
 function useWhen() {
   const { renderedLocale } = campaignVouchersCopy.useCopy();
   return useMemo(() => {
-    const format = new Intl.DateTimeFormat(renderedLocale, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZoneName: 'short',
-    });
+    const format = dateTimeFormatter(
+      {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZoneName: 'short',
+      },
+      renderedLocale,
+    );
     return (isoTime: string) => format.format(new Date(isoTime));
   }, [renderedLocale]);
 }

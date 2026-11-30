@@ -55,10 +55,11 @@ export function recordedAnswer(href, method, { signedIn }) {
   const key = callKey(method, href);
   if (Object.hasOwn(calls, key)) return calls[key];
   const u = new URL(href, 'http://x');
-  // The same read asked at another depth or length: every other part of the query (the market, the interval) must agree.
+  // The same read asked at another depth or length, or naming the recorded venue: every other part of the query (the
+  // market, the interval) must agree.
   const rest = (x) =>
     [...x.searchParams.entries()]
-      .filter(([k]) => k !== 'depth' && k !== 'limit')
+      .filter(([k, v]) => k !== 'depth' && k !== 'limit' && !(k === 'venueId' && v === VENUE_ID))
       .sort(([a], [b]) => a.localeCompare(b))
       .join('&');
   const near = Object.keys(calls).find((k) => {
@@ -77,6 +78,13 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW }) {
   if (signedIn && method === 'GET' && Object.hasOwn(SEEDED, url.pathname)) {
     const seeded = SEEDED[url.pathname];
     return typeof seeded === 'function' ? seeded(url) : seeded;
+  }
+  // The person's verification is one story, told whole by one layer: the recording holds every `kyc.*` read its
+  // tester made (level, ladder, cases, capabilities, proof of address), so the TEST account's lone `kyc.status` never
+  // mixes a second person's level into it.
+  if (signedIn && url.pathname.startsWith('/api/identity/trpc/kyc.')) {
+    const told = recordedTrpc(href, method);
+    if (told) return told;
   }
   return (
     recordedAnswer(href, method, { signedIn }) ??

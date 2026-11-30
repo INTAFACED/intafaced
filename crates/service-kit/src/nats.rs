@@ -252,14 +252,30 @@ fn random_token() -> Result<String, NatsError> {
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())
 }
 
+/// Opens a TCP connection to the first of `addrs` (a host's resolved addresses, in order) that accepts one.
+pub fn connect_any(
+    host: &str,
+    addrs: impl IntoIterator<Item = std::net::SocketAddr>,
+    timeout: Duration,
+) -> Result<TcpStream, NatsError> {
+    let mut last = None;
+    for addr in addrs {
+        match TcpStream::connect_timeout(&addr, timeout) {
+            Ok(stream) => return Ok(stream),
+            Err(e) => last = Some(e),
+        }
+    }
+    Err(match last {
+        Some(e) => err(format!("nats: connect: {e}")),
+        None => err(format!("nats: {host} does not resolve")),
+    })
+}
+
 /// Dials the server, says `CONNECT` as `name` and subscribes a fresh reply inbox.
 fn dial(server: &Server, name: &str, timeout: Duration) -> Result<Conn, NatsError> {
-    let addr = std::net::ToSocketAddrs::to_socket_addrs(&(server.host.as_str(), server.port))
-        .map_err(|e| err(format!("nats: {}:{}: {e}", server.host, server.port)))?
-        .next()
-        .ok_or_else(|| err(format!("nats: {} does not resolve", server.host)))?;
-    let stream = TcpStream::connect_timeout(&addr, timeout)
-        .map_err(|e| err(format!("nats: connect: {e}")))?;
+    let addrs = std::net::ToSocketAddrs::to_socket_addrs(&(server.host.as_str(), server.port))
+        .map_err(|e| err(format!("nats: {}:{}: {e}", server.host, server.port)))?;
+    let stream = connect_any(&server.host, addrs, timeout)?;
     stream
         .set_read_timeout(Some(timeout))
         .map_err(|e| err(e.to_string()))?;
@@ -551,6 +567,9 @@ pub struct Envelope {
     pub id: String,
     pub subject: String,
     pub version: i64,
+    /// When the fact happened, as the producer wrote it: an ISO date-time with `Z` or an offset (`z.string().datetime({
+    /// offset: true })`).
+    pub occurred_at: String,
     pub producer: String,
     pub idempotency_key: String,
     pub payload: Json,
@@ -571,6 +590,14 @@ pub fn accept_envelope(data: &[u8], subject: &str, version: i64) -> Result<Envel
         version: match v.get("version") {
             Some(Json::Number(n)) => format!("{n}").parse().unwrap_or(-1),
             _ => return Err("envelope: no version".to_owned()),
+        },
+        occurred_at: match s("occurredAt")? {
+            at if crate::time::zod_datetime(&at, true).is_some() => at,
+            _ => {
+                return Err(
+                    "envelope: occurredAt is not an ISO date-time with an offset".to_owned(),
+                );
+            }
         },
         producer: s("producer")?,
         idempotency_key: s("idempotencyKey")?,
@@ -844,7 +871,7 @@ mod tests {
             delivered_of("$JS.ACK.dom.hash.S.D.4.10.7.1700000000.0.tok"),
             4
         );
-        let env = br#"{"id":"e","subject":"a.b","version":2,"producer":"p","idempotencyKey":"k","payload":{}}"#;
+        let env = br#"{"id":"e","subject":"a.b","version":2,"occurredAt":"2026-11-22T00:00:00.000Z","producer":"p","idempotencyKey":"k","payload":{}}"#;
         assert!(accept_envelope(env, "a.b", 1).is_err_and(|e| e.contains("Version mismatch")));
         assert!(accept_envelope(env, "a.b", 2).is_ok());
         assert!(accept_envelope(b"nope", "a.b", 2).is_err());

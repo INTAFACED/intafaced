@@ -85,7 +85,7 @@ fn a_contiguous_journal_with_matching_gateway_stamps_has_no_gaps_and_no_extra_tr
     journal
         .append(&JournalCommand(ask_submit(None, T1, LATER, "101")))
         .unwrap();
-    let records = journal.read();
+    let records = &journal.read().unwrap()[..];
     let stamps = [
         stamp(T0, records[0].seq(), None),
         stamp(T1, records[1].seq(), None),

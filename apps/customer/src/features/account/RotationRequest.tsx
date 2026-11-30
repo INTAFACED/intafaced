@@ -7,6 +7,7 @@ import { useSession } from '../session';
 import { Failure } from './kit-parts';
 import { ShownOnce } from './ApiKeyCreate';
 import { approveRotationRequest, readRotationRequest, type RotationRequestRead } from './developer-keys-api';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 const copy = defineCopy('api-key-rotation-request', {
   title: 'Rotation request',
@@ -32,7 +33,7 @@ export function RotationRequest({ keyId }: { keyId: string }) {
   const [made, setMade] = useState<ApiKeyRotateOutput | null>(null);
   const sending = useRef(false);
   const when = useMemo(
-    () => new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }),
+    () => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }, requestedLocale),
     [requestedLocale],
   );
 

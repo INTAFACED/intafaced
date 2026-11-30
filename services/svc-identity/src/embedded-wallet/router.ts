@@ -1,4 +1,8 @@
-import { IDENTITY_EMBEDDED_WALLET_PROVISION } from '@intafaced/contracts/identity-embedded-wallet-procedures';
+import {
+  IDENTITY_EMBEDDED_WALLET_PROVISION,
+  IDENTITY_EMBEDDED_WALLET_ROUTE,
+  type IdentityEmbeddedWalletRoute,
+} from '@intafaced/contracts/identity-embedded-wallet-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { codedRefusal } from '../record-refusal.js';
@@ -12,9 +16,13 @@ const refused = (code: 'PRECONDITION_FAILED' | 'SERVICE_UNAVAILABLE' | 'CONFLICT
  * passkey. The person is the request's own principal, never an input, so no one can have a wallet made for someone else.
  * Nothing is stored here: svc-protocol records the wallet's address and id.
  */
-export function createEmbeddedWalletRouter(maker: EmbeddedWalletMaker | null) {
+export function createEmbeddedWalletRouter(
+  maker: EmbeddedWalletMaker | null,
+  routeOf: (userId: string) => Promise<IdentityEmbeddedWalletRoute> = async () => 'owner',
+) {
   return router({
     embeddedWallet: router({
+      route: mountRecord(IDENTITY_EMBEDDED_WALLET_ROUTE, async ({ ctx }) => ({ at: await routeOf(ctx.principal.userId) }), codedRefusal),
       provision: mountRecord(
         IDENTITY_EMBEDDED_WALLET_PROVISION,
         async ({ ctx, input }) => {

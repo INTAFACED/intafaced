@@ -6,6 +6,11 @@
       "value": "150",
       "note": "Worst price a market buy may be funded at above the best ask."
     },
+    "TRADE_CLOSE_SLIPPAGE_BPS": {
+      "service": "trade",
+      "value": "1000",
+      "note": "How far a stop's market exit and a reduce-only close cross the market: 10%."
+    },
     "TRADE_MARKET_SPREAD_LIMIT_BPS": {
       "service": "trade",
       "value": "100",
@@ -175,6 +180,11 @@
       "service": "trade",
       "value": "{\"USDT\":\"0.50\"}",
       "note": "TEST daily cap on grid bot profit withdrawals per account: 0.50 USDT a UTC day, so J-copy-bots-otc-14 #7 sees 1.00 refused (trade.bots_withdraw_cap_exceeded) and a smaller withdrawal pass."
+    },
+    "TRADE_RECURRING_TOPUP_CAP": {
+      "service": "trade",
+      "value": "{\"USDC\":\"100\"}",
+      "note": "TEST cap on what one recurring buy may invest in all once topped up: 100 USDC, so J-copy-bots-otc-19 #6 sees a top-up from 30 to 50 pass and one to 101 refused (trade.recurring_topup_cap)."
     },
     "TRADE_DEVELOPER_HOSTS": {
       "service": "trade",

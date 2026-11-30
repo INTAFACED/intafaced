@@ -1,3 +1,4 @@
+import type { StepUpBegin } from '../../features/account';
 import type { GlobalCorridor as Corridor, GlobalHold, GlobalQuote, GlobalSend } from '@intafaced/contracts/bank-global-procedures';
 
 // The answers of `global.*` are svc-bank's own records (`@intafaced/contracts/bank-global-procedures`); this file holds
@@ -97,7 +98,7 @@ export function sendInput(draft: SendDraft, stepUpApprovalId: string) {
 }
 
 /** The request `stepUp.begin` takes for this send (`CUSTOMER_STEP_UP_DOORS`, scope `bank.step_up.global.send`). */
-export function sendStepUpRequest(draft: SendDraft) {
+export function sendStepUpRequest(draft: SendDraft): StepUpBegin {
   return {
     scope: 'bank.step_up.global.send',
     purpose: 'global.send',

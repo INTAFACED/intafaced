@@ -60,12 +60,24 @@ export const venueStatusSchema = z.union([
       .nullable()
       .optional(),
     builder: z.object({ address, feeBps: decimalSchema }).nullable(),
+    // The venue's public read endpoint (an https origin, by address with no key) and the perp DEXs it is read on,
+    // where the desk reads the person's own fills, balances and positions from their own browser. Null or absent: every
+    // read goes through the door (a simulator, a recording played back, an older door).
+    walletReads: z
+      .object({
+        baseUrl: z.string().regex(/^https:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/),
+        perpDexs: z.array(z.string().regex(/^[a-z0-9]{1,15}$/)),
+      })
+      .nullable()
+      .optional(),
     // J-derivatives-30 #1: our builder address alone, published even while the fee is blank (null: blank too).
     builderAddress: address.nullable().optional(),
     // J-derivatives-03 #9: the most orders the venue takes in one signed action; above 1, a reverse is signed once.
     ordersPerAction: z.number().int().positive().optional(),
     // J-cex-spot-05: whether the venue lowers an order in place, and how many it cancels in one signed action (0: one each).
     amendsInPlace: z.boolean().optional(),
+    // J-derivatives-32: whether a resting stop or target moves in place, so its chart line can be dragged.
+    movesTriggersInPlace: z.boolean().optional(),
     cancelsPerAction: z.number().int().min(0).optional(),
     // Who signs the venue's orders, cancels and changes: the owner's wallet, or a trading session's key the wallet approved
     // once (a venue whose orders name a chain no wallet signs on). Absent from an older door: the owner's wallet.
@@ -76,6 +88,9 @@ export const venueStatusSchema = z.union([
       .object({ minLeadMs: z.number().int().min(0), timeoutsSec: z.array(z.number().int().positive()).nullable() })
       .nullable()
       .optional(),
+    // The owner's close tolerance in bps (svc-trade TRADE_CLOSE_SLIPPAGE_BPS): how far a reduce-only close crosses from
+    // the mark. Null is blank, and svc-trade refuses every such close `trade.close_slippage_unset`; absent from an older door.
+    closeSlippageBps: z.number().int().positive().nullable().optional(),
     // J-derivatives-28: true when more than one venue is configured; the ticket then routes over them.
     routes: z.boolean().optional(),
     // Every configured venue with its health and the position modes it offers (J-derivatives-28, J-derivatives-05 #1 #3).
@@ -563,6 +578,8 @@ export const venueAccountSummarySchema = z.object({
   usedMargin: decimalSchema,
   maintenanceMargin: decimalSchema,
   marginRatio: maybeKnown(decimalSchema),
+  /** The most a withdrawal of `asset` may ask for now, as the venue reports it (J-derivatives-25 #10); absent: it reports none. */
+  withdrawable: decimalSchema.optional(),
   /** The account's cross margin as the venue judges it (J-derivatives-26): null with no cross position open. */
   cross: z
     .object({
@@ -575,6 +592,20 @@ export const venueAccountSummarySchema = z.object({
     })
     .nullable()
     .optional(),
+  /** The account's margin mode as the venue reports it (J-derivatives-25 #5); absent: it reports none. */
+  marginMode: z.enum(['isolated', 'cross']).optional(),
+  /** The venue's cross maintenance tiers (J-derivatives-25 #5 #6); known false: not published; absent: it reports none. */
+  crossTiers: maybeKnown(
+    z.array(z.object({ fromNotional: decimalSchema, maxLeverageBps: z.number().int().positive(), maintenanceRate: decimalSchema })),
+  ).optional(),
+  /** What the venue counts as the account's cross collateral, each with its haircut and credit value (J-derivatives-25 #7). */
+  collateral: maybeKnown(
+    z.array(
+      z.object({ asset: z.string(), amount: decimalSchema, value: decimalSchema, haircut: decimalSchema, creditValue: decimalSchema }),
+    ),
+  ).optional(),
+  /** The account's buying power as the venue reports it (J-derivatives-25 #7); absent: it reports none. */
+  buyingPower: decimalSchema.optional(),
 });
 export type VenueAccountSummary = z.infer<typeof venueAccountSummarySchema>;
 
@@ -587,6 +618,18 @@ export const venueAccountModeSchema = z.object({
   spot: z.array(venueBalanceSchema).nullable(),
   perps: z.array(venueBalanceSchema).nullable(),
   actions: z.object({ usedToday: z.number().int().nonnegative(), dailyLimit: z.number().int().positive().nullable() }).nullable(),
+  /** The venue's portfolio-margin rule and this account against it, its own figures (J-derivatives-25 #13 #14); absent: none. */
+  portfolioMargin: z
+    .object({
+      rule: z.string(),
+      minAccountValue: decimalSchema.nullable(),
+      asset: z.string(),
+      accountValue: decimalSchema.nullable(),
+      blocking: z.array(z.string()),
+      eligible: z.boolean(),
+    })
+    .nullable()
+    .optional(),
 });
 export type VenueAccountModeRead = z.infer<typeof venueAccountModeSchema>;
 export type VenueAccountMode = NonNullable<VenueAccountModeRead['mode']>;
@@ -786,6 +829,19 @@ export const venuePublicFeesSchema = asOf(
         builderFeeBps: maybeKnown(decimalSchema),
       }),
     ),
+    /**
+     * What a USDC withdrawal to the trader's wallet costs, as the venue publishes it; `null`: it publishes none.
+     * Absent: a service from before the field, so the page lists nothing rather than "not published".
+     */
+    withdrawal: z
+      .object({
+        asset: z.string(),
+        fee: maybeKnown(decimalSchema),
+        networkFee: maybeKnown(decimalSchema),
+        arrivalSeconds: z.number().int().nonnegative().nullable(),
+      })
+      .nullable()
+      .optional(),
     test: z.boolean(),
   }),
 );
@@ -815,6 +871,14 @@ export const venueMarketStateSchema = z.object({
   zone: z.enum(['higher_risk']).nullable().optional(),
   zoneOrderCap: decimalSchema.nullable().optional(),
   upcomingMaintenance: venueUpcomingMaintenanceSchema.optional(),
+  /**
+   * A perpetual's facts as the venue publishes them, each absent (or null) until a read carries it; the markets list then
+   * shows "—", never a made-up figure. `maxLeverage` is a multiple ("40"), `funding1h` the hourly funding rate as a ratio
+   * ("0.000012"), `openInterest` the open contracts' value in the quote asset.
+   */
+  maxLeverage: decimalSchema.nullable().optional(),
+  funding1h: signedDecimalSchema.nullable().optional(),
+  openInterest: decimalSchema.nullable().optional(),
 });
 export type VenueMarketState = z.infer<typeof venueMarketStateSchema>;
 export const venueMarketStatesSchema = asOf(
@@ -835,17 +899,26 @@ export const venueAnalyticsReadSchema = marketAnalyticsSchema.extend({
 });
 export type VenueAnalyticsRead = z.infer<typeof venueAnalyticsReadSchema>;
 
-/** Public venue ticker row (J-cex-spot-14 #8): derived from the venue's own book and 24h trade tape. */
+/**
+ * Public venue ticker row (J-cex-spot-14 #8): a spot market's from the venue's own book and 24h trade tape; a
+ * perpetual's from the venue's own published prices (`mark`, its oracle `index`, `open` 24 hours ago, the move since
+ * then as `change` and the ratio `changePct`), with no last print. A figure the venue does not publish is null.
+ */
 export const venueTickerRowSchema = z.object({
   symbol: z.string(),
   last: decimalSchema.nullable(),
   high: decimalSchema.nullable(),
   low: decimalSchema.nullable(),
-  baseVolume: decimalSchema,
-  quoteVolume: decimalSchema,
+  baseVolume: decimalSchema.nullable(),
+  quoteVolume: decimalSchema.nullable(),
   bid: decimalSchema.nullable(),
   ask: decimalSchema.nullable(),
   spread: decimalSchema.nullable(),
+  mark: decimalSchema.nullable().optional(),
+  index: decimalSchema.nullable().optional(),
+  open: decimalSchema.nullable().optional(),
+  change: signedDecimalSchema.nullable().optional(),
+  changePct: signedDecimalSchema.nullable().optional(),
 });
 export type VenueTickerRow = z.infer<typeof venueTickerRowSchema>;
 export const venueTickersReadSchema = asOf(z.record(z.string(), venueTickerRowSchema)).extend({ test: z.boolean() });
@@ -1125,6 +1198,68 @@ export const protectionAgentSchema = z.object({
 });
 export type ProtectionAgent = z.infer<typeof protectionAgentSchema>;
 
+/**
+ * `POST /api/v1/venue/protections/breakeven` (svc-trade src/venue/protections.ts `breakeven`): the fee-adjusted
+ * breakeven of the open perp position on `symbol`, and the actions to sign and send through `/api/v1/venue/submit`, in
+ * order, that leave exactly one reduce-only stop resting there. `next: 'call_again'`: send these, then call again for
+ * the new stop.
+ */
+export const breakevenAnswerSchema = z.object({
+  symbol: z.string(),
+  side: z.enum(['buy', 'sell']),
+  quantity: decimalSchema,
+  entryPrice: decimalSchema,
+  openingFees: signedDecimalSchema,
+  closeFeeBps: decimalSchema,
+  exactPrice: decimalSchema,
+  triggerPrice: decimalSchema,
+  steps: z.array(
+    z.object({
+      does: z.enum(['place_stop', 'cancel_stop']),
+      actionKey: z.string(),
+      prepared: preparedAnswerSchema.shape.prepared,
+      reused: z.boolean(),
+    }),
+  ),
+  replaces: z.array(z.string()),
+  next: z.enum(['call_again', 'done']),
+});
+export type BreakevenAnswer = z.infer<typeof breakevenAnswerSchema>;
+
+/** One press of "move my stop to breakeven": a fresh `clientOrderId` per press; `signer` as on a protection. */
+export interface BreakevenRequest {
+  owner: string;
+  symbol: string;
+  clientOrderId: string;
+  signer?: { role: 'owner' | 'agent'; address: string };
+}
+
+/**
+ * `POST /api/v1/venue/protections/move` (svc-trade src/venue/protections.ts `move`, J-derivatives-32): the one action
+ * that moves a resting stop or take profit in place to `triggerPrice`, to sign and send through `/api/v1/venue/submit`.
+ */
+export const triggerMoveAnswerSchema = z.object({
+  symbol: z.string(),
+  venueClientOrderId: z.string(),
+  role: z.enum(['take_profit', 'stop_loss']),
+  from: decimalSchema,
+  triggerPrice: decimalSchema,
+  price: decimalSchema,
+  actionKey: z.string(),
+  prepared: preparedAnswerSchema.shape.prepared,
+  reused: z.boolean(),
+});
+export type TriggerMoveAnswer = z.infer<typeof triggerMoveAnswerSchema>;
+
+/** One drag of a stop or target line: the resting order by the venue's client id, and the trigger it moves to. */
+export interface TriggerMoveRequest {
+  owner: string;
+  symbol: string;
+  venueClientOrderId: string;
+  triggerPrice: string;
+  signer?: { role: 'owner' | 'agent'; address: string };
+}
+
 /** One protection to arm: only the price fields its kind takes are sent. Amounts are decimal strings. */
 export interface ProtectionRequest {
   owner: string;
@@ -1139,6 +1274,11 @@ export interface ProtectionRequest {
   clientOrderId: string;
   /** The entry order's own client order key, for a take profit or stop loss attached to it. */
   attachTo?: string;
+  /**
+   * Who signs a trigger order that rests on the venue: the owner's wallet when absent, or the trading session's key on a
+   * venue whose trades only a session key signs (status `tradesSignedBy: session_key`).
+   */
+  signer?: { role: 'owner' | 'agent'; address: string };
 }
 
 // ── Conditional spot orders (J-cex-spot-08; svc-trade src/venue/spot-conditionals.ts) ─────────────────────────────

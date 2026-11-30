@@ -7,6 +7,7 @@ import { usePreferences } from '../../shared/preferences';
 import { useSession } from '../session';
 import { marketPurchasesCopy as copy } from './market-purchases-copy';
 import { EmptyNote, FailureNote, ScrollTable, Waiting } from './volt-parts';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 export type MarketPurchaseRecord = MarketPurchase;
 type Props = {
@@ -214,12 +215,15 @@ function Timestamp({ value }: { value: string }) {
   const { timeZone } = usePreferences();
   return (
     <time className="lt-muted" dateTime={value} lang={requestedLocale}>
-      {new Intl.DateTimeFormat(requestedLocale, {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-        ...(timeZone === 'device' ? {} : { timeZone: timeZone === 'UTC+8' ? 'Asia/Makassar' : 'UTC' }),
-      }).format(new Date(value))}{' '}
-      · {timeZone === 'device' ? Intl.DateTimeFormat().resolvedOptions().timeZone : timeZone}
+      {dateTimeFormatter(
+        {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+          ...(timeZone === 'device' ? {} : { timeZone: timeZone === 'UTC+8' ? 'Asia/Makassar' : 'UTC' }),
+        },
+        requestedLocale,
+      ).format(new Date(value))}{' '}
+      · {timeZone === 'device' ? dateTimeFormatter().resolvedOptions().timeZone : timeZone}
     </time>
   );
 }

@@ -16,6 +16,7 @@ import {
 import { identityActionPayloadHash } from '../auth/privileged-dual-control.js';
 import { sqlCasConsume, sqlGetApprovalForUpdate, type StoredApproval } from '../auth/action-approval-store.js';
 import { lockFounderControls } from './founder-control-lock.js';
+import { recordStaffAccountFreeze } from './staff-account-freeze.js';
 import type { KycRejectReasons } from '../kyc/cases.js';
 import { blankTierTerms } from './account-tiers.js';
 import { TRADING_CHECKS_REVIEWER } from '../kyc/trading-checks.js';
@@ -621,6 +622,7 @@ export class FounderControls {
                   await tx`UPDATE api_keys SET revoked = true, revoked_at = now(), revoked_cause = 'account_freeze' WHERE user_id = ${targetId} AND revoked = false`;
                   await tx`UPDATE sub_accounts SET revoked = true WHERE parent_user_id = ${targetId} AND revoked = false`;
                   await tx`UPDATE navigator_session_projections SET status = 'closed', published_at = now() WHERE user_id = ${targetId} AND status = 'open'`;
+                  await recordStaffAccountFreeze(tx, { auditId, userId: targetId });
                 }
                 result = accountControlResultSchema.parse({
                   ...common,

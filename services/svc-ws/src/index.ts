@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import { urlForLog } from '@intafaced/config';
 import { JetStreamEventBus, type Subscription } from '@intafaced/events';
 import { JAVA_ENV } from '@intafaced/sbe-codec';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
@@ -493,7 +494,8 @@ registerRoutes(app, {
   source,
   depthLimit: env.WS_DEPTH_LIMIT,
   serviceName: env.SERVICE_NAME,
-  upstream: env.MATCHING_URL,
+  // GET /ready shows the engine as scheme and host only, the way the boot log does.
+  upstream: urlForLog(env.MATCHING_URL) ?? '',
   enabled: isEnabled,
   // Mutable getters: lifecycle flips these when reconnect lands.
   tradesBus: busLifecycle.tradesBus,
@@ -526,7 +528,7 @@ registerSbeStatusDoor(app, {
  */
 await hub.refreshMarkets().catch((err: unknown) => {
   app.log.warn(
-    { err: String(err), listing: env.TRADE_URL, engine: env.MATCHING_URL },
+    { err: String(err), listing: urlForLog(env.TRADE_URL), engine: urlForLog(env.MATCHING_URL) },
     'svc-ws: could not read the market list at boot — will retry on the timer',
   );
 });
@@ -552,6 +554,7 @@ const gateway = createWebSocketGateway({
   enabled: isEnabled,
   admitNewConnection: () => newConnections.admit(),
   admitAddress: (address) => perIp.admit(address),
+  trustedProxies: env.WS_TRUST_PROXY,
   sbeConsumers,
   sbe,
 });
@@ -571,6 +574,7 @@ const privateGateway = createPrivateWebSocketGateway({
   tradeCancel: new HttpTradeCancelPort({ baseUrl: env.TRADE_URL }),
   authority,
   customerOrigins,
+  trustedProxies: env.WS_TRUST_PROXY,
   positions: positionsStream,
 });
 
@@ -583,6 +587,7 @@ const dropCopyGateway = createDropCopyWebSocketGateway({
   tokens: privateTokens,
   authority,
   customerOrigins,
+  trustedProxies: env.WS_TRUST_PROXY,
 });
 
 poller.start();
@@ -591,8 +596,9 @@ muxPoller.start();
 app.log.info(
   {
     port: env.HTTP_PORT,
-    upstream: env.MATCHING_URL,
-    listing: env.TRADE_URL,
+    // Scheme and host only: a credential in either URL never reaches the log.
+    upstream: urlForLog(env.MATCHING_URL),
+    listing: urlForLog(env.TRADE_URL),
     markets: hub.knownMarkets.length,
     depthLimit: env.WS_DEPTH_LIMIT,
     pollMs: env.WS_POLL_INTERVAL_MS,

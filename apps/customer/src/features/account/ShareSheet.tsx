@@ -10,7 +10,6 @@ import { IDENTITY_AFFILIATES_SHARE_STATS, IDENTITY_AFFILIATES_SHARE_TAG } from '
 
 // One-tap share (RC-campaigns-06, J-campaigns-05 #2): a signed share tag for the person's live invitation link, one per
 // surface, and the visits each surface counted. The tag never makes a link; the link has its own reviewed request above.
-// hand-declared-ok: svc-identity's affiliates procedures have no browser-safe schema in packages/contracts yet
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 
 /** The address a tag opens: the invitation page, which counts the visit and then shows the invitation. */

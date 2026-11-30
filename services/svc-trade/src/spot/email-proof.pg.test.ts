@@ -67,6 +67,8 @@ describe('email proof gate on new custodial orders (PG-hard)', () => {
       convertSpreadBps: 25,
       convertQuoteTtlMs: 60_000,
       marketSlippageCapBps: 200,
+      // The TWAP email-proof refusal is the one under test: the bot verification level is let through.
+      botVerification: { mode: 'off' },
       emailProof,
     });
     const market: Market = await trade.listMarket({

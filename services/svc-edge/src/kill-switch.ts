@@ -112,6 +112,7 @@ export interface RestRelease {
 export const ALWAYS_ALLOWED_REST: readonly RestRelease[] = [
   { method: 'DELETE', pattern: /^\/api\/v1\/orders\/[^/]+$/, what: 'cancel one order (CCXT REST)' },
   { method: 'DELETE', pattern: /^\/api\/v1\/orders$/, what: 'cancel all orders (CCXT REST)' },
+  { method: 'DELETE', pattern: /^\/api\/v1\/futures\/orders\/[^/]+$/, what: 'cancel one futures order' },
   // DELETE /positions/:id is cancel-shaped and does not release margin. The close
   // routes do. A kill that traps open positions is not a safety control.
   {

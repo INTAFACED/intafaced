@@ -295,22 +295,6 @@ export function createApiClient(
       const bearer = rest.bearer ?? scopedBearer?.(record.module, record.path);
       return request(base, 'POST', schema, input ?? {}, false, bearer === undefined ? rest : { ...rest, bearer });
     },
-    query<T>(module: string, procedure: string, input: unknown, schema: ZodType<T>, opts: RequestOptions = {}) {
-      const url = `/api/${encodeURIComponent(module)}/trpc/${encodeURIComponent(procedure)}${input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`}`;
-      return request(url, 'GET', schema, undefined, false, opts);
-    },
-    mutate<T>(module: string, procedure: string, input: unknown, schema: ZodType<T>, opts: RequestOptions = {}) {
-      // A call that names its own bearer keeps it; otherwise the registered resolver may supply one for this procedure only.
-      const bearer = opts.bearer ?? scopedBearer?.(module, procedure);
-      return request(
-        `/api/${encodeURIComponent(module)}/trpc/${encodeURIComponent(procedure)}`,
-        'POST',
-        schema,
-        input ?? {},
-        false,
-        bearer === undefined ? opts : { ...opts, bearer },
-      );
-    },
     rest<T>(path: string, schema: ZodType<T>, opts: RestOptions = {}) {
       const query = new URLSearchParams();
       for (const [key, value] of Object.entries(opts.query ?? {})) if (value !== undefined) query.set(key, String(value));

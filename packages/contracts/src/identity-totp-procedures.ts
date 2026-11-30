@@ -17,3 +17,18 @@ export const IDENTITY_TOTP_ENROL = defineProcedure({
   output: z.object({ secret: z.string(), uri: z.string(), recoveryCodes: z.array(z.string()) }),
   samples: [{ verdict: 'accept' }],
 });
+
+export const IDENTITY_TOTP_CONFIRM = defineProcedure({
+  ...base,
+  name: 'identity.totp.confirm',
+  kind: 'mutation',
+  path: 'totp.confirm',
+  access: { caller: 'signedIn' },
+  refusals: {},
+  input: z.object({ secret: z.string().min(16), code: z.string().regex(/^\d{6}$/) }),
+  output: z.object({ ok: z.literal(true) }),
+  samples: [
+    { verdict: 'accept', input: { secret: 'placeholderxxxxx', code: '000000' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});

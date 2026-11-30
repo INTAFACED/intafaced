@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { Sql } from 'postgres';
 import { jsonValueSchema, type JsonValue } from '@intafaced/contracts/procedure-strict-schema';
 import { transaction, type Queryable } from '@intafaced/db';
@@ -96,6 +97,8 @@ import {
   setGovernanceFollow,
   type ProposalAccess,
 } from './governance-home.js';
+
+const YieldSourceRow = z.object({ module: z.string(), amount: z.string() });
 
 /**
  * svc-token — THE NATIVE ECONOMY (§4.3).
@@ -1697,7 +1700,7 @@ export class TokenService {
     // An empty settlement still claims the header so a later stake cannot
     // re-plan the same window id (0004). Sweep after claim so a re-run with a
     // mismatched total refuses before moving more fees.
-    const plan = await this.planYieldWindow(input.windowId, total);
+    const plan = await this.planYieldWindow(input.windowId, total, byModule);
 
     for (const [module, amount] of byModule) {
       await this.ledger.post(
@@ -1791,10 +1794,15 @@ export class TokenService {
    * and the pro-rata answer at first claim, so asking twice cannot give two
    * answers (including the empty answer).
    */
-  private async planYieldWindow(windowId: string, total: Amount): Promise<{ rows: YieldPlanRow[]; skipped: number }> {
+  private async planYieldWindow(
+    windowId: string,
+    total: Amount,
+    byModule: ReadonlyMap<string, Amount>,
+  ): Promise<{ rows: YieldPlanRow[]; skipped: number }> {
     const existingHeader = await this.readYieldWindowHeader(this.sql, windowId);
     if (existingHeader !== null) {
       this.assertWindowTotal(windowId, existingHeader, total);
+      await this.assertSameSources(this.sql, windowId, byModule);
       return { rows: await this.readYieldPlan(this.sql, windowId), skipped: 0 };
     }
 
@@ -1809,6 +1817,7 @@ export class TokenService {
         const racedHeader = await this.readYieldWindowHeader(tx, windowId);
         if (racedHeader !== null) {
           this.assertWindowTotal(windowId, racedHeader, total);
+          await this.assertSameSources(tx, windowId, byModule);
           return { rows: await this.readYieldPlan(tx, windowId), skipped: 0 };
         }
 
@@ -1818,6 +1827,12 @@ export class TokenService {
           INSERT INTO token.yield_windows (window_id, total_amount)
           VALUES (${windowId}, ${formatAmount(total)}::numeric)
         `;
+        for (const [module, amount] of byModule) {
+          await tx`
+            INSERT INTO token.yield_window_sources (window_id, module, amount)
+            VALUES (${windowId}, ${module}, ${formatAmount(amount)}::numeric)
+          `;
+        }
 
         const stakes = await tx<Array<{ id: string; user_id: string; amount: string; tier: StakeTier; multiplier_bps: string }>>`
           SELECT id, user_id, amount, tier, multiplier_bps FROM token.stakes WHERE status = 'active' ORDER BY id ASC
@@ -1894,6 +1909,35 @@ export class TokenService {
       },
       { isolation: 'read committed', maxAttempts: 5 },
     );
+  }
+
+  async claimedYieldSources(windowId: string): Promise<Array<{ module: string; amount: Amount }> | null> {
+    return this.readYieldSources(this.sql, windowId);
+  }
+
+  private async readYieldSources(sql: Queryable, windowId: string): Promise<Array<{ module: string; amount: Amount }> | null> {
+    const rows = YieldSourceRow.array().parse(
+      await sql`
+        SELECT module, amount::text AS amount FROM token.yield_window_sources WHERE window_id = ${windowId} ORDER BY module ASC
+      `,
+    );
+    if (rows.length === 0) return null;
+    return rows.map((r) => ({ module: r.module, amount: parseAmount(r.amount) }));
+  }
+
+  private async assertSameSources(sql: Queryable, windowId: string, byModule: ReadonlyMap<string, Amount>): Promise<void> {
+    const claimed = await this.readYieldSources(sql, windowId);
+    if (claimed === null) return;
+    const same = claimed.length === byModule.size && claimed.every((c) => byModule.get(c.module) === c.amount);
+    if (!same) {
+      const named = [...byModule].map(([module, amount]) => `${module} ${formatAmount(amount)}`).join(', ');
+      const held = claimed.map((c) => `${c.module} ${formatAmount(c.amount)}`).join(', ');
+      throw new TokenError(
+        `Window ${windowId} was already claimed from ${held} ${this.assetId}, but this call names ${named} — a re-run must ` +
+          `sweep the same fee pots for the same amounts. Use a new window id for other revenue`,
+        'token.yield_window_mismatch',
+      );
+    }
   }
 
   private async readYieldWindowHeader(sql: Queryable, windowId: string): Promise<Amount | null> {
@@ -2930,6 +2974,8 @@ export class TokenService {
   async editProposal(input: {
     proposalId: string;
     authorId: string;
+    /** An operator (admin:write or admin:treasury) may edit any member's draft. */
+    asAdmin?: boolean;
     title?: string;
     bodyMd?: string;
     discussionLink?: string;

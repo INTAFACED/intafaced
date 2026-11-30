@@ -103,9 +103,13 @@ describe('feature registry (UI-SPEC 3.4)', () => {
     }
     expect(rowFor('/bank/ramps/new')?.status, '/bank/ramps/new').toBe('live');
     expect(rowFor('/uc/assets')?.status, '/uc/assets').toBe('live');
+    // The TEST seed (local-test-seed.mjs) loads Earn pools on every journeys stack, so the room loads real data with no
+    // refusal, proven by J-bank-08 on main.
+    expect(rowFor('/bank/earn')?.status, '/bank/earn').toBe('live');
+    expect(rowFor('/bank/earn')?.checked, '/bank/earn').toMatch(/Real-app journeys run \d+ .*J-bank-08 #1/);
     for (const [path, blocker] of [
-      ['/bank/earn', /operators/],
-      ['/bank/loans', /operators/],
+      // The TEST seed lists labelled loan products, so the room's blocker is its proof: J-bank-09 #1 is not whole yet.
+      ['/bank/loans', /no journey proves this room yet: J-bank-09 #1/],
       ['/bank/cards', /bank\.no_card_issuer/],
       ['/bank/ramps', /rail\.bank/],
       ['/bank/analytics', /proves this room/],
@@ -196,6 +200,7 @@ describe('top-bar menus link rooms that open', () => {
       'Spot',
       'Buy and sell',
       'Convert',
+      'Trading account',
       'Margin',
       'Futures',
       'Options',

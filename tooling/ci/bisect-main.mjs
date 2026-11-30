@@ -40,7 +40,8 @@ export const JOB_PROBES = {
 /**
  * The pick 1 labels of the "Main is red" issue (project-state BUILDER.md; RULING 7, project-state #2065): it opens as
  * `main-unknown-red` (main-trust.mjs) and switches to `regression` once this bisect names the merge that broke it.
- * Defined here, not in main-trust.mjs, because this file runs alone from RUNNER_TEMP and may import nothing of ours.
+ * Defined here, not in main-trust.mjs, because this file runs from RUNNER_TEMP with only the files main-bisect.yml
+ * copies beside it (api-count.mjs; tooling/ci/runner-temp-copies.test.mjs).
  */
 export const RED_LABELS = { untraced: 'main-unknown-red', traced: 'regression' };
 
