@@ -21,7 +21,10 @@
  */
 import type { WorkItem, WorkItemsOutput } from '@intafaced/contracts';
 import { workItemsOutputSchema } from '@intafaced/contracts/home-work-items';
-import { protectedProcedure, router, TRPCError } from '@intafaced/contracts/trpc';
+import { IDENTITY_WORK_ITEMS } from '@intafaced/contracts/home-work-items-procedures';
+import { mountRecord } from '@intafaced/contracts/procedure-mount';
+import { router, TRPCError } from '@intafaced/contracts/trpc';
+import { codedRefusal } from './record-refusal.js';
 import type { Sql } from 'postgres';
 
 type NewestRecord = {
@@ -108,25 +111,29 @@ export async function listVerificationItems(sql: Sql, userId: string, now = new 
 
 type Principal = { userId: string; kid?: string | null; sub_account?: string | null };
 
-/** `workItems.list` (WORK_ITEMS_PROCEDURE) for the signed person. An API key or a sub-account has no Home of its own. */
+/** `workItems.list` (`IDENTITY_WORK_ITEMS`) for the signed person. An API key or a sub-account has no Home of its own. */
 export function createWorkItemsRouter(sql: Sql) {
   return router({
     workItems: router({
-      list: protectedProcedure.output(workItemsOutputSchema).query(async ({ ctx }) => {
-        const principal = ctx.principal as Principal;
-        if (principal.kid || principal.sub_account) {
-          throw new TRPCError({
-            code: 'FORBIDDEN',
-            message: 'Sign in on this device to see what needs you [identity.work_items_delegated]',
-          });
-        }
-        const now = new Date();
-        const [verification, devices] = await Promise.all([
-          listVerificationItems(sql, principal.userId, now),
-          newDeviceItems(sql, principal.userId, now),
-        ]);
-        return workItemsOutputSchema.parse({ items: [...verification.items, ...devices] });
-      }),
+      list: mountRecord(
+        IDENTITY_WORK_ITEMS,
+        async ({ ctx }) => {
+          const principal = ctx.principal as Principal;
+          if (principal.kid || principal.sub_account) {
+            throw new TRPCError({
+              code: 'FORBIDDEN',
+              message: 'Sign in on this device to see what needs you [identity.work_items_delegated]',
+            });
+          }
+          const now = new Date();
+          const [verification, devices] = await Promise.all([
+            listVerificationItems(sql, principal.userId, now),
+            newDeviceItems(sql, principal.userId, now),
+          ]);
+          return workItemsOutputSchema.parse({ items: [...verification.items, ...devices] });
+        },
+        codedRefusal,
+      ),
     }),
   });
 }

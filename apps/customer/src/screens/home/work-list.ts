@@ -53,13 +53,16 @@ export const HOME_CONFIG_UNWIRED = 'home.config_unwired' as const;
 /** Home's owner values were read but refused or not understood. */
 export const HOME_CONFIG_FAILED = 'home.config_failed' as const;
 
+/** An owner's answer broke the contract or held another owner's kind: the whole answer is dropped. */
+export const WORK_ITEMS_INVALID = 'home.work_items_invalid' as const;
+
 /**
  * An owner's raw answer as a source read: it must parse as the contract and hold only that owner's kinds, else the
  * whole answer is dropped (a row another owner should answer for is never shown on this one's word).
  */
 export function sourceAnswer(source: WorkItemSource, answer: unknown): SourceRead {
   const parsed = workItemsOutputSchema.safeParse(answer);
-  if (!parsed.success || !ownsAll(source, parsed.data)) return { state: 'failed', code: 'home.work_items_invalid' };
+  if (!parsed.success || !ownsAll(source, parsed.data)) return { state: 'failed', code: WORK_ITEMS_INVALID };
   return { state: 'ready', items: parsed.data.items };
 }
 

@@ -55404,6 +55404,109 @@
           "input": 42
         }
       ]
+    },
+    "bank.workItems.list": {
+      "service": "svc-bank",
+      "module": "bank",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "workItems.list",
+      "access": {
+        "caller": "scope",
+        "scope": "bank:read",
+        "module": "bank"
+      },
+      "refusals": {},
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "items": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": ["verification", "new_device", "margin_health", "loan_payment_due", "card_frozen", "payout_waiting"]
+                },
+                "source": {
+                  "type": "string",
+                  "enum": ["identity", "bank", "pay"]
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": ["action", "warning", "info"]
+                },
+                "titleKey": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120,
+                  "pattern": "^[a-z][a-z0-9]*([._][a-z0-9]+)*$"
+                },
+                "link": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512,
+                  "pattern": "^\\/(?:[^\\\\\\s/][^\\\\\\s]*)?$"
+                },
+                "dueAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                },
+                "amount": {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "string",
+                      "maxLength": 80,
+                      "pattern": "^\\d+(\\.\\d+)?$"
+                    },
+                    "asset": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32
+                    }
+                  },
+                  "required": ["value", "asset"],
+                  "additionalProperties": false
+                },
+                "ratio": {
+                  "type": "string",
+                  "maxLength": 80,
+                  "pattern": "^\\d+(\\.\\d+)?$"
+                },
+                "reasonCode": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120,
+                  "pattern": "^[a-z][a-z0-9]*([._][a-z0-9]+)*$"
+                }
+              },
+              "required": ["id", "kind", "source", "severity", "titleKey", "link"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["items"],
+        "additionalProperties": false
+      },
+      "accept": {
+        "contract": "every row keeps the work-item rules (its kind's owner, a <kind>:<id> id, a link into bank's own rooms without dot segments or escapes), one row per id, only bank's kinds"
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
     }
   }
 }
