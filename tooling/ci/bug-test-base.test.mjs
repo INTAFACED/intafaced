@@ -196,6 +196,45 @@ test('node:test: an assertion counts; a file that fails to load, a thrown error 
   assert.equal(judgeNode(f, [{ passed: true, name: 'p', file: f, skipped: false, error: null }]).state, 'passes');
 });
 
+test("node:test, through the reporter: a failed assert.equal whose actual holds functions is the test's own check (#11944)", () => {
+  // node cannot carry such an error across from the test's process: its cause arrives with no name, code or message.
+  const dir = mkdtempSync(join(tmpdir(), 'bug-test-reporter-'));
+  try {
+    const file = join(dir, 'fn.test.mjs');
+    const out = join(dir, 'out.jsonl');
+    writeFileSync(
+      file,
+      [
+        "import test from 'node:test';",
+        "import assert from 'node:assert/strict';",
+        "test('plugins', () => { assert.equal({ plugins: [{ postcssPlugin: 'tailwindcss', run() {} }] }, undefined); });",
+        '',
+      ].join('\n'),
+    );
+    const reporter = fileURLToPath(new URL('./bug-test-base-reporter.mjs', import.meta.url));
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    const run = spawnSync(process.execPath, ['--test', `--test-reporter=${reporter}`, `--test-reporter-destination=${out}`, file], {
+      encoding: 'utf8',
+      env,
+    });
+    assert.doesNotMatch(run.stderr, /TypeError/, run.stderr);
+    const lines = readFileSync(out, 'utf8')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l));
+    const failed = lines.find((l) => l.name === 'plugins');
+    assert.deepEqual(failed.error, {
+      name: 'AssertionError',
+      code: 'ERR_ASSERTION',
+      message: 'Expected values to be strictly equal:',
+    });
+    assert.equal(judgeNode(file, lines).state, 'caught');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("the compiler's import errors in the test file only, leaving type-only imports and other files out", () => {
   const text = [
     "import { it } from 'vitest';",
