@@ -1113,3 +1113,76 @@ fn open_with_a_mark_posts_lock_then_draw_no_invented_rate() {
     assert_eq!(k.ledger.available(BORROWER, "USDT"), "5000");
     assert_eq!(k.ledger.available(BORROWER, "BTC"), "0");
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// #11801: a named release and a closing release on the same loan at once.
+
+/// A named release's claim is in flight under the loan row lock (its row written at MAX+1, not yet committed) when a
+/// closing release starts on the same loan. The closing release waits for the lock and takes the next sequence: it
+/// never lands on the named release's sequence, never adopts the named release's row, and never raises 23505.
+#[test]
+fn a_closing_release_beside_a_named_release_in_flight_takes_the_next_sequence_and_its_own_row() {
+    let Some(k) = kit() else { return };
+    let l = seed_open(&k, k.now, "3", "1").loan;
+    let held = k.d(|d| service::collateral_of(d, &l)).unwrap();
+    let store = wide_store(&k);
+    let named = uuid();
+    let mut c = k.db.client();
+    let mut tx = c.transaction().unwrap();
+    tx.execute(
+        "SELECT id FROM bank.loans WHERE id = $1::text::uuid FOR UPDATE",
+        &[&l.id],
+    )
+    .unwrap();
+    let seq: i32 = tx
+        .query_one(
+            "SELECT COALESCE(MAX(sequence) + 1, 0) FROM bank.loan_collateral_events WHERE loan_id = $1::text::uuid",
+            &[&l.id],
+        )
+        .unwrap()
+        .get(0);
+    tx.execute(
+        "INSERT INTO bank.loan_collateral_events (id, loan_id, sequence, direction, amount)
+         VALUES ($1::text::uuid, $2::text::uuid, $3, 'release', 0.1)",
+        &[&named, &l.id, &seq],
+    )
+    .unwrap();
+    let closing = std::thread::scope(|sc| {
+        let h = sc.spawn(|| {
+            deps_on(&k, &store, &k.ledger, k.now, |d| {
+                service::release_collateral_closing(d, &l, held)
+            })
+        });
+        // Long enough for the closing release to read MAX + 1 and reach its insert while the named claim is open.
+        std::thread::sleep(Duration::from_millis(500));
+        tx.commit().unwrap();
+        h.join().unwrap()
+    });
+    let closing_tx = closing.unwrap();
+    let rows = k.rows(&format!(
+        "SELECT id::text, sequence::text, (amount = {})::text, status::text, ledger_tx_id
+           FROM bank.loan_collateral_events WHERE loan_id = '{}' AND direction = 'release' ORDER BY sequence",
+        loans_kit::fmt(held),
+        l.id
+    ));
+    let seq_text = seq.to_string();
+    let next_text = (seq + 1).to_string();
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    // The named release's row is untouched: still its own, pending, with no tx.
+    assert_eq!(rows[0][0].as_deref(), Some(named.as_str()));
+    assert_eq!(rows[0][1].as_deref(), Some(seq_text.as_str()));
+    assert_eq!(rows[0][3].as_deref(), Some("pending"));
+    assert_eq!(rows[0][4], None);
+    // The closing release has its own row at the next sequence, for everything held, settled with its tx.
+    assert_eq!(rows[1][1].as_deref(), Some(next_text.as_str()));
+    assert_eq!(rows[1][2].as_deref(), Some("true"));
+    assert_eq!(rows[1][3].as_deref(), Some("settled"));
+    assert_eq!(rows[1][4].as_deref(), Some(closing_tx.as_str()));
+    let posts = k.ledger.posts("loanCollateralRelease");
+    assert_eq!(posts.len(), 1);
+    assert!(
+        posts[0].key.ends_with(&format!(":{next_text}")),
+        "{}",
+        posts[0].key
+    );
+}
