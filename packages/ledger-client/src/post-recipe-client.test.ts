@@ -789,3 +789,46 @@ describe("postRecipeRequest: svc-campaigns' rewards are the registry's, key and 
     }
   });
 });
+
+describe("postRecipeRequest: svc-p2p's escrow is the registry's, key and body", () => {
+  const TRADE = '44444444-4444-4444-8444-444444444444';
+  const SELLER = '11111111-1111-4111-8111-111111111111';
+  const BUYER = '33333333-3333-4333-8333-333333333333';
+  const ESCROW = { tradeId: TRADE, sellerId: SELLER, buyerId: BUYER, assetId: 'USDT', amount: '100' };
+  const amount = parseAmount('100');
+
+  it('lock, release and refund are exactly the registry recipes, under the trade key', () => {
+    expect(postRecipeRequest({ recipe: 'escrowLock', input: ESCROW }).request).toEqual(recipes.escrowLock({ ...ESCROW, amount }));
+    const release = postRecipeRequest({ recipe: 'escrowRelease', input: { ...ESCROW, feeBps: 30 } }).request;
+    expect(release).toEqual(recipes.escrowRelease({ ...ESCROW, amount, feeBps: 30 }));
+    expect(release.idempotencyKey).toBe(`p2p.escrow.release:${TRADE}`);
+    const refund = postRecipeRequest({ recipe: 'escrowRefund', input: { ...ESCROW, resolution: 'seller.cancelled' } }).request;
+    expect(refund).toEqual(recipes.escrowRefund({ ...ESCROW, amount, resolution: 'seller.cancelled' }));
+    expect(refund.idempotencyKey).toBe(`p2p.escrow.refund:${TRADE}`);
+  });
+
+  it('a release with a zero fee books no fee leg, and one whose fee would take everything is refused', () => {
+    expect(postRecipeRequest({ recipe: 'escrowRelease', input: { ...ESCROW, feeBps: 0 } }).request.entries).toHaveLength(2);
+    expect(() =>
+      postRecipeRequest({ recipe: 'escrowRelease', input: { ...ESCROW, amount: '0.000000000000000001', feeBps: 9_999 } }),
+    ).toThrowError(expect.objectContaining({ code: POST_RECIPE_INPUT_INVALID }));
+  });
+
+  it('refuses what the recipes refuse, a blank fee, and a dispute ruling svc-p2p never sends', () => {
+    const refusesInput = (body: unknown) =>
+      expect(() => postRecipeRequest(body)).toThrowError(expect.objectContaining({ code: POST_RECIPE_INPUT_INVALID }));
+    refusesInput({ recipe: 'escrowLock', input: { ...ESCROW, amount: '0' } });
+    refusesInput({ recipe: 'escrowLock', input: { ...ESCROW, tradeId: 'trade-1' } });
+    refusesInput({ recipe: 'escrowRelease', input: ESCROW });
+    refusesInput({ recipe: 'escrowRelease', input: { ...ESCROW, feeBps: 10_000 } });
+    refusesInput({ recipe: 'escrowRefund', input: { ...ESCROW, resolution: 'system:p2p-backstop' } });
+    refusesInput({ recipe: 'escrowRefund', input: { ...ESCROW, resolution: ' Timeout ' } });
+    refusesInput({ recipe: 'escrowRefund', input: { ...ESCROW, resolution: 'x', ruling: { disputeId: 'd', rulingBy: SELLER } } });
+  });
+
+  it('svc-p2p may call the door, and holds a grant for each recipe it names there', () => {
+    expect(LEDGER_POST_RECIPE.access.callers).toContain('svc-p2p');
+    const grants = LEDGER_POST_ALLOWLIST['svc-p2p'] as Record<string, unknown>;
+    for (const name of ['escrowLock', 'escrowRelease', 'escrowRefund']) expect(grants[name]).toBeDefined();
+  });
+});

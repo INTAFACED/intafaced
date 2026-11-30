@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, formatAmount, parseAmount, recipes, userAvailable, type LedgerClient } from '@intafaced/ledger-client';
+import { MemoryLedger, formatAmount, parseAmount, recipes, userAvailable } from '@intafaced/ledger-client';
 import { actionApprovalSchema, createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import type { Principal } from '@intafaced/auth';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,6 +14,7 @@ import { ANY_COUNTRY } from '../instruments.js';
 import { OpsReads } from './ops-reads.js';
 import { P2pService } from '../p2p-service.js';
 import { createP2pRouter } from '../router.js';
+import { p2pLedgerOver } from '../ledger-client.js';
 
 /**
  * Operator reads, manual escalation, and the default-off four-eyes ruling.
@@ -84,7 +85,7 @@ describe('svc-p2p operator desk', () => {
       return post(recipe);
     };
     instruments = new InstrumentService(sql);
-    p2p = new P2pService(sql, ledger as LedgerClient, new MemoryEventBus('svc-p2p'), {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 100,
       deadlines: {

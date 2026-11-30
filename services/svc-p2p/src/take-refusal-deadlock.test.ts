@@ -10,6 +10,7 @@ import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-cli
 import { P2pService } from './p2p-service.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY, TAKE_REFUSED_MESSAGE } from './instruments.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * ─────────────────────────────────────────────────────────────────────────────
@@ -277,7 +278,7 @@ describe('svc-p2p take refusal under concurrency', () => {
   beforeEach(async () => {
     await db!.truncateAll();
     ledger = new MemoryLedger();
-    p2p = new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), { instruments, feeBps: 0 });
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), { instruments, feeBps: 0 });
     await registerMethod();
   });
 

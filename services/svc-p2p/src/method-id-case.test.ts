@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pService } from './p2p-service.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
@@ -34,7 +35,7 @@ describe('case-insensitive methodId matching on board filter and bank-rail valid
     railAsked = [];
     const ledger = new MemoryLedger();
     const instruments = new InstrumentService(db!.sql);
-    p2p = new P2pService(db!.sql, ledger, new MemoryEventBus('svc-p2p'), {
+    p2p = new P2pService(db!.sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 100,
       paymentRail: {

@@ -9,6 +9,7 @@ import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pError, P2pService } from './p2p-service.js';
 import { parsePairLimits, type BuyerCancelLimit } from './take-limits.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * J-p2p-06 #5 (P-trade-orders-15): an ad's own release window. It may only shorten the published release clock, it is
@@ -44,7 +45,7 @@ describe('svc-p2p ad release window and cancel count (J-p2p-06 #1 #5)', () => {
   let instruments!: InstrumentService;
 
   const service = (buyerCancels: BuyerCancelLimit = { limit: 100, windowHours: 24 }) =>
-    new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       deadlines: {
@@ -163,7 +164,7 @@ describe('svc-p2p ad release window and cancel count (J-p2p-06 #1 #5)', () => {
     // An order whose ad window outlasts a clock the owner has since shortened gets that shorter clock.
     const longAd = await sellOffer(p2p, 1500);
     const longOrder = await take(p2p, longAd.id);
-    const shorter = new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    const shorter = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       deadlines: { escrowSeconds: 120, paymentSeconds: 900, releaseSeconds: 600, disputeSeconds: 604_800, escalationRecheckSeconds: 3_600 },

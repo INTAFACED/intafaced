@@ -16,6 +16,7 @@ import type { AffiliatePayoutPort } from './affiliate-payout.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pService } from './p2p-service.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', 'drizzle');
@@ -100,7 +101,7 @@ describe('a P2P release pays the affiliate legs after the ledger post', () => {
       instrumentId: '66666666-6666-4666-8666-666666666666',
     });
     await ledger.post(recipes.deposit({ userId: SELLER, assetId: 'USDT', amount: amt('1000'), rail: 'test', railRef: 'affiliate-fund' }));
-    p2p = new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 100,
       referencePrices: { price: async () => null },

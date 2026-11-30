@@ -10,6 +10,7 @@ import { ANY_COUNTRY } from './instruments.js';
 import { P2pError, P2pService } from './p2p-service.js';
 import type { TakerRequirements } from './taker-requirements.js';
 import { parseAdContentRules } from './ad-content-rules.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * J-p2p-03 #5 (P-ads-merchant-04): methods over the owner's cap refuse with the cap and post nothing; a taker below an
@@ -42,7 +43,7 @@ describe('svc-p2p methods cap and counterparty requirements (P-ads-merchant-04, 
   let instruments!: InstrumentService;
 
   const service = (adMaxMethods: number | null | undefined = 2) =>
-    new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       adMaxMethods,

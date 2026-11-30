@@ -19,11 +19,14 @@
 //! `withdrawReverse`, `rewardPay` and `sweepFeesToRewards` (svc-bank's ramps, card holds and cashback), and
 //! `staff-hold.ts`'s (svc-ops' staff holds), and `recipes/index.ts`'s `stake`, `unstake`, `burn` and `mintEmission`
 //! (svc-token's staking, buyback burn and emission), and `campaign-lock.ts`'s and `reward-owed.ts`'s (svc-campaigns'
-//! locked rewards and the launch path's budget, Owe, Pay and reclaim), held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
+//! locked rewards and the launch path's budget, Owe, Pay and reclaim), and `recipes/index.ts`'s `escrowLock`,
+//! `escrowRelease` and `escrowRefund` (svc-p2p's escrow, with no dispute ruling), held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
 //! caller).
 
 use service_kit::json::Json;
-use service_kit::money::{Amount, MAX_AMOUNT, format_amount, is_js_whitespace, parse_amount};
+use service_kit::money::{
+    Amount, MAX_AMOUNT, Rounding, format_amount, is_js_whitespace, mul_ratio, parse_amount,
+};
 use service_kit::schema::{Outcome as Parsed, Value, js_trim};
 
 use crate::db::Store;
@@ -32,7 +35,7 @@ use crate::posting::Posting;
 use crate::posting::gate::{Caller, grant_for};
 
 /// `POST_RECIPE_NAMES`: the recipes the door posts, in the record's order.
-pub const NAMES: [&str; 44] = [
+pub const NAMES: [&str; 47] = [
     "academyPurchase",
     "academyPurchaseRefund",
     "feeCharge",
@@ -77,6 +80,9 @@ pub const NAMES: [&str; 44] = [
     "rewardOwe",
     "rewardPayOut",
     "rewardReclaim",
+    "escrowLock",
+    "escrowRelease",
+    "escrowRefund",
 ];
 
 /// `ACADEMY_PURCHASE_MODULE`.
@@ -325,6 +331,7 @@ fn build(named: &str, input: &Json) -> Result<Request, String> {
         "campaignBudgetFund" => return campaign_budget_fund(input),
         "rewardPayOut" => return reward_pay_out(input),
         "rewardReclaim" => return reward_reclaim(input),
+        "escrowLock" | "escrowRelease" | "escrowRefund" => return escrow(named, input),
         _ => {}
     }
     // `parseAmount(i.amount)` runs before the recipe, so a figure the book cannot hold is refused first.
@@ -2296,5 +2303,111 @@ fn reward_reclaim(input: &Json) -> Result<Request, String> {
             leg(reward_owed(reward_id), "credit", amount),
             leg(rewards_engine(REWARD_ASSET), "debit", amount),
         ],
+    })
+}
+
+// ── svc-p2p's escrow (`recipes/index.ts`, `escrow-dispute-law.ts`) ───────────────────────────────────────────────────
+
+/// `FORBIDDEN_MACHINE_RESOLUTION` (`/^(system:|timer:|timeout$|backstop$|auto(?:-refund)?$|automation:)/i`): a refund
+/// reason that is a timer's or the system's. JavaScript's `/i` without `u` folds ASCII letters only to ASCII letters, so
+/// an ASCII fold is the same test.
+fn is_machine_resolution(value: &str) -> bool {
+    let lower = value.to_ascii_lowercase();
+    ["system:", "timer:", "automation:"]
+        .iter()
+        .any(|p| lower.starts_with(p))
+        || matches!(
+            lower.as_str(),
+            "timeout" | "backstop" | "auto" | "auto-refund"
+        )
+}
+
+/// `escrowLock` (the seller's available into the trade's own pot `trade:<tradeId>`), `escrowRelease` (the pot to the
+/// buyer, less the trade's fee, rounded up, to the p2p fee pot) and `escrowRefund` (the pot back to the seller, under a
+/// reason that is not a machine's), the amount made the recipe's number first.
+fn escrow(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    require_positive("escrow amount", amount)?;
+    let trade_id = field(input, "tradeId");
+    let seller_id = field(input, "sellerId");
+    let buyer_id = field(input, "buyerId");
+    let asset_id = field(input, "assetId");
+    let pot = purposed(
+        "user",
+        seller_id,
+        asset_id,
+        "escrow",
+        &format!("trade:{trade_id}"),
+    );
+    let trade = ("tradeId".to_owned(), Json::str(trade_id));
+    let (key, reason, meta, entries) = match named {
+        "escrowLock" => (
+            "lock",
+            "p2p.escrow.lock",
+            vec![trade],
+            vec![
+                leg(available("user", seller_id, asset_id), "credit", amount),
+                leg(pot, "debit", amount),
+            ],
+        ),
+        "escrowRelease" => {
+            let fee_bps = count(input, "feeBps");
+            // The record took a whole number in 0..=9999 (`feeBps`); the recipe's own bounds, as it writes them.
+            let bps = match &fee_bps {
+                Json::Number(n) if n.fract() == 0.0 && (0.0..=9_999.0).contains(n) => {
+                    (0..=9_999_i128).find(|b| (*b as f64) == *n)
+                }
+                _ => None,
+            }
+            .ok_or_else(|| {
+                format!(
+                    "escrow feeBps must be an integer in 0..9999, got {}",
+                    fee_bps.compact()
+                )
+            })?;
+            let fee = mul_ratio(amount, bps, 10_000, Rounding::Ceil);
+            let to_buyer = amount - fee;
+            if to_buyer <= Amount::ZERO {
+                return Err("Fee exceeds escrow value — check fee bps configuration".to_owned());
+            }
+            let mut entries = vec![
+                leg(pot, "credit", amount),
+                leg(available("user", buyer_id, asset_id), "debit", to_buyer),
+            ];
+            if fee > Amount::ZERO {
+                entries.push(leg(house_fees_account("p2p", asset_id), "debit", fee));
+            }
+            (
+                "release",
+                "p2p.escrow.release",
+                vec![trade, ("feeBps".to_owned(), fee_bps)],
+                entries,
+            )
+        }
+        _ => {
+            let resolution = field(input, "resolution");
+            let shown = js_trim(resolution);
+            if !shown.is_empty() && is_machine_resolution(shown) {
+                return Err(format!(
+                    "escrowRefund: resolution \"{shown}\" is a machine disposition — disputed escrow is released only by a human ruling"
+                ));
+            }
+            (
+                "refund",
+                "p2p.escrow.refund",
+                vec![trade, ("resolution".to_owned(), Json::str(resolution))],
+                vec![
+                    leg(pot, "credit", amount),
+                    leg(available("user", seller_id, asset_id), "debit", amount),
+                ],
+            )
+        }
+    };
+    Ok(Request {
+        idempotency_key: format!("p2p.escrow.{key}:{trade_id}"),
+        module: "p2p".to_owned(),
+        reason: reason.to_owned(),
+        meta,
+        entries,
     })
 }

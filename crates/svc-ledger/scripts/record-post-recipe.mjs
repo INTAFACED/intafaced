@@ -21,6 +21,8 @@
 //   (`TOKEN_RECIPES`), recorded for svc-token and for callers with no grant for them.
 // - `tests/fixtures/post-recipe-campaigns.golden.jsonl`: the same for svc-campaigns' locked rewards and the launch path's
 //   budget, Owe, Pay and reclaim (`CAMPAIGNS_RECIPES`), recorded for svc-campaigns and for callers with no grant for them.
+// - `tests/fixtures/post-recipe-p2p.golden.jsonl`: the same for svc-p2p's escrow (`P2P_RECIPES`), recorded for svc-p2p and
+//   for callers with no grant for them.
 //
 // The door is `handleS2sPostRecipe` as the deleted service ran it up to `ledger.post` (read it in git history:
 // `git show 653924e16^:services/svc-ledger/src/s2s-http.ts`), over this package's own record, gate and recipes. Before
@@ -171,6 +173,8 @@ const CAMPAIGNS_RECIPES = [
   'rewardPayOut',
   'rewardReclaim',
 ];
+// svc-p2p's escrow, recorded below.
+const P2P_RECIPES = ['escrowLock', 'escrowRelease', 'escrowRefund'];
 // A frozen body that names one of svc-bank's recipes (the deleted service did not post `deposit`) is held by svc-bank's
 // recording instead: the frozen answer was the door before it took the recipe.
 const SUPERSEDED = [];
@@ -187,7 +191,7 @@ const FROZEN = `${CRATE}tests/fixtures/post-recipe.golden.jsonl`;
     const body = text === null ? undefined : JSON.parse(text);
     if (
       isRecord(body) &&
-      [...BANK_RECIPES, ...BANK_RECIPES_2, ...OPS_RECIPES, ...TOKEN_RECIPES, ...CAMPAIGNS_RECIPES].includes(body.recipe)
+      [...BANK_RECIPES, ...BANK_RECIPES_2, ...OPS_RECIPES, ...TOKEN_RECIPES, ...CAMPAIGNS_RECIPES, ...P2P_RECIPES].includes(body.recipe)
     ) {
       SUPERSEDED.push(body);
       continue;
@@ -944,6 +948,78 @@ for (const [recipe, base] of [
   fuzz(CAMPAIGNS_BODIES, recipe, base);
 }
 
+// svc-p2p's escrow (`services/svc-p2p/src/p2p-service.ts` `ensureEscrowed`, `settleOnce`), as it sends them: the trade's
+// stored id, seller and buyer, its stored fee bps on a release, its stored resolution reason on a refund. Recorded for
+// svc-p2p first, then for a caller with no grant for them.
+const P2P_CALLERS = [
+  { kind: 'bound', service: 'svc-p2p' },
+  { kind: 'bound', service: 'svc-ops' },
+  { kind: 'legacy', claimed: 'svc-p2p' },
+  { kind: 'legacy', claimed: null },
+  null,
+];
+const TRADE = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+const BUYER = '33333333-3333-4333-8333-333333333333';
+const ESCROW = { tradeId: TRADE, sellerId: USER, buyerId: BUYER, assetId: 'USDT', amount: '100' };
+const RELEASE = { ...ESCROW, feeBps: 30 };
+const REFUND = { ...ESCROW, resolution: 'seller.cancelled' };
+const ESCROW_IDS = [USER.toUpperCase(), USER.replaceAll('-', ''), 'trade-1', '', 7, null];
+FIELDS.escrowLock = { tradeId: ESCROW_IDS, sellerId: ESCROW_IDS, buyerId: ESCROW_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
+FIELDS.escrowRelease = { ...FIELDS.escrowLock, feeBps: [0, 1, 9_999, 10_000, -1, 1.5, '30', null] };
+FIELDS.escrowRefund = {
+  ...FIELDS.escrowLock,
+  resolution: [
+    'cancelled',
+    'buyer.reason:changed_mind',
+    'moderator:refunded',
+    'timeout.payment_window_elapsed',
+    'timeout.seller_did_not_confirm',
+    'timeout',
+    ' Timeout ',
+    'TIMEOUT.x',
+    'backstop',
+    'auto',
+    'Auto-Refund',
+    'auto-refunded',
+    'system:p2p-backstop',
+    'SYSTEM:x',
+    'timer:1',
+    'automation:x',
+    'autom',
+    '\u017Fystem:x',
+    'r'.repeat(256),
+    'r'.repeat(257),
+    '   ',
+    '',
+    7,
+    null,
+  ],
+};
+const P2P_BODIES = [
+  // svc-p2p's own shapes: the smallest release whose fee rounds up, a fee that leaves the buyer nothing, the widest.
+  { recipe: 'escrowRelease', input: { ...RELEASE, amount: '0.000000000000000001', feeBps: 1 } },
+  { recipe: 'escrowRelease', input: { ...RELEASE, amount: '0.000000000000000001', feeBps: 9_999 } },
+  { recipe: 'escrowRelease', input: { ...RELEASE, amount: '0.000000000000000002', feeBps: 9_999 } },
+  { recipe: 'escrowRelease', input: { ...RELEASE, amount: MAX, feeBps: 9_999 } },
+  { recipe: 'escrowRelease', input: { ...RELEASE, amount: '12.345678901234567891', feeBps: 0 } },
+  { recipe: 'escrowLock', input: { ...ESCROW, amount: MAX, assetId: 'U'.repeat(16) } },
+  // A dispute ruling: svc-p2p sends none, and the door takes none.
+  { recipe: 'escrowRelease', input: { ...RELEASE, ruling: { disputeId: 'd1', rulingBy: USER } } },
+  { recipe: 'escrowRefund', input: { ...REFUND, ruling: { disputeId: 'd1', rulingBy: USER } } },
+  // One recipe's inputs under another's name.
+  { recipe: 'escrowLock', input: RELEASE },
+  { recipe: 'escrowRelease', input: REFUND },
+  { recipe: 'escrowRefund', input: ESCROW },
+  { recipe: 'staffHoldPlace', input: ESCROW },
+];
+for (const [recipe, base] of [
+  ['escrowLock', ESCROW],
+  ['escrowRelease', RELEASE],
+  ['escrowRefund', REFUND],
+]) {
+  fuzz(P2P_BODIES, recipe, base);
+}
+
 /** Each distinct body's answer for each caller; every recipe must book for the first caller at least once. */
 function recording(recipes, bodies, callers = CALLERS) {
   const answers = [];
@@ -976,6 +1052,7 @@ const bank2 = recording(BANK_RECIPES_2, BODIES_2);
 const ops = recording(OPS_RECIPES, OPS_BODIES, OPS_CALLERS);
 const token = recording(TOKEN_RECIPES, TOKEN_BODIES, TOKEN_CALLERS);
 const campaigns = recording(CAMPAIGNS_RECIPES, CAMPAIGNS_BODIES, CAMPAIGNS_CALLERS);
+const p2p = recording(P2P_RECIPES, P2P_BODIES, P2P_CALLERS);
 
 // ── The record's schemas, in the door's tree ───────────────────────────────────────────────────────────────────────
 
@@ -1188,6 +1265,7 @@ const outputs = [
   [`${CRATE}tests/fixtures/post-recipe-ops.golden.jsonl`, ops.text],
   [`${CRATE}tests/fixtures/post-recipe-token.golden.jsonl`, token.text],
   [`${CRATE}tests/fixtures/post-recipe-campaigns.golden.jsonl`, campaigns.text],
+  [`${CRATE}tests/fixtures/post-recipe-p2p.golden.jsonl`, p2p.text],
 ];
 let stale = 0;
 for (const [file, text] of outputs) {
@@ -1203,6 +1281,6 @@ for (const [file, text] of outputs) {
   } else writeFileSync(file, text);
 }
 console.log(
-  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
+  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
 );
 if (stale) process.exit(1);

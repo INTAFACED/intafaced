@@ -38,6 +38,7 @@ import { LedgerError, type PostRequest } from './types.js';
  * (`rewardPay`, `sweepFeesToRewards`, the locked reward's `campaignRewardLock`, `campaignRewardUnlock` and
  * `campaignRewardForfeit`, and the launch path's `campaignBudgetFund`, `rewardOwe`, `rewardPayOut` and `rewardReclaim`).
  * `rewardOwe` refuses with the reward ceiling's own codes (`ledger.reward_ceiling_unset`, `ledger.reward_ceiling_exceeded`).
+ * And svc-p2p's escrow (`escrowLock`, `escrowRelease`, `escrowRefund`), without a dispute ruling: svc-p2p sends none.
  */
 
 /** A positive or zero decimal string, at most 18 places: the recipe refuses zero where it must. */
@@ -426,6 +427,15 @@ const rewardReclaimWire = z
   .object({ campaignId: CAMPAIGN_ID, rewardId: REWARD_DECISION_ID, caseId: OWN_REFERENCE, assetId: REWARD_USDC, amount: AMOUNT })
   .strict();
 
+/** svc-p2p's trade: its stored id, the seller whose escrow pot it is, the buyer, and the escrowed amount. */
+const escrowFields = { tradeId: UUID, sellerId: UUID, buyerId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT };
+/** `escrowLock`: the seller's available into the trade's own escrow pot `trade:<tradeId>`. */
+const escrowLockWire = z.object(escrowFields).strict();
+/** `escrowRelease`: the pot to the buyer, less the trade's own fee (its stored bps; 0 is sent, never left out). */
+const escrowReleaseWire = z.object({ ...escrowFields, feeBps: z.number().int().min(0).max(9_999) }).strict();
+/** `escrowRefund`: the pot back to the seller, with the trade's stored resolution reason; the recipe refuses a machine one. */
+const escrowRefundWire = z.object({ ...escrowFields, resolution: z.string().min(1).max(256) }).strict();
+
 /**
  * The recipes the door posts, one entry each, plus its line in `postRecipeInput` below. TypeScript checks each `build`
  * against the recipe's own input type, so a wire shape that drifts from its recipe does not compile.
@@ -532,6 +542,9 @@ const RECIPE_DOORS = {
   }),
   rewardPayOut: door(rewardPayOutWire, (i) => recipes.rewardPayOut({ ...i, amount: parseAmount(i.amount) })),
   rewardReclaim: door(rewardReclaimWire, (i) => recipes.rewardReclaim({ ...i, amount: parseAmount(i.amount) })),
+  escrowLock: door(escrowLockWire, (i) => recipes.escrowLock({ ...i, amount: parseAmount(i.amount) })),
+  escrowRelease: door(escrowReleaseWire, (i) => recipes.escrowRelease({ ...i, amount: parseAmount(i.amount) })),
+  escrowRefund: door(escrowRefundWire, (i) => recipes.escrowRefund({ ...i, amount: parseAmount(i.amount) })),
 } as const satisfies Partial<Record<RecipeName, RecipeDoor>>;
 
 export type PostRecipeName = keyof typeof RECIPE_DOORS;
@@ -593,6 +606,9 @@ const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('rewardOwe'),
   variant('rewardPayOut'),
   variant('rewardReclaim'),
+  variant('escrowLock'),
+  variant('escrowRelease'),
+  variant('escrowRefund'),
 ]);
 
 const postedEntry = z.object({
@@ -741,6 +757,7 @@ const sampleOwe = {
   ceiling: { perCampaign: '1000', total: '10000' },
   owedSoFar: { campaign: '0', total: '0' },
 };
+const sampleEscrow = { tradeId: SAMPLE_LOAN, sellerId: SAMPLE_USER, buyerId: SAMPLE_PAYEE, assetId: 'USDT', amount: '100' };
 
 export const LEDGER_POST_RECIPE = defineProcedure({
   name: 'ledger.postRecipe',
@@ -751,7 +768,7 @@ export const LEDGER_POST_RECIPE = defineProcedure({
   /** The services granted a recipe on this door (`gate/caller-allowlist.ts`); each holds a grant for one of its recipes (`post-recipe-client.test.ts`). */
   access: {
     caller: 'service',
-    callers: ['svc-academy', 'svc-agents', 'svc-bank', 'svc-campaigns', 'svc-identity', 'svc-ops', 'svc-token'],
+    callers: ['svc-academy', 'svc-agents', 'svc-bank', 'svc-campaigns', 'svc-identity', 'svc-ops', 'svc-p2p', 'svc-token'],
   },
   /** Plain-HTTP refusals: status and `{ message, code }` from svc-ledger's `httpError`. */
   refusals: {
@@ -882,6 +899,13 @@ export const LEDGER_POST_RECIPE = defineProcedure({
         input: { campaignId: SAMPLE_CAMPAIGN, rewardId: sampleRewardId, caseId: `risk-${SAMPLE_USER}`, assetId: 'USDC', amount: '5' },
       },
     },
+    { verdict: 'accept', input: { recipe: 'escrowLock', input: sampleEscrow } },
+    { verdict: 'accept', input: { recipe: 'escrowRelease', input: { ...sampleEscrow, feeBps: 30 } } },
+    { verdict: 'accept', input: { recipe: 'escrowRefund', input: { ...sampleEscrow, resolution: 'seller.cancelled' } } },
+    { verdict: 'refuse', input: { recipe: 'escrowLock', input: { ...sampleEscrow, tradeId: 'trade-1' } } },
+    { verdict: 'refuse', input: { recipe: 'escrowRelease', input: sampleEscrow } },
+    { verdict: 'refuse', input: { recipe: 'escrowRelease', input: { ...sampleEscrow, feeBps: 10_000 } } },
+    { verdict: 'refuse', input: { recipe: 'escrowRefund', input: { ...sampleEscrow, resolution: 'seller.cancelled', ruling: {} } } },
     { verdict: 'refuse', input: { recipe: 'stake', input: { ...sampleStake, tier: 'm6' } } },
     { verdict: 'refuse', input: { recipe: 'unstake', input: { ...sampleStake, stakeId: 'stake 1' } } },
     { verdict: 'refuse', input: { recipe: 'burn', input: { runId: 'r1', assetId: 'IFC', amount: '1', from: samplePrimary } } },

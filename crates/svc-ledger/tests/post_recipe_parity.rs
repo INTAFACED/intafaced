@@ -3,7 +3,8 @@
 //! `tests/fixtures/post-recipe-bank.golden.jsonl` and `post-recipe-bank-2.golden.jsonl`, svc-bank's recipes (its
 //! transfer, holds on received funds and earn pools; then its loans, business approvals and payroll, ramps, card holds
 //! and cashback), `post-recipe-ops.golden.jsonl`, svc-ops' staff holds, and `post-recipe-token.golden.jsonl`, svc-token's staking, burn
-//! and emission, `post-recipe-campaigns.golden.jsonl`, svc-campaigns' locked rewards and launch path, written by `scripts/record-post-recipe.mjs` from
+//! and emission, `post-recipe-campaigns.golden.jsonl`, svc-campaigns' locked rewards and launch path, and
+//! `post-recipe-p2p.golden.jsonl`, svc-p2p's escrow, written by `scripts/record-post-recipe.mjs` from
 //! the ledger client's record and recipes through a stand-in of the deleted door that replays the first file exactly):
 //! for each recorded body and each caller, `handleS2sPostRecipe`'s refusal on the
 //! wire, or the post it handed the ledger once `postChecked` had run the caller binding and the recipe gate. The Rust
@@ -32,6 +33,7 @@ const BANK_2: &str = include_str!("fixtures/post-recipe-bank-2.golden.jsonl");
 const OPS: &str = include_str!("fixtures/post-recipe-ops.golden.jsonl");
 const TOKEN: &str = include_str!("fixtures/post-recipe-token.golden.jsonl");
 const CAMPAIGNS: &str = include_str!("fixtures/post-recipe-campaigns.golden.jsonl");
+const P2P: &str = include_str!("fixtures/post-recipe-p2p.golden.jsonl");
 
 /// A recorded caller (`{ kind, service }`, `{ kind, claimed }`, or `null` for a direct call).
 fn caller_of(c: &Json) -> Option<Caller> {
@@ -197,6 +199,7 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
     let ops = hold(OPS, &[]);
     let token = hold(TOKEN, &[]);
     let campaigns = hold(CAMPAIGNS, &[]);
+    let p2p = hold(P2P, &[]);
     // The deleted service did not post `deposit`: its frozen answers for that name are the door before it took it, and
     // the svc-bank recordings hold those bodies now.
     let superseded: Vec<String> = bank
@@ -206,6 +209,7 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
         .chain(&ops.recipes)
         .chain(&token.recipes)
         .chain(&campaigns.recipes)
+        .chain(&p2p.recipes)
         .cloned()
         .collect();
     let frozen = hold(GOLDEN, &superseded);
@@ -218,6 +222,7 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
             .chain(&ops.recipes)
             .chain(&token.recipes)
             .chain(&campaigns.recipes)
+            .chain(&p2p.recipes)
             .map(String::as_str)
             .collect::<Vec<_>>(),
         NAMES,
@@ -230,6 +235,7 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
         ("post-recipe-ops", &ops),
         ("post-recipe-token", &token),
         ("post-recipe-campaigns", &campaigns),
+        ("post-recipe-p2p", &p2p),
     ] {
         assert!(
             held.posts > 0,

@@ -15,7 +15,6 @@ import {
   compare,
   formatAmount,
   parseAmount,
-  recipes,
   div,
   mul,
   mulBps,
@@ -23,8 +22,8 @@ import {
   tradeEscrowAccount,
   userAvailable,
   type Amount,
-  type LedgerClient,
 } from '@intafaced/ledger-client';
+import type { P2pLedger } from './ledger-client.js';
 import {
   DepthError,
   boardRowToOffer,
@@ -1636,7 +1635,7 @@ export class P2pService {
 
   constructor(
     private readonly sql: Sql,
-    private readonly ledger: LedgerClient,
+    private readonly ledger: P2pLedger,
     private readonly bus: EventBus,
     options: P2pServiceOptions,
   ) {
@@ -3960,15 +3959,16 @@ export class P2pService {
         await this.requireOriginalTermsClaim(trade.id, tx);
 
         try {
-          await this.ledger.post(
-            recipes.escrowLock({
+          await this.ledger.postRecipe({
+            recipe: 'escrowLock',
+            input: {
               tradeId: trade.id,
               sellerId: trade.sellerId,
               buyerId: trade.buyerId,
               assetId: trade.asset,
-              amount: trade.amount,
-            }),
-          );
+              amount: formatAmount(trade.amount),
+            },
+          });
         } catch (err) {
           if (!(err instanceof InsufficientFundsError)) {
             // An ambiguous outcome rolls back the status write. The original
@@ -5568,29 +5568,31 @@ export class P2pService {
 
     if (trade.resolution === 'released') {
       fee = mulBps(trade.amount, trade.feeBps);
-      await this.ledger.post(
-        recipes.escrowRelease({
+      await this.ledger.postRecipe({
+        recipe: 'escrowRelease',
+        input: {
           tradeId: trade.id,
           sellerId: trade.sellerId,
           buyerId: trade.buyerId,
           assetId: trade.asset,
-          amount: trade.amount,
+          amount: formatAmount(trade.amount),
           feeBps: trade.feeBps,
-        }),
-      );
+        },
+      });
       await this.notifyP2pAffiliateAccrue(trade, fee);
       await this.notifyP2pAffiliatePayout(trade, fee);
     } else if (trade.resolution === 'refunded') {
-      await this.ledger.post(
-        recipes.escrowRefund({
+      await this.ledger.postRecipe({
+        recipe: 'escrowRefund',
+        input: {
           tradeId: trade.id,
           sellerId: trade.sellerId,
           buyerId: trade.buyerId,
           assetId: trade.asset,
-          amount: trade.amount,
+          amount: formatAmount(trade.amount),
           resolution: trade.resolutionReason ?? 'cancelled',
-        }),
-      );
+        },
+      });
     }
     // `voided` posts nothing: the lock never happened, so there is nothing to
     // move. The row still terminates, which is what stops it being swept again.

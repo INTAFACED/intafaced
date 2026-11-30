@@ -10,6 +10,7 @@ import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pService } from './p2p-service.js';
 import { parsePostingThresholds, type PostingThresholds } from './posting-eligibility.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-ads-merchant-12 / J-p2p-03 #1: the posting checklist for a fiat shows every published threshold with the person's
@@ -68,7 +69,7 @@ describe('svc-p2p posting thresholds at post, and the posting checklist (P-ads-m
   }, 30_000);
 
   const service = (postingThresholds: PostingThresholds | null = THRESHOLDS) =>
-    new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       ...(postingThresholds === null ? {} : { postingThresholds }),
