@@ -170,7 +170,7 @@ function modeOf(m) {
   return 'OPEN';
 }
 /** Only an open market with no delisting set, in mode Open, is a tradeable row. */
-const tradeable = (m) => modeOf(m) === 'OPEN' && m.listing.delistsAt === null;
+const tradeable = (m) => modeOf(m) === 'OPEN' && m.listing.delistsAt === null && m.assetClass !== 'equity';
 
 /** Hold a TEST venue market in `status` while `body` runs, then always restore `'trading'`. */
 async function inVenueStatus(symbol, status, body) {
@@ -1340,7 +1340,8 @@ test(`${J} #10 a USD-quoted pair and an equity-class market: the quote label rea
 
   // No equity-class market takes an order: each one svc-trade shows is refused by name at preview and prepare, with
   // nothing held and nothing resting on the venue.
-  const lockedBefore = toUnits((await venueBalance(owner, 'USD')).locked);
+  const locked = async () => (await venueRecord(owner, '/balances')).value.map((b) => [b.asset, toUnits(b.locked)]);
+  const lockedBefore = await locked();
   const openBefore = (await venueRecord(owner, '/open-orders')).value.length;
   const equities = states.filter((m) => m.assetClass === 'equity');
   expect(equities.map((m) => m.symbol)).toContain(eq.symbol);
@@ -1363,7 +1364,7 @@ test(`${J} #10 a USD-quoted pair and an equity-class market: the quote label rea
     expect(prepareRes.status, JSON.stringify(prepareRes.body).slice(0, 300)).toBe(422);
     expect(JSON.stringify(prepareRes.body)).toContain('trade.equity_licence_unset');
   }
-  expect(toUnits((await venueBalance(owner, 'USD')).locked)).toBe(lockedBefore);
+  expect(await locked()).toEqual(lockedBefore);
   expect((await venueRecord(owner, '/open-orders')).value).toHaveLength(openBefore);
 
   // Each desk names its quote USD.
