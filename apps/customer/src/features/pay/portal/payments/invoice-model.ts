@@ -44,16 +44,27 @@ export const blankDraft = (assetId: string): InvoiceDraft => ({
   lineItems: [],
 });
 
+/** A typed unsigned decimal as the ledger's scaled bigint, or null when it is malformed or too large for an amount (numeric(38,18)). */
+function scaled(raw: string): bigint | null {
+  const value = raw.trim();
+  if (!/^\d+(\.\d{1,18})?$/.test(value)) return null;
+  const [whole = ''] = value.split('.');
+  if (whole.replace(/^0+/, '').length > 20) return null;
+  return parseAmount(value);
+}
+
 /** Quantity times unit price, exact at the ledger's 18 decimals. Anything that does not land exactly is a problem, never rounded. */
 export type LineProblem = 'description' | 'quantity' | 'unitAmount' | 'places';
 export function lineProblem(line: LineDraft): LineProblem | null {
   const description = line.description.trim();
   if (description.length < 1 || description.length > 500 || CONTROL.test(description)) return 'description';
   const quantity = line.quantity.trim();
-  if (!/^\d+(\.\d{1,18})?$/.test(quantity) || !/[1-9]/.test(quantity)) return 'quantity';
+  const quantityScaled = /[1-9]/.test(quantity) ? scaled(quantity) : null;
+  if (quantityScaled === null) return 'quantity';
   const unit = line.unitAmount.trim();
-  if (!/^\d+(\.\d{1,18})?$/.test(unit)) return 'unitAmount';
-  const product = parseAmount(quantity) * parseAmount(unit);
+  const unitScaled = scaled(unit);
+  if (unitScaled === null) return 'unitAmount';
+  const product = quantityScaled * unitScaled;
   if (product % SCALE !== 0n) return 'places';
   if (product / SCALE > MAX_AMOUNT) return 'unitAmount';
   // a free credit takes nothing off the total, so the service refuses it
@@ -68,7 +79,7 @@ export function lineAmount(line: LineDraft): string | null {
   return formatAmount(line.kind === 'credit' ? -magnitude : magnitude);
 }
 
-/** The exact total of every line, or null while any line has a problem or there are none. */
+/** The exact total of every line, or null while any line has a problem, there are none, or the total is too large for an amount. */
 export function linesTotal(lines: readonly LineDraft[]): string | null {
   if (lines.length === 0) return null;
   let total = 0n;
@@ -77,7 +88,7 @@ export function linesTotal(lines: readonly LineDraft[]): string | null {
     if (each === null) return null;
     total += parseAmount(each);
   }
-  return formatAmount(total);
+  return total > MAX_AMOUNT || total < -MAX_AMOUNT ? null : formatAmount(total);
 }
 
 /** The amount the invoice will carry: the lines' total when there are lines, else the typed amount. */
