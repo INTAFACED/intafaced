@@ -39,7 +39,7 @@ const OURS = '0x00000000000000000000000000000000ce510001';
 const MY_WALLET = '0x1111111111111111111111111111111111111111';
 const WALLET = { walletId: 'test-chain:rewards', address: OURS, tokenDecimals: 6 };
 
-(db ? describe : describe.skip)('a reward withheld at payout keeps the hold it has not served (#10261)', () => {
+describe.skipIf(!available)('a reward withheld at payout keeps the hold it has not served (#10261)', () => {
   it('keeps hold_until and blocks immediate on-chain payment when re-claimed before hold_until passes', async () => {
     const book = new MemoryLedger();
     const balances = new Map<string, bigint>();
