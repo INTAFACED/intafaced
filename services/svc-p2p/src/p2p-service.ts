@@ -988,6 +988,8 @@ export interface OfferRecord {
   releaseWindowSeconds?: number | null;
   /** P-ads-merchant-04: what a taker must have to take this ad, or null when it asks nothing more. Fixed at post. */
   takerRequirements: TakerRequirements | null;
+  /** P-ads-merchant-04: the advertiser's greeting to a taker, screened like the terms; '' when the ad has none. */
+  autoReply: string;
   /** P-ads-merchant-07: `public` ads are on the board; `private` ones only reach their maker or a share link. */
   visibility: OfferVisibility;
   status: 'active' | 'paused' | 'closed';
@@ -1284,6 +1286,7 @@ const OfferRow = z.object({
   accepts_non_instant: z.boolean().optional(),
   release_window_seconds: z.number().nullable().optional(),
   taker_requirements: z.unknown().optional(),
+  auto_reply: z.string().optional(),
   status: z.enum(['active', 'paused', 'closed']),
   pause_reason: z.enum(['method_removed']).nullable().optional(),
   close_reason: z.enum(['by_you', 'sold_out']).nullable().optional(),
@@ -2416,6 +2419,8 @@ export class P2pService {
     releaseWindowSeconds?: number;
     /** P-ads-merchant-04: what a taker must have; absent or empty asks nothing more. */
     takerRequirements?: TakerRequirements;
+    /** P-ads-merchant-04: the advertiser's greeting to a taker; absent is none. */
+    autoReply?: string;
   }): Promise<OfferRecord> {
     this.assertTradingEnabled();
     this.assertSellNotLocked(input.side === 'sell');
@@ -2448,6 +2453,7 @@ export class P2pService {
     }
     this.assertMethodsWithinCap(input.methods);
     const takerRequirements = takerRequirementsOf(input.takerRequirements);
+    const autoReply = input.autoReply?.trim() ?? '';
 
     /**
      * AN EMPTY REGISTRY IS NOT A PAYABLE RAIL.
@@ -2516,7 +2522,7 @@ export class P2pService {
       { idempotencyKey, offerId: clientOfferId },
       input.advertiserTermsVersion,
       {
-        terms: input.terms,
+        terms: [input.terms, autoReply].filter(Boolean).join('\n') || undefined,
         posting: { fiatCurrency, tier: input.makerTier },
         floating: input.priceType === 'float',
         buyRange:
@@ -2551,6 +2557,7 @@ export class P2pService {
       // Likewise only an ad with its own release window adds one.
       ...(releaseWindowSeconds === null ? [] : [`release:${releaseWindowSeconds}`]),
       ...(takerRequirements === null ? [] : [`requires:${JSON.stringify(takerRequirements)}`]),
+      ...(autoReply === '' ? [] : [`auto-reply:${autoReply}`]),
     ]);
 
     let replayId: string | null = null;
@@ -2576,7 +2583,13 @@ export class P2pService {
             const existing = OfferRow.array().parse(await tx`SELECT * FROM p2p.offers WHERE id = ${clientOfferId}`);
             if (existing[0]) {
               if (
-                !sameCreate(toOffer(existing[0]), { ...input, releaseWindowSeconds, takerRequirements }, fiatCurrency, totalAmt, makerTier)
+                !sameCreate(
+                  toOffer(existing[0]),
+                  { ...input, releaseWindowSeconds, takerRequirements, autoReply },
+                  fiatCurrency,
+                  totalAmt,
+                  makerTier,
+                )
               ) {
                 throw new P2pError('p2p.idempotency_conflict', 'p2p.idempotency_conflict');
               }
@@ -2590,7 +2603,7 @@ export class P2pService {
             INSERT INTO p2p.offers (
               id, maker_id, side, asset, fiat_currency, price_type, price,
               min_amt, max_amt, total_amt, remaining_amt, methods, terms, status, maker_tier, accepts_non_instant,
-              relisted_from, visibility, release_window_seconds, taker_requirements
+              relisted_from, visibility, release_window_seconds, taker_requirements, auto_reply
             )
             VALUES (
               ${offerId}, ${input.makerId}, ${input.side}, ${input.asset}, ${fiatCurrency},
@@ -2599,7 +2612,7 @@ export class P2pService {
               ${formatAmount(totalAmt)}::numeric, ${formatAmount(totalAmt)}::numeric,
               ${tx.json((input.methods ?? []) as never)}, ${input.terms ?? ''}, 'active', ${makerTier},
               ${input.acceptsNonInstant === true}, ${input.relistedFrom ?? null}, ${input.visibility ?? 'public'},
-              ${releaseWindowSeconds}, ${takerRequirements === null ? null : tx.json(takerRequirements)}
+              ${releaseWindowSeconds}, ${takerRequirements === null ? null : tx.json(takerRequirements)}, ${autoReply}
             )
             RETURNING *
           `,
@@ -2982,6 +2995,7 @@ export class P2pService {
         : { releaseWindowSeconds: Math.min(closed.releaseWindowSeconds, this.deadlines.releaseSeconds) }),
       relistedFrom: closed.id,
       ...(closed.takerRequirements === null ? {} : { takerRequirements: closed.takerRequirements }),
+      ...(closed.autoReply === '' ? {} : { autoReply: closed.autoReply }),
       // A private ad relisted stays private: relisting never puts on the board what its maker kept off it.
       visibility: closed.visibility,
     });
@@ -7308,6 +7322,7 @@ function toOffer(row: OfferRow): OfferRecord {
     acceptsNonInstant: row.accepts_non_instant === true,
     releaseWindowSeconds: row.release_window_seconds ?? null,
     takerRequirements: takerRequirementsOf(row.taker_requirements),
+    autoReply: row.auto_reply ?? '',
     status: row.status,
     pauseReason: row.pause_reason ?? null,
     closeReason: row.close_reason ?? null,
@@ -7569,6 +7584,7 @@ function sameCreate(
     acceptsNonInstant?: boolean;
     releaseWindowSeconds?: number | null;
     takerRequirements: TakerRequirements | null;
+    autoReply: string;
   },
   fiatCurrency: string,
   totalAmt: Amount,
@@ -7589,7 +7605,8 @@ function sameCreate(
     (offer.makerTier ?? null) === makerTier &&
     offer.acceptsNonInstant === (input.acceptsNonInstant === true) &&
     (offer.releaseWindowSeconds ?? null) === (input.releaseWindowSeconds ?? null) &&
-    JSON.stringify(offer.takerRequirements) === JSON.stringify(input.takerRequirements)
+    JSON.stringify(offer.takerRequirements) === JSON.stringify(input.takerRequirements) &&
+    offer.autoReply === input.autoReply
   );
 }
 

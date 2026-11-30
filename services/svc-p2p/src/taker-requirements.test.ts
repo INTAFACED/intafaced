@@ -9,6 +9,7 @@ import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pError, P2pService } from './p2p-service.js';
 import type { TakerRequirements } from './taker-requirements.js';
+import { parseAdContentRules } from './ad-content-rules.js';
 
 /**
  * J-p2p-03 #5 (P-ads-merchant-04): methods over the owner's cap refuse with the cap and post nothing; a taker below an
@@ -41,7 +42,12 @@ describe('svc-p2p methods cap and counterparty requirements (P-ads-merchant-04, 
   let instruments!: InstrumentService;
 
   const service = (adMaxMethods: number | null | undefined = 2) =>
-    new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), { instruments, feeBps: 0, adMaxMethods });
+    new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+      instruments,
+      feeBps: 0,
+      adMaxMethods,
+      adContentRules: parseAdContentRules(JSON.stringify({ messenger: ['telegram'] })),
+    });
 
   beforeAll(async () => {
     db = await createTestDatabase({ service: 'p2p', url: process.env.TEST_DATABASE_URL, migrations });
@@ -79,7 +85,7 @@ describe('svc-p2p methods cap and counterparty requirements (P-ads-merchant-04, 
   }, 30_000);
 
   let n = 0;
-  const sellAd = (p2p: P2pService, extra: { methods?: string[]; takerRequirements?: TakerRequirements } = {}) =>
+  const sellAd = (p2p: P2pService, extra: { methods?: string[]; takerRequirements?: TakerRequirements; autoReply?: string } = {}) =>
     p2p.createOffer({
       makerId: MAKER,
       side: 'sell',
@@ -168,5 +174,18 @@ describe('svc-p2p methods cap and counterparty requirements (P-ads-merchant-04, 
     await p2p.closeOffer(closable.id, MAKER);
     const relisted = await p2p.relistOffer({ offerId: closable.id, makerId: MAKER });
     expect(relisted.takerRequirements).toEqual({ minCompletedOrders: '5' });
+  });
+
+  it('an auto-reply is stored with the ad, screened like the terms, and kept on relist', async () => {
+    const p2p = service();
+    const flagged = await refusal(sellAd(p2p, { autoReply: 'Hi! Message me on Telegram first.' }));
+    expect(flagged.code).toBe('p2p.content_rule_violation');
+    expect(flagged.limit).toEqual({ until: null, ruleClass: 'messenger' });
+    expect(await offerCount()).toBe(0);
+    const ad = await sellAd(p2p, { autoReply: '  Thanks for your order; I release within ten minutes of payment.  ' });
+    expect(ad.autoReply).toBe('Thanks for your order; I release within ten minutes of payment.');
+    expect((await sellAd(p2p)).autoReply).toBe('');
+    await p2p.closeOffer(ad.id, MAKER);
+    expect((await p2p.relistOffer({ offerId: ad.id, makerId: MAKER })).autoReply).toBe(ad.autoReply);
   });
 });

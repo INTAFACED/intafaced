@@ -2052,6 +2052,8 @@ export const P2P_OFFER = z.object({
   releaseWindowSeconds: z.number().int().positive().nullable(),
   /** P-ads-merchant-04: what a taker must have to take the ad, or null when it asks nothing more. */
   takerRequirements: P2P_TAKER_REQUIREMENTS.nullable(),
+  /** P-ads-merchant-04: the advertiser's greeting to a taker, screened like the terms; '' when the ad has none. */
+  autoReply: z.string(),
   terms: z.string(),
   status: z.enum(P2P_OFFER_STATUSES),
   /** P-ads-merchant-18: why the service paused the ad (`method_removed`); null when active, closed or paused by hand. */
@@ -2225,6 +2227,8 @@ export const P2P_OFFERS_CREATE = defineProcedure({
       releaseWindowSeconds: z.number().int().positive().optional(),
       /** P-ads-merchant-04: what a taker must have; absent or empty asks nothing more. */
       takerRequirements: P2P_TAKER_REQUIREMENTS.optional(),
+      /** P-ads-merchant-04: the advertiser's greeting to a taker, screened by the content rules like the terms. */
+      autoReply: z.string().max(500).optional(),
     })
     .refine((value) => value.offerId !== undefined || value.idempotencyKey !== undefined, {
       message: 'p2p.idempotency_key_required',

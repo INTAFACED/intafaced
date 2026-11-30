@@ -60,6 +60,7 @@ const trade = (over: Partial<Trade> = {}): Trade => ({
 });
 const offer = (over: Partial<Offer> = {}): Offer => ({
   takerRequirements: null,
+  autoReply: '',
   id: 'o1',
   makerId: SELLER,
   side: 'sell',
@@ -243,6 +244,7 @@ describe('offer form', () => {
     reqLevel: '',
     reqOrders: '',
     reqRate: '',
+    autoReply: '',
   };
   it('accepts a complete form', () => expect(checkOfferForm(good)).toEqual({}));
   it('needs the seller to accept a method that is not instant, and only on a sell ad (P-disputes-security-09)', () => {

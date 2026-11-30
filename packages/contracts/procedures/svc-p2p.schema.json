@@ -5159,6 +5159,9 @@
               }
             ]
           },
+          "autoReply": {
+            "type": "string"
+          },
           "terms": {
             "type": "string"
           },
@@ -5242,6 +5245,7 @@
           "acceptsNonInstant",
           "releaseWindowSeconds",
           "takerRequirements",
+          "autoReply",
           "terms",
           "status",
           "pauseReason",
@@ -5454,6 +5458,10 @@
               }
             },
             "additionalProperties": false
+          },
+          "autoReply": {
+            "type": "string",
+            "maxLength": 500
           }
         },
         "required": ["side", "asset", "fiatCurrency", "priceType", "price", "minAmount", "maxAmount", "methods"]
@@ -5595,6 +5603,9 @@
               }
             ]
           },
+          "autoReply": {
+            "type": "string"
+          },
           "terms": {
             "type": "string"
           },
@@ -5678,6 +5689,7 @@
           "acceptsNonInstant",
           "releaseWindowSeconds",
           "takerRequirements",
+          "autoReply",
           "terms",
           "status",
           "pauseReason",
@@ -5995,6 +6007,9 @@
               }
             ]
           },
+          "autoReply": {
+            "type": "string"
+          },
           "terms": {
             "type": "string"
           },
@@ -6078,6 +6093,7 @@
           "acceptsNonInstant",
           "releaseWindowSeconds",
           "takerRequirements",
+          "autoReply",
           "terms",
           "status",
           "pauseReason",
@@ -6341,6 +6357,9 @@
                 }
               ]
             },
+            "autoReply": {
+              "type": "string"
+            },
             "terms": {
               "type": "string"
             },
@@ -6424,6 +6443,7 @@
             "acceptsNonInstant",
             "releaseWindowSeconds",
             "takerRequirements",
+            "autoReply",
             "terms",
             "status",
             "pauseReason",
@@ -6656,6 +6676,9 @@
                 }
               ]
             },
+            "autoReply": {
+              "type": "string"
+            },
             "terms": {
               "type": "string"
             },
@@ -6739,6 +6762,7 @@
             "acceptsNonInstant",
             "releaseWindowSeconds",
             "takerRequirements",
+            "autoReply",
             "terms",
             "status",
             "pauseReason",
@@ -7018,6 +7042,9 @@
                     }
                   ]
                 },
+                "autoReply": {
+                  "type": "string"
+                },
                 "terms": {
                   "type": "string"
                 },
@@ -7101,6 +7128,7 @@
                 "acceptsNonInstant",
                 "releaseWindowSeconds",
                 "takerRequirements",
+                "autoReply",
                 "terms",
                 "status",
                 "pauseReason",
@@ -7338,6 +7366,9 @@
               }
             ]
           },
+          "autoReply": {
+            "type": "string"
+          },
           "terms": {
             "type": "string"
           },
@@ -7421,6 +7452,7 @@
           "acceptsNonInstant",
           "releaseWindowSeconds",
           "takerRequirements",
+          "autoReply",
           "terms",
           "status",
           "pauseReason",
@@ -7678,6 +7710,9 @@
               }
             ]
           },
+          "autoReply": {
+            "type": "string"
+          },
           "terms": {
             "type": "string"
           },
@@ -7761,6 +7796,7 @@
           "acceptsNonInstant",
           "releaseWindowSeconds",
           "takerRequirements",
+          "autoReply",
           "terms",
           "status",
           "pauseReason",
@@ -7994,6 +8030,9 @@
               }
             ]
           },
+          "autoReply": {
+            "type": "string"
+          },
           "terms": {
             "type": "string"
           },
@@ -8077,6 +8116,7 @@
           "acceptsNonInstant",
           "releaseWindowSeconds",
           "takerRequirements",
+          "autoReply",
           "terms",
           "status",
           "pauseReason",
@@ -8364,6 +8404,9 @@
               }
             ]
           },
+          "autoReply": {
+            "type": "string"
+          },
           "terms": {
             "type": "string"
           },
@@ -8447,6 +8490,7 @@
           "acceptsNonInstant",
           "releaseWindowSeconds",
           "takerRequirements",
+          "autoReply",
           "terms",
           "status",
           "pauseReason",
@@ -8985,6 +9029,9 @@
               }
             ]
           },
+          "autoReply": {
+            "type": "string"
+          },
           "terms": {
             "type": "string"
           },
@@ -9068,6 +9115,7 @@
           "acceptsNonInstant",
           "releaseWindowSeconds",
           "takerRequirements",
+          "autoReply",
           "terms",
           "status",
           "pauseReason",

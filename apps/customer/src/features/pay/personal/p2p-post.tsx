@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Field, Select } from '@intafaced/ui/lit';
+import { Button, Field, Select, TextArea } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../../shared/api';
 import { displayAmount } from '../../../shared/money';
@@ -231,6 +231,7 @@ export function postInput(values: OfferFormValues): PostOfferInput {
     ...(terms === '' ? {} : { terms }),
     ...(values.side === 'sell' && values.acceptsNonInstant ? { acceptsNonInstant: true } : {}),
     ...(requirementsInput(values) === undefined ? {} : { takerRequirements: requirementsInput(values) }),
+    ...(values.autoReply.trim() === '' ? {} : { autoReply: values.autoReply.trim() }),
   };
 }
 
@@ -245,46 +246,56 @@ export function RequirementFields({
   onChange,
 }: {
   values: OfferFormValues;
-  onChange: (key: 'reqLevel' | 'reqOrders' | 'reqRate', value: string) => void;
+  onChange: (key: 'reqLevel' | 'reqOrders' | 'reqRate' | 'autoReply', value: string) => void;
 }) {
   const { t } = postCopy.useCopy();
   const problems = requirementProblems(values);
   return (
-    <fieldset className="lt-stack-tight" data-testid="offer-requirements">
-      <legend className="lt-label">{t('fieldRequirements')}</legend>
-      <small className="lt-muted">{t('fieldRequirementsHint')}</small>
-      <Select
-        label={t('fieldReqLevel')}
-        value={values.reqLevel}
-        onChange={(value) => onChange('reqLevel', value)}
-        options={[
-          { value: '', label: t('fieldReqLevelAny') },
-          ...REQUIRED_LEVELS.map((level) => ({ value: level, label: t(REQ_LEVEL_LABEL[level]) })),
-        ]}
+    <>
+      <TextArea
+        label={t('fieldAutoReply')}
+        value={values.autoReply}
+        maxLength={600}
+        onChange={(value) => onChange('autoReply', value)}
+        aria-invalid={Boolean(problems.autoReply)}
+        hint={t('fieldAutoReplyHint')}
       />
-      <div className="lt-field-row">
-        <Field
-          label={t('fieldReqOrders')}
-          value={values.reqOrders}
-          inputMode="numeric"
-          autoComplete="off"
-          maxLength={9}
-          aria-invalid={Boolean(problems.reqOrders)}
-          error={problems.reqOrders ? t('fieldReqInvalid') : undefined}
-          onChange={(event) => onChange('reqOrders', event.target.value)}
+      <fieldset className="lt-stack-tight" data-testid="offer-requirements">
+        <legend className="lt-label">{t('fieldRequirements')}</legend>
+        <small className="lt-muted">{t('fieldRequirementsHint')}</small>
+        <Select
+          label={t('fieldReqLevel')}
+          value={values.reqLevel}
+          onChange={(value) => onChange('reqLevel', value)}
+          options={[
+            { value: '', label: t('fieldReqLevelAny') },
+            ...REQUIRED_LEVELS.map((level) => ({ value: level, label: t(REQ_LEVEL_LABEL[level]) })),
+          ]}
         />
-        <Field
-          label={t('fieldReqRate')}
-          value={values.reqRate}
-          inputMode="decimal"
-          autoComplete="off"
-          maxLength={6}
-          aria-invalid={Boolean(problems.reqRate)}
-          error={problems.reqRate ? t('fieldReqRateInvalid') : undefined}
-          onChange={(event) => onChange('reqRate', event.target.value)}
-        />
-      </div>
-    </fieldset>
+        <div className="lt-field-row">
+          <Field
+            label={t('fieldReqOrders')}
+            value={values.reqOrders}
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={9}
+            aria-invalid={Boolean(problems.reqOrders)}
+            error={problems.reqOrders ? t('fieldReqInvalid') : undefined}
+            onChange={(event) => onChange('reqOrders', event.target.value)}
+          />
+          <Field
+            label={t('fieldReqRate')}
+            value={values.reqRate}
+            inputMode="decimal"
+            autoComplete="off"
+            maxLength={6}
+            aria-invalid={Boolean(problems.reqRate)}
+            error={problems.reqRate ? t('fieldReqRateInvalid') : undefined}
+            onChange={(event) => onChange('reqRate', event.target.value)}
+          />
+        </div>
+      </fieldset>
+    </>
   );
 }
 
@@ -391,6 +402,7 @@ export function OfferSummary({
           ],
           [t('summaryMethods'), <span lang="und">{methodLabels.join(', ')}</span>],
           [t('summaryTerms'), input.terms ? <span lang="und">{input.terms}</span> : t('summaryNoTerms')],
+          [t('summaryAutoReply'), input.autoReply ? <span lang="und">{input.autoReply}</span> : t('summaryNoAutoReply')],
           [t('summaryRequirements'), requirementsSummary(t, input) ?? t('summaryNoRequirements')],
         ]}
       />

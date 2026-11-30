@@ -1817,6 +1817,7 @@ export function createP2pRouter(
             ...(input.advertiserTermsVersion === undefined ? {} : { advertiserTermsVersion: input.advertiserTermsVersion }),
             ...(input.releaseWindowSeconds === undefined ? {} : { releaseWindowSeconds: input.releaseWindowSeconds }),
             ...(input.takerRequirements === undefined ? {} : { takerRequirements: input.takerRequirements }),
+            ...(input.autoReply === undefined ? {} : { autoReply: input.autoReply }),
           }),
         );
       },
@@ -2400,6 +2401,7 @@ function toOfferOut(
     acceptsNonInstant: offer.acceptsNonInstant,
     releaseWindowSeconds: offer.releaseWindowSeconds ?? null,
     takerRequirements: offer.takerRequirements ?? null,
+    autoReply: offer.autoReply ?? '',
     terms: offer.terms,
     status: offer.status,
     pauseReason: offer.pauseReason ?? null,

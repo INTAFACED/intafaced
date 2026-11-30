@@ -41,6 +41,7 @@ const trade = (over: Partial<Trade> = {}): Trade => ({
 });
 const offer: Offer = {
   takerRequirements: null,
+  autoReply: '',
   id: 'o1',
   makerId: SELLER,
   side: 'sell',
@@ -271,7 +272,7 @@ it('shows the whole create form, with review off until it is complete', () => {
     'Minimum per order',
     'Maximum per order',
     'Payment methods',
-    'Terms (optional)',
+    'Notes and terms (optional)',
   ])
     expect(out).toContain(label);
   expect(out).toContain('Finish the form to review');

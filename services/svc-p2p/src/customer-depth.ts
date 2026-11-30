@@ -34,6 +34,7 @@ export interface BoardOffer {
   acceptsNonInstant: boolean;
   /** P-ads-merchant-04: what a taker must have to take the ad, or null when it asks nothing more. */
   takerRequirements: TakerRequirements | null;
+  autoReply: string;
   status: 'active' | 'paused' | 'closed';
   /** P-ads-merchant-18: the board lists active ads only, so this is null there unless a row says otherwise. */
   pauseReason: 'method_removed' | null;
@@ -213,6 +214,7 @@ interface BoardRow {
   maker_tier: string | null;
   accepts_non_instant?: boolean;
   taker_requirements?: unknown;
+  auto_reply?: string;
   status: 'active' | 'paused' | 'closed';
   pause_reason?: 'method_removed' | null;
   close_reason?: 'by_you' | 'sold_out' | null;
@@ -241,6 +243,7 @@ export function boardRowToOffer(row: BoardRow): BoardOffer {
     makerTier: row.maker_tier ?? null,
     acceptsNonInstant: row.accepts_non_instant === true,
     takerRequirements: takerRequirementsOf(row.taker_requirements),
+    autoReply: row.auto_reply ?? '',
     status: row.status,
     pauseReason: row.pause_reason ?? null,
     closeReason: row.close_reason ?? null,

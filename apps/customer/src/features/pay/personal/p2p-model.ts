@@ -628,6 +628,8 @@ export interface OfferFormValues {
   reqLevel: '' | RequiredLevel;
   reqOrders: string;
   reqRate: string;
+  /** P-ads-merchant-04: the greeting sent to a taker, set at post; blank is none. */
+  autoReply: string;
 }
 
 /** A verification level an ad may ask a taker for. */
@@ -635,10 +637,11 @@ export type RequiredLevel = 'basic' | 'full' | 'institutional';
 export const REQUIRED_LEVELS: readonly RequiredLevel[] = ['basic', 'full', 'institutional'];
 
 /** The counterparty requirement fields that are not blank and not well formed: a whole number, a percent to 100. */
-export function requirementProblems(values: OfferFormValues): { reqOrders?: 'invalid'; reqRate?: 'invalid' } {
+export function requirementProblems(values: OfferFormValues): { reqOrders?: 'invalid'; reqRate?: 'invalid'; autoReply?: 'tooLong' } {
   const orders = values.reqOrders.trim();
   const rate = values.reqRate.trim();
   return {
+    ...(values.autoReply.trim().length > 500 ? { autoReply: 'tooLong' as const } : {}),
     ...(orders === '' || /^\d{1,9}$/.test(orders) ? {} : { reqOrders: 'invalid' as const }),
     ...(rate === '' || /^(?:100(?:\.0{1,2})?|\d{1,2}(?:\.\d{1,2})?)$/.test(rate) ? {} : { reqRate: 'invalid' as const }),
   };
@@ -676,6 +679,7 @@ export const emptyOffer = (): OfferFormValues => ({
   reqLevel: '',
   reqOrders: '',
   reqRate: '',
+  autoReply: '',
 });
 
 /** An existing offer as form values. The service does not return the original total, so that field starts empty. */
@@ -694,6 +698,7 @@ export const offerToForm = (offer: Offer): OfferFormValues => ({
   reqLevel: offer.takerRequirements?.minKycTier ?? '',
   reqOrders: offer.takerRequirements?.minCompletedOrders ?? '',
   reqRate: offer.takerRequirements?.minCompletionRatePct ?? '',
+  autoReply: offer.autoReply ?? '',
 });
 
 const exact = (value: string): bigint | null => {

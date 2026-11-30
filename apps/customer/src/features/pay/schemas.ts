@@ -104,6 +104,8 @@ export type PostOfferInput = {
   acceptsNonInstant?: boolean;
   /** P-ads-merchant-04: what a taker must have; absent asks nothing more. */
   takerRequirements?: { minKycTier?: 'basic' | 'full' | 'institutional'; minCompletedOrders?: string; minCompletionRatePct?: string };
+  /** P-ads-merchant-04: the greeting sent to a taker; absent is none. */
+  autoReply?: string;
   /** The ad's own id, chosen once per form; the post's key names it too. */
   offerId?: string;
 };
