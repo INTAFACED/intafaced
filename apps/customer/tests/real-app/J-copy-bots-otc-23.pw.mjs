@@ -310,8 +310,14 @@ test(`${J} #4 reviews, confirms and watches a TWAP run: partial fills; pause sto
   await expect(list.getByRole('button', { name: `Resume ${id}` })).toBeVisible({ timeout: 10_000 });
   const paused = await parentOf(trader, id);
   expect(paused.status).toBe('paused');
-  // Two whole scheduler passes, as two intervals would run, skip it (the scheduler ticks every active parent, so a
-  // parent left active would be in each pass's answer), and it takes no new child and no missed slice.
+  // The paused slice falls due: resume re-spaces only overdue slices (its end moves later only when the resume comes
+  // after the slice's due time), so the pause outlasts that due time, by its own value rather than a fixed span.
+  const dueIn = Date.parse(paused.nextDueAt) - Date.now() + 1_000;
+  // An expiry with no door yet: the TWAP engine keeps its parents in memory, so the TEST age door cannot move a paused
+  // slice's due time. The wait ends at that due time, at most one interval, not a fixed span.
+  if (dueIn > 0) await page.waitForTimeout(dueIn);
+  // With that slice due, two whole scheduler passes skip it (the scheduler ticks every active parent, so a parent left
+  // active would be in each pass's answer and take its due slice), and it takes no new child and no missed slice.
   for (const n of [1, 2]) {
     const pass = await botPass();
     expect(
