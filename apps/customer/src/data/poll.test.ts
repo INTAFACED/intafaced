@@ -415,7 +415,7 @@ describe('poller: failures', () => {
       stop = source.subscribe(() => undefined);
       await vi.advanceTimersByTimeAsync(1);
       expect(fetcher.mock.calls).toHaveLength(1);
-      await vi.advanceTimersByTimeAsync(600_000 - 1_002); // the backoff still ends on time: 2 intervals after the read
+      await vi.advanceTimersByTimeAsync(600_000 - 1_002 - 1); // the backoff still ends on time: 2 intervals after the read at 0
       expect(fetcher.mock.calls).toHaveLength(1);
       await vi.advanceTimersByTimeAsync(1);
       expect(fetcher.mock.calls).toHaveLength(2);
