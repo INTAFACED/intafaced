@@ -17,7 +17,7 @@ import {
   type RailResult,
   type RailWebhookRequest,
 } from './rail-adapter.js';
-import { signPayload, verifySignature } from './webhook-signature.js';
+import { requireToleranceSeconds, signPayload, verifySignature } from './webhook-signature.js';
 import { PAYER_NAME_MAX } from '../payer-name/match.js';
 
 /**
@@ -105,6 +105,7 @@ export class BankTransferSandboxAdapter implements RailAdapter {
   private up = true;
 
   constructor(private readonly options: BankTransferSandboxOptions) {
+    requireToleranceSeconds(options.toleranceSeconds);
     this.now = options.now ?? (() => new Date());
     this.lastContact = this.now();
   }

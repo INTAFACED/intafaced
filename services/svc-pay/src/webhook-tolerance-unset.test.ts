@@ -6,6 +6,7 @@ import { payEnv } from './env.testkit.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { MemoryChain } from './rails/chain-port.js';
 import { CryptoNativeAdapter } from './rails/crypto-native.js';
+import { WebhookToleranceUnsetError } from './rails/webhook-signature.js';
 
 /**
  * Owner signed-webhook replay window is refuse-closed when unset.
@@ -59,23 +60,12 @@ describe('PAY_WEBHOOK_TOLERANCE_SECONDS unset refuse', () => {
         expect(rail.verifyWebhook(rail.signWebhook(payload, ago(windowSeconds + 10))), `${rail.id} past ${windowSeconds}s`).toBeNull();
       }
     }
-    // Built with the window missing, neither rail takes 300 of its own: it either refuses to build, or a delivery signed
-    // just past 300 seconds ago is judged otherwise than a 300-second window would judge it.
+    // Built with the window missing, neither rail takes 300 of its own, nor accepts any age: it refuses to build.
     const cardOptions = { secret, toleranceSeconds: 300, now: () => now };
     const cryptoOptions = { chain: new MemoryChain(), secret, minConfirmations: 6, toleranceSeconds: 300, now: () => now };
     Reflect.deleteProperty(cardOptions, 'toleranceSeconds');
     Reflect.deleteProperty(cryptoOptions, 'toleranceSeconds');
-    for (const build of [() => new CardSandboxAdapter(cardOptions), () => new CryptoNativeAdapter(cryptoOptions)]) {
-      let rail: CardSandboxAdapter | CryptoNativeAdapter;
-      try {
-        rail = build();
-      } catch {
-        continue;
-      }
-      const at300 = new CardSandboxAdapter({ secret, toleranceSeconds: 300, now: () => now });
-      const late = rail.signWebhook(payload, ago(310));
-      expect(at300.verifyWebhook(at300.signWebhook(payload, ago(310)))).toBeNull();
-      expect(rail.verifyWebhook(late), `${rail.id} with no window`).not.toBeNull();
-    }
+    expect(() => new CardSandboxAdapter(cardOptions)).toThrow(WebhookToleranceUnsetError);
+    expect(() => new CryptoNativeAdapter(cryptoOptions)).toThrow(WebhookToleranceUnsetError);
   });
 });
