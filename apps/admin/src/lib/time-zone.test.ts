@@ -62,7 +62,7 @@ describe('a window typed across the autumn clock change (#9836)', () => {
     // An end before the start on both passes stays before it: the form's own check names it.
     expect(zonedWindowToIso('2026-10-25T03:00', '2026-10-25T01:10', zone)).toEqual({
       startsAt: '2026-10-25T03:00:00.000Z',
-      endsAt: '2026-10-25T01:10:00.000Z',
+      endsAt: '2026-10-25T00:10:00.000Z',
     });
     expect(zonedWindowToIso('2026-03-29T01:30', '2026-03-29T03:00', zone)).toEqual({
       startsAt: null,
