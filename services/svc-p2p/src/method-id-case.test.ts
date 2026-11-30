@@ -22,6 +22,8 @@ const ASSET = 'USDT';
 describe('case-insensitive methodId matching on board filter and bank-rail validation', () => {
   let db: TestDatabase | undefined;
   let p2p!: P2pService;
+  /** The method each rail confirmation was asked about. */
+  let railAsked: string[] = [];
 
   beforeAll(async () => {
     db = await createTestDatabase({ service: 'p2p', url: process.env.TEST_DATABASE_URL, migrations });
@@ -29,6 +31,7 @@ describe('case-insensitive methodId matching on board filter and bank-rail valid
 
   beforeEach(async () => {
     await db!.truncateAll();
+    railAsked = [];
     const ledger = new MemoryLedger();
     const instruments = new InstrumentService(db!.sql);
     p2p = new P2pService(db!.sql, ledger, new MemoryEventBus('svc-p2p'), {
@@ -36,7 +39,10 @@ describe('case-insensitive methodId matching on board filter and bank-rail valid
       feeBps: 100,
       paymentRail: {
         methods: new Set(['bank_transfer']),
-        confirmation: async () => null,
+        confirmation: async (order) => {
+          railAsked.push(order.method);
+          return null;
+        },
       },
       deadlines: {
         escrowSeconds: 120,
@@ -168,5 +174,49 @@ describe('case-insensitive methodId matching on board filter and bank-rail valid
     });
     const board = await p2p.listOfferBoard({ methodId: 'bank _transfer', limit: 20 });
     expect(board.offers).toEqual([]);
+  });
+
+  // The board compares with the same trim as `methodIdKey`, which strips tabs and newlines, not only spaces.
+  it('board filter: an offer method padded with a tab matches the canonical methodId', async () => {
+    const offer = await p2p.createOffer({
+      makerId: MAKER,
+      side: 'sell',
+      asset: ASSET,
+      fiatCurrency: 'USD',
+      priceType: 'fixed',
+      price: parseAmount('1'),
+      minAmt: parseAmount('10'),
+      maxAmt: parseAmount('100'),
+      totalAmt: parseAmount('100'),
+      methods: ['\tBank_Transfer\n'],
+    });
+    const board = await p2p.listOfferBoard({ methodId: 'bank_transfer', limit: 20 });
+    expect(board.offers.map((o) => o.id)).toEqual([offer.id]);
+  });
+
+  // The rail adapter is asked about the canonical method id, not the order's own spelling.
+  it('bank rail: the confirmation is asked for the canonical method id', async () => {
+    const offer = await p2p.createOffer({
+      makerId: MAKER,
+      side: 'sell',
+      asset: ASSET,
+      fiatCurrency: 'USD',
+      priceType: 'fixed',
+      price: parseAmount('1'),
+      minAmt: parseAmount('10'),
+      maxAmt: parseAmount('100'),
+      totalAmt: parseAmount('100'),
+      methods: ['Bank_Transfer'],
+    });
+    const trade = await p2p.takeOffer({
+      tradeId: crypto.randomUUID(),
+      offerId: offer.id,
+      takerId: TAKER,
+      amount: parseAmount('10'),
+      method: 'Bank_Transfer',
+    });
+    await p2p.markFiatSent(trade.id, TAKER);
+    await expect(p2p.validatePayment(trade.id, MAKER)).resolves.toMatchObject({ outcome: 'pending' });
+    expect(railAsked).toEqual(['bank_transfer']);
   });
 });

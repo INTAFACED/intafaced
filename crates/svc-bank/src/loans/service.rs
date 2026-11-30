@@ -14,7 +14,8 @@ use service_kit::time::Instant;
 
 use super::apply::{liquidation_price, minimum_collateral, origination_fee, quote_value};
 use super::model::{
-    self, Debt, LOAN_COL_COUNT, Loan, Product, loan, loan_cols, open_loans, outstanding, product,
+    self, Debt, LOAN_COL_COUNT, Loan, Product, debt_sql, loan, loan_cols, open_loans, outstanding,
+    product,
 };
 use super::ports::Deps;
 use super::prices::{QuotedMark, acceptable_for_marking};
@@ -2418,8 +2419,9 @@ fn redrive_pending_releases(d: &Deps<'_>, l: &Loan) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `recoverRepayments`: loans with a pending repayment or release, re-driven on their original keys; a cleared debt
-/// with a settled repayment closes. A loan that still owes keeps its pending releases untouched.
+/// `recoverRepayments`: loans with a pending repayment or release, or a debt a settled repayment cleared that is still
+/// open (its close failed after the settle), re-driven on their original keys; a cleared debt with a settled repayment
+/// closes. A loan that still owes keeps its pending releases untouched.
 pub fn recover_repayments(d: &Deps<'_>, limit: Option<f64>) -> Result<Vec<Resumed>, Refusal> {
     let batch = resume_limit(limit)?;
     let loans = with(d.store, |c| {
@@ -2429,9 +2431,12 @@ pub fn recover_repayments(d: &Deps<'_>, limit: Option<f64>) -> Result<Vec<Resume
                   WHERE l.status IN ('active', 'margin_call')
                     AND (EXISTS (SELECT 1 FROM bank.loan_repayments r WHERE r.loan_id = l.id AND r.status = 'pending')
                       OR EXISTS (SELECT 1 FROM bank.loan_collateral_events e
-                                  WHERE e.loan_id = l.id AND e.direction = 'release' AND e.status = 'pending'))
+                                  WHERE e.loan_id = l.id AND e.direction = 'release' AND e.status = 'pending')
+                      OR (EXISTS (SELECT 1 FROM bank.loan_repayments r WHERE r.loan_id = l.id AND r.status = 'settled')
+                          AND (SELECT d.principal + d.interest FROM ({}) d) <= 0))
                   ORDER BY l.opened_at ASC LIMIT $1",
-                loan_cols("l.")
+                loan_cols("l."),
+                debt_sql("l.id")
             ),
             &[&batch],
         )
@@ -2565,8 +2570,10 @@ pub struct Reconciled {
     pub independent: bool,
 }
 
-/// `reconcileReserve`: `funded − badDebt ≈ reserve + outstanding principal`, `funded` from the funding rows (not a
-/// tautology with the reserve), the residual as `drift`. Only drawn loans count.
+/// `reconcileReserve`: `funded ≈ reserve + outstanding principal`, `funded` from the funding rows (not a
+/// tautology with the reserve), the residual as `drift`. Only drawn loans count. Covered bad debt is in neither side:
+/// `loanBadDebt` puts the shortfall back into the reserve from the insurance fund, and outstanding principal nets it
+/// out, so subtracting it again would report every covered shortfall as drift (#10062).
 pub fn reconcile_reserve(d: &Deps<'_>, debt_asset_id: &str) -> Result<Reconciled, Refusal> {
     let reserve = d
         .ledger
@@ -2607,7 +2614,7 @@ pub fn reconcile_reserve(d: &Deps<'_>, debt_asset_id: &str) -> Result<Reconciled
         outstanding_principal,
         bad_debt,
         funded,
-        drift: funded - bad_debt - reserve - outstanding_principal,
+        drift: funded - reserve - outstanding_principal,
         independent: true,
     })
 }

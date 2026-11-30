@@ -4665,7 +4665,7 @@ export class P2pService {
     const confirmation = await this.paymentRail!.confirmation({
       tradeId,
       sellerId: trade.sellerId,
-      method: trade.method,
+      method: methodIdKey(trade.method),
       reference: tradeId,
     });
     if (!confirmation) return { outcome: 'pending', trade };
@@ -5416,7 +5416,7 @@ export class P2pService {
     if (resolution === 'released') {
       const releaseSecs = trade.escrowedAt ? Math.max(0, Math.round((now.getTime() - trade.escrowedAt.getTime()) / 1000)) : 0;
       await this.bumpReputation(tx, trade.sellerId, 'completed', releaseSecs);
-      await this.bumpReputation(tx, trade.buyerId, 'completed', releaseSecs);
+      await this.bumpReputation(tx, trade.buyerId, 'completed');
     } else if (resolution === 'refunded') {
       await this.bumpReputation(tx, trade.sellerId, 'cancelled');
       await this.bumpReputation(tx, trade.buyerId, 'cancelled');
@@ -6201,6 +6201,9 @@ export class P2pService {
    *
    * A trade that is decided but not yet settled still holds escrow — the post
    * has not happened — so it counts on this side too.
+   *
+   * A contract-escrow order holds nothing in the ledger (its coins sit in the
+   * contract), so its pot must read zero: any ledger money there is drift.
    */
   async escrowIntegrity(): Promise<
     | { ok: true }
@@ -6210,11 +6213,17 @@ export class P2pService {
       }
   > {
     const rows = z
-      .object({ id: z.string(), seller_id: z.string(), asset: z.string(), amount: z.string() })
+      .object({
+        id: z.string(),
+        seller_id: z.string(),
+        asset: z.string(),
+        amount: z.string(),
+        escrow_kind: z.enum(['ledger', 'contract']),
+      })
       .array()
       .parse(
         await this.sql`
-      SELECT id, seller_id, asset, amount
+      SELECT id, seller_id, asset, amount, escrow_kind
         FROM p2p.p2p_trades
        WHERE status IN ('escrowed', 'fiat_sent', 'disputed')
           OR (resolution IN ('released', 'refunded') AND settled_at IS NULL)
@@ -6223,7 +6232,7 @@ export class P2pService {
 
     const drift: Array<{ tradeId: string; sellerId: string; asset: string; expected: string; actual: string }> = [];
     for (const row of rows) {
-      const expected = parseAmount(row.amount);
+      const expected = row.escrow_kind === 'contract' ? 0n : parseAmount(row.amount);
       const actual = (await this.ledger.balance(tradeEscrowAccount(row.seller_id, row.asset, row.id))).amount;
       if (expected !== actual) {
         drift.push({

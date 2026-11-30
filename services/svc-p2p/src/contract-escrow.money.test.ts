@@ -240,6 +240,31 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     expect(posts).toEqual([]);
   });
 
+  it('keeps ledger integrity clean while a contract holds escrow', async () => {
+    const ad = await offer();
+    const trade = await takeContract(ad.id);
+    expect(await p2p.attachContractDeal({ tradeId: trade.id, actorId: SELLER, deal: deal() })).toMatchObject({
+      status: 'escrowed',
+    });
+
+    expect(posts).toEqual([]);
+    expect(await p2p.escrowIntegrity()).toEqual({ ok: true });
+  });
+
+  it('ledger money in a contract order’s escrow pot is drift: the contract order holds nothing in the ledger', async () => {
+    const ad = await offer();
+    const trade = await takeContract(ad.id);
+    await p2p.attachContractDeal({ tradeId: trade.id, actorId: SELLER, deal: deal() });
+    await ledger.post(
+      recipes.escrowLock({ tradeId: trade.id, sellerId: SELLER, buyerId: BUYER, assetId: ASSET, amount: parseAmount('20') }),
+    );
+
+    expect(await p2p.escrowIntegrity()).toEqual({
+      ok: false,
+      drift: [{ tradeId: trade.id, sellerId: SELLER, asset: ASSET, expected: '0', actual: '20' }],
+    });
+  });
+
   it('the contract’s release completes the order once, with no ledger post', async () => {
     const { id } = await offer();
     const trade = await takeContract(id);
