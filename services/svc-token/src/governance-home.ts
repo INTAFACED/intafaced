@@ -456,6 +456,7 @@ export async function editGovernanceDraft(
   input: {
     proposalId: string;
     authorId: string;
+    asAdmin?: boolean;
     title?: string;
     bodyMd?: string;
     discussionLink?: string;
@@ -479,7 +480,8 @@ export async function editGovernanceDraft(
       `;
       const row = rows[0];
       if (!row) throw new TokenError(`Proposal ${input.proposalId} not found`, 'token.proposal_not_found');
-      if (row.author_id !== input.authorId) throw new TokenError('You do not have access to this', 'token.proposal_not_allowed');
+      if (row.author_id !== input.authorId && input.asAdmin !== true)
+        throw new TokenError('You do not have access to this', 'token.proposal_not_allowed');
       if (row.status !== 'draft') throw new TokenError('That proposal can no longer be edited', 'token.proposal_not_editable');
 
       const nextTitle = title === undefined ? (row.title ?? null) : title;

@@ -135,7 +135,7 @@ export function createOpsApprovalClient(
     baseUrl,
     internalSecret,
     fail: (message) => new OpsError(OPS_APPROVAL_UNWIRED, message),
-    ...(s2s ? { s2s } : {}),
+    s2s,
   });
 }
 
