@@ -870,6 +870,8 @@ impl CoursePurchases<'_> {
         Ok(claimed.is_some())
     }
 
+    /// Writes a failed post's answer only while the purchase is still in the state this poster read: a poster whose
+    /// ledger call outlived the deadline finds another poster's answer already written, and reads it instead.
     fn record_failed_post(
         &self,
         row: &PurchaseRow,
@@ -881,13 +883,13 @@ impl CoursePurchases<'_> {
                 c,
                 &format!(
                     "UPDATE academy.course_purchases SET post_state = $1, post_reason = $2, updated_at = now() \
-                     WHERE id = $3::text::uuid RETURNING {}",
+                     WHERE id = $3::text::uuid AND state = $4 RETURNING {}",
                     columns()
                 ),
-                &[&state, &reason, &row.id],
+                &[&state, &reason, &row.id, &row.state],
             )
         })?;
-        Ok(after.unwrap_or_else(|| row.clone()))
+        after.map_or_else(|| self.reread(row), Ok)
     }
 
     fn failed_answer(
