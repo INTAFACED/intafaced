@@ -2039,6 +2039,11 @@ export const P2P_OFFER = z.object({
    * prices this pair (the ad then cannot be priced or taken). Absent on fixed-price ads and on single-offer reads.
    */
   referencePrice: amountString.nullable().optional(),
+  /**
+   * P-ads-merchant-03. Board reads only, floating ads only: the price the ad trades at now, the reference times its
+   * multiplier, as an exact decimal; null when there is no reference. Absent where `referencePrice` is.
+   */
+  resolvedPrice: amountString.nullable().optional(),
   methods: z.array(jsonValueSchema),
   /**
    * P-disputes-security-09: the listed methods whose money arrives within a settlement window, with the longest window
@@ -2056,8 +2061,11 @@ export const P2P_OFFER = z.object({
   autoReply: z.string(),
   terms: z.string(),
   status: z.enum(P2P_OFFER_STATUSES),
-  /** P-ads-merchant-18: why the service paused the ad (`method_removed`); null when active, closed or paused by hand. */
-  pauseReason: z.enum(['method_removed']).nullable(),
+  /**
+   * Why the service paused the ad: `method_removed` (P-ads-merchant-18), or `price_out_of_range` (P-ads-merchant-03: its
+   * price sits outside the owner's band around the reference); null when active, closed or paused by hand.
+   */
+  pauseReason: z.enum(['method_removed', 'price_out_of_range']).nullable(),
   /** P-ads-merchant-06: why the ad is closed (`by_you`, `sold_out`); null when not closed or closed before reasons. */
   closeReason: z.enum(['by_you', 'sold_out']).nullable(),
   /** P-ads-merchant-07: `public` (on the board) or `private` (by share link only). */
@@ -2079,10 +2087,11 @@ const offerFigures = z.object({
   maxAmount: unsignedAmountSchema,
   remainingAmount: unsignedAmountSchema,
   referencePrice: unsignedAmountSchema.nullable().optional(),
+  resolvedPrice: unsignedAmountSchema.nullable().optional(),
 });
 const offerAccept = {
   figures: {
-    says: 'the asset is 1 to 16 characters and price, minAmount, maxAmount, remainingAmount and referencePrice are unsigned amounts',
+    says: 'the asset is 1 to 16 characters and price, minAmount, maxAmount, remainingAmount referencePrice and resolvedPrice are unsigned amounts',
     holds: (reply: unknown) => offerFigures.safeParse(reply).success,
   },
 };
@@ -2577,6 +2586,7 @@ export const P2P_OFFERS_RESUME = defineProcedure({
     ...OWN_ACTIVE_OFFER,
     ...SELL_LOCK,
     'p2p.reference_price_unavailable': 'BAD_REQUEST',
+    'p2p.price_out_of_range': 'BAD_REQUEST',
     'p2p.floating_not_allowed_for_method': 'BAD_REQUEST',
     'p2p.offer_method_no_destination': 'BAD_REQUEST',
   }),

@@ -72,10 +72,18 @@ export function OfferPrice({ offer }: { offer: Offer }) {
           </span>
           <PayAmount value={offer.price} unit={t('multiplier')} label={t('referenceFactor')} />
           {offer.referencePrice ? (
-            <span className="lt-hint">
-              <Copy k="referencePrice" />{' '}
-              <PayAmount value={offer.referencePrice} unit={`${offer.fiatCurrency} / ${offer.asset}`} label={t('referencePrice')} />
-            </span>
+            <>
+              {offer.resolvedPrice ? (
+                <span data-testid="p2p-offer-resolved-price">
+                  <Copy k="resolvedPrice" />{' '}
+                  <PayAmount value={offer.resolvedPrice} unit={`${offer.fiatCurrency} / ${offer.asset}`} label={t('resolvedPrice')} />
+                </span>
+              ) : null}
+              <span className="lt-hint">
+                <Copy k="referencePrice" />{' '}
+                <PayAmount value={offer.referencePrice} unit={`${offer.fiatCurrency} / ${offer.asset}`} label={t('referencePrice')} />
+              </span>
+            </>
           ) : offer.referencePrice === null ? (
             <span className="lt-hint" data-testid="p2p-offer-needs-feed">
               <Copy k="needsFeed" params={{ fiat: offer.fiatCurrency, asset: offer.asset }} />
@@ -904,6 +912,13 @@ function PausedOffers({
 
 function PauseReason({ offer }: { offer: Offer }) {
   const { t } = offerCopy.useCopy();
+  if (offer.pauseReason === 'price_out_of_range') {
+    return (
+      <p className="lt-hint" data-testid="pause-reason">
+        {t('pausedPriceOutOfRange', { fiat: offer.fiatCurrency, asset: offer.asset })}
+      </p>
+    );
+  }
   if (offer.pauseReason !== 'method_removed') return <p className="lt-hint">{t('pausedByYou')}</p>;
   return (
     <p className="lt-hint" data-testid="pause-reason">

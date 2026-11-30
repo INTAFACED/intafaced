@@ -542,3 +542,28 @@ export async function sweepP2p() {
   if (res.status !== 200) throw new Error(`svc-p2p sweep door refused: ${res.status} ${JSON.stringify(answer).slice(0, 300)}`);
   return answer;
 }
+
+/**
+ * Publishes a TEST reference price for one pair on svc-p2p, or none (`price` null), through its signed TEST reference
+ * door (svc-p2p `test-reference-door.ts`, open on the local stack only). Anything but a 200 fails the step with the answer.
+ */
+export async function testReference(pair, price) {
+  gates ??= await import('../../../../tooling/scripts/local-test-gates.mjs');
+  operatorCtx ??= await gates.makeContext({ log: () => {} });
+  const ctx = operatorCtx;
+  const raw = JSON.stringify({ pair, price });
+  const res = await fetch(`${ctx.url('p2p')}/internal/test/p2p-reference`, {
+    method: 'POST',
+    redirect: 'error',
+    headers: {
+      'content-type': 'application/json',
+      ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
+    },
+    body: raw,
+    signal: AbortSignal.timeout(30_000),
+  });
+  const answer = await res.json().catch(() => null);
+  if (res.status !== 200)
+    throw new Error(`svc-p2p TEST reference door refused ${pair}: ${res.status} ${JSON.stringify(answer).slice(0, 300)}`);
+  return answer;
+}
