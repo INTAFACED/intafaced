@@ -129,6 +129,36 @@ pub fn loan_cols(l: &str) -> String {
 /// How many columns [`loan_cols`] selects.
 pub const LOAN_COL_COUNT: usize = 15;
 
+/// Every open loan, oldest first, read `batch` at a time: each page starts after the last loan the one before it
+/// returned (`opened_at`, then `id`), so a job that walks the pages reaches every open loan, not only the first batch.
+pub fn open_loans(c: &mut impl GenericClient, batch: i64) -> Result<Vec<Loan>, Refusal> {
+    let mut out: Vec<Loan> = Vec::new();
+    loop {
+        let after = out.last().map(|l| l.id.clone());
+        let page = c
+            .query(
+                &format!(
+                    "SELECT {} FROM bank.loans
+                      WHERE status IN ('active', 'margin_call', 'liquidating')
+                        AND ($2::text IS NULL
+                          OR (opened_at, id) > (SELECT opened_at, id FROM bank.loans WHERE id = $2::text::uuid))
+                      ORDER BY opened_at ASC, id ASC LIMIT $1",
+                    loan_cols("")
+                ),
+                &[&batch, &after],
+            )
+            .map_err(|e| pg(&e))?
+            .iter()
+            .map(Loan::from_row)
+            .collect::<Result<Vec<_>, _>>()?;
+        let full = i64::try_from(page.len()).unwrap_or(i64::MAX) >= batch;
+        out.extend(page);
+        if !full {
+            return Ok(out);
+        }
+    }
+}
+
 impl Loan {
     /// `toLoan`.
     pub fn from_row(r: &Row) -> Result<Loan, Refusal> {

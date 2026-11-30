@@ -14,7 +14,7 @@ use service_kit::time::Instant;
 
 use super::apply::{liquidation_price, minimum_collateral, origination_fee, quote_value};
 use super::model::{
-    self, Debt, LOAN_COL_COUNT, Loan, Product, loan, loan_cols, outstanding, product,
+    self, Debt, LOAN_COL_COUNT, Loan, Product, loan, loan_cols, open_loans, outstanding, product,
 };
 use super::ports::Deps;
 use super::prices::{QuotedMark, acceptable_for_marking};
@@ -1830,7 +1830,8 @@ pub struct AccrueReport {
     pub failures: Vec<AccrueFailure>,
 }
 
-/// `accrueAll`: every open loan, oldest first, one bad loan never stopping the rest; failures returned, not swallowed.
+/// `accrueAll`: every open loan, oldest first, read `limit` loans a page, one bad loan never stopping the rest; failures
+/// returned, not swallowed.
 pub fn accrue_all(
     d: &Deps<'_>,
     until: Instant,
@@ -1843,16 +1844,10 @@ pub fn accrue_all(
         10_000,
         "loans.accrueAll",
     )?;
-    let ids: Vec<String> = with(d.store, |c| {
-        c.query(
-            "SELECT id::text FROM bank.loans WHERE status IN ('active', 'margin_call', 'liquidating') ORDER BY opened_at ASC LIMIT $1",
-            &[&batch],
-        )
-        .map_err(|e| pg(&e))?
-        .iter()
-        .map(|r| r.try_get(0).map_err(|e| pg(&e)))
-        .collect()
-    })?;
+    let ids: Vec<String> = with(d.store, |c| open_loans(c, batch))?
+        .into_iter()
+        .map(|l| l.id)
+        .collect();
     let mut report = AccrueReport {
         results: Vec::new(),
         failures: Vec::new(),
