@@ -820,6 +820,39 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
     }
   });
 
+  it('a silent refresh for another user while Use is pending drops the switch, and the next Use is not refused', async () => {
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { controller, ask, tab } = build(
+      (n) => ok(n === 1 ? session('main1', 60_000) : { ...session('other' + n, 60_000), userId: OTHER_USER }),
+      async (main) => {
+        if (main.accessToken === 'main1') await pending;
+        const answer = asked(main);
+        return main.accessToken === 'main1' ? answer : { ...answer, data: { ...answer.data, userId: OTHER_USER } };
+      },
+    );
+    try {
+      await controller.start();
+      await vi.advanceTimersByTimeAsync(29_000);
+      const switching = controller.enterSubAccount(SUB);
+      await vi.advanceTimersByTimeAsync(2_000);
+      release();
+      const result = await switching;
+      expect(result.ok).toBe(false);
+      expect(ask.mock.calls.map(([main]) => main.accessToken)).toEqual(['main1']);
+      expect(controller.getState().session).toMatchObject({ accessToken: 'other2', userId: OTHER_USER });
+      expect(controller.getState().session?.subAccountId).toBeUndefined();
+      expect(tab.value).toBeNull();
+      const again = await controller.enterSubAccount(SUB);
+      expect(again.ok).toBe(true);
+      expect(ask.mock.calls.at(-1)?.[0].accessToken).toBe('other2');
+    } finally {
+      controller.stop();
+    }
+  });
+
   it('a silent refresh keeps acting as the sub-account on the rotated token; other tabs get the main token only', async () => {
     const { controller, posted } = build((n) => ok(session('main' + n, 60_000)));
     await controller.start();
