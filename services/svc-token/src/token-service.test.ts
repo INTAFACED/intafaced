@@ -2399,6 +2399,7 @@ describe('svc-token money PG-hard', () => {
 
         expect(formatAmount((await ledger.balance(rewardsEngine('TST'))).amount)).toBe(formatAmount(minted));
         expect(formatAmount((await ledger.balance(rewardsEngine('IFC'))).amount)).toBe('0');
+        expect(await sql`SELECT epoch FROM token.emission_epochs WHERE epoch = 0 AND closed = true`).toHaveLength(1);
       });
     });
 
