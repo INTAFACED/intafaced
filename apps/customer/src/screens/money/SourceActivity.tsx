@@ -34,6 +34,8 @@ import { sourcesCopy } from './activity-sources-copy';
 import { CopiedFees } from './CopiedFees';
 import { detailHref } from './activity-detail';
 import { TaxEffects } from './TaxEffects';
+import { CsvExport } from './CsvExport';
+import { sourceCsv } from './activity-csv';
 
 type T = ReturnType<typeof sourcesCopy.useCopy>['t'];
 
@@ -274,6 +276,17 @@ function Sources({
           />
         ) : null}
       </div>
+      <CsvExport
+        kind="activity"
+        count={shown.length}
+        make={() =>
+          sourceCsv(
+            shown,
+            (line) => titleOf(line, t),
+            (line) => stateWord(line, t),
+          )
+        }
+      />
       {/* J-portfolio-03 #7 on the launch model: the list's types grouped by tax effect, by the bank's map, as the ledger list does. */}
       {!source ? <TaxEffects /> : null}
       {shown.length === 0 && !anyReading && refusal ? (
