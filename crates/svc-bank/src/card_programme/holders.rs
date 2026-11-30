@@ -926,11 +926,14 @@ fn reassign_owner(
             "The card already belongs to that cardholder (bank.card_reassign_same)",
         ));
     }
+    // Open while the settled captures and reversals don't yet cover the hold: a partial capture whose reversal leg
+    // failed still holds its remainder for the first holder (#10326).
     let open: i64 = tx
         .query(
             "SELECT count(*)::int8 FROM bank.card_authorizations a \
               WHERE a.card_id = $1::text::uuid AND a.decision = 'approved' \
-                AND NOT EXISTS (SELECT 1 FROM bank.card_settlements s WHERE s.authorization_id = a.id AND s.status = 'settled')",
+                AND a.amount > COALESCE((SELECT SUM(s.amount) FROM bank.card_settlements s \
+                                          WHERE s.authorization_id = a.id AND s.status = 'settled'), 0)",
             &[&card_id],
         )
         .map_err(|e| pg(&e))?
