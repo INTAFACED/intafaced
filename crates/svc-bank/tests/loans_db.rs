@@ -824,3 +824,43 @@ fn a_repayment_the_borrower_cannot_fund_fails_without_corrupting_the_loan() {
     assert_eq!(status.as_deref(), Some("rejected"));
     assert_eq!(fmt(k.debt(&l.id).total), "5000");
 }
+
+#[test]
+fn same_id_open_retry_adopts_a_booked_draw_after_the_mark_falls() {
+    let Some(k) = kit() else { return };
+    let lossy = open_with_lost_draw_reply(&k);
+    let pending = k.loan(LOAN_ID);
+    assert_eq!(pending.status, "pending");
+    assert_eq!(k.ledger.available(BORROWER, "USDT"), "5000");
+
+    // BTC falls to 8000 after the draw booked: 5000 against 1 BTC is 62.5%, above the product's 50% cap.
+    k.prices.btc("8000");
+    let replay = service::open(
+        &deps(&k, &lossy),
+        &open_ask(&pending.product_id, "1", "5000"),
+    );
+    let opened = replay.unwrap_or_else(|e| panic!("{}", message(&e)));
+    assert_eq!(opened.loan.status, "active");
+    assert_eq!(lossy.posts(), 1);
+}
+
+#[test]
+fn same_id_open_retry_without_a_booked_draw_re_checks_the_ltv_and_posts_no_draw() {
+    let Some(k) = kit() else { return };
+    k.fund(BORROWER, "BTC", "1");
+    let p = k.product();
+    // No reserve: the collateral locks, the draw is refused, and the loan sits pending with no draw booked.
+    open_pending(&k, &p.id);
+    assert_eq!(k.status(LOAN_ID), "pending");
+    k.fund_reserve("USDT", "100000");
+
+    k.prices.btc("8000");
+    let e = k
+        .open_as(BORROWER, LOAN_ID, &p.id, "1", "5000")
+        .err()
+        .unwrap();
+    assert_eq!(code(&e), "bank.ltv_exceeded");
+    assert_eq!(k.status(LOAN_ID), "pending");
+    assert_eq!(keyed(&k, "bank.loan.draw:"), 0);
+    assert_eq!(k.ledger.available(BORROWER, "USDT"), "0");
+}

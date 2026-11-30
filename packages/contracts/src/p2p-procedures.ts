@@ -1125,6 +1125,7 @@ const QUOTE_CHECKS = {
   'p2p.offer_not_active': 'BAD_REQUEST',
   'p2p.self_trade': 'FORBIDDEN',
   'p2p.blocked': 'FORBIDDEN',
+  'p2p.requirement_not_met': 'FORBIDDEN',
   'p2p.invalid_security_change_lock': 'PRECONDITION_FAILED',
   'p2p.security_change_lock_unwired': 'PRECONDITION_FAILED',
   'p2p.take_refused': 'BAD_REQUEST',
@@ -2000,6 +2001,25 @@ export const P2P_MAX_BULK_OFFERS = 100;
 export const P2P_OFFER_STATUSES = ['active', 'paused', 'closed'] as const;
 
 /** One ad as svc-p2p answers it. `methods` are the method ids or `{ id }` objects the ad was posted with, kept as sent. */
+/**
+ * P-ads-merchant-04: what a taker must have to take an ad, set by its advertiser at post: a verification level, a number
+ * of finished orders and a completion rate (percent, at most two places). A taker below one is refused at take
+ * `p2p.requirement_not_met` with the check, their value and the target.
+ */
+export const P2P_TAKER_REQUIREMENTS = z
+  .object({
+    minKycTier: z.enum(['basic', 'full', 'institutional']).optional(),
+    minCompletedOrders: z
+      .string()
+      .regex(/^\d{1,9}$/)
+      .optional(),
+    minCompletionRatePct: z
+      .string()
+      .regex(/^(?:100(?:\.0{1,2})?|\d{1,2}(?:\.\d{1,2})?)$/)
+      .optional(),
+  })
+  .strict();
+
 export const P2P_OFFER = z.object({
   id: z.string().guid(),
   makerId: z.string(),
@@ -2030,6 +2050,10 @@ export const P2P_OFFER = z.object({
   acceptsNonInstant: z.boolean(),
   /** P-trade-orders-15: the ad's own release window in seconds, or null when it keeps the published release clock. */
   releaseWindowSeconds: z.number().int().positive().nullable(),
+  /** P-ads-merchant-04: what a taker must have to take the ad, or null when it asks nothing more. */
+  takerRequirements: P2P_TAKER_REQUIREMENTS.nullable(),
+  /** P-ads-merchant-04: the advertiser's greeting to a taker, screened like the terms; '' when the ad has none. */
+  autoReply: z.string(),
   terms: z.string(),
   status: z.enum(P2P_OFFER_STATUSES),
   /** P-ads-merchant-18: why the service paused the ad (`method_removed`); null when active, closed or paused by hand. */
@@ -2144,6 +2168,7 @@ const REFUSALS_POST = {
   'p2p.buying_restricted': 'CONFLICT',
   'p2p.unsupported_fiat': 'BAD_REQUEST',
   'p2p.offer_methods_required': 'BAD_REQUEST',
+  'p2p.methods_over_cap': 'BAD_REQUEST',
   'p2p.instrument_method_unknown': 'BAD_REQUEST',
   'p2p.floating_not_allowed_for_method': 'BAD_REQUEST',
   'p2p.offer_method_no_destination': 'BAD_REQUEST',
@@ -2200,6 +2225,10 @@ export const P2P_OFFERS_CREATE = defineProcedure({
       advertiserTermsVersion: z.string().min(1).max(64).optional(),
       /** P-trade-orders-15: this ad's release window in seconds; outside 60 s and the release clock it refuses. */
       releaseWindowSeconds: z.number().int().positive().optional(),
+      /** P-ads-merchant-04: what a taker must have; absent or empty asks nothing more. */
+      takerRequirements: P2P_TAKER_REQUIREMENTS.optional(),
+      /** P-ads-merchant-04: the advertiser's greeting to a taker, screened by the content rules like the terms. */
+      autoReply: z.string().max(500).optional(),
     })
     .refine((value) => value.offerId !== undefined || value.idempotencyKey !== undefined, {
       message: 'p2p.idempotency_key_required',
@@ -2319,7 +2348,7 @@ export const P2P_OFFERS_PAGE = defineProcedure({
 
 /**
  * One ad. P-ads-merchant-07: a private ad reads as not there to everyone but its maker unless the caller sends a live
- * share token for it; an ended or withdrawn link says so. guard: merchantApi.
+ * share token for it; an ended or withdrawn link says so. A blocked pair is refused `p2p.blocked`, either direction. guard: merchantApi.
  */
 export const P2P_OFFERS_GET = defineProcedure({
   ...base,
@@ -2332,6 +2361,7 @@ export const P2P_OFFERS_GET = defineProcedure({
     'p2p.offer_private': 'NOT_FOUND',
     'p2p.share_link_revoked': 'CONFLICT',
     'p2p.share_link_expired': 'CONFLICT',
+    'p2p.blocked': 'FORBIDDEN',
   }),
   input: z.object({ offerId: z.string().guid(), shareToken: P2P_SHARE_TOKEN.optional() }),
   output: P2P_OFFER,

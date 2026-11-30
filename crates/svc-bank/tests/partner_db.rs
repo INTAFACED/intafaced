@@ -637,3 +637,56 @@ fn open_ages_no_personal_request_that_is_settled_or_claimed_by_a_pay() {
         );
     }
 }
+
+/// #10063: a usage payment already made is answered as made while the posting freeze is on, and nothing moves again.
+#[test]
+fn a_usage_payment_already_made_is_answered_as_made_while_the_posting_freeze_is_on() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, false);
+    partner_held(&b, ADA);
+    let body = format!(
+        r#"{{"action":"collect","userId":"{ADA}","assetId":"EUR","amount":"10","chargeKey":"agent.usage:s1:frozen-replay-1"}}"#
+    );
+    let pay = |body: &str| {
+        send(
+            &b,
+            "POST",
+            "/internal/agents/usage-payment",
+            body,
+            signed("svc-agents", body),
+        )
+    };
+    let (status, first) = pay(&body);
+    assert_eq!(status, 200, "{}", first.compact());
+    assert_eq!(
+        first.get("ok"),
+        Some(&Json::Bool(true)),
+        "{}",
+        first.compact()
+    );
+    assert_eq!(book(&b, ADA), (2, "\"90\"".to_owned()));
+
+    b.freeze.to(Reading::Read(false, Some("person")));
+    let (status, replay) = pay(&body);
+    assert_eq!(status, 200, "{}", replay.compact());
+    assert_eq!(replay, first, "{}", replay.compact());
+    assert_eq!(book(&b, ADA), (2, "\"90\"".to_owned()));
+
+    // A new charge under the freeze is still refused, and nothing moves.
+    let other = body.replace("frozen-replay-1", "frozen-replay-2");
+    let (status, refused) = pay(&other);
+    assert_eq!(status, 200, "{}", refused.compact());
+    assert_eq!(
+        refused.get("reason"),
+        Some(&Json::str("posting_frozen")),
+        "{}",
+        refused.compact()
+    );
+    assert_eq!(book(&b, ADA), (2, "\"90\"".to_owned()));
+
+    // The same key on other terms is no payment made: it is not answered as one.
+    let changed = body.replace(r#""amount":"10""#, r#""amount":"11""#);
+    let (status, _) = pay(&changed);
+    assert_eq!(status, 503);
+    assert_eq!(book(&b, ADA), (2, "\"90\"".to_owned()));
+}

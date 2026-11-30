@@ -6,6 +6,7 @@ import type { Sql } from 'postgres';
 import { MemoryEventBus } from '@intafaced/events';
 import { MemoryLedger } from '@intafaced/ledger-client';
 import { TokenService } from './token-service.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 /**
  * The migration used to insert a supply, an emission amount, a buyback split,
@@ -28,7 +29,7 @@ function blankParamsSql(row: Record<string, unknown>): Sql {
 }
 
 function service(row: Record<string, unknown>) {
-  return new TokenService(blankParamsSql(row), new MemoryLedger(), new MemoryEventBus('svc-token'), {
+  return new TokenService(blankParamsSql(row), tokenLedgerOver(new MemoryLedger()), new MemoryEventBus('svc-token'), {
     assetId: 'IFC',
     loadParamsFromDb: true,
     feeScheduleTtlMs: 0,

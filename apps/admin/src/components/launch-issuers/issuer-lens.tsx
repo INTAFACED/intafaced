@@ -176,9 +176,9 @@ export function IssuerLens({ read, userId }: { read: IssuerLensRead; userId: str
           </table>
         )}
         <div className="dk-row">
-          <label>
-            Issuer
-            <select value={issuerId} onChange={(e) => (setIssuerId(e.target.value), setState(''))}>
+          <div className="adm-field">
+            <label htmlFor="il-issuer">Issuer</label>
+            <select id="il-issuer" className="adm-select" value={issuerId} onChange={(e) => (setIssuerId(e.target.value), setState(''))}>
               <option value="">Choose</option>
               {issuers.map((i) => (
                 <option key={i.id} value={i.id}>
@@ -187,22 +187,22 @@ export function IssuerLens({ read, userId }: { read: IssuerLensRead; userId: str
               ))}
               <option value="+">A new issuer</option>
             </select>
-          </label>
+          </div>
           {adding ? (
             <>
-              <label>
-                New issuer id
-                <input value={newId} onChange={(e) => setNewId(e.target.value)} />
-              </label>
-              <label>
-                New issuer name
-                <input value={newName} onChange={(e) => setNewName(e.target.value)} />
-              </label>
+              <div className="adm-field">
+                <label htmlFor="il-new-issuer-id">New issuer id</label>
+                <input id="il-new-issuer-id" className="adm-input" value={newId} onChange={(e) => setNewId(e.target.value)} />
+              </div>
+              <div className="adm-field">
+                <label htmlFor="il-new-issuer-name">New issuer name</label>
+                <input id="il-new-issuer-name" className="adm-input" value={newName} onChange={(e) => setNewName(e.target.value)} />
+              </div>
             </>
           ) : (
-            <label>
-              Next state
-              <select value={state} onChange={(e) => setState(e.target.value)} disabled={!chosen}>
+            <div className="adm-field">
+              <label htmlFor="il-next-state">Next state</label>
+              <select id="il-next-state" className="adm-select" value={state} onChange={(e) => setState(e.target.value)} disabled={!chosen}>
                 <option value="">Choose</option>
                 {nextStates.map((s) => (
                   <option key={s} value={s}>
@@ -210,7 +210,7 @@ export function IssuerLens({ read, userId }: { read: IssuerLensRead; userId: str
                   </option>
                 ))}
               </select>
-            </label>
+            </div>
           )}
         </div>
         <ControlDesk
@@ -270,9 +270,9 @@ export function IssuerLens({ read, userId }: { read: IssuerLensRead; userId: str
           </table>
         )}
         <div className="dk-row">
-          <label>
-            Launch
-            <select value={eventId} onChange={(e) => setEventId(e.target.value)}>
+          <div className="adm-field">
+            <label htmlFor="il-launch">Launch</label>
+            <select id="il-launch" className="adm-select" value={eventId} onChange={(e) => setEventId(e.target.value)}>
               <option value="">Choose</option>
               {events.map((e) => (
                 <option key={e.id} value={e.id}>
@@ -280,10 +280,10 @@ export function IssuerLens({ read, userId }: { read: IssuerLensRead; userId: str
                 </option>
               ))}
             </select>
-          </label>
-          <label>
-            Move to
-            <select value={to} onChange={(e) => setTo(e.target.value)}>
+          </div>
+          <div className="adm-field">
+            <label htmlFor="il-move-to">Move to</label>
+            <select id="il-move-to" className="adm-select" value={to} onChange={(e) => setTo(e.target.value)}>
               <option value="">Choose</option>
               {LAUNCH_MOVE_TARGETS.map((s) => (
                 <option key={s} value={s}>
@@ -291,7 +291,7 @@ export function IssuerLens({ read, userId }: { read: IssuerLensRead; userId: str
                 </option>
               ))}
             </select>
-          </label>
+          </div>
         </div>
         <ControlDesk
           key="launch-move"

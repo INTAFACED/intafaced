@@ -46,18 +46,18 @@ function MailNotice({ action }: { action: string }) {
   );
 }
 
-function CourseSelect({ name, label }: { name: string; label: string }) {
+function CourseSelect({ id, name, label }: { id: string; name: string; label: string }) {
   return (
-    <label>
-      {label}
-      <select name={name} aria-label={label} defaultValue="foundations">
+    <div className="adm-field">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} className="adm-select" name={name} aria-label={label} defaultValue="foundations">
         {COURSES.map((c) => (
           <option key={c.slug} value={c.slug}>
             {c.title}
           </option>
         ))}
       </select>
-    </label>
+    </div>
   );
 }
 
@@ -128,15 +128,20 @@ export function EnrolmentDesk({ initial }: { initial: EnrolmentView }) {
             });
           }}
         >
-          <CourseSelect name="path" label="Course" />
-          <label>
-            Addresses
-            <textarea name="addresses" rows={8} aria-label="Addresses, one per line" />
-          </label>
-          <label>
-            Reason
-            <input name="reason" aria-label="Reason for the bulk enrolment" />
-          </label>
+          <CourseSelect id="enrol-bulk-course" name="path" label="Course" />
+          <div className="adm-field">
+            <label htmlFor="enrol-bulk-addresses">Addresses</label>
+            <textarea id="enrol-bulk-addresses" className="adm-textarea" name="addresses" rows={8} aria-label="Addresses, one per line" />
+          </div>
+          <div className="adm-field">
+            <label htmlFor="enrol-reason-for-the-bulk-enrolment">Reason</label>
+            <input
+              id="enrol-reason-for-the-bulk-enrolment"
+              className="adm-input"
+              name="reason"
+              aria-label="Reason for the bulk enrolment"
+            />
+          </div>
           <button type="submit" className="adm-btn" disabled={bulk.busy}>
             Enrol everyone
           </button>
@@ -186,15 +191,15 @@ export function EnrolmentDesk({ initial }: { initial: EnrolmentView }) {
             void one.send({ op: 'staffEnrol', path: field(form, 'path'), learner: field(form, 'learner'), reason: field(form, 'reason') });
           }}
         >
-          <label>
-            Whole email or handle
-            <input name="learner" aria-label="Learner email or handle" />
-          </label>
-          <CourseSelect name="path" label="Course" />
-          <label>
-            Reason
-            <input name="reason" aria-label="Reason for the enrolment" />
-          </label>
+          <div className="adm-field">
+            <label htmlFor="enrol-learner-email-or-handle">Whole email or handle</label>
+            <input id="enrol-learner-email-or-handle" className="adm-input" name="learner" aria-label="Learner email or handle" />
+          </div>
+          <CourseSelect id="enrol-one-course" name="path" label="Course" />
+          <div className="adm-field">
+            <label htmlFor="enrol-reason-for-the-enrolment">Reason</label>
+            <input id="enrol-reason-for-the-enrolment" className="adm-input" name="reason" aria-label="Reason for the enrolment" />
+          </div>
           <button type="submit" className="adm-btn" disabled={one.busy}>
             Enrol learner
           </button>
@@ -262,15 +267,15 @@ export function EnrolmentDesk({ initial }: { initial: EnrolmentView }) {
             void invite.send({ op: 'invite', path: field(form, 'path'), address: field(form, 'address'), reason: field(form, 'reason') });
           }}
         >
-          <label>
-            Email address
-            <input name="address" aria-label="Address to invite" />
-          </label>
-          <CourseSelect name="path" label="Course" />
-          <label>
-            Reason
-            <input name="reason" aria-label="Reason for the invitation" />
-          </label>
+          <div className="adm-field">
+            <label htmlFor="enrol-address-to-invite">Email address</label>
+            <input id="enrol-address-to-invite" className="adm-input" name="address" aria-label="Address to invite" />
+          </div>
+          <CourseSelect id="enrol-invite-course" name="path" label="Course" />
+          <div className="adm-field">
+            <label htmlFor="enrol-reason-for-the-invitation">Reason</label>
+            <input id="enrol-reason-for-the-invitation" className="adm-input" name="reason" aria-label="Reason for the invitation" />
+          </div>
           <button type="submit" className="adm-btn" disabled={invite.busy}>
             Invite
           </button>
@@ -326,18 +331,24 @@ export function EnrolmentDesk({ initial }: { initial: EnrolmentView }) {
             void tag.send({ op: 'bulkTag', learners: field(form, 'learners'), tag: field(form, 'tag'), reason: field(form, 'reason') });
           }}
         >
-          <label>
-            Learners
-            <textarea name="learners" rows={5} aria-label="Learners to tag, one email or handle per line" />
-          </label>
-          <label>
-            Tag
-            <input name="tag" aria-label="Tag" />
-          </label>
-          <label>
-            Reason
-            <input name="reason" aria-label="Reason for the tag" />
-          </label>
+          <div className="adm-field">
+            <label htmlFor="enrol-tag-learners">Learners</label>
+            <textarea
+              id="enrol-tag-learners"
+              className="adm-textarea"
+              name="learners"
+              rows={5}
+              aria-label="Learners to tag, one email or handle per line"
+            />
+          </div>
+          <div className="adm-field">
+            <label htmlFor="enrol-tag">Tag</label>
+            <input id="enrol-tag" className="adm-input" name="tag" aria-label="Tag" />
+          </div>
+          <div className="adm-field">
+            <label htmlFor="enrol-reason-for-the-tag">Reason</label>
+            <input id="enrol-reason-for-the-tag" className="adm-input" name="reason" aria-label="Reason for the tag" />
+          </div>
           <button type="submit" className="adm-btn" disabled={tag.busy}>
             Tag learners
           </button>
@@ -396,15 +407,15 @@ export function MailDesk({ initial }: { initial: MailView }) {
             });
         }}
       >
-        <CourseSelect name="path" label="Course" />
-        <label>
-          Subject
-          <input name="subject" aria-label="Subject" />
-        </label>
-        <label>
-          Message
-          <textarea name="body" rows={6} aria-label="Message" />
-        </label>
+        <CourseSelect id="enrol-mail-course" name="path" label="Course" />
+        <div className="adm-field">
+          <label htmlFor="enrol-subject">Subject</label>
+          <input id="enrol-subject" className="adm-input" name="subject" aria-label="Subject" />
+        </div>
+        <div className="adm-field">
+          <label htmlFor="enrol-message">Message</label>
+          <textarea id="enrol-message" className="adm-textarea" name="body" rows={6} aria-label="Message" />
+        </div>
         <button type="submit" className="adm-btn" disabled={mail.busy}>
           Send to participants
         </button>
@@ -516,9 +527,9 @@ export function ReportsDesk({ initial }: { initial: ReportsView }) {
           void ask.send({ op: 'requestExport', tag, key: `report:learners:${tag}:${n}` });
         }}
       >
-        <label>
-          Learners tagged
-          <select name="tag" aria-label="Filter by tag" defaultValue="">
+        <div className="adm-field">
+          <label htmlFor="enrol-filter-by-tag">Learners tagged</label>
+          <select id="enrol-filter-by-tag" className="adm-select" name="tag" aria-label="Filter by tag" defaultValue="">
             <option value="">Every learner</option>
             {view.tags.kind === 'ok' &&
               view.tags.data.map((t) => (
@@ -527,7 +538,7 @@ export function ReportsDesk({ initial }: { initial: ReportsView }) {
                 </option>
               ))}
           </select>
-        </label>
+        </div>
         <button type="submit" className="adm-btn" disabled={ask.busy}>
           Request export
         </button>

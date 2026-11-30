@@ -31,26 +31,49 @@ function wallClock(ms: number, timeZone: string): Wall {
 }
 
 const asUtc = (w: Wall) => Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute);
+const DAY = 86_400_000;
 const two = (n: number) => String(n).padStart(2, '0');
 
-/** A `datetime-local` value read in `timeZone`, as an ISO instant; null when it is not one. */
-export function zonedInputToIso(value: string, timeZone: string): string | null {
+/**
+ * A `datetime-local` value read in `timeZone`, as an ISO instant; null when it is not one. A wall clock an autumn clock
+ * change repeats names two instants: `'earlier'` (the default, as Temporal's "compatible") reads the first, `'later'`
+ * the second.
+ */
+export function zonedInputToIso(value: string, timeZone: string, occurrence: 'earlier' | 'later' = 'earlier'): string | null {
   const m = INPUT.exec(value);
   if (!m) return null;
   const wanted: Wall = { year: +m[1]!, month: +m[2]!, day: +m[3]!, hour: +m[4]!, minute: +m[5]! };
   try {
-    // Guess the instant as if the zone were UTC, then correct by the zone's offset at that instant (twice, for a guess
-    // that lands across an offset change).
-    let ms = asUtc(wanted);
-    for (let i = 0; i < 2; i += 1) ms -= asUtc(wallClock(ms, timeZone)) - asUtc(wanted);
-    // The instant must read back as the wall clock typed: 30 February, 24:00 or a time a clock change skips is no instant.
-    if (!Number.isFinite(ms)) return null;
-    const back = wallClock(ms, timeZone);
-    const same = (Object.keys(wanted) as (keyof Wall)[]).every((k) => back[k] === wanted[k]);
-    return same ? new Date(ms).toISOString() : null;
+    // Every instant that reads back as the wall clock typed lies within a day of it read as UTC, at one of the zone's
+    // offsets on either side; 30 February, 24:00 or a time a clock change skips reads back as none of them.
+    const guess = asUtc(wanted);
+    if (!Number.isFinite(guess)) return null;
+    const offsets = new Set([DAY, -DAY].map((d) => asUtc(wallClock(guess + d, timeZone)) - (guess + d)));
+    const found = [...offsets]
+      .map((offset) => guess - offset)
+      .filter((ms) => {
+        const back = wallClock(ms, timeZone);
+        return (Object.keys(wanted) as (keyof Wall)[]).every((k) => back[k] === wanted[k]);
+      })
+      .sort((a, b) => a - b);
+    const ms = occurrence === 'earlier' ? found[0] : found[found.length - 1];
+    return ms === undefined ? null : new Date(ms).toISOString();
   } catch {
     return null;
   }
+}
+
+/**
+ * A window's start and end typed in `timeZone`. The start reads as its first occurrence; the end too, unless only its
+ * second comes after the start: so "01:30 to 01:30" in the hour an autumn clock change repeats is the hour between the
+ * two, as the announcement form's default "this minute, for an hour" means.
+ */
+export function zonedWindowToIso(start: string, end: string, timeZone: string): { startsAt: string | null; endsAt: string | null } {
+  const startsAt = zonedInputToIso(start, timeZone);
+  const first = zonedInputToIso(end, timeZone);
+  const second = zonedInputToIso(end, timeZone, 'later');
+  const after = (iso: string | null) => startsAt !== null && iso !== null && Date.parse(iso) > Date.parse(startsAt);
+  return { startsAt, endsAt: !after(first) && after(second) ? second : first };
 }
 
 /** An instant as a `datetime-local` value in `timeZone`. */

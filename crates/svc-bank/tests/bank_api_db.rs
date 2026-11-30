@@ -985,3 +985,31 @@ fn webhook_recovery_respects_the_default_pass_cap() {
     assert_eq!(second.len(), 1);
     assert_eq!(receiver.posts.lock().unwrap().len(), 51);
 }
+
+/// A payment whose partner reply was lost (the debit already booked) is recovered on retry even if the rail was
+/// paused in between: the pause refusal is not a definite "never made" (#10264).
+#[test]
+fn lost_payment_reply_survives_a_rail_pause() {
+    let Some(db) = db() else { return };
+    let b = bank(&db);
+    let main = text(&start(&b).main, "id");
+    let switches = |body: &str| call(&b, OWNER, "testPartner.set", body).ok();
+    let key = "lost-payment-rail-pause";
+    let attempt = || pay(&b, OWNER, key, &main, "ach", "10");
+
+    switches(r#"{"bankRail":"test","nextReply":"lost"}"#);
+    assert_eq!(attempt().code(), "bank.partner_reply_lost");
+    let partner_key = bank_api::pay_key(OWNER, key);
+    assert_eq!(moves_under(&b, OWNER, &partner_key), 1);
+
+    switches(r#"{"bankRail":"none"}"#);
+    let _ = attempt();
+    switches(r#"{"bankRail":"test"}"#);
+
+    assert_eq!(text(&attempt().ok(), "state"), "pending");
+    assert_eq!(moves_under(&b, OWNER, &partner_key), 1);
+    assert_eq!(
+        text(&accounts_of(&b, OWNER, "standard")[0], "balance"),
+        "90"
+    );
+}

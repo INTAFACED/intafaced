@@ -13,6 +13,7 @@ import { BUYBACK_PLACE_PUBLISHED } from './buyback-trade-client.js';
 import { createTokenRouter } from './router.js';
 import { TokenService } from './token-service.js';
 import { reportBuybackRuns, type BuybackRunRow } from './treasury-view.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 /**
  * Stored buyback runs (the burn page). Each settled run is shown as stored and
@@ -158,7 +159,7 @@ describe('buyback runs read', () => {
   beforeEach(async () => {
     await sql`TRUNCATE token.buyback_runs RESTART IDENTITY CASCADE`;
     await sql`UPDATE token.token_params SET buyback_bps = NULL, burn_split_bps = NULL WHERE id = true`;
-    fromDb = new TokenService(sql, new MemoryLedger(), new MemoryEventBus('svc-token'), {
+    fromDb = new TokenService(sql, tokenLedgerOver(new MemoryLedger()), new MemoryEventBus('svc-token'), {
       assetId: 'IFC',
       loadParamsFromDb: true,
       feeScheduleTtlMs: 0,

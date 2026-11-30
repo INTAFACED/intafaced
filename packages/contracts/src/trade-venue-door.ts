@@ -380,6 +380,22 @@ export const venueChartCandlesReadSchema = venueCandlesReadSchema.extend({
 });
 export type VenueChartCandlesRead = z.infer<typeof venueChartCandlesReadSchema>;
 
+/**
+ * `/venue/price-history`: a perpetual's mark or index as the venue published it since a time, oldest first, public like
+ * the chart (J-charts-desk-01 #6 charts the mark from it). `series: null` with the venue's `reason` when it publishes none.
+ */
+export const venuePriceSampleSchema = z.object({ sampledAt: isoTime, price: decimalSchema });
+export const venuePriceHistoryReadSchema = z.object({
+  venueId: z.string(),
+  asOf: isoTime,
+  symbol: z.string(),
+  kind: z.enum(['mark', 'index']),
+  series: z.array(venuePriceSampleSchema).nullable(),
+  reason: z.string().nullable(),
+  test: z.boolean(),
+});
+export type VenuePriceHistoryRead = z.infer<typeof venuePriceHistoryReadSchema>;
+
 export const venueBalanceSchema = z.object({
   asset: z.string(),
   free: decimalSchema,

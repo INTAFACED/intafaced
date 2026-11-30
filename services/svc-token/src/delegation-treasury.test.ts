@@ -11,6 +11,7 @@ import { createTokenRouter } from './router.js';
 import { TokenError, TokenService } from './token-service.js';
 import { reportLastBuyback, reportTreasury, type TreasurySums } from './treasury-view.js';
 import { userCopy } from './user-copy.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 /**
  * MC-token-04. Delegation is unavailable because there is no chain service
@@ -206,7 +207,7 @@ describe('treasury view', () => {
               throw new Error(`treasuryView must not call ledger.${method}`);
             },
     });
-    const token = new TokenService(sql, ledger, new MemoryEventBus('svc-token'), {
+    const token = new TokenService(sql, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), {
       assetId: 'IFC',
       emission: DEFAULT_EMISSION_PARAMS,
       buyback: DEFAULT_BUYBACK_PARAMS,

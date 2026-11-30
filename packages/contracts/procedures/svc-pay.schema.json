@@ -17784,9 +17784,44 @@
                 "required": ["ruleId", "detail"],
                 "additionalProperties": false
               }
+            },
+            "claimedBy": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "claimedAt": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
-          "required": ["id", "merchantId", "paymentId", "paymentRef", "amount", "assetId", "status", "reason", "createdAt", "reasons"],
+          "required": [
+            "id",
+            "merchantId",
+            "paymentId",
+            "paymentRef",
+            "amount",
+            "assetId",
+            "status",
+            "reason",
+            "createdAt",
+            "reasons",
+            "claimedBy",
+            "claimedAt"
+          ],
           "additionalProperties": false
         }
       },
