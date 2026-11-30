@@ -593,6 +593,7 @@ fn resuming_a_capture_that_lost_its_reply_rounds_it_up_once_and_closes_a_used_up
     assert_eq!(text(&recovered, "held"), "0");
     assert_eq!(k.ledger.booked(&format!("withdraw.settle:{auth}")), 1);
     assert_eq!(in_space(&k, &space), "0.7");
+    assert_eq!(k.ledger.booked("bank.transfer."), 1);
     assert_eq!(k.ledger.available(HOLDER, "USDT"), "495");
     assert_eq!(
         row(
@@ -607,6 +608,23 @@ fn resuming_a_capture_that_lost_its_reply_rounds_it_up_once_and_closes_a_used_up
     assert_eq!(k.ledger.booked("bank.transfer."), 1);
     assert_eq!(in_space(&k, &space), "0.7");
     assert_eq!(k.ledger.total("USDT"), "500");
+}
+
+// #11887: resuming a capture that finished long ago rounds nothing up, even under a round-up rule made since.
+#[test]
+fn resuming_a_finished_capture_rounds_nothing_up_under_a_rule_made_since() {
+    let Some(k) = plain() else { return };
+    k.ledger.fund(HOLDER, "USDT", "500");
+    let c = card(&k);
+    authorize(&k, &c, "auth-1", "4.30").ok();
+    capture(&k, &c, "auth-1", "4.30").ok();
+    let space = round_up_into_space(&k, HOLDER, "1");
+
+    let resumed = resume(&k, &c, "auth-1").ok();
+    assert_eq!(text(&resumed, "held"), "0");
+    assert_eq!(k.ledger.booked("bank.transfer."), 0);
+    assert_eq!(in_space(&k, &space), "0");
+    assert_eq!(k.ledger.available(HOLDER, "USDT"), "495.7");
 }
 
 #[test]
