@@ -247,6 +247,7 @@ fn counts_completed_enrolled_and_not_enrolled_as_the_learner_goes_and_issues_the
 
 /// Two programme reads at once for a learner who has just finished it (#8907): both issue, one insert wins, and the
 /// other must read the winner's grant, never fail with `23505` on `cert_grants_idempotency_uq`.
+/// It is the one guard of this race (#9157): it replaced `reads_at_once_issue_one_certificate`, which let a read fail.
 #[test]
 fn reads_racing_to_issue_the_programme_certificate_all_answer_the_one_grant() {
     let Some((db, st)) = store() else { return };
