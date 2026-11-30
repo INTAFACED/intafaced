@@ -956,8 +956,6 @@ body[data-crm-view]:not([data-crm-view='enquiries']) .adm-skip-link {
   --if-text-on-accent: #11170a;
   --if-radius-md: 8px;
   --if-radius-lg: 14px;
-  --if-font-display: var(--adm-font-body), 'Inter', system-ui, sans-serif;
-  --if-font-body: var(--adm-font-body), 'Inter', system-ui, -apple-system, sans-serif;
   --if-phosphor: var(--if-accent);
   /*
    * tokens.css does not define --if-black / --if-glass*. Undefined --if-black
