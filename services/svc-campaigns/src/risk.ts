@@ -454,10 +454,13 @@ export class RiskService implements RewardGate {
         VALUES (${input.accountId}, 'appeal_decided', ${input.actor}, ${`${input.outcome}: ${input.reason}`})`;
       if (input.outcome === 'upheld') return [];
       await tx`UPDATE campaigns.risk_cases SET flagged = false, updated_at = now() WHERE account_id = ${input.accountId}`;
-      const freed = await tx<{ reward_key: string }[]>`
+      const freed = await tx<{ reward_key: string; hold_until: Date | null }[]>`
         UPDATE campaigns.reward_intents SET state = 'qualified', reason = NULL, updated_at = now()
-        WHERE account_id = ${input.accountId} AND state = 'review' RETURNING reward_key`;
+        WHERE account_id = ${input.accountId} AND state = 'review' RETURNING reward_key, hold_until`;
+      const now = this.now();
       for (const f of freed) {
+        const holdStillRunsToItsOwnCheck = f.hold_until !== null && f.hold_until > now;
+        if (holdStillRunsToItsOwnCheck) continue;
         await tx`INSERT INTO campaigns.redemption_attempts (reward_key, outcome) VALUES (${f.reward_key}, 'released')`;
       }
       return freed.map((f) => f.reward_key);
