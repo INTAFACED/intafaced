@@ -8,6 +8,7 @@
     "garden/no-source-text-test",
     "garden/no-runtime-swap",
     "garden/no-cross-feature-import",
+    "garden/no-raw-stream",
     "garden/no-bank-list"
   ],
   "fixes": {
