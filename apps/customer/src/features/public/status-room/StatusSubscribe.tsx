@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CHALLENGE,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_POLICY,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_SUBSCRIBE,
+} from '@intafaced/contracts/notify-status-page-procedures';
 import { Button, Checkbox, Field, Radio } from '@intafaced/ui/lit';
 import { useDataEnv } from '../../../data/hooks';
-import { readContract, writeContract } from '../../../shared/contract-call';
 import type { ApiResult } from '../../../shared/api';
-import { solveStatusChallenge, statusSubscribe, statusSubscriptionChallenge, statusSubscriptionPolicy, type StatusPage } from '../status';
+import type { ProcedureOutput } from '@intafaced/contracts/procedure';
+import { solveStatusChallenge, type StatusPage } from '../status';
 import { statusSubscribeCopy } from '../status-subscribe-copy';
 
-type Policy = Extract<Awaited<ReturnType<typeof readContract<typeof statusSubscriptionPolicy>>>, { ok: true }>['data'];
+type Policy = ProcedureOutput<typeof NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_POLICY>;
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Outcome = { kind: 'sent' } | { kind: 'pending' } | { kind: 'failed' } | { kind: 'refused'; refusal: Refusal };
 
@@ -29,7 +34,7 @@ export function StatusSubscribe({ components }: { components: StatusPage['compon
 
   async function loadPolicy() {
     setPolicyFailed(false);
-    const answer = await readContract(api, statusSubscriptionPolicy);
+    const answer = await api.call(NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_POLICY, undefined);
     if (answer.ok) setPolicy(answer.data);
     else setPolicyFailed(true);
   }
@@ -46,7 +51,7 @@ export function StatusSubscribe({ components }: { components: StatusPage['compon
     setBusy(true);
     setOutcome(null);
     abort.current = new AbortController();
-    const challenge = await writeContract(api, statusSubscriptionChallenge);
+    const challenge = await api.call(NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CHALLENGE, undefined);
     if (!challenge.ok) {
       setBusy(false);
       setOutcome({ kind: 'refused', refusal: challenge });
@@ -61,7 +66,7 @@ export function StatusSubscribe({ components }: { components: StatusPage['compon
       if (!abort.current.signal.aborted) setOutcome({ kind: 'failed' });
       return;
     }
-    const answer = await writeContract(api, statusSubscribe, {
+    const answer = await api.call(NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_SUBSCRIBE, {
       email,
       componentIds: all ? null : picked,
       challenge: { token: challenge.data.token, nonce },

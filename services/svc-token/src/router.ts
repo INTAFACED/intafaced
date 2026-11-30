@@ -1239,7 +1239,7 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
       guard(async () => {
         const userId = ctx.principal.userId;
         if (!userId) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Principal required' });
-        proposalWriter(ctx.principal, 'editProposal');
+        const asAdmin = proposalWriter(ctx.principal, 'editProposal');
         const proposal = await token.editProposal({
           proposalId: input.proposalId,
           authorId: userId,

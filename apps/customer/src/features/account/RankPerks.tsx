@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { ZodTypeAny } from 'zod';
 import { currentReturnLocation } from '../../app/location';
-import { authoredRefusal, type ApiClient } from '../../shared/api';
-import { readContract, type ContractData, type ContractProcedure } from '../../shared/contract-call';
+import { authoredRefusal, callAs, type ApiClient, type ApiResult } from '../../shared/api';
+import { IDENTITY_RANK_GET, IDENTITY_RANK_PERKS } from '@intafaced/contracts/identity-rank-procedures';
 import type { Resource } from '../../shared/resource';
 import { Button } from '@intafaced/ui/lit';
 import { Loading } from './kit-parts';
@@ -10,23 +9,22 @@ import { uiCopy, uiMessage } from '../../shared/ui-copy';
 import { useSession, type Session } from '../session';
 import { stamp } from '../../screens/money/time';
 import { usePreferences } from '../../shared/preferences';
-import { formatXp, rankGetFor, rankPerksGet } from './rank-perks-api';
+import { accountPerks, formatXp, rankForOwner, type AccountPerks, type AccountRank } from './rank-perks-api';
 import { rankPerksCopy as copy } from './rank-perks-copy';
 
 type ReadContext = { api: ApiClient; owner: string | null; session: Session | null; href: string; departure: number };
 
-function useAccountRead<P extends ContractProcedure<ZodTypeAny, undefined>>(
-  context: ReadContext,
-  procedure: P,
-  isCurrent: (context: ReadContext) => boolean,
-) {
-  type T = ContractData<P>;
+type AccountRead<T> = (api: ApiClient, signal: AbortSignal) => Promise<ApiResult<T>>;
+
+const readPerks: AccountRead<AccountPerks> = (api, signal) => callAs(api, IDENTITY_RANK_PERKS, undefined, accountPerks, { signal });
+
+function useAccountRead<T>(context: ReadContext, read: AccountRead<T>, isCurrent: (context: ReadContext) => boolean) {
   const [revision, setRevision] = useState(0);
   const [answer, setAnswer] = useState<{ context: ReadContext; revision: number; resource: Resource<T> } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     if (isCurrent(context)) {
-      void readContract(context.api, procedure as ContractProcedure<P['output'], undefined>, undefined, { signal: controller.signal }).then(
+      void read(context.api, controller.signal).then(
         (result) => {
           if (!controller.signal.aborted && isCurrent(context))
             setAnswer({
@@ -42,7 +40,7 @@ function useAccountRead<P extends ContractProcedure<ZodTypeAny, undefined>>(
       );
     }
     return () => controller.abort();
-  }, [context, revision, procedure, isCurrent]);
+  }, [context, revision, read, isCurrent]);
   const resource: Resource<T> =
     answer?.context === context && answer.revision === revision && isCurrent(context) ? answer.resource : { status: 'loading' };
   return {
@@ -93,9 +91,12 @@ export function RankPerks() {
       currentReturnLocation() === original.href,
     [],
   );
-  const rankProcedure = useMemo(() => rankGetFor(owner ?? ''), [owner]);
-  const rank = useAccountRead(context, rankProcedure, isCurrent);
-  const perks = useAccountRead(context, rankPerksGet, isCurrent);
+  const readRank = useMemo<AccountRead<AccountRank>>(
+    () => (api, signal) => callAs(api, IDENTITY_RANK_GET, undefined, rankForOwner(owner ?? ''), { signal }),
+    [owner],
+  );
+  const rank = useAccountRead(context, readRank, isCurrent);
+  const perks = useAccountRead(context, readPerks, isCurrent);
   if (!owner || !session) return null;
 
   function failed<T>(resource: Resource<T>, half: 'rank' | 'perks', retry: () => void) {

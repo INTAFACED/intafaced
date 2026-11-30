@@ -401,7 +401,7 @@ impl CoursePurchases<'_> {
                         c,
                         &format!(
                             "UPDATE academy.course_purchases \
-                         SET state = 'awaiting_signature', payer = $1, tx_hash = NULL, \
+                         SET state = 'awaiting_signature', payer = $1, tx_hash = NULL, failure = NULL, \
                              price = $2::text::numeric, asset = $3, chain_id = $4, token = $5, \
                              token_decimals = $6, receiver = $7, updated_at = $8::text::timestamptz \
                          WHERE id = $9::text::uuid AND state = $10 RETURNING {}",

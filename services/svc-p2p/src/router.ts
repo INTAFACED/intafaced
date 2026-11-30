@@ -17,7 +17,8 @@ import {
   P2P_TRADE_REMINDERS,
 } from '@intafaced/contracts/p2p-procedures';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
-import { enabledFiat } from '@intafaced/config';
+import { checkAccess, enabledFiat } from '@intafaced/config';
+import { asKycTier } from './posting-eligibility.js';
 import { formatAmount, mulBps, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
 import {
   ActionApprovalConsumeError,
@@ -1655,10 +1656,20 @@ export function createP2pRouter(
       /** P-ads-merchant-12: the posting checklist for one fiat; posting there refuses on the same checks. */
       'p2p.merchants.postingEligibility': async ({ ctx, input }) => {
         await merchantApi(ctx);
+        const tier = signed(ctx).principal.tier;
+        const decision = checkAccess({ module: 'p2p', plane: 'fiat', region: ctx.region, kycTier: asKycTier(tier) ?? 'none' });
+        const regionMet = decision.allowed || decision.code === 'denied.kyc_required';
         const eligibility = await p2p.postingEligibility({
           userId: requireUser(ctx),
-          tier: signed(ctx).principal.tier,
+          tier,
           fiatCurrency: input.fiatCurrency,
+          jurisdiction: {
+            id: 'jurisdiction',
+            state: regionMet ? 'met' : 'not_met',
+            current: /^[A-Z]{2}$/.test(ctx.region) ? ctx.region : null,
+            required: null,
+            reason: regionMet ? 'region.allowed' : decision.code,
+          },
         });
         return { fiatCurrency: input.fiatCurrency.toUpperCase(), ...eligibility };
       },
