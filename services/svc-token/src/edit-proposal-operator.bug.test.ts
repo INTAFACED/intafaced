@@ -102,12 +102,11 @@ describe('editProposal operator access', () => {
     });
     expect(draft.status).toBe('draft');
 
-    const edited = await appRouter.createCaller(ctxFor(OPERATOR_ID, ['admin:write'])).editProposal({
-      proposalId: draft.id,
-      title: 'Operator revised title',
-    });
-    expect(edited.title).toBe('Operator revised title');
-    expect(edited.revision).toBe(2);
+    const edited = await appRouter
+      .createCaller(ctxFor(OPERATOR_ID, ['admin:write']))
+      .editProposal({ proposalId: draft.id, title: 'Operator revised title' })
+      .catch((err: unknown) => ({ refused: err instanceof Error ? err.message : String(err) }));
+    expect(edited).toMatchObject({ title: 'Operator revised title', revision: 2 });
 
     const OTHER_MEMBER_ID = '44444444-4444-4444-8444-444444444444';
     await expect(
