@@ -11,6 +11,8 @@ import {
   insertsWithTarget,
   judge,
   resolveTable,
+  rustBoundValues,
+  rustSqlText,
   scan,
   schemaFromSql,
   targetText,
@@ -267,4 +269,53 @@ test("fails a Rust crate's cert grant insert before #11795 and passes it after (
     ['crates/svc-academy/src/certs/service.rs:9 | cert_grants | (user_id, cert_id) | cert_grants_idempotency_uq'],
   );
   assert.deepEqual(findings(scan(crateRepo(CERTS_AFTER))), []);
+});
+
+test("a Rust source's SQL is read from its string literals, never its comments or a second literal", () => {
+  const src = [
+    '// INSERT INTO academy.cert_grants (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING',
+    "fn f<'a>(c: &'a str) -> char {",
+    '    let q = r#"INSERT INTO "{}"."event_outbox" (idempotency_key) VALUES ($1) ON CONFLICT (idempotency_key) DO NOTHING"#;',
+    '    let insert = "INSERT INTO bank.card_settlements (authorization_id, sequence) VALUES ($1, $2)";',
+    '    let _ = format!("{insert} ON CONFLICT (authorization_id, sequence) DO NOTHING");',
+    "    '\"'",
+    '}',
+  ].join('\n');
+  const text = rustSqlText(src);
+  assert.equal(text.length, src.length);
+  assert.equal(text.split('\n').length, src.split('\n').length);
+  assert.deepEqual(
+    insertsWithTarget(src, text).map((i) => [i.line, i.table, targetText(i.target), i.reason]),
+    [
+      [3, 'event_outbox', '(idempotency_key)', null],
+      [5, null, '(authorization_id, sequence)', 'no INSERT INTO in the same SQL text'],
+    ],
+  );
+});
+
+test("a Rust insert's `$n` is read through its bound argument, so a random id the code makes is fresh", () => {
+  const migrations = [`CREATE TABLE bank.sends (id uuid PRIMARY KEY, user_id text NOT NULL, key text NOT NULL, UNIQUE (user_id, key));`];
+  const src = (id) => `
+    let id = random_uuid()?;
+    let other = format!("send:{user}");
+    tx.execute(
+        "INSERT INTO bank.sends (id, user_id, key) VALUES ($1::text::uuid, $2, $3) ON CONFLICT (user_id, key) DO NOTHING",
+        &[&${id}, &input.user_id, &key],
+    )?;`;
+  const open = (source) => {
+    const schema = schemaFromSql(migrations);
+    const text = rustSqlText(source);
+    return insertsWithTarget(source, text).map((ins) =>
+      unabsorbedKeys(
+        { ...ins, values: rustBoundValues(ins, text, source) },
+        schema.tables.get(ins.table),
+        new Set(),
+        freshNames(source),
+      ).open.map((k) => k.name),
+    );
+  };
+  assert.deepEqual(open(src('id')), [[]]);
+  assert.deepEqual(open(src('other')), [['sends_pkey']]);
+  // a field is not the random name it shares (svc-bank card_bulk_cards, #11800)
+  assert.deepEqual(open(src('card.id')), [['sends_pkey']]);
 });
