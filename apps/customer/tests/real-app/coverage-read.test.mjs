@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { takeCoverage } from './coverage-read.mjs';
 import { BROWSER_HOOK_TIMEOUT, BROWSER_TEST_TIMEOUT, launchTestBrowser } from './test-browser.mjs';
 
@@ -23,9 +23,8 @@ async function coveredPage() {
   return { page, cdp, close: () => context.close() };
 }
 
-it(
-  'a frozen page: the read gives up within its bound, and the page still closes',
-  async (ctx) => {
+describe('the coverage read', { timeout: BROWSER_TEST_TIMEOUT }, () => {
+  it('a frozen page: the read gives up within its bound, and the page still closes', async (ctx) => {
     if (!browser) return ctx.skip(why);
     const { page, cdp, close } = await coveredPage();
     // The page says it is about to spin, then never yields: the read starts only once it has.
@@ -45,18 +44,13 @@ it(
     expect(error?.stuck).toBe(true);
     expect(Date.now() - started).toBeLessThan(5_000);
     await close();
-  },
-  BROWSER_TEST_TIMEOUT,
-);
+  });
 
-it(
-  'a live page: the read answers with its scripts',
-  async (ctx) => {
+  it('a live page: the read answers with its scripts', async (ctx) => {
     if (!browser) return ctx.skip(why);
     const { cdp, close } = await coveredPage();
     const result = await takeCoverage(cdp, { within: 10_000 });
     expect(result.some((script) => script.functions.some((f) => f.functionName === 'planted'))).toBe(true);
     await close();
-  },
-  BROWSER_TEST_TIMEOUT,
-);
+  });
+});
