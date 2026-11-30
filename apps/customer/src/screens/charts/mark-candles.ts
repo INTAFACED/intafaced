@@ -1,9 +1,3 @@
-/**
- * The mark basis (J-charts-desk-01 #6): a perpetual's bars built from the mark price the venue published
- * (`GET /api/v1/venue/price-history?kind=mark`), one bar per interval: the bucket's first, highest, lowest and last
- * published mark, and a bucket with no new mark holds the one before it (the venue publishes a mark only when it moves).
- * A venue that publishes no mark history answers a refusal or `series: null`, and the chart says so; never a series of ours.
- */
 import { useMemo } from 'react';
 import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
 import { venuePriceHistoryReadSchema, type VenuePriceHistoryRead } from '@intafaced/contracts/trade-venue-door';
@@ -15,7 +9,6 @@ import { dec } from '../../data/decimal';
 import type { Candle, Loadable } from '../../data/types';
 import { barsFromRows, CANDLE_POLL_MS, type ChartInterval } from '../trade/chart/candles';
 
-/** The venue's mark samples as one row per interval bucket, oldest first; volume is not a mark's, so it is zero. */
 export function markRows(series: VenuePriceHistoryRead['series'] & object, stepMs: number): OhlcvRow[] {
   const rows = new Map<number, OhlcvRow>();
   const sorted = [...series].sort((a, b) => Date.parse(a.sampledAt) - Date.parse(b.sampledAt));
@@ -42,7 +35,6 @@ function markSource(env: DataEnv, symbol: string, interval: ChartInterval, limit
   const raw = env.poller.source(
     `venue-mark-history:${symbol}`,
     (signal) =>
-      // Every sample the venue keeps: the one before the window opens is the window's first price.
       env.api.rest('/venue/price-history', venuePriceHistoryReadSchema, {
         query: { symbol, kind: 'mark', since: new Date(0).toISOString() },
         signal,
@@ -61,7 +53,6 @@ function markSource(env: DataEnv, symbol: string, interval: ChartInterval, limit
 
 const OFF: Source<Candle[]> = constantSource<Candle[]>({ status: 'empty' });
 
-/** The mark bars of `symbol` at `interval` while `on`; off, nothing is read. */
 export function useMarkCandles(symbol: string, interval: ChartInterval, on: boolean, limit = 240): Loadable<Candle[]> {
   const env = useDataEnv();
   return useSource(useMemo(() => (on ? markSource(env, symbol, interval, limit) : OFF), [env, on, symbol, interval, limit]));

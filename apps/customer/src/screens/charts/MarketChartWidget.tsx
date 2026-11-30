@@ -173,13 +173,10 @@ export const MarketChartWidget = memo(function MarketChartWidget({
     [onHost],
   );
   const [basisRefused, setBasisRefused] = useState<PriceBasis | null>(null);
-  // The price source (J-charts-desk-01 #6): last trades by default; the mark on a perpetual whose venue publishes it.
-  // Kept per market: another market opens on last trades.
   const [basisPick, setBasisPick] = useState<{ symbol: string; basis: PriceBasis }>({ symbol: market.symbol, basis: 'last' });
   const perpetual = venue?.markets.find((m) => m.symbol === market.symbol)?.kind === 'perpetual';
   const markWanted = basisPick.symbol === market.symbol && basisPick.basis === 'mark' && perpetual;
   const mark = useMarkCandles(market.symbol, interval, markWanted);
-  // A mark the venue doesn't publish (a refusal, or no series) is refused like any unpublished source.
   const markRefused = markWanted && (mark.status === 'refused' || mark.status === 'empty');
   const basis: PriceBasis = markWanted && !markRefused ? 'mark' : 'last';
   const shownRefusal: PriceBasis | null = markRefused ? 'mark' : basisRefused;
