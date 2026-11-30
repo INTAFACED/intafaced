@@ -7,6 +7,7 @@
     "garden/no-call-by-name",
     "garden/no-source-text-test",
     "garden/no-runtime-swap",
+    "garden/no-raw-ledger-post",
     "garden/no-cross-feature-import",
     "garden/no-raw-stream"
   ],

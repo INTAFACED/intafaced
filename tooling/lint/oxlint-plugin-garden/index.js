@@ -27,6 +27,7 @@ import { restartServiceRules } from './restart-service-rule.js';
 import { storedSearchRules } from './stored-search-rule.js';
 import { callByNameRules } from './call-by-name-rule.js';
 import { runtimeSwapRules } from './runtime-swap-rule.js';
+import { rawLedgerPostRules } from './raw-ledger-post-rule.js';
 import { switchRouterRules } from './switch-router-rule.js';
 import { crossFeatureImportRules } from './cross-feature-import-rule.js';
 import { sourceTextTestRules } from './source-text-test-rule.js';
@@ -242,6 +243,7 @@ export default {
     ...storedSearchRules,
     ...callByNameRules,
     ...runtimeSwapRules,
+    ...rawLedgerPostRules,
     ...switchRouterRules,
     ...crossFeatureImportRules,
     ...sourceTextTestRules,
