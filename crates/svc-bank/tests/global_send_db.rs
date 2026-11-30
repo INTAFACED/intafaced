@@ -2209,6 +2209,37 @@ fn a_lost_payout_reply_keeps_the_debit_and_says_the_outcome_is_unknown_the_retry
 }
 
 #[test]
+fn a_debited_send_whose_reply_was_lost_is_still_recovered_by_its_key_after_the_recipient_is_removed()
+ {
+    let Some(db) = env() else { return };
+    let ports = live_global().scripted(vec![
+        Reply::Lost,
+        Reply::Answer(accepted("payout-recovered", "sent")),
+    ]);
+    let r = ready(&db, ports.clone());
+    r.send().refused("bank.global_outcome_unknown");
+    assert_eq!(r.b.balance(), "90");
+
+    call(
+        &r.b,
+        USER,
+        WRITE,
+        "global.recipients.remove",
+        &Json::obj([
+            ("recipientId", Json::str(s(&r.body, "recipientId"))),
+            ("idempotencyKey", Json::str("remove-after-lost-reply")),
+        ]),
+    )
+    .ok();
+
+    // The retry the refusal asks for finds the recorded send and asks the rail, never the address book.
+    assert_eq!(s(&r.send().ok(), "status"), "sent");
+    assert_eq!(ports.calls(), 2);
+    assert_eq!(r.b.ledger.rail().len(), 1);
+    assert_eq!(r.b.balance(), "90");
+}
+
+#[test]
 fn a_refused_payout_whose_return_cannot_be_posted_stays_open_as_unknown_and_the_retry_returns_the_money_once()
  {
     let Some(db) = env() else { return };
