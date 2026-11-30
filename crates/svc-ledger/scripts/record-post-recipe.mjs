@@ -17,6 +17,8 @@
 //   business approvals and payroll, ramps and card holds, cashback), in its own file so each stays reviewable.
 // - `tests/fixtures/post-recipe-ops.golden.jsonl`: the same for svc-ops' staff holds (`OPS_RECIPES`), recorded for svc-ops
 //   and for callers with no grant for them.
+// - `tests/fixtures/post-recipe-token.golden.jsonl`: the same for svc-token's staking, burn and emission
+//   (`TOKEN_RECIPES`), recorded for svc-token and for callers with no grant for them.
 //
 // The door is `handleS2sPostRecipe` as the deleted service ran it up to `ledger.post` (read it in git history:
 // `git show 653924e16^:services/svc-ledger/src/s2s-http.ts`), over this package's own record, gate and recipes. Before
@@ -152,6 +154,8 @@ const BANK_RECIPES_2 = [
 ];
 // svc-ops' staff holds, recorded below.
 const OPS_RECIPES = ['staffHoldPlace', 'staffHoldRelease', 'staffHoldConfirm'];
+// svc-token's staking, buyback burn and emission, recorded below.
+const TOKEN_RECIPES = ['stake', 'unstake', 'burn', 'mintEmission'];
 // A frozen body that names one of svc-bank's recipes (the deleted service did not post `deposit`) is held by svc-bank's
 // recording instead: the frozen answer was the door before it took the recipe.
 const SUPERSEDED = [];
@@ -166,7 +170,7 @@ const FROZEN = `${CRATE}tests/fixtures/post-recipe.golden.jsonl`;
   for (const line of lines) {
     const [text, said] = JSON.parse(line);
     const body = text === null ? undefined : JSON.parse(text);
-    if (isRecord(body) && [...BANK_RECIPES, ...BANK_RECIPES_2, ...OPS_RECIPES].includes(body.recipe)) {
+    if (isRecord(body) && [...BANK_RECIPES, ...BANK_RECIPES_2, ...OPS_RECIPES, ...TOKEN_RECIPES].includes(body.recipe)) {
       SUPERSEDED.push(body);
       continue;
     }
@@ -705,6 +709,57 @@ for (const [recipe, base] of [
   fuzz(OPS_BODIES, recipe, base);
 }
 
+// svc-token's staking, buyback burn and emission (`services/svc-token/src/token-service.ts`), as it sends them: a stake
+// row's own id, a buyback run's id, an epoch's number. Burn and mint name no account: the door holds them to the rewards
+// engine. Recorded for svc-token first, then for a caller with no grant for them.
+const TOKEN_CALLERS = [
+  { kind: 'bound', service: 'svc-token' },
+  { kind: 'bound', service: 'svc-ops' },
+  { kind: 'legacy', claimed: 'svc-token' },
+  { kind: 'legacy', claimed: null },
+  null,
+];
+const STAKE = { stakeId: 'abababab-abab-4bab-8bab-abababababab', userId: USER, assetId: 'IFC', amount: '1000', tier: 'flex' };
+const BURN = { runId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', assetId: 'IFC', amount: '12.5' };
+const MINT = { epoch: 3, assetId: 'IFC', amount: '136000' };
+const RUN_IDS = ['r1', 'r'.repeat(160), 'r'.repeat(161), 'r 1', ' r1', '', 7, null];
+FIELDS.stake = {
+  stakeId: SOME_IDS,
+  userId: SOME_IDS,
+  assetId: ASSETS,
+  amount: SOME_AMOUNTS,
+  tier: ['m3', 'm12', 'm6', 'FLEX', '', 7, null],
+};
+FIELDS.unstake = FIELDS.stake;
+FIELDS.burn = { runId: RUN_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
+FIELDS.mintEmission = {
+  epoch: [0, 2_147_483_647, 2_147_483_648, -1, 1.5, '3', null],
+  assetId: ASSETS,
+  amount: SOME_AMOUNTS,
+};
+const TOKEN_BODIES = [
+  // svc-token's own shapes: the widest key it can make, the smallest stake, the first epoch.
+  { recipe: 'burn', input: { ...BURN, assetId: 'U'.repeat(16), runId: 'r'.repeat(160) } },
+  { recipe: 'unstake', input: { ...STAKE, amount: '0.000000000000000001', tier: 'm3' } },
+  { recipe: 'mintEmission', input: { ...MINT, epoch: 0, amount: MAX } },
+  // An account the door does not take: burn and mint name none.
+  { recipe: 'burn', input: { ...BURN, from: { ownerType: 'user', ownerId: USER, assetId: 'IFC', kind: 'available' } } },
+  { recipe: 'mintEmission', input: { ...MINT, destination: { ownerType: 'user', ownerId: USER, assetId: 'IFC', kind: 'available' } } },
+  // One recipe's inputs under another's name.
+  { recipe: 'stake', input: BURN },
+  { recipe: 'burn', input: MINT },
+  { recipe: 'mintEmission', input: STAKE },
+  { recipe: 'rewardPay', input: STAKE },
+];
+for (const [recipe, base] of [
+  ['stake', STAKE],
+  ['unstake', STAKE],
+  ['burn', BURN],
+  ['mintEmission', MINT],
+]) {
+  fuzz(TOKEN_BODIES, recipe, base);
+}
+
 /** Each distinct body's answer for each caller; every recipe must book for the first caller at least once. */
 function recording(recipes, bodies, callers = CALLERS) {
   const answers = [];
@@ -735,6 +790,7 @@ function recording(recipes, bodies, callers = CALLERS) {
 const bank = recording(BANK_RECIPES, BODIES);
 const bank2 = recording(BANK_RECIPES_2, BODIES_2);
 const ops = recording(OPS_RECIPES, OPS_BODIES, OPS_CALLERS);
+const token = recording(TOKEN_RECIPES, TOKEN_BODIES, TOKEN_CALLERS);
 
 // ── The record's schemas, in the door's tree ───────────────────────────────────────────────────────────────────────
 
@@ -945,6 +1001,7 @@ const outputs = [
   [`${CRATE}tests/fixtures/post-recipe-bank.golden.jsonl`, bank.text],
   [`${CRATE}tests/fixtures/post-recipe-bank-2.golden.jsonl`, bank2.text],
   [`${CRATE}tests/fixtures/post-recipe-ops.golden.jsonl`, ops.text],
+  [`${CRATE}tests/fixtures/post-recipe-token.golden.jsonl`, token.text],
 ];
 let stale = 0;
 for (const [file, text] of outputs) {
@@ -960,6 +1017,6 @@ for (const [file, text] of outputs) {
   } else writeFileSync(file, text);
 }
 console.log(
-  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
+  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
 );
 if (stale) process.exit(1);

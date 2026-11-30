@@ -20,6 +20,7 @@ import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
 import { TokenService } from './token-service.js';
 import { testVoteSignatures } from './vote-signature.testkit.js';
 import { runYieldWindow } from './yield-job.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
@@ -73,7 +74,7 @@ describe('runYieldWindow crash recovery', () => {
       },
     };
 
-    const token = new TokenService(db.sql, flakyLedger, new MemoryEventBus(), {
+    const token = new TokenService(db.sql, tokenLedgerOver(flakyLedger), new MemoryEventBus(), {
       assetId: 'IFC',
       emission: DEFAULT_EMISSION_PARAMS,
       buyback: DEFAULT_BUYBACK_PARAMS,
