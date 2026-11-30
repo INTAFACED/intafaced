@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { z } from 'zod';
 import { useApi } from '../../session';
 import { useResource } from '../../../shared/resource';
+import { useInterval, useMounted } from '../../../shared/outside';
 import type { ApiResult } from '../../../shared/api';
 import { Button, Checkbox, Select } from '@intafaced/ui/lit';
 import { SectionTabs } from '@intafaced/ui/lit/templates';
@@ -254,6 +255,7 @@ function Answer({
 }
 /** Tells the page title a draft was saved under a new name. */
 const SAVED_EVENT = 'intafaced:own-agent-saved';
+const BACKGROUND_REREAD_MS = 1000;
 
 /** The builder form for one draft, and what blocks publishing it. */
 function Builder({ agent, onSaved }: { agent: OwnAgent; onSaved: (agent: OwnAgent) => void }) {
@@ -1082,11 +1084,23 @@ export function Runs({ agent, version = 0 }: { agent: OwnAgent; version?: number
     `own-runs:${agent.id}:${version}`,
   );
   // Background test runs first, newest first: each says how far it got, or what stopped it at its next step.
-  const background = useResource(
-    (signal) => api.call(AGENTS_OWN_BACKGROUND_RUNS, { id: agent.id, limit: 20 }, { signal }),
-    `own-background-runs:${agent.id}:${version}`,
+  const backgroundKey = `own-background-runs:${agent.id}:${version}`;
+  const background = useResource((signal) => api.call(AGENTS_OWN_BACKGROUND_RUNS, { id: agent.id, limit: 20 }, { signal }), backgroundKey);
+  const [reread, setReread] = useState<{ key: string; seq: number; rows: z.infer<typeof AGENTS_OWN_BACKGROUND_RUNS.output> } | null>(null);
+  const asked = useRef(0);
+  const mounted = useMounted();
+  const backgroundRows =
+    reread?.key === backgroundKey ? reread.rows : background.resource.status === 'ready' ? background.resource.data : [];
+  useInterval(
+    () => {
+      const seq = ++asked.current;
+      void api.call(AGENTS_OWN_BACKGROUND_RUNS, { id: agent.id, limit: 20 }).then((res) => {
+        if (!mounted.current || !res.ok) return;
+        setReread((held) => (held?.key === backgroundKey && held.seq > seq ? held : { key: backgroundKey, seq, rows: res.data }));
+      });
+    },
+    backgroundRows.some((run) => run.state === 'running') ? BACKGROUND_REREAD_MS : null,
   );
-  const backgroundRows = background.resource.status === 'ready' ? background.resource.data : [];
   return (
     <Panel title={t('runsTitle')} role="region" aria-label={t('runsTitle')}>
       <Read resource={runs.resource} retry={runs.reload}>
