@@ -1,6 +1,7 @@
 // World: book, gates, restart, stack
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { test, expect } from './journey.mjs';
 import {
   api,
@@ -12,10 +13,14 @@ import {
   nextMailedCode,
   ORIGIN,
   restartService,
+  ROOT,
   signOutBrowser,
+  signUpInBrowser,
   stackFile,
+  textedCodes,
   tool,
 } from './stack.mjs';
+import { addAuthenticator, nextCode } from './identity-factors.mjs';
 import { reviewSheet, verify } from './desk.mjs';
 import { ownSpotMarket } from './own-market.mjs';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -524,6 +529,88 @@ test(`${J} #7 with email delivery switched off, sending the code from Account sa
     expect(mailedCodes(who.email, 'email-confirm')).toHaveLength(0);
   } finally {
     await mail(true);
+  }
+});
+
+/** Identity restarted with no text transport, as a build without an SMS provider runs, or back on the stack's outbox. */
+async function texts(on) {
+  await restartService('identity', { LOCAL_STACK_IDENTITY_SMS: on ? undefined : 'off' });
+}
+
+/** Security's phone row: the number typed and "Text me a code" pressed, as the person does it. */
+async function askPhoneCode(page, phone) {
+  await page.goto('/uc/safe');
+  const card = page.getByTestId('security__signin-methods');
+  const row = card.getByRole('listitem', { name: 'Phone number', exact: true });
+  await row.getByRole('button', { name: 'Link a phone number', exact: true }).click();
+  await row.getByLabel('Phone number, starting with +', { exact: true }).fill(phone);
+  await row.getByRole('button', { name: 'Text me a code', exact: true }).click();
+  return { card, row };
+}
+
+test(`${J} #7 a phone: the code texted to it, typed back, shows the number added; an early new code says the seconds left`, async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  const { totp } = await import(path.join(ROOT, 'services/svc-identity/dist/auth/totp.js'));
+  const who = person();
+  await signUpInBrowser(page, who);
+  // Adding a way to sign in is confirmed with a second factor (I-account-lifecycle-07), so the account sets up an
+  // authenticator app first, as J-identity-02 #1 does.
+  let { secret, step } = await addAuthenticator(page, totp);
+  const phone = `+4479${String(Date.now()).slice(-8)}`;
+  const { card, row } = await askPhoneCode(page, phone);
+  await expect(card.getByRole('status')).toContainText(`We texted a 6-digit code to ${phone}.`);
+  await expect.poll(() => textedCodes(phone).length, { timeout: 20_000 }).toBe(1);
+
+  // Asking again before the interval is refused with the seconds left, and nothing more is texted: identity answers only
+  // after it would have written the text.
+  const again = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/linkSigninMethod'));
+  await row.getByRole('button', { name: 'Text a new code', exact: true }).click();
+  await again;
+  const early = card.getByRole('alert');
+  await expect(early).toContainText(/A code was texted a moment ago\. You can ask for a new one in \d+ s\./);
+  const left = Number(/in (\d+) s\./.exec(await early.innerText())?.[1]);
+  expect(left).toBeGreaterThan(0);
+  expect(left).toBeLessThanOrEqual(30);
+  expect(textedCodes(phone)).toHaveLength(1);
+
+  // The texted code, typed back and confirmed with the authenticator, adds the number: shown on the row, and still there
+  // when Security is read again from the service.
+  await row.getByLabel('6-digit code from the text', { exact: true }).fill(textedCodes(phone)[0]);
+  await row.getByRole('button', { name: 'Confirm phone number', exact: true }).click();
+  const confirm = card.getByRole('form', { name: 'Confirm it is you', exact: true });
+  let code;
+  ({ code, step } = await nextCode(totp, secret, step));
+  await confirm.getByLabel('6-digit code from your authenticator app', { exact: true }).fill(code);
+  await confirm.getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(card.getByRole('status')).toContainText(`Phone number ${phone} added.`);
+  await expect(row).toContainText(phone);
+  await page.reload();
+  await expect(page.getByTestId('security__signin-methods').getByRole('listitem', { name: 'Phone number', exact: true })).toContainText(
+    phone,
+  );
+});
+
+test(`${J} #7 a phone with text messages switched off: asking for the code says so by name and nothing is texted`, async ({ page }) => {
+  test.setTimeout(180_000);
+  const who = person();
+  await signUpInBrowser(page, who);
+  const phone = `+4479${String(Date.now()).slice(-8)}`;
+  await texts(false);
+  try {
+    const asked = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/linkSigninMethod'));
+    const { card, row } = await askPhoneCode(page, phone);
+    await asked;
+    const off = card.locator('[data-not-connected="vendor.sms"]');
+    await expect(off).toBeVisible({ timeout: 15_000 });
+    await expect(off).toContainText('Texting a sign-in code needs an SMS delivery provider. It is switched off in this build.');
+    await expect(off).toContainText('vendor.sms');
+    await expect(row.getByLabel('6-digit code from the text', { exact: true })).toHaveCount(0);
+    await expect(row).toContainText('No phone number linked.');
+    expect(textedCodes(phone)).toHaveLength(0);
+  } finally {
+    await texts(true);
   }
 });
 
