@@ -104,7 +104,7 @@ type Fields = {
 /** The zone stored times are shown in: the campaign's own, else the platform's, else UTC as this console shows times. */
 const shownZone = (c: Campaign | null, platform: string | null) => c?.timeZone ?? platform ?? 'UTC';
 
-export const fieldsOf = (c: Campaign | null, platform: string | null): Fields => ({
+const fieldsOf = (c: Campaign | null, platform: string | null): Fields => ({
   name: c?.name ?? '',
   type: c?.type ?? 'task',
   rules: c?.rules ?? '',
@@ -169,7 +169,7 @@ const local = (body: string): Outcome => ({
 });
 
 /** The fields one tab owns, laid over the stored definition, so a tab never blanks another tab's answers. */
-export function patchFor(step: BuilderStep, f: Fields, rule: ParticipationRules['rule']): Partial<CampaignDefinitionInput> | string | null {
+function patchFor(step: BuilderStep, f: Fields, rule: ParticipationRules['rule']): Partial<CampaignDefinitionInput> | string | null {
   switch (step) {
     case 'basics':
       return { name: f.name.trim(), type: f.type, rules: f.rules };
