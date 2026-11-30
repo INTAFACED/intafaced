@@ -277,7 +277,8 @@ export function Candles({
 
 /**
  * Which stretches of a time window hold data: one track, each covered range drawn where it falls and the gaps left
- * empty, so a gap reads as a gap. `from` and `to` are the window (ISO times); a range too short to see keeps a sliver.
+ * empty, so a gap reads as a gap. `from` and `to` are the window (ISO times); a range too short to see keeps a sliver,
+ * which grows at most halfway into the gap before the next range, so it never paints a gap over.
  * Times become floats here only to place pixels. `rangeTestId` marks each range for a room's journey test.
  */
 export function Coverage({
@@ -296,13 +297,18 @@ export function Coverage({
   const start = Date.parse(from);
   const span = Math.max(1, Date.parse(to) - start);
   const at = (iso: string) => Math.min(100, Math.max(0, ((Date.parse(iso) - start) / span) * 100));
+  const placed = ranges.map((range) => ({ range, left: at(range.from), right: at(range.to) }));
+  const leftOfNextRange = (right: number) => Math.min(100, ...placed.map((p) => p.left).filter((left) => left > right));
   return (
     <div className="lt-coverage" role="img" aria-label={label}>
-      {ranges.map((range) => (
+      {placed.map(({ range, left, right }) => (
         <span
           key={range.from}
           data-testid={rangeTestId}
-          style={{ insetInlineStart: `${at(range.from)}%`, inlineSize: `${Math.max(0.5, at(range.to) - at(range.from))}%` }}
+          style={{
+            insetInlineStart: `${left}%`,
+            inlineSize: `${Math.max(right - left, Math.min(0.5, right - left + (leftOfNextRange(right) - right) / 2))}%`,
+          }}
         />
       ))}
     </div>
