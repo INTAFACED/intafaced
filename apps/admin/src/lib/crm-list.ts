@@ -44,13 +44,13 @@ function grouped(value: string): string {
   return fraction === undefined ? digits : `${digits}.${fraction}`;
 }
 
+/** The most fractional digits a stated amount may carry (`packages/contracts/src/outreach-crm.ts`). */
+const STATED_FRACTION_DIGITS = 18;
+
 /**
  * "€150,000", or "—" when there is no stated amount. Whole amounts have no decimals; a fraction keeps every stated digit
  * (the contract allows up to 18), never rounded.
  */
-/** The most fractional digits a stated amount may carry (`packages/contracts/src/outreach-crm.ts`). */
-const STATED_FRACTION_DIGITS = 18;
-
 export function formatIndicativeAmount(value: { amount: string; currency: string } | null): string {
   if (!value) return '—';
   try {
