@@ -1,4 +1,3 @@
-import type { Part } from '@/lib/part';
 import type { DirectDebitsReport, RampMetrics } from '@/lib/bank-service/model';
 import type { ServiceDesk } from '@/lib/bank-service/read';
 import { PartFailed } from '../part-failed';
