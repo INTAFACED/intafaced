@@ -753,6 +753,32 @@ describe('logout request', () => {
   });
 });
 
+describe('a refresh cookie another account now holds (#9745)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+  const OTHER = '22222222-2222-4222-8222-222222222222';
+
+  it('a timer refresh cannot replace the signed-in identity: the tab signs out and tells no other tab', async () => {
+    const net = fakeFetch((_call, n) => ok(n === 1 ? session('original', 60_000) : { ...session('other-account'), userId: OTHER }));
+    const posted: unknown[] = [];
+    const controller = createSessionController({
+      refresher: createSessionRefresher({ fetch: net.fetcher, locks: null, retryDelayMs: 0 }),
+      logout: vi.fn(async () => ({ ok: true as const, data: { ok: true as const } })),
+      openChannel: () => ({ onmessage: null, postMessage: (m) => void posted.push(m), close: () => undefined }),
+    });
+    await controller.start();
+    expect(controller.getState().session?.userId).toBe(USER);
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(net.calls).toHaveLength(2);
+    expect(controller.getState()).toMatchObject({ session: null, restoring: false, restoreFailed: false });
+    expect(JSON.stringify(posted)).not.toContain('other-account');
+    // Signed out: no timer is left to refresh again.
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(net.calls).toHaveLength(2);
+    controller.stop();
+  });
+});
+
 describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
@@ -929,6 +955,20 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
     expect(seen.filter((s) => (s as { session: { subAccountId?: string } }).session?.subAccountId === undefined)).toEqual([
       expect.objectContaining({ notice: 'subaccount_ended' }),
     ]);
+    controller.stop();
+  });
+
+  it('a silent refresh answered for another account signs the sub-account tab out, asking nothing on it (#9745)', async () => {
+    const { controller, ask, posted, tab } = build((n) =>
+      ok(n === 1 ? session('main1', 60_000) : { ...session('other-account'), userId: OTHER_USER }),
+    );
+    await controller.start();
+    await controller.enterSubAccount(SUB);
+    await vi.advanceTimersByTimeAsync(SILENT);
+    expect(controller.getState()).toMatchObject({ session: null, restoring: false, restoreFailed: false });
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(tab.value).toBeNull();
+    expect(JSON.stringify(posted)).not.toContain('other-account');
     controller.stop();
   });
 
