@@ -9,6 +9,7 @@ describe('analytics Slice B — cube views + fixtures', () => {
       const v = CUBE_VIEWS_V0.find((x) => x.metricId === m.id);
       expect(v, m.id).toBeDefined();
       expect(v!.money).toBe(m.money || m.kind === 'amount');
+      expect(Object.keys(v!).sort(), 'a cube view holds no SQL on another service').toEqual(['metricId', 'money']);
     }
   });
 
