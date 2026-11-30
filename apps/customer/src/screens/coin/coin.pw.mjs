@@ -306,15 +306,15 @@ test('recent activity on a 390 px phone: each fill stacks, every value under its
   ]) {
     const cell = first.locator(`td[data-label="${label}"]`);
     await expect(cell).toContainText(text);
-    const height = await cell.evaluate((td) => {
+    // The value's own text is no taller than one of its lines: a figure broken mid-token stands two or more lines high.
+    const lines = await cell.evaluate((td) => {
       const range = document.createRange();
       range.selectNodeContents(td);
-      const tops = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top)));
-      return tops.size;
+      return range.getBoundingClientRect().height / parseFloat(getComputedStyle(td).lineHeight);
     });
-    expect(height, `${label} on one line`).toBe(1);
+    expect(lines, `${label} on one line`).toBeLessThan(1.5);
   }
-  await page.screenshot({ path: join(shots, 'recent-phone-390.png'), fullPage: true });
+  await page.getByTestId('recent').screenshot({ path: join(shots, 'recent-phone-390.png') });
 });
 
 test('the Buy card on the page is the working one: $10 of BTC reaches the review', async ({ page }) => {
