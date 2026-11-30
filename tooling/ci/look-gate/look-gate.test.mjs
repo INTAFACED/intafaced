@@ -150,6 +150,32 @@ test(
   },
 );
 
+test(
+  'the height: a shell at least as tall as the viewport, under a header, is shot at its content, not grown to the cap (#11446)',
+  { skip },
+  async () => {
+    // The console's trade desk (trade-ops/layout.tsx: min-height calc(100vh - 64px) under a ~295 px header) reads 231 px
+    // taller than any viewport it is given, so each resize grew it again: 900 + 6 × 231 = 2286 px, two thirds empty.
+    // A room whose content ends at H is shot at max(H, the viewport floor).
+    const shell = (minHeight, content) =>
+      `<header style="height:200px;background:#222"></header>
+       <main style="min-height:${minHeight};background:#111"><div style="height:${content}px;background:#333"></div></main>`;
+    for (const [minHeight, content, want] of [
+      ['100vh', 300, 720], // content ends at 500: the floor
+      ['calc(100vh - 64px)', 400, 720], // content ends at 600: the floor
+      ['calc(100vh - 64px)', 900, 1100], // content ends at 1100, past the floor
+    ]) {
+      const { page, close } = await pageOf(shell(minHeight, content), { width: 400, height: 720 });
+      try {
+        assert.deepEqual(await fitToPage(page), { settled: true, fits: true }, `${minHeight}, ${content} px`);
+        assert.equal(page.viewportSize().height, want, `${minHeight}, ${content} px of content: shot ${want} px tall`);
+      } finally {
+        await close();
+      }
+    }
+  },
+);
+
 test('the pointer: a click on landing leaves no hover drawn in the shot (#11334)', { skip }, async () => {
   // venue /trade/spot/PURR-USDC on #11333: Connect TEST Wallet's click left the pointer over the chart, which drew its
   // crosshair where the pointer sat.
