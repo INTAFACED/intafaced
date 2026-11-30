@@ -18,7 +18,7 @@ export const fontClassName = LOADED_FONTS.map((font) => font.variable).join(' ')
  * The kit's font roles as the console draws them, set on <html> so they win over the shared tokens.css stacks.
  * Each starts with a font the console loads.
  */
-export const FONT_ROLES = {
+const FONT_ROLES = {
   '--if-font-display': "var(--adm-font-body), 'Inter', system-ui, sans-serif",
   '--if-font-body': "var(--adm-font-body), 'Inter', system-ui, -apple-system, sans-serif",
   '--if-font-mono': "var(--adm-font-mono), ui-monospace, 'SF Mono', Menlo, monospace",
