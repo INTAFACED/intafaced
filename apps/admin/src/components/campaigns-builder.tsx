@@ -192,7 +192,6 @@ function patchFor(step: BuilderStep, f: Fields, rule: ParticipationRules['rule']
       if (typed && !f.timeZone) return 'Pick the time zone first: the start and end are read in it.';
       // A time that is not one in the zone (30 February, or one a clock change skips) refuses; it is never moved.
       const at = (typed: string) => (typed.trim() ? zonedInputToIso(typed, f.timeZone) : undefined);
-      // Start and end are read together, so a window across an autumn clock change's repeated hour keeps its length.
       const window = zonedWindowToIso(f.startsAt.trim(), f.endsAt.trim(), f.timeZone);
       const startsAt = f.startsAt.trim() ? window.startsAt : undefined;
       const endsAt = f.endsAt.trim() ? window.endsAt : undefined;
