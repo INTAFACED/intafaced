@@ -532,8 +532,13 @@ export function rustSqlText(src) {
       // Rust block comments nest.
       let depth = 0;
       for (; i < src.length; i++) {
-        if (src[i] === '/' && src[i + 1] === '*') (depth++, i++);
-        else if (src[i] === '*' && src[i + 1] === '/' && (i++, --depth === 0)) break;
+        if (src[i] === '/' && src[i + 1] === '*') {
+          depth++;
+          i++;
+        } else if (src[i] === '*' && src[i + 1] === '/') {
+          i++;
+          if (--depth === 0) break;
+        }
       }
     } else if (c === "'") {
       // A char literal ('x', '\n', '\u{..}') is skipped; a lifetime ('a) is code.
