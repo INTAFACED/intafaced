@@ -837,6 +837,35 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
     controller.stop();
   });
 
+  it('a silent refresh while Use is pending asks again on the new main token, and the tab enters the sub-account', async () => {
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { controller, ask, calls, tab } = build(
+      (n) => ok(session('main' + n, 60_000)),
+      async (main) => {
+        if (main.accessToken === 'main1') await pending;
+        return asked(main);
+      },
+    );
+    try {
+      await controller.start();
+      await vi.advanceTimersByTimeAsync(29_000);
+      const switching = controller.enterSubAccount(SUB);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(calls).toHaveLength(2);
+      release();
+      const result = await switching;
+      expect(result.ok).toBe(true);
+      expect(ask.mock.calls.map(([main]) => main.accessToken)).toEqual(['main1', 'main2']);
+      expect(controller.getState().session).toMatchObject({ accessToken: 'sub-of-main2', subAccountId: SUB });
+      expect(tab.value).toEqual({ userId: USER, subAccountId: SUB });
+    } finally {
+      controller.stop();
+    }
+  });
+
   it('a silent refresh keeps acting as the sub-account on the rotated token; other tabs get the main token only', async () => {
     const { controller, posted } = build((n) => ok(session('main' + n, 60_000)));
     await controller.start();
