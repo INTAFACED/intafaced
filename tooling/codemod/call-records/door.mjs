@@ -158,14 +158,29 @@ function callBodies(src) {
   return out;
 }
 
+/** The text inside the braces that open at `opener` (its last character a `{`), nested braces kept whole; or undefined. */
+function nested(src, opener) {
+  const at = src.indexOf(opener);
+  if (at < 0) return undefined;
+  let depth = 1;
+  let i = at + opener.length;
+  for (; i < src.length && depth; i++) depth += src[i] === '{' ? 1 : src[i] === '}' ? -1 : 0;
+  return src.slice(at + opener.length, i - 1);
+}
+
 /**
  * Who may call, as a record's `access` names it (`packages/contracts/src/procedure.ts`), or why no record can: the
  * row's `access` and its `pre`. `Access::Scope("x")` is a scope checked in the module's region (svc-academy);
- * `Access::Scope(Scoped { scope, person, module })` names each (svc-agents); `Pre::PersonOnly(code)` is the record's
- * `ownSession`; any other unit `Pre` (`Pre::CoachRun`) is the record's `check` (`coachRun`). Anything else (svc-agents'
- * `Settle`, svc-bank's tier and region) is named, not guessed.
+ * `Access::Scope(Scoped { scope, person, module })` names each (svc-agents); `Access::Scope(Scoped { scope, tier, person,
+ * region, own_session })` is svc-bank's `scopedProcedure(scope, guards)`: `region: Some(Region { .. })` is `guards.module`
+ * (its `kyc`, the module's own tier rule, is what `module` checks; `kyc: None` only beside the call's own `tier`), `tier`
+ * is `guards.tier`, `own_session` is `ownSession`. `Pre::PersonOnly(code)` is the record's `ownSession`; any other unit
+ * `Pre` (`Pre::CoachRun`) is the record's `check` (`coachRun`). `Access::AnyScope { scopes, person: false }` is
+ * `anyScopeProcedure(scopes)`; `Access::Job` is the job twin only the crate's own service may call (`job`, read from
+ * `src/door/mod.rs`), a `service` record naming that service and the door's own refusal wording. Anything else (svc-agents'
+ * `Settle`) is named, not guessed.
  */
-function accessOf(body, module) {
+function accessOf(body, module, job) {
   const pre = body.match(/pre: (Pre::[^\n]*?),?\n/)?.[1].trim();
   const ownSession = pre?.match(/^Pre::PersonOnly\("([^"]+)"\)$/)?.[1];
   // Any other unit middleware of the door's own (`Pre::CoachRun`) is the service's own check, named in the record's
@@ -178,26 +193,75 @@ function accessOf(body, module) {
   const flat = body.match(/access: Access::Scope\("([^"]+)"\)/);
   if (flat)
     return { access: { caller: 'scope', scope: flat[1], module, ...(ownSession ? { ownSession } : {}), ...(check ? { check } : {}) } };
-  const scoped = body.match(/access: Access::Scope\(Scoped \{([^}]*)\}\)/);
-  if (scoped) {
-    const fields = Object.fromEntries([...scoped[1].matchAll(/(\w+): ([^,\n]+)/g)].map((f) => [f[1], f[2].trim()]));
-    const odd = Object.keys(fields).filter((k) => !['scope', 'person', 'module'].includes(k));
-    const scope = fields.scope?.match(/^"([^"]+)"$/)?.[1];
-    if (!scope || odd.length || !/^(true|false)$/.test(fields.person ?? '') || !/^(true|false)$/.test(fields.module ?? ''))
-      return { why: `access Scoped { ${scoped[1].trim().replace(/\s+/g, ' ')} }, which this reader does not map to a record's` };
+  const scoped = nested(body, 'access: Access::Scope(Scoped {');
+  if (scoped !== undefined) {
+    const text = scoped.replace(/\s+/g, ' ').trim();
+    const odd = { why: `access Scoped { ${text} }, which this reader does not map to a record's` };
+    // Each field the reader knows, taken out of the text; anything left over is a field it would be guessing at.
+    let rest = text;
+    const take = (re) => {
+      const m = re.exec(rest);
+      if (m) rest = rest.replace(m[0], '');
+      return m;
+    };
+    const scope = take(/\bscope: "([^"]+)",?/)?.[1];
+    const person = take(/\bperson: (true|false),?/)?.[1];
+    const flag = take(/\bmodule: (true|false),?/)?.[1];
+    const tierM = take(/\btier: (?:None|Some\("([^"]+)"\)),?/);
+    const regionM = take(
+      /\bregion: (?:None|Some\(Region \{ kyc: (?:None|Some\(Kyc \{ module: "([^"]+)", min_tier: "[^"]+",? \}\)),? \}\)),?/,
+    );
+    const ownM = take(/\bown_session: (?:None|Some\("([^"]+)"\)),?/);
+    if (!scope || !person || rest.trim() !== '' || (flag !== undefined && regionM)) return odd;
+    const tier = tierM?.[1];
+    const region = regionM && !regionM[0].startsWith('region: None');
+    // `kyc: None` is the door's mark that the call's own tier already asks what the module asks: without a tier, it names
+    // a region checked with no tier rule, which no record names.
+    if (region && regionM[1] === undefined && !tier) return odd;
+    if (regionM?.[1] !== undefined && regionM[1] !== module) return odd;
+    const own = ownM?.[1];
+    if (own && ownSession && own !== ownSession) return odd;
+    const session = own ?? ownSession;
     return {
       access: {
         caller: 'scope',
         scope,
-        ...(fields.module === 'true' ? { module } : {}),
-        ...(fields.person === 'true' ? { person: true } : {}),
-        ...(ownSession ? { ownSession } : {}),
+        ...(flag === 'true' || region ? { module } : {}),
+        ...(tier ? { tier } : {}),
+        ...(person === 'true' ? { person: true } : {}),
+        ...(session ? { ownSession: session } : {}),
         ...(check ? { check } : {}),
       },
     };
   }
+  const any = nested(body, 'access: Access::AnyScope {');
+  if (any !== undefined) {
+    const m = /^\s*scopes: &\[((?:\s*"[^"]+",?)+)\s*\],\s*person: false,?\s*$/.exec(any);
+    if (!m || ownSession || check)
+      return {
+        why: `access AnyScope { ${any.replace(/\s+/g, ' ').trim()} }${pre ? ` with ${pre}` : ''}, which this reader does not map to a record's`,
+      };
+    return { access: { caller: 'anyScope', scopes: [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) } };
+  }
+  if (/access: Access::Job\b/.test(body) && job && !ownSession && !check)
+    return { access: { caller: 'service', callers: [job.service], forbidden: job.forbidden } };
   const other = body.match(/access: Access::(\w+)/)?.[1];
   return other ? { why: `access Access::${other}, which this reader does not map to a record's` } : undefined;
+}
+
+/**
+ * Who the door's `Access::Job` admits and how it refuses anyone else, as `src/door/mod.rs`'s `admit` writes it
+ * (`Access::Job => match service { None => .., Some("svc-bank") => Ok(()), Some(_) => Err(forbidden("..")) }`), or
+ * undefined: a door written another way keeps its job rows named.
+ */
+function jobOf(crateDir) {
+  const file = join(crateDir, 'src/door/mod.rs');
+  if (!existsSync(file)) return undefined;
+  const m =
+    /Access::Job => match service \{\s*None => [^,]+,\s*Some\("([^"]+)"\) => Ok\(\(\)\),\s*Some\(_\) => Err\(forbidden\("([^"]+)"\)\),?\s*\}/.exec(
+      readFileSync(file, 'utf8'),
+    );
+  return m ? { service: m[1], forbidden: m[2] } : undefined;
 }
 
 /**
@@ -206,11 +270,12 @@ function accessOf(body, module) {
  */
 export function callsOf(crateDir, module) {
   const src = readFileSync(join(crateDir, 'src/door/calls.rs'), 'utf8');
+  const job = jobOf(crateDir);
   const out = new Map();
   for (const body of callBodies(src)) {
     const path = body.match(/path: "([^"]+)"/)?.[1];
     const kind = body.match(/kind: Kind::(Query|Mutation)/)?.[1];
-    const who = accessOf(body, module);
+    const who = accessOf(body, module, job);
     const guarded = body.match(/guarded: (true|false)/)?.[1];
     if (!path || !kind || !who) throw new Error(`calls.rs: a call this reader can't read: ${body.trim()}`);
     out.set(path, {
@@ -225,7 +290,7 @@ export function callsOf(crateDir, module) {
 
 /** A record's `access` as its source writes it, keys in the order the records do. */
 export function accessText(a) {
-  const v = (x) => (typeof x === 'string' ? `'${x}'` : String(x));
+  const v = (x) => (typeof x === 'string' ? `'${x}'` : Array.isArray(x) ? `[${x.map(v).join(', ')}]` : String(x));
   return `{ ${Object.entries(a)
     .map(([k, x]) => `${k}: ${v(x)}`)
     .join(', ')} }`;

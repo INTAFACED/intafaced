@@ -7,8 +7,9 @@ import { Button } from '@intafaced/ui/lit';
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
 import { Failure, Loading } from './kit-parts';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-export const keyUsageCopy = defineCopy('api-key-usage', {
+const keyUsageCopy = defineCopy('api-key-usage', {
   title: 'Usage',
   lead: 'What this key spent from its rate limit, as the server counted it. Reading this costs the key nothing.',
   used: 'Used',
@@ -40,7 +41,7 @@ export function KeyUsage({ keyId }: { keyId: string }) {
   const { api, userId } = useSession();
   const { resource, reload } = useResource((signal) => readKeyUsage(api, keyId, signal), `key-usage:${userId}:${keyId}`);
   const when = useMemo(
-    () => new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }),
+    () => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }, requestedLocale),
     [requestedLocale],
   );
   const at = (iso: string) => `${when.format(new Date(iso))} UTC`;

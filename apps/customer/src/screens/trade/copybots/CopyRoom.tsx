@@ -33,6 +33,7 @@ import { LeaderDirectory } from './LeaderDirectory';
 import { LeaderPage } from './LeaderPage';
 import { useLive } from './live';
 import { AccountBadge, Freshness, InfoNote, ModeNav, PendingBanner, RefusalNote } from './parts';
+import { localeDate } from '@intafaced/i18n/display';
 
 type TabId = 'leaders' | 'futures' | 'spot' | 'bots' | 'signal' | 'leaderboard' | 'follows' | 'lead' | 'rules';
 const TABS: readonly TabId[] = ['leaders', 'futures', 'spot', 'bots', 'signal', 'leaderboard', 'follows', 'lead', 'rules'];
@@ -179,7 +180,7 @@ export function CopyRoom({ path }: { path: string }) {
       numeric: true,
       cell: (r) => `${displayAmount(r.maxAggregateExposure)} ${quoteAsset(r)}`.trim(),
     },
-    { id: 'ends', header: t('Permission ends'), value: (r) => new Date(r.expiresAt).toLocaleDateString() },
+    { id: 'ends', header: t('Permission ends'), value: (r) => localeDate(new Date(r.expiresAt)) },
     {
       id: 'open',
       header: t('Manage'),
@@ -265,9 +266,13 @@ export function CopyRoom({ path }: { path: string }) {
           </span>
         }
         actions={
-          <Button onClick={() => setWizard({ open: true, leader: '', listed: null })} disabled={!session}>
-            {t('Follow by leader ID')}
-          </Button>
+          <>
+            {/* The directory is the main way in; a leader's code is for someone who was given one. */}
+            <Button onClick={() => setTab('leaders')}>{t('Find a leader')}</Button>
+            <Button variant="secondary" onClick={() => setWizard({ open: true, leader: '', listed: null })} disabled={!session}>
+              {t('Follow with a leader’s code')}
+            </Button>
+          </>
         }
       />
 

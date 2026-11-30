@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { classifyRefusal } from '../../data/refusal-codes';
 import { useSession } from '../../features/session/session';
 import { defineCopy } from '../../shared/i18n';
 import { BANK_DORMANCY_NOTICES } from '@intafaced/contracts/bank-dormancy-procedures';
@@ -16,7 +17,6 @@ const dormancyCopy = defineCopy('dormancy-notice', {
   unread: 'Dormancy fee notices could not be read from the bank just now.',
 });
 
-// hand-declared-ok: svc-bank's dormancy.notices has no browser-safe schema in packages/contracts yet
 type Notice = ProcedureOutput<typeof BANK_DORMANCY_NOTICES>[number];
 
 /** The newest dormancy notice the bank gave this person, and how it was settled. Nothing shows with none. */
@@ -30,9 +30,11 @@ export function DormancyNotice() {
     let live = true;
     void api.call(BANK_DORMANCY_NOTICES, undefined).then((result) => {
       if (!live) return;
-      // No rule published is no notice to give; any other refusal is shown, never dropped.
+      // No rule published is no notice to give. A person not yet verified is told so by the page itself, so a bank that
+      // will not read them notices is not a failed read. Any other refusal is shown, never dropped.
       if (result.ok) setNotice(result.data[0] ?? null);
-      else if (result.code !== 'bank.dormancy_rule_unset') setRefused(result.code ?? result.message);
+      else if (result.code !== 'bank.dormancy_rule_unset' && classifyRefusal(result.code) !== 'verify')
+        setRefused(result.code ?? result.message);
     });
     return () => {
       live = false;
@@ -53,7 +55,7 @@ export function DormancyNotice() {
       data-fee={notice.fee}
       data-debit-date={notice.debitDate}
       role={notice.state === 'noticed' ? 'alert' : 'status'}
-      className="money-card"
+      className="lt-callout lt-callout-warn"
     >
       {notice.state === 'noticed' ? (
         <>

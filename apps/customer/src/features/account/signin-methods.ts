@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { StepUpBegin } from './security-step-up';
 
 /** The ways an account signs in (svc-identity `signinMethods`, I-account-lifecycle-07). */
 export const signinMethods = z.object({
@@ -23,7 +24,7 @@ export function waysIn(methods: SigninMethods): number {
 }
 
 /** The body of `stepUp.begin` for adding or removing one way in: the method is the target the service re-hashes. */
-export function methodStepUp(change: 'link' | 'unlink', method: MethodName, clientRequestId: string) {
+export function methodStepUp(change: 'link' | 'unlink', method: MethodName, clientRequestId: string): StepUpBegin {
   return {
     scope: change === 'link' ? 'identity.step_up.link_method' : 'identity.step_up.unlink_method',
     purpose: change === 'link' ? 'account.signinMethod.link' : 'account.signinMethod.unlink',

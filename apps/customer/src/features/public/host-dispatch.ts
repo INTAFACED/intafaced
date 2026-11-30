@@ -1,4 +1,3 @@
-// hand-declared-ok: the host dispatch receipt is a deployment file written by apps/customer/deployment/host-dispatch.mjs, not a service answer
 /**
  * The host dispatch receipt (apps/customer/deployment/host-dispatch.mjs writes it; the build publishes it beside
  * `customer-deployment.json`, see `hostDispatchReceipt` in vite.config.ts). The Help room shows each of the apex, app and join hosts as served or with its typed `host.*` code, and with

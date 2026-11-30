@@ -85,9 +85,12 @@ describe('svc-p2p -> svc-ledger with its own key', () => {
     const k = keys();
     const client = createLedgerClient('http://ledger.test', SECRET, { s2s: { signer: k.signer, mode: 'keypair' } });
     await client.balance(ref);
-    await client.balances('user', USER);
+    // The answer here is a balance, not a receipt, so the post's outcome is unknown; what is checked is how it was signed.
+    await client
+      .postRecipe({ recipe: 'escrowLock', input: { tradeId: USER, sellerId: USER, buyerId: USER, assetId: 'USDT', amount: '1' } })
+      .catch(() => undefined);
     const verifier = k.verifier();
-    expect(sent.map((s) => s.url.pathname)).toEqual(['/trpc/balance', '/trpc/balances']);
+    expect(sent.map((s) => s.url.pathname)).toEqual(['/trpc/balance', '/trpc/postRecipe']);
     for (const s of sent) expect(judged(s, verifier, 'keypair').service).toBe('svc-p2p');
     // Moving a signed balance call to another path is refused.
     const moved = { ...sent[0]!, url: new URL('http://ledger.test/trpc/post') };

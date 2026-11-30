@@ -12,7 +12,9 @@ import { MINING_OPS_SHARES, MINING_OPS_WINDOWS, MINING_OPS_WORKERS, MINING_TERMS
 import { P2P_FIAT_LIST, P2P_HEALTH } from '@intafaced/contracts/p2p-procedures';
 import { PROTOCOL_AUDIT_STATUS, PROTOCOL_CHAIN_STATUS, PROTOCOL_HEALTH } from '@intafaced/contracts/protocol-procedures';
 import { TOKEN_BURNED_SUPPLY, TOKEN_LIST_PROPOSALS } from '@intafaced/contracts/token-procedures';
-import type { Column, DeskPage, DeskReadRecord, DeskSpec, DeskSection, OpsDeskId, ReadSpec, Unavailable } from './types';
+import { readOf } from '@/lib/desk-read';
+import { BANK_BUSINESS_POLICY } from '@intafaced/contracts/bank-business-procedures';
+import type { Column, DeskPage, DeskSpec, DeskSection, OpsDeskId, ReadSpec, Unavailable } from './types';
 import { ACADEMY_HEALTH } from '@intafaced/contracts/academy-health-procedures';
 import { ACADEMY_CURRICULUM_INVENTORY } from '@intafaced/contracts/academy-curriculum-inventory-procedures';
 import { ACADEMY_CURRICULUM_DEPTH } from '@intafaced/contracts/academy-curriculum-depth-procedures';
@@ -40,6 +42,8 @@ import {
   BANK_OPS_TRANSFER_HEALTH,
   BANK_OPS_CUSTOMER_BALANCES,
   BANK_OPS_CUSTOMER_BALANCE_ENTRIES,
+  BANK_OPS_CARD_PAY_FROM_RECONCILIATION,
+  BANK_OPS_LOAN_BOOK,
 } from '@intafaced/contracts/bank-ops-procedures';
 import { BANK_HEALTH } from '@intafaced/contracts/bank-health-procedures';
 import { BANK_EARN_POOLS } from '@intafaced/contracts/bank-earn-procedures';
@@ -55,9 +59,7 @@ import {
   BANK_OPS_FAILED_TRANSFERS,
   BANK_OPS_TRANSFER_DETAIL,
 } from '@intafaced/contracts/bank-ops-2-procedures';
-
-/** A read whose call has a record: its module and path are the record's, never typed again here. */
-export const readOf = (record: DeskReadRecord) => ({ recordName: record.name, module: record.module, procedure: record.path });
+import { ACADEMY_ADMIN_GRANT_AUDIT, ACADEMY_ADMIN_ENROLMENTS } from '@intafaced/contracts/academy-admin-records';
 
 /**
  * What each module desk reads, and what it admits it cannot read.
@@ -209,9 +211,8 @@ const bankSections: readonly DeskSection[] = [
         id: 'bank.loan-book',
         title: 'Loan book',
         note: 'Open loans are active, margin-call and liquidating ones. Each is placed in a band using the levels stored on the loan when it opened. A loan with no usable price is counted as unpriced, never as healthy.',
-        module: 'bank',
         plainName: 'the loan book',
-        procedure: 'ops.loanBook',
+        ...readOf(BANK_OPS_LOAN_BOOK),
         shape: 'record',
         columns: [
           int('openCount', 'Open loans'),
@@ -230,9 +231,8 @@ const bankSections: readonly DeskSection[] = [
         id: 'bank.loans-unpriced',
         title: 'Open loans with no usable price',
         note: 'Loans svc-bank cannot place in a band, and why. An empty list is not a statement that the book is healthy.',
-        module: 'bank',
         plainName: 'the loans without a price',
-        procedure: 'ops.loanBook',
+        ...readOf(BANK_OPS_LOAN_BOOK),
         shape: 'list',
         rowsKey: 'unpriced',
         idKey: 'loanId',
@@ -378,9 +378,8 @@ const bankSections: readonly DeskSection[] = [
         id: 'bank.card-pay-from-reconciliation',
         title: 'Pay-from reconciliation against the partner’s reports',
         note: 'For each asset a card payment was taken from by a person’s pay-from order: the spend (captured less refunded) and the open holds the card partner reports for those payments, beside what this app recorded from its answers and showed the person. Each line reads "matches" or "break". A payment the partner has no record of, or reports differently, is its own break row below and is not added to these lines.',
-        module: 'bank',
         plainName: 'card pay-from reconciliation',
-        procedure: 'ops.cardPayFromReconciliation',
+        ...readOf(BANK_OPS_CARD_PAY_FROM_RECONCILIATION),
         shape: 'list',
         rowsKey: 'lines',
         anonymousRows: true,
@@ -398,9 +397,8 @@ const bankSections: readonly DeskSection[] = [
         id: 'bank.card-pay-from-breaks',
         title: 'Pay-from breaks',
         note: 'Each pay-from payment whose figures the card partner does not report as this app recorded them: not reported (the partner has no record of the hold), unreadable (the partner’s read failed, so nothing is known of it) or different. A break is named here once, never folded into a total.',
-        module: 'bank',
         plainName: 'card pay-from breaks',
-        procedure: 'ops.cardPayFromReconciliation',
+        ...readOf(BANK_OPS_CARD_PAY_FROM_RECONCILIATION),
         shape: 'list',
         rowsKey: 'breaks',
         idKey: 'authorizationRef',
@@ -593,8 +591,7 @@ const bankSections: readonly DeskSection[] = [
         id: 'bank.business-policy',
         title: 'Business approval rules',
         note: 'The standing rules, not a queue: who may approve, and what posts immediately.',
-        module: 'bank',
-        procedure: 'business.policy',
+        ...readOf(BANK_BUSINESS_POLICY),
         shape: 'record',
         columns: [
           bool('dualControlOverThreshold', 'Two people over the threshold'),
@@ -1820,8 +1817,7 @@ const academySections: readonly DeskSection[] = [
         id: 'academy.grant-audit',
         title: 'Grants and revokes',
         note: 'Newest first, at the page size the owner set. Course access granted, revoked, expired or reinstated, and certificates issued or revoked, each with who did it, when and why. This list reads the records: nothing here grants or takes one away.',
-        module: 'academy',
-        procedure: 'admin.grantAudit',
+        ...readOf(ACADEMY_ADMIN_GRANT_AUDIT),
         sendEmptyInput: true,
         shape: 'list',
         rowsKey: 'items',
@@ -1872,8 +1868,7 @@ const academySections: readonly DeskSection[] = [
         id: 'academy.enrolments',
         title: 'Enrolments, last 30 UTC days',
         note: 'New enrolments per course in the window, as svc-academy counts them.',
-        module: 'academy',
-        procedure: 'admin.enrolments',
+        ...readOf(ACADEMY_ADMIN_ENROLMENTS),
         windowDays: 30,
         windowInUtcDays: true,
         shape: 'list',

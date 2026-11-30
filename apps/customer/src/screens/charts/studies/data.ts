@@ -12,6 +12,7 @@ import type { DataEnv } from '../../../data/queries';
 import { combine, type Source } from '../../../data/source';
 import type { Loadable } from '../../../data/types';
 import type { Print } from './math';
+import { fundingSchema } from '@intafaced/contracts/customer-screens-charts-studies-data';
 
 /** The print count the tape asks for: the service's own maximum, so the profile covers as much of the tape as it keeps. */
 export const TAPE_LIMIT = 500;
@@ -55,13 +56,6 @@ export function useTape(symbol: string, limit = TAPE_LIMIT): Loadable<Print[]> {
 export const FUNDING_POLL_MS = 60_000;
 /** How far back the funding study asks: the venue's rows over the last day. */
 export const FUNDING_LOOKBACK_MS = 24 * 3_600_000;
-
-const fundingSchema = z.object({
-  symbol: z.string(),
-  intervalSeconds: z.number().nullable(),
-  test: z.boolean(),
-  value: z.array(z.object({ fundingAt: z.string(), rate: z.string().regex(/^-?\d+(\.\d+)?$/) })),
-});
 
 export interface FundingRow {
   /** Epoch ms the interval settled. */

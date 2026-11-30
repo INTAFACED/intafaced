@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // The vendored library sets window.LightweightCharts when it loads; here a recording stand-in is set instead.
 vi.mock('../../../features/trade/vendor/lightweight-charts.standalone.production.js', () => ({}));
 import { PriceChart } from './PriceChart';
+import { inheritedStyle } from '../../../shared/inherited-style.fixtures';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -35,7 +36,9 @@ const createChart = vi.fn((_host: HTMLElement, _options: Options) => anything);
 
 let host: HTMLDivElement;
 let root: Root | null = null;
+// The chart reads its tokens from its own box; the tokens are set on the root, which the box inherits, as in a browser.
 beforeEach(() => {
+  vi.spyOn(window, 'getComputedStyle').mockImplementation(inheritedStyle);
   createChart.mockClear();
   win.LightweightCharts = {
     createChart,
@@ -48,6 +51,7 @@ beforeEach(() => {
   document.body.append(host);
 });
 afterEach(() => {
+  vi.mocked(window.getComputedStyle).mockRestore();
   act(() => root?.unmount());
   root = null;
   host.remove();

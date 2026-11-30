@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { z } from 'zod';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -20,6 +19,11 @@ import {
   type PasskeyPurpose,
 } from './passkey-names';
 import { confirmWithStepUp, type StepUpBegin, type StepUpMethod } from './security-step-up';
+import { callAs } from '../../shared/api';
+import { IDENTITY_LIST_PASSKEYS } from '@intafaced/contracts/identity-list-passkeys-procedures';
+import { IDENTITY_SET_PASSKEY_PURPOSES } from '@intafaced/contracts/identity-set-passkey-purposes-procedures';
+import { IDENTITY_SET_PASSKEY_SECOND_STEP } from '@intafaced/contracts/identity-set-passkey-second-step-procedures';
+import { IDENTITY_RENAME_PASSKEY } from '@intafaced/contracts/identity-rename-passkey-procedures';
 
 type Editing = { kind: 'rename' | 'purposes'; credentialId: string } | { kind: 'secondStep' } | null;
 
@@ -50,7 +54,7 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
   const { resource, reload } = useResource(
     (signal) =>
       userId
-        ? api.query('identity', 'listPasskeys', { limit: 200 }, passkeyList, { signal })
+        ? callAs(api, IDENTITY_LIST_PASSKEYS, { limit: 200 }, passkeyList, { signal })
         : Promise.resolve({ ok: true as const, data: null }),
     // A passkey added or removed in Security's own list reloads these names.
     `passkey-names:${userId}:${revision}`,
@@ -92,12 +96,13 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
 
   function rename(credentialId: string, method: 'code' | 'passkey', element: HTMLFormElement) {
     const label = cleanName(String(new FormData(element).get('name') ?? ''));
+    if (!label) return setProblem('invalidName');
     return confirmed(
       element,
       method,
-      (requestId) => (label ? renameStepUp(credentialId, label, requestId) : null),
+      (requestId) => renameStepUp(credentialId, label, requestId),
       (requestId, stepUpApprovalId) =>
-        api.mutate('identity', 'renamePasskey', { credentialId, label, clientRequestId: requestId, stepUpApprovalId }, renamed),
+        callAs(api, IDENTITY_RENAME_PASSKEY, { credentialId, label, clientRequestId: requestId, stepUpApprovalId }, renamed),
       t('saved'),
     );
   }
@@ -110,7 +115,7 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
       method,
       (requestId) => purposesStepUp(credentialId, purposes, requestId),
       (requestId, stepUpApprovalId) =>
-        api.mutate('identity', 'setPasskeyPurposes', { credentialId, purposes, clientRequestId: requestId, stepUpApprovalId }, renamed),
+        callAs(api, IDENTITY_SET_PASSKEY_PURPOSES, { credentialId, purposes, clientRequestId: requestId, stepUpApprovalId }, renamed),
       t('purposesSaved'),
     );
   }
@@ -120,13 +125,7 @@ export function PasskeyNames({ revision = 0 }: { revision?: number } = {}) {
       element,
       method,
       (requestId) => secondStepStepUp(on, requestId),
-      (requestId, stepUpApprovalId) =>
-        api.mutate(
-          'identity',
-          'setPasskeySecondStep',
-          { on, clientRequestId: requestId, stepUpApprovalId },
-          z.object({ secondStep: z.boolean() }),
-        ),
+      (requestId, stepUpApprovalId) => api.call(IDENTITY_SET_PASSKEY_SECOND_STEP, { on, clientRequestId: requestId, stepUpApprovalId }),
       t('secondStepSaved'),
     );
   }

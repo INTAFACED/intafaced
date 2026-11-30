@@ -21,6 +21,7 @@ import { bpsText, deskState } from './desk';
 import { roomCopy } from './copy';
 import type { WriteGuard } from './guard';
 import { InfoNote, RefusalNote } from './parts';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 type Step = 1 | 2 | 3 | 4;
 
@@ -224,7 +225,7 @@ export function FollowWizard({
             {listed ? (
               <KeyValue items={[{ label: t('Leader'), value: listed.displayName }]} />
             ) : (
-              <Field label={t('Leader ID')} hint={t('The ID the leader shares with you')} error={show(problems.leader)} required>
+              <Field label={t('Leader’s code')} hint={t('The code the leader gave you')} error={show(problems.leader)} required>
                 <Input kind="text" value={leader} onValueChange={setLeader} maxLength={120} autoComplete="off" />
               </Field>
             )}
@@ -368,7 +369,7 @@ export function FollowWizard({
                   value: useFixed ? `${displayAmount(fixed)} ${asset}` : t('Not set'),
                 },
                 { label: t('Stop at a loss of'), value: maxLoss ? `${displayAmount(maxLoss)} ${asset}` : t('Not set') },
-                { label: t('Permission ends'), value: new Date(expiry).toLocaleString() },
+                { label: t('Permission ends'), value: localeDateTime(new Date(expiry)) },
               ]}
             />
             <section aria-label={t('What it costs')} className="cb-cost">

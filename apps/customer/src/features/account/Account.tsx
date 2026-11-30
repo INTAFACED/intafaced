@@ -35,14 +35,16 @@ import { VerifyEmail } from './VerifyEmail';
 import { AccountStatus } from './AccountStatus';
 import { EligibilityStatement } from '../money';
 import { accountScreenCopy } from '../../screens/account/copy';
-import { accountStatusCopy } from './account-status-copy';
-import { rankPerksCopy } from './rank-perks-copy';
-import { membershipCopy } from './membership-copy';
 import { useIdentity } from '../../screens/pay/identity-state';
 import { featureById } from '../../app/feature-registry';
 import { stamp } from '../../screens/money/time';
 import { usePreferences } from '../../shared/preferences';
-import { IDENTITY_SUB_ACCOUNTS_CREATE, IDENTITY_SUB_ACCOUNTS_REVOKE } from '@intafaced/contracts/identity-sub-accounts-procedures';
+import {
+  IDENTITY_SUB_ACCOUNTS_CREATE,
+  IDENTITY_SUB_ACCOUNTS_REVOKE,
+  IDENTITY_SUB_ACCOUNTS_LIST,
+} from '@intafaced/contracts/identity-sub-accounts-procedures';
+import { callAs } from '../../shared/api';
 
 type Original = {
   owner: string;
@@ -104,9 +106,6 @@ export function Account() {
   const { api, userId } = useSession();
   const { t, Copy, languageFor, requestedLocale } = copy.useCopy();
   const identity = useIdentity(api, userId);
-  const statusCopy = accountStatusCopy.useCopy();
-  const rankCopy = rankPerksCopy.useCopy();
-  const memberCopy = membershipCopy.useCopy();
   const { timeZone } = usePreferences();
   // Strategy subaccounts are a blocked feature (feature-registry.ts): the cards show and refuse honestly; only a row marked hidden would drop them.
   const showSubaccounts = featureById('strategy-subaccounts')?.status !== 'hidden';
@@ -137,7 +136,7 @@ export function Account() {
   const { resource, reload } = useResource(
     (signal) =>
       userId
-        ? api.query('identity', 'subAccounts.list', { limit }, subaccountsIn(limit), { signal })
+        ? callAs(api, IDENTITY_SUB_ACCOUNTS_LIST, { limit }, subaccountsIn(limit), { signal })
         : Promise.resolve({ ok: true as const, data: [] }),
     `account-subaccounts:${userId}:${clientVersion.current.value}:${limit}`,
   );
@@ -248,7 +247,7 @@ export function Account() {
           if (latest.failed) setProblem('storage');
           return;
         }
-        const fresh = await intent.client.query('identity', 'subAccounts.list', { limit: intent.limit }, subaccountsIn(intent.limit), {
+        const fresh = await callAs(intent.client, IDENTITY_SUB_ACCOUNTS_LIST, { limit: intent.limit }, subaccountsIn(intent.limit), {
           signal: controller.signal,
         });
         if (!same(intent)) return;
@@ -354,32 +353,12 @@ export function Account() {
   }
   const unknowns = journal.records.filter((record) => !visibleReceipts.some((receipt) => receipt.record.requestId === record.requestId));
   const visibleReview = review && same(review) ? review : null;
-  const sectionLinks: readonly (readonly [string, string])[] = [
-    ['#account-id', t('owner')],
-    ['#account-status', statusCopy.t('title')],
-    ['#rank-perks', rankCopy.t('title')],
-    ['#membership', memberCopy.t('title')],
-    ...(showSubaccounts ? ([['#subaccounts', t('list')]] as const) : []),
-  ];
   return (
     <div lang={languageFor('title')}>
       <SettingsTemplate
         title={t('title')}
         description={t('description')}
         state={{ kind: 'ready' }}
-        index={
-          <nav aria-label={t('sectionsLabel')}>
-            <ul>
-              {sectionLinks.map(([href, label]) => (
-                <li key={href}>
-                  <a className="lt-link" href={href}>
-                    {label}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        }
         explain={<p>{t('explain')}</p>}
         sections={
           <>

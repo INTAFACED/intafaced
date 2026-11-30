@@ -255,6 +255,17 @@ test('journeys-revert: steps, culprits, reverts, issues and records', () => {
     false,
     'the newest run decides',
   );
+  // intafaced #11548 (issue #11559): "Update branch" added a merge of main, so the revert no longer held one commit and
+  // test-diff-guard judged it as new code. A revert holding more than its one commit is rebased back to it at the next
+  // merge into main, even when its checks ran after main's head.
+  const updated = { ...at, runs: rruns({ run_started_at: '2026-11-13T01:00:00Z' }), commits: 2 };
+  const merged = refreshWhy(rpr(), updated);
+  eq(merged.refresh, true, '#11548: a merge of main on the branch: rebased back to its one commit');
+  eq(merged.why, 'it holds 2 commits, not its one revert', 'says why');
+  eq(refreshWhy(rpr(), { ...updated, runs: rruns({ conclusion: 'success' }) }).refresh, true, 'even with every check green');
+  eq(refreshWhy(rpr(), { ...updated, commits: 1 }).refresh, false, 'its one commit, checks after main: left');
+  eq(refreshWhy(rpr(), { ...updated, rebased: REFRESH_MAX }).refresh, false, 'still bounded by REFRESH_MAX');
+  eq(refreshWhy(rpr({ user: { login: 'ZenYoda3', type: 'User' } }), updated).refresh, false, "a person's pull request: never");
   const conflicted = breakIssueNotes({ steps: ['J-c-03#4'], conflict: '#7 (`abcdef0123`)', redRunUrl: 'u' });
   eq(
     conflicted.map((n) => [n.labels, n.opens]),

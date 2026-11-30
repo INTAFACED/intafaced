@@ -23,7 +23,7 @@ import { describeMoneyDoor, type MoneyDoorScenario } from '@intafaced/ledger-cli
 import { P2pService } from './p2p-service.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
-import { createLedgerClient } from './ledger-client.js';
+import { createLedgerClient, p2pLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', 'drizzle');
@@ -102,7 +102,7 @@ async function seedOffer(ledger: MemoryLedger) {
     instrumentId: '66666666-6666-4666-8666-666666666666',
   });
   await ledger.post(recipes.deposit({ userId: SELLER, assetId: 'USDT', amount: amt('1000'), rail: 'test', railRef: 'saga-p2p-fund' }));
-  const offer = await serviceOver(ledger).createOffer({
+  const offer = await serviceOver(p2pLedgerOver(ledger)).createOffer({
     makerId: SELLER,
     side: 'sell',
     asset: 'USDT',
@@ -133,7 +133,13 @@ const refundEscrow: MoneyDoorScenario = {
   verify: verifyServiceHeaders,
   async setup(ledger) {
     const id = await seedOffer(ledger);
-    await serviceOver(ledger).takeOffer({ offerId: id, takerId: BUYER, amount: amt('100'), method: 'sepa', tradeId: TRADE_ID });
+    await serviceOver(p2pLedgerOver(ledger)).takeOffer({
+      offerId: id,
+      takerId: BUYER,
+      amount: amt('100'),
+      method: 'sepa',
+      tradeId: TRADE_ID,
+    });
   },
   run: (fetchImpl) =>
     overHarness(fetchImpl, async (p2p) => {

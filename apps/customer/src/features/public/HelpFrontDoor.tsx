@@ -1,13 +1,10 @@
 import { useId, useState } from 'react';
-import { supportAwaitingMineSchema } from '@intafaced/contracts/support-awaiting';
-import { contractProcedure, readContract } from '../../shared/contract-call';
+import { SUPPORT_AWAITING_MINE } from '@intafaced/contracts/support-awaiting-mine-procedures';
 import { useResource } from '../../shared/resource';
 import { Button } from '@intafaced/ui/lit';
 import { useApi, useSession } from '../session';
 import { helpCopy as copy } from './help-copy';
 import { supportNewHref, supportRequestHref } from '../more';
-
-const awaitingMine = contractProcedure('support', 'awaitingMine', { output: supportAwaitingMineSchema });
 
 /**
  * For a signed-in visitor: the "Action required" banner when a request of theirs waits on their reply. It is one read of
@@ -22,7 +19,7 @@ export function ActionRequired() {
 function WaitingBanner({ userId }: { userId: string }) {
   const { t } = copy.useCopy();
   const api = useApi();
-  const waiting = useResource((signal) => readContract(api, awaitingMine, undefined, { signal }), `help-awaiting:${userId}`);
+  const waiting = useResource((signal) => api.call(SUPPORT_AWAITING_MINE, undefined, { signal }), `help-awaiting:${userId}`);
   const read = waiting.resource;
   if (read.status === 'loading') return null;
   if (read.status === 'failed')

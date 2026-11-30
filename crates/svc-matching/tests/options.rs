@@ -299,7 +299,7 @@ fn fixed_clock() -> i64 {
     1_787_000_000_000
 }
 
-/// `replay(journal.read())`: the engine's cold start over this journal.
+/// `replay(&journal.read().unwrap())`: the engine's cold start over this journal.
 fn replay(journal: Box<dyn EngineJournal + Send>) -> MatchingEngine {
     let mut engine = MatchingEngine::new(EngineParts {
         journal,
@@ -1962,4 +1962,263 @@ fn router_omitted_mark_is_fine_do_not_require_a_mark() {
     assert_eq!(status, 200);
     assert_eq!(body.get("accepted"), Some(&Json::Bool(true)));
     assert_eq!(engine_bids(&door), lv(&[("99", "2")]));
+}
+
+/// A two-lot assignment: two writers each sell one lot to one holder, so an exercise or a cover prints two clips.
+mod multi_lot_assignment {
+    use std::sync::{Arc, Mutex};
+
+    use service_kit::json::Json;
+    use service_kit::money::parse_amount;
+    use svc_matching::book::types::{EngineOrder, Opt, OrderType, Side, SubmitResult, Tif};
+    use svc_matching::engine::{EngineParts, EventBus, MatchingEngine, Published};
+    use svc_matching::journal::io::MemoryJournal;
+    use svc_matching::journal::replay::MemorySnapshotSink;
+
+    fn clock() -> i64 {
+        1_700_000_000_000
+    }
+
+    struct SharedBus(Arc<Mutex<Vec<Published>>>);
+    impl EventBus for SharedBus {
+        fn publish(&mut self, name: &str, payload: &Json, key: &str) -> Result<(), String> {
+            self.0.lock().unwrap().push(Published {
+                name: name.to_owned(),
+                payload: payload.clone(),
+                key: key.to_owned(),
+            });
+            Ok(())
+        }
+    }
+
+    fn opt(id: &str, acct: &str, side: Side, qty: &str, price: Option<&str>) -> EngineOrder {
+        let mut o = EngineOrder::new(
+            id,
+            acct,
+            OrderType::Limit,
+            side,
+            parse_amount(qty).unwrap(),
+            price.map(|p| parse_amount(p).unwrap()),
+            Tif::Gtc,
+        );
+        o.strike = Opt::Some(parse_amount("100").unwrap());
+        o.expiry = Opt::Some("2026-12-31T00:00:00.000Z".to_owned());
+        o
+    }
+
+    /// The engine after `writers` each sold one lot to `holder`, and the bus it publishes on (cleared).
+    fn two_lots(writers: [&str; 2]) -> (MatchingEngine, Arc<Mutex<Vec<Published>>>) {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let mut engine = MatchingEngine::new(EngineParts {
+            journal: Box::new(MemoryJournal::new()),
+            bus: Box::new(SharedBus(events.clone())),
+            clock,
+            expiry_clock: false,
+            snapshot_every: 0,
+            sink: Box::new(MemorySnapshotSink::default()),
+            enabled: true,
+            spread_fills: true,
+        });
+        let ids = [
+            "11111111-1111-4111-8111-111111111111",
+            "22222222-2222-4222-8222-222222222222",
+            "33333333-3333-4333-8333-333333333333",
+            "44444444-4444-4444-8444-444444444444",
+        ];
+        for (i, writer) in writers.iter().enumerate() {
+            let sell = opt(ids[i * 2], writer, Side::Sell, "1", Some("99"));
+            assert!(engine.submit("BTC/USDT", &sell, None).unwrap().accepted);
+            let buy = opt(ids[i * 2 + 1], "holder", Side::Buy, "1", Some("99"));
+            assert!(engine.submit("BTC/USDT", &buy, None).unwrap().accepted);
+        }
+        events.lock().unwrap().clear();
+        (engine, events)
+    }
+
+    fn exercise(engine: &mut MatchingEngine) -> SubmitResult {
+        let mut ex = opt(
+            "55555555-5555-4555-8555-555555555555",
+            "holder",
+            Side::Sell,
+            "2",
+            None,
+        );
+        ex.exercise = true;
+        let res = engine.submit("BTC/USDT", &ex, None).unwrap();
+        assert!(res.accepted, "{res:?}");
+        res
+    }
+
+    /// Each fill has its own sequence, above the result's own, and its own orderFilled key.
+    fn assert_distinct(res: &SubmitResult, events: &Arc<Mutex<Vec<Published>>>) {
+        assert_eq!(res.fills.len(), 2);
+        assert_ne!(
+            res.fills[0].sequence, res.fills[1].sequence,
+            "each assignment fill must have its own unique sequence"
+        );
+        let own = res
+            .sequence
+            .expect("an accepted result carries its sequence");
+        for f in &res.fills {
+            assert_ne!(
+                f.sequence, own,
+                "a fill's sequence is not the command's own"
+            );
+        }
+        let fill_keys: Vec<String> = events
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|e| e.name == "orderFilled")
+            .map(|e| e.key.clone())
+            .collect();
+        assert_eq!(fill_keys.len(), 2);
+        assert_ne!(
+            fill_keys[0], fill_keys[1],
+            "duplicate Nats-Msg-Id causes JetStream to drop the second assignment fill"
+        );
+    }
+
+    #[test]
+    fn multi_lot_option_exercise_gives_each_fill_a_unique_sequence_and_msg_id() {
+        let (mut engine, events) = two_lots(["writer-a", "writer-b"]);
+        let res = exercise(&mut engine);
+        assert_distinct(&res, &events);
+    }
+
+    #[test]
+    fn multi_lot_option_cover_gives_each_fill_a_unique_sequence_and_msg_id() {
+        let (mut engine, events) = two_lots(["writer", "writer"]);
+        exercise(&mut engine);
+        events.lock().unwrap().clear();
+        let mut cover = opt(
+            "66666666-6666-4666-8666-666666666666",
+            "writer",
+            Side::Buy,
+            "2",
+            None,
+        );
+        cover.cover = true;
+        let res = engine.submit("BTC/USDT", &cover, None).unwrap();
+        assert!(res.accepted, "{res:?}");
+        assert_distinct(&res, &events);
+    }
+}
+
+#[test]
+fn a_duplicate_retry_moves_no_due_option_off_the_book_without_a_journal_record() {
+    use service_kit::json::Json;
+    use service_kit::money::parse_amount;
+    use service_kit::time::v8_date_parse;
+    use std::sync::atomic::{AtomicI64, Ordering};
+    use std::sync::{Arc, Mutex};
+    use svc_matching::book::types::{EngineOrder, Opt, OrderType, Side, Tif};
+    use svc_matching::engine::{EngineParts, EventBus, MatchingEngine, MemoryEventBus, Published};
+    use svc_matching::journal::io::{EngineJournal, MemoryJournal};
+    use svc_matching::journal::record::JournalCommand;
+    use svc_matching::journal::replay::MemorySnapshotSink;
+
+    static NOW: AtomicI64 = AtomicI64::new(0);
+    fn clock() -> i64 {
+        NOW.load(Ordering::SeqCst)
+    }
+    struct SharedBus(Arc<Mutex<Vec<Published>>>);
+    impl EventBus for SharedBus {
+        fn publish(&mut self, name: &str, payload: &Json, key: &str) -> Result<(), String> {
+            self.0.lock().unwrap().push(Published {
+                name: name.to_owned(),
+                payload: payload.clone(),
+                key: key.to_owned(),
+            });
+            Ok(())
+        }
+    }
+
+    let before = v8_date_parse("2026-06-01T00:00:00.000Z").unwrap();
+    let expiry = "2026-09-01T00:00:00.000Z";
+    let after = v8_date_parse("2026-10-01T00:00:00.000Z").unwrap();
+    NOW.store(before, Ordering::SeqCst);
+
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let mut live = MatchingEngine::new(EngineParts {
+        journal: Box::new(MemoryJournal::new()),
+        bus: Box::new(SharedBus(events.clone())),
+        clock,
+        expiry_clock: true,
+        snapshot_every: 0,
+        sink: Box::new(MemorySnapshotSink::default()),
+        enabled: true,
+        spread_fills: true,
+    });
+
+    let opt_id = "11111111-1111-4111-8111-111111111111";
+    let mut opt = EngineOrder::new(
+        opt_id,
+        "writer",
+        OrderType::Limit,
+        Side::Sell,
+        parse_amount("1").unwrap(),
+        Some(parse_amount("99").unwrap()),
+        Tif::Gtc,
+    );
+    opt.strike = Opt::Some(parse_amount("100").unwrap());
+    opt.expiry = Opt::Some(expiry.to_owned());
+    assert!(
+        live.submit("BTC/USDT", &opt, None)
+            .unwrap()
+            .resting
+            .is_some()
+    );
+
+    let plain = EngineOrder::new(
+        "22222222-2222-4222-8222-222222222222",
+        "buyer",
+        OrderType::Limit,
+        Side::Buy,
+        parse_amount("1").unwrap(),
+        Some(parse_amount("90").unwrap()),
+        Tif::Gtc,
+    );
+    assert!(
+        live.submit("BTC/USDT", &plain, None)
+            .unwrap()
+            .resting
+            .is_some()
+    );
+
+    NOW.store(after, Ordering::SeqCst);
+    let records = live.journal().read().unwrap().len();
+    let published = events.lock().unwrap().len();
+    let retry = live.submit("BTC/USDT", &plain, None).unwrap();
+    assert!(!retry.accepted);
+    assert_eq!(
+        retry.rejected.as_ref().map(|r| r.code.as_str()),
+        Some("duplicate_order_id")
+    );
+    // The retry is not journalled, so it moves nothing: the due option stays until a journalled input pulls it.
+    assert_eq!(live.journal().read().unwrap().len(), records);
+    assert_eq!(events.lock().unwrap().len(), published);
+    assert!(
+        live.resting_orders(Some("BTC/USDT"))
+            .iter()
+            .any(|o| o.order_id == opt_id),
+        "a duplicate retry removed the due option from the live book with no journal record"
+    );
+
+    let mut copy = MemoryJournal::new();
+    for r in live.journal().read().unwrap() {
+        copy.append(&JournalCommand(r.0.clone())).unwrap();
+    }
+    let mut recovered = MatchingEngine::new(EngineParts {
+        journal: Box::new(copy),
+        bus: Box::new(MemoryEventBus::default()),
+        clock,
+        expiry_clock: true,
+        snapshot_every: 0,
+        sink: Box::new(MemorySnapshotSink::default()),
+        enabled: true,
+        spread_fills: true,
+    });
+    recovered.recover().unwrap();
+    assert_eq!(recovered.serialize(), live.serialize());
 }

@@ -1,3 +1,55 @@
+export interface FirstStateProps {
+  /** What is not there yet, in the room's own words ("No launch events yet"). */
+  title: React.ReactNode;
+  /** When it fills, and from what. */
+  body?: React.ReactNode;
+  /** What the room is for: up to three short lines, each one thing a person does or reads here. */
+  points?: readonly React.ReactNode[];
+  /** The one next step, to a room that has it. */
+  action?: { label: string; href: string };
+  /** The one next step when it is a button in this room (in place of `action`). */
+  children?: React.ReactNode;
+  /** A line-icon from the room's own set, drawn at the top. */
+  icon?: React.ReactNode;
+  /** The title's heading level: 3 inside a titled section (the default), 2 when it sits right under the room's title. */
+  level?: 2 | 3;
+  testId?: string;
+}
+
+/**
+ * A room, or a section of one, with nothing in it yet: what will be there, what the room is for and one
+ * action, drawn as a deliberate first state rather than a lone line. Keeps `lt-empty` and its title and body classes,
+ * so a reader of the plain empty note reads it the same way.
+ */
+export function FirstState({ title, body, points, action, icon, level = 3, testId, children }: FirstStateProps) {
+  const Title = level === 2 ? 'h2' : 'h3';
+  return (
+    <div className="lt-empty" data-first="" data-kind="empty" data-testid={testId}>
+      {icon ? (
+        <span className="lt-first-mark" aria-hidden="true">
+          {icon}
+        </span>
+      ) : null}
+      <Title className="lt-empty-title">{title}</Title>
+      {body ? <p className="lt-empty-body">{body}</p> : null}
+      {points && points.length > 0 ? (
+        <ul className="lt-first-points">
+          {points.map((point, i) => (
+            <li key={i}>{point}</li>
+          ))}
+        </ul>
+      ) : null}
+      {action ? (
+        <a className="lt-button lt-button-secondary" href={action.href}>
+          {action.label}
+        </a>
+      ) : (
+        children
+      )}
+    </div>
+  );
+}
+
 /**
  * What every template shares: the room frame (title, legal band when switched on, notices, body, In-flight lane), the state
  * a room is in, and the regions that draw themselves as skeletons while loading and as figure-free ghosts behind
@@ -21,6 +73,7 @@ import type {
   RoomState,
 } from './types.js';
 import type { TemplateId } from '../contracts.js';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 interface RoomContextValue {
   state: RoomState;
@@ -169,9 +222,10 @@ export function RefusalBox({ refusal: copy }: { refusal: Refusal }) {
   );
 }
 
+/** A whole room with nothing in it: drawn as its first state, centred with its one action. */
 function EmptyBox({ state }: { state: Extract<RoomState, { kind: 'empty' }> }) {
   return (
-    <div className="lt-empty">
+    <div className="lt-empty" data-first="">
       <p className="lt-empty-title">{state.title}</p>
       {state.body ? <p className="lt-empty-body">{state.body}</p> : null}
       {state.action ? (
@@ -193,15 +247,14 @@ const STATUS_WORD: Record<Movement['status'], string> = {
 const statusWord = (m: Movement) => (m.status === 'failed' && m.returned ? 'Returned to your balance' : STATUS_WORD[m.status]);
 
 /**
- * A time in the customer's zone: "10:42" today, "25 Oct, 10:42" on another day. Stands in until B4's formatter in
- * packages/i18n lands.
+ * A time in the customer's zone: "10:42" today, "25 Oct, 10:42" on another day, through packages/i18n.
  */
 export function clock(iso: string, now: Date, locale = 'en-GB', timeZone?: string): string {
   const at = new Date(iso);
-  const day = new Intl.DateTimeFormat(locale, { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
-  const hm = new Intl.DateTimeFormat(locale, { timeZone, hour: '2-digit', minute: '2-digit' }).format(at);
+  const day = dateTimeFormatter({ timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }, locale);
+  const hm = dateTimeFormatter({ timeZone, hour: '2-digit', minute: '2-digit' }, locale).format(at);
   if (day.format(at) === day.format(now)) return hm;
-  return `${new Intl.DateTimeFormat(locale, { timeZone, day: 'numeric', month: 'short' }).format(at)}, ${hm}`;
+  return `${dateTimeFormatter({ timeZone, day: 'numeric', month: 'short' }, locale).format(at)}, ${hm}`;
 }
 
 function useClock(): (iso: string) => string {

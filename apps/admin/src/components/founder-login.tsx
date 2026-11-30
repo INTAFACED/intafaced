@@ -220,6 +220,10 @@ export function FounderLogin() {
             });
             window.location.assign(returnTarget(session));
           } catch (failure) {
+            if (failure instanceof SessionRefusal && failure.deviceAuthorisation) {
+              setWaiting(failure.deviceAuthorisation);
+              return;
+            }
             setError(failure instanceof Error ? failure.message : 'Passkey sign-in failed.');
           } finally {
             setBusy(false);

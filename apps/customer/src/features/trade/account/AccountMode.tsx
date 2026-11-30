@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Field } from '@intafaced/ui/lit';
+import { Button, ButtonLink, Field, Select } from '@intafaced/ui/lit';
 import { ScrollTable } from '../../more';
 import { displayAmount, parseAmount, formatAmount } from '../../../shared/money';
 import { usePolled } from '../../protocol';
@@ -7,6 +7,7 @@ import { draftId, keys, type AsOf, type VenueAccountMode, type VenueAccountModeR
 import { VENUE_POLL_MS } from '../venue/poll';
 import { useOwner, useVenueActions, useVenueApi, type ActionResult } from '../venue/VenueKit';
 import { accountModeCopy } from './account-mode-copy';
+import { localeNumber, localeTime } from '@intafaced/i18n/display';
 
 /**
  * The venue account's mode (J-derivatives-29): the venue's own setting on the person's account, read from the venue and
@@ -54,7 +55,7 @@ const units = (value: string) => parseAmount(value);
 
 function AsOfLine({ iso, t }: { iso: string | null; t: T }) {
   if (!iso) return <span data-as-of="">{t('asOfUnknown')}</span>;
-  return <span data-as-of={iso}>{t('asOf', { time: new Date(iso).toLocaleTimeString() })}</span>;
+  return <span data-as-of={iso}>{t('asOf', { time: localeTime(new Date(iso)) })}</span>;
 }
 
 function Balances({ rows, title, name, t }: { rows: readonly VenueBalance[]; title: string; name: string; t: T }) {
@@ -148,6 +149,7 @@ export function AccountModePanel({
             <OneBalance balances={balances} t={t} />
           )}
           <Actions read={known} venue={venue.name} t={t} />
+          <PortfolioOffer read={known} venue={venue.name} />
         </>
       ) : (
         <>
@@ -185,14 +187,62 @@ function Actions({ read, venue, t }: { read: VenueAccountModeRead & { mode: Venu
   return (
     <p className="lt-hint" data-testid="mode-actions" data-used={a.usedToday} data-limit={a.dailyLimit ?? ''}>
       {a.dailyLimit === null
-        ? t('actionsFree', { used: a.usedToday.toLocaleString('en-US'), venue })
+        ? t('actionsFree', { used: localeNumber(a.usedToday, undefined, 'en-US'), venue })
         : t('actionsLimited', {
-            used: a.usedToday.toLocaleString('en-US'),
-            limit: a.dailyLimit.toLocaleString('en-US'),
+            used: localeNumber(a.usedToday, undefined, 'en-US'),
+            limit: localeNumber(a.dailyLimit, undefined, 'en-US'),
             venue,
             mode: modeWord(t, read.mode),
           })}
     </p>
+  );
+}
+
+/**
+ * Portfolio margin on this account (J-derivatives-25 #13 #14): the venue's own rule in its words, the account value it
+ * asks for and the account's value as it counts it, and whether it offers the mode here now, each the venue's own; where
+ * it reports no rule we hard-code none. The switch itself is the one signed venue action in `SwitchForm`.
+ */
+export function PortfolioOffer({ read, venue }: { read: VenueAccountModeRead & { mode: VenueAccountMode }; venue: string }) {
+  const { t } = accountModeCopy.useCopy();
+  const pm = read.portfolioMargin ?? null;
+  if (read.mode === 'portfolio_margin')
+    return (
+      <section className="lt-stack" data-testid="portfolio-margin" data-state="current" aria-label={t('pmTitle')}>
+        <h4>{t('pmTitle')}</h4>
+        <p>{t('pmCurrent', { venue })}</p>
+      </section>
+    );
+  if (!pm)
+    return (
+      <section className="lt-stack" data-testid="portfolio-margin" data-state="unreported" aria-label={t('pmTitle')}>
+        <h4>{t('pmTitle')}</h4>
+        <p className="lt-hint">{t('pmUnreported', { venue })}</p>
+      </section>
+    );
+  const figure = (v: string | null) => (v === null ? t('pmValueUnknown') : `${v} ${pm.asset}`);
+  return (
+    <section
+      className="lt-stack"
+      data-testid="portfolio-margin"
+      data-state={pm.eligible ? 'offered' : 'not-available'}
+      aria-label={t('pmTitle')}
+    >
+      <h4>{t('pmTitle')}</h4>
+      <p data-testid="pm-rule">{t('pmRule', { venue, rule: pm.rule })}</p>
+      <p data-testid="pm-figures" data-account-value={pm.accountValue ?? ''} data-min={pm.minAccountValue ?? ''}>
+        {t('pmFigures', { venue, value: figure(pm.accountValue), min: figure(pm.minAccountValue) })}
+      </p>
+      {pm.eligible ? (
+        <p role="status" data-testid="pm-verdict">
+          {t('pmOffered', { venue })}
+        </p>
+      ) : (
+        <p role="alert" className="lt-refusal" data-testid="pm-verdict">
+          {t('pmNotAvailable', { venue, blocking: pm.blocking.join('; ') })}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -286,20 +336,19 @@ function MoveForm({
   return (
     <section className="lt-stack" data-testid="mode-move" aria-label={t('moveTitle')}>
       <h4>{t('moveTitle')}</h4>
-      <label className="lt-field">
-        <span>{t('moveDirection')}</span>
-        <select
-          data-testid="mode-move-direction"
-          value={direction}
-          onChange={(e) => {
-            setDirection(e.target.value as Direction);
-            setStage({ at: 'idle' });
-          }}
-        >
-          <option value="perps_to_spot">{t('perpsToSpot')}</option>
-          <option value="spot_to_perps">{t('spotToPerps')}</option>
-        </select>
-      </label>
+      <Select
+        label={t('moveDirection')}
+        data-testid="mode-move-direction"
+        value={direction}
+        options={[
+          { value: 'perps_to_spot', label: t('perpsToSpot') },
+          { value: 'spot_to_perps', label: t('spotToPerps') },
+        ]}
+        onChange={(value) => {
+          setDirection(value as Direction);
+          setStage({ at: 'idle' });
+        }}
+      />
       <Field
         label={t('moveAmount')}
         inputMode="decimal"
@@ -310,7 +359,7 @@ function MoveForm({
           setStage({ at: 'idle' });
         }}
       />
-      <Button data-testid="mode-move-review" onClick={review}>
+      <Button tone="primary" data-testid="mode-move-review" onClick={review}>
         {t('moveReview')}
       </Button>
       {problem ? (
@@ -324,7 +373,7 @@ function MoveForm({
           <Button tone="primary" data-testid="mode-move-sign" disabled={stage.at === 'sending'} onClick={() => void send(stage, false)}>
             {t('moveSign')}
           </Button>
-          <Button disabled={stage.at === 'sending'} onClick={() => setStage({ at: 'idle' })}>
+          <Button tone="primary" disabled={stage.at === 'sending'} onClick={() => setStage({ at: 'idle' })}>
             {t('cancel')}
           </Button>
         </div>
@@ -357,7 +406,7 @@ function MoveForm({
             <p data-testid="mode-move-again-same">{t('moveAgainSame')}</p>
           ) : null}
           {accepted ? (
-            <Button data-testid="mode-move-again" onClick={() => void send(stage, true)}>
+            <Button tone="primary" data-testid="mode-move-again" onClick={() => void send(stage, true)}>
               {t('moveAgain')}
             </Button>
           ) : null}
@@ -420,7 +469,7 @@ function SwitchForm({
       <p className="lt-hint">{t('switchLine')}</p>
       <div className="lt-actions">
         {(current ? targets : MODES).map((m) => (
-          <Button key={m} data-testid={`mode-switch-${m}`} onClick={() => ask(m)}>
+          <Button tone="primary" key={m} data-testid={`mode-switch-${m}`} onClick={() => ask(m)}>
             {t('switchTo', { mode: modeWord(t, m) })}
           </Button>
         ))}
@@ -436,7 +485,7 @@ function SwitchForm({
           <Button tone="primary" data-testid="mode-switch-sign" disabled={stage.at === 'sending'} onClick={() => void sign(stage)}>
             {t('switchSign')}
           </Button>
-          <Button disabled={stage.at === 'sending'} onClick={() => setStage({ at: 'idle' })}>
+          <Button tone="primary" disabled={stage.at === 'sending'} onClick={() => setStage({ at: 'idle' })}>
             {t('cancel')}
           </Button>
         </div>
@@ -478,8 +527,8 @@ export function ActionLimitWarning({ venueName, venueId }: { venueName: string; 
     <p role="alert" className="lt-refusal" data-testid="action-limit-warning" data-used={a.usedToday} data-limit={a.dailyLimit}>
       {t('limitNear', {
         venue: venueName,
-        limit: a.dailyLimit.toLocaleString('en-US'),
-        used: a.usedToday.toLocaleString('en-US'),
+        limit: localeNumber(a.dailyLimit, undefined, 'en-US'),
+        used: localeNumber(a.usedToday, undefined, 'en-US'),
         mode: modeWord(t, mode.read.mode),
       })}
     </p>
@@ -574,9 +623,12 @@ export function SpotShortOffer({
   const needed = formatAmount(neededUnits);
   if (neededUnits > units(perpsFree))
     return (
-      <p role="alert" className="lt-refusal" data-testid="spot-short" data-state="perps-short">
-        {t('spotShortNoPerps', { free: spotFree, lock, perps: perpsFree })}
-      </p>
+      <div role="alert" className="lt-refusal" data-testid="spot-short" data-state="perps-short">
+        <p>{t('spotShortNoPerps', { free: spotFree, lock, perps: perpsFree })}</p>
+        <ButtonLink tone="primary" href="/trade/account" data-testid="spot-short-fund">
+          {t('spotShortFund')}
+        </ButtonLink>
+      </div>
     );
   const move = async () => {
     setBusy(true);
@@ -590,7 +642,7 @@ export function SpotShortOffer({
   return (
     <div role="alert" className="lt-refusal" data-testid="spot-short" data-state="offer" data-needed={needed}>
       <p>{t('spotShort', { free: spotFree, lock, needed })}</p>
-      <Button data-testid="spot-short-move" disabled={busy} onClick={() => void move()}>
+      <Button tone="primary" data-testid="spot-short-move" disabled={busy} onClick={() => void move()}>
         {t('spotShortSign', { needed })}
       </Button>
       {sent ? <p data-testid="spot-short-result">{resultLine(t, sent.result, venueName)}</p> : null}

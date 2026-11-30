@@ -13,6 +13,7 @@ import { Button, Field } from '@intafaced/ui/lit';
 import { FailureBox, LoadingLine, RecordTable } from '../../shared/record/record-parts';
 import { EmptyNote } from './volt-parts';
 import { campaignVouchersCopy } from './campaign-vouchers-copy';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * My vouchers at /campaigns/mine (J-campaigns-08, CM-vouchers-coupons-01): check a code, claim it, and redeem part or all
@@ -47,14 +48,17 @@ const codeOf = (code: string | undefined): Code | null => (CODES as readonly str
 function useWhen() {
   const { renderedLocale } = campaignVouchersCopy.useCopy();
   return useMemo(() => {
-    const format = new Intl.DateTimeFormat(renderedLocale, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZoneName: 'short',
-    });
+    const format = dateTimeFormatter(
+      {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZoneName: 'short',
+      },
+      renderedLocale,
+    );
     return (isoTime: string) => format.format(new Date(isoTime));
   }, [renderedLocale]);
 }
@@ -317,12 +321,13 @@ function VoucherRow({
                 {r.reward.payout ? (
                   <>
                     {' '}
-                    {/* The chain's own record of the payment: it left INTAFACED's wallet for the connected one, never a balance. */}
-                    <span data-testid="voucher-paid-to" data-wallet={r.reward.payout.toWallet}>
+                    {/* The chain's own record of the payment: it left INTAFACED's wallet for the connected one, never a balance.
+                        The wallet and the hash have no spaces: they break anywhere, so the table stays inside the room. */}
+                    <span className="lt-wrap" data-testid="voucher-paid-to" data-wallet={r.reward.payout.toWallet}>
                       {t('paidTo', { wallet: r.reward.payout.toWallet })}
                     </span>{' '}
                     <a
-                      className="lt-link"
+                      className="lt-link lt-wrap"
                       data-testid="voucher-chain-tx"
                       data-tx={r.reward.payout.chainTx}
                       href={`/chain/tx/${encodeURIComponent(r.reward.payout.chainTx)}`}

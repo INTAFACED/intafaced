@@ -14,12 +14,19 @@
 //!
 //! The legs are `packages/ledger-client/src/recipes/academy-purchase.ts`'s, `charge.ts`'s (`chargeEarn`,
 //! `chargeCollect`), `recipes/index.ts` `feeCharge`'s (its asset mode), `bank.ts` `bankTransfer`'s and its earn
-//! recipes' (`earnDeposit`, `earnWithdraw`, `earnPoolFund`, `earnInterest`), and `pay-received-hold.ts`'s, held to them
-//! case for case by `tests/post_recipe_parity.rs` (what the TypeScript door
-//! hands its ledger for each recorded body and caller).
+//! recipes' (`earnDeposit`, `earnWithdraw`, `earnPoolFund`, `earnInterest`), its business approvals and payroll,
+//! `pay-received-hold.ts`'s, `loans.ts`'s, and `recipes/index.ts`'s `deposit`, `withdrawHold`, `withdrawSettle`,
+//! `withdrawReverse`, `rewardPay` and `sweepFeesToRewards` (svc-bank's ramps, card holds and cashback), and
+//! `staff-hold.ts`'s (svc-ops' staff holds), and `recipes/index.ts`'s `stake`, `unstake`, `burn` and `mintEmission`
+//! (svc-token's staking, buyback burn and emission), and `campaign-lock.ts`'s and `reward-owed.ts`'s (svc-campaigns'
+//! locked rewards and the launch path's budget, Owe, Pay and reclaim), and `recipes/index.ts`'s `escrowLock`,
+//! `escrowRelease` and `escrowRefund` (svc-p2p's escrow, with no dispute ruling), held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
+//! caller).
 
 use service_kit::json::Json;
-use service_kit::money::{Amount, MAX_AMOUNT, format_amount, is_js_whitespace, parse_amount};
+use service_kit::money::{
+    Amount, MAX_AMOUNT, Rounding, format_amount, is_js_whitespace, mul_ratio, parse_amount,
+};
 use service_kit::schema::{Outcome as Parsed, Value, js_trim};
 
 use crate::db::Store;
@@ -28,7 +35,7 @@ use crate::posting::Posting;
 use crate::posting::gate::{Caller, grant_for};
 
 /// `POST_RECIPE_NAMES`: the recipes the door posts, in the record's order.
-pub const NAMES: [&str; 13] = [
+pub const NAMES: [&str; 47] = [
     "academyPurchase",
     "academyPurchaseRefund",
     "feeCharge",
@@ -42,6 +49,40 @@ pub const NAMES: [&str; 13] = [
     "earnWithdraw",
     "earnPoolFund",
     "earnInterest",
+    "loanCollateralLock",
+    "loanCollateralRelease",
+    "loanDraw",
+    "loanRepay",
+    "loanReserveFund",
+    "loanLiquidate",
+    "loanBadDebt",
+    "businessApprovalHold",
+    "businessApprovalRelease",
+    "businessApprovalSettle",
+    "businessPayroll",
+    "deposit",
+    "withdrawHold",
+    "withdrawSettle",
+    "withdrawReverse",
+    "rewardPay",
+    "sweepFeesToRewards",
+    "staffHoldPlace",
+    "staffHoldRelease",
+    "staffHoldConfirm",
+    "stake",
+    "unstake",
+    "burn",
+    "mintEmission",
+    "campaignRewardLock",
+    "campaignRewardUnlock",
+    "campaignRewardForfeit",
+    "campaignBudgetFund",
+    "rewardOwe",
+    "rewardPayOut",
+    "rewardReclaim",
+    "escrowLock",
+    "escrowRelease",
+    "escrowRefund",
 ];
 
 /// `ACADEMY_PURCHASE_MODULE`.
@@ -120,7 +161,12 @@ pub fn prepare(caller: Option<&Caller>, body: Option<&Json>) -> Result<Prepared,
         Err(_) => return Err(Failure::Fault),
     };
     let fields = input.get("input").cloned().unwrap_or(Json::Null);
-    let request = build(named, &fields).map_err(|why| input_invalid(named, &why))?;
+    // `rewardOwe` refuses with the ceiling's own codes as well as the caller's inputs.
+    let request = if named == "rewardOwe" {
+        reward_owe(&fields)?
+    } else {
+        build(named, &fields).map_err(|why| input_invalid(named, &why))?
+    };
     if let (Some(Caller::Bound(service)), Some(module)) = (caller, grant)
         && module != request.module
     {
@@ -259,6 +305,33 @@ fn build(named: &str, input: &Json) -> Result<Request, String> {
         "earnDeposit" | "earnWithdraw" => return earn_position(named, input),
         "earnPoolFund" => return earn_pool_fund(input),
         "earnInterest" => return earn_interest(input),
+        "loanCollateralLock" | "loanCollateralRelease" => return loan_collateral(named, input),
+        "loanDraw" => return loan_draw(input),
+        "loanRepay" => return loan_repay(input),
+        "loanReserveFund" => return loan_reserve_fund(input),
+        "loanLiquidate" => return loan_liquidate(input),
+        "loanBadDebt" => return loan_bad_debt(input),
+        "businessApprovalHold" | "businessApprovalRelease" | "businessApprovalSettle" => {
+            return business_approval(named, input);
+        }
+        "businessPayroll" => return business_payroll(input),
+        "deposit" => return deposit(input),
+        "withdrawHold" | "withdrawSettle" | "withdrawReverse" => return withdraw(named, input),
+        "rewardPay" => return reward_pay(input),
+        "sweepFeesToRewards" => return sweep_fees_to_rewards(input),
+        "staffHoldPlace" | "staffHoldRelease" | "staffHoldConfirm" => {
+            return staff_hold(named, input);
+        }
+        "stake" | "unstake" => return token_stake(named, input),
+        "burn" => return token_burn(input),
+        "mintEmission" => return token_mint(input),
+        "campaignRewardLock" | "campaignRewardUnlock" | "campaignRewardForfeit" => {
+            return campaign_lock(named, input);
+        }
+        "campaignBudgetFund" => return campaign_budget_fund(input),
+        "rewardPayOut" => return reward_pay_out(input),
+        "rewardReclaim" => return reward_reclaim(input),
+        "escrowLock" | "escrowRelease" | "escrowRefund" => return escrow(named, input),
         _ => {}
     }
     // `parseAmount(i.amount)` runs before the recipe, so a figure the book cannot hold is refused first.
@@ -1017,6 +1090,1324 @@ fn earn_interest(input: &Json) -> Result<Request, String> {
                 Json::int(i64::try_from(payouts.len()).unwrap_or(i64::MAX)),
             ),
         ],
+        entries,
+    })
+}
+
+// ── Shared account and check shapes (`accounts.ts`, `loans.ts`) ──────────────────────────────────────────────────────
+
+/// An account with a purpose (`userHold`, `userCollateral`, `subAccountHold`): the purpose trimmed, as they write it.
+fn purposed(owner_type: &str, owner_id: &str, asset_id: &str, kind: &str, purpose: &str) -> Json {
+    Json::obj([
+        ("ownerType", Json::str(owner_type)),
+        ("ownerId", Json::str(owner_id)),
+        ("assetId", Json::str(asset_id)),
+        ("kind", Json::str(kind)),
+        ("purpose", Json::str(js_trim(purpose))),
+    ])
+}
+
+/// `loanReserve(assetId)`: `moduleAccount('bank', 'loan-reserve', assetId)`.
+fn loan_reserve(asset_id: &str) -> Json {
+    available("module", "bank:loan-reserve", asset_id)
+}
+
+/// `loanCollateralAccount(userId, assetId, loanId)`: the borrower's own `collateral`, purpose `loan:<loanId>`.
+fn loan_collateral_account(user_id: &str, asset_id: &str, loan_id: &str) -> Json {
+    purposed(
+        "user",
+        user_id,
+        asset_id,
+        "collateral",
+        &format!("loan:{loan_id}"),
+    )
+}
+
+/// `houseFees(module, assetId)` as an account.
+fn house_fees_account(module: &str, asset_id: &str) -> Json {
+    available("house", &format!("fees:{module}"), asset_id)
+}
+
+/// `rewardsEngine(assetId)`.
+fn rewards_engine(asset_id: &str) -> Json {
+    available("house", "rewards-engine", asset_id)
+}
+
+/// `railBoundary(rail, assetId)`.
+fn rail_boundary(rail: &str, asset_id: &str) -> Json {
+    available("treasury", &format!("rail:{rail}"), asset_id)
+}
+
+/// `requireId`: present and not blank.
+fn require_id(input: &Json, name: &str) -> Result<(), String> {
+    if js_trim(field(input, name)).is_empty() {
+        return Err(format!("{name} must be a non-blank id"));
+    }
+    Ok(())
+}
+
+/// `requirePositive`.
+fn require_positive(name: &str, value: Amount) -> Result<(), String> {
+    if value <= Amount::ZERO {
+        return Err(format!("{name} must be positive"));
+    }
+    Ok(())
+}
+
+/// A whole number the record took (`SEQUENCE`), as the parsed inputs hold it.
+fn count(input: &Json, name: &str) -> Json {
+    input.get(name).cloned().unwrap_or(Json::Null)
+}
+
+/// `amount.toString()` on the recipe's bigint: the scaled integer, not the decimal.
+fn scaled_text(amount: Amount) -> Json {
+    Json::str(amount.scaled().to_string())
+}
+
+/// `parseAmount(a + b)`: the sum of two amounts the book can hold, or the book's refusal.
+fn fits_sum(a: Amount, b: Amount) -> Result<Amount, String> {
+    a.checked_add(b)
+        .filter(|t| (-MAX_AMOUNT..=MAX_AMOUNT).contains(t))
+        .ok_or_else(|| "Amount does not fit numeric(38,18)".to_owned())
+}
+
+/// A leg of `amount` on `account`.
+fn leg(account: Json, direction: &'static str, amount: Amount) -> Leg {
+    Leg {
+        account,
+        direction,
+        amount,
+    }
+}
+
+// ── svc-bank's loans (`loans.ts`) ────────────────────────────────────────────────────────────────────────────────
+
+/// `loanCollateralLock` (available into the loan's collateral pot) and `loanCollateralRelease` (back out), the amount
+/// made the recipe's number first.
+fn loan_collateral(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let release = named == "loanCollateralRelease";
+    require_id(input, "loanId")?;
+    require_id(input, "userId")?;
+    require_id(input, "collateralAssetId")?;
+    require_positive(
+        if release {
+            "collateral release amount"
+        } else {
+            "collateral amount"
+        },
+        amount,
+    )?;
+    let loan_id = field(input, "loanId");
+    let user_id = field(input, "userId");
+    let asset_id = field(input, "collateralAssetId");
+    let sequence = count(input, "sequence");
+    let pot = loan_collateral_account(user_id, asset_id, loan_id);
+    let user = available("user", user_id, asset_id);
+    let (key, reason, entries) = if release {
+        (
+            format!(
+                "bank.loan.collateral.release:{loan_id}:{}",
+                sequence.compact()
+            ),
+            "loan.collateral.released",
+            vec![leg(pot, "credit", amount), leg(user, "debit", amount)],
+        )
+    } else {
+        (
+            format!("bank.loan.collateral.lock:{loan_id}:{}", sequence.compact()),
+            "loan.collateral.locked",
+            vec![leg(user, "credit", amount), leg(pot, "debit", amount)],
+        )
+    };
+    Ok(Request {
+        idempotency_key: key,
+        module: "bank".to_owned(),
+        reason: reason.to_owned(),
+        meta: vec![
+            ("loanId".to_owned(), Json::str(loan_id)),
+            ("sequence".to_owned(), sequence),
+        ],
+        entries,
+    })
+}
+
+/// `loanDraw`: the principal from the lending reserve to the borrower.
+fn loan_draw(input: &Json) -> Result<Request, String> {
+    let principal = parse_amount(field(input, "principal"))?;
+    require_id(input, "loanId")?;
+    require_id(input, "userId")?;
+    require_id(input, "debtAssetId")?;
+    require_positive("loan principal", principal)?;
+    let loan_id = field(input, "loanId");
+    let asset_id = field(input, "debtAssetId");
+    Ok(Request {
+        idempotency_key: format!("bank.loan.draw:{loan_id}"),
+        module: "bank".to_owned(),
+        reason: "loan.drawn".to_owned(),
+        meta: vec![("loanId".to_owned(), Json::str(loan_id))],
+        entries: vec![
+            leg(loan_reserve(asset_id), "credit", principal),
+            leg(
+                available("user", field(input, "userId"), asset_id),
+                "debit",
+                principal,
+            ),
+        ],
+    })
+}
+
+/// `loanRepay`: the borrower's available down by the total; principal back to the reserve, interest to the bank's
+/// revenue, each only when above zero. The door holds the total to the book first.
+fn loan_repay(input: &Json) -> Result<Request, String> {
+    let principal = parse_amount(field(input, "principal"))?;
+    let interest = parse_amount(field(input, "interest"))?;
+    fits_sum(principal, interest)?;
+    require_id(input, "loanId")?;
+    require_id(input, "userId")?;
+    require_id(input, "debtAssetId")?;
+    // `requireNonNegative` never refuses: the record takes no sign.
+    let total = principal + interest;
+    require_positive("total repayment", total)?;
+    let loan_id = field(input, "loanId");
+    let asset_id = field(input, "debtAssetId");
+    let sequence = count(input, "sequence");
+    let mut entries = vec![leg(
+        available("user", field(input, "userId"), asset_id),
+        "credit",
+        total,
+    )];
+    if principal > Amount::ZERO {
+        entries.push(leg(loan_reserve(asset_id), "debit", principal));
+    }
+    if interest > Amount::ZERO {
+        entries.push(leg(house_fees_account("bank", asset_id), "debit", interest));
+    }
+    Ok(Request {
+        idempotency_key: format!("bank.loan.repay:{loan_id}:{}", sequence.compact()),
+        module: "bank".to_owned(),
+        reason: "loan.repaid".to_owned(),
+        meta: vec![
+            ("loanId".to_owned(), Json::str(loan_id)),
+            ("sequence".to_owned(), sequence),
+            ("principal".to_owned(), scaled_text(principal)),
+            ("interest".to_owned(), scaled_text(interest)),
+        ],
+        entries,
+    })
+}
+
+/// `loanReserveFund` with no `from` (the record has none): the bank's own fee revenue into the lending reserve.
+fn loan_reserve_fund(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    require_id(input, "fundingId")?;
+    require_id(input, "debtAssetId")?;
+    require_positive("reserve funding amount", amount)?;
+    let funding_id = field(input, "fundingId");
+    let asset_id = field(input, "debtAssetId");
+    Ok(Request {
+        idempotency_key: format!("bank.loan.reserve.fund:{asset_id}:{funding_id}"),
+        module: "bank".to_owned(),
+        reason: "loan.reserve.funded".to_owned(),
+        meta: vec![("fundingId".to_owned(), Json::str(funding_id))],
+        entries: vec![
+            leg(house_fees_account("bank", asset_id), "credit", amount),
+            leg(loan_reserve(asset_id), "debit", amount),
+        ],
+    })
+}
+
+/// The sum of non-negative scaled integers, written as JavaScript writes the bigint: four amounts the book holds may
+/// together pass `i128`.
+fn scaled_sum_text(parts: &[Amount]) -> String {
+    let mut digits: Vec<u8> = vec![0];
+    for part in parts {
+        let text = part.scaled().unsigned_abs().to_string();
+        let add: Vec<u8> = text.bytes().rev().map(|b| b - b'0').collect();
+        let mut carry = 0u8;
+        let len = digits.len().max(add.len());
+        digits.resize(len, 0);
+        for (i, d) in digits.iter_mut().enumerate() {
+            let s = *d + add.get(i).copied().unwrap_or(0) + carry;
+            *d = s % 10;
+            carry = s / 10;
+        }
+        if carry > 0 {
+            digits.push(carry);
+        }
+    }
+    while digits.len() > 1 && digits.last() == Some(&0) {
+        digits.pop();
+    }
+    digits.iter().rev().map(|d| char::from(b'0' + d)).collect()
+}
+
+/// `loanLiquidate`: one rung, the amounts made the recipe's numbers in the door's order (the house's share held to the
+/// book first), then the recipe's checks in its order. The collateral goes from the loan's pot to the buyer; the
+/// buyer's payment splits four ways.
+fn loan_liquidate(input: &Json) -> Result<Request, String> {
+    let interest = parse_amount(field(input, "interestRepaid"))?;
+    let penalty = parse_amount(field(input, "penalty"))?;
+    let house = fits_sum(interest, penalty)?;
+    let sold = parse_amount(field(input, "collateralSold"))?;
+    let proceeds = parse_amount(field(input, "proceeds"))?;
+    let principal = parse_amount(field(input, "principalRepaid"))?;
+    let surplus = parse_amount(field(input, "surplusToBorrower"))?;
+    let mark = parse_amount(field(input, "markPrice"))?;
+    for name in ["loanId", "userId", "collateralAssetId", "debtAssetId"] {
+        require_id(input, name)?;
+    }
+    require_positive("collateral sold", sold)?;
+    require_positive("liquidation proceeds", proceeds)?;
+    require_positive("mark price", mark)?;
+    let collateral_asset = field(input, "collateralAssetId");
+    let debt_asset = field(input, "debtAssetId");
+    if collateral_asset == debt_asset {
+        return Err(format!(
+            "A liquidation sells collateral for the debt asset; both are {debt_asset}. Settle a same-asset loan with \
+             loanRepay against released collateral instead."
+        ));
+    }
+    let allocated = [principal, interest, penalty, surplus];
+    let fits = principal
+        .checked_add(interest)
+        .and_then(|t| t.checked_add(penalty))
+        .and_then(|t| t.checked_add(surplus));
+    if fits != Some(proceeds) {
+        return Err(format!(
+            "Liquidation proceeds must be fully allocated: principal + interest + penalty + surplus = {}, proceeds = {}. \
+             Every unit realised belongs to someone \u{2014} an unallocated remainder is value the borrower paid for \
+             that nobody has claimed.",
+            scaled_sum_text(&allocated),
+            proceeds.scaled()
+        ));
+    }
+    let buyer = input.get("buyer").cloned().unwrap_or(Json::Null);
+    let collateral_to = buyer.get("collateralTo").cloned().unwrap_or(Json::Null);
+    let proceeds_from = buyer.get("proceedsFrom").cloned().unwrap_or(Json::Null);
+    let to_asset = field(&collateral_to, "assetId");
+    if to_asset != collateral_asset {
+        return Err(format!(
+            "Buyer's collateral account is in {to_asset}, expected {collateral_asset}"
+        ));
+    }
+    let from_asset = field(&proceeds_from, "assetId");
+    if from_asset != debt_asset {
+        return Err(format!(
+            "Buyer's payment account is in {from_asset}, expected {debt_asset}"
+        ));
+    }
+    let loan_id = field(input, "loanId");
+    let user_id = field(input, "userId");
+    let tranche = count(input, "tranche");
+    let mut entries = vec![
+        leg(
+            loan_collateral_account(user_id, collateral_asset, loan_id),
+            "credit",
+            sold,
+        ),
+        leg(collateral_to, "debit", sold),
+        leg(proceeds_from, "credit", proceeds),
+    ];
+    if principal > Amount::ZERO {
+        entries.push(leg(loan_reserve(debt_asset), "debit", principal));
+    }
+    if house > Amount::ZERO {
+        entries.push(leg(house_fees_account("bank", debt_asset), "debit", house));
+    }
+    if surplus > Amount::ZERO {
+        entries.push(leg(
+            available("user", user_id, debt_asset),
+            "debit",
+            surplus,
+        ));
+    }
+    Ok(Request {
+        idempotency_key: format!("bank.loan.liquidate:{loan_id}:{}", tranche.compact()),
+        module: "bank".to_owned(),
+        reason: "loan.liquidated".to_owned(),
+        meta: vec![
+            ("loanId".to_owned(), Json::str(loan_id)),
+            ("tranche".to_owned(), tranche),
+            ("markPrice".to_owned(), scaled_text(mark)),
+            ("collateralSold".to_owned(), scaled_text(sold)),
+            ("proceeds".to_owned(), scaled_text(proceeds)),
+        ],
+        entries,
+    })
+}
+
+/// `loanBadDebt`: the insurance fund covers the shortfall into the lending reserve, once per loan.
+fn loan_bad_debt(input: &Json) -> Result<Request, String> {
+    let shortfall = parse_amount(field(input, "shortfall"))?;
+    require_id(input, "loanId")?;
+    require_id(input, "debtAssetId")?;
+    require_positive("bad debt shortfall", shortfall)?;
+    let loan_id = field(input, "loanId");
+    let asset_id = field(input, "debtAssetId");
+    Ok(Request {
+        idempotency_key: format!("bank.loan.baddebt:{loan_id}"),
+        module: "bank".to_owned(),
+        reason: "loan.bad_debt.covered".to_owned(),
+        meta: vec![("loanId".to_owned(), Json::str(loan_id))],
+        entries: vec![
+            leg(
+                available("house", "insurance-fund", asset_id),
+                "credit",
+                shortfall,
+            ),
+            leg(loan_reserve(asset_id), "debit", shortfall),
+        ],
+    })
+}
+
+// ── svc-bank's business approvals and payroll (`bank.ts`) ─────────────────────────────────────────────────────────
+
+/// `businessApprovalHoldFor(from, approvalId)`: the purposed hold on the debit pot's own owner. The record takes only
+/// a person's or a named space's available balance, so the recipe's other refusals never fire.
+fn business_hold_for(from: &Json, approval_id: &str) -> Json {
+    purposed(
+        field(from, "ownerType"),
+        field(from, "ownerId"),
+        field(from, "assetId"),
+        "hold",
+        &format!("business-approval:{approval_id}"),
+    )
+}
+
+/// `businessApprovalHold` (the space's available into the approval's hold), `businessApprovalRelease` (back) and
+/// `businessApprovalSettle` (the hold to the destination), the amount made the recipe's number first.
+fn business_approval(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let approval_id = field(input, "approvalId");
+    let from = input.get("from").cloned().unwrap_or(Json::Null);
+    let (key, reason, entries) = match named {
+        "businessApprovalHold" => {
+            require_positive("business approval hold amount", amount)?;
+            let hold = business_hold_for(&from, approval_id);
+            (
+                format!("bank.business.hold:{approval_id}"),
+                "bank.business.approval.held",
+                vec![leg(from, "credit", amount), leg(hold, "debit", amount)],
+            )
+        }
+        "businessApprovalRelease" => {
+            require_positive("business approval release amount", amount)?;
+            let hold = business_hold_for(&from, approval_id);
+            (
+                format!("bank.business.release:{approval_id}"),
+                "bank.business.approval.released",
+                vec![leg(hold, "credit", amount), leg(from, "debit", amount)],
+            )
+        }
+        _ => {
+            require_positive("business approval settle amount", amount)?;
+            let to = input.get("to").cloned().unwrap_or(Json::Null);
+            let (from_asset, to_asset) = (field(&from, "assetId"), field(&to, "assetId"));
+            if from_asset != to_asset {
+                return Err(format!(
+                    "Business approval settle cannot change asset ({from_asset} \u{2192} {to_asset})"
+                ));
+            }
+            let hold = business_hold_for(&from, approval_id);
+            (
+                format!("bank.business.settle:{approval_id}"),
+                "bank.business.approval.settled",
+                vec![leg(hold, "credit", amount), leg(to, "debit", amount)],
+            )
+        }
+    };
+    Ok(Request {
+        idempotency_key: key,
+        module: "bank".to_owned(),
+        reason: reason.to_owned(),
+        meta: vec![("approvalId".to_owned(), Json::str(approval_id))],
+        entries,
+    })
+}
+
+/// `businessPayroll`: each line's amount made the recipe's number and the run's total held to the book first, then the
+/// recipe: at least one line, each above zero, in the source's asset, no account paid twice and never the source.
+fn business_payroll(input: &Json) -> Result<Request, String> {
+    let sent = match input.get("recipients") {
+        Some(Json::Array(items)) => items.as_slice(),
+        _ => &[],
+    };
+    let mut lines = Vec::with_capacity(sent.len());
+    for line in sent {
+        let to = line.get("to").cloned().unwrap_or(Json::Null);
+        lines.push((to, parse_amount(field(line, "amount"))?));
+    }
+    // Every amount is zero or more, so a running total past the book's bound is a final total past it.
+    let total = lines
+        .iter()
+        .try_fold(Amount::ZERO, |t, (_, a)| {
+            t.checked_add(*a).filter(|t| *t <= MAX_AMOUNT)
+        })
+        .ok_or_else(|| "Amount does not fit numeric(38,18)".to_owned())?;
+    if lines.is_empty() {
+        return Err("A payroll with no recipients is not a transaction".to_owned());
+    }
+    let from = input.get("from").cloned().unwrap_or(Json::Null);
+    let from_asset = field(&from, "assetId");
+    let mut seen = vec![account_key(&from)];
+    for (to, amount) in &lines {
+        let key = account_key(to);
+        require_positive(&format!("payroll for {key}"), *amount)?;
+        let to_asset = field(to, "assetId");
+        if to_asset != from_asset {
+            return Err(format!(
+                "Payroll cannot change asset ({from_asset} \u{2192} {to_asset}); rates are not invented here"
+            ));
+        }
+        if seen.contains(&key) {
+            return Err("Payroll cannot pay the same account twice, or pay the source".to_owned());
+        }
+        seen.push(key);
+    }
+    let payroll_id = field(input, "payrollId");
+    let mut entries = vec![leg(from, "credit", total)];
+    entries.extend(
+        lines
+            .into_iter()
+            .map(|(to, amount)| leg(to, "debit", amount)),
+    );
+    Ok(Request {
+        idempotency_key: format!("bank.business.payroll:{payroll_id}"),
+        module: "bank".to_owned(),
+        reason: "bank.business.payroll.settled".to_owned(),
+        meta: vec![
+            ("payrollId".to_owned(), Json::str(payroll_id)),
+            (
+                "recipients".to_owned(),
+                Json::int(i64::try_from(sent.len()).unwrap_or(i64::MAX)),
+            ),
+        ],
+        entries,
+    })
+}
+
+// ── svc-bank's ramps, card holds and cashback (`recipes/index.ts`) ──────────────────────────────────────────────────
+
+/// `deposit` with no sub-account and no unconfirmed flag (the record has neither): the rail boundary into the
+/// person's available.
+fn deposit(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    require_positive("deposit amount", amount)?;
+    let rail = field(input, "rail");
+    let rail_ref = field(input, "railRef");
+    let asset_id = field(input, "assetId");
+    Ok(Request {
+        idempotency_key: format!("deposit:{rail}:{rail_ref}"),
+        module: "ledger".to_owned(),
+        reason: "deposit.credited".to_owned(),
+        meta: vec![
+            ("rail".to_owned(), Json::str(rail)),
+            ("railRef".to_owned(), Json::str(rail_ref)),
+        ],
+        entries: vec![
+            leg(rail_boundary(rail, asset_id), "credit", amount),
+            leg(
+                available("user", field(input, "userId"), asset_id),
+                "debit",
+                amount,
+            ),
+        ],
+    })
+}
+
+/// `withdrawHold` (available into the withdrawal's own hold), `withdrawSettle` (the hold to the rail) and
+/// `withdrawReverse` (the hold back), with no fee (the record has none).
+fn withdraw(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    require_positive("withdrawal amount", amount)?;
+    let user_id = field(input, "userId");
+    let asset_id = field(input, "assetId");
+    let rail = field(input, "rail");
+    let withdrawal_id = field(input, "withdrawalId");
+    let hold = purposed(
+        "user",
+        user_id,
+        asset_id,
+        "hold",
+        &format!("withdraw:{withdrawal_id}"),
+    );
+    let user = available("user", user_id, asset_id);
+    let (key, reason, entries) = match named {
+        "withdrawHold" => (
+            format!("withdraw.hold:{withdrawal_id}"),
+            "withdraw.held",
+            vec![leg(user, "credit", amount), leg(hold, "debit", amount)],
+        ),
+        "withdrawSettle" => (
+            format!("withdraw.settle:{withdrawal_id}"),
+            "withdraw.settled",
+            vec![
+                leg(hold, "credit", amount),
+                leg(rail_boundary(rail, asset_id), "debit", amount),
+            ],
+        ),
+        _ => (
+            format!("withdraw.reverse:{withdrawal_id}"),
+            "withdraw.reversed",
+            vec![leg(hold, "credit", amount), leg(user, "debit", amount)],
+        ),
+    };
+    Ok(Request {
+        idempotency_key: key,
+        module: "ledger".to_owned(),
+        reason: reason.to_owned(),
+        meta: vec![
+            ("rail".to_owned(), Json::str(rail)),
+            ("withdrawalId".to_owned(), Json::str(withdrawal_id)),
+        ],
+        entries,
+    })
+}
+
+/// `rewardPay`: the rewards engine to one person, under the caller's reason.
+fn reward_pay(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    require_positive("reward amount", amount)?;
+    let reward_id = field(input, "rewardId");
+    let asset_id = field(input, "assetId");
+    Ok(Request {
+        idempotency_key: format!("reward:{reward_id}"),
+        module: "token".to_owned(),
+        reason: field(input, "reason").to_owned(),
+        meta: vec![("rewardId".to_owned(), Json::str(reward_id))],
+        entries: vec![
+            leg(rewards_engine(asset_id), "credit", amount),
+            leg(
+                available("user", field(input, "userId"), asset_id),
+                "debit",
+                amount,
+            ),
+        ],
+    })
+}
+
+/// `sweepFeesToRewards`: a module's fee revenue into the rewards engine (svc-bank's `bank`, or an affiliate fee's own module).
+fn sweep_fees_to_rewards(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    require_positive("fee sweep amount", amount)?;
+    let window_id = field(input, "windowId");
+    let source = field(input, "sourceModule");
+    let asset_id = field(input, "assetId");
+    Ok(Request {
+        idempotency_key: format!("token.fee.sweep:{window_id}:{source}:{asset_id}"),
+        module: "token".to_owned(),
+        reason: "token.fee.swept".to_owned(),
+        meta: vec![
+            ("windowId".to_owned(), Json::str(window_id)),
+            ("sourceModule".to_owned(), Json::str(source)),
+        ],
+        entries: vec![
+            leg(house_fees_account(source, asset_id), "credit", amount),
+            leg(rewards_engine(asset_id), "debit", amount),
+        ],
+    })
+}
+
+// ── svc-ops' staff holds (`staff-hold.ts`) ─────────────────────────────────────────────────────────────────────────
+
+/// `requireSequence`: a stored number, a positive decimal integer, so `:` can never reach a key.
+fn staff_sequence<'a>(input: &'a Json, name: &str) -> Result<&'a str, String> {
+    let value = field(input, name);
+    let b = value.as_bytes();
+    if b.first().is_some_and(|c| (b'1'..=b'9').contains(c)) && b.iter().all(u8::is_ascii_digit) {
+        Ok(value)
+    } else {
+        Err(format!(
+            "{name} must be a positive integer from a stored sequence"
+        ))
+    }
+}
+
+/// `requireText` in `staff-hold.ts`: present and not blank, trimmed.
+fn staff_text<'a>(value: &'a str, name: &str) -> Result<&'a str, String> {
+    let value = js_trim(value);
+    if value.is_empty() {
+        return Err(format!("{name} is required for a staff hold"));
+    }
+    Ok(value)
+}
+
+/// `EXPIRY_PATTERN`: `YYYY-MM-DDTHH:MM:SS`, then up to six fraction digits, then `Z`.
+fn is_staff_expiry(s: &str) -> bool {
+    let b = s.as_bytes();
+    let digits =
+        |r: std::ops::Range<usize>| b.get(r).is_some_and(|d| d.iter().all(u8::is_ascii_digit));
+    let at = |i: usize, c: u8| b.get(i) == Some(&c);
+    if b.len() < 20
+        || !(digits(0..4)
+            && at(4, b'-')
+            && digits(5..7)
+            && at(7, b'-')
+            && digits(8..10)
+            && at(10, b'T')
+            && digits(11..13)
+            && at(13, b':')
+            && digits(14..16)
+            && at(16, b':')
+            && digits(17..19))
+    {
+        return false;
+    }
+    match b.len() - 20 {
+        0 => at(19, b'Z'),
+        n @ 2..=7 => at(19, b'.') && digits(20..19 + n) && at(19 + n, b'Z'),
+        _ => false,
+    }
+}
+
+/// `CONFIRM_ACCOUNT_PATTERN`: a lowercase letter, then up to 62 lowercase letters, digits and dashes.
+fn is_confirm_account(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() <= 63
+        && b.first().is_some_and(u8::is_ascii_lowercase)
+        && b.iter()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
+}
+
+/// `staffHoldPlace`, `staffHoldRelease` and `staffHoldConfirm`, the amounts made the recipe's numbers first
+/// (`parseAmount(i.amount)`, then `parseAmount(i.heldRemaining)`). Place moves the customer's available into the
+/// hold's own pot `ops:hold:<holdNo>`; a release moves part or all of it back; a confirm moves the whole remainder to
+/// the owner-named `ops:hold-confirm:<slug>`.
+fn staff_hold(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    match named {
+        "staffHoldPlace" => require_positive("staff hold amount", amount)?,
+        "staffHoldRelease" => require_positive("staff hold release amount", amount)?,
+        _ => {
+            let held = parse_amount(field(input, "heldRemaining"))?;
+            require_positive("staff hold confirm amount", amount)?;
+            require_positive("held remaining", held)?;
+            if amount != held {
+                return Err(
+                    "ops.hold_amount_exceeds_remaining: a staff hold confirm moves exactly what is still held"
+                        .to_owned(),
+                );
+            }
+        }
+    }
+    // `pots(input)`.
+    let hold_no = staff_sequence(input, "holdNo")?;
+    let user_id = staff_text(field(input, "userId"), "userId")?;
+    let asset_id = staff_text(field(input, "assetId"), "assetId")?;
+    let pot = purposed(
+        "user",
+        user_id,
+        asset_id,
+        "hold",
+        &format!("ops:hold:{hold_no}"),
+    );
+    let mine = available("user", user_id, asset_id);
+    let mut meta = vec![("holdNo".to_owned(), Json::str(hold_no))];
+    let (key, reason, entries) = match named {
+        "staffHoldPlace" => (
+            format!("ops:hold:{hold_no}"),
+            "ops.hold.placed",
+            vec![leg(mine, "credit", amount), leg(pot, "debit", amount)],
+        ),
+        "staffHoldRelease" => {
+            let release_no = staff_sequence(input, "releaseNo")?;
+            meta.push(("releaseNo".to_owned(), Json::str(release_no)));
+            // `releaseCause`.
+            let cause = input.get("cause").cloned().unwrap_or(Json::Null);
+            match field(&cause, "kind") {
+                "expiry" => {
+                    let expires_at = field(&cause, "expiresAt");
+                    if !is_staff_expiry(expires_at) {
+                        return Err(
+                            "an expiry release carries the stored expiry instant (ISO 8601, UTC)"
+                                .to_owned(),
+                        );
+                    }
+                    meta.push(("cause".to_owned(), Json::str("expiry")));
+                    meta.push(("expiresAt".to_owned(), Json::str(expires_at)));
+                }
+                "approval" => {
+                    let approval_id = staff_text(field(&cause, "approvalId"), "approvalId")?;
+                    meta.push(("cause".to_owned(), Json::str("approval")));
+                    meta.push(("approvalId".to_owned(), Json::str(approval_id)));
+                }
+                _ => {
+                    return Err(
+                        "a staff hold release names its cause: a second approver or the expiry worker"
+                            .to_owned(),
+                    );
+                }
+            }
+            (
+                format!("ops:hold-release:{hold_no}:{release_no}"),
+                "ops.hold.released",
+                vec![leg(pot, "credit", amount), leg(mine, "debit", amount)],
+            )
+        }
+        _ => {
+            let attempt = staff_sequence(input, "attempt")?;
+            let approval_id = staff_text(field(input, "approvalId"), "approvalId")?;
+            let confirm_account = field(input, "confirmAccount");
+            if !is_confirm_account(confirm_account) {
+                return Err(
+                    "confirmAccount must be the owner-named slug (lowercase letters, digits and dashes)"
+                        .to_owned(),
+                );
+            }
+            meta.push(("attempt".to_owned(), Json::str(attempt)));
+            meta.push(("approvalId".to_owned(), Json::str(approval_id)));
+            meta.push(("confirmAccount".to_owned(), Json::str(confirm_account)));
+            let destination = available(
+                "module",
+                &format!("ops:hold-confirm:{confirm_account}"),
+                asset_id,
+            );
+            (
+                format!("ops:hold-confirm:{hold_no}:{attempt}"),
+                "ops.hold.confirmed",
+                vec![
+                    leg(pot, "credit", amount),
+                    leg(destination, "debit", amount),
+                ],
+            )
+        }
+    };
+    Ok(Request {
+        idempotency_key: key,
+        module: "ops".to_owned(),
+        reason: reason.to_owned(),
+        meta,
+        entries,
+    })
+}
+
+// ── svc-token's staking, buyback burn and emission (`recipes/index.ts`) ──────────────────────────────────────────────
+
+/// `stake` (the person's available into their stake row's own pot `token:stake:<stakeId>`) and `unstake` (the pot back).
+fn token_stake(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let staking = named == "stake";
+    require_positive(
+        if staking {
+            "stake amount"
+        } else {
+            "unstake amount"
+        },
+        amount,
+    )?;
+    let stake_id = field(input, "stakeId");
+    let user_id = field(input, "userId");
+    let asset_id = field(input, "assetId");
+    // `tokenStakeAccount(userId, assetId, stakeId)`: `userStake` with purpose `token:stake:<stakeId>`.
+    let pot = purposed(
+        "user",
+        user_id,
+        asset_id,
+        "stake",
+        &format!("token:stake:{stake_id}"),
+    );
+    let mine = available("user", user_id, asset_id);
+    let (key, reason, entries) = if staking {
+        (
+            format!("token.stake:{stake_id}"),
+            "token.stake",
+            vec![leg(mine, "credit", amount), leg(pot, "debit", amount)],
+        )
+    } else {
+        (
+            format!("token.unstake:{stake_id}"),
+            "token.unstake",
+            vec![leg(pot, "credit", amount), leg(mine, "debit", amount)],
+        )
+    };
+    Ok(Request {
+        idempotency_key: key,
+        module: "token".to_owned(),
+        reason: reason.to_owned(),
+        meta: vec![
+            ("stakeId".to_owned(), Json::str(stake_id)),
+            ("tier".to_owned(), Json::str(field(input, "tier"))),
+        ],
+        entries,
+    })
+}
+
+/// `burn` from the rewards engine (the only account the door burns from) into `burnAccount(assetId)`.
+fn token_burn(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    require_positive("burn amount", amount)?;
+    let run_id = field(input, "runId");
+    let asset_id = field(input, "assetId");
+    Ok(Request {
+        idempotency_key: format!("token.burn:{asset_id}:{run_id}"),
+        module: "token".to_owned(),
+        reason: "token.burn".to_owned(),
+        meta: vec![
+            ("runId".to_owned(), Json::str(run_id)),
+            ("assetId".to_owned(), Json::str(asset_id)),
+        ],
+        entries: vec![
+            leg(rewards_engine(asset_id), "credit", amount),
+            leg(available("house", "burn", asset_id), "debit", amount),
+        ],
+    })
+}
+
+/// `mintEmission` from `mintBoundary(assetId)` into the rewards engine (the only destination the door mints to).
+fn token_mint(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    require_positive("emission amount", amount)?;
+    let epoch = count(input, "epoch");
+    let asset_id = field(input, "assetId");
+    Ok(Request {
+        idempotency_key: format!("token.emission:{asset_id}:{}", epoch.compact()),
+        module: "token".to_owned(),
+        reason: "token.emission".to_owned(),
+        meta: vec![
+            ("epoch".to_owned(), epoch),
+            ("assetId".to_owned(), Json::str(asset_id)),
+        ],
+        entries: vec![
+            leg(available("treasury", "mint", asset_id), "credit", amount),
+            leg(rewards_engine(asset_id), "debit", amount),
+        ],
+    })
+}
+
+// ── svc-campaigns' rewards (`campaign-lock.ts`, `reward-owed.ts`) ───────────────────────────────────────────────────
+
+/// `REWARD_KEY_PATTERN` (`campaign-lock.ts`) and `REWARD_ID` (`reward-owed.ts`): a lowercase head, then colon-separated
+/// segments of letters, digits, `_` and `-`.
+fn is_reward_key(s: &str) -> bool {
+    let mut parts = s.split(':');
+    let head = parts.next().unwrap_or("").as_bytes();
+    let head_ok = head.first().is_some_and(u8::is_ascii_lowercase)
+        && head
+            .iter()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-');
+    let mut segments = 0usize;
+    let rest_ok = parts.all(|p| {
+        segments += 1;
+        !p.is_empty()
+            && p.bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+    });
+    head_ok && segments > 0 && rest_ok
+}
+
+/// `reward-owed.ts` `CAMPAIGN_ID`: lowercase, no `:` or `.`.
+fn is_campaign_id(s: &str) -> bool {
+    let b = s.as_bytes();
+    let ok = |c: &u8| c.is_ascii_lowercase() || c.is_ascii_digit();
+    b.first().is_some_and(ok) && b.iter().skip(1).all(|c| ok(c) || matches!(c, b'_' | b'-'))
+}
+
+/// `requireCampaignId`.
+fn require_campaign_id(value: &str) -> Result<&str, String> {
+    if !is_campaign_id(value) {
+        return Err(
+            "campaignId must be the stored campaign id (lowercase, no `:` or `.`)".to_owned(),
+        );
+    }
+    Ok(value)
+}
+
+/// `requireRewardId`: the decision record's key, naming the reward's own campaign.
+fn require_reward_id<'a>(value: &'a str, campaign_id: &str) -> Result<&'a str, String> {
+    if !is_reward_key(value) {
+        return Err("rewardId must be the decision record key (e.g. `campaign:<campaignId>:<accountId>:<task>`)".to_owned());
+    }
+    if value.split(':').nth(1) != Some(campaign_id) {
+        return Err("rewardId must name the reward's own campaign".to_owned());
+    }
+    Ok(value)
+}
+
+/// `requireReference`: an outside record's id, no spaces or colons, at most 128 characters.
+fn require_reference<'a>(name: &str, value: &'a str) -> Result<&'a str, String> {
+    let shaped = !value.is_empty()
+        && value
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-');
+    if value.encode_utf16().count() > 128 || !shaped {
+        return Err(format!(
+            "{name} must be the outside record's id (no spaces or colons, at most 128 characters)"
+        ));
+    }
+    Ok(value)
+}
+
+/// `requirePositive` in `reward-owed.ts`: its own words.
+fn above_zero(name: &str, value: Amount) -> Result<(), String> {
+    if value <= Amount::ZERO {
+        return Err(format!("{name} must be above zero"));
+    }
+    Ok(())
+}
+
+/// `campaignBudgetAccount(campaignId)`: `moduleAccount('campaigns', 'budget:<campaignId>', 'USDC')`.
+fn campaign_budget(campaign_id: &str) -> Json {
+    available(
+        "module",
+        &format!("campaigns:budget:{campaign_id}"),
+        REWARD_ASSET,
+    )
+}
+
+/// `rewardOwedAccount(rewardId)`: the reward id written with `:` as `.`.
+fn reward_owed(reward_id: &str) -> Json {
+    available(
+        "module",
+        &format!("campaigns:owed:{}", reward_id.replace(':', ".")),
+        REWARD_ASSET,
+    )
+}
+
+/// `REWARD_ASSET`: rewards are owed and paid in USDC (the record takes no other).
+const REWARD_ASSET: &str = "USDC";
+
+/// `campaignRewardLock` (the rewards engine into the reward's own pot), `campaignRewardUnlock` (the pot to the customer)
+/// and `campaignRewardForfeit` (the pot back to the engine).
+fn campaign_lock(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let reward_key = field(input, "rewardKey");
+    // `CAMPAIGN_REWARD_KEY_MAX`: `campaigns:forfeit:<rewardKey>` fits the ledger's 200.
+    if reward_key.encode_utf16().count() > KEY_MAX - "campaigns:forfeit:".len()
+        || !is_reward_key(reward_key)
+    {
+        return Err("rewardKey must be the stored campaign reward key (e.g. `task:<campaignId>:<accountId>:once`)".to_owned());
+    }
+    let user_id = field(input, "userId");
+    if !is_uuid(user_id) {
+        return Err(
+            "userId must be the customer id as stored (a lowercase UUID, no padding)".to_owned(),
+        );
+    }
+    let asset_id = field(input, "assetId");
+    if asset_id.is_empty() || asset_id.encode_utf16().count() > 16 || js_trim(asset_id) != asset_id
+    {
+        return Err(
+            "assetId must be the stored asset id (not blank, no padding, at most 16 characters)"
+                .to_owned(),
+        );
+    }
+    let (label, key, reason) = match named {
+        "campaignRewardLock" => ("locked reward amount", "lock", "campaigns.reward.locked"),
+        "campaignRewardUnlock" => (
+            "locked reward unlock amount",
+            "unlock",
+            "campaigns.reward.unlocked",
+        ),
+        _ => (
+            "locked reward forfeit amount",
+            "forfeit",
+            "campaigns.reward.forfeited",
+        ),
+    };
+    require_positive(label, amount)?;
+    let pot = available(
+        "module",
+        &format!("campaigns:lock:{}", reward_key.replace(':', ".")),
+        asset_id,
+    );
+    let entries = match key {
+        "lock" => vec![
+            leg(rewards_engine(asset_id), "credit", amount),
+            leg(pot, "debit", amount),
+        ],
+        "unlock" => vec![
+            leg(pot, "credit", amount),
+            leg(available("user", user_id, asset_id), "debit", amount),
+        ],
+        _ => vec![
+            leg(pot, "credit", amount),
+            leg(rewards_engine(asset_id), "debit", amount),
+        ],
+    };
+    Ok(Request {
+        idempotency_key: format!("campaigns:{key}:{reward_key}"),
+        module: "campaigns".to_owned(),
+        reason: reason.to_owned(),
+        meta: vec![
+            ("rewardKey".to_owned(), Json::str(reward_key)),
+            ("userId".to_owned(), Json::str(user_id)),
+        ],
+        entries,
+    })
+}
+
+/// `campaignBudgetFund`: our money set aside for one campaign, the rewards engine into its budget.
+fn campaign_budget_fund(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let campaign_id = require_campaign_id(field(input, "campaignId"))?;
+    let decision_id = require_reference("decisionId", field(input, "decisionId"))?;
+    above_zero("campaign budget amount", amount)?;
+    Ok(Request {
+        idempotency_key: require_key(format!("campaigns:budget-fund:{campaign_id}:{decision_id}"))?,
+        module: "campaigns".to_owned(),
+        reason: "campaigns.budget.funded".to_owned(),
+        meta: vec![
+            ("campaignId".to_owned(), Json::str(campaign_id)),
+            ("decisionId".to_owned(), Json::str(decision_id)),
+        ],
+        entries: vec![
+            leg(rewards_engine(REWARD_ASSET), "credit", amount),
+            leg(campaign_budget(campaign_id), "debit", amount),
+        ],
+    })
+}
+
+/// A ceiling half as the record took it: `null` is unset.
+fn ceiling_half(input: &Json, name: &str) -> Result<Option<Amount>, String> {
+    match input.get("ceiling").and_then(|c| c.get(name)) {
+        Some(Json::String(s)) => parse_amount(s).map(Some),
+        _ => Ok(None),
+    }
+}
+
+/// `rewardOwe`: a campaign's budget into what we owe for one reward, refused while the owner's ceiling is unset or
+/// would be passed, with the ceiling's own codes (`RewardCeilingUnsetError`, `RewardCeilingExceededError`).
+fn reward_owe(input: &Json) -> Result<Request, Failure> {
+    let invalid = |why: String| input_invalid("rewardOwe", &why);
+    let amount = parse_amount(field(input, "amount")).map_err(invalid)?;
+    let so_far = |k: &str| match input.get("owedSoFar").and_then(|o| o.get(k)) {
+        Some(Json::String(s)) => parse_amount(s),
+        _ => parse_amount(""),
+    };
+    let campaign_so_far = so_far("campaign").map_err(invalid)?;
+    let total_so_far = so_far("total").map_err(invalid)?;
+    // What would be owed must fit the book, as every amount the door takes does.
+    let campaign_would = fits_sum(campaign_so_far, amount).map_err(invalid)?;
+    let total_would = fits_sum(total_so_far, amount).map_err(invalid)?;
+    let per_campaign = ceiling_half(input, "perCampaign").map_err(invalid)?;
+    let total = ceiling_half(input, "total").map_err(invalid)?;
+
+    let campaign_id = require_campaign_id(field(input, "campaignId")).map_err(invalid)?;
+    let reward_id = require_reward_id(field(input, "rewardId"), campaign_id).map_err(invalid)?;
+    let user_id = field(input, "userId");
+    if !is_uuid(user_id) {
+        return Err(invalid(
+            "userId must be the customer id as stored (a lowercase UUID)".to_owned(),
+        ));
+    }
+    above_zero("reward owed amount", amount).map_err(invalid)?;
+    let (Some(per_campaign), Some(total)) = (per_campaign, total) else {
+        let missing: Vec<&str> = [("perCampaign", per_campaign), ("total", total)]
+            .iter()
+            .filter(|(_, v)| v.is_none())
+            .map(|(n, _)| *n)
+            .collect();
+        return Err(Failure::ledger(
+            "ledger.reward_ceiling_unset",
+            format!(
+                "A reward cannot be owed while the reward ceiling is unset ({}). The ceiling is the owner's number; it has no default, so every reward is refused until it is set.",
+                missing.join(", ")
+            ),
+        ));
+    };
+    if campaign_so_far > total_so_far {
+        return Err(invalid(
+            "one campaign cannot owe more than all campaigns' total".to_owned(),
+        ));
+    }
+    let exceeded = |which: &str, ceiling: Amount, would: Amount| {
+        Failure::ledger(
+            "ledger.reward_ceiling_exceeded",
+            format!(
+                "Owing this reward would take the {which} rewards owed to {}, past the ceiling of {}.",
+                format_amount(would),
+                format_amount(ceiling)
+            ),
+        )
+    };
+    if campaign_would > per_campaign {
+        return Err(exceeded("campaign's", per_campaign, campaign_would));
+    }
+    if total_would > total {
+        return Err(exceeded("total", total, total_would));
+    }
+    Ok(Request {
+        idempotency_key: require_key(format!("campaigns:owe:{reward_id}")).map_err(invalid)?,
+        module: "campaigns".to_owned(),
+        reason: "campaigns.reward.owed".to_owned(),
+        meta: vec![
+            ("campaignId".to_owned(), Json::str(campaign_id)),
+            ("rewardId".to_owned(), Json::str(reward_id)),
+            ("userId".to_owned(), Json::str(user_id)),
+            ("kind".to_owned(), Json::str(field(input, "kind"))),
+        ],
+        entries: vec![
+            leg(campaign_budget(campaign_id), "credit", amount),
+            leg(reward_owed(reward_id), "debit", amount),
+        ],
+    })
+}
+
+/// `rewardPayOut`: what we owe for one reward, paid from one of our own-funds places, keyed by the chain transaction.
+fn reward_pay_out(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let reward_id = field(input, "rewardId");
+    if !is_reward_key(reward_id) {
+        return Err("rewardId must be the decision record key".to_owned());
+    }
+    let chain_tx = require_reference("chainTx", field(input, "chainTx"))?;
+    let to_wallet = field(input, "toWallet");
+    above_zero("reward payment amount", amount)?;
+    let place = place_owner(input.get("from"))?;
+    Ok(Request {
+        idempotency_key: require_key(format!("campaigns:reward-paid:{chain_tx}"))?,
+        module: "campaigns".to_owned(),
+        reason: "campaigns.reward.paid_out".to_owned(),
+        meta: vec![
+            ("rewardId".to_owned(), Json::str(reward_id)),
+            ("from".to_owned(), Json::str(place.clone())),
+            ("toWallet".to_owned(), Json::str(to_wallet)),
+            ("chainTx".to_owned(), Json::str(chain_tx)),
+        ],
+        entries: vec![
+            leg(reward_owed(reward_id), "credit", amount),
+            leg(available("treasury", &place, REWARD_ASSET), "debit", amount),
+        ],
+    })
+}
+
+/// `rewardReclaim`: an owed, unpaid reward back to the rewards engine, once per reward (`campaigns:reclaim:<rewardId>`,
+/// hashed when too long).
+fn reward_reclaim(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let campaign_id = require_campaign_id(field(input, "campaignId"))?;
+    let reward_id = require_reward_id(field(input, "rewardId"), campaign_id)?;
+    let case_id = require_reference("caseId", field(input, "caseId"))?;
+    above_zero("reward reclaim amount", amount)?;
+    let whole = format!("campaigns:reclaim:{reward_id}");
+    let key = if whole.encode_utf16().count() <= KEY_MAX {
+        whole
+    } else {
+        let digest: String = <sha2::Sha256 as sha2::Digest>::digest(reward_id.as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        format!("campaigns:reclaim:h-{digest}")
+    };
+    Ok(Request {
+        idempotency_key: key,
+        module: "campaigns".to_owned(),
+        reason: "campaigns.reward.reclaimed".to_owned(),
+        meta: vec![
+            ("campaignId".to_owned(), Json::str(campaign_id)),
+            ("rewardId".to_owned(), Json::str(reward_id)),
+            ("caseId".to_owned(), Json::str(case_id)),
+        ],
+        entries: vec![
+            leg(reward_owed(reward_id), "credit", amount),
+            leg(rewards_engine(REWARD_ASSET), "debit", amount),
+        ],
+    })
+}
+
+// ── svc-p2p's escrow (`recipes/index.ts`, `escrow-dispute-law.ts`) ───────────────────────────────────────────────────
+
+/// `FORBIDDEN_MACHINE_RESOLUTION` (`/^(system:|timer:|timeout$|backstop$|auto(?:-refund)?$|automation:)/i`): a refund
+/// reason that is a timer's or the system's. JavaScript's `/i` without `u` folds ASCII letters only to ASCII letters, so
+/// an ASCII fold is the same test.
+fn is_machine_resolution(value: &str) -> bool {
+    let lower = value.to_ascii_lowercase();
+    ["system:", "timer:", "automation:"]
+        .iter()
+        .any(|p| lower.starts_with(p))
+        || matches!(
+            lower.as_str(),
+            "timeout" | "backstop" | "auto" | "auto-refund"
+        )
+}
+
+/// `escrowLock` (the seller's available into the trade's own pot `trade:<tradeId>`), `escrowRelease` (the pot to the
+/// buyer, less the trade's fee, rounded up, to the p2p fee pot) and `escrowRefund` (the pot back to the seller, under a
+/// reason that is not a machine's), the amount made the recipe's number first.
+fn escrow(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    require_positive("escrow amount", amount)?;
+    let trade_id = field(input, "tradeId");
+    let seller_id = field(input, "sellerId");
+    let buyer_id = field(input, "buyerId");
+    let asset_id = field(input, "assetId");
+    let pot = purposed(
+        "user",
+        seller_id,
+        asset_id,
+        "escrow",
+        &format!("trade:{trade_id}"),
+    );
+    let trade = ("tradeId".to_owned(), Json::str(trade_id));
+    let (key, reason, meta, entries) = match named {
+        "escrowLock" => (
+            "lock",
+            "p2p.escrow.lock",
+            vec![trade],
+            vec![
+                leg(available("user", seller_id, asset_id), "credit", amount),
+                leg(pot, "debit", amount),
+            ],
+        ),
+        "escrowRelease" => {
+            let fee_bps = count(input, "feeBps");
+            // The record took a whole number in 0..=9999 (`feeBps`); the recipe's own bounds, as it writes them.
+            let bps = match &fee_bps {
+                Json::Number(n) if n.fract() == 0.0 && (0.0..=9_999.0).contains(n) => {
+                    (0..=9_999_i128).find(|b| (*b as f64) == *n)
+                }
+                _ => None,
+            }
+            .ok_or_else(|| {
+                format!(
+                    "escrow feeBps must be an integer in 0..9999, got {}",
+                    fee_bps.compact()
+                )
+            })?;
+            let fee = mul_ratio(amount, bps, 10_000, Rounding::Ceil);
+            let to_buyer = amount - fee;
+            if to_buyer <= Amount::ZERO {
+                return Err("Fee exceeds escrow value — check fee bps configuration".to_owned());
+            }
+            let mut entries = vec![
+                leg(pot, "credit", amount),
+                leg(available("user", buyer_id, asset_id), "debit", to_buyer),
+            ];
+            if fee > Amount::ZERO {
+                entries.push(leg(house_fees_account("p2p", asset_id), "debit", fee));
+            }
+            (
+                "release",
+                "p2p.escrow.release",
+                vec![trade, ("feeBps".to_owned(), fee_bps)],
+                entries,
+            )
+        }
+        _ => {
+            let resolution = field(input, "resolution");
+            let shown = js_trim(resolution);
+            if !shown.is_empty() && is_machine_resolution(shown) {
+                return Err(format!(
+                    "escrowRefund: resolution \"{shown}\" is a machine disposition — disputed escrow is released only by a human ruling"
+                ));
+            }
+            (
+                "refund",
+                "p2p.escrow.refund",
+                vec![trade, ("resolution".to_owned(), Json::str(resolution))],
+                vec![
+                    leg(pot, "credit", amount),
+                    leg(available("user", seller_id, asset_id), "debit", amount),
+                ],
+            )
+        }
+    };
+    Ok(Request {
+        idempotency_key: format!("p2p.escrow.{key}:{trade_id}"),
+        module: "p2p".to_owned(),
+        reason: reason.to_owned(),
+        meta,
         entries,
     })
 }

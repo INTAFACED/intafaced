@@ -19,7 +19,7 @@ import {
   type RailWebhookRequest,
   type SettlementInstruction,
 } from './rail-adapter.js';
-import { signPayload, verifySignature } from './webhook-signature.js';
+import { requireToleranceSeconds, signPayload, verifySignature } from './webhook-signature.js';
 
 /**
  * card-sandbox — §6.1's second v1 adapter: "full flow against a mock acquirer
@@ -107,7 +107,7 @@ export class CardSandboxAdapter implements RailAdapter {
 
   constructor(private readonly options: CardSandboxOptions) {
     this.now = options.now ?? (() => new Date());
-    this.toleranceSeconds = options.toleranceSeconds;
+    this.toleranceSeconds = requireToleranceSeconds(options.toleranceSeconds);
     this.lastContact = this.now();
   }
 

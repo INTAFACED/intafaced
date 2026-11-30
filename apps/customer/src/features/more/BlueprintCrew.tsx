@@ -7,7 +7,9 @@ import { currentRoute, subscribeRoute } from '../../shared/route-watch';
 import { BLUEPRINT_EXPORT } from '@intafaced/contracts/blueprint-procedures';
 import { crewExportOwnedBy, crewProjection, type CrewEnvelope, type CrewRead } from './blueprint-crew-codec';
 import { blueprintCrewCopy } from './blueprint-crew-copy';
+import { BlueprintMentorCardAction } from './BlueprintSharedCard';
 import { Section } from './volt-parts';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type Lease = Readonly<{ api: ApiClient; owner: string | null; session: object | null; route: ReturnType<typeof currentRoute> }>;
 type Request = Readonly<{ lease: Lease; controller: AbortController }>;
@@ -101,7 +103,7 @@ export function BlueprintCrew() {
   }
   const data = rendered.status === 'ready' ? rendered.data : null;
   const date = (value: string) =>
-    new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(value)) + ' UTC';
+    dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, requestedLocale).format(new Date(value)) + ' UTC';
   return (
     <Section id="blueprint-crew" aria-label={t('title')} lang={languageFor('title')} title={t('title')}>
       {rendered.status === 'idle' ? <p className="lt-hint">{t('intro')}</p> : null}
@@ -166,6 +168,8 @@ export function BlueprintCrew() {
                   </strong>
                   <span lang="zxx">{member.userId}</span>
                   <span className="lt-hint">{t('joined', { time: date(member.joinedAt) })}</span>
+                  {/* The crewmate is picked here, so nobody has to copy their account code into the card viewer. */}
+                  {member.own ? null : <BlueprintMentorCardAction subject={member.userId} available={admits} />}
                 </li>
               ))}
             </ul>

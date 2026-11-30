@@ -13,6 +13,7 @@ import {
   type OwnAgentEvals,
 } from '@intafaced/contracts/agents-own';
 import { AGENTS_OWN_EVALS_GET, AGENTS_OWN_EVALS_START } from '@intafaced/contracts/agents-own-procedures';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * An own agent's Evaluations page (AG-testing-02). Every answer is svc-agents': the stored test set (a visible warning
@@ -276,7 +277,7 @@ function Evaluations({
       >
         {evals.runs.map((run) => (
           <tr key={run.id}>
-            <td>{new Date(run.createdAt).toLocaleString()}</td>
+            <td>{localeDateTime(new Date(run.createdAt))}</td>
             <td>{run.cases}</td>
             <td>{run.repeats}</td>
             <td>{run.threshold}%</td>

@@ -8,6 +8,7 @@ import { Failure, Panel, Read } from './parts';
 import { agentBuilderCopy } from '../agent-builder-copy';
 import { type OwnAgent, type OwnAgentToken } from '@intafaced/contracts/agents-own';
 import { AGENTS_OWN_IDENTITY_GET, AGENTS_OWN_IDENTITY_ISSUE, AGENTS_OWN_IDENTITY_REVOKE } from '@intafaced/contracts/agents-own-procedures';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * An own agent's Identity page (AG-identity-01; J-agents-03 #5). Every answer is svc-agents' own: the token's owner,
@@ -110,12 +111,12 @@ export function IdentityPage({ agent }: { agent: OwnAgent }) {
                   </dd>
                   <dt>{t('identityIssued')}</dt>
                   <dd>
-                    <time dateTime={token.issuedAt}>{new Date(token.issuedAt).toLocaleString()}</time>
+                    <time dateTime={token.issuedAt}>{localeDateTime(new Date(token.issuedAt))}</time>
                   </dd>
                   <dt>{t('identityExpires')}</dt>
                   <dd>
                     <time data-testid="token-expires" dateTime={token.expiresAt}>
-                      {new Date(token.expiresAt).toLocaleString()}
+                      {localeDateTime(new Date(token.expiresAt))}
                     </time>
                   </dd>
                   <dt>{t('identityState')}</dt>

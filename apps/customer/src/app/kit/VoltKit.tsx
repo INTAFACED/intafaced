@@ -139,15 +139,42 @@ const SWATCHES = [
   ['warn-text', 'Warning'],
 ] as const;
 
-const SWATCH_VALUES = SWATCHES.map(([role]) => `var(--lit-${role})`);
+// Lime A, the new perp desk's palette (issue 11365): every role its table names, drawn inside its own scope.
+const LIME_A_SWATCHES = [
+  ['page', 'Page'],
+  ['solid-bg', 'Panel'],
+  ['solid-bg-raised', 'Raised'],
+  ['line', 'Line'],
+  ['line-strong', 'Line, second'],
+  ['grid-line', 'Grid'],
+  ['text-1', 'Text 1'],
+  ['text-2', 'Text 2'],
+  ['text-3', 'Text 3'],
+  ['primary-bg', 'Key'],
+  ['primary-fg', 'Text on key'],
+  ['up', 'Up'],
+  ['down', 'Down'],
+  ['warn-text', 'Warning'],
+  ['link-1', 'Link group 1'],
+  ['link-2', 'Link group 2'],
+  ['link-3', 'Link group 3'],
+  ['link-4', 'Link group 4'],
+  ['top-glow', 'Top glow'],
+  ['header-tint', 'Header tint'],
+] as const;
 
-/** Each role, named and printed as the browser resolved it. */
-function Swatches() {
-  const { probe, colours } = useResolvedColours(SWATCH_VALUES, readHex);
+type SwatchList = readonly (readonly [string, string])[];
+const valuesOf = (list: SwatchList) => list.map(([role]) => `var(--lit-${role})`);
+const SWATCH_VALUES = valuesOf(SWATCHES);
+const LIME_A_VALUES = valuesOf(LIME_A_SWATCHES);
+
+/** Each role, named and printed as the browser resolved it where the list is drawn. */
+function Swatches({ list = SWATCHES, values = SWATCH_VALUES }: { list?: SwatchList; values?: readonly string[] }) {
+  const { probe, colours } = useResolvedColours(values, readHex);
   return (
     <ul className="vk-swatches">
       <span ref={probe} hidden />
-      {SWATCHES.map(([role, name], i) => (
+      {list.map(([role, name], i) => (
         <li key={role} className="vk-swatch">
           <span className="vk-swatch__chip" style={{ background: `var(--lit-${role})` }} />
           <span className="vk-swatch__name">{name}</span>
@@ -250,7 +277,7 @@ function Contrast() {
 function SheetAndToast() {
   const toast = useToast();
   return (
-    <div className="vk-row">
+    <div className="lt-toolbar">
       <Dialog>
         <DialogTrigger render={<Button variant="secondary" size={40} data-kit="open-sheet" />}>Open the sheet</DialogTrigger>
         <DialogContent closeLabel="Close">
@@ -308,6 +335,16 @@ export default function VoltKit() {
       </Block>
 
       <Block
+        id="lime-a"
+        title="Lime A, the new perp desk's palette"
+        note="A role set scoped to the new desk: lime is the key and the gain, colour stays on prices. No room carries it yet."
+      >
+        <div className="vk-palette" data-palette="lime-a" data-testid="kit-lime-a">
+          <Swatches list={LIME_A_SWATCHES} values={LIME_A_VALUES} />
+        </div>
+      </Block>
+
+      <Block
         id="type"
         title="Type roles"
         note="A room sets type with one of these, never with raw type classes. Figures in Archivo at its widest."
@@ -353,8 +390,8 @@ export default function VoltKit() {
       </Block>
 
       <Block id="buttons" title="Buttons" note="One primary per view. Every variant at rest, disabled and busy.">
-        <div className="vk-grid">
-          <div className="vk-row">
+        <div className="lt-stack">
+          <div className="lt-toolbar">
             <Button variant="primary" size={48}>
               Review buy
             </Button>
@@ -365,7 +402,7 @@ export default function VoltKit() {
               Not now
             </Button>
           </div>
-          <div className="vk-row">
+          <div className="lt-toolbar">
             <Button variant="primary" size={40} disabled>
               Review buy
             </Button>
@@ -376,7 +413,7 @@ export default function VoltKit() {
               Sending
             </Button>
           </div>
-          <div className="vk-row">
+          <div className="lt-toolbar">
             <Button variant="buy" size={40}>
               Buy BTC
             </Button>
@@ -483,7 +520,7 @@ export default function VoltKit() {
           <Table label="TEST orders" columns={ORDER_COLUMNS} rows={TEST_ORDERS} getRowId={(r) => r.id} minWidth="36rem" />
         </div>
         <p className="vk-table-note">On a phone the table scrolls sideways; the last columns sit past the edge.</p>
-        <div className="vk-row">
+        <div className="lt-toolbar">
           <Badge tone="neutral">TEST</Badge>
           <Badge tone="lime">New</Badge>
           <Badge tone="up">+3.49%</Badge>

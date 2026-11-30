@@ -207,6 +207,11 @@ impl<'a> Custody<'a> {
 }
 
 impl Held<'_> {
+    /// Whether the partner is down for this person (their `down` switch).
+    pub fn down(&self, user_id: &str) -> bool {
+        self.partner.switches(user_id).down
+    }
+
     /// The partner's name on every figure.
     pub fn label(&self) -> &'static str {
         super::LABEL
@@ -217,6 +222,36 @@ impl Held<'_> {
         assert_stop_open(self.custody.store, PARTNER_ID, "bank_move")?;
         assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
         self.partner.lock().move_raw(req, now)
+    }
+
+    /// The guarded `sendOut`: the stop, then the freeze, then the partner (`TestPartner::send_out`).
+    pub fn send_out(&self, req: &super::SendOutRequest, now: Instant) -> Result<Move, Refusal> {
+        assert_stop_open(self.custody.store, PARTNER_ID, "bank_move")?;
+        assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
+        self.partner.lock().send_out(req, now)
+    }
+
+    /// The partner's fee for a send out to an outside address, or `None` while it does not say; reads only.
+    pub fn send_out_fee(&self, user_id: &str) -> Option<service_kit::money::Amount> {
+        self.partner.lock().send_out_fee(user_id)
+    }
+
+    /// What the partner lets go of `account` now, its purchase holds left out; reads only.
+    pub fn free_now(
+        &self,
+        account: &AccountRef,
+        now: Instant,
+    ) -> Result<service_kit::money::Amount, Refusal> {
+        self.partner.lock().free_now(account, now)
+    }
+
+    /// The billers the partner pays for this person (`State::billers`); reads no money, so asks no guard.
+    pub fn billers(
+        &self,
+        user_id: &str,
+        query: &str,
+    ) -> Result<Vec<(&'static str, &'static str, &'static str, &'static str)>, Refusal> {
+        self.partner.lock().billers(user_id, query)
     }
 
     /// The guarded `payments.pay`.
@@ -253,6 +288,16 @@ impl Held<'_> {
         now: Instant,
     ) -> Result<Option<super::desks::Holds>, Refusal> {
         self.partner.lock().purchase_holds(user_id, now)
+    }
+
+    /// `openCurrency`: opens a currency account at the partner; moves no money, so asks no guard.
+    pub fn open_currency(
+        &self,
+        user_id: &str,
+        asset_id: &str,
+        now: Instant,
+    ) -> Result<Balance, Refusal> {
+        self.partner.lock().open_currency(user_id, asset_id, now)
     }
 
     /// `openOrders`.

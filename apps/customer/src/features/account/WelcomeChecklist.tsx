@@ -9,6 +9,7 @@ import { RecordTable } from '../../shared/record/record-parts';
 import { welcomeChecklistCopy } from './welcome-checklist-copy';
 import { timeLeft } from './time-left';
 import { CAMPAIGNS_TASKS_WELCOME_LIST, CAMPAIGNS_TASKS_WELCOME_CLAIM } from '@intafaced/contracts/campaigns-tasks-procedures';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * The welcome checklist on /uc/promotion (CM-rewards-hub-03, J-campaigns-04): the account's
@@ -43,14 +44,17 @@ const key = (code: string) => code.replace(/\./g, '_') as 'identity_verified';
 function useFormat() {
   const { renderedLocale } = welcomeChecklistCopy.useCopy();
   return useMemo(() => {
-    const time = new Intl.DateTimeFormat(renderedLocale, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZoneName: 'short',
-    });
+    const time = dateTimeFormatter(
+      {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZoneName: 'short',
+      },
+      renderedLocale,
+    );
     return {
       when: (isoTime: string) => time.format(new Date(isoTime)),
       left: (seconds: number) => timeLeft(seconds, renderedLocale),

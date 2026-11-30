@@ -52,6 +52,7 @@ import { loadScreeningReleaseTtl } from './screening/desk-config.js';
 import { createScreeningRouter } from './screening/desk-router.js';
 import { ScreeningDeskService } from './screening/desk-service.js';
 import { resolveMerchantControlsMode } from './control/mode.js';
+import { registerTestAgeDoor, testAgeDoorOpen } from '@intafaced/service-kit';
 import { assertNoLocalTestFixtures, edgeTrustFromEnv, isExplicitDevOrTestEnv } from '@intafaced/config';
 import Fastify from 'fastify';
 import postgres from 'postgres';
@@ -59,6 +60,7 @@ import { env } from './env.js';
 import { readMerchantStarterFee } from './starter-fee.js';
 import { registerClosureCheckRoute, runPayClosureCheck } from './closure-check.js';
 import { recordOwned, registerSupportRecordOwnershipRoute } from './support-record-ownership.js';
+import { registerSupportWithdrawalDestinationsRoute, withdrawalDestinations } from './support-withdrawal-destinations.js';
 import { CustodyDepositBook } from './custody/deposits/book.js';
 import { CustodyDepositService } from './custody/deposits/service.js';
 import { registerCustodyDepositRoutes } from './custody/deposits/routes.js';
@@ -124,6 +126,7 @@ import { KYB_DOC_KEY_ENV, KybDocumentService, parseKybDocKey } from './kyb-docum
 import { KybInformationRequestService } from './kyb-information-requests.js';
 import { KYB_MALWARE_SCANNER_ENV, openKybMalwareScanner } from './kyb-malware-scan.js';
 import { SCREENING_SCREENER_ENV, openScreeningScreener } from './screening/local-test-screener.js';
+import { OPENSANCTIONS_API_KEY_ENV, createPayPartyResolver } from './screening/opensanctions-screener.js';
 import { SubMerchantService } from './submerchants.js';
 import { createSubMerchantRouter } from './submerchant-router.js';
 import { createSubscriptionRouter } from './subscription-router.js';
@@ -147,6 +150,8 @@ import { setIsolationDenialSink } from './isolation-log.js';
 import { onCapturedOverCap } from './control/over-cap-signal.js';
 import { setOverCapNoticeLogger } from './control/guards.js';
 import { registerCaptureReconcileRoutes } from './capture-reconcile-routes.js';
+import { drainPasses, registerWebhookDrainDoor } from './webhook-drain-door.js';
+import { ageWebhookDelivery } from './webhook-test-age.js';
 import { setCaptureReconcileLogger } from './capture-reconcile.js';
 import { loadTeamEmailInviteLimit } from './merchant-ops/team-email.js';
 import { loadWebhookRetryLimit, loadWebhookSettings, testDnsResolver } from './merchant-ops/webhooks.js';
@@ -192,6 +197,7 @@ assertNoThirdPartyMoneyLibrary();
 // LOCAL_TEST_KMS) refuse unless APP_ENV is exactly dev or test. Reads the raw APP_ENV:
 // unset, blank and typos are not dev. Throws before postgres opens.
 assertNoLocalTestFixtures(process.env);
+const testAgeDoor = testAgeDoorOpen(process.env);
 
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
@@ -384,8 +390,14 @@ const payGuards = buildPayGuards({
   limitOverrideOf: limitOverrideSource,
   limitSource,
   custodyPolicyMode: loadCustodyPolicyMode(process.env),
-  // No screener is connected: blank refuses every custodial send. `local-test` is the test stack's stand-in (dev/test only).
-  screening: openScreeningScreener({ appEnv: process.env.APP_ENV, setting: process.env[SCREENING_SCREENER_ENV] }) ?? undefined,
+  // Blank refuses every custodial send. `opensanctions` needs its key; `local-test` is the test stack's stand-in (dev/test only).
+  screening:
+    openScreeningScreener({
+      appEnv: process.env.APP_ENV,
+      setting: process.env[SCREENING_SCREENER_ENV],
+      openSanctionsApiKey: process.env[OPENSANCTIONS_API_KEY_ENV],
+      resolveParty: createPayPartyResolver(sql),
+    }) ?? undefined,
 });
 const conversion = new ConversionService({
   sql,
@@ -695,7 +707,7 @@ const pspMode = new PspModeService(sql);
  * anyway.
  */
 const actionApprovals = env.IDENTITY_URL
-  ? createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET)
+  ? createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey)
   : unwiredApprovalConsumer();
 
 /** One live founder authority, shared by the founder console writer and every founder-only namespace. */
@@ -1010,6 +1022,14 @@ registerSupportRecordOwnershipRoute(app, {
   owned: (input) => recordOwned(sql, input),
 });
 
+// Where a customer's linked withdrawals go, for svc-support under the customer's own grant (J-support-public-20 #2).
+registerSupportWithdrawalDestinationsRoute(app, {
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  installRawBody: false,
+  destinations: (input) => withdrawalDestinations(sql, input),
+});
+
 const custodyDeposits = new CustodyDepositService({ sql, chain, registries: createRegistryReader(sql) });
 registerCustodyDepositRoutes(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -1086,22 +1106,41 @@ await registerPublicPayRest(app, {
     assertOwnerPayScopeStillGranted(principal, scope, (userId) => pay.getMerchantByUserId(userId)),
 });
 
-/** Drain outbound merchant webhook deliveries (ADR §2.4 retry). */
+/**
+ * Drain outbound merchant webhook deliveries (ADR §2.4 retry). The timer and the signed job door
+ * (`webhook-drain-door.ts`) run the same pass, one at a time: a timer tick skips while a pass runs.
+ */
 let webhookDrainPausedLogged = false;
+const webhookDrains = drainPasses(() => merchantWebhooks.processDue(25));
 const webhookDrain = setInterval(() => {
-  void merchantWebhooks
-    .processDue(25)
+  void webhookDrains
+    .tick((err) => {
+      app.log.warn({ err }, 'merchant webhook drain failed');
+    })
     .then((pass) => {
+      if (!pass) return;
       // Said once, not every 15 seconds: the owner has not set a retry policy, so nothing is sent.
       if (pass.paused && !webhookDrainPausedLogged)
         app.log.warn({ code: pass.paused }, 'merchant webhooks: no retry policy set, nothing is sent');
       webhookDrainPausedLogged = Boolean(pass.paused);
-    })
-    .catch((err) => {
-      app.log.warn({ err }, 'merchant webhook drain failed');
     });
 }, 15_000);
 webhookDrain.unref?.();
+
+registerWebhookDrainDoor(app, {
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  pass: () => webhookDrains.pass(),
+  installRawBody: false,
+});
+
+registerTestAgeDoor(app, {
+  open: testAgeDoor,
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  subjects: { webhook_delivery: ageWebhookDelivery(sql) },
+  installRawBody: false,
+});
 
 /**
  * Late-fill detection stays off the quote and execute path. A venue or rate

@@ -99,6 +99,7 @@ function paymentView(overrides: Partial<PaymentView> = {}): PaymentView {
     capturedAmount: 0n,
     refundedAmount: 0n,
     createdAt: new Date('2026-07-27T12:00:00.000Z'),
+    customerRef: null,
     ...overrides,
   };
 }
@@ -1575,6 +1576,27 @@ describe('leftover treasury mutates consume identity approval', () => {
     const api = await caller(['admin:treasury']);
     await expect(api.fraud.listOpenReviews()).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
     await expect(api.fraud.listOpenReviews({ limit: 50 })).resolves.toEqual(expect.any(Array));
+  });
+
+  it('listOpenReviews names who claimed a claimed review and when (#11917)', async () => {
+    const merchant = await caller(['pay:write']);
+    const id = `rev-claimant-${Date.now()}`;
+    await merchant.fraud.enqueueReview({
+      id,
+      merchantId: MERCHANT,
+      amount: '99',
+      assetId: 'USDT',
+      recentPaymentCount: 50,
+      thresholds: { maxPaymentsInWindow: 5, velocityCountAction: 'review' },
+    });
+    const api = await caller(['admin:treasury']);
+    const open = (await api.fraud.listOpenReviews({ limit: 200 })).find((r) => r.id === id);
+    expect(open).toMatchObject({ status: 'open', claimedBy: null, claimedAt: null });
+    const claim = await api.fraud.claimReview({ id });
+    const claimed = (await api.fraud.listOpenReviews({ limit: 200 })).find((r) => r.id === id);
+    expect(claimed).toMatchObject({ status: 'claimed', claimedBy: claim.claimedBy, claimedAt: claim.claimedAt });
+    expect(claimed?.claimedBy).toEqual(expect.any(String));
+    expect(claimed?.claimedAt).toEqual(expect.any(String));
   });
 
   it('refuses list, claim, and decide to a caller who is not an operator', async () => {

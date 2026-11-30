@@ -11,6 +11,7 @@ import { P2pService, P2pError } from './p2p-service.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { createP2pRouter } from './router.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * Acceptance for the P2P screens that were built with these controls off.
@@ -60,7 +61,7 @@ describe('svc-p2p customer depth', () => {
     bus = new MemoryEventBus('svc-p2p');
     instruments = new InstrumentService(sql);
     referenceFeed = null;
-    p2p = new P2pService(sql, ledger, bus, {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       feeBps: 100,
       referencePrices: { price: async (asset, fiat) => (asset === ASSET && fiat === 'USD' ? referenceFeed : null) },
@@ -196,7 +197,7 @@ describe('svc-p2p customer depth', () => {
   });
 
   it('refuses an offer edit that lifts maxAmt past the standard ceiling', async () => {
-    const capped = new P2pService(sql, ledger, bus, {
+    const capped = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       offerLimits: {
         standardMaxAmount: parseAmount('100'),
@@ -255,7 +256,7 @@ describe('svc-p2p customer depth', () => {
   });
 
   it('refuses a quote when the fee policy is unset', async () => {
-    const bare = new P2pService(sql, ledger, bus, { instruments });
+    const bare = new P2pService(sql, p2pLedgerOver(ledger), bus, { instruments });
     const offer = await sell();
     await expect(bare.quoteTake({ offerId: offer.id, takerId: TAKER, amount: parseAmount('100'), method: 'sepa' })).rejects.toMatchObject({
       code: 'p2p.fee_bps_unset',
@@ -351,6 +352,45 @@ describe('svc-p2p customer depth', () => {
     ]);
   });
 
+  it('the board shows a floating ad at its resolved price, the reference times the multiplier, as an exact decimal (J-p2p-03 #3)', async () => {
+    const floating = await sell({ price: parseAmount('1.025'), priceType: 'float', idempotencyKey: 'resolved-float' });
+    vi.stubEnv('INTAFACED_SANCTIONS_REGIONS', 'none');
+    vi.stubEnv('INTAFACED_SANCTIONS_LIST_SOURCE', 'test-fixture:p2p-depth');
+    vi.stubEnv('INTAFACED_SCREENING_FAIL_CLOSED', 'false');
+    const secret = 'p2p-depth-edge-secret-long-enough-ok';
+    const edge = createEdgeContext({ secret, serviceName: 'svc-p2p' });
+    const raw = encodePrincipal({
+      sub: TAKER,
+      userId: TAKER,
+      sid: '55555555-5555-4555-8555-555555555556',
+      scopes: ['p2p:read'],
+      tier: 'basic',
+      mfa: false,
+      expiresAt: new Date(Date.now() + 60_000),
+    } as Principal);
+    const board = createP2pRouter(p2p, instruments).createCaller(
+      edge({
+        headers: {
+          'x-intafaced-principal': raw,
+          'x-intafaced-principal-sig': signPrincipalHeader(raw, secret, 'DE'),
+          'x-intafaced-region': 'DE',
+        },
+        id: 'req-board-resolved',
+      }),
+    );
+    // 0.99 × 1.025 = 1.01475 exactly, with no rounding of the price.
+    referenceFeed = TEST_REFERENCE;
+    try {
+      const [ad] = (await board.offers.page({ limit: 10 })).offers.filter((o) => o.id === floating.id);
+      expect([ad?.referencePrice, ad?.resolvedPrice]).toEqual(['0.99', '1.01475']);
+    } finally {
+      referenceFeed = null;
+    }
+    // With no reference the ad has no price now either.
+    const [unpriced] = (await board.offers.page({ limit: 10 })).offers.filter((o) => o.id === floating.id);
+    expect([unpriced?.referencePrice, unpriced?.resolvedPrice]).toEqual([null, null]);
+  });
+
   it('sorts fixed-price ads cheapest or dearest first, floating ads last, and pages each sort without a gap or a repeat', async () => {
     const at = async (price: string, key: string, priceType: 'fixed' | 'float' = 'fixed') =>
       (await sell({ price: parseAmount(price), priceType, idempotencyKey: key })).id;
@@ -422,7 +462,7 @@ describe('svc-p2p customer depth', () => {
       id: listed?.id,
     });
     await expect(sell({ price: parseAmount('1'), idempotencyKey: 'ref-fixed-unfed' })).resolves.toMatchObject({ status: 'active' });
-    const fed = new P2pService(sql, ledger, bus, {
+    const fed = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       feeBps: 100,
       referencePrices: { price: async (asset, fiat) => (asset === ASSET && fiat === 'USD' ? parseAmount('0.99') : null) },
@@ -432,7 +472,7 @@ describe('svc-p2p customer depth', () => {
   });
 
   it('refuses a floating ad when the feed fails, and resumes a paused one only while a reference prices it', async () => {
-    const failing = new P2pService(sql, ledger, bus, {
+    const failing = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       feeBps: 100,
       referencePrices: {

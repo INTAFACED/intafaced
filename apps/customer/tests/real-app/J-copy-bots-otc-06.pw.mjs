@@ -2,7 +2,7 @@
 import { test, expect } from './journey.mjs';
 import { api, journeyState, signOutBrowser, toUnits } from './stack.mjs';
 import { fundedTrader, signIn } from './desk.mjs';
-import { copiedOrders, followOnScreen, leadFill, listLeader, openFollow, userIdOf } from './copy.mjs';
+import { copiedOrders, followOnScreen, listLeader, openFollow, takeBest, userIdOf } from './copy.mjs';
 import { venueForThisFile, venueInfo } from './venue.mjs';
 import { ledgerOwedTo, ledgerTrace, myCopyFees, onVenue, venueCopiedSell } from './copy-venue.mjs';
 
@@ -69,8 +69,8 @@ test(`${J} #1 as a follower opens activity after a copied fill: one row for the 
   // The TEST-book start #2 reads: two copied buys of the leader's own fills.
   await signIn(page, follower);
   await followOnScreen(page, follower, leaderRef, { perOrder: '50', total: '300', fixed: '20' });
-  await leadFill(leader, 'buy', '0.001', `${J}-1-a-${tag}`);
-  await leadFill(leader, 'buy', '0.001', `${J}-1-b-${tag}`);
+  await takeBest(leader, 'buy', '0.001', `${J}-1-a-${tag}`);
+  await takeBest(leader, 'buy', '0.001', `${J}-1-b-${tag}`);
   await expect(async () => {
     await expect(copiedOrders(await openFollow(page, leaderRef))).toHaveCount(2, { timeout: 2_000 });
   }).toPass({ timeout: 60_000 });
@@ -153,6 +153,15 @@ test(`${J} #1 as a follower opens activity after a copied fill: one row for the 
   expect(await units('money-copied-fill__share')).toBe(share);
   await expect(shareCell).toContainText('Owed by INTAFACED in our ledger');
   await expect(shareCell).toContainText('Paid by INTAFACED. Not charged to you.');
+  // The share names the lead in full: every line of the cell ends inside the Copied trades box, never past its edge.
+  const boxOf = await page.getByTestId('money-copied-fees').boundingBox();
+  for (const line of await shareCell.locator('span').all()) {
+    const b = await line.boundingBox();
+    expect(
+      b && boxOf && b.x >= boxOf.x && b.x + b.width <= boxOf.x + boxOf.width + 1,
+      `the share line "${await line.innerText()}" runs past the Copied trades box`,
+    ).toBe(true);
+  }
   await expect(shown.getByTestId('money-copied-fill__id')).toHaveText(`Fill ${vSellFill}`);
   // The copied buy is its own row: a spot buy carries no builder fee, so nothing is shared on it.
   const buy = fees.rows.find((r) => r.followId === run.read().vFollowId && r.side === 'buy');

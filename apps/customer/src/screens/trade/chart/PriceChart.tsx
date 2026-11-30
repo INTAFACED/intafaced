@@ -26,6 +26,8 @@ import {
   type FillMark,
   type Marker,
 } from './chart-data';
+import { boxColours } from '../../../shared/box-colours';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 // The library's own objects, as the chart seam types them (charts/chart-host.ts): the same ones `onHost` hands out.
 type SeriesApi = ChartSeries;
@@ -59,9 +61,8 @@ const hasEmptyColour = (c: Colors) =>
     .flat()
     .some((value) => value === '');
 
-function readColors(): Colors {
-  const css = getComputedStyle(document.documentElement);
-  const v = (name: string) => css.getPropertyValue(name).trim();
+function readColors(box: Element | null): Colors {
+  const v = boxColours(box);
   return {
     bg: v('--if-bg'),
     text: v('--if-fg-2'),
@@ -79,6 +80,11 @@ function readColors(): Colors {
 export interface ChartOrderLine {
   price: string;
   side: 'buy' | 'sell';
+  /** The line's own words (a position's entry, stop, target or liquidation); without it, the side's word. */
+  title?: string;
+  /** Its colour: up, down or a quiet neutral; without it, the side's colour. Solid unless `dashed`. */
+  tone?: 'up' | 'down' | 'neutral';
+  dashed?: boolean;
 }
 
 export interface PriceChartProps {
@@ -107,7 +113,7 @@ interface Zone {
   timeZone: string | undefined;
 }
 const stamp = (seconds: number, zone: Zone, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat(zone.language, { ...options, ...(zone.timeZone ? { timeZone: zone.timeZone } : {}) }).format(seconds * 1000);
+  dateTimeFormatter({ ...options, ...(zone.timeZone ? { timeZone: zone.timeZone } : {}) }, zone.language).format(seconds * 1000);
 
 /** Crosshair label on the time axis: "14 Oct, 02:15". */
 export const axisTime = (seconds: number, zone: Zone): string =>
@@ -145,14 +151,17 @@ export function PriceChart({ candles, mode, interval, resetKey, tickSize, orderL
   const formatTime = useMemo(
     () => (seconds: number) =>
       // Day before month ("14 Oct"), like every other time in the app: plain "en" would write "Oct 14".
-      new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : language, {
-        day: 'numeric',
-        month: 'short',
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23',
-        ...(timeZone ? { timeZone } : {}),
-      }).format(seconds * 1000),
+      dateTimeFormatter(
+        {
+          day: 'numeric',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+          hourCycle: 'h23',
+          ...(timeZone ? { timeZone } : {}),
+        },
+        language === 'en' ? 'en-GB' : language,
+      ).format(seconds * 1000),
     [language, timeZone],
   );
   // The axis labels are drawn by the library, which reads UTC unless told otherwise (critic M3). The chart is created
@@ -168,7 +177,7 @@ export function PriceChart({ candles, mode, interval, resetKey, tickSize, orderL
     void import('../../../features/trade/vendor/lightweight-charts.standalone.production.js').then(() => {
       const lib = engineOf();
       if (closed || !host.current || !lib) return;
-      const c = readColors();
+      const c = readColors(host.current);
       // A colour token that reads empty (the page's styles not applied, as under a test DOM) would make the library throw
       // "Failed to parse color" outside any caller; with no colours there is nothing honest to draw, so the frame stays empty.
       if (hasEmptyColour(c)) return;
@@ -238,7 +247,7 @@ export function PriceChart({ candles, mode, interval, resetKey, tickSize, orderL
     const lib = engine.current;
     const api = chart.current;
     if (!lib || !api) return;
-    const c = readColors();
+    const c = readColors(host.current);
     if (main.current) api.removeSeries(main.current);
     markers.current = null;
     lines.current = [];
@@ -266,7 +275,7 @@ export function PriceChart({ candles, mode, interval, resetKey, tickSize, orderL
     const series = main.current;
     const vol = volume.current;
     if (!series || !vol || candles.length === 0) return;
-    const c = readColors();
+    const c = readColors(host.current);
     const plan = planUpdate(shown.current, candles);
     const point = (mode === 'line' ? toLinePoint : toBar) as (c: Candle) => unknown;
     const volColors = { up: c.volUp, down: c.volDown };
@@ -296,16 +305,16 @@ export function PriceChart({ candles, mode, interval, resetKey, tickSize, orderL
   useEffect(() => {
     const series = main.current;
     if (!series) return;
-    const c = readColors();
+    const c = readColors(host.current);
     lines.current.forEach((line) => series.removePriceLine(line));
     lines.current = orderLines.map((order) =>
       series.createPriceLine({
         price: chartValue(order.price),
-        color: order.side === 'buy' ? c.up : c.down,
+        color: order.tone === 'neutral' ? c.text : (order.tone ?? (order.side === 'buy' ? 'up' : 'down')) === 'up' ? c.up : c.down,
         lineWidth: 1,
-        lineStyle: 2,
+        lineStyle: order.dashed === false ? 0 : 2,
         axisLabelVisible: true,
-        title: order.side === 'buy' ? labels.buy : labels.sell,
+        title: order.title ?? (order.side === 'buy' ? labels.buy : labels.sell),
       }),
     );
   }, [orderLines, ready, labels.buy, labels.sell]);
@@ -315,7 +324,7 @@ export function PriceChart({ candles, mode, interval, resetKey, tickSize, orderL
     const series = main.current;
     const lib = engine.current;
     if (!series || !lib) return;
-    const c = readColors();
+    const c = readColors(host.current);
     const next = fillMarkers(
       fills,
       candles,
@@ -331,7 +340,7 @@ export function PriceChart({ candles, mode, interval, resetKey, tickSize, orderL
   useEffect(() => {
     const series = main.current;
     if (!series) return;
-    const c = readColors();
+    const c = readColors(host.current);
     series.applyOptions(
       mode === 'line' ? { color: c.accent } : { upColor: c.up, downColor: c.down, wickUpColor: c.up, wickDownColor: c.down },
     );
@@ -343,37 +352,45 @@ export function PriceChart({ candles, mode, interval, resetKey, tickSize, orderL
   const legend = focus ? legendValues(focus, tickSize, language) : null;
 
   return (
-    <div className="pc-root" role="img" aria-label={labels.chart}>
-      <div ref={host} data-testid="pc-host" className="pc-host" />
-      {legend && focus ? (
-        <div data-testid="pc-legend" className="pc-legend" aria-hidden="true">
-          <span className="pc-time">{formatTime(Math.floor(focus.t / 1000))}</span>
-          <span className="pc-ohlc">
-            {labels.open} <b>{legend.open}</b>
-          </span>
-          <span className="pc-ohlc">
-            {labels.high} <b>{legend.high}</b>
-          </span>
-          <span className="pc-ohlc">
-            {labels.low} <b>{legend.low}</b>
-          </span>
-          <span className="pc-ohlc">
-            {labels.close} <b>{legend.close}</b>
-          </span>
-          <span className="pc-change" data-direction={legend.direction}>
-            {labels.change} {legend.change}
-          </span>
-          {mode === 'candles' ? (
-            <span className="pc-ma">
-              {MA_PERIODS.map((p, i) => (
-                <span key={p} className={`pc-ma-${i + 1}`}>
-                  MA({p})
-                </span>
-              ))}
+    <div className="lt-stack-tight lt-tight">
+      {/* The named picture is the legend's strip; the plot stays outside it, because the engine draws the attribution
+          link the licence asks for inside the plot, and an image may hold no link (axe nested-interactive). */}
+      <div role="img" aria-label={labels.chart}>
+        {legend && focus ? (
+          <div data-testid="pc-legend" className="lt-row lt-note lt-num" aria-hidden="true">
+            <span>{formatTime(Math.floor(focus.t / 1000))}</span>
+            <span data-testid="pc-ohlc">
+              {labels.open} <b>{legend.open}</b>
             </span>
-          ) : null}
-        </div>
-      ) : null}
+            <span data-testid="pc-ohlc">
+              {labels.high} <b>{legend.high}</b>
+            </span>
+            <span data-testid="pc-ohlc">
+              {labels.low} <b>{legend.low}</b>
+            </span>
+            <span data-testid="pc-ohlc">
+              {labels.close} <b>{legend.close}</b>
+            </span>
+            <span className="lt-signed" data-direction={legend.direction}>
+              {labels.change} {legend.change}
+            </span>
+            {mode === 'candles' ? (
+              <span className="lt-line-key">
+                {MA_PERIODS.map((p, i) => (
+                  <span key={p} data-line={i + 1}>
+                    MA({p})
+                  </span>
+                ))}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+      {/* The plot's own positioned box: the order marks drawn over it (VenueChartOrders, portalled into the host's parent)
+          take their coordinates from the plot's top, not from above the legend strip. */}
+      <div className="lt-canvas">
+        <div ref={host} data-testid="pc-host" className="lt-chart-host" />
+      </div>
     </div>
   );
 }

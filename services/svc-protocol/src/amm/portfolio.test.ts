@@ -153,4 +153,19 @@ describe('protocol.portfolio.read', () => {
     };
     await expect(read(chain)).rejects.toBeInstanceOf(TokensReadError);
   });
+
+  it('counts deposits and withdrawals even when both land in one block on an empty wallet', async () => {
+    const w = world();
+    w.send(USD.address, MOVER, ME, usd(100));
+    w.send(USD.address, ME, MOVER, usd(100));
+    const chain = w.chain();
+    const readTransfers = chain.holderTransfers;
+    chain.holderTransfers = async (...args) => {
+      const [incoming, outgoing] = await readTransfers(...args);
+      return [incoming!, { ...outgoing!, block: incoming!.block, logIndex: 1 }];
+    };
+    const answer = await read(chain);
+    expect(answer.transferCount).toBe(2);
+    expect(answer.pnl).toMatchObject({ depositsUsd: '100', withdrawalsUsd: '100', usd: '0' });
+  });
 });

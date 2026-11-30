@@ -165,6 +165,7 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
       listings: new StoreVenueRoutingGate(listings),
       ordersPageMax: 100,
       slippageCapBps: 500,
+      closeSlippageBps: 1000,
       spreadLimitBps: 5000,
       now: () => new Date(),
     } as never);
@@ -180,6 +181,7 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
       liveTier: async () => 'full',
       freeze,
       notices: { suspended: async (x) => void notices.push({ ruleId: x.ruleId, slot: x.slot }) },
+      topUpCap: new Map([['USDC', a('100')]]),
       now: () => clock,
     });
   });
@@ -343,6 +345,84 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
     expect(done.status).toBe('completed');
     expect(done.statusReason).toBe('max_investment_reached');
     expect(done.slots.map((s) => s.outcome)).toEqual(['bought', 'skipped_not_permitted']);
+  });
+
+  it('made by an API key, the rule waits in signing and is never asked to sign: the person signs in their own session', async () => {
+    await approveBuilder();
+    const viaKey = { ...person, kid: 'key-recurring-0001' } as Principal;
+    const made = await recurring.create(
+      viaKey,
+      {
+        clientRequestId: `recurring-${id('k')}`,
+        owner,
+        funding: 'venue',
+        basket: [{ symbol: SYMS[0]!, weightPct: '100' }],
+        amount: '10',
+        frequency: 'daily',
+        maxInvestment: null,
+      },
+      REGION,
+    );
+    expect([made.status, made.next]).toEqual(['signing', null]);
+    expect((await recurring.get(viaKey, made.ruleId)).next).toBeNull();
+    // Nothing was prepared for the key to sign: the door holds no agent permission for this rule yet.
+    expect(await door.stored(person, recurringAgentKey(owner, made.venue.agentAddress))).toBeNull();
+    const active = await sign(await recurring.get(person, made.ruleId));
+    expect(active.status).toBe('active');
+    expect(active.slots.map((s) => s.outcome)).toEqual(['bought']);
+  });
+
+  it('tops up once per key: the most to invest rises by the amount, the same key again raises nothing, and the next slot runs', async () => {
+    await approveBuilder();
+    const rule = await sign(await create({ maxInvestment: '15' }));
+    expect(rule.slots.map((s) => s.outcome)).toEqual(['bought']);
+    const up = await recurring.topUp(person, { ruleId: rule.ruleId, clientId: 'topup-key-0001', amount: '20' });
+    expect(up.maxInvestment).toBe('35');
+    const again = await recurring.topUp(person, { ruleId: rule.ruleId, clientId: 'topup-key-0001', amount: '20' });
+    expect(again.maxInvestment).toBe('35');
+    // Another amount under the same key is a conflict, and nothing more is raised.
+    const other = await refused(recurring.topUp(person, { ruleId: rule.ruleId, clientId: 'topup-key-0001', amount: '21' }));
+    expect(other.code).toBe('trade.recurring_request_conflict');
+    expect((await recurring.get(person, rule.ruleId)).maxInvestment).toBe('35');
+    // With 15 the second slot would have completed the rule; topped up to 35 it buys.
+    const next = await nextDay(rule.ruleId);
+    expect([next.status, next.slots.map((s) => s.outcome)]).toEqual(['active', ['bought', 'bought']]);
+    // The top-up moved nothing itself: each slot spent its own 10.
+    expect(await free('USDC')).toBe(a('80'));
+  });
+
+  it('refuses a top-up past the owner cap naming the cap, with it blank, with no most to invest, and once ended; nothing changes', async () => {
+    await approveBuilder();
+    const rule = await sign(await create({ maxInvestment: '50' }));
+    const before = await free('USDC');
+    const past = await refused(recurring.topUp(person, { ruleId: rule.ruleId, clientId: 'topup-key-past', amount: '51' }));
+    // Refused, nothing moved on the account and the most to invest is as it was.
+    expect(await free('USDC')).toBe(before);
+    expect((await recurring.get(person, rule.ruleId)).maxInvestment).toBe('50');
+    expect([past.code, past.data]).toEqual(['trade.recurring_topup_cap', { cap: '100', maxInvestment: '50', asset: 'USDC' }]);
+    expect(recurringTrpcError(past)).toMatchObject({ code: 'BAD_REQUEST' });
+    // Up to the cap exactly is allowed.
+    expect((await recurring.topUp(person, { ruleId: rule.ruleId, clientId: 'topup-key-full', amount: '50' })).maxInvestment).toBe('100');
+    const blank = new RecurringBuys({
+      door,
+      store,
+      verification: () => ({ mode: 'required', level: 'full' }),
+      keySeed: SEED,
+      liveTier: async () => 'full',
+      freeze,
+      now: () => clock,
+    });
+    const unset = await refused(blank.topUp(person, { ruleId: rule.ruleId, clientId: 'topup-key-unset', amount: '1' }));
+    expect([unset.code, unset.data]).toEqual(['trade.recurring_topup_cap_unset', { asset: 'USDC' }]);
+    const open = await sign(await create());
+    const noMax = await refused(recurring.topUp(person, { ruleId: open.ruleId, clientId: 'topup-key-nomax', amount: '1' }));
+    expect(noMax.code).toBe('trade.recurring_topup_no_max');
+    await recurring.terminate(person, rule.ruleId);
+    const ended = await refused(recurring.topUp(person, { ruleId: rule.ruleId, clientId: 'topup-key-ended', amount: '1' }));
+    expect(ended.code).toBe('trade.recurring_ended');
+    expect((await recurring.get(person, rule.ruleId)).maxInvestment).toBe('100');
+    expect(await store.findTopUp(rule.ruleId, 'topup-key-past')).toBeNull();
+    for (const k of ['topup-key-unset', 'topup-key-nomax', 'topup-key-ended']) expect(await store.findTopUp(rule.ruleId, k)).toBeNull();
   });
 
   it('terminates: no more slots, each coin converted once as a venue sell under its key; ending again sends nothing', async () => {

@@ -26,9 +26,22 @@ import { useWriteGuard } from '../copybots/guard';
 import { useLive } from '../copybots/live';
 import { RefusalNote } from '../copybots/parts';
 import { terminalCopy } from './copy';
+import { FirstState } from '@intafaced/ui/lit/templates';
+import { CandlestickChart } from 'lucide-react';
 
 type TabId = 'orders' | 'history' | 'positions' | 'algo' | 'dom';
 const TABS: readonly TabId[] = ['orders', 'history', 'positions', 'algo', 'dom'];
+
+/**
+ * A tab's panel is a keyboard stop (its content starts with a table), so it never grows taller than the space between
+ * the fixed bars, which `trackObscuringBars` measures onto the root: a longer panel scrolls inside itself, and focusing
+ * it never leaves it partly under the top bar or the phone dock (seen at 200% text on a phone).
+ */
+const PANEL_FITS = {
+  // Less the room the focus scroll keeps clear above and below a focused part (a11y.css: 8px each side).
+  maxBlockSize: 'calc(100dvh - var(--a11y-obscured-top, 0rem) - var(--a11y-obscured-bottom, 0rem) - 1rem)',
+  overflow: 'auto',
+} as const;
 
 function OrdersTab({ parents }: { parents: readonly ParentRead[] }) {
   const { t } = terminalCopy.useCopy();
@@ -51,6 +64,16 @@ function OrdersTab({ parents }: { parents: readonly ParentRead[] }) {
           />
         )}
       </Gate>
+      {open.status === 'ready' && rows.length === 0 ? (
+        // Nothing open yet: what the terminal gathers and the one place to start.
+        <FirstState
+          icon={<CandlestickChart size={24} />}
+          title={t('First title')}
+          body={t('First body')}
+          points={[t('First point orders'), t('First point history'), t('First point algo')]}
+          action={{ label: t('First action'), href: '/trade/spot/BTC-USDT' }}
+        />
+      ) : null}
       {cancel.notice}
       {cancel.dialog}
     </div>
@@ -273,19 +296,19 @@ export default function Screen({ search }: ScreenProps) {
             <TabsTab value="dom">{t('DOM')}</TabsTab>
           </TabsList>
           <div className="pt-4">
-            <TabsPanel value="orders">
+            <TabsPanel value="orders" style={PANEL_FITS}>
               <OrdersTab parents={parentRows} />
             </TabsPanel>
-            <TabsPanel value="history">
+            <TabsPanel value="history" style={PANEL_FITS}>
               <HistoryTab parents={parentRows} />
             </TabsPanel>
-            <TabsPanel value="positions">
+            <TabsPanel value="positions" style={PANEL_FITS}>
               <PositionsTab />
             </TabsPanel>
-            <TabsPanel value="algo">
+            <TabsPanel value="algo" style={PANEL_FITS}>
               <AlgoTab ids={ids} parents={parents} listing={list} />
             </TabsPanel>
-            <TabsPanel value="dom">
+            <TabsPanel value="dom" style={PANEL_FITS}>
               <DomTab />
             </TabsPanel>
           </div>

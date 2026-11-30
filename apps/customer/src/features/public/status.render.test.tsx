@@ -16,13 +16,16 @@ let postmortemLoad: Loadable<PublishedPostmortem[]> = { status: 'loading' };
 vi.mock('../../data/hooks', () => ({
   useDataEnv: () => ({ poller: { source: (key: string) => ({ key }) }, api: {}, userId: null }),
   useSource: (source: { key: string }) =>
-    source.key === 'public-status-maintenance'
-      ? maintenanceLoad
-      : source.key === 'public-status-page'
-        ? pageLoad
-        : source.key === 'public-status-postmortems'
-          ? postmortemLoad
-          : load,
+    // This deployment's venue door is off, so /status reads its own modes (the venue's are J-cex-spot-14 #2's own test).
+    source.key === 'venue-market-states'
+      ? { status: 'refused', code: 'trade.user_venue_off' }
+      : source.key === 'public-status-maintenance'
+        ? maintenanceLoad
+        : source.key === 'public-status-page'
+          ? pageLoad
+          : source.key === 'public-status-postmortems'
+            ? postmortemLoad
+            : load,
 }));
 
 import { StatusRoom as StatusPage } from './status-room/StatusRoom';
@@ -43,6 +46,17 @@ describe('/status', () => {
     expect(html).toContain('New orders are refused');
     expect(html).toContain('Not reported');
     expect(html).not.toContain('>Open<');
+  });
+  it('labels each mode cell with its column, so on a phone each market stacks as labelled rows, never a squeezed three-column table (#11454)', () => {
+    load = {
+      status: 'ready',
+      asOf: 1,
+      data: [{ symbol: 'BTC/USDT', state: null, reasonCode: null, observedAt: null }],
+    };
+    const html = renderToString(<StatusPage />);
+    const row = html.slice(html.indexOf('data-testid="status-mode-BTC/USDT"'));
+    const cells = [...row.slice(0, row.indexOf('</tr>')).matchAll(/<td([^>]*)>/g)].map((hit) => hit[1]);
+    expect(cells).toEqual([' data-label="Market"', ' data-label="Mode"', ' data-label="What it means"']);
   });
   it("names a market's maintenance window on its row, with a blank end as End time not set (J-cex-spot-14 #5)", () => {
     load = {

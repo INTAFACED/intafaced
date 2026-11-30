@@ -1,13 +1,15 @@
 // volt-room: /bank/calendar
 import { useState, type ReactNode } from 'react';
-import { Button, EmptyState } from '@intafaced/ui/lit';
+import { Button, EmptyState, Segmented } from '@intafaced/ui/lit';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
 import { currentPreferences } from '../../../shared/preferences';
-import { amount, date, useBankRead } from '../components';
+import { amount, date, useBankRecord } from '../components';
+import { BANK_CALENDAR_WINDOW } from '@intafaced/contracts/bank-calendar-procedures';
 import { calendarSources, type CalendarItem, type CalendarSource, type CalendarView } from '../contracts';
 import { BankTabs, bankRoomProps } from '../bank-frame/BankFrame';
 import { Failure, Loading, Panel } from '../bank-settings/parts';
 import { calendarCopy } from '../calendar-copy';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** `/bank/calendar`: everything dated, inside the Transfers room (J-bank-06 #5), on the monitor template. */
 export function CalendarRoom() {
@@ -48,7 +50,7 @@ type Zone = ReturnType<typeof currentPreferences>['timeZone'];
 /** The day an instant falls on in the person's chosen zone, `YYYY-MM-DD`: the grid, the list and the month all use it. */
 function dayIn(iso: string | Date, zone: Zone): string {
   const timeZone = zone === 'UTC' ? 'UTC' : zone === 'UTC+8' ? 'Etc/GMT-8' : undefined;
-  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+  return dateTimeFormatter({ timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }, 'en-CA').format(new Date(iso));
 }
 
 /** The UTC dates to ask for so every instant of `month` in any zone is inside: a day either side. */
@@ -70,7 +72,7 @@ function daysIn(month: string): number {
 
 function monthName(month: string): string {
   const [y, m] = month.split('-').map(Number) as [number, number];
-  return new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 1)));
+  return dateTimeFormatter({ month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 1)));
 }
 
 function reasonOf(t: Copy, code: string | null): string {
@@ -212,13 +214,17 @@ export function ItemList({ items }: { items: readonly CalendarItem[] }) {
         <tbody>
           {items.map((item) => (
             <tr key={item.key} data-testid={`cal-row-${item.key}`} data-source={item.source}>
-              <td>{date(item.date)}</td>
-              <td lang={item.label ? 'und' : undefined}>{what(t, item)}</td>
-              <td className="lt-mono">{item.amount ? amount(item.amount, item.assetId) : null}</td>
-              <td>
+              <td data-label={t('colDate')}>{date(item.date)}</td>
+              <td lang={item.label ? 'und' : undefined} data-label={t('colWhat')}>
+                {what(t, item)}
+              </td>
+              <td className="lt-mono" data-label={t('colAmount')}>
+                {item.amount ? amount(item.amount, item.assetId) : null}
+              </td>
+              <td data-label={t('colStatus')}>
                 <Status item={item} />
               </td>
-              <td>
+              <td data-label={t('colOpen')}>
                 <ItemLink item={item}>{t('openItem')}</ItemLink>
               </td>
             </tr>
@@ -268,7 +274,7 @@ function MoneyCalendar({ now = new Date() }: { now?: Date }) {
   const [month, setMonth] = useState(() => dayIn(now, zone).slice(0, 7));
   const [view, setView] = useState<'month' | 'list'>('month');
   const [hidden, setHidden] = useState<ReadonlySet<CalendarSource>>(new Set());
-  const read = useBankRead('calendar.window', { ...windowFor(month), limit: PAGE });
+  const read = useBankRecord(BANK_CALENDAR_WINDOW, { ...windowFor(month), limit: PAGE });
   const toggle = (source: CalendarSource) =>
     setHidden((was) => {
       const next = new Set(was);
@@ -279,23 +285,28 @@ function MoneyCalendar({ now = new Date() }: { now?: Date }) {
   return (
     <div className="lt-stack">
       <p role="note">{t('readOnly')}</p>
+      {/* The month's name, then its two buttons, then the view switch: each on its own line, so a phone never scatters
+          them into a grid. */}
+      <strong data-testid="cal-month-name" data-month={month}>
+        {monthName(month)}
+      </strong>
       <div className="lt-actions" role="group" aria-label={monthName(month)}>
         <Button tone="secondary" onClick={() => setMonth((m) => shift(m, -1))}>
           {t('prev')}
         </Button>
-        <strong data-testid="cal-month-name" data-month={month}>
-          {monthName(month)}
-        </strong>
         <Button tone="secondary" onClick={() => setMonth((m) => shift(m, 1))}>
           {t('next')}
         </Button>
-        <Button tone="secondary" aria-pressed={view === 'month'} onClick={() => setView('month')}>
-          {t('monthView')}
-        </Button>
-        <Button tone="secondary" aria-pressed={view === 'list'} onClick={() => setView('list')}>
-          {t('listView')}
-        </Button>
       </div>
+      <Segmented
+        label={t('viewLabel')}
+        value={view}
+        onChange={setView}
+        options={[
+          { value: 'month', label: t('monthView') },
+          { value: 'list', label: t('listView') },
+        ]}
+      />
       <div className="lt-actions" role="group" aria-label={t('filterLabel')}>
         <span className="lt-hint">{t('filterLabel')}</span>
         {calendarSources
@@ -317,9 +328,9 @@ function MoneyCalendar({ now = new Date() }: { now?: Date }) {
             const inMonth = data.items.filter((i) => dayIn(i.date, zone).startsWith(month));
             const items = inMonth.filter((i) => !hidden.has(i.source));
             if (items.length === 0) {
-              // Never claim an empty month the page cannot know is empty: a kind that was hidden or could not be read
-              // may hold something.
-              const unread = data.sources.some((s) => s.state === 'refused' || s.state === 'unavailable');
+              // Never claim an empty month the page cannot know is empty: a kind that was hidden, could not be read or
+              // was read only in part may hold something.
+              const unread = data.sources.some((s) => s.state === 'refused' || s.state === 'unavailable' || !s.complete);
               const body = inMonth.length > 0 ? t('emptyFiltered') : unread ? t('emptyPartial') : t('emptyBody');
               return (
                 <EmptyState title={inMonth.length > 0 || unread ? t('emptyShown') : t('empty', { month: monthName(month) })} body={body} />

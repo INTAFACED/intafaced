@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
-import { z } from 'zod';
-import { WORK_ITEMS_PROCEDURE, type HomeConfig, type WorkItemSource } from '@intafaced/contracts/home-work-items';
+import { type HomeConfig, type WorkItemSource } from '@intafaced/contracts/home-work-items';
+import { WORK_ITEMS_RECORDS } from '@intafaced/contracts/home-work-items-procedures';
 import { OPS_HOME_CONFIG } from '@intafaced/contracts/ops-public-procedures';
 import { useSession } from '../../features/session/session';
 import { authoredRefusal, isServiceNotConnected, type ApiClient, type ApiResult } from '../../shared/api';
 import { useResource, type Resource } from '../../shared/resource';
-import { sourceAnswer, workList, WORK_SOURCES, type ConfigRead, type SourceRead, type WorkList } from './work-list';
+import { sourceAnswer, workList, WORK_ITEMS_INVALID, WORK_SOURCES, type ConfigRead, type SourceRead, type WorkList } from './work-list';
 
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -37,16 +37,15 @@ function sourceRead(source: WorkItemSource, resource: Resource<unknown>): Source
   if (resource.status === 'loading') return { state: 'loading' };
   if (resource.status === 'ready') return sourceAnswer(source, resource.data);
   if (unwired(resource.failure)) return { state: 'unwired' };
+  if (resource.failure.reason === 'invalid_response' && resource.failure.messageCopy?.key === 'unverifiedRead')
+    return { state: 'failed', code: WORK_ITEMS_INVALID };
   const { code, status } = resource.failure;
   return { state: 'failed', ...(code === undefined ? {} : { code }), ...(status === undefined ? {} : { status }) };
 }
 
-/** The owner's answer is checked against the contract in `sourceAnswer`, where a wrong row drops the whole answer. */
-const anyAnswer = z.unknown();
-
-/** One owner's work items, by its module. */
+/** One owner's work items, through its record. */
 const useOwnerRead = (source: WorkItemSource) =>
-  useRead((api, signal) => api.query(source, WORK_ITEMS_PROCEDURE, undefined, anyAnswer, { signal }), source);
+  useRead((api, signal) => api.call(WORK_ITEMS_RECORDS[source], undefined, { signal }), source);
 
 /** Home's work list: the owner values from svc-ops, then each owner's own items. */
 export function useWorkList(): { list: WorkList; retry: () => void } {
