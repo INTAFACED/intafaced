@@ -550,7 +550,11 @@ test(`${J} #10 resends one event and recovers missed ones from /pay/developer/de
       'INTAFACED has not set a retry policy, so nothing is sent. Events wait here as Waiting until it is set.',
     );
     waiting = await payment('#10-blank-policy');
-    // Two whole drain passes after the payment: each runs and sends nothing, for the policy is blank.
+    // svc-pay writes the delivery row after the capture answers (afterPaymentEvent, fire-and-forget): wait for the row,
+    // so the passes below run on it rather than before it exists.
+    const heldRow = async () => (await deliveriesOf(endpoints.live.id)).find((d) => d.eventId === `payment.captured:${waiting}`);
+    await expect.poll(async () => (await heldRow())?.status, { timeout: 4 * DRAIN_MS, intervals: [1_000] }).toBe('pending');
+    // Two whole drain passes after the row is written: each runs and sends nothing, for the policy is blank.
     for (const n of [1, 2])
       expect(await drainPayWebhooks(), `drain pass ${n}`).toEqual({
         ok: true,
@@ -561,8 +565,7 @@ test(`${J} #10 resends one event and recovers missed ones from /pay/developer/de
         paused: 'pay.webhook_retry_policy_unset',
       });
     expect(postsTo('live', waiting), 'nothing is sent while the policy is blank').toHaveLength(0);
-    const held = (await deliveriesOf(endpoints.live.id)).find((d) => d.eventId === `payment.captured:${waiting}`);
-    expect(held).toMatchObject({ status: 'pending', attempts: 0 });
+    expect(await heldRow()).toMatchObject({ status: 'pending', attempts: 0 });
   });
   // Set again, the waiting event goes out.
   await expect.poll(() => postsTo('live', waiting).length, { timeout: 4 * DRAIN_MS, intervals: [2_000] }).toBe(1);
