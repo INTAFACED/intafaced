@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
+import { recipePosterOver } from '@intafaced/ledger-client/post-recipe';
 import { OPS_IDEMPOTENCY_CONFLICT } from '../codes.js';
 import { StaffHoldDesk, type StaffHoldLedger } from './desk.js';
 import { MemoryStaffHoldStore } from './store.js';
@@ -15,7 +16,7 @@ describe('staff hold place idempotency on expiresInHours', () => {
       recipes.deposit({ userId: CUSTOMER, assetId: 'USD', amount: parseAmount('100'), rail: 'bank-sandbox', railRef: 'dep-1' }),
     );
     const ledger: StaffHoldLedger = {
-      post: (request) => book.post(request),
+      postRecipe: (call) => recipePosterOver(book).postRecipe(call),
       async findByKey(key) {
         const tx = await book.getTxByKey(key);
         return tx ? { txId: tx.id, module: tx.module, reason: tx.reason } : null;

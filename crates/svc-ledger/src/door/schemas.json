@@ -2479,12 +2479,95 @@
       ],
       "catchall": "strict"
     },
+    { "t": "literal", "values": ["staffHoldPlace"] },
+    {
+      "t": "object",
+      "shape": [
+        ["holdNo", 275],
+        ["userId", 274],
+        ["assetId", 425],
+        ["amount", 277]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 599],
+        ["input", 600]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["staffHoldRelease"] },
+    { "t": "literal", "values": ["approval"] },
+    {
+      "t": "object",
+      "shape": [
+        ["kind", 603],
+        ["approvalId", 50]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["expiry"] },
+    { "t": "string", "checks": [{ "k": "max_length", "n": 64 }] },
+    {
+      "t": "object",
+      "shape": [
+        ["kind", 605],
+        ["expiresAt", 606]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "dunion", "disc": "kind", "options": [604, 607] },
+    {
+      "t": "object",
+      "shape": [
+        ["holdNo", 275],
+        ["userId", 274],
+        ["assetId", 425],
+        ["amount", 277],
+        ["releaseNo", 275],
+        ["cause", 608]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 602],
+        ["input", 609]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["staffHoldConfirm"] },
+    {
+      "t": "object",
+      "shape": [
+        ["holdNo", 275],
+        ["userId", 274],
+        ["assetId", 425],
+        ["amount", 277],
+        ["heldRemaining", 277],
+        ["attempt", 275],
+        ["approvalId", 50],
+        ["confirmAccount", 606]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 611],
+        ["input", 612]
+      ],
+      "catchall": "strict"
+    },
     {
       "t": "dunion",
       "disc": "recipe",
       "options": [
         270, 287, 290, 298, 304, 435, 439, 442, 445, 451, 453, 456, 462, 465, 467, 470, 473, 476, 483, 486, 489, 491, 494, 500, 504, 507,
-        509, 511, 514, 598
+        509, 511, 514, 598, 601, 610, 613
       ]
     }
   ],
@@ -2524,7 +2607,7 @@
     "transactionsExist": 259,
     "reconciliationEvaluations": 262,
     "restoreWatermark": 268,
-    "postRecipe": 599,
+    "postRecipe": 614,
     "controlRun": 522,
     "evaluationFeed": 546,
     "postRecipeReply": 448,

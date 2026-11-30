@@ -15,6 +15,8 @@
 //   ledger. Same shape as `post-recipe.golden.jsonl`.
 // - `tests/fixtures/post-recipe-bank-2.golden.jsonl`: the same for svc-bank's other recipes (`BANK_RECIPES_2`: loans,
 //   business approvals and payroll, ramps and card holds, cashback), in its own file so each stays reviewable.
+// - `tests/fixtures/post-recipe-ops.golden.jsonl`: the same for svc-ops' staff holds (`OPS_RECIPES`), recorded for svc-ops
+//   and for callers with no grant for them.
 //
 // The door is `handleS2sPostRecipe` as the deleted service ran it up to `ledger.post` (read it in git history:
 // `git show 653924e16^:services/svc-ledger/src/s2s-http.ts`), over this package's own record, gate and recipes. Before
@@ -148,6 +150,8 @@ const BANK_RECIPES_2 = [
   'rewardPay',
   'sweepFeesToRewards',
 ];
+// svc-ops' staff holds, recorded below.
+const OPS_RECIPES = ['staffHoldPlace', 'staffHoldRelease', 'staffHoldConfirm'];
 // A frozen body that names one of svc-bank's recipes (the deleted service did not post `deposit`) is held by svc-bank's
 // recording instead: the frozen answer was the door before it took the recipe.
 const SUPERSEDED = [];
@@ -162,7 +166,7 @@ const FROZEN = `${CRATE}tests/fixtures/post-recipe.golden.jsonl`;
   for (const line of lines) {
     const [text, said] = JSON.parse(line);
     const body = text === null ? undefined : JSON.parse(text);
-    if (isRecord(body) && [...BANK_RECIPES, ...BANK_RECIPES_2].includes(body.recipe)) {
+    if (isRecord(body) && [...BANK_RECIPES, ...BANK_RECIPES_2, ...OPS_RECIPES].includes(body.recipe)) {
       SUPERSEDED.push(body);
       continue;
     }
@@ -638,8 +642,71 @@ for (const [recipe, base] of [
   fuzz(BODIES_2, recipe, base);
 }
 
-/** Each distinct body's answer for each caller; every recipe must book for svc-bank at least once. */
-function recording(recipes, bodies) {
+// svc-ops' staff holds (`services/svc-ops/src/staff-holds/desk.ts`), as it sends them: a hold's own number, the
+// customer, and each movement's stored number. Recorded for svc-ops first, then for a caller with no grant for them.
+const OPS_CALLERS = [
+  { kind: 'bound', service: 'svc-ops' },
+  { kind: 'bound', service: 'svc-bank' },
+  { kind: 'legacy', claimed: 'svc-ops' },
+  { kind: 'legacy', claimed: null },
+  null,
+];
+const STAFF_APPROVAL = 'abababab-abab-4bab-8bab-abababababab';
+const STAFF_HOLD = { holdNo: '12', userId: USER, assetId: 'USDC', amount: '25' };
+const STAFF_RELEASE = { ...STAFF_HOLD, releaseNo: '1', cause: { kind: 'approval', approvalId: STAFF_APPROVAL } };
+const STAFF_CONFIRM = { ...STAFF_HOLD, heldRemaining: '25', attempt: '1', approvalId: STAFF_APPROVAL, confirmAccount: 'ops-review' };
+const STAFF_SEQUENCES = ['1', '9'.repeat(19), '1'.repeat(20), '0', '01', '-1', ' 1', 7, null];
+const STAFF_APPROVALS = [' x ', 'a b', '   ', '', 'a'.repeat(128), 'a'.repeat(129), 7, null];
+FIELDS.staffHoldPlace = { holdNo: STAFF_SEQUENCES, userId: SOME_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
+FIELDS.staffHoldRelease = {
+  ...FIELDS.staffHoldPlace,
+  releaseNo: STAFF_SEQUENCES,
+  cause: [
+    { kind: 'expiry', expiresAt: '2026-11-30T15:00:00Z' },
+    { kind: 'expiry', expiresAt: '2026-11-30T15:00:00.123456Z' },
+    { kind: 'expiry', expiresAt: '2026-11-30T15:00:00.1234567Z' },
+    { kind: 'expiry', expiresAt: '2026-11-30T15:00:00+00:00' },
+    { kind: 'expiry', expiresAt: '2026-11-30' },
+    { kind: 'expiry', expiresAt: '２０２６-11-30T15:00:00Z' },
+    { kind: 'expiry', expiresAt: '' },
+    { kind: 'expiry', expiresAt: 'x'.repeat(65) },
+    { kind: 'expiry' },
+    ...STAFF_APPROVALS.map((approvalId) => ({ kind: 'approval', approvalId })),
+    { kind: 'approval' },
+    { kind: 'approval', approvalId: STAFF_APPROVAL, extra: 1 },
+    { kind: 'founder', approvalId: STAFF_APPROVAL },
+    null,
+  ],
+};
+FIELDS.staffHoldConfirm = {
+  ...FIELDS.staffHoldPlace,
+  heldRemaining: ['24', '25.0', '0', MAX, '-1', 25],
+  attempt: STAFF_SEQUENCES,
+  approvalId: STAFF_APPROVALS,
+  confirmAccount: ['a', 'a'.repeat(63), 'a'.repeat(64), 'a'.repeat(65), 'Ops', '1ops', 'ops_review', 'ops review', '', 7, null],
+};
+const OPS_BODIES = [
+  // svc-ops' own shapes: a release in part, a confirm of the whole remainder at its widest, the expiry worker.
+  { recipe: 'staffHoldRelease', input: { ...STAFF_RELEASE, amount: '0.000000000000000001', releaseNo: '4' } },
+  { recipe: 'staffHoldConfirm', input: { ...STAFF_CONFIRM, amount: MAX, heldRemaining: MAX } },
+  { recipe: 'staffHoldConfirm', input: { ...STAFF_CONFIRM, amount: '25.5', heldRemaining: '25.50' } },
+  { recipe: 'staffHoldRelease', input: { ...STAFF_RELEASE, cause: { kind: 'expiry', expiresAt: '2026-11-30T15:00:00.000Z' } } },
+  // One recipe's inputs under another's name.
+  { recipe: 'staffHoldPlace', input: STAFF_RELEASE },
+  { recipe: 'staffHoldRelease', input: STAFF_CONFIRM },
+  { recipe: 'staffHoldConfirm', input: STAFF_HOLD },
+  { recipe: 'payReceivedHold', input: STAFF_HOLD },
+];
+for (const [recipe, base] of [
+  ['staffHoldPlace', STAFF_HOLD],
+  ['staffHoldRelease', STAFF_RELEASE],
+  ['staffHoldConfirm', STAFF_CONFIRM],
+]) {
+  fuzz(OPS_BODIES, recipe, base);
+}
+
+/** Each distinct body's answer for each caller; every recipe must book for the first caller at least once. */
+function recording(recipes, bodies, callers = CALLERS) {
   const answers = [];
   const answerIndex = new Map();
   const cases = [];
@@ -648,7 +715,7 @@ function recording(recipes, bodies) {
     const text = JSON.stringify(body);
     if (seen.has(text)) continue;
     seen.add(text);
-    const said = CALLERS.map((caller) => {
+    const said = callers.map((caller) => {
       const a = answer(caller, JSON.parse(text));
       if (!answerIndex.has(a)) answerIndex.set(a, answers.push(a) - 1);
       return answerIndex.get(a);
@@ -658,15 +725,16 @@ function recording(recipes, bodies) {
   for (const recipe of recipes) {
     if (!POST_RECIPE_NAMES.includes(recipe)) throw new Error(`${NAME}: the door does not post ${recipe}`);
     const booked = cases.some(([text, said]) => JSON.parse(text).recipe === recipe && answers[said[0]].startsWith('{"post"'));
-    if (!booked) throw new Error(`${NAME}: no body books ${recipe} for svc-bank`);
+    if (!booked) throw new Error(`${NAME}: no body books ${recipe} for ${JSON.stringify(callers[0])}`);
   }
   const posts = answers.filter((a) => a.startsWith('{"post"')).length;
   // One line each: the recipes, the callers and the distinct answers, then one body a line (`[body, [answer per caller]]`).
-  const text = `${[JSON.stringify({ recipes, callers: CALLERS, answers }), ...cases.map((c) => JSON.stringify(c))].join('\n')}\n`;
+  const text = `${[JSON.stringify({ recipes, callers, answers }), ...cases.map((c) => JSON.stringify(c))].join('\n')}\n`;
   return { cases: cases.length, posts, text };
 }
 const bank = recording(BANK_RECIPES, BODIES);
 const bank2 = recording(BANK_RECIPES_2, BODIES_2);
+const ops = recording(OPS_RECIPES, OPS_BODIES, OPS_CALLERS);
 
 // ── The record's schemas, in the door's tree ───────────────────────────────────────────────────────────────────────
 
@@ -876,6 +944,7 @@ const outputs = [
   [PARITY, pretty(PARITY, `${JSON.stringify({ verdicts: verdictsOut, cases: casesOut })}\n`)],
   [`${CRATE}tests/fixtures/post-recipe-bank.golden.jsonl`, bank.text],
   [`${CRATE}tests/fixtures/post-recipe-bank-2.golden.jsonl`, bank2.text],
+  [`${CRATE}tests/fixtures/post-recipe-ops.golden.jsonl`, ops.text],
 ];
 let stale = 0;
 for (const [file, text] of outputs) {
@@ -891,6 +960,6 @@ for (const [file, text] of outputs) {
   } else writeFileSync(file, text);
 }
 console.log(
-  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
+  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
 );
 if (stale) process.exit(1);

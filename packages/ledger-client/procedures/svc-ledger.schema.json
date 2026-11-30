@@ -380,7 +380,7 @@
       "path": "/trpc/postRecipe",
       "access": {
         "caller": "service",
-        "callers": ["svc-academy", "svc-agents", "svc-bank", "svc-identity"]
+        "callers": ["svc-academy", "svc-agents", "svc-bank", "svc-identity", "svc-ops"]
       },
       "refusals": {
         "ledger.recipe_unknown": "BAD_REQUEST",
@@ -2163,6 +2163,174 @@
             },
             "required": ["recipe", "input"],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "recipe": {
+                "type": "string",
+                "const": "staffHoldPlace"
+              },
+              "input": {
+                "type": "object",
+                "properties": {
+                  "holdNo": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,18}$"
+                  },
+                  "userId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "assetId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  }
+                },
+                "required": ["holdNo", "userId", "assetId", "amount"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["recipe", "input"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "recipe": {
+                "type": "string",
+                "const": "staffHoldRelease"
+              },
+              "input": {
+                "type": "object",
+                "properties": {
+                  "holdNo": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,18}$"
+                  },
+                  "userId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "assetId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  },
+                  "releaseNo": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,18}$"
+                  },
+                  "cause": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "approval"
+                          },
+                          "approvalId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          }
+                        },
+                        "required": ["kind", "approvalId"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "expiry"
+                          },
+                          "expiresAt": {
+                            "type": "string",
+                            "maxLength": 64
+                          }
+                        },
+                        "required": ["kind", "expiresAt"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": ["holdNo", "userId", "assetId", "amount", "releaseNo", "cause"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["recipe", "input"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "recipe": {
+                "type": "string",
+                "const": "staffHoldConfirm"
+              },
+              "input": {
+                "type": "object",
+                "properties": {
+                  "holdNo": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,18}$"
+                  },
+                  "userId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "assetId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  },
+                  "heldRemaining": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  },
+                  "attempt": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]{0,18}$"
+                  },
+                  "approvalId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "confirmAccount": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                },
+                "required": ["holdNo", "userId", "assetId", "amount", "heldRemaining", "attempt", "approvalId", "confirmAccount"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["recipe", "input"],
+            "additionalProperties": false
           }
         ]
       },
@@ -2744,6 +2912,123 @@
               "sourceModule": "trade",
               "assetId": "USDC",
               "amount": "10"
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "recipe": "staffHoldPlace",
+            "input": {
+              "holdNo": "7",
+              "userId": "11111111-1111-4111-8111-111111111111",
+              "assetId": "USDC",
+              "amount": "25"
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "recipe": "staffHoldRelease",
+            "input": {
+              "holdNo": "7",
+              "userId": "11111111-1111-4111-8111-111111111111",
+              "assetId": "USDC",
+              "amount": "25",
+              "releaseNo": "1",
+              "cause": {
+                "kind": "approval",
+                "approvalId": "22222222-2222-4222-8222-222222222222"
+              }
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "recipe": "staffHoldRelease",
+            "input": {
+              "holdNo": "7",
+              "userId": "11111111-1111-4111-8111-111111111111",
+              "assetId": "USDC",
+              "amount": "25",
+              "releaseNo": "1",
+              "cause": {
+                "kind": "expiry",
+                "expiresAt": "2026-11-30T15:00:00.000Z"
+              }
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "recipe": "staffHoldConfirm",
+            "input": {
+              "holdNo": "7",
+              "userId": "11111111-1111-4111-8111-111111111111",
+              "assetId": "USDC",
+              "amount": "25",
+              "heldRemaining": "25",
+              "attempt": "1",
+              "approvalId": "22222222-2222-4222-8222-222222222222",
+              "confirmAccount": "ops-review"
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "staffHoldPlace",
+            "input": {
+              "holdNo": "0",
+              "userId": "11111111-1111-4111-8111-111111111111",
+              "assetId": "USDC",
+              "amount": "25"
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "staffHoldPlace",
+            "input": {
+              "holdNo": 7,
+              "userId": "11111111-1111-4111-8111-111111111111",
+              "assetId": "USDC",
+              "amount": "25"
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "staffHoldRelease",
+            "input": {
+              "holdNo": "7",
+              "userId": "11111111-1111-4111-8111-111111111111",
+              "assetId": "USDC",
+              "amount": "25",
+              "releaseNo": "1",
+              "cause": {
+                "kind": "founder"
+              }
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "staffHoldConfirm",
+            "input": {
+              "holdNo": "7",
+              "userId": "11111111-1111-4111-8111-111111111111",
+              "assetId": "USDC",
+              "amount": "25",
+              "attempt": "1",
+              "approvalId": "22222222-2222-4222-8222-222222222222",
+              "confirmAccount": "ops-review"
             }
           }
         },

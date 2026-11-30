@@ -591,3 +591,48 @@ describe('createHttpRecipePoster: the same transport as post', () => {
     }
   });
 });
+
+describe("postRecipeRequest: svc-ops' staff holds are the registry's, key and body", () => {
+  const CUSTOMER = '33333333-3333-4333-8333-333333333333';
+  const APPROVAL = '44444444-4444-4444-8444-444444444444';
+  const BASE = { holdNo: '12', userId: CUSTOMER, assetId: 'USDC', amount: '25' };
+
+  it('place, release (by approval and by expiry) and confirm are exactly the registry recipes, under the keys svc-ops stores', () => {
+    const amount = parseAmount('25');
+    const place = postRecipeRequest({ recipe: 'staffHoldPlace', input: BASE }).request;
+    expect(place).toEqual(recipes.staffHoldPlace({ ...BASE, amount }));
+    expect(place.idempotencyKey).toBe('ops:hold:12');
+    for (const cause of [
+      { kind: 'approval' as const, approvalId: APPROVAL },
+      { kind: 'expiry' as const, expiresAt: '2026-11-30T15:00:00.000Z' },
+    ]) {
+      const release = postRecipeRequest({ recipe: 'staffHoldRelease', input: { ...BASE, releaseNo: '3', cause } }).request;
+      expect(release).toEqual(recipes.staffHoldRelease({ ...BASE, amount, releaseNo: '3', cause }));
+      expect(release.idempotencyKey).toBe('ops:hold-release:12:3');
+    }
+    const confirmInput = { ...BASE, heldRemaining: '25', attempt: '2', approvalId: APPROVAL, confirmAccount: 'ops-review' };
+    const confirm = postRecipeRequest({ recipe: 'staffHoldConfirm', input: confirmInput }).request;
+    expect(confirm).toEqual(recipes.staffHoldConfirm({ ...confirmInput, amount, heldRemaining: amount }));
+    expect(confirm.idempotencyKey).toBe('ops:hold-confirm:12:2');
+  });
+
+  it('refuses what the recipes refuse: a part confirm, a bad expiry, a blank approval, a confirm account outside the slug', () => {
+    const refusesInput = (body: unknown) =>
+      expect(() => postRecipeRequest(body)).toThrowError(expect.objectContaining({ code: POST_RECIPE_INPUT_INVALID }));
+    const confirmInput = { ...BASE, heldRemaining: '25', attempt: '2', approvalId: APPROVAL, confirmAccount: 'ops-review' };
+    refusesInput({ recipe: 'staffHoldConfirm', input: { ...confirmInput, amount: '24' } });
+    refusesInput({ recipe: 'staffHoldConfirm', input: { ...confirmInput, approvalId: '   ' } });
+    refusesInput({ recipe: 'staffHoldConfirm', input: { ...confirmInput, confirmAccount: 'Ops Review' } });
+    refusesInput({ recipe: 'staffHoldRelease', input: { ...BASE, releaseNo: '1', cause: { kind: 'expiry', expiresAt: '2026-11-30' } } });
+    refusesInput({ recipe: 'staffHoldPlace', input: { ...BASE, amount: '0' } });
+    refusesInput({ recipe: 'staffHoldPlace', input: { ...BASE, holdNo: '01' } });
+  });
+
+  it('svc-ops may call the door, and holds a grant for the three recipes', () => {
+    expect(LEDGER_POST_RECIPE.access.callers).toContain('svc-ops');
+    const grants = LEDGER_POST_ALLOWLIST['svc-ops'] as Record<string, unknown>;
+    expect(grants.staffHoldPlace).toBeDefined();
+    expect(grants.staffHoldRelease).toBeDefined();
+    expect(grants.staffHoldConfirm).toBeDefined();
+  });
+});
