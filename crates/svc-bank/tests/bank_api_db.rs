@@ -951,3 +951,37 @@ fn each_reported_state_change_is_one_signed_delivery_with_the_previous_and_curre
     );
     assert_eq!(posts(&b), 0);
 }
+
+/// One pass posts at most its limit (#10268): the drain claims only the room the limit has left, so a backlog of 51 with
+/// a limit of 50 posts 50 and leaves one for the next pass.
+#[test]
+fn webhook_recovery_respects_the_default_pass_cap() {
+    let Some(db) = db() else { return };
+    let b = bank(&db);
+    let receiver = hook();
+    let main = text(&start(&b).main, "id");
+    call(
+        &b,
+        OWNER,
+        "bankApi.createWebhook",
+        &format!(r#"{{"endpointId":"{}","url":"{}"}}"#, uuid(), receiver.url),
+    )
+    .ok();
+    call(&b, OWNER, "testPartner.set", r#"{"bankRail":"test"}"#).ok();
+
+    for n in 0..51 {
+        pay(&b, OWNER, &format!("webhook-cap-{n}"), &main, "ach", "1").ok();
+    }
+    let first = b
+        .door
+        .bank_api_deps(b.door.now(), |d| bank_api::drain(d, 50))
+        .unwrap();
+    assert_eq!(first.len(), 50);
+    assert_eq!(receiver.posts.lock().unwrap().len(), 50);
+    let second = b
+        .door
+        .bank_api_deps(b.door.now(), |d| bank_api::drain(d, 50))
+        .unwrap();
+    assert_eq!(second.len(), 1);
+    assert_eq!(receiver.posts.lock().unwrap().len(), 51);
+}
