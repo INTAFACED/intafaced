@@ -1401,6 +1401,7 @@ export class UserVenueDoor {
           openingWindowEndsAt: m.openingWindowEndsAt ?? null,
           zone: m.zone ?? null,
           zoneOrderCap: m.zoneOrderCap ?? null,
+          assetClass: m.assetClass ?? null,
           ...(m.upcomingMaintenance ? { upcomingMaintenance: m.upcomingMaintenance } : {}),
         })),
         test,

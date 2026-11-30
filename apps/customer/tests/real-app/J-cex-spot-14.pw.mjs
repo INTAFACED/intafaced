@@ -1317,34 +1317,41 @@ test(`${J} #9 /trade/analytics/:pair shows the aggressor differential and window
 
 test(`${J} #10 a USD-quoted pair and an equity-class market: the quote label reads USD`, async ({ page, stepPicture }) => {
   const { who, walletKey, owner } = await trader(page);
+  // Two fresh TEST markets quoted in USD: a token pair, and one the TEST venue publishes as a tokenized equity (the
+  // stand-in for an equity listing, whose licence is not named; the venue's own class, never ours from the symbol).
   const usd = await freshMarket('USD', { quoteAsset: 'USD' });
+  const eq = await freshMarket('EQ', { quoteAsset: 'USD', assetClass: 'equity' });
   await list(usd.symbol, minuteAgoIso());
-  const ownMkt = (await venueRecord(owner, '/markets')).value.find((m) => m.symbol === usd.symbol);
-  expect(ownMkt?.quoteAsset).toBe('USD');
+  await list(eq.symbol, minuteAgoIso());
 
-  // The equity class is parked until an equity licence is named (AGENTS.md floor 8: never fake an unlicensed equity
-  // listing): neither svc-trade's markets catalogue nor the venue read lists any equity-class row, and /trade surfaces
-  // `mkt-not-offered-equity` naming the real licence blocker.
-  const ownMarkets = await (await fetch(`${EDGE}/api/v1/markets?limit=500`)).json();
-  expect(ownMarkets.filter((m) => m.assetClass === 'equity')).toHaveLength(0);
-  const venueListed = (await marketStates()).value.markets;
-  expect(venueListed.filter((m) => m.assetClass === 'equity')).toHaveLength(0);
+  // The venue's own record: both quote USD, and the equity market is the class it publishes.
+  const venueMarkets = (await venueRecord(owner, '/markets')).value;
+  expect(venueMarkets.find((m) => m.symbol === usd.symbol)).toMatchObject({ quoteAsset: 'USD', assetClass: null });
+  expect(venueMarkets.find((m) => m.symbol === eq.symbol)).toMatchObject({ quoteAsset: 'USD', assetClass: 'equity' });
+  // svc-trade's public market states carry the same quote and class, exactly as the venue publishes them.
+  const states = (await marketStates()).value.markets;
+  expect(states.find((m) => m.symbol === usd.symbol)).toMatchObject({ kind: 'spot', quoteAsset: 'USD', assetClass: null });
+  expect(states.find((m) => m.symbol === eq.symbol)).toMatchObject({ kind: 'spot', quoteAsset: 'USD', assetClass: 'equity' });
 
-  // The venue desk names the quote USD from the venue listing.
+  // Each desk names its quote USD.
   await openVenueDesk(page, who, `/trade/spot/${usd.symbol}`, walletKey);
   await expect(page.getByTestId('dk-pair')).toHaveText(`${usd.base}/USD`);
+  await openVenueDesk(page, who, `/trade/spot/${eq.symbol}`, walletKey);
+  await expect(page.getByTestId('dk-pair')).toHaveText(`${eq.base}/USD`);
 
-  // The markets list labels that pair's quote /USD and names tokenized equities with their licence blocker.
+  // The markets list labels each pair's quote /USD, and names the equity market's class on its row (the token pair has none).
   await page.goto('/trade');
-  await page.getByRole('textbox', { name: 'Search markets', exact: true }).fill(usd.base);
+  const search = page.getByRole('textbox', { name: 'Search markets', exact: true });
   const listGrid = page.getByRole('grid', { name: 'Markets', exact: true });
-  const usdRow = listGrid
-    .getByRole('row')
-    .filter({ hasText: usd.base })
-    .filter({ has: page.getByTestId('mkt-name__quote').getByText('/USD', { exact: true }) });
-  await expect(usdRow.first()).toBeVisible();
-  await expect(page.getByTestId('mkt-not-offered-equity')).toContainText('Tokenized equities');
-  await expect(page.getByTestId('mkt-not-offered-equity')).toContainText('Not available: licence not named');
+  const rowOf = (x) => listGrid.getByRole('row').filter({ has: page.getByTestId('mkt-name__ticker').getByText(x.base, { exact: false }) });
+  await search.fill(usd.base);
+  await expect(rowOf(usd)).toHaveCount(1);
+  await expect(rowOf(usd).getByTestId('mkt-name__quote')).toHaveText('/USD');
+  await expect(rowOf(usd).getByTestId('mkt-class')).toHaveCount(0);
+  await search.fill(eq.base);
+  await expect(rowOf(eq)).toHaveCount(1);
+  await expect(rowOf(eq).getByTestId('mkt-name__quote')).toHaveText('/USD');
+  await expect(rowOf(eq).getByTestId('mkt-class')).toHaveText('Equity');
   await stepPicture();
 });
 
