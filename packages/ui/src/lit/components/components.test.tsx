@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { roleNames, typeRoles } from '../contracts.js';
+import { components, roleNames, typeRoles } from '../contracts.js';
+import * as sheet from './index.js';
 import {
   Gate,
   Button,
@@ -59,6 +60,10 @@ describe('the component sheet reads only lit roles', () => {
 });
 
 describe('components', () => {
+  it("names every part the sheet exports in the kit's component list", () => {
+    expect(Object.keys(sheet).filter((name) => !(name in components))).toEqual([]);
+  });
+
   it('a tab never shrinks below its words, so longer copy stays inside it (#9930; the row is one line and scrolls, #10303)', () => {
     const templates = readFileSync(join(here, '../templates/templates.css'), 'utf8');
     expect(templates).toMatch(/\n\.lt-tabs \{[^}]*flex-wrap: nowrap;[^}]*overflow-x: auto;/);
