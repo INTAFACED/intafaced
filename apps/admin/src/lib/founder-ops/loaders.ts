@@ -30,6 +30,7 @@ import {
 } from './reads';
 import { PAY_FRAUD_LIST_OPEN_REVIEWS } from '@intafaced/contracts/pay-fraud-procedures';
 import { IDENTITY_AUTH_FOUNDER_ENROLMENT_STATUS } from '@intafaced/contracts/identity-auth-procedures';
+import { treasuryTransport } from '@/lib/ledger';
 
 export interface FraudRow {
   id: string;
@@ -73,6 +74,20 @@ export function parseFraud(raw: unknown): FraudRow[] | null {
     });
   }
   return out;
+}
+/**
+ * F30/F31: `fraud.listOpenReviews` needs `admin:treasury`, which a founder session never carries, so it goes on the
+ * console's treasury transport like the other treasury reads (lib/card-fraud/read.ts). A console without that credential
+ * sends nothing on the founder session and says the read is unavailable.
+ */
+async function loadOpenFraudReviews(ctx: PayCallContext, merchant: string | undefined): Promise<PayCallResult<FraudRow[]>> {
+  const transport = treasuryTransport();
+  if ('reason' in transport) return { kind: 'unavailable', uncertain: false, requestId: null };
+  const treasury: PayCallContext = {
+    session: { ...ctx.session, accessToken: transport.token },
+    config: { ...ctx.config, edgeUrl: transport.edgeUrl },
+  };
+  return payRecordRead(treasury, PAY_FRAUD_LIST_OPEN_REVIEWS, { limit: 100, ...(merchant ? { merchantId: merchant } : {}) }, parseFraud);
 }
 export interface OpsData {
   readAt: string;
@@ -122,13 +137,7 @@ export async function loadOps(
     userId: ctx.session.userId,
     expiresAt: ctx.session.expiresAt,
   };
-  if (screen.id === 'F30' || screen.id === 'F31')
-    data.fraud = await payRecordRead(
-      ctx,
-      PAY_FRAUD_LIST_OPEN_REVIEWS,
-      { limit: 100, ...(merchant ? { merchantId: merchant } : {}) },
-      parseFraud,
-    );
+  if (screen.id === 'F30' || screen.id === 'F31') data.fraud = await loadOpenFraudReviews(ctx, merchant);
   if (screen.id === 'F73')
     data.enrolment = await payRecordRead(ctx, IDENTITY_AUTH_FOUNDER_ENROLMENT_STATUS, undefined, (raw) => {
       if (!raw || typeof raw !== 'object' || !('open' in raw) || typeof raw.open !== 'boolean') return null;
