@@ -176,6 +176,25 @@ test(
   },
 );
 
+test('the height: a footer drawn after a viewport-tall shell is never in the shot, and the gate says so (#11849)', { skip }, async () => {
+  // A footer after a min-height: 100vh main sits below any viewport the page is given: the one-viewport shot never
+  // holds it. The shell's own empty excess (#11446) may be left out; what is drawn below it may not pass as fitting.
+  const page_ = (footer) =>
+    `<main style="min-height:100vh;background:#111"><div style="height:300px;background:#333"></div></main>${footer}`;
+  for (const [footer, fits, why] of [
+    ['<footer style="height:80px;background:#222;color:#ddd">Terms</footer>', false, 'a footer with words'],
+    ['<footer style="height:80px;background:#222"></footer>', false, 'an empty painted footer'],
+    ['<div style="height:80px"></div>', true, 'an unpainted spacer'],
+  ]) {
+    const { page, close } = await pageOf(page_(footer), { width: 400, height: 720 });
+    try {
+      assert.deepEqual(await fitToPage(page), { settled: true, fits }, why);
+    } finally {
+      await close();
+    }
+  }
+});
+
 test('the pointer: a click on landing leaves no hover drawn in the shot (#11334)', { skip }, async () => {
   // venue /trade/spot/PURR-USDC on #11333: Connect TEST Wallet's click left the pointer over the chart, which drew its
   // crosshair where the pointer sat.
