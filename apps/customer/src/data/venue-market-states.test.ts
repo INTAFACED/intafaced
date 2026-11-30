@@ -85,7 +85,12 @@ describe('venueMarketRow', () => {
     expect(venueListingOf(market({ status: 'delisted' }))).toBe('delisted');
   });
   it('carries the asset class the venue publishes, and none where it publishes none (J-cex-spot-14 #10)', () => {
-    expect(venueMarketRow(market({ assetClass: 'equity', quoteAsset: 'USD' }))).toMatchObject({ quote: 'USD', assetClass: 'equity' });
+    expect(venueMarketRow(market({ assetClass: 'equity', quoteAsset: 'USD' }))).toMatchObject({
+      quote: 'USD',
+      assetClass: 'equity',
+      orderable: false,
+    });
+    expect(venueMarketRow(market({ assetClass: 'crypto' })).orderable).toBe(true);
     expect(venueMarketRow(market()).assetClass).toBeNull();
   });
 });

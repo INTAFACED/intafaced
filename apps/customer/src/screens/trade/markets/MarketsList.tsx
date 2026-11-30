@@ -82,6 +82,12 @@ function delistingDate(iso: string, zone: Parameters<typeof ianaZone>[0]): strin
 function ListingState({ market }: { market: MarketData }) {
   const { t } = marketsCopy.useCopy();
   const { timeZone } = usePreferences();
+  if (market.assetClass === 'equity')
+    return (
+      <span data-testid="mkt-listing" data-listing="not-offered" className="lt-hint">
+        {t('Not available: licence not named')}
+      </span>
+    );
   if (market.listing === 'upcoming')
     return (
       <span data-testid="mkt-listing" data-listing="upcoming" className="lt-lines">
@@ -417,7 +423,13 @@ export function MarketsList({
           );
         if (isAnnounced(market))
           // An upcoming or delisting listing is never a tradeable row, and nothing links to a desk.
-          return refused(market.listing === 'upcoming' ? t('This market has not opened for trading') : t('This market is being delisted'));
+          return refused(
+            market.assetClass === 'equity'
+              ? t('Not available: licence not named')
+              : market.listing === 'upcoming'
+                ? t('This market has not opened for trading')
+                : t('This market is being delisted'),
+          );
         if (isSessionShut(statuses, market.symbol))
           // A shut session is never a tradeable row: an order now is refused and not queued (J-cex-spot-14 #6).
           return refused(t('This market is closed. Orders are not queued while it is closed'));

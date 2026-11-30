@@ -105,14 +105,17 @@ export function venueListingOf(m: VenueMarketState): ListingState {
   return venueModeOf(m) === 'OPEN' ? 'open' : 'halted';
 }
 
-/** A venue spot market as a row of the markets list: tradeable only when it is open, with no delisting set, in mode OPEN. */
+/**
+ * A venue spot market as a row of the markets list: tradeable only when it is open, with no delisting set, in mode OPEN,
+ * and not a tokenized equity (no equity licence is named, J-cex-spot-14 #10).
+ */
 export function venueMarketRow(m: VenueMarketState): MarketRow {
   const listing = venueListingOf(m);
   return {
     symbol: m.symbol,
     base: m.baseAsset,
     quote: m.quoteAsset,
-    orderable: listing === 'open',
+    orderable: listing === 'open' && m.assetClass !== 'equity',
     tickSize: m.tickSize,
     lotSize: m.lotSize,
     minAmount: null,

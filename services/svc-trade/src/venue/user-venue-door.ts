@@ -284,6 +284,7 @@ export type UserVenueDoorCode =
   | 'trade.venue_order_amount_raise'
   // J-derivatives-04 #6: a whole-position take profit and stop loss rest, and another whole close was asked for.
   | 'trade.venue_whole_close_taken'
+  | 'trade.equity_licence_unset'
   | 'trade.venue_account_mode_unknown'
   | 'trade.venue_action_key_invalid'
   | 'idempotency.conflict'
@@ -1844,6 +1845,14 @@ export class UserVenueDoor {
 
   /** A new order our listing, routing state, dates or largest order refuse, as this door's typed refusal. */
   private async admitPlace(venueId: string, intent: PlaceUserOrderIntent): Promise<void> {
+    const venue = await this.venue();
+    if (venue.venue.id === venueId && (await this.market(venue, intent.symbol)).assetClass === 'equity') {
+      throw new UserVenueDoorError(
+        `${intent.symbol} is a tokenized equity: not available, licence not named; nothing was prepared, signed or held`,
+        'trade.equity_licence_unset',
+        422,
+      );
+    }
     try {
       await this.deps.listings.admitPlace(venueId, intent, this.deps.now());
     } catch (err) {
