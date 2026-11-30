@@ -1319,8 +1319,9 @@ pub fn release_collateral_closing(d: &Deps<'_>, l: &Loan, held: Amount) -> Resul
 }
 
 /// `releaseCollateral` with no event id: a closing release, claimed under the loan row lock at MAX+1 like every other
-/// collateral event, so it never lands on a named release's sequence or adopts its row (#11801). A clash on
-/// `(loan_id, sequence)` takes the next sequence, as `lock_collateral` does.
+/// collateral event, so it never lands on a named release's sequence or adopts its row (#11801). What it releases must
+/// still be free under the lock (held on the ledger less pending releases), else `bank.loan_collateral_short`: of two
+/// at once, one posts. A clash on `(loan_id, sequence)` takes the next sequence, as `lock_collateral` does.
 fn release_collateral(d: &Deps<'_>, l: &Loan, amount: Amount) -> Result<String, Fail> {
     let seq = std::cell::Cell::new(0_i64);
     driven_post(
@@ -1332,6 +1333,27 @@ fn release_collateral(d: &Deps<'_>, l: &Loan, amount: Amount) -> Result<String, 
                 &[&l.id],
             )
             .map_err(|e| pg(&e))?;
+            // Under the lock, what the caller read must still be free: a closing release or a named release that
+            // claimed first has already taken it, and a second post of the same amount under a new key would overdraw.
+            let reserved = pending_releases(tx, &l.id, None)?;
+            let ledger_held = collateral_of(d, l)?;
+            let free = if ledger_held > reserved {
+                ledger_held - reserved
+            } else {
+                Amount::ZERO
+            };
+            if amount > free {
+                return Err(refuse(
+                    "bank.loan_collateral_short",
+                    format!(
+                        "Loan {} holds {} {} free to release, not {}: another release claimed it first",
+                        l.id,
+                        format_amount(free),
+                        l.collateral_asset_id,
+                        format_amount(amount)
+                    ),
+                ));
+            }
             for _ in 0..5 {
                 let next = next_sequence(tx, "loan_collateral_events", &l.id, "sequence")?;
                 #[allow(clippy::cast_possible_truncation, reason = "an int4 column")]
