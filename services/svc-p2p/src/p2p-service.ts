@@ -119,6 +119,14 @@ import {
 } from './pricing.js';
 import { brokenRuleClass, type AdContentRules } from './ad-content-rules.js';
 import {
+  AD_MAX_METHODS_SETTING,
+  distinctMethodCount,
+  requirementsNeedHistory,
+  takerRequirementsOf,
+  unmetRequirement,
+  type TakerRequirements,
+} from './taker-requirements.js';
+import {
   asKycTier,
   fiatPostingPolicy,
   needsOrderHistory,
@@ -246,6 +254,8 @@ export type P2pErrorCode =
   | 'p2p.content_rules_invalid'
   | 'p2p.posting_threshold_not_met'
   | 'p2p.posting_thresholds_invalid'
+  | 'p2p.methods_over_cap'
+  | 'p2p.requirement_not_met'
   | 'p2p.dispute_before_settlement'
   | 'p2p.quote_not_found'
   | 'p2p.quote_mismatch'
@@ -917,6 +927,11 @@ export interface P2pServiceOptions {
    */
   postingThresholds?: PostingThresholds;
   /**
+   * P-ads-merchant-04. The most payment methods one ad may list (`P2P_AD_MAX_METHODS`), or null when the owner left it
+   * blank, which refuses every post `p2p.config_unset`. Omitted is a service built without it (tests): no cap is checked.
+   */
+  adMaxMethods?: number | null;
+  /**
    * Whether the ad's maker may be the other side of a new order (svc-identity's account status). `index.ts`
    * always passes it, where no IDENTITY_URL refuses every take `p2p.counterparty_unverifiable`; omitted is a service
    * built without it (tests).
@@ -971,6 +986,10 @@ export interface OfferRecord {
   acceptsNonInstant: boolean;
   /** P-trade-orders-15: seconds the seller has to release once paid, before a dispute opens; null is the published clock. */
   releaseWindowSeconds?: number | null;
+  /** P-ads-merchant-04: what a taker must have to take this ad, or null when it asks nothing more. Fixed at post. */
+  takerRequirements: TakerRequirements | null;
+  /** P-ads-merchant-04: the advertiser's greeting to a taker, screened like the terms; '' when the ad has none. */
+  autoReply: string;
   /** P-ads-merchant-07: `public` ads are on the board; `private` ones only reach their maker or a share link. */
   visibility: OfferVisibility;
   status: 'active' | 'paused' | 'closed';
@@ -1266,6 +1285,8 @@ const OfferRow = z.object({
   maker_tier: z.string().nullable(),
   accepts_non_instant: z.boolean().optional(),
   release_window_seconds: z.number().nullable().optional(),
+  taker_requirements: z.unknown().optional(),
+  auto_reply: z.string().optional(),
   status: z.enum(['active', 'paused', 'closed']),
   pause_reason: z.enum(['method_removed']).nullable().optional(),
   close_reason: z.enum(['by_you', 'sold_out']).nullable().optional(),
@@ -1601,6 +1622,7 @@ export class P2pService {
   readonly ledgerEscrowOffered: boolean;
   private readonly adContentRules: AdContentRules;
   private readonly postingThresholds: PostingThresholds | undefined;
+  private readonly adMaxMethods: number | null | undefined;
   private readonly counterpartyState: CounterpartyStatePort | undefined;
   private tradingEnabled: boolean;
 
@@ -1649,6 +1671,7 @@ export class P2pService {
     this.ledgerEscrowOffered = options.ledgerEscrow !== false;
     this.adContentRules = options.adContentRules ?? { status: 'absent' };
     this.postingThresholds = options.postingThresholds;
+    this.adMaxMethods = options.adMaxMethods;
     this.counterpartyState = options.counterpartyState;
   }
 
@@ -2279,6 +2302,54 @@ export class P2pService {
     if (free !== null && compare(totalAmt, free) > 0) throw shortOf(free, totalAmt, asset, "this ad's total; nothing was posted");
   }
 
+  /** P-ads-merchant-04: the owner's cap on how many payment methods one ad lists; blank refuses every post. */
+  private assertMethodsWithinCap(methods: readonly unknown[]): void {
+    if (this.adMaxMethods === undefined) return;
+    if (this.adMaxMethods === null) {
+      throw new P2pError(
+        `The most payment methods one ad may list is not set (${AD_MAX_METHODS_SETTING}); nothing was posted`,
+        'p2p.config_unset',
+      );
+    }
+    const listed = distinctMethodCount(methods);
+    if (listed <= this.adMaxMethods) return;
+    throw new P2pError(
+      `This ad lists ${listed} payment methods; at most ${this.adMaxMethods} may be listed. Nothing was posted`,
+      'p2p.methods_over_cap',
+      { until: null, cap: String(this.adMaxMethods) },
+    );
+  }
+
+  /**
+   * P-ads-merchant-04: a taker below one of the ad's counterparty requirements is refused, before anything is reserved,
+   * with the check, their value (absent when they have none yet) and what the ad needs.
+   */
+  private async assertTakerMeetsRequirements(
+    requirements: TakerRequirements | null,
+    takerId: string,
+    tier: string | undefined,
+  ): Promise<void> {
+    if (!requirements) return;
+    const rates = requirementsNeedHistory(requirements) ? await completionRates(this.sql, takerId) : null;
+    const unmet = unmetRequirement(requirements, {
+      tier: asKycTier(tier),
+      completedOrders: rates?.completedTotal ?? 0,
+      countedOrders: rates?.countedTotal ?? 0,
+      completionRatePct: rates?.completionRateTotal ?? null,
+    });
+    if (!unmet) return;
+    throw new P2pError(
+      `This ad asks a taker for ${unmet.id.replaceAll('_', ' ')} ${unmet.required}; nothing was reserved`,
+      'p2p.requirement_not_met',
+      {
+        until: null,
+        check: unmet.id,
+        ...(unmet.current === null ? {} : { current: unmet.current }),
+        ...(unmet.required === null ? {} : { required: unmet.required }),
+      },
+    );
+  }
+
   /**
    * P-ads-merchant-05. An ad's terms are screened against compliance's content rules (`ad-content-rules.ts`). The
    * refusal names the rule class (in `limit.ruleClass`) and never the matched phrase.
@@ -2346,6 +2417,10 @@ export class P2pService {
     visibility?: OfferVisibility;
     /** P-trade-orders-15: the ad's own release window; absent keeps the published release clock. */
     releaseWindowSeconds?: number;
+    /** P-ads-merchant-04: what a taker must have; absent or empty asks nothing more. */
+    takerRequirements?: TakerRequirements;
+    /** P-ads-merchant-04: the advertiser's greeting to a taker; absent is none. */
+    autoReply?: string;
   }): Promise<OfferRecord> {
     this.assertTradingEnabled();
     this.assertSellNotLocked(input.side === 'sell');
@@ -2376,6 +2451,9 @@ export class P2pService {
     if (!Array.isArray(input.methods) || input.methods.length === 0) {
       throw new PricingError(resolveP2pCopy(P2P_COPY.offerMethodsRequired), 'p2p.offer_methods_required');
     }
+    this.assertMethodsWithinCap(input.methods);
+    const takerRequirements = takerRequirementsOf(input.takerRequirements);
+    const autoReply = input.autoReply?.trim() ?? '';
 
     /**
      * AN EMPTY REGISTRY IS NOT A PAYABLE RAIL.
@@ -2444,7 +2522,7 @@ export class P2pService {
       { idempotencyKey, offerId: clientOfferId },
       input.advertiserTermsVersion,
       {
-        terms: input.terms,
+        terms: [input.terms, autoReply].filter(Boolean).join('\n') || undefined,
         posting: { fiatCurrency, tier: input.makerTier },
         floating: input.priceType === 'float',
         buyRange:
@@ -2478,6 +2556,8 @@ export class P2pService {
       ...(input.acceptsNonInstant === true ? ['non-instant'] : []),
       // Likewise only an ad with its own release window adds one.
       ...(releaseWindowSeconds === null ? [] : [`release:${releaseWindowSeconds}`]),
+      ...(takerRequirements === null ? [] : [`requires:${JSON.stringify(takerRequirements)}`]),
+      ...(autoReply === '' ? [] : [`auto-reply:${autoReply}`]),
     ]);
 
     let replayId: string | null = null;
@@ -2502,7 +2582,15 @@ export class P2pService {
           } else if (clientOfferId) {
             const existing = OfferRow.array().parse(await tx`SELECT * FROM p2p.offers WHERE id = ${clientOfferId}`);
             if (existing[0]) {
-              if (!sameCreate(toOffer(existing[0]), { ...input, releaseWindowSeconds }, fiatCurrency, totalAmt, makerTier)) {
+              if (
+                !sameCreate(
+                  toOffer(existing[0]),
+                  { ...input, releaseWindowSeconds, takerRequirements, autoReply },
+                  fiatCurrency,
+                  totalAmt,
+                  makerTier,
+                )
+              ) {
                 throw new P2pError('p2p.idempotency_conflict', 'p2p.idempotency_conflict');
               }
               return { replayId: clientOfferId };
@@ -2515,7 +2603,7 @@ export class P2pService {
             INSERT INTO p2p.offers (
               id, maker_id, side, asset, fiat_currency, price_type, price,
               min_amt, max_amt, total_amt, remaining_amt, methods, terms, status, maker_tier, accepts_non_instant,
-              relisted_from, visibility, release_window_seconds
+              relisted_from, visibility, release_window_seconds, taker_requirements, auto_reply
             )
             VALUES (
               ${offerId}, ${input.makerId}, ${input.side}, ${input.asset}, ${fiatCurrency},
@@ -2524,7 +2612,7 @@ export class P2pService {
               ${formatAmount(totalAmt)}::numeric, ${formatAmount(totalAmt)}::numeric,
               ${tx.json((input.methods ?? []) as never)}, ${input.terms ?? ''}, 'active', ${makerTier},
               ${input.acceptsNonInstant === true}, ${input.relistedFrom ?? null}, ${input.visibility ?? 'public'},
-              ${releaseWindowSeconds}
+              ${releaseWindowSeconds}, ${takerRequirements === null ? null : tx.json(takerRequirements)}, ${autoReply}
             )
             RETURNING *
           `,
@@ -2909,6 +2997,8 @@ export class P2pService {
         ? {}
         : { releaseWindowSeconds: Math.min(closed.releaseWindowSeconds, this.deadlines.releaseSeconds) }),
       relistedFrom: closed.id,
+      ...(closed.takerRequirements === null ? {} : { takerRequirements: closed.takerRequirements }),
+      ...(closed.autoReply === '' ? {} : { autoReply: closed.autoReply }),
       // A private ad relisted stays private: relisting never puts on the board what its maker kept off it.
       visibility: closed.visibility,
     });
@@ -3592,6 +3682,7 @@ export class P2pService {
     const preview = await this.loadOfferRaw(input.offerId);
     // Before anything is reserved, and outside the transaction (a network call must not hold the offer lock).
     await this.assertCounterpartyMayTrade(preview.makerId, input.takerId);
+    if (preview.makerId !== input.takerId) await this.assertTakerMeetsRequirements(preview.takerRequirements, input.takerId, input.tier);
     const referencePrice =
       preview.priceType === 'float' ? ((await this.referencePrices?.price(preview.asset, preview.fiatCurrency)) ?? null) : null;
 
@@ -6462,6 +6553,7 @@ export class P2pService {
     if (await eitherBlocked(this.sql, offer.makerId, input.takerId)) {
       throw new P2pError('p2p.blocked', 'p2p.blocked');
     }
+    await this.assertTakerMeetsRequirements(offer.takerRequirements, input.takerId, input.tier);
     if (!methodAllowed(offer.methods, input.method)) {
       throw new InstrumentError(resolveP2pCopy(P2P_COPY.takeRefused), 'p2p.take_refused');
     }
@@ -7247,6 +7339,8 @@ function toOffer(row: OfferRow): OfferRecord {
     makerTier: row.maker_tier ?? null,
     acceptsNonInstant: row.accepts_non_instant === true,
     releaseWindowSeconds: row.release_window_seconds ?? null,
+    takerRequirements: takerRequirementsOf(row.taker_requirements),
+    autoReply: row.auto_reply ?? '',
     status: row.status,
     pauseReason: row.pause_reason ?? null,
     closeReason: row.close_reason ?? null,
@@ -7507,6 +7601,8 @@ function sameCreate(
     terms?: string;
     acceptsNonInstant?: boolean;
     releaseWindowSeconds?: number | null;
+    takerRequirements: TakerRequirements | null;
+    autoReply: string;
   },
   fiatCurrency: string,
   totalAmt: Amount,
@@ -7526,7 +7622,9 @@ function sameCreate(
     JSON.stringify(offer.methods) === JSON.stringify(input.methods ?? []) &&
     (offer.makerTier ?? null) === makerTier &&
     offer.acceptsNonInstant === (input.acceptsNonInstant === true) &&
-    (offer.releaseWindowSeconds ?? null) === (input.releaseWindowSeconds ?? null)
+    (offer.releaseWindowSeconds ?? null) === (input.releaseWindowSeconds ?? null) &&
+    JSON.stringify(offer.takerRequirements) === JSON.stringify(input.takerRequirements) &&
+    offer.autoReply === input.autoReply
   );
 }
 

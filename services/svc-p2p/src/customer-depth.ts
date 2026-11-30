@@ -8,6 +8,7 @@
 import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
 import { createHash } from 'node:crypto';
 import { ONGOING_TRADE_STATUSES } from './take-limits.js';
+import { takerRequirementsOf, type TakerRequirements } from './taker-requirements.js';
 import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
@@ -32,6 +33,9 @@ export interface BoardOffer {
   makerTier: string | null;
   /** P-disputes-security-09: the seller consented at post to non-instant methods. */
   acceptsNonInstant: boolean;
+  /** P-ads-merchant-04: what a taker must have to take the ad, or null when it asks nothing more. */
+  takerRequirements: TakerRequirements | null;
+  autoReply: string;
   status: 'active' | 'paused' | 'closed';
   /** P-ads-merchant-18: the board lists active ads only, so this is null there unless a row says otherwise. */
   pauseReason: 'method_removed' | null;
@@ -210,6 +214,8 @@ interface BoardRow {
   terms: string;
   maker_tier: string | null;
   accepts_non_instant?: boolean;
+  taker_requirements?: unknown;
+  auto_reply?: string;
   status: 'active' | 'paused' | 'closed';
   pause_reason?: 'method_removed' | null;
   close_reason?: 'by_you' | 'sold_out' | null;
@@ -237,6 +243,8 @@ export function boardRowToOffer(row: BoardRow): BoardOffer {
     terms: row.terms,
     makerTier: row.maker_tier ?? null,
     acceptsNonInstant: row.accepts_non_instant === true,
+    takerRequirements: takerRequirementsOf(row.taker_requirements),
+    autoReply: row.auto_reply ?? '',
     status: row.status,
     pauseReason: row.pause_reason ?? null,
     closeReason: row.close_reason ?? null,
