@@ -28,6 +28,7 @@ import {
   kybApplicationSubmitInputSchema,
   kybApplicationStartInputSchema,
   kybApplicationChangeTypeInputSchema,
+  kybApplicationSaveSectionInputSchema,
 } from './kyb-application.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
@@ -374,6 +375,44 @@ export const PAY_KYB_REQUESTS_ANSWER = defineProcedure({
       verdict: 'refuse',
       by: 'note_holds',
       input: { requestId: '11111111-1111-4111-8111-111111111111', file: { contentType: 'USDC', bytesBase64: 'USDC' }, note: '' },
+    },
+  ],
+});
+
+/** Save one section; names the version it read. A stale version is a conflict. */
+export const PAY_KYB_APPLICATION_SAVE_SECTION = defineProcedure({
+  ...base,
+  name: 'pay.kyb.application.saveSection',
+  kind: 'mutation',
+  path: 'kyb.application.saveSection',
+  access: { caller: 'scope', scope: 'pay:onboard', module: 'pay' },
+  refusals: { 'pay.merchant_not_found': 'NOT_FOUND' },
+  input: kybApplicationSaveSectionInputSchema,
+  checks: { kyb_application_section_data_holds: { at: 'input.data', says: 'a section holds at most 100 fields' } },
+  output: kybApplicationViewSchema,
+  outputChecks: { kyb_application_section_data_holds: { at: 'output.sections[].data', says: 'a section holds at most 100 fields' } },
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        applicationId: '11111111-1111-4111-8111-111111111111',
+        section: 'company_details',
+        expectedVersion: 0,
+        complete: false,
+        data: { legal_name: 'Example Ltd' },
+      },
+    },
+    { verdict: 'refuse', input: 42 },
+    {
+      verdict: 'refuse',
+      by: 'kyb_application_section_data_holds',
+      input: {
+        applicationId: '11111111-1111-4111-8111-111111111111',
+        section: 'company_details',
+        expectedVersion: 0,
+        complete: false,
+        data: Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`field_${i}`, 'x'])),
+      },
     },
   ],
 });

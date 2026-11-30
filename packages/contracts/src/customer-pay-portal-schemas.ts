@@ -5,7 +5,6 @@
 import { z } from 'zod';
 import { kybStatusSchema } from './pay-merchant-ops-procedures.js';
 
-export const destinationSchema = z.object({ kind: z.string(), ref: z.string(), railId: z.string() });
 /** svc-pay `merchant.onboardingDraft`: the business step's saved fields, or null when nothing is saved. */
 export const onboardingDraftFieldsSchema = z.object({
   legalName: z.string(),

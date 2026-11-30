@@ -10,7 +10,6 @@ import {
   grantSchema,
   permissionEventSchema,
 } from '@intafaced/contracts/customer-pay-portal-settings-account-schemas';
-export { profileSubmitResultSchema } from '@intafaced/contracts/customer-pay-portal-settings-account-schemas';
 
 // Everything here is parsed tolerantly: unknown keys are ignored, so a newer service never breaks a page.
 // mirrors feat/pay-portal-be-profile-analytics:packages/contracts/src/merchant-portal.ts (business profile, onboarding progress)

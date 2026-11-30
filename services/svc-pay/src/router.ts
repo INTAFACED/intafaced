@@ -31,7 +31,6 @@ import { z } from 'zod';
 import type { Sql } from 'postgres';
 import { AuthError, hasScope, requireMfa } from '@intafaced/auth';
 import { paySettlementDetailViewSchema, paySettlementViewSchema } from '@intafaced/contracts/pay-merchant-reads';
-import { payDestinationAddOutputSchema } from '@intafaced/contracts/pay-portal-reads';
 import { router, scopedProcedure, publicProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { merchantPortalExtensions } from './merchant-portal/router.js';
 import type { MerchantTermsConfig } from './merchant-portal/terms.js';
@@ -143,6 +142,8 @@ import {
   PAY_MERCHANT_SUBMIT_KYB,
   PAY_MERCHANT_CHECKOUT_SETTINGS_GET,
   PAY_MERCHANT_CREATE,
+  PAY_MERCHANT_PAYOUT_DESTINATIONS_ADD,
+  PAY_MERCHANT_SET_PAYOUT_DESTINATION,
 } from '@intafaced/contracts/pay-merchant-procedures';
 import { PAY_RESOLVE_LINK } from '@intafaced/contracts/pay-resolve-link-procedures';
 import { PAY_CHECKOUT_STATUS, PAY_CHECKOUT_OPEN } from '@intafaced/contracts/pay-checkout-procedures';
@@ -154,6 +155,7 @@ import {
   PAY_SETTLEMENT_CLEARING,
   PAY_SETTLEMENT_LIFECYCLE,
   PAY_SETTLEMENT_PAYOUT,
+  PAY_SETTLEMENT_RUN,
 } from '@intafaced/contracts/pay-settlement-procedures';
 import { PAY_RAIL_HEALTH } from '@intafaced/contracts/pay-rail-health-procedures';
 import { PAY_FRAUD_LIST_OPEN_REVIEWS } from '@intafaced/contracts/pay-fraud-procedures';
@@ -513,26 +515,11 @@ export function createPayRouter(
        * `activatesAt` (verified + PAY_DESTINATION_HOLD_SECONDS), then active.
        * A change stays pending until the hold passes. Blank hold refuses.
        */
-      setPayoutDestination: scopedProcedure('pay:write', { module: 'pay' })
-        .input(
-          z.object({
-            merchantId: z.string().guid(),
-            railId: z.string().min(1),
-            kind: z.string().min(1),
-            ref: z.string().min(1),
-            stepUpApprovalId: z.string().max(128).nullish(),
-          }),
-        )
-        .output(
-          z.object({
-            kind: z.string(),
-            ref: z.string(),
-            railId: z.string(),
-            status: z.enum(['held', 'active', 'pending']),
-            activatesAt: z.string().nullable(),
-          }),
-        )
-        .mutation(({ ctx, input }) => wrap(async () => setDestination(ctx.principal, input))),
+      setPayoutDestination: mountRecord(
+        PAY_MERCHANT_SET_PAYOUT_DESTINATION,
+        ({ ctx, input }) => wrap(async () => setDestination(ctx.principal, input)),
+        payRefusal,
+      ),
 
       /** Current merchant for the principal — null when not yet onboarded. */
       me: mountRecord(
@@ -862,17 +849,11 @@ export function createPayRouter(
          * one. A verified destination on the rail is refused
          * (`pay.payout_destination_verified_locked`).
          */
-        add: scopedProcedure('pay:write', { module: 'pay' })
-          .input(
-            z.object({
-              merchantId: z.string().guid(),
-              railId: z.string().min(1),
-              kind: z.string().min(1),
-              ref: z.string().min(1),
-            }),
-          )
-          .output(payDestinationAddOutputSchema)
-          .mutation(({ ctx, input }) => wrap(async () => addDestination(ctx.principal, input))),
+        add: mountRecord(
+          PAY_MERCHANT_PAYOUT_DESTINATIONS_ADD,
+          ({ ctx, input }) => wrap(async () => addDestination(ctx.principal, input)),
+          payRefusal,
+        ),
         /**
          * The owner sends a held destination back to unverified (J-merchant-02 #5, the lead's ruling of 2026-10-30).
          * Owner only, interactive, never an API key; no step-up, since it only lowers risk. Idempotent: an
@@ -1123,15 +1104,15 @@ export function createPayRouter(
     }),
 
     settlement: router({
-      run: scopedProcedure('pay:write', { module: 'pay' })
-        .input(z.object({ merchantId: z.string().guid(), window: z.string().min(1), assetId: assetIdSchema }))
-        .output(paySettlementViewSchema)
-        .mutation(({ ctx, input }) =>
+      run: mountRecord(
+        PAY_SETTLEMENT_RUN,
+        ({ ctx, input }) =>
           wrap(async () => {
             await assertAccess(ctx.principal?.userId, input.merchantId, 'trpc.settlement.run');
             return toSettlementOut(await pay.settleWindow({ ...input, ...sandboxKeyEnv(ctx.principal) }));
           }),
-        ),
+        payRefusal,
+      ),
 
       /** Value leaves the book here, so it carries its own scope. */
       payout: mountRecord(

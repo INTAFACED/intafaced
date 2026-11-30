@@ -11,6 +11,7 @@ import {
   PAY_MERCHANT_SAVE_ONBOARDING_DRAFT,
   PAY_MERCHANT_SUBMIT_KYB,
   PAY_MERCHANT_CREATE,
+  PAY_MERCHANT_SET_PAYOUT_DESTINATION,
 } from '@intafaced/contracts/pay-merchant-procedures';
 import {
   PAY_MERCHANT_OPS_ACTIVATION_GET,
@@ -38,7 +39,7 @@ import {
 } from '@intafaced/contracts/pay-merchant-ops-procedures';
 
 /** A filter is the page's text, sent as before: the service checks it against its own list and refuses any other. */
-const baseSettingsApi = ({ mutate, confirmDestinationStepUp, queryRecord, mutateRecord, listRecord }: PortalTools) => ({
+const baseSettingsApi = ({ confirmDestinationStepUp, queryRecord, mutateRecord, listRecord }: PortalTools) => ({
   /** The names are the merchant's own, stored on the account the service derives from the session (never from this call). */
   createMerchant: (feeBps: number, businessDetails: Record<string, string>, names: { legalName: string; displayName?: string }) =>
     mutateRecord(PAY_MERCHANT_CREATE, { mode: 'gateway', pricing: { feeBps }, settlementPrefs: { businessDetails }, ...names }),
@@ -52,11 +53,13 @@ const baseSettingsApi = ({ mutate, confirmDestinationStepUp, queryRecord, mutate
   setPayoutDestination: async (merchantId: string, railId: string, kind: string, ref: string, proof: DestinationProof) => {
     const approved = await confirmDestinationStepUp({ merchantId, railId, kind, ref }, proof);
     if (!approved.ok) return approved;
-    return mutate(
-      'merchant.setPayoutDestination',
-      { merchantId, railId, kind, ref, stepUpApprovalId: approved.data.stepUpApprovalId },
-      p.destinationSchema,
-    );
+    return mutateRecord(PAY_MERCHANT_SET_PAYOUT_DESTINATION, {
+      merchantId,
+      railId,
+      kind,
+      ref,
+      stepUpApprovalId: approved.data.stepUpApprovalId,
+    });
   },
   kybCurrent: (signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_KYB_CURRENT, {}, signal),
   activation: (signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_ACTIVATION_GET, {}, signal),
