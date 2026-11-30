@@ -533,6 +533,30 @@ describe('multi-approval withdrawals (real Postgres)', () => {
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
 
+  // The sweep reports a refusal with the same code the request records.
+  it('a guard, quote or purchase-hold refusal in the sweep is reported with the code the request records', async () => {
+    await service.setPolicy('founder', policy({ holdAtSubmit: true }));
+    const faults: Array<[string, string, () => Error]> = [
+      ['g-1', 'pay.guard_withdrawal_limit_exceeded', () => new PayGuardRefusal('pay.guard_withdrawal_limit_exceeded', 'refused')],
+      ['q-1', 'withdrawal_quote.expired', () => new WithdrawalQuoteError('withdrawal_quote.expired', 'expired')],
+      ['p-1', 'purchase_hold.ref_differs', () => new PurchaseHoldError('purchase_hold.ref_differs', 'differs')],
+    ];
+    for (const [ref, failureCode, fault] of faults) {
+      const req = await service.propose(USER, ask(ref));
+      await service.approve(A1, req.id);
+      executeFault = () => new PayError('rail outcome unknown', 'pay.rail_outcome_unknown');
+      await expect(code(service.approve(A2, req.id))).resolves.toBe('pay.rail_outcome_unknown');
+      expect((await service.get(USER, req.id)).status).toBe('approved');
+      executeFault = fault;
+      expect(await service.settleDue('system')).toMatchObject({ resumed: 0, failures: [{ requestId: req.id, code: failureCode }] });
+      const view = await service.get(USER, req.id);
+      expect(view.status).toBe('failed');
+      expect(view.failureCode).toBe(failureCode);
+      expect(await availableOf()).toBe('100');
+    }
+    expect(ledger.reconcile()).toEqual({ ok: true });
+  });
+
   it('an error that is no refusal leaves the request approved and the hold in place, so the sweep runs the same terms', async () => {
     await service.setPolicy('founder', policy({ holdAtSubmit: true }));
     const req = await service.propose(USER, ask());
