@@ -5,6 +5,8 @@ import { MoneyError, parseAmount, sum } from './money.js';
 import { rewardsEngine } from './accounts.js';
 import { recipes, type RecipeName } from './recipes/index.js';
 import { BANK_TRANSFER_KEY_SPACES } from './recipes/bank.js';
+import { CAMPAIGN_REWARD_KEY_MAX } from './recipes/campaign-lock.js';
+import { REWARD_ASSET, REWARD_CEILING_EXCEEDED_CODE, REWARD_CEILING_UNSET_CODE } from './recipes/reward-owed.js';
 import { LedgerError, type PostRequest } from './types.js';
 
 /**
@@ -32,7 +34,10 @@ import { LedgerError, type PostRequest } from './types.js';
  * `withdrawReverse`) and its card cashback (`rewardPay`, `sweepFeesToRewards`); and svc-identity's affiliate payout
  * (`sweepFeesToRewards` from the fee's own module, then `rewardPay`); and svc-ops' staff holds (`staffHoldPlace`,
  * `staffHoldRelease`, `staffHoldConfirm`); and svc-token's staking, burn and emission (`stake`, `unstake`, `burn` from the
- * rewards engine, `mintEmission` into it), beside its yield (`sweepFeesToRewards`, `rewardPay`).
+ * rewards engine, `mintEmission` into it), beside its yield (`sweepFeesToRewards`, `rewardPay`); and svc-campaigns' rewards
+ * (`rewardPay`, `sweepFeesToRewards`, the locked reward's `campaignRewardLock`, `campaignRewardUnlock` and
+ * `campaignRewardForfeit`, and the launch path's `campaignBudgetFund`, `rewardOwe`, `rewardPayOut` and `rewardReclaim`).
+ * `rewardOwe` refuses with the reward ceiling's own codes (`ledger.reward_ceiling_unset`, `ledger.reward_ceiling_exceeded`).
  */
 
 /** A positive or zero decimal string, at most 18 places: the recipe refuses zero where it must. */
@@ -285,11 +290,14 @@ const WITHDRAWAL_ID = z
   .regex(/^[^\s]+$/);
 /** `withdrawHold`, `withdrawSettle` and `withdrawReverse` as svc-bank books them: no fee on the wire (its holds carry none). */
 const withdrawWire = z.object({ userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT, rail: RAIL, withdrawalId: WITHDRAWAL_ID }).strict();
-/** A reward's own id without spaces (`bank.card.cashback:<authorizationId>`); `reward:<id>` fits the ledger's 200. */
+/**
+ * A reward's own id without spaces (`bank.card.cashback:<authorizationId>`, svc-campaigns' stored reward key); `reward:<id>`
+ * fits the ledger's 200.
+ */
 const REWARD_ID = z
   .string()
   .min(1)
-  .max(160)
+  .max(193)
   .regex(/^[^\s]+$/);
 /** `rewardPay`: the rewards engine to one person; the reason is the caller's (`bank.card.cashback`). */
 const rewardPayWire = z.object({ rewardId: REWARD_ID, userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT, reason: REASON }).strict();
@@ -353,6 +361,70 @@ const BURN_RUN_ID = z
 const burnWire = z.object({ runId: BURN_RUN_ID, assetId: ACCOUNT_ASSET, amount: AMOUNT }).strict();
 /** `mintEmission`: one epoch's new supply from the mint boundary into the rewards engine, never into any other account. */
 const mintEmissionWire = z.object({ epoch: z.number().int().min(0).max(2_147_483_647), assetId: ACCOUNT_ASSET, amount: AMOUNT }).strict();
+
+/** svc-campaigns' stored reward key (`task:<campaignId>:<accountId>:once`); the recipe holds its shape. */
+const CAMPAIGN_REWARD_KEY = z
+  .string()
+  .min(1)
+  .max(CAMPAIGN_REWARD_KEY_MAX)
+  .regex(/^[^\s]+$/);
+/** `campaignRewardLock`, `campaignRewardUnlock` and `campaignRewardForfeit`: one reward's own pot `campaigns:lock:<lockId>`. */
+const campaignLockWire = z.object({ rewardKey: CAMPAIGN_REWARD_KEY, userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT }).strict();
+/** A campaign's stored id; the recipe holds its shape (lowercase, no `:` or `.`). */
+const CAMPAIGN_ID = z
+  .string()
+  .min(1)
+  .max(64)
+  .regex(/^[^\s]+$/);
+/** Our decision record's business key for one reward (`campaign:<campaignId>:<reward key>`); the recipe holds its shape. */
+const REWARD_DECISION_ID = z
+  .string()
+  .min(1)
+  .max(200)
+  .regex(/^[^\s]+$/);
+/** An outside record's id (a decision, a risk case, a chain transaction): the recipe holds it to no spaces or colons. */
+const OWN_REFERENCE = z
+  .string()
+  .min(1)
+  .max(128)
+  .regex(/^[^\s]+$/);
+/** Rewards are owed and paid in USDC only (`reward-owed.ts` `REWARD_ASSET`). */
+const REWARD_USDC = z.literal(REWARD_ASSET);
+/** `campaignBudgetFund`: the rewards engine into one campaign's budget, under our decision to set it aside. */
+const campaignBudgetFundWire = z
+  .object({ campaignId: CAMPAIGN_ID, decisionId: OWN_REFERENCE, assetId: REWARD_USDC, amount: AMOUNT })
+  .strict();
+/**
+ * `rewardOwe`: one campaign's budget into what we owe for one reward. The ceiling is the owner's (null: unset, refused) and
+ * what is owed so far is read by the caller before this one, as the recipe takes them.
+ */
+const rewardOweWire = z
+  .object({
+    campaignId: CAMPAIGN_ID,
+    rewardId: REWARD_DECISION_ID,
+    userId: UUID,
+    kind: z.enum(['reward', 'cashback', 'rebate', 'referral', 'prize']),
+    assetId: REWARD_USDC,
+    amount: AMOUNT,
+    ceiling: z.object({ perCampaign: AMOUNT.nullable(), total: AMOUNT.nullable() }).strict(),
+    owedSoFar: z.object({ campaign: AMOUNT, total: AMOUNT }).strict(),
+  })
+  .strict();
+/** `rewardPayOut`: what we owe for one reward, paid from one of our own-funds places to the customer's own wallet. */
+const rewardPayOutWire = z
+  .object({
+    rewardId: REWARD_DECISION_ID,
+    from: PLACE,
+    toWallet: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
+    chainTx: OWN_REFERENCE,
+    assetId: REWARD_USDC,
+    amount: AMOUNT,
+  })
+  .strict();
+/** `rewardReclaim`: an owed and unpaid reward back to the rewards engine, on a risk case's decision. */
+const rewardReclaimWire = z
+  .object({ campaignId: CAMPAIGN_ID, rewardId: REWARD_DECISION_ID, caseId: OWN_REFERENCE, assetId: REWARD_USDC, amount: AMOUNT })
+  .strict();
 
 /**
  * The recipes the door posts, one entry each, plus its line in `postRecipeInput` below. TypeScript checks each `build`
@@ -443,6 +515,23 @@ const RECIPE_DOORS = {
   mintEmission: door(mintEmissionWire, (i) =>
     recipes.mintEmission({ ...i, amount: parseAmount(i.amount), destination: rewardsEngine(i.assetId) }),
   ),
+  campaignRewardLock: door(campaignLockWire, (i) => recipes.campaignRewardLock({ ...i, amount: parseAmount(i.amount) })),
+  campaignRewardUnlock: door(campaignLockWire, (i) => recipes.campaignRewardUnlock({ ...i, amount: parseAmount(i.amount) })),
+  campaignRewardForfeit: door(campaignLockWire, (i) => recipes.campaignRewardForfeit({ ...i, amount: parseAmount(i.amount) })),
+  campaignBudgetFund: door(campaignBudgetFundWire, (i) => recipes.campaignBudgetFund({ ...i, amount: parseAmount(i.amount) })),
+  rewardOwe: door(rewardOweWire, (i) => {
+    const amount = parseAmount(i.amount);
+    const owedSoFar = { campaign: parseAmount(i.owedSoFar.campaign), total: parseAmount(i.owedSoFar.total) };
+    parseAmount(owedSoFar.campaign + amount);
+    parseAmount(owedSoFar.total + amount);
+    const ceiling = {
+      perCampaign: i.ceiling.perCampaign === null ? null : parseAmount(i.ceiling.perCampaign),
+      total: i.ceiling.total === null ? null : parseAmount(i.ceiling.total),
+    };
+    return recipes.rewardOwe({ ...i, amount, ceiling, owedSoFar });
+  }),
+  rewardPayOut: door(rewardPayOutWire, (i) => recipes.rewardPayOut({ ...i, amount: parseAmount(i.amount) })),
+  rewardReclaim: door(rewardReclaimWire, (i) => recipes.rewardReclaim({ ...i, amount: parseAmount(i.amount) })),
 } as const satisfies Partial<Record<RecipeName, RecipeDoor>>;
 
 export type PostRecipeName = keyof typeof RECIPE_DOORS;
@@ -497,6 +586,13 @@ const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('unstake'),
   variant('burn'),
   variant('mintEmission'),
+  variant('campaignRewardLock'),
+  variant('campaignRewardUnlock'),
+  variant('campaignRewardForfeit'),
+  variant('campaignBudgetFund'),
+  variant('rewardOwe'),
+  variant('rewardPayOut'),
+  variant('rewardReclaim'),
 ]);
 
 const postedEntry = z.object({
@@ -631,6 +727,20 @@ const sampleReward = {
   reason: 'bank.card.cashback',
 };
 const sampleSweep = { windowId: 'bank.card:2026-11', sourceModule: 'bank', assetId: 'USDC', amount: '10' };
+const SAMPLE_CAMPAIGN = '77777777-7777-4777-8777-777777777777';
+const sampleRewardKey = `task:${SAMPLE_CAMPAIGN}:${SAMPLE_USER}:once`;
+const sampleCampaignLock = { rewardKey: sampleRewardKey, userId: SAMPLE_USER, assetId: 'USDC', amount: '5' };
+const sampleRewardId = `campaign:${SAMPLE_CAMPAIGN}:task-${SAMPLE_CAMPAIGN}-${SAMPLE_USER}-once`;
+const sampleOwe = {
+  campaignId: SAMPLE_CAMPAIGN,
+  rewardId: sampleRewardId,
+  userId: SAMPLE_USER,
+  kind: 'reward',
+  assetId: 'USDC',
+  amount: '5',
+  ceiling: { perCampaign: '1000', total: '10000' },
+  owedSoFar: { campaign: '0', total: '0' },
+};
 
 export const LEDGER_POST_RECIPE = defineProcedure({
   name: 'ledger.postRecipe',
@@ -639,7 +749,10 @@ export const LEDGER_POST_RECIPE = defineProcedure({
   method: 'POST',
   path: '/trpc/postRecipe',
   /** The services granted a recipe on this door (`gate/caller-allowlist.ts`); each holds a grant for one of its recipes (`post-recipe-client.test.ts`). */
-  access: { caller: 'service', callers: ['svc-academy', 'svc-agents', 'svc-bank', 'svc-identity', 'svc-ops', 'svc-token'] },
+  access: {
+    caller: 'service',
+    callers: ['svc-academy', 'svc-agents', 'svc-bank', 'svc-campaigns', 'svc-identity', 'svc-ops', 'svc-token'],
+  },
   /** Plain-HTTP refusals: status and `{ message, code }` from svc-ledger's `httpError`. */
   refusals: {
     [POST_RECIPE_UNKNOWN]: 'BAD_REQUEST',
@@ -647,6 +760,8 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     'ledger.recipe_required': 'BAD_REQUEST',
     'ledger.insufficient_funds': 'BAD_REQUEST',
     'ledger.owner_identity_space': 'BAD_REQUEST',
+    [REWARD_CEILING_UNSET_CODE]: 'BAD_REQUEST',
+    [REWARD_CEILING_EXCEEDED_CODE]: 'BAD_REQUEST',
     'ledger.unauthenticated': 'UNAUTHORIZED',
     'ledger.caller_unbound': 'UNAUTHORIZED',
     'ledger.caller_forbidden': 'FORBIDDEN',
@@ -734,6 +849,39 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'accept', input: { recipe: 'unstake', input: { ...sampleStake, tier: 'm12' } } },
     { verdict: 'accept', input: { recipe: 'burn', input: { runId: SAMPLE_BUSINESS, assetId: 'IFC', amount: '12.5' } } },
     { verdict: 'accept', input: { recipe: 'mintEmission', input: { epoch: 0, assetId: 'IFC', amount: '136000' } } },
+    { verdict: 'accept', input: { recipe: 'campaignRewardLock', input: sampleCampaignLock } },
+    { verdict: 'accept', input: { recipe: 'campaignRewardUnlock', input: sampleCampaignLock } },
+    { verdict: 'accept', input: { recipe: 'campaignRewardForfeit', input: sampleCampaignLock } },
+    {
+      verdict: 'accept',
+      input: {
+        recipe: 'campaignBudgetFund',
+        input: { campaignId: SAMPLE_CAMPAIGN, decisionId: `claim-task-${SAMPLE_USER}`, assetId: 'USDC', amount: '5' },
+      },
+    },
+    { verdict: 'accept', input: { recipe: 'rewardOwe', input: sampleOwe } },
+    { verdict: 'accept', input: { recipe: 'rewardOwe', input: { ...sampleOwe, ceiling: { perCampaign: null, total: null } } } },
+    {
+      verdict: 'accept',
+      input: {
+        recipe: 'rewardPayOut',
+        input: {
+          rewardId: sampleRewardId,
+          from: { kind: 'treasury-wallet', walletId: 'base:ops' },
+          toWallet: `0x${'Ab'.repeat(20)}`,
+          chainTx: SAMPLE_TX,
+          assetId: 'USDC',
+          amount: '5',
+        },
+      },
+    },
+    {
+      verdict: 'accept',
+      input: {
+        recipe: 'rewardReclaim',
+        input: { campaignId: SAMPLE_CAMPAIGN, rewardId: sampleRewardId, caseId: `risk-${SAMPLE_USER}`, assetId: 'USDC', amount: '5' },
+      },
+    },
     { verdict: 'refuse', input: { recipe: 'stake', input: { ...sampleStake, tier: 'm6' } } },
     { verdict: 'refuse', input: { recipe: 'unstake', input: { ...sampleStake, stakeId: 'stake 1' } } },
     { verdict: 'refuse', input: { recipe: 'burn', input: { runId: 'r1', assetId: 'IFC', amount: '1', from: samplePrimary } } },
@@ -808,6 +956,23 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     {
       verdict: 'refuse',
       input: { recipe: 'academyPurchase', input: { ...samplePurchase, userId: 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA' } },
+    },
+    { verdict: 'refuse', input: { recipe: 'rewardOwe', input: { ...sampleOwe, assetId: 'USDT' } } },
+    { verdict: 'refuse', input: { recipe: 'rewardOwe', input: { ...sampleOwe, ceiling: { perCampaign: '1000' } } } },
+    { verdict: 'refuse', input: { recipe: 'campaignRewardLock', input: { ...sampleCampaignLock, rewardKey: 'task 1' } } },
+    {
+      verdict: 'refuse',
+      input: {
+        recipe: 'rewardPayOut',
+        input: {
+          rewardId: sampleRewardId,
+          from: { kind: 'treasury-wallet', walletId: 'base:ops' },
+          toWallet: '0x1',
+          chainTx: 'c',
+          assetId: 'USDC',
+          amount: '5',
+        },
+      },
     },
     { verdict: 'refuse', input: { recipe: 'academyPurchase', input: { ...samplePurchase, extra: true } } },
     { verdict: 'refuse', input: { recipe: 'academyPurchase', input: samplePurchase, idempotencyKey: 'mine' } },

@@ -995,3 +995,197 @@ fn bank_earn_a_service_other_than_svc_bank_may_not_post_the_earn_recipes_403_not
     assert_eq!(k.bal(&bank_fees()), "10");
     assert_eq!(k.bal(&available(PAYER)), "100");
 }
+
+// ── svc-campaigns' rewards on the door ───────────────────────────────────────────────────────────────────────────
+
+const CAMPAIGN: &str = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+
+/// The door with svc-campaigns' own key, the custody layer off (as at launch), and the rewards engine holding `100` USDC.
+fn campaigns_door() -> Option<(TestDb, Kit)> {
+    let db = migrated()?;
+    let k = Kit::new(
+        &db,
+        &Setup {
+            mode: Some(Mode::Keypair),
+            services: &["svc-campaigns", "svc-academy"],
+            custody_on: false,
+        },
+    );
+    k.engine(&Json::obj([
+        ("idempotencyKey", Json::str("deposit:test:rewards-engine")),
+        ("module", Json::str("ledger")),
+        ("reason", Json::str("deposit")),
+        (
+            "entries",
+            Json::Array(vec![
+                Json::obj([
+                    ("account", usdc("treasury", "rail:crypto-native")),
+                    ("direction", Json::str("credit")),
+                    ("amount", Json::str("100")),
+                ]),
+                Json::obj([
+                    ("account", usdc("house", "rewards-engine")),
+                    ("direction", Json::str("debit")),
+                    ("amount", Json::str("100")),
+                ]),
+            ]),
+        ),
+    ]));
+    Some((db, k))
+}
+
+fn campaigns(k: &Kit, body: &Json) -> (u16, Json) {
+    k.keyed("svc-campaigns", "/trpc/postRecipe", body)
+}
+
+fn reward_id() -> String {
+    format!("campaign:{CAMPAIGN}:task-{CAMPAIGN}-{USER}-once")
+}
+
+fn owe(ceiling: Json) -> Json {
+    call(
+        "rewardOwe",
+        Json::obj([
+            ("campaignId", Json::str(CAMPAIGN)),
+            ("rewardId", Json::str(reward_id())),
+            ("userId", Json::str(USER)),
+            ("kind", Json::str("reward")),
+            ("assetId", Json::str("USDC")),
+            ("amount", Json::str("5")),
+            ("ceiling", ceiling),
+            (
+                "owedSoFar",
+                Json::obj([("campaign", Json::str("0")), ("total", Json::str("0"))]),
+            ),
+        ]),
+    )
+}
+
+fn lock(recipe: &str, reward_key: &str) -> Json {
+    call(
+        recipe,
+        Json::obj([
+            ("rewardKey", Json::str(reward_key)),
+            ("userId", Json::str(USER)),
+            ("assetId", Json::str("USDC")),
+            ("amount", Json::str("3")),
+        ]),
+    )
+}
+
+#[test]
+fn campaigns_funds_owes_and_reclaims_a_reward_and_locks_and_forfeits_another_each_once_with_the_custody_layer_off()
+ {
+    let Some((_db, k)) = campaigns_door() else {
+        return;
+    };
+    let engine = usdc("house", "rewards-engine");
+    let budget = usdc("module", &format!("campaigns:budget:{CAMPAIGN}"));
+    let owed = usdc(
+        "module",
+        &format!("campaigns:owed:{}", reward_id().replace(':', ".")),
+    );
+    let fund = call(
+        "campaignBudgetFund",
+        Json::obj([
+            ("campaignId", Json::str(CAMPAIGN)),
+            ("decisionId", Json::str("claim-task-1")),
+            ("assetId", Json::str("USDC")),
+            ("amount", Json::str("5")),
+        ]),
+    );
+    let ceiling = Json::obj([
+        ("perCampaign", Json::str("100")),
+        ("total", Json::str("1000")),
+    ]);
+    booked(campaigns(&k, &fund));
+    let first = booked(campaigns(&k, &owe(ceiling.clone())));
+    // A retry of the same call is the same transaction.
+    let again = booked(campaigns(&k, &owe(ceiling)));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&format!("campaigns:owe:{}", reward_id())), 1);
+    assert_eq!(
+        (k.bal(&budget), k.bal(&owed)),
+        ("0".to_owned(), "5".to_owned())
+    );
+    let reclaim = call(
+        "rewardReclaim",
+        Json::obj([
+            ("campaignId", Json::str(CAMPAIGN)),
+            ("rewardId", Json::str(reward_id())),
+            ("caseId", Json::str(format!("risk-{USER}"))),
+            ("assetId", Json::str("USDC")),
+            ("amount", Json::str("5")),
+        ]),
+    );
+    booked(campaigns(&k, &reclaim));
+    assert_eq!(
+        (k.bal(&owed), k.bal(&engine)),
+        ("0".to_owned(), "100".to_owned())
+    );
+
+    let key = format!("task:{CAMPAIGN}:{USER}:once");
+    booked(campaigns(&k, &lock("campaignRewardLock", &key)));
+    let pot = usdc(
+        "module",
+        &format!("campaigns:lock:{}", key.replace(':', ".")),
+    );
+    assert_eq!(k.bal(&pot), "3");
+    booked(campaigns(&k, &lock("campaignRewardForfeit", &key)));
+    assert_eq!(
+        (k.bal(&pot), k.bal(&engine)),
+        ("0".to_owned(), "100".to_owned())
+    );
+}
+
+#[test]
+fn campaigns_an_unlock_with_no_posted_lock_the_unset_ceiling_and_another_service_are_refused_before_the_book()
+ {
+    let Some((_db, k)) = campaigns_door() else {
+        return;
+    };
+    // The lock binding reads the book on this door too: an outcome with no lock behind it books nothing.
+    let unbound = format!("task:{CAMPAIGN}:{USER}:never-locked");
+    let (status, body) = campaigns(&k, &lock("campaignRewardUnlock", &unbound));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some("ledger.campaign_lock_unbound")),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("campaigns:unlock:{unbound}")), 0);
+    // An unset ceiling refuses with its own code, and nothing is owed.
+    let unset = Json::obj([("perCampaign", Json::Null), ("total", Json::str("1000"))]);
+    let (status, body) = campaigns(&k, &owe(unset));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some("ledger.reward_ceiling_unset")),
+        "{}",
+        body.compact()
+    );
+    let past = Json::obj([
+        ("perCampaign", Json::str("4.99")),
+        ("total", Json::str("1000")),
+    ]);
+    let (status, body) = campaigns(&k, &owe(past));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some("ledger.reward_ceiling_exceeded")),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("campaigns:owe:{}", reward_id())), 0);
+    // svc-academy holds no grant for svc-campaigns' recipes.
+    let (status, body) = k.keyed(
+        "svc-academy",
+        "/trpc/postRecipe",
+        &lock("campaignRewardLock", &unbound),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("campaigns:lock:{unbound}")), 0);
+}

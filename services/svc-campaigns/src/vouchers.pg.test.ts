@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -155,7 +156,7 @@ if (!db) {
       ]);
       book = new MemoryLedger();
       clock = null;
-      saga = new PayoutSaga({ sql: db.sql, ledger: book, reconcileAfterSeconds: 1 });
+      saga = new PayoutSaga({ sql: db.sql, ledger: campaignsLedgerOver(book), reconcileAfterSeconds: 1 });
       tasks = new TaskService({
         sql: db.sql,
         participants,

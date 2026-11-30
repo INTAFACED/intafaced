@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -158,7 +159,7 @@ let campaigns: CampaignService;
 const makeRisk = (over: { threshold?: number | null; window?: number | null } = {}) =>
   new RiskService({
     sql: db!.sql,
-    ledger: wire.ledger,
+    ledger: campaignsLedgerOver(wire.ledger),
     participants,
     threshold: over.threshold === undefined ? 2 : over.threshold,
     appealWindowSeconds: over.window === undefined ? WINDOW : over.window,
@@ -260,7 +261,13 @@ if (!db) {
       clock = null;
       campaigns = new CampaignService({ sql: db.sql, timeZone: () => 'UTC', participants });
       risk = makeRisk();
-      saga = new PayoutSaga({ sql: db.sql, ledger: wire.ledger, reconcileAfterSeconds: 1, rewardCeiling: CEILING, gate: risk });
+      saga = new PayoutSaga({
+        sql: db.sql,
+        ledger: campaignsLedgerOver(wire.ledger),
+        reconcileAfterSeconds: 1,
+        rewardCeiling: CEILING,
+        gate: risk,
+      });
       risk.useSaga(saga);
       const wallets: VenueDepositSource = {
         wallets: async (forwarded) => {
@@ -282,7 +289,7 @@ if (!db) {
       });
       payer = new RewardPayer({
         sql: db.sql,
-        ledger: wire.ledger,
+        ledger: campaignsLedgerOver(wire.ledger),
         chain: world.chain,
         wallet: WALLET,
         postingEnabled: async () => true,
@@ -314,7 +321,13 @@ if (!db) {
       expect((await rowOf(untouched.rewardKey)).state).toBe('owed');
       // A blank threshold: an account with any signal waits, refused by name; one with none is owed.
       risk = makeRisk({ threshold: null });
-      saga = new PayoutSaga({ sql: db.sql, ledger: wire.ledger, reconcileAfterSeconds: 1, rewardCeiling: CEILING, gate: risk });
+      saga = new PayoutSaga({
+        sql: db.sql,
+        ledger: campaignsLedgerOver(wire.ledger),
+        reconcileAfterSeconds: 1,
+        rewardCeiling: CEILING,
+        gate: risk,
+      });
       tasks = new TaskService({ sql: db.sql, participants, saga, markets: null, timeZone: () => 'UTC', rollbackWindowSeconds: 86_400 });
       const waiting = await earn(OTHER, { forwarded: false });
       const waitRow = await rowOf(waiting.rewardKey);
