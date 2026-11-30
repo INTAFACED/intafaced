@@ -1210,6 +1210,7 @@ export function createTokenRouter(token: TokenService, options: TokenRouterOptio
         const proposal = await token.editProposal({
           proposalId: input.proposalId,
           authorId: userId,
+          asAdmin,
           title: input.title,
           bodyMd: input.bodyMd,
           discussionLink: input.discussionLink,

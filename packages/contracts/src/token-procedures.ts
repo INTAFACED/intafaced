@@ -382,6 +382,7 @@ export const TOKEN_EDIT_PROPOSAL = defineProcedure({
   access: SIGNED_IN,
   refusals: freeze({
     'token.proposal_not_found': 'NOT_FOUND',
+    'token.proposal_not_allowed': 'FORBIDDEN',
     'token.proposal_not_editable': 'PRECONDITION_FAILED',
     'token.proposal_title_invalid': 'BAD_REQUEST',
     'token.proposal_window': 'BAD_REQUEST',

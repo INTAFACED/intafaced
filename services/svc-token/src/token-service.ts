@@ -2930,6 +2930,8 @@ export class TokenService {
   async editProposal(input: {
     proposalId: string;
     authorId: string;
+    /** An operator (admin:write or admin:treasury) may edit any member's draft. */
+    asAdmin?: boolean;
     title?: string;
     bodyMd?: string;
     discussionLink?: string;

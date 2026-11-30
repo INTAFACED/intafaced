@@ -106,5 +106,10 @@ describe('editProposal operator access', () => {
     });
     expect(edited.title).toBe('Operator revised title');
     expect(edited.revision).toBe(2);
+
+    const OTHER_MEMBER_ID = '44444444-4444-4444-8444-444444444444';
+    await expect(
+      appRouter.createCaller(ctxFor(OTHER_MEMBER_ID, ['token:stake'])).editProposal({ proposalId: draft.id, title: 'Stolen' }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });
