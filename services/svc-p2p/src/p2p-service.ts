@@ -4662,7 +4662,7 @@ export class P2pService {
     const confirmation = await this.paymentRail!.confirmation({
       tradeId,
       sellerId: trade.sellerId,
-      method: trade.method,
+      method: methodIdKey(trade.method),
       reference: tradeId,
     });
     if (!confirmation) return { outcome: 'pending', trade };
