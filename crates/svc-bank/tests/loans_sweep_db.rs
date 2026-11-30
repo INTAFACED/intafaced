@@ -921,6 +921,30 @@ fn reconcile_reserve_reports_independent_drift_when_funding_table_and_ledger_dis
     assert_eq!(fmt(r.drift), "1000");
 }
 
+/// Insurance puts a covered shortfall back into the reserve (`loanBadDebt`), and the loan's outstanding principal
+/// already nets it out: a healthy reserve after a covered liquidation shortfall shows no drift (#10062).
+#[test]
+fn a_shortfall_insurance_covered_is_not_reported_as_reserve_drift() {
+    let Some(k) = kit() else { return };
+    k.fund_reserve("USDT", "100000");
+    k.fund(BORROWER, "BTC", "1");
+    k.ledger.seed_market_maker("USDT", "100000");
+    k.ledger.seed_insurance("USDT", "10000");
+    let p = k.product_with(|p| p.policy = policy(|q| q.max_tranche_bps = 10_000));
+    let id = k.open(&p.id, "1", "5000").unwrap().loan.id;
+    // Gap crash: the whole BTC sells for 1 USDT and insurance covers the rest of the principal.
+    k.prices.btc("1");
+    assert_eq!(sweep_at(&k, k.now).liquidated, 1);
+    assert!(tx_id(&k, &format!("bank.loan.baddebt:{id}")).is_some());
+
+    let r = k.d(|d| service::reconcile_reserve(d, "USDT")).unwrap();
+    assert!(r.bad_debt > Amount::ZERO);
+    assert_eq!(fmt(r.funded), "100000");
+    assert_eq!(fmt(r.reserve_balance), "100000");
+    assert_eq!(fmt(r.outstanding_principal), "0");
+    assert_eq!(fmt(r.drift), "0");
+}
+
 #[test]
 fn pending_undrawn_principal_does_not_inflate_outstanding_reserve_never_left() {
     let Some(k) = kit() else { return };
