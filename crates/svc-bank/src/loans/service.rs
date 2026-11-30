@@ -14,7 +14,7 @@ use service_kit::time::Instant;
 
 use super::apply::{liquidation_price, minimum_collateral, origination_fee, quote_value};
 use super::model::{
-    self, Debt, LOAN_COL_COUNT, Loan, Product, loan, loan_cols, outstanding, product,
+    self, Debt, LOAN_COL_COUNT, Loan, Product, debt_sql, loan, loan_cols, outstanding, product,
 };
 use super::ports::Deps;
 use super::prices::{QuotedMark, acceptable_for_marking};
@@ -2405,8 +2405,9 @@ fn redrive_pending_releases(d: &Deps<'_>, l: &Loan) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `recoverRepayments`: loans with a pending repayment or release, re-driven on their original keys; a cleared debt
-/// with a settled repayment closes. A loan that still owes keeps its pending releases untouched.
+/// `recoverRepayments`: loans with a pending repayment or release, or a debt a settled repayment cleared that is still
+/// open (its close failed after the settle), re-driven on their original keys; a cleared debt with a settled repayment
+/// closes. A loan that still owes keeps its pending releases untouched.
 pub fn recover_repayments(d: &Deps<'_>, limit: Option<f64>) -> Result<Vec<Resumed>, Refusal> {
     let batch = resume_limit(limit)?;
     let loans = with(d.store, |c| {
@@ -2416,9 +2417,12 @@ pub fn recover_repayments(d: &Deps<'_>, limit: Option<f64>) -> Result<Vec<Resume
                   WHERE l.status IN ('active', 'margin_call')
                     AND (EXISTS (SELECT 1 FROM bank.loan_repayments r WHERE r.loan_id = l.id AND r.status = 'pending')
                       OR EXISTS (SELECT 1 FROM bank.loan_collateral_events e
-                                  WHERE e.loan_id = l.id AND e.direction = 'release' AND e.status = 'pending'))
+                                  WHERE e.loan_id = l.id AND e.direction = 'release' AND e.status = 'pending')
+                      OR (EXISTS (SELECT 1 FROM bank.loan_repayments r WHERE r.loan_id = l.id AND r.status = 'settled')
+                          AND (SELECT d.principal + d.interest FROM ({}) d) <= 0))
                   ORDER BY l.opened_at ASC LIMIT $1",
-                loan_cols("l.")
+                loan_cols("l."),
+                debt_sql("l.id")
             ),
             &[&batch],
         )
