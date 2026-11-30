@@ -1189,3 +1189,190 @@ fn campaigns_an_unlock_with_no_posted_lock_the_unset_ceiling_and_another_service
     );
     assert_eq!(k.rows(&format!("campaigns:lock:{unbound}")), 0);
 }
+
+// ── svc-p2p's escrow ─────────────────────────────────────────────────────────────────────────────────────────────
+
+const TRADE: &str = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const P2P_SELLER: &str = "11111111-1111-4111-8111-111111111111";
+const P2P_BUYER: &str = "33333333-3333-4333-8333-333333333333";
+
+/// The door with svc-p2p's own key; with the custody layer on, the seller holds `40` USDT.
+fn p2p_door(custody_on: bool) -> Option<(TestDb, Kit)> {
+    let db = migrated()?;
+    let k = Kit::new(
+        &db,
+        &Setup {
+            mode: Some(Mode::Keypair),
+            services: &["svc-p2p", "svc-academy"],
+            custody_on,
+        },
+    );
+    if custody_on {
+        k.engine(&Json::obj([
+            ("idempotencyKey", Json::str("deposit:test:post-recipe-p2p")),
+            ("module", Json::str("ledger")),
+            ("reason", Json::str("deposit")),
+            (
+                "entries",
+                Json::Array(vec![
+                    Json::obj([
+                        ("account", usdt("treasury", "rail:crypto-native", "")),
+                        ("direction", Json::str("credit")),
+                        ("amount", Json::str("40")),
+                    ]),
+                    Json::obj([
+                        ("account", usdt("user", P2P_SELLER, "")),
+                        ("direction", Json::str("debit")),
+                        ("amount", Json::str("40")),
+                    ]),
+                ]),
+            ),
+        ]));
+    }
+    Some((db, k))
+}
+
+/// A USDT account: `available`, or the trade's own `escrow` pot when `purpose` names it.
+fn usdt(owner_type: &str, owner_id: &str, purpose: &str) -> Json {
+    let mut fields = vec![
+        ("ownerType", Json::str(owner_type)),
+        ("ownerId", Json::str(owner_id)),
+        ("assetId", Json::str("USDT")),
+        (
+            "kind",
+            Json::str(if purpose.is_empty() {
+                "available"
+            } else {
+                "escrow"
+            }),
+        ),
+    ];
+    if !purpose.is_empty() {
+        fields.push(("purpose", Json::str(purpose)));
+    }
+    Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
+}
+
+fn escrow(recipe: &str, amount: &str, extra: Option<(&str, Json)>) -> Json {
+    let mut input = vec![
+        ("tradeId", Json::str(TRADE)),
+        ("sellerId", Json::str(P2P_SELLER)),
+        ("buyerId", Json::str(P2P_BUYER)),
+        ("assetId", Json::str("USDT")),
+        ("amount", Json::str(amount)),
+    ];
+    input.extend(extra);
+    call(
+        recipe,
+        Json::Object(input.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()),
+    )
+}
+
+fn p2p(k: &Kit, body: &Json) -> (u16, Json) {
+    k.keyed("svc-p2p", "/trpc/postRecipe", body)
+}
+
+#[test]
+fn p2p_locks_and_releases_a_trade_once_with_the_fee_and_refuses_a_lock_short_of_funds_with_the_body_svc_p2p_reads()
+ {
+    let Some((_db, k)) = p2p_door(true) else {
+        return;
+    };
+    let pot = usdt("user", P2P_SELLER, &format!("trade:{TRADE}"));
+    // A lock above what the seller holds: a definite funds refusal, with every field svc-p2p's client checks before it
+    // voids the trade (`definitiveFundsRefusal`), and nothing booked.
+    let (status, body) = p2p(&k, &escrow("escrowLock", "100", None));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    for field in [
+        "message",
+        "accountId",
+        "assetId",
+        "requested",
+        "availableBalance",
+    ] {
+        assert!(
+            matches!(body.get(field), Some(Json::String(_))),
+            "{field} in {}",
+            body.compact()
+        );
+    }
+    assert_eq!(
+        (s(&body, "requested"), s(&body, "availableBalance")),
+        ("100".to_owned(), "40".to_owned())
+    );
+    assert_eq!(k.rows(&format!("p2p.escrow.lock:{TRADE}")), 0);
+    // The lock the seller can cover books once; a retry is the same transaction.
+    let lock = escrow("escrowLock", "40", None);
+    let first = booked(p2p(&k, &lock));
+    let again = booked(p2p(&k, &lock));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&format!("p2p.escrow.lock:{TRADE}")), 1);
+    assert_eq!(k.bal(&pot), "40");
+    // The release pays the buyer the pot less 30 bps, rounded up for the house.
+    let release = escrow("escrowRelease", "40", Some(("feeBps", Json::int(30))));
+    booked(p2p(&k, &release));
+    booked(p2p(&k, &release));
+    assert_eq!(k.rows(&format!("p2p.escrow.release:{TRADE}")), 1);
+    assert_eq!(
+        (
+            k.bal(&pot),
+            k.bal(&usdt("user", P2P_BUYER, "")),
+            k.bal(&usdt("house", "fees:p2p", "")),
+            k.bal(&usdt("user", P2P_SELLER, "")),
+        ),
+        (
+            "0".to_owned(),
+            "39.88".to_owned(),
+            "0.12".to_owned(),
+            "0".to_owned()
+        )
+    );
+    // A machine refund reason is refused before the book.
+    let (status, body) = p2p(
+        &k,
+        &escrow(
+            "escrowRefund",
+            "40",
+            Some(("resolution", Json::str("system:p2p-backstop"))),
+        ),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(POST_RECIPE_INPUT_INVALID)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("p2p.escrow.refund:{TRADE}")), 0);
+    // svc-academy holds no grant for svc-p2p's escrow.
+    let (status, body) = k.keyed(
+        "svc-academy",
+        "/trpc/postRecipe",
+        &escrow("escrowRefund", "40", Some(("resolution", Json::str("x")))),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}
+
+#[test]
+fn p2p_escrow_moves_a_customer_balance_so_the_custody_layer_off_refuses_it_and_nothing_is_booked() {
+    let Some((_db, k)) = p2p_door(false) else {
+        return;
+    };
+    let (status, body) = p2p(&k, &escrow("escrowLock", "40", None));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (412, Some(CUSTODY_LAYER_OFF)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("p2p.escrow.lock:{TRADE}")), 0);
+}

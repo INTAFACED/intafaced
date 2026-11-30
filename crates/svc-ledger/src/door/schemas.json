@@ -2799,12 +2799,75 @@
       ],
       "catchall": "strict"
     },
+    { "t": "literal", "values": ["escrowLock"] },
+    {
+      "t": "object",
+      "shape": [
+        ["tradeId", 274],
+        ["sellerId", 274],
+        ["buyerId", 274],
+        ["assetId", 425],
+        ["amount", 277]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 654],
+        ["input", 655]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["escrowRelease"] },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": true }, { "k": "lt", "v": 9999, "incl": true }] },
+    {
+      "t": "object",
+      "shape": [
+        ["tradeId", 274],
+        ["sellerId", 274],
+        ["buyerId", 274],
+        ["assetId", 425],
+        ["amount", 277],
+        ["feeBps", 658]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 657],
+        ["input", 659]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["escrowRefund"] },
+    {
+      "t": "object",
+      "shape": [
+        ["tradeId", 274],
+        ["sellerId", 274],
+        ["buyerId", 274],
+        ["assetId", 425],
+        ["amount", 277],
+        ["resolution", 47]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 661],
+        ["input", 662]
+      ],
+      "catchall": "strict"
+    },
     {
       "t": "dunion",
       "disc": "recipe",
       "options": [
         270, 287, 290, 298, 304, 435, 439, 442, 445, 451, 453, 456, 462, 465, 467, 470, 473, 476, 483, 486, 489, 491, 494, 500, 504, 507,
-        509, 511, 626, 596, 599, 608, 611, 615, 617, 620, 623, 630, 632, 634, 639, 647, 650, 653
+        509, 511, 626, 596, 599, 608, 611, 615, 617, 620, 623, 630, 632, 634, 639, 647, 650, 653, 656, 660, 663
       ]
     }
   ],
@@ -2844,7 +2907,7 @@
     "transactionsExist": 259,
     "reconciliationEvaluations": 262,
     "restoreWatermark": 268,
-    "postRecipe": 654,
+    "postRecipe": 664,
     "controlRun": 520,
     "evaluationFeed": 544,
     "postRecipeReply": 448,

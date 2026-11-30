@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { contractUnitsOf, P2pError, P2pService, type ContractDealRead } from './p2p-service.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * RC-p2p-02 (J-p2p-21): a contract-escrow order beside the ledger escrow. The seller's coins sit in the SovereignEscrow
@@ -70,7 +71,7 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     const counting = ledger;
     const instruments = new InstrumentService(sql);
     build = (over = {}) =>
-      new P2pService(sql, counting, new MemoryEventBus('svc-p2p'), {
+      new P2pService(sql, p2pLedgerOver(counting), new MemoryEventBus('svc-p2p'), {
         instruments,
         feeBps: 30,
         deadlines: {

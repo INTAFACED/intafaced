@@ -380,7 +380,7 @@
       "path": "/trpc/postRecipe",
       "access": {
         "caller": "service",
-        "callers": ["svc-academy", "svc-agents", "svc-bank", "svc-campaigns", "svc-identity", "svc-ops", "svc-token"]
+        "callers": ["svc-academy", "svc-agents", "svc-bank", "svc-campaigns", "svc-identity", "svc-ops", "svc-p2p", "svc-token"]
       },
       "refusals": {
         "ledger.recipe_unknown": "BAD_REQUEST",
@@ -2875,6 +2875,139 @@
             },
             "required": ["recipe", "input"],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "recipe": {
+                "type": "string",
+                "const": "escrowLock"
+              },
+              "input": {
+                "type": "object",
+                "properties": {
+                  "tradeId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "sellerId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "buyerId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "assetId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  }
+                },
+                "required": ["tradeId", "sellerId", "buyerId", "assetId", "amount"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["recipe", "input"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "recipe": {
+                "type": "string",
+                "const": "escrowRelease"
+              },
+              "input": {
+                "type": "object",
+                "properties": {
+                  "tradeId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "sellerId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "buyerId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "assetId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  },
+                  "feeBps": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9999
+                  }
+                },
+                "required": ["tradeId", "sellerId", "buyerId", "assetId", "amount", "feeBps"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["recipe", "input"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "recipe": {
+                "type": "string",
+                "const": "escrowRefund"
+              },
+              "input": {
+                "type": "object",
+                "properties": {
+                  "tradeId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "sellerId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "buyerId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "assetId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  },
+                  "resolution": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  }
+                },
+                "required": ["tradeId", "sellerId", "buyerId", "assetId", "amount", "resolution"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["recipe", "input"],
+            "additionalProperties": false
           }
         ]
       },
@@ -3688,6 +3821,102 @@
               "caseId": "risk-11111111-1111-4111-8111-111111111111",
               "assetId": "USDC",
               "amount": "5"
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "recipe": "escrowLock",
+            "input": {
+              "tradeId": "55555555-5555-4555-8555-555555555555",
+              "sellerId": "11111111-1111-4111-8111-111111111111",
+              "buyerId": "33333333-3333-4333-8333-333333333333",
+              "assetId": "USDT",
+              "amount": "100"
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "recipe": "escrowRelease",
+            "input": {
+              "tradeId": "55555555-5555-4555-8555-555555555555",
+              "sellerId": "11111111-1111-4111-8111-111111111111",
+              "buyerId": "33333333-3333-4333-8333-333333333333",
+              "assetId": "USDT",
+              "amount": "100",
+              "feeBps": 30
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "recipe": "escrowRefund",
+            "input": {
+              "tradeId": "55555555-5555-4555-8555-555555555555",
+              "sellerId": "11111111-1111-4111-8111-111111111111",
+              "buyerId": "33333333-3333-4333-8333-333333333333",
+              "assetId": "USDT",
+              "amount": "100",
+              "resolution": "seller.cancelled"
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "escrowLock",
+            "input": {
+              "tradeId": "trade-1",
+              "sellerId": "11111111-1111-4111-8111-111111111111",
+              "buyerId": "33333333-3333-4333-8333-333333333333",
+              "assetId": "USDT",
+              "amount": "100"
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "escrowRelease",
+            "input": {
+              "tradeId": "55555555-5555-4555-8555-555555555555",
+              "sellerId": "11111111-1111-4111-8111-111111111111",
+              "buyerId": "33333333-3333-4333-8333-333333333333",
+              "assetId": "USDT",
+              "amount": "100"
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "escrowRelease",
+            "input": {
+              "tradeId": "55555555-5555-4555-8555-555555555555",
+              "sellerId": "11111111-1111-4111-8111-111111111111",
+              "buyerId": "33333333-3333-4333-8333-333333333333",
+              "assetId": "USDT",
+              "amount": "100",
+              "feeBps": 10000
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "escrowRefund",
+            "input": {
+              "tradeId": "55555555-5555-4555-8555-555555555555",
+              "sellerId": "11111111-1111-4111-8111-111111111111",
+              "buyerId": "33333333-3333-4333-8333-333333333333",
+              "assetId": "USDT",
+              "amount": "100",
+              "resolution": "seller.cancelled",
+              "ruling": {}
             }
           }
         },

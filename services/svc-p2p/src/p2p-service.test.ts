@@ -28,6 +28,7 @@ import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { TradeStateError } from './state.js';
 import type { ReferencePriceSource } from './pricing.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * svc-p2p ESCROW MONEY PATHS.
@@ -286,7 +287,7 @@ describe('svc-p2p escrow', () => {
     ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-p2p');
     reference = { price: '1' };
-    p2p = new P2pService(sql, ledger, bus, options);
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, options);
     await seedPaymentRails();
   });
 
@@ -416,7 +417,7 @@ describe('svc-p2p escrow', () => {
 
     it('re-reads standing on every createOffer', async () => {
       const reads: string[] = [];
-      const gated = new P2pService(sql, ledger, bus, {
+      const gated = new P2pService(sql, p2pLedgerOver(ledger), bus, {
         ...options,
         offerLimits: armedLimits,
         merchantStatusOf: async (userId) => {
@@ -452,7 +453,7 @@ describe('svc-p2p escrow', () => {
     });
 
     it('does not give a non-approved maker the merchant ceiling', async () => {
-      const gated = new P2pService(sql, ledger, bus, {
+      const gated = new P2pService(sql, p2pLedgerOver(ledger), bus, {
         ...options,
         offerLimits: armedLimits,
         merchantStatusOf: async () => 'applied',
@@ -474,7 +475,7 @@ describe('svc-p2p escrow', () => {
     });
 
     it('applies the standard band when standing is not readable — never the merchant slot', async () => {
-      const gated = new P2pService(sql, ledger, bus, {
+      const gated = new P2pService(sql, p2pLedgerOver(ledger), bus, {
         ...options,
         offerLimits: armedLimits,
       });
@@ -550,7 +551,7 @@ describe('svc-p2p escrow', () => {
       const WAIT = 60;
       const reminders = () => bus.published.filter((env) => env.subject === 'intafaced.p2p.trade_reminder.sent');
       const remindingService = (policy = { waitSeconds: WAIT, max: 2 }) => {
-        p2p = new P2pService(sql, ledger, bus, { ...options, reminders: policy });
+        p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, { ...options, reminders: policy });
         return p2p;
       };
       /** Moves the order's paid mark and its reminders back by `seconds`, as if that much time had passed. */
@@ -647,7 +648,7 @@ describe('svc-p2p escrow', () => {
     // P-trade-orders-20 / J-p2p-02 #3: the seller reports what arrived in their own bank; the owner's band classifies it.
     describe('amount mismatch reports', () => {
       const reporting = (toleranceBps: number | null = 50) => {
-        p2p = new P2pService(sql, ledger, bus, { ...options, mismatchToleranceBps: toleranceBps });
+        p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, { ...options, mismatchToleranceBps: toleranceBps });
         return p2p;
       };
       const paid = async () => {
@@ -730,7 +731,7 @@ describe('svc-p2p escrow', () => {
         confirmation: async (order: { tradeId: string }) => answer(order.tradeId),
       });
       const railService = (rail: ReturnType<typeof testRail> | null) => {
-        p2p = new P2pService(sql, ledger, bus, { ...options, paymentRail: rail });
+        p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, { ...options, paymentRail: rail });
         return p2p;
       };
       const paid = async () => {
@@ -821,7 +822,7 @@ describe('svc-p2p escrow', () => {
 
     it('still marks paid when the bus is down, and the sweep tells the seller on the next tick', async () => {
       bus = new BusFailingOnce('svc-p2p', 'p2pTradeFiatSent');
-      p2p = new P2pService(sql, ledger, bus, options);
+      p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, options);
       const trade = await escrowedTrade('100');
 
       const marked = await p2p.markFiatSent(trade.id, TAKER);
@@ -837,7 +838,7 @@ describe('svc-p2p escrow', () => {
 
     it('owes no notice once the trade has moved on, and a sweep without a batch size refuses', async () => {
       bus = new BusFailingOnce('svc-p2p', 'p2pTradeFiatSent');
-      p2p = new P2pService(sql, ledger, bus, options);
+      p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, options);
       const trade = await escrowedTrade('100');
       await p2p.markFiatSent(trade.id, TAKER);
       await p2p.confirmFiatReceived(trade.id, MAKER);
@@ -899,7 +900,7 @@ describe('svc-p2p escrow', () => {
     });
 
     it('works with a zero fee — no fee entry rather than a zero-amount entry', async () => {
-      const noFee = new P2pService(sql, ledger, bus, { ...options, feeBps: 0 });
+      const noFee = new P2pService(sql, p2pLedgerOver(ledger), bus, { ...options, feeBps: 0 });
       await fund(MAKER, '1000');
       const offer = await noFee.createOffer({
         makerId: MAKER,
@@ -2321,7 +2322,7 @@ describe('svc-p2p escrow', () => {
         balances: (kind: string, id: string) => (ledger.balances as (k: string, i: string) => unknown)(kind, id),
       } as unknown as MemoryLedger;
 
-      const breaking = new P2pService(sql, brokenLedger, bus, options);
+      const breaking = new P2pService(sql, p2pLedgerOver(brokenLedger), bus, options);
       await expect(breaking.confirmFiatReceived(trade.id, MAKER)).rejects.toThrow('ledger unavailable');
 
       const result = await breaking.sweepSettlements(100);
@@ -2669,7 +2670,7 @@ describe('svc-p2p escrow', () => {
       // nothing will ever emit again — while the value has already moved.
       const trade = await escrowedTrade('100');
       const flaky = new BusFailingOnce('svc-p2p', 'p2pEscrowReleased');
-      const service = new P2pService(sql, ledger, flaky, options);
+      const service = new P2pService(sql, p2pLedgerOver(ledger), flaky, options);
 
       await expect(service.confirmFiatReceived(trade.id, MAKER)).rejects.toThrow('bus unavailable');
 
@@ -2954,7 +2955,7 @@ describe('svc-p2p escrow', () => {
       // accepts a per-call fee override.
       expect(
         () =>
-          new P2pService(sql, ledger, bus, {
+          new P2pService(sql, p2pLedgerOver(ledger), bus, {
             ...options,
             feeBps: 12.5 as number,
           }),
@@ -2992,7 +2993,7 @@ describe('svc-p2p escrow', () => {
       // fee ≥ 1 → release_unpostable). Through takeOffer, 1 base unit at a normal
       // price usually fails pricing first (rounds to zero fiat) — still refuse
       // before lock. Fee is the service default (here 30), not a take-time arg.
-      const dusty = new P2pService(sql, ledger, bus, { ...options, feeBps: 30 });
+      const dusty = new P2pService(sql, p2pLedgerOver(ledger), bus, { ...options, feeBps: 30 });
       await fund(MAKER, '1000');
       const offer = await sellOffer({
         totalAmt: amt('1'),
@@ -3016,7 +3017,7 @@ describe('svc-p2p escrow', () => {
 
     it('still allows a one-unit take when the fee is zero', async () => {
       // Full unit (not 1 base unit) so fiat quantises; fee 0 so release posts.
-      const noFee = new P2pService(sql, ledger, bus, { ...options, feeBps: 0 });
+      const noFee = new P2pService(sql, p2pLedgerOver(ledger), bus, { ...options, feeBps: 0 });
       await fund(MAKER, '1000');
       const offer = await sellOffer({
         totalAmt: amt('1'),

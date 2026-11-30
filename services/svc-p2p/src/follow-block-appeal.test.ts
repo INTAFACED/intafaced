@@ -11,6 +11,7 @@ import { P2pService } from './p2p-service.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { createP2pRouter } from './router.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * J-p2p-12: following a trader (one notice per follower per new ad, none on an edit), blocking (no chat for a blocked
@@ -47,7 +48,7 @@ describe('svc-p2p follow, block and appeal decisions (J-p2p-12)', () => {
   let posted: Array<{ payload: Record<string, unknown>; key: string | undefined }>;
 
   const service = (followerNoticesPerDay?: number) =>
-    new P2pService(sql, ledger, bus, {
+    new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       feeBps: 100,
       appealReviewHours: 48,

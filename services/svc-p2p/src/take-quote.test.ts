@@ -9,6 +9,7 @@ import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pService } from './p2p-service.js';
 import { ageTakeQuote } from './test-age-door.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-trade-orders-06: a locked quote holds the price, the fee and both amounts for the escrow window. A take that names
@@ -35,7 +36,7 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
   let p2p!: P2pService;
 
   const service = (feeBps: number) =>
-    new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps,
       deadlines: {
@@ -210,7 +211,7 @@ describe('svc-p2p locked take quote (P-trade-orders-06)', () => {
 
   it('a floating ad is placed at the price it was quoted at while the quote holds, and a re-margined ad refuses', async () => {
     let reference = parseAmount('0.90');
-    const fed = new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    const fed = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 100,
       referencePrices: { price: async () => reference },
