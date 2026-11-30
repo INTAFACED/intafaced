@@ -13,7 +13,7 @@ import {
   type ParticipationRules,
 } from '@intafaced/contracts/campaigns-catalogue';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
-import { isoToZonedInput, zonedInputToIso } from '@/lib/time-zone';
+import { isoToZonedInput, zonedInputToIso, zonedWindowToIso } from '@/lib/time-zone';
 import { fetchCampaignDetail, postCampaignChange } from '@/lib/campaigns-ops/builder-browser';
 import {
   BUILDER_STEPS,
@@ -192,8 +192,10 @@ export function patchFor(step: BuilderStep, f: Fields, rule: ParticipationRules[
       if (typed && !f.timeZone) return 'Pick the time zone first: the start and end are read in it.';
       // A time that is not one in the zone (30 February, or one a clock change skips) refuses; it is never moved.
       const at = (typed: string) => (typed.trim() ? zonedInputToIso(typed, f.timeZone) : undefined);
-      const startsAt = at(f.startsAt);
-      const endsAt = at(f.endsAt);
+      // Start and end are read together, so a window across an autumn clock change's repeated hour keeps its length.
+      const window = zonedWindowToIso(f.startsAt.trim(), f.endsAt.trim(), f.timeZone);
+      const startsAt = f.startsAt.trim() ? window.startsAt : undefined;
+      const endsAt = f.endsAt.trim() ? window.endsAt : undefined;
       if (startsAt === null || endsAt === null) return `A start or end time is not a time in ${f.timeZone}.`;
       const claimBy = voucher ? at(f.claimBy) : undefined;
       const useBy = voucher ? at(f.useBy) : undefined;
