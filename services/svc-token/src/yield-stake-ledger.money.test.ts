@@ -39,6 +39,7 @@ function yieldSql(active: StakeRow[]): { sql: Sql; payouts: Payout[] } {
     if (q.includes('FROM token.yield_windows')) return Promise.resolve([]);
     if (q.includes('pg_advisory_xact_lock')) return Promise.resolve([]);
     if (q.includes('INSERT INTO token.yield_windows')) return Promise.resolve([]);
+    if (q.includes('INSERT INTO token.yield_window_sources')) return Promise.resolve([]);
     if (q.includes('FROM token.stakes')) return Promise.resolve(active);
     if (q.includes('INSERT INTO token.yield_payouts')) {
       sink.push({ windowId: String(values[0]), userId: String(values[1]), amount: String(values[2]) });

@@ -107,6 +107,7 @@ const yieldJob = {
   assetId: env.TOKEN_ASSET_ID,
   ledger,
   distributeRevenue: (input: Parameters<typeof token.distributeRevenue>[0]) => token.distributeRevenue(input),
+  claimedSources: (windowId: string) => token.claimedYieldSources(windowId),
 };
 
 const buybackJob = {
