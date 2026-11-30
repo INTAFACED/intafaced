@@ -7,6 +7,7 @@ import { MemoryLedger, formatAmount, parseAmount, recipes, type Amount } from '@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
+import { p2pLedgerOver } from './ledger-client.js';
 import { createLocalTestReferencePrices } from './local-test-reference.js';
 import { P2pService } from './p2p-service.js';
 import { PriceGuardBootError, adOutsideBand, outsideBand, parsePriceGuardBps, resolvedAdPrice } from './price-guard.js';
@@ -114,7 +115,7 @@ describe('svc-p2p price guard (P-ads-merchant-03, J-p2p-03 #3)', () => {
   let reference: Amount | null;
 
   const service = (priceMaxDeviationBps: number | null = 1000) =>
-    new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       referencePrices: { price: async () => reference },
