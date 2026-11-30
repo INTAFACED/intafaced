@@ -694,6 +694,19 @@ if (!db) {
       expect((await s.join({ campaignId: c.id, accountId: 'account-other' })).created).toBe(true);
     });
 
+    it('joins pressed at once for one account make one participation, and none of them raises (#8905)', async () => {
+      const s = service();
+      const c = await live({ name: 'TEST many joins at once' });
+      for (let round = 0; round < 20; round += 1) {
+        const accountId = `account-join-race-${round}`;
+        const answers = await Promise.all(Array.from({ length: 8 }, () => s.join({ campaignId: c.id, accountId })));
+        expect(answers.filter((a) => a.created)).toHaveLength(1);
+        for (const a of answers) expect(a.participation).toEqual(answers[0]!.participation);
+      }
+      const [count] = await db!.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM campaigns.participations WHERE campaign_id = ${c.id}`;
+      expect(count?.n).toBe(20);
+    });
+
     it('a weekday or hour window in the platform time zone refuses a join outside it', async () => {
       const s = service();
       // NOW is Saturday 12:00 UTC.

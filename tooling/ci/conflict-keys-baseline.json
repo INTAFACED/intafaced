@@ -22,9 +22,8 @@
       "table": "participations",
       "target": "(participation_key)",
       "constraint": "participations_one_per_account",
-      "verdict": "race",
-      "issue": 8905,
-      "why": "participation_key is `campaign:join:<campaignId>:<accountId>` (campaigns.ts:613), so it is 1:1 with (campaign_id, account_id). For non-competition campaigns only `FOR SHARE` on the campaign row is held (campaigns.ts:1750), which does not serialise; two Join presses at once both pass the existence checks (1744, 1753) and the loser can raise 23505 participations_one_per_account instead of getting the winner's row. Competition joins are safe (advisory lock at 1776 plus re-check)."
+      "verdict": "safe",
+      "why": "join runs in transaction() at its default SERIALIZABLE isolation with 5 attempts (campaigns.ts join; packages/db/src/connection.ts). Two joins at once for one account clash on participations_one_per_account, but under SERIALIZABLE Postgres reports a unique clash with a concurrent insert as 40001, which transaction() retries; the retry reads the winner's row and returns it (created: false). Checked for #8905: 300 rounds of 8 joins at once raised nothing; the same test with read committed raised 23505 participations_one_per_account, and with SERIALIZABLE but one attempt raised 40001. campaigns.pg.test.ts 'joins pressed at once' keeps it."
     },
     {
       "file": "services/svc-campaigns/src/campaigns.ts",
