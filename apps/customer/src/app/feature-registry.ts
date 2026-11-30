@@ -852,13 +852,24 @@ export const features: readonly Feature[] = [
   },
   {
     id: 'owner-blank-pages',
-    label: 'Trading rulebook, support chat and the money mule policy',
-    paths: ['/rulebook', '/support/chat', '/help/mule-policy'],
+    label: 'Trading rulebook and support chat',
+    paths: ['/rulebook', '/support/chat'],
     status: 'blocked',
-    reason:
-      'Owner values not set: the published rulebook, support hours and the mule policy wording, so each page says it is blank or shows TEST text',
-    unlock: 'the owner publishes the rulebook and the mule policy, and sets support hours',
+    reason: 'Owner values not set: the published rulebook and support hours, so each page says it is blank or shows TEST text',
+    unlock: 'the owner publishes the rulebook and sets support hours',
     tab: 'public',
+  },
+  {
+    id: 'mule-policy',
+    label: 'Money mule policy',
+    paths: ['/help/mule-policy'],
+    status: 'live',
+    reason:
+      "svc-support serves the owner's mule policy (support.safety.mulePolicy); with none published the page says so in place of any words of ours, and its ways to report a mule or a scam work either way",
+    unlock: 'already live',
+    tab: 'public',
+    checked:
+      "2026-11-30, Real-app journeys run 14417 on main (J-support-public-20 #6 opened it and followed its Contact support link; J-bank-18 #3 checks the owner's wording and the not-published notice).",
   },
   {
     id: 'chain-protocol',

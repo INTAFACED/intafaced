@@ -233,7 +233,7 @@ describe("the beta's menus", () => {
     expect(betaOffFeatureFor('/oauth/authorize')?.id).toBe('oauth-apps');
   });
 
-  it('shows Official channels (/help/official-channels) on the beta while keeping Rulebook, Support chat and Money mule policy blocked (J-identity-13 #1)', () => {
+  it('shows Official channels (/help/official-channels) on the beta while keeping Rulebook and Support chat blocked (J-identity-13 #1)', () => {
     const betaList = betaRoomList(betaScreens.rooms, rooms);
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaList);
     expect(shownRooms.has('/help/official-channels')).toBe(true);
@@ -242,7 +242,7 @@ describe("the beta's menus", () => {
     expect(isHiddenPath('/help/official-channels')).toBe(false);
     expect(allServices().flatMap((group) => group.rooms.map((room) => room.path))).toContain('/help/official-channels');
     expect(searchRooms('official channels', 'Personal').map((room) => room.path)).toContain('/help/official-channels');
-    for (const blockedPath of ['/rulebook', '/support/chat', '/help/mule-policy']) {
+    for (const blockedPath of ['/rulebook', '/support/chat']) {
       expect(betaOffFeatureFor(blockedPath)?.id, blockedPath).toBe('owner-blank-pages');
       expect(isHiddenPath(blockedPath), blockedPath).toBe(true);
     }
