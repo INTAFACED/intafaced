@@ -248,7 +248,7 @@ const takeGate = createTakeGate({
 });
 
 const actionApprovals = env.IDENTITY_URL
-  ? createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET)
+  ? createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey)
   : unwiredApprovalConsumer();
 
 // P-trade-orders-07: a take is confirmed with identity's single-use same-person approval; without IDENTITY_URL
