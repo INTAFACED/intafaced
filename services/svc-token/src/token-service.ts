@@ -659,6 +659,17 @@ function describeDuration(ms: number): string {
     .join(' ');
 }
 
+interface YieldWindowHeader {
+  total: Amount;
+  split: string | null;
+}
+
+function windowSplit(byModule: ReadonlyMap<string, Amount>): string {
+  return JSON.stringify(
+    [...byModule.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([module, amount]) => [module, formatAmount(amount)]),
+  );
+}
+
 /** One frozen line of a yield window's plan: who is owed what, and whether it has posted. */
 export interface YieldPlanRow {
   userId: string;
@@ -1697,7 +1708,7 @@ export class TokenService {
     // An empty settlement still claims the header so a later stake cannot
     // re-plan the same window id (0004). Sweep after claim so a re-run with a
     // mismatched total refuses before moving more fees.
-    const plan = await this.planYieldWindow(input.windowId, total);
+    const plan = await this.planYieldWindow({ windowId: input.windowId, total, split: windowSplit(byModule) });
 
     for (const [module, amount] of byModule) {
       await this.ledger.post(
@@ -1791,10 +1802,15 @@ export class TokenService {
    * and the pro-rata answer at first claim, so asking twice cannot give two
    * answers (including the empty answer).
    */
-  private async planYieldWindow(windowId: string, total: Amount): Promise<{ rows: YieldPlanRow[]; skipped: number }> {
+  private async planYieldWindow(window: {
+    windowId: string;
+    total: Amount;
+    split: string;
+  }): Promise<{ rows: YieldPlanRow[]; skipped: number }> {
+    const { windowId, total, split } = window;
     const existingHeader = await this.readYieldWindowHeader(this.sql, windowId);
     if (existingHeader !== null) {
-      this.assertWindowTotal(windowId, existingHeader, total);
+      this.assertSameWindow(existingHeader, window);
       return { rows: await this.readYieldPlan(this.sql, windowId), skipped: 0 };
     }
 
@@ -1808,15 +1824,15 @@ export class TokenService {
 
         const racedHeader = await this.readYieldWindowHeader(tx, windowId);
         if (racedHeader !== null) {
-          this.assertWindowTotal(windowId, racedHeader, total);
+          this.assertSameWindow(racedHeader, window);
           return { rows: await this.readYieldPlan(tx, windowId), skipped: 0 };
         }
 
         // Header first — even when nobody is staked — so the empty answer is
         // frozen before any fee movement and before any late joiner can appear.
         await tx`
-          INSERT INTO token.yield_windows (window_id, total_amount)
-          VALUES (${windowId}, ${formatAmount(total)}::numeric)
+          INSERT INTO token.yield_windows (window_id, total_amount, sources)
+          VALUES (${windowId}, ${formatAmount(total)}::numeric, ${split})
         `;
 
         const stakes = await tx<Array<{ id: string; user_id: string; amount: string; tier: StakeTier; multiplier_bps: string }>>`
@@ -1896,12 +1912,12 @@ export class TokenService {
     );
   }
 
-  private async readYieldWindowHeader(sql: Queryable, windowId: string): Promise<Amount | null> {
-    const rows = await sql<Array<{ total_amount: string }>>`
-      SELECT total_amount FROM token.yield_windows WHERE window_id = ${windowId}
+  private async readYieldWindowHeader(sql: Queryable, windowId: string): Promise<YieldWindowHeader | null> {
+    const rows = await sql<Array<{ total_amount: string; sources: string | null }>>`
+      SELECT total_amount, sources FROM token.yield_windows WHERE window_id = ${windowId}
     `;
     const row = rows[0];
-    return row ? parseAmount(row.total_amount) : null;
+    return row ? { total: parseAmount(row.total_amount), split: row.sources } : null;
   }
 
   private async readYieldPlan(sql: Queryable, windowId: string): Promise<YieldPlanRow[]> {
@@ -1920,11 +1936,19 @@ export class TokenService {
    * Paying a frozen plan (or re-planning) against a different figure would
    * answer a request nobody made. Same reasoning as `bank.loan_principal_mismatch`.
    */
-  private assertWindowTotal(windowId: string, claimed: Amount, total: Amount): void {
-    if (claimed !== total) {
+  private assertSameWindow(claimed: YieldWindowHeader, window: { windowId: string; total: Amount; split: string }): void {
+    const { windowId, total, split } = window;
+    if (claimed.total !== total) {
       throw new TokenError(
-        `Window ${windowId} was already claimed for ${formatAmount(claimed)} ${this.assetId}, but this call names ` +
+        `Window ${windowId} was already claimed for ${formatAmount(claimed.total)} ${this.assetId}, but this call names ` +
           `${formatAmount(total)} — a re-run must carry the same revenue. Use a new window id to distribute a different amount`,
+        'token.yield_window_mismatch',
+      );
+    }
+    if (claimed.split !== split) {
+      throw new TokenError(
+        `Window ${windowId} was already claimed from ${claimed.split ?? 'an unrecorded split'}, but this call names ` +
+          `${split} — a re-run must sweep the same modules for the same amounts. Use a new window id for other revenue`,
         'token.yield_window_mismatch',
       );
     }
