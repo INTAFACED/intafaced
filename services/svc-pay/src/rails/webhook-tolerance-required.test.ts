@@ -3,7 +3,7 @@ import { BankTransferSandboxAdapter } from './bank-transfer-sandbox.js';
 import { CardSandboxAdapter } from './card-sandbox.js';
 import { MemoryChain } from './chain-port.js';
 import { CryptoNativeAdapter } from './crypto-native.js';
-import { WebhookToleranceUnsetError, verifySignature, signPayload } from './webhook-signature.js';
+import { verifySignature, signPayload } from './webhook-signature.js';
 
 /**
  * A webhook rail with no replay window would accept a delivery of any age, because `age > undefined` is never true.
@@ -12,6 +12,9 @@ import { WebhookToleranceUnsetError, verifySignature, signPayload } from './webh
  */
 
 const SECRET = 'webhook-tolerance-required-secret-32-chars';
+/** The typed refusal, read by its name and code so this file loads on code that has none. */
+const UNSET = expect.objectContaining({ name: 'WebhookToleranceUnsetError', code: 'pay.webhook_tolerance_unset' });
+
 const BAD_WINDOWS: readonly unknown[] = [undefined, null, 0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '300'];
 
 const builders = {
@@ -31,7 +34,7 @@ describe('a webhook rail refuses to build without a positive replay window', () 
   for (const [rail, build] of Object.entries(builders)) {
     it(`${rail} refuses a missing or non-positive window with a typed error`, () => {
       for (const window of BAD_WINDOWS) {
-        expect(() => build(window), `${rail} with ${String(window)}`).toThrow(WebhookToleranceUnsetError);
+        expect(() => build(window), `${rail} with ${String(window)}`).toThrow(UNSET);
       }
       expect(build(300).id).toBe(rail);
     });

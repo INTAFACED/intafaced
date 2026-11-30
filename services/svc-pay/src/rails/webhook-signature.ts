@@ -46,7 +46,7 @@ export interface SignatureCheck {
 }
 
 /** A webhook rail built with no positive replay window: it would accept a delivery of any age, so it refuses to build. */
-export class WebhookToleranceUnsetError extends Error {
+class WebhookToleranceUnsetError extends Error {
   readonly code = 'pay.webhook_tolerance_unset';
   constructor(readonly given: unknown) {
     super(

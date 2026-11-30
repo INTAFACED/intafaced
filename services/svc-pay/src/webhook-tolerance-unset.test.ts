@@ -6,7 +6,6 @@ import { payEnv } from './env.testkit.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { MemoryChain } from './rails/chain-port.js';
 import { CryptoNativeAdapter } from './rails/crypto-native.js';
-import { WebhookToleranceUnsetError } from './rails/webhook-signature.js';
 
 /**
  * Owner signed-webhook replay window is refuse-closed when unset.
@@ -65,7 +64,8 @@ describe('PAY_WEBHOOK_TOLERANCE_SECONDS unset refuse', () => {
     const cryptoOptions = { chain: new MemoryChain(), secret, minConfirmations: 6, toleranceSeconds: 300, now: () => now };
     Reflect.deleteProperty(cardOptions, 'toleranceSeconds');
     Reflect.deleteProperty(cryptoOptions, 'toleranceSeconds');
-    expect(() => new CardSandboxAdapter(cardOptions)).toThrow(WebhookToleranceUnsetError);
-    expect(() => new CryptoNativeAdapter(cryptoOptions)).toThrow(WebhookToleranceUnsetError);
+    const unset = expect.objectContaining({ name: 'WebhookToleranceUnsetError', code: 'pay.webhook_tolerance_unset' });
+    expect(() => new CardSandboxAdapter(cardOptions)).toThrow(unset);
+    expect(() => new CryptoNativeAdapter(cryptoOptions)).toThrow(unset);
   });
 });
