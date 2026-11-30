@@ -1434,6 +1434,33 @@ fn a_refused_reverse_post_is_posted_again_on_the_same_key_after_the_deadline() {
     );
 }
 
+#[test]
+fn reopening_a_failed_purchase_clears_the_previous_failure() {
+    let w = world!();
+    w.course();
+    let p = w.purchases();
+    p.buy(L, "perps-101", WALLET, now()).unwrap();
+    w.chain.mine(&pay_hash(), &[], true);
+    let failed = p.submit_payment(L, &key(), &pay_hash(), now()).unwrap();
+    assert_eq!(s(&failed, "purchase.state").as_deref(), Some("failed"));
+    assert_eq!(
+        s(&failed, "purchase.failure").as_deref(),
+        Some("payment_reverted")
+    );
+    let reopened = p.buy(L, "perps-101", WALLET, now()).unwrap();
+    assert_eq!(
+        s(&reopened, "purchase.state").as_deref(),
+        Some("awaiting_signature")
+    );
+    assert_eq!(*at(&reopened, "purchase.failure"), Json::Null);
+    w.pay(&other_hash(), 2_500_000, WALLET, RECEIVER);
+    w.chain.advance(1);
+    let posted = p.submit_payment(L, &key(), &other_hash(), now()).unwrap();
+    assert_eq!(s(&posted, "purchase.state").as_deref(), Some("posted"));
+    assert_eq!(s(&posted, "purchase.grant").as_deref(), Some("granted"));
+    assert_eq!(*at(&posted, "purchase.failure"), Json::Null);
+}
+
 /// A poster whose ledger call outlives the deadline writes no failure onto a purchase a second poster has since posted.
 #[test]
 fn a_late_failed_post_does_not_overwrite_an_already_posted_purchase() {

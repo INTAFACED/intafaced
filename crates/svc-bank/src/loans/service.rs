@@ -1064,7 +1064,7 @@ pub fn abandon_pending(d: &Deps<'_>, loan_id: &str) -> Result<Abandoned, Refusal
                 draw_ledger_tx_id: None,
             });
         }
-        let tx = release_collateral(d, &l, held, None).map_err(Fail::refusal)?;
+        let tx = release_collateral(d, &l, held).map_err(Fail::refusal)?;
         close()?;
         Ok(Abandoned {
             released: held,
@@ -1315,59 +1315,77 @@ fn lock_collateral(
 
 /// A closing release of everything held (`releaseCollateral(loan, held)`).
 pub fn release_collateral_closing(d: &Deps<'_>, l: &Loan, held: Amount) -> Result<String, Refusal> {
-    release_collateral(d, l, held, None).map_err(Fail::refusal)
+    release_collateral(d, l, held).map_err(Fail::refusal)
 }
 
-/// `releaseCollateral` with no event id: a closing release at `sequence` (MAX+1 when none is named).
-fn release_collateral(
-    d: &Deps<'_>,
-    l: &Loan,
-    amount: Amount,
-    sequence: Option<i64>,
-) -> Result<String, Fail> {
-    let seq = match sequence {
-        Some(s) => s,
-        None => with(d.store, |c| {
-            next_sequence(c, "loan_collateral_events", &l.id, "sequence")
-        })?,
-    };
-    #[allow(clippy::cast_possible_truncation, reason = "an int4 column")]
-    let s32 = seq as i32;
+/// `releaseCollateral` with no event id: a closing release, claimed under the loan row lock at MAX+1 like every other
+/// collateral event, so it never lands on a named release's sequence or adopts its row (#11801). What it releases must
+/// still be free under the lock (held on the ledger less pending releases), else `bank.loan_collateral_short`: of two
+/// at once, one posts. A clash on `(loan_id, sequence)` takes the next sequence, as `lock_collateral` does.
+fn release_collateral(d: &Deps<'_>, l: &Loan, amount: Amount) -> Result<String, Fail> {
+    let seq = std::cell::Cell::new(0_i64);
     driven_post(
         d,
         "loan_collateral_events",
         |tx| {
-            let rows = tx
-                .query(
-                    "INSERT INTO bank.loan_collateral_events (loan_id, sequence, direction, amount)
-                     VALUES ($1::text::uuid, $2, 'release', $3::text::numeric)
-                     ON CONFLICT (loan_id, sequence) DO NOTHING
-                     RETURNING id::text, ledger_tx_id",
-                    &[&l.id, &s32, &format_amount(amount)],
-                )
-                .map_err(|e| pg(&e))?;
-            if let Some(r) = rows.first() {
-                return Ok(Claim::Claimed {
-                    id: r.try_get(0).map_err(|e| pg(&e))?,
-                });
+            tx.execute(
+                "SELECT id FROM bank.loans WHERE id = $1::text::uuid FOR UPDATE",
+                &[&l.id],
+            )
+            .map_err(|e| pg(&e))?;
+            // Under the lock, what the caller read must still be free: a closing release or a named release that
+            // claimed first has already taken it, and a second post of the same amount under a new key would overdraw.
+            let reserved = pending_releases(tx, &l.id, None)?;
+            let ledger_held = collateral_of(d, l)?;
+            let free = if ledger_held > reserved {
+                ledger_held - reserved
+            } else {
+                Amount::ZERO
+            };
+            if amount > free {
+                return Err(refuse(
+                    "bank.loan_collateral_short",
+                    format!(
+                        "Loan {} holds {} {} free to release, not {}: another release claimed it first",
+                        l.id,
+                        format_amount(free),
+                        l.collateral_asset_id,
+                        format_amount(amount)
+                    ),
+                ));
             }
-            let r = tx
-                .query_one(
-                    "SELECT id::text, ledger_tx_id FROM bank.loan_collateral_events WHERE loan_id = $1::text::uuid AND sequence = $2",
-                    &[&l.id, &s32],
-                )
-                .map_err(|e| pg(&e))?;
-            Ok(Claim::Existing {
-                id: r.try_get(0).map_err(|e| pg(&e))?,
-                ledger_tx: r.try_get(1).map_err(|e| pg(&e))?,
-            })
+            for _ in 0..5 {
+                let next = next_sequence(tx, "loan_collateral_events", &l.id, "sequence")?;
+                #[allow(clippy::cast_possible_truncation, reason = "an int4 column")]
+                let s32 = next as i32;
+                let rows = tx
+                    .query(
+                        "INSERT INTO bank.loan_collateral_events (loan_id, sequence, direction, amount)
+                         VALUES ($1::text::uuid, $2, 'release', $3::text::numeric)
+                         ON CONFLICT DO NOTHING
+                         RETURNING id::text",
+                        &[&l.id, &s32, &format_amount(amount)],
+                    )
+                    .map_err(|e| pg(&e))?;
+                if let Some(r) = rows.first() {
+                    seq.set(next);
+                    return Ok(Claim::Claimed {
+                        id: r.try_get(0).map_err(|e| pg(&e))?,
+                    });
+                }
+            }
+            Err(Refusal::Other(format!(
+                "Closing release on loan {} found no free sequence after 5 tries",
+                l.id
+            )))
         },
         || {
+            let s = seq.get();
             post(
                 d,
                 "loanCollateralRelease",
-                &collateral_input(l, amount, seq),
-                &release_key(&l.id, seq),
+                &collateral_input(l, amount, s),
+                &release_key(&l.id, s),
                 true,
             )
         },
@@ -2179,7 +2197,7 @@ pub fn release_settled(d: &Deps<'_>, loan_id: &str) -> Result<(Amount, Option<St
     if held <= Amount::ZERO {
         return Ok((Amount::ZERO, None));
     }
-    let tx = release_collateral(d, &l, held, None).map_err(Fail::refusal)?;
+    let tx = release_collateral(d, &l, held).map_err(Fail::refusal)?;
     with(d.store, |c| {
         c.execute(
             "UPDATE bank.loans SET status = 'repaid', closed_at = COALESCE(closed_at, now()), updated_at = now()
@@ -2250,7 +2268,7 @@ pub fn close_repaid(d: &Deps<'_>, l: &Loan, now: Instant) -> Result<(), Refusal>
     redrive_pending_releases(d, l)?;
     let held = collateral_of(d, l)?;
     if held > Amount::ZERO {
-        release_collateral(d, l, held, None).map_err(Fail::refusal)?;
+        release_collateral(d, l, held).map_err(Fail::refusal)?;
     }
     with(d.store, |c| {
         c.execute(

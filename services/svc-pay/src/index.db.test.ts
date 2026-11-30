@@ -402,7 +402,8 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
       });
       // The approvals are the identity approval client, the same one the pay router consumes.
       const approvals = one('createIdentityApprovalClient');
-      expect(approvals.args).toEqual([IDENTITY_URL, BOOT_INTERNAL_SECRET]);
+      // Third: the service's S2S key; this boot sets no S2S mode, so the call stays on the shared secret alone.
+      expect(approvals.args).toEqual([IDENTITY_URL, BOOT_INTERNAL_SECRET, undefined]);
       expect(ns.registries).toEqual({ sql, approvals: approvals.result });
       expect(router[5]).toBe(approvals.result);
       // Receipt places come from the ledger's published asset registry.
