@@ -668,7 +668,7 @@ export function Sheet({
       aria-describedby={description ? descriptionId : undefined}
       onClose={alert ? undefined : onClose}
       onCancel={(e) => {
-        if (alert) e.preventDefault();
+        e.preventDefault();
         onClose();
       }}
     >
