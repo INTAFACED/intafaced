@@ -33,6 +33,7 @@ const PAYMENT = {
   capturedAmount: '10.5',
   refundedAmount: '0',
   createdAt: '2026-10-15T00:00:00.000Z',
+  customerRef: null,
 };
 const APPROVAL = {
   approvalId: 'cc000001-0000-4000-8000-000000000001',
