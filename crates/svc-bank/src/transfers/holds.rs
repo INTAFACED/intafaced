@@ -611,7 +611,7 @@ fn place(d: &Deps<'_>, row: &Hold, now: Instant) -> Result<(), Refusal> {
     if claimed.is_empty() {
         return Ok(());
     }
-    let tx_id = match d.post_customer("payReceivedHold", &hold_input(row), &key) {
+    let tx_id = match super::post_customer(d, "payReceivedHold", &hold_input(row), &key) {
         Ok(tx) => tx.id,
         Err(err) => match d.ledger.tx_by_key(&key).map_err(Refusal::Other)? {
             Some(booked) => booked.id,
@@ -686,14 +686,12 @@ fn mark_lapsed(d: &Deps<'_>, transfer_id: &str, now: Instant, why: &str) -> Resu
 }
 
 fn finish(d: &Deps<'_>, row: &Hold, now: Instant) -> Result<Hold, Refusal> {
-    let (recipe, key, done) = match row.state.as_str() {
+    let (key, done) = match row.state.as_str() {
         "releasing" => (
-            "payReceivedRelease",
             format!("pay.recv.release:{}", row.transfer_id.trim()),
             "released",
         ),
         "returning" => (
-            "payReceivedReturn",
             format!("pay.recv.return:{}", row.transfer_id.trim()),
             "returned",
         ),
@@ -718,7 +716,18 @@ fn finish(d: &Deps<'_>, row: &Hold, now: Instant) -> Result<Hold, Refusal> {
             Json::str(row.payer_user_id.clone()),
         ));
     }
-    let tx_id = match d.post_customer(recipe, &Json::Object(input), &key) {
+    // Each recipe is named in this call, so `pnpm scan:custody` reads it.
+    let posted = super::post_customer(
+        d,
+        if done == "returned" {
+            "payReceivedReturn"
+        } else {
+            "payReceivedRelease"
+        },
+        &Json::Object(input),
+        &key,
+    );
+    let tx_id = match posted {
         Ok(tx) => tx.id,
         Err(err) => match d.ledger.tx_by_key(&key).map_err(Refusal::Other)? {
             Some(booked) => booked.id,

@@ -4,7 +4,7 @@
 //! step-up on money out (`step_up`), when an order's occurrences fall (`calendar`), what the slice asks of svc-identity
 //! and the bus (`ports`, `notices`), and the calls (`router`).
 //!
-//! Money moves only through svc-ledger's recipe door, asked through [`Deps::post_customer`] (never
+//! Money moves only through svc-ledger's recipe door, asked through [`post_customer`] (never
 //! `spaces::ports::Ledger::post_recipe` directly), never by entries assembled here, or through the partner bank that
 //! holds a person's money (`partner::custody`). Every recipe the slice posts moves a customer balance, so with the
 //! custodial layer off (`LEDGER_CUSTODY_LAYER`, AGENTS.md floor 1) each refuses `bank.no_partner_bank` before
@@ -173,25 +173,26 @@ pub fn custody_guard(d: &Deps<'_>) -> Result<(), crate::errors::Refusal> {
     ))
 }
 
-impl Deps<'_> {
-    /// The slice's one door to svc-ledger's recipes: every recipe it posts moves a customer balance, so with the
-    /// custodial layer off the post is refused `bank.no_partner_bank` on the only attempt, before svc-ledger is asked.
-    pub fn post_customer(
-        &self,
-        recipe: &str,
-        input: &service_kit::json::Json,
-        key: &str,
-    ) -> Result<crate::spaces::ports::LedgerTx, crate::spaces::ports::PostFailure> {
-        if self.partner.custody_layer != "on" {
-            return Err(crate::spaces::ports::PostFailure::Coded {
-                code: NO_PARTNER_BANK.to_owned(),
-                message: NO_PARTNER_BANK_MESSAGE.to_owned(),
-                attempts: 1,
-            });
-        }
-        self.ledger.post_recipe(recipe, input, key)
+/// The slice's one door to svc-ledger's recipes: every recipe it posts moves a customer balance, so with the custodial
+/// layer off the post is refused `bank.no_partner_bank` on the only attempt, before svc-ledger is asked. A free function,
+/// so `pnpm scan:custody` reads each recipe named at its calls.
+pub fn post_customer(
+    d: &Deps<'_>,
+    recipe: &str,
+    input: &service_kit::json::Json,
+    key: &str,
+) -> Result<crate::spaces::ports::LedgerTx, crate::spaces::ports::PostFailure> {
+    if d.partner.custody_layer != "on" {
+        return Err(crate::spaces::ports::PostFailure::Coded {
+            code: NO_PARTNER_BANK.to_owned(),
+            message: NO_PARTNER_BANK_MESSAGE.to_owned(),
+            attempts: 1,
+        });
     }
+    d.ledger.post_recipe(recipe, input, key)
+}
 
+impl Deps<'_> {
     /// Where a person's money is read (`spaces::space::Money`).
     pub fn money(&self) -> crate::spaces::space::Money<'_> {
         crate::spaces::space::Money {
