@@ -44,7 +44,8 @@ describe('Approvals queue: the pending list never moves the approve form (#7538)
     const loading = renderToStaticMarkup(<PendingListView out={null} busy onLoad={noop} onPick={noop} />);
     expect(reserved(loaded)?.[1]).toBe('ready');
     expect(reserved(failed)?.[1]).toBe('refused');
-    expect(loaded).toContain('apr-1');
+    expect(loaded).toContain('Approvals waiting for this operator');
+    expect(loaded).toContain('Only the first 50 are listed');
     for (const html of [loaded, failed]) expect(reserved(html)?.[2]).toBe(reserved(loading)?.[2]);
   });
 });
