@@ -18,6 +18,7 @@ import {
   refusalCode,
   restorePasskey,
   registerRetiringMethod,
+  sweepP2p,
   registerSlowMethod,
   retireRetiringMethod,
   holderOf,
@@ -853,8 +854,10 @@ test('J-p2p-01 #7 the buyer ticks the checklist and marks paid; the order moves 
     return res.body.result.data.items.filter((n) => n.kind === 'p2p.trade.fiat_sent' && n.params?.tradeId === state.tradeId);
   };
   await expect.poll(async () => (await notices()).length, { timeout: 30_000 }).toBe(1);
-  // Still one after the next svc-p2p sweep (every 30 s on the stack) has had its chance to hand it over again.
-  await page.waitForTimeout(35_000);
+  // Still one after svc-p2p's next sweep has had its chance to hand it over again: a whole pass, run now, hands nothing
+  // for this order.
+  const pass = await sweepP2p();
+  expect(pass.handed.fiatSentNotices).not.toContain(state.tradeId);
   expect(await notices()).toHaveLength(1);
 });
 

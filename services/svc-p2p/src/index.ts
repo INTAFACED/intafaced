@@ -8,6 +8,7 @@ import { env } from './env.js';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { installP2pS2sRawBody, p2pInternalServiceOf } from './s2s-auth.js';
 import { registerTestAgeDoor, testAgeDoorOpen } from '@intafaced/service-kit';
+import { type SweepPassHanded, registerSweepDoor, sweepPasses } from './sweep-door.js';
 import { ageTakeQuote } from './test-age-door.js';
 import { registerClosureCheck } from './closure/closure-check.js';
 import {
@@ -367,13 +368,7 @@ app.get<{ Params: { userId: string } }>('/internal/reputation/:userId', async (r
 
 // ── The sweeps ───────────────────────────────────────────────────────────────
 
-let sweeping = false;
-
-async function sweep(): Promise<void> {
-  // Never overlap: two concurrent sweeps would contend on the same row locks
-  // and turn a slow ledger into a lock storm.
-  if (sweeping) return;
-  sweeping = true;
+async function sweep(): Promise<SweepPassHanded | null> {
   try {
     const settled = await p2p.sweepSettlements(100);
     const swept = await p2p.sweepDeadlines(undefined, 100);
@@ -381,7 +376,7 @@ async function sweep(): Promise<void> {
     // notice that cannot be read must not cost the settlement and timeout lines below their log, or the purge its run.
     const notices = await p2p.sweepFiatSentNotices(100).catch((err: unknown) => {
       app.log.error({ err, sweep: 'fiat_sent_notice' }, 'p2p buyer-paid notice sweep failed — sellers may not be told yet');
-      return { sent: 0, failures: [] };
+      return { sent: 0, handed: [], failures: [] };
     });
     // Seller reminders the fast path did not hand over, on their own catch for the same reason.
     const reminders = await p2p.sweepReminders(100).catch((err: unknown) => {
@@ -396,7 +391,7 @@ async function sweep(): Promise<void> {
     // Followed-trader notices (a new ad) the fast path did not hand over, on their own catch likewise.
     const followers = await p2p.sweepFollowerNotices(100).catch((err: unknown) => {
       app.log.error({ err, sweep: 'follower_notice' }, 'p2p followed-trader notice sweep failed — followers may not be told yet');
-      return { sent: 0, failures: [] };
+      return { sent: 0, handed: [], failures: [] };
     });
     // Remark-case notices (a reported payment note) the fast path did not hand over, on their own catch likewise.
     const remarks = await p2p.sweepRemarkCases(100).catch((err: unknown) => {
@@ -456,18 +451,22 @@ async function sweep(): Promise<void> {
       const backlog = await p2p.moderationBacklog();
       app.log.warn({ escalated: swept.escalated, backlog }, 'p2p disputes past the moderator SLA — escrow held, awaiting a human ruling');
     }
+    return { fiatSentNotices: notices.handed, followerNotices: followers.handed };
   } catch (err) {
     // Never let a sweep failure kill the interval. The one thing worse than a
     // failing sweep is a sweep that stopped running.
     app.log.error({ err }, 'p2p sweep failed');
-  } finally {
-    sweeping = false;
+    return null;
   }
 }
 
-const sweepTimer = setInterval(() => void sweep(), publishedSweepIntervalSeconds(env.P2P_SWEEP_INTERVAL_SECONDS) * 1000);
+// Never overlap: two concurrent sweeps would contend on the same row locks and turn a slow ledger into a lock storm.
+const sweeps = sweepPasses(sweep);
+registerSweepDoor(app, { secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, pass: sweeps.pass });
+
+const sweepTimer = setInterval(() => void sweeps.tick(), publishedSweepIntervalSeconds(env.P2P_SWEEP_INTERVAL_SECONDS) * 1000);
 sweepTimer.unref();
-await sweep();
+await sweeps.tick();
 
 await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',

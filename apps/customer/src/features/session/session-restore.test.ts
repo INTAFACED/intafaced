@@ -657,6 +657,52 @@ describe('tabs talking over the session channel', () => {
     expect(a.controller.getState().session?.accessToken).toBe('newer');
     a.controller.stop();
   });
+  it('a tab still restoring its session at boot honors a cross-tab sign-out (#9746)', async () => {
+    let respond!: (response: Response) => void;
+    const reply = new Promise<Response>((resolve) => {
+      respond = resolve;
+    });
+    const net = fakeFetch(() => reply);
+    const channel: ChannelLike = { onmessage: null, postMessage() {}, close() {} };
+    const controller = createSessionController({
+      refresher: createSessionRefresher({ fetch: net.fetcher, locks: null, retryDelayMs: 0 }),
+      openChannel: () => channel,
+    });
+    try {
+      const boot = controller.start();
+      expect(net.calls).toHaveLength(1);
+      expect(controller.getState().restoring).toBe(true);
+      channel.onmessage?.({ data: { type: 'logout' } });
+      respond(ok(session('late')));
+      await boot;
+      expect(controller.getState()).toMatchObject({ session: null, restoring: false });
+    } finally {
+      controller.stop();
+    }
+  });
+  it('logout in one tab also signs out a tab whose boot refresh is still in flight (#9746)', async () => {
+    const open = bus();
+    const a = tab(open, () => ok(session('a')));
+    let release!: (response: Response) => void;
+    const reply = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    const b = createSessionController({
+      refresher: createSessionRefresher({ fetch: fakeFetch(() => reply).fetcher, locks: null, retryDelayMs: 0 }),
+      openChannel: open,
+    });
+    try {
+      await a.controller.start();
+      const boot = b.start();
+      await a.controller.logout();
+      release(ok(session('b')));
+      await boot;
+      expect(b.getState()).toMatchObject({ session: null, restoring: false });
+    } finally {
+      a.controller.stop();
+      b.stop();
+    }
+  });
   it('does not broadcast a refresh token, and closes its channel on stop', async () => {
     const posted: unknown[] = [];
     let closed = false;
@@ -815,6 +861,35 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
     expect(controller.getState().session?.accessToken).toBe('main');
     expect(tab.value).toBeNull();
     controller.stop();
+  });
+
+  it('a silent refresh while Use is pending asks again on the new main token, and the tab enters the sub-account', async () => {
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { controller, ask, calls, tab } = build(
+      (n) => ok(session('main' + n, 60_000)),
+      async (main) => {
+        if (main.accessToken === 'main1') await pending;
+        return asked(main);
+      },
+    );
+    try {
+      await controller.start();
+      await vi.advanceTimersByTimeAsync(29_000);
+      const switching = controller.enterSubAccount(SUB);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(calls).toHaveLength(2);
+      release();
+      const result = await switching;
+      expect(result.ok).toBe(true);
+      expect(ask.mock.calls.map(([main]) => main.accessToken)).toEqual(['main1', 'main2']);
+      expect(controller.getState().session).toMatchObject({ accessToken: 'sub-of-main2', subAccountId: SUB });
+      expect(tab.value).toEqual({ userId: USER, subAccountId: SUB });
+    } finally {
+      controller.stop();
+    }
   });
 
   it('a silent refresh keeps acting as the sub-account on the rotated token; other tabs get the main token only', async () => {
