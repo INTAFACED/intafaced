@@ -84,7 +84,9 @@ impl Fetch for PayDoor {
         Ok(if auth.service.as_deref() == Some("svc-bank") {
             HttpResponse {
                 status: 200,
-                body: format!(r#"{{"addresses":[{{"withdrawalId":"{W1}","address":"{ADDRESS}"}}]}}"#),
+                body: format!(
+                    r#"{{"addresses":[{{"withdrawalId":"{W1}","address":"{ADDRESS}"}}]}}"#
+                ),
             }
         } else {
             HttpResponse {
@@ -95,17 +97,24 @@ impl Fetch for PayDoor {
     }
 }
 
-/// The addresses the wired client reads, svc-bank signing with `s2s` and svc-pay judging under `door_mode`.
+/// The addresses the wired client reads, svc-bank signing with `s2s` and the shared `secret` (the environment's must
+/// be set; the signer's may be blank) and svc-pay judging under `door_mode`.
 fn read_through_wiring(
     secret: &str,
     s2s: Option<(Arc<ServiceSigner>, Mode)>,
     door_mode: Mode,
 ) -> Option<BTreeMap<String, String>> {
     let source: BTreeMap<String, String> = [
-        ("EDGE_PRINCIPAL_SECRET", "placeholder-bank-env-parity-edge-secret-long"),
-        ("INTERNAL_SERVICE_SECRET", secret),
+        (
+            "EDGE_PRINCIPAL_SECRET",
+            "placeholder-bank-env-parity-edge-secret-long",
+        ),
+        ("INTERNAL_SERVICE_SECRET", SECRET),
         ("APP_ENV", "test"),
-        ("DATABASE_URL", "postgres://bank:bank@localhost:5432/bank_test"),
+        (
+            "DATABASE_URL",
+            "postgres://bank:bank@localhost:5432/bank_test",
+        ),
         ("DATABASE_POOL_MAX", "4"),
         ("TRANSFER_BATCH_SIZE", "200"),
         ("LOAN_QUOTE_ASSET_ID", "USDC"),
@@ -113,7 +122,6 @@ fn read_through_wiring(
         ("PAY_URL", "http://pay.internal"),
     ]
     .iter()
-    .filter(|(_, v)| !v.is_empty())
     .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
     .collect();
     let env = svc_bank::env::load(&source).map_err(|e| e.message).unwrap();
@@ -145,4 +153,26 @@ fn reads_a_withdrawal_address_from_svc_pay_in_keypair_mode() {
         read_through_wiring(SECRET, Some((bank_signer(), Mode::Keypair)), Mode::Keypair),
         answer()
     );
+}
+
+#[test]
+fn reads_it_in_dual_mode_and_with_the_shared_secret_alone_while_svc_pay_takes_it() {
+    assert_eq!(
+        read_through_wiring(SECRET, Some((bank_signer(), Mode::Dual)), Mode::Dual),
+        answer()
+    );
+    assert_eq!(read_through_wiring(SECRET, None, Mode::Dual), answer());
+}
+
+#[test]
+fn a_key_signs_even_with_no_shared_secret_set() {
+    assert_eq!(
+        read_through_wiring("", Some((bank_signer(), Mode::Keypair)), Mode::Keypair),
+        answer()
+    );
+}
+
+#[test]
+fn the_shared_secret_alone_is_refused_in_keypair_mode_and_answers_none() {
+    assert_eq!(read_through_wiring(SECRET, None, Mode::Keypair), None);
 }
