@@ -150,7 +150,12 @@ export class RewardPayer {
     return { sent, paid };
   }
 
-  /** Owed, paid-form USDC rewards whose hold ended with the account active (or had none), with no payment yet. */
+  /**
+   * Owed, paid-form USDC rewards whose hold ended with the account active (or had none), with no payment yet. Ones not yet
+   * looked at (no reason) come first, oldest first; ones already waiting (wallet short, no wallet, unpayable, frozen) follow,
+   * the one looked at longest ago first. Every look at a waiting reward moves it to the back (`waitWith`), so rewards that
+   * wait never fill the batch and crowd out payable ones behind them.
+   */
   private due(limit: number) {
     return this.sql<DueRow[]>`
       SELECT i.reward_key, i.campaign_id, i.amount::text AS amount, i.pay_to_wallet, i.reason
@@ -160,7 +165,8 @@ export class RewardPayer {
         AND (i.hold_until IS NULL
           OR EXISTS (SELECT 1 FROM campaigns.redemption_attempts a WHERE a.reward_key = i.reward_key AND a.outcome = 'released'))
         AND NOT EXISTS (SELECT 1 FROM campaigns.reward_payments p WHERE p.reward_key = i.reward_key)
-      ORDER BY i.owed_at, i.reward_key LIMIT ${limit}`;
+      ORDER BY (i.reason IS NOT NULL), CASE WHEN i.reason IS NULL THEN i.owed_at ELSE i.updated_at END, i.reward_key
+      LIMIT ${limit}`;
   }
 
   private async payDue(limit: number): Promise<number> {
@@ -223,9 +229,17 @@ export class RewardPayer {
     return sent;
   }
 
-  /** Keeps a due reward owed with the reason it waits; a log line only when the reason changes and `outcome` is given. */
+  /**
+   * Keeps a due reward owed with the reason it waits; a log line only when the reason changes and `outcome` is given. Its
+   * `updated_at` is moved on every look, so it goes to the back of the due list (`due`).
+   */
   private async waitWith(r: DueRow, reason: string, outcome: 'refused' | null): Promise<void> {
-    if (r.reason === reason) return;
+    if (r.reason === reason) {
+      await this.sql`
+        UPDATE campaigns.reward_intents SET updated_at = now()
+        WHERE reward_key = ${r.reward_key} AND state = 'owed' AND reason = ${reason}`;
+      return;
+    }
     await transaction(this.sql, async (tx) => {
       const changed = await tx`
         UPDATE campaigns.reward_intents SET reason = ${reason}, updated_at = now()
