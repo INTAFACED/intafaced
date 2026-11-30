@@ -512,6 +512,7 @@ describe('Business Pay authority boundary', () => {
               capturedAmount: '0',
               refundedAmount: '0',
               createdAt: '2026-10-07T12:00:00Z',
+              customerRef: null,
               pricingSnapshot: null,
               failure: null,
               attempts: [],

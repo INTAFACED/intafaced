@@ -245,6 +245,44 @@ fn counts_completed_enrolled_and_not_enrolled_as_the_learner_goes_and_issues_the
     );
 }
 
+/// Two programme reads at once for a learner who has just finished it (#8907): both issue, one insert wins, and the
+/// other must read the winner's grant, never fail with `23505` on `cert_grants_idempotency_uq`.
+#[test]
+fn reads_racing_to_issue_the_programme_certificate_all_answer_the_one_grant() {
+    let Some((db, st)) = store() else { return };
+    save(&st, Some(4), &[], t0()).unwrap();
+    const READS: usize = 8;
+    for round in 0..25_u32 {
+        let user = format!("{round:08x}-0000-4000-8000-000000000907");
+        for path in ["markets", "builder", "sovereign"] {
+            finish(&db, path, &user);
+        }
+        let gate = std::sync::Barrier::new(READS);
+        let answers: Vec<Result<Json, String>> = std::thread::scope(|scope| {
+            let reads: Vec<_> = (0..READS)
+                .map(|_| {
+                    scope.spawn(|| {
+                        let own = Store::Pool(db.pool());
+                        gate.wait();
+                        programmes::programme(&own, &user, "trader-path", t0())
+                            .map_err(|e| format!("{e:?}"))
+                    })
+                })
+                .collect();
+            reads.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        let held = db.texts(&format!(
+            "SELECT public_id::text FROM academy.cert_grants WHERE user_id = '{user}' AND cert_id = '{CERT}'"
+        ));
+        assert_eq!(held.len(), 1, "round {round}: one grant row");
+        for a in answers {
+            let done = a.unwrap_or_else(|e| panic!("round {round}: {e}"));
+            assert_eq!(s(&done, "certificate.state"), "earned", "round {round}");
+            assert_eq!(s(&done, "certificate.publicId"), held[0], "round {round}");
+        }
+    }
+}
+
 #[test]
 fn issues_on_the_next_read_when_the_completion_could_not_and_an_undo_after_the_issue_keeps_the_certificate()
  {

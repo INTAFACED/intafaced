@@ -2257,6 +2257,7 @@ function toPaymentOut(view: Awaited<ReturnType<PayService['getPayment']>>): Omit
     capturedAmount: formatAmount(view.capturedAmount),
     refundedAmount: formatAmount(view.refundedAmount),
     createdAt: view.createdAt.toISOString(),
+    customerRef: view.customerRef,
   };
 }
 

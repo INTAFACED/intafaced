@@ -97,7 +97,8 @@ export function Ticket({
   const [typedSize, setSize] = useState('');
   const [fromRisk, setFromRisk] = useState(false);
   const [risk, setRisk] = useState('');
-  const [price, setPrice] = useState('');
+  const [typedPrice, setPrice] = useState('');
+  const [priceTyped, setPriceTyped] = useState(false);
   const [adjustPrice, setAdjustPrice] = useState(false);
   const [marginAsset, setMarginAsset] = useState(market.quoteAsset);
   const [takeProfit, setTakeProfit] = useState('');
@@ -167,6 +168,11 @@ export function Ticket({
     best.data && best.data.slippageCapBps.known
       ? slippageLimit(on, best.data.value, best.data.slippageCapBps.value, market.tickSize)
       : null;
+  const price = type === 'market' && !priceTyped && typedPrice === '' ? (marketBound(side) ?? '') : typedPrice;
+  const resetPrice = (next: string) => {
+    setPrice(next);
+    setPriceTyped(false);
+  };
   // Size from my risk (desk A, from desk B; J-derivatives-34 #1 #2): a limit enters at its price, a market order at its
   // worst price (the bound it may fill at), so the loss at the stop is never more than the person typed. The fees are the
   // venue's published rates and our builder fee, on the way in and on the way out.
@@ -227,18 +233,19 @@ export function Ticket({
       return setProblem(t('Margin mismatch', { symbol: market.symbol, settle: market.quoteAsset, asset: marginAsset }));
     if (label.trim() !== '' && !ORDER_LABEL.test(label.trim())) return setProblem(t('Label bad'));
     if (!size.trim()) return setProblem(v('Enter amount'));
-    // A market order with its worst price left blank goes at the bound; the review names it either way.
-    const typed = type === 'market' && !price.trim() ? (marketBound(side) ?? '') : price;
-    if (typed !== price) setPrice(typed);
+    // A blank worst price goes at the bound, from this fresh read when the poll has not answered; the review names it.
+    // A market order's worst price on the wrong side of the best price it meets cannot fill: refused before it is sent.
+    const now = type === 'market' ? await venue.bestPrices(market.symbol) : null;
+    const freshBound =
+      now?.ok && now.data.slippageCapBps.known ? slippageLimit(side, now.data.value, now.data.slippageCapBps.value, market.tickSize) : null;
+    const typed = type === 'market' && !price.trim() ? (marketBound(side) ?? freshBound ?? '') : price;
+    if (typed !== typedPrice) setPrice(typed);
     if (!typed.trim()) return setProblem(v('Enter price'));
     if (!onStep(size, market.lotSize)) return setProblem(v('Not a step', { field: v('Amount'), step: market.lotSize }));
     if (!onStep(typed, market.tickSize)) return setProblem(v('Not a step', { field: v('Price'), step: market.tickSize }));
 
     const askedSize = canonicalDecimal(size);
     const askedPrice = canonicalDecimal(typed);
-    // A market order's worst price on the wrong side of the best price it meets cannot fill: refused before it is sent.
-    // The best price is read fresh here, not from the last poll; with no read, the review still names the worst price.
-    const now = type === 'market' ? await venue.bestPrices(market.symbol) : null;
     const meets = now?.ok ? (side === 'buy' ? now.data.value.ask : now.data.value.bid) : null;
     if (meets && (side === 'buy' ? parseAmount(askedPrice) < parseAmount(meets) : parseAmount(askedPrice) > parseAmount(meets))) {
       setProblemCode('trade.venue.worst_price_wrong_side');
@@ -501,7 +508,7 @@ export function Ticket({
         value={side}
         onChange={(s) => {
           setSide(s as 'buy' | 'sell');
-          if (type === 'market') setPrice(marketBound(s as 'buy' | 'sell') ?? '');
+          if (type === 'market') resetPrice(marketBound(s as 'buy' | 'sell') ?? '');
           clearChecks();
         }}
         label={t('Ticket')}
@@ -515,7 +522,7 @@ export function Ticket({
             onClick={() => {
               // A price typed for one order type is never carried into the other: a market order's worst price starts
               // at the bound svc-trade puts on it (best price plus the slippage cap), a limit's price starts blank.
-              if (x !== type) setPrice(x === 'market' ? (marketBound(side) ?? '') : '');
+              if (x !== type) resetPrice(x === 'market' ? (marketBound(side) ?? '') : '');
               setType(x);
               clearChecks();
             }}
@@ -586,6 +593,7 @@ export function Ticket({
         value={price}
         onChange={(next) => {
           setPrice(next);
+          setPriceTyped(true);
           clearChecks();
         }}
       />
