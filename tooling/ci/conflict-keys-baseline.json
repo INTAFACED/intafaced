@@ -595,15 +595,6 @@
       "why": "partner_key is forced 1:1 with id by business_reimbursements_key_ck (migrations/20261116140000_business_cards.sql:132), and the insert runs in one transaction (service.rs:1318) right after insert_receipt's `ON CONFLICT (id) DO UPDATE` on the claim's receipt row (service.rs:1175-1177), which row-locks it, so a concurrent submit of the same claim with the same receipt waits for the first to commit and then hits the id target. Only the same claim id sent with a different receipt at the same instant can reach a raw 23505, and that request is refused as `conflict(\"claim\")` anyway (service.rs:1346-1353)."
     },
     {
-      "file": "crates/svc-bank/src/card_programme/holders.rs",
-      "table": "card_bulk_cards",
-      "target": "(batch_id, row_no)",
-      "constraint": "card_bulk_cards_card_id_key",
-      "verdict": "race",
-      "issue": 11800,
-      "why": "card_id is `uuid_from_key(\"card-bulk:{batch}:{row}\")` (holders.rs:836), 1:1 with (batch_id, row_no), and the insert (holders.rs:848-852) runs in its own statement with no lock, after core::issue has already committed and released its advisory lock. Two admins issuing the same file at once both reach this insert for the same row; if Postgres checks the card_id unique index first, the loser gets a raw 23505 on card_bulk_cards_card_id_key instead of the batch's existing cards."
-    },
-    {
       "file": "crates/svc-bank/src/cards/core.rs",
       "table": "cards",
       "target": "(issuer, issuer_ref)",

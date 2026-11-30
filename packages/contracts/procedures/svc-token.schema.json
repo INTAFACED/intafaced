@@ -851,7 +851,8 @@
       "kind": "mutation",
       "path": "createProposal",
       "access": {
-        "caller": "signedIn"
+        "caller": "signedIn",
+        "module": "token"
       },
       "refusals": {
         "token.proposer_rule_unset": "PRECONDITION_FAILED",
@@ -1431,7 +1432,8 @@
       "kind": "mutation",
       "path": "editProposal",
       "access": {
-        "caller": "signedIn"
+        "caller": "signedIn",
+        "module": "token"
       },
       "refusals": {
         "token.proposal_not_found": "NOT_FOUND",

@@ -8797,6 +8797,66 @@
         }
       ]
     },
+    "notify.statusPage.postmortems.published": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "statusPage.postmortems.published",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "inputOptional": true,
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "limit": {
+            "default": 50,
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "incidentId": {
+              "type": "string"
+            },
+            "body": {
+              "type": "string"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "publishedAt": {
+              "type": "string"
+            }
+          },
+          "required": ["incidentId", "body", "version", "publishedAt"],
+          "additionalProperties": false
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {}
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
     "notify.statusPage.postmortems.write": {
       "service": "svc-notify",
       "module": "notify",
@@ -9217,6 +9277,41 @@
         }
       ]
     },
+    "notify.statusPage.subscriptions.challenge": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "statusPage.subscriptions.challenge",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "bits": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["token", "bits"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
     "notify.statusPage.subscriptions.channels": {
       "service": "svc-notify",
       "module": "notify",
@@ -9278,6 +9373,76 @@
       "samples": [
         {
           "verdict": "accept"
+        }
+      ]
+    },
+    "notify.statusPage.subscriptions.confirm": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "statusPage.subscriptions.confirm",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          }
+        },
+        "required": ["token"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": ["unconfirmed", "active", "unsubscribed"]
+          },
+          "email": {
+            "type": "string"
+          },
+          "componentIds": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "webhookUrl": {
+            "type": ["string", "null"]
+          },
+          "manageToken": {
+            "type": "string"
+          }
+        },
+        "required": ["state", "email", "componentIds", "webhookUrl", "manageToken"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "token": "placeholder"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
         }
       ]
     },
@@ -9359,6 +9524,73 @@
           "verdict": "accept",
           "input": {
             "noticeId": "11111111-1111-4111-8111-111111111111"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "notify.statusPage.subscriptions.get": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "statusPage.subscriptions.get",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          }
+        },
+        "required": ["token"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": ["unconfirmed", "active", "unsubscribed"]
+          },
+          "email": {
+            "type": "string"
+          },
+          "componentIds": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "webhookUrl": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["state", "email", "componentIds", "webhookUrl"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "token": "placeholder"
           }
         },
         {
@@ -9572,6 +9804,65 @@
         }
       ]
     },
+    "notify.statusPage.subscriptions.policy": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "statusPage.subscriptions.policy",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["vendor.email", "vendor.sms", "vendor.push"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sms": {
+            "type": "string",
+            "const": "vendor.sms"
+          },
+          "push": {
+            "type": "string",
+            "const": "vendor.push"
+          },
+          "challengeBits": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rateLimitSet": {
+            "type": "boolean"
+          }
+        },
+        "required": ["email", "sms", "push", "challengeBits", "rateLimitSet"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
     "notify.statusPage.subscriptions.resend": {
       "service": "svc-notify",
       "module": "notify",
@@ -9655,6 +9946,300 @@
         {
           "verdict": "refuse",
           "input": 42
+        }
+      ]
+    },
+    "notify.statusPage.subscriptions.subscribe": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "statusPage.subscriptions.subscribe",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "allOf": [
+              {
+                "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,252}\\S)\\s*$"
+              },
+              {
+                "pattern": "^\\s*(?:(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,})\\s*$"
+              }
+            ]
+          },
+          "componentIds": {
+            "anyOf": [
+              {
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{1,39}$"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "challenge": {
+            "type": "object",
+            "properties": {
+              "token": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 400
+              },
+              "nonce": {
+                "type": "string",
+                "pattern": "^[0-9a-z]{1,32}$"
+              }
+            },
+            "required": ["token", "nonce"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["email", "componentIds", "challenge"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "confirmation_sent"
+              },
+              {
+                "type": "string",
+                "const": "confirmation_pending"
+              }
+            ]
+          },
+          "notConnected": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["vendor.email", "vendor.sms", "vendor.push"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["state", "notConnected"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "email": "a@example.com",
+            "componentIds": [],
+            "challenge": {
+              "token": "placeholder",
+              "nonce": "0"
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "notify.statusPage.subscriptions.unsubscribe": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "statusPage.subscriptions.unsubscribe",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          }
+        },
+        "required": ["token"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": ["unconfirmed", "active", "unsubscribed"]
+          },
+          "email": {
+            "type": "string"
+          },
+          "componentIds": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "webhookUrl": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["state", "email", "componentIds", "webhookUrl"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "token": "placeholder"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        }
+      ]
+    },
+    "notify.statusPage.subscriptions.update": {
+      "service": "svc-notify",
+      "module": "notify",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "statusPage.subscriptions.update",
+      "access": {
+        "caller": "public"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "componentIds": {
+            "anyOf": [
+              {
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]{1,39}$"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "webhookUrl": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\s*(?:|\\S|\\S[\\s\\S]{0,498}\\S)\\s*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["token", "componentIds", "webhookUrl"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": ["unconfirmed", "active", "unsubscribed"]
+          },
+          "email": {
+            "type": "string"
+          },
+          "componentIds": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "webhookUrl": {
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["state", "email", "componentIds", "webhookUrl"],
+        "additionalProperties": false
+      },
+      "checks": {
+        "webhook_url_holds": {
+          "at": "input.webhookUrl",
+          "says": "trimmed, an address of at most 500 characters, or null"
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "token": "placeholder",
+            "componentIds": null,
+            "webhookUrl": null
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "token": "placeholder",
+            "componentIds": null,
+            "webhookUrl": " https://example.com/hook "
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": 42
+        },
+        {
+          "verdict": "refuse",
+          "by": "webhook_url_holds",
+          "input": {
+            "token": "placeholder",
+            "componentIds": null,
+            "webhookUrl": "not an address"
+          }
         }
       ]
     },

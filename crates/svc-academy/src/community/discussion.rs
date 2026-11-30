@@ -596,6 +596,7 @@ pub fn image(pool: &Db<'_>, user_id: &str, post_id: &str) -> Result<Json, Refusa
 
 /// What a send under a request id must match to be the same send.
 struct Same<'a> {
+    course_id: &'a str,
     parent_id: Option<&'a str>,
     topic_slug: &'a str,
     kind: Option<&'a str>,
@@ -616,7 +617,7 @@ fn by_request<C: GenericClient>(
     let found = first(
         db,
         "SELECT id::text,
-                (parent_id IS NOT DISTINCT FROM $1::text::uuid AND topic_slug = $2::text
+                (course_id = $10::text::uuid AND parent_id IS NOT DISTINCT FROM $1::text::uuid AND topic_slug = $2::text
                  AND kind IS NOT DISTINCT FROM $3::text AND title IS NOT DISTINCT FROM $4::text
                  AND body = $5::text AND anonymous = $6::bool AND image IS NOT DISTINCT FROM $7::bytea) AS same
            FROM academy.discussion_posts WHERE author_id = $8::text::uuid AND client_request_id = $9::text",
@@ -630,6 +631,7 @@ fn by_request<C: GenericClient>(
             &same.image,
             &user_id,
             &client_request_id,
+            &same.course_id,
         ],
     )?;
     let Some(found) = found else {
@@ -677,6 +679,7 @@ pub fn create_post(pool: &Db<'_>, limits: Limits, input: &NewPost<'_>) -> Result
             None => None,
         };
         let same = Same {
+            course_id: &c.id,
             parent_id: None,
             topic_slug: input.topic_slug,
             kind: Some(input.kind),
@@ -745,6 +748,7 @@ pub fn reply(
         }
         check_post_length(body, limits.post_max_chars)?;
         let same = Same {
+            course_id: &post.course_id,
             parent_id: Some(&post.id),
             topic_slug: &post.topic_slug,
             kind: None,
