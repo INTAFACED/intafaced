@@ -119,6 +119,7 @@ export function tabSpecs(layoutMode: 'simple' | 'pro', signedIn = true): TabSpec
         { id: 'spot', href: `/trade/spot/${defaultDeskPair}`, icon: 'spot', title: 'Spot', description: 'Charts, order book and orders' },
         { id: 'buy', href: '/trade/buy', icon: 'buy', title: 'Buy and sell', description: 'Buy crypto in a few steps' },
         { id: 'convert', href: '/trade/convert', icon: 'convert', title: 'Convert', description: 'Swap one asset for another' },
+        { id: 'trading-account', href: '/trade/account', icon: 'wallet' },
         { id: 'margin', href: '/trade/margin', icon: 'margin', group: 'Advanced' },
         { id: 'futures', href: '/trade/futures', icon: 'futures', group: 'Advanced' },
         { id: 'options', href: '/trade/options', icon: 'options', group: 'Advanced' },
