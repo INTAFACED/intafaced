@@ -2950,12 +2950,93 @@
       ],
       "catchall": "strict"
     },
+    { "t": "literal", "values": ["builderFeeEarn"] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "max_length", "n": 32 },
+        { "k": "regex", "src": "/^[a-z0-9][a-z0-9_-]*$/" }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["venueId", 678],
+        ["venueAccount", 301],
+        ["fillId", 301],
+        ["assetId", 425],
+        ["amount", 277],
+        ["userId", 293]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 677],
+        ["input", 679]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["builderFeeReceive"] },
+    {
+      "t": "object",
+      "shape": [
+        ["venueId", 678],
+        ["claimId", 301],
+        ["assetId", 425],
+        ["amount", 277]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 681],
+        ["input", 682]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["ownFundsMove"] },
+    { "t": "enum", "values": ["venue-withdrawal-fee", "network-fee"] },
+    {
+      "t": "object",
+      "shape": [
+        ["kind", 685],
+        ["paidTo", 282],
+        ["amount", 277]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "array", "el": 686, "checks": [{ "k": "max_length", "n": 4 }] },
+    { "t": "optional", "in": 687 },
+    {
+      "t": "object",
+      "shape": [
+        ["from", 279],
+        ["to", 279],
+        ["assetId", 425],
+        ["amount", 277],
+        ["reference", 514],
+        ["costs", 688]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 684],
+        ["input", 689]
+      ],
+      "catchall": "strict"
+    },
     {
       "t": "dunion",
       "disc": "recipe",
       "options": [
         270, 287, 290, 298, 304, 435, 439, 442, 445, 451, 453, 456, 462, 465, 467, 470, 473, 476, 483, 486, 489, 491, 494, 500, 504, 507,
-        509, 511, 626, 596, 599, 608, 611, 615, 617, 620, 623, 630, 632, 634, 639, 647, 650, 653, 656, 660, 663, 666, 669, 673, 676
+        509, 511, 626, 596, 599, 608, 611, 615, 617, 620, 623, 630, 632, 634, 639, 647, 650, 653, 656, 660, 663, 666, 669, 673, 676, 680,
+        683, 690
       ]
     }
   ],
@@ -2995,7 +3076,7 @@
     "transactionsExist": 259,
     "reconciliationEvaluations": 262,
     "restoreWatermark": 268,
-    "postRecipe": 677,
+    "postRecipe": 691,
     "controlRun": 520,
     "evaluationFeed": 544,
     "postRecipeReply": 448,

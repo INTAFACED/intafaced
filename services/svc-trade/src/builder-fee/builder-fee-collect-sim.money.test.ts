@@ -6,6 +6,7 @@ import type { PlaceUserOrderIntent, UserVenueAccount, VenueIntent } from '@intaf
 import { TEST_VENUE_MARKETS, TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { collectBuilderFees } from './builder-fee-collect.js';
 import { claimReader } from './wire.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 
 /**
  * Collect against the TEST venue's own claim record (J-derivatives-17; launch money model, rule 5): the collect job's
@@ -44,7 +45,7 @@ const order = (side: 'buy' | 'sell', key: string, fee: PlaceUserOrderIntent['bui
 describe('collect on the TEST venue claim record', () => {
   it('posts each claim the venue records once, and nothing before the builder claims', async () => {
     const sim = new TestVenueSimulator({ clock: () => new Date(Date.UTC(2026, 10, 14, 12)), markets: TEST_VENUE_MARKETS });
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     const buyer = trader(sim, 'buyer');
     const seller = trader(sim, 'seller');
     sim.deposit(buyer.account, 'USDC', a('1000'), 'collect-sim:buyer');
@@ -84,7 +85,7 @@ describe('collect on the TEST venue claim record', () => {
     const sim = new TestVenueSimulator({ clock: () => new Date(), markets: TEST_VENUE_MARKETS });
     const noClaims = Object.assign(Object.create(Object.getPrototypeOf(sim)), sim, { builderClaims: undefined });
     expect(claimReader(noClaims)).toBeNull();
-    expect(await collectBuilderFees({ reader: null, builder: BUILDER, ledger: new MemoryLedger() })).toEqual({
+    expect(await collectBuilderFees({ reader: null, builder: BUILDER, ledger: tradeLedgerOver(new MemoryLedger()) })).toEqual({
       status: 'waiting',
       reason: 'trade.builder_fee_claim_read_missing',
     });

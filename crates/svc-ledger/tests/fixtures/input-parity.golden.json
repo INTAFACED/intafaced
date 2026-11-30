@@ -563,7 +563,7 @@
     "issues [{\"code\":\"invalid_type\",\"expected\":\"object\",\"path\":[],\"message\":\"Invalid input: expected object, received number\"}]",
     "issues [{\"code\":\"invalid_type\",\"expected\":\"object\",\"path\":[],\"message\":\"Invalid input: expected object, received string\"}]",
     "issues [{\"code\":\"invalid_type\",\"expected\":\"object\",\"path\":[],\"message\":\"Invalid input: expected object, received array\"}]",
-    "issues [{\"code\":\"invalid_union\",\"errors\":[],\"note\":\"No matching discriminator\",\"discriminator\":\"recipe\",\"options\":[\"academyPurchase\",\"academyPurchaseRefund\",\"feeCharge\",\"chargeEarn\",\"chargeCollect\",\"bankTransfer\",\"payReceivedHold\",\"payReceivedRelease\",\"payReceivedReturn\",\"earnDeposit\",\"earnWithdraw\",\"earnPoolFund\",\"earnInterest\",\"loanCollateralLock\",\"loanCollateralRelease\",\"loanDraw\",\"loanRepay\",\"loanReserveFund\",\"loanLiquidate\",\"loanBadDebt\",\"businessApprovalHold\",\"businessApprovalRelease\",\"businessApprovalSettle\",\"businessPayroll\",\"deposit\",\"withdrawHold\",\"withdrawSettle\",\"withdrawReverse\",\"rewardPay\",\"sweepFeesToRewards\",\"staffHoldPlace\",\"staffHoldRelease\",\"staffHoldConfirm\",\"stake\",\"unstake\",\"burn\",\"mintEmission\",\"campaignRewardLock\",\"campaignRewardUnlock\",\"campaignRewardForfeit\",\"campaignBudgetFund\",\"rewardOwe\",\"rewardPayOut\",\"rewardReclaim\",\"escrowLock\",\"escrowRelease\",\"escrowRefund\",\"marketPurchase\",\"marketPurchaseHold\",\"marketPurchaseRefund\",\"marketPurchaseRelease\"],\"path\":[\"recipe\"],\"message\":\"Invalid discriminator value. Expected 'academyPurchase' | 'academyPurchaseRefund' | 'feeCharge' | 'chargeEarn' | 'chargeCollect' | 'bankTransfer' | 'payReceivedHold' | 'payReceivedRelease' | 'payReceivedReturn' | 'earnDeposit' | 'earnWithdraw' | 'earnPoolFund' | 'earnInterest' | 'loanCollateralLock' | 'loanCollateralRelease' | 'loanDraw' | 'loanRepay' | 'loanReserveFund' | 'loanLiquidate' | 'loanBadDebt' | 'businessApprovalHold' | 'businessApprovalRelease' | 'businessApprovalSettle' | 'businessPayroll' | 'deposit' | 'withdrawHold' | 'withdrawSettle' | 'withdrawReverse' | 'rewardPay' | 'sweepFeesToRewards' | 'staffHoldPlace' | 'staffHoldRelease' | 'staffHoldConfirm' | 'stake' | 'unstake' | 'burn' | 'mintEmission' | 'campaignRewardLock' | 'campaignRewardUnlock' | 'campaignRewardForfeit' | 'campaignBudgetFund' | 'rewardOwe' | 'rewardPayOut' | 'rewardReclaim' | 'escrowLock' | 'escrowRelease' | 'escrowRefund' | 'marketPurchase' | 'marketPurchaseHold' | 'marketPurchaseRefund' | 'marketPurchaseRelease'\"}]",
+    "issues [{\"code\":\"invalid_union\",\"errors\":[],\"note\":\"No matching discriminator\",\"discriminator\":\"recipe\",\"options\":[\"academyPurchase\",\"academyPurchaseRefund\",\"feeCharge\",\"chargeEarn\",\"chargeCollect\",\"bankTransfer\",\"payReceivedHold\",\"payReceivedRelease\",\"payReceivedReturn\",\"earnDeposit\",\"earnWithdraw\",\"earnPoolFund\",\"earnInterest\",\"loanCollateralLock\",\"loanCollateralRelease\",\"loanDraw\",\"loanRepay\",\"loanReserveFund\",\"loanLiquidate\",\"loanBadDebt\",\"businessApprovalHold\",\"businessApprovalRelease\",\"businessApprovalSettle\",\"businessPayroll\",\"deposit\",\"withdrawHold\",\"withdrawSettle\",\"withdrawReverse\",\"rewardPay\",\"sweepFeesToRewards\",\"staffHoldPlace\",\"staffHoldRelease\",\"staffHoldConfirm\",\"stake\",\"unstake\",\"burn\",\"mintEmission\",\"campaignRewardLock\",\"campaignRewardUnlock\",\"campaignRewardForfeit\",\"campaignBudgetFund\",\"rewardOwe\",\"rewardPayOut\",\"rewardReclaim\",\"escrowLock\",\"escrowRelease\",\"escrowRefund\",\"marketPurchase\",\"marketPurchaseHold\",\"marketPurchaseRefund\",\"marketPurchaseRelease\",\"builderFeeEarn\",\"builderFeeReceive\",\"ownFundsMove\"],\"path\":[\"recipe\"],\"message\":\"Invalid discriminator value. Expected 'academyPurchase' | 'academyPurchaseRefund' | 'feeCharge' | 'chargeEarn' | 'chargeCollect' | 'bankTransfer' | 'payReceivedHold' | 'payReceivedRelease' | 'payReceivedReturn' | 'earnDeposit' | 'earnWithdraw' | 'earnPoolFund' | 'earnInterest' | 'loanCollateralLock' | 'loanCollateralRelease' | 'loanDraw' | 'loanRepay' | 'loanReserveFund' | 'loanLiquidate' | 'loanBadDebt' | 'businessApprovalHold' | 'businessApprovalRelease' | 'businessApprovalSettle' | 'businessPayroll' | 'deposit' | 'withdrawHold' | 'withdrawSettle' | 'withdrawReverse' | 'rewardPay' | 'sweepFeesToRewards' | 'staffHoldPlace' | 'staffHoldRelease' | 'staffHoldConfirm' | 'stake' | 'unstake' | 'burn' | 'mintEmission' | 'campaignRewardLock' | 'campaignRewardUnlock' | 'campaignRewardForfeit' | 'campaignBudgetFund' | 'rewardOwe' | 'rewardPayOut' | 'rewardReclaim' | 'escrowLock' | 'escrowRelease' | 'escrowRefund' | 'marketPurchase' | 'marketPurchaseHold' | 'marketPurchaseRefund' | 'marketPurchaseRelease' | 'builderFeeEarn' | 'builderFeeReceive' | 'ownFundsMove'\"}]",
     "ok {\"recipe\":\"academyPurchase\",\"input\":{\"course\":\"perps-101\",\"userId\":\"22222222-2222-4222-8222-222222222222\",\"n\":\"1\",\"assetId\":\"USDC\",\"amount\":\"2.5\",\"paymentId\":\"0xabababababababababababababababababababababababababababababababab\",\"to\":{\"kind\":\"treasury-wallet\",\"walletId\":\"0x00000000000000000000000000000000000000aa\"}}}",
     "ok {\"recipe\":\"academyPurchase\",\"input\":{\"course\":\"perps-101\",\"userId\":\"11111111-1111-4111-8111-111111111111\",\"n\":\"1\",\"assetId\":\"USDC\",\"amount\":\"2.5\",\"paymentId\":\"0xabababababababababababababababababababababababababababababababab\",\"to\":{\"kind\":\"treasury-wallet\",\"walletId\":\"0x00000000000000000000000000000000000000aa\"}}}",
     "ok {\"recipe\":\"academyPurchaseRefund\",\"input\":{\"course\":\"perps-101\",\"userId\":\"11111111-1111-4111-8111-111111111111\",\"n\":\"12\",\"assetId\":\"USDC\",\"amount\":\"0.000000000000000001\",\"paymentId\":\"0xabababababababababababababababababababababababababababababababab\",\"from\":{\"kind\":\"partner-reserve\",\"partnerId\":\"reserve-a\"}}}",
@@ -1050,7 +1050,11 @@
     "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"input\",\"price\"],\"message\":\"Invalid input: expected string, received number\"}]",
     "issues [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"regex\",\"pattern\":\"/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/\",\"path\":[\"input\",\"purchaseId\"],\"message\":\"Invalid string: must match pattern /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/\"}]",
     "issues [{\"origin\":\"number\",\"code\":\"too_small\",\"minimum\":1,\"inclusive\":true,\"path\":[\"input\",\"refundNo\"],\"message\":\"Too small: expected number to be >=1\"}]",
-    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"input\",\"refundedAmount\"],\"message\":\"Invalid input: expected string, received undefined\"}]"
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"input\",\"refundedAmount\"],\"message\":\"Invalid input: expected string, received undefined\"}]",
+    "issues [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"regex\",\"pattern\":\"/^[^\\\\s:]+$/\",\"path\":[\"input\",\"fillId\"],\"message\":\"Invalid string: must match pattern /^[^\\\\s:]+$/\"}]",
+    "issues [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"regex\",\"pattern\":\"/^[a-z0-9][a-z0-9_-]*$/\",\"path\":[\"input\",\"venueId\"],\"message\":\"Invalid string: must match pattern /^[a-z0-9][a-z0-9_-]*$/\"}]",
+    "issues [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"regex\",\"pattern\":\"/^[^\\\\s]+$/\",\"path\":[\"input\",\"reference\"],\"message\":\"Invalid string: must match pattern /^[^\\\\s]+$/\"}]",
+    "issues [{\"code\":\"invalid_value\",\"values\":[\"venue-withdrawal-fee\",\"network-fee\"],\"path\":[\"input\",\"costs\",0,\"kind\"],\"message\":\"Invalid option: expected one of \\\"venue-withdrawal-fee\\\"|\\\"network-fee\\\"\"}]"
   ],
   "cases": [
     ["post", null, 0],
@@ -10344,6 +10348,46 @@
       "postRecipe",
       "{\"recipe\":\"marketPurchaseRelease\",\"input\":{\"purchaseId\":\"55555555-5555-4555-8555-555555555555\",\"listingId\":\"77777777-7777-4777-8777-777777777777\",\"buyerId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDC\",\"amount\":\"25\",\"heldAmount\":\"25\",\"vendorUserId\":\"33333333-3333-4333-8333-333333333333\",\"commissionBps\":500}}",
       1050
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"builderFeeEarn\",\"input\":{\"venueId\":\"test-venue-sim\",\"venueAccount\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"fillId\":\"9001\",\"assetId\":\"USDC\",\"amount\":\"0.25\",\"userId\":\"11111111-1111-4111-8111-111111111111\"}}",
+      6
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"builderFeeReceive\",\"input\":{\"venueId\":\"test-venue-sim\",\"claimId\":\"claim-1\",\"assetId\":\"USDC\",\"amount\":\"0.25\"}}",
+      6
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"ownFundsMove\",\"input\":{\"from\":{\"kind\":\"venue-builder-account\",\"venueId\":\"test-venue-sim\"},\"to\":{\"kind\":\"treasury-wallet\",\"walletId\":\"base:ops\"},\"assetId\":\"USDC\",\"amount\":\"9.5\",\"reference\":\"0xabababababababababababababababababababababababababababababababab\",\"costs\":[{\"kind\":\"venue-withdrawal-fee\",\"paidTo\":\"test-venue-sim\",\"amount\":\"0.5\"}]}}",
+      6
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"builderFeeEarn\",\"input\":{\"venueId\":\"test-venue-sim\",\"venueAccount\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"fillId\":\"fill:1\",\"assetId\":\"USDC\",\"amount\":\"0.25\",\"userId\":\"11111111-1111-4111-8111-111111111111\"}}",
+      1051
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"builderFeeEarn\",\"input\":{\"venueId\":\"Test-Venue\",\"venueAccount\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"fillId\":\"9001\",\"assetId\":\"USDC\",\"amount\":\"0.25\",\"userId\":\"11111111-1111-4111-8111-111111111111\"}}",
+      1052
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"builderFeeReceive\",\"input\":{\"venueId\":\"test-venue-sim\",\"claimId\":\"claim-1\",\"assetId\":\"USDC\",\"amount\":0.25}}",
+      575
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"ownFundsMove\",\"input\":{\"from\":{\"kind\":\"venue-builder-account\",\"venueId\":\"test-venue-sim\"},\"to\":{\"kind\":\"treasury-wallet\",\"walletId\":\"base:ops\"},\"assetId\":\"USDC\",\"amount\":\"9.5\",\"reference\":\"two words\",\"costs\":[{\"kind\":\"venue-withdrawal-fee\",\"paidTo\":\"test-venue-sim\",\"amount\":\"0.5\"}]}}",
+      1053
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"ownFundsMove\",\"input\":{\"from\":{\"kind\":\"venue-builder-account\",\"venueId\":\"test-venue-sim\"},\"to\":{\"kind\":\"treasury-wallet\",\"walletId\":\"base:ops\"},\"assetId\":\"USDC\",\"amount\":\"9.5\",\"reference\":\"0xabababababababababababababababababababababababababababababababab\",\"costs\":[{\"kind\":\"gas\",\"paidTo\":\"base\",\"amount\":\"0.1\"}]}}",
+      1054
     ]
   ]
 }

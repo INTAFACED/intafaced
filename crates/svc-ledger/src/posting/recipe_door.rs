@@ -22,6 +22,8 @@
 //! locked rewards and the launch path's budget, Owe, Pay and reclaim), and `recipes/index.ts`'s `escrowLock`,
 //! `escrowRelease` and `escrowRefund` (svc-p2p's escrow, with no dispute ruling), and `market.ts`'s `marketPurchase` and
 //! `market-escrow.ts`'s `marketPurchaseHold`, `marketPurchaseRefund` and `marketPurchaseRelease` (svc-market's purchases),
+//! and `builder-fee.ts`'s `builderFeeEarn` and `builderFeeReceive` and `own-funds.ts`'s `ownFundsMove` (svc-trade's
+//! builder fees and own-funds sweep),
 //! held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
 //! caller).
 
@@ -37,7 +39,7 @@ use crate::posting::Posting;
 use crate::posting::gate::{Caller, grant_for};
 
 /// `POST_RECIPE_NAMES`: the recipes the door posts, in the record's order.
-pub const NAMES: [&str; 51] = [
+pub const NAMES: [&str; 54] = [
     "academyPurchase",
     "academyPurchaseRefund",
     "feeCharge",
@@ -89,6 +91,9 @@ pub const NAMES: [&str; 51] = [
     "marketPurchaseHold",
     "marketPurchaseRefund",
     "marketPurchaseRelease",
+    "builderFeeEarn",
+    "builderFeeReceive",
+    "ownFundsMove",
 ];
 
 /// `ACADEMY_PURCHASE_MODULE`.
@@ -342,6 +347,8 @@ fn build(named: &str, input: &Json) -> Result<Request, String> {
         "marketPurchaseHold" | "marketPurchaseRefund" | "marketPurchaseRelease" => {
             return market_held(named, input);
         }
+        "builderFeeEarn" | "builderFeeReceive" => return builder_fee(named, input),
+        "ownFundsMove" => return own_funds_move(input),
         _ => {}
     }
     // `parseAmount(i.amount)` runs before the recipe, so a figure the book cannot hold is refused first.
@@ -2594,6 +2601,171 @@ fn market_held(named: &str, input: &Json) -> Result<Request, String> {
         idempotency_key: key,
         module: "market".to_owned(),
         reason: reason.to_owned(),
+        meta,
+        entries,
+    })
+}
+
+// ── svc-trade's builder fees and own-funds sweep (`builder-fee.ts`, `own-funds.ts`) ──────────────────────────────────
+
+/// `builder-fee.ts` `requireAmount`.
+fn builder_fee_amount(label: &str, amount: Amount) -> Result<(), String> {
+    if amount <= Amount::ZERO {
+        return Err(format!(
+            "{label} must be above zero; a fill with no builder fee posts nothing"
+        ));
+    }
+    Ok(())
+}
+
+/// `builderFeeEarn` (house builder-fee revenue up, what the venue owes us down, keyed on the venue, the account and the
+/// venue's fill id) and `builderFeeReceive` (one claim the venue paid us: the receivable back up, our builder account
+/// at the venue down, keyed on the venue's claim id), the amount made the recipe's number first. The record took the
+/// venue, account, fill and claim ids by the recipe's own patterns, so only the amount, the asset and the user remain
+/// for the recipe to refuse.
+fn builder_fee(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let venue_id = field(input, "venueId");
+    let asset_id = field(input, "assetId");
+    let receivable = available(
+        "treasury",
+        &format!("venue-builder-fee:{venue_id}"),
+        asset_id,
+    );
+    if named == "builderFeeReceive" {
+        let claim_id = field(input, "claimId");
+        require_asset(asset_id)?;
+        builder_fee_amount("builder fee claim", amount)?;
+        return Ok(Request {
+            idempotency_key: format!("builder-fee-payout:{venue_id}:{claim_id}"),
+            module: "trade".to_owned(),
+            reason: "trade.builder_fee.received".to_owned(),
+            meta: vec![
+                ("venueId".to_owned(), Json::str(venue_id)),
+                ("claimId".to_owned(), Json::str(claim_id)),
+            ],
+            entries: vec![
+                leg(receivable, "debit", amount),
+                leg(
+                    available(
+                        "treasury",
+                        &format!("venue-builder-account:{venue_id}"),
+                        asset_id,
+                    ),
+                    "credit",
+                    amount,
+                ),
+            ],
+        });
+    }
+    let venue_account = field(input, "venueAccount");
+    let fill_id = field(input, "fillId");
+    let user_id = field(input, "userId");
+    require_asset(asset_id)?;
+    builder_fee_amount("builder fee", amount)?;
+    if js_trim(user_id).is_empty() {
+        return Err("userId is required".to_owned());
+    }
+    Ok(Request {
+        idempotency_key: format!("builder-fee:{venue_id}:{venue_account}:{fill_id}"),
+        module: "trade".to_owned(),
+        reason: "trade.builder_fee.earned".to_owned(),
+        meta: vec![
+            ("venueId".to_owned(), Json::str(venue_id)),
+            ("venueAccount".to_owned(), Json::str(venue_account)),
+            ("fillId".to_owned(), Json::str(fill_id)),
+            ("userId".to_owned(), Json::str(user_id)),
+        ],
+        entries: vec![
+            house_fees("builder", asset_id, "debit", amount),
+            leg(receivable, "credit", amount),
+        ],
+    })
+}
+
+/// `ownFundsMove`: our own money leaving one named place and arriving at another, keyed by the outside record of the
+/// move; the source comes down by what arrived and every cost the record names, each cost to its own account. The
+/// amount and each cost are made the recipe's numbers first, and their total must fit the book.
+fn own_funds_move(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let sent = match input.get("costs") {
+        Some(Json::Array(items)) => items.as_slice(),
+        _ => &[],
+    };
+    let mut costs = Vec::with_capacity(sent.len());
+    for cost in sent {
+        costs.push((
+            field(cost, "kind"),
+            field(cost, "paidTo"),
+            parse_amount(field(cost, "amount"))?,
+        ));
+    }
+    costs
+        .iter()
+        .try_fold(amount, |t, (_, _, a)| fits_sum(t, *a))?;
+    let asset_id = field(input, "assetId");
+    require_asset(asset_id)?;
+    if amount <= Amount::ZERO {
+        return Err("an own-funds move must be above zero".to_owned());
+    }
+    // The record took the reference without spaces (`REFERENCE`), and each place's id by `PLACE_ID`.
+    let reference = field(input, "reference");
+    let from = place_owner(input.get("from"))?;
+    let to = place_owner(input.get("to"))?;
+    if from == to {
+        return Err("an own-funds move needs two different places".to_owned());
+    }
+    let mut seen: Vec<String> = Vec::with_capacity(costs.len());
+    let mut cost_total = Amount::ZERO;
+    let mut cost_legs = Vec::with_capacity(costs.len());
+    let mut cost_meta = Vec::with_capacity(costs.len());
+    for (kind, paid_to, cost) in &costs {
+        // The record took the kind from the two the recipe names, and `paidTo` by `PLACE_ID`.
+        if *cost <= Amount::ZERO {
+            return Err("a cost must be above zero; leave out one that is zero".to_owned());
+        }
+        let name = format!("{kind}:{paid_to}");
+        if seen.contains(&name) {
+            return Err(format!("a move names each cost once ({name} twice)"));
+        }
+        seen.push(name);
+        cost_total = fits_sum(cost_total, *cost)?;
+        cost_legs.push(leg(
+            available(
+                "treasury",
+                &format!("own-funds-cost:{kind}:{paid_to}"),
+                asset_id,
+            ),
+            "credit",
+            *cost,
+        ));
+        cost_meta.push(Json::obj([
+            ("kind", Json::str(*kind)),
+            ("paidTo", Json::str(*paid_to)),
+            ("amount", scaled_text(*cost)),
+        ]));
+    }
+    let mut entries = vec![
+        leg(
+            available("treasury", &from, asset_id),
+            "debit",
+            fits_sum(amount, cost_total)?,
+        ),
+        leg(available("treasury", &to, asset_id), "credit", amount),
+    ];
+    entries.extend(cost_legs);
+    let mut meta = vec![
+        ("from".to_owned(), Json::str(from.clone())),
+        ("to".to_owned(), Json::str(to)),
+        ("reference".to_owned(), Json::str(reference)),
+    ];
+    if !cost_meta.is_empty() {
+        meta.push(("costs".to_owned(), Json::Array(cost_meta)));
+    }
+    Ok(Request {
+        idempotency_key: format!("own-funds-move:{from}:{asset_id}:{reference}"),
+        module: "treasury".to_owned(),
+        reason: "treasury.own_funds.moved".to_owned(),
         meta,
         entries,
     })

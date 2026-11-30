@@ -264,6 +264,11 @@ reaches the caller as its own code (`TradingControlError`, 403 `PermissionDenied
 
 ### Our builder fee in the ledger (D-venue-07, J-derivatives-17)
 
+The poster, Collect and the own-funds sweep name their recipe on svc-ledger's `postRecipe` door (`builderFeeEarn`,
+`builderFeeReceive`, `ownFundsMove`) and the ledger builds the post; their deps take a `RecipePoster`, so a raw post does
+not compile in `src/builder-fee/`. A fill or claim whose inputs the recipe refuses is refused `ledger.recipe_input_invalid`
+and listed, as an unknown fee asset is.
+
 The one money the door's orders move for us. With the door on, the builder-fee poster (`src/builder-fee/builder-fee-poster.ts`,
 job `venue.builder_fees`, every `TRADE_BUILDER_FEE_POSTER_INTERVAL_MS`; `TRADE_BUILDER_FEE_POSTER=off` stops it) reads the
 venue's fills for our users' accounts (those that sent an order carrying our builder fee) and posts `builderFeeEarn` for

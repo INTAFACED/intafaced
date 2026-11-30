@@ -33,6 +33,7 @@ pub const DOOR_CALLERS: [(&str, &[&str]); 23] = [
             "svc-ops",
             "svc-p2p",
             "svc-token",
+            "svc-trade",
         ],
     ),
     (

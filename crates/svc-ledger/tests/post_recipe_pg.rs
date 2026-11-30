@@ -1607,3 +1607,144 @@ fn market_a_purchase_moves_a_customer_balance_so_the_custody_layer_off_refuses_i
     );
     assert_eq!(k.rows(&format!("market:hold:{HELD_PURCHASE}")), 0);
 }
+
+// ── svc-trade's builder fees and own-funds sweep ─────────────────────────────────────────────────────────────────────
+
+const TRADE_USER: &str = "11111111-1111-4111-8111-111111111111";
+const SWEEP_TX: &str = "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd";
+
+/// The door with svc-trade's own key, the custody layer off: these recipes move only our own money.
+fn trade_door() -> Option<(TestDb, Kit)> {
+    let db = migrated()?;
+    let k = Kit::new(
+        &db,
+        &Setup {
+            mode: Some(Mode::Keypair),
+            services: &["svc-trade", "svc-market"],
+            custody_on: false,
+        },
+    );
+    Some((db, k))
+}
+
+fn trade(k: &Kit, body: &Json) -> (u16, Json) {
+    k.keyed("svc-trade", "/trpc/postRecipe", body)
+}
+
+/// One `ownFundsMove` from our builder account at the venue to our wallet, of `arrived`, with the venue's fee `fee`.
+fn sweep(arrived: &str, fee: &str) -> Json {
+    call(
+        "ownFundsMove",
+        Json::obj([
+            (
+                "from",
+                Json::obj([
+                    ("kind", Json::str("venue-builder-account")),
+                    ("venueId", Json::str("test-venue-sim")),
+                ]),
+            ),
+            (
+                "to",
+                Json::obj([
+                    ("kind", Json::str("treasury-wallet")),
+                    ("walletId", Json::str("arbitrum:ops")),
+                ]),
+            ),
+            ("assetId", Json::str("USDT")),
+            ("amount", Json::str(arrived)),
+            ("reference", Json::str(SWEEP_TX)),
+            (
+                "costs",
+                Json::Array(vec![Json::obj([
+                    ("kind", Json::str("venue-withdrawal-fee")),
+                    ("paidTo", Json::str("test-venue-sim")),
+                    ("amount", Json::str(fee)),
+                ])]),
+            ),
+        ]),
+    )
+}
+
+#[test]
+fn trade_a_builder_fee_earned_collected_and_swept_books_once_each_with_the_custody_layer_off() {
+    let Some((_db, k)) = trade_door() else {
+        return;
+    };
+    let house = usdt("house", "fees:builder", "");
+    let owed = usdt("treasury", "venue-builder-fee:test-venue-sim", "");
+    let builder = usdt("treasury", "venue-builder-account:test-venue-sim", "");
+    let wallet = usdt("treasury", "treasury-wallet:arbitrum:ops", "");
+    let fee_paid = usdt(
+        "treasury",
+        "own-funds-cost:venue-withdrawal-fee:test-venue-sim",
+        "",
+    );
+    // Earned on one venue fill: house builder-fee revenue up, what the venue owes us down; a retry is the same transaction.
+    let earn = call(
+        "builderFeeEarn",
+        Json::obj([
+            ("venueId", Json::str("test-venue-sim")),
+            (
+                "venueAccount",
+                Json::str("0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+            ),
+            ("fillId", Json::str("9001")),
+            ("assetId", Json::str("USDT")),
+            ("amount", Json::str("10.25")),
+            ("userId", Json::str(TRADE_USER)),
+        ]),
+    );
+    let first = booked(trade(&k, &earn));
+    let again = booked(trade(&k, &earn));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    let earn_key = "builder-fee:test-venue-sim:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:9001";
+    assert_eq!(k.rows(earn_key), 1);
+    assert_eq!(
+        (k.bal(&house), k.bal(&owed)),
+        ("10.25".to_owned(), "-10.25".to_owned())
+    );
+    // Collected: one claim the venue paid us; the receivable is back to zero and our builder account holds it.
+    let claim = call(
+        "builderFeeReceive",
+        Json::obj([
+            ("venueId", Json::str("test-venue-sim")),
+            ("claimId", Json::str("claim-1")),
+            ("assetId", Json::str("USDT")),
+            ("amount", Json::str("10.25")),
+        ]),
+    );
+    booked(trade(&k, &claim));
+    booked(trade(&k, &claim));
+    assert_eq!(k.rows("builder-fee-payout:test-venue-sim:claim-1"), 1);
+    assert_eq!(
+        (k.bal(&owed), k.bal(&builder)),
+        ("0".to_owned(), "-10.25".to_owned())
+    );
+    // A sweep of more than the builder account holds is refused by the book, and nothing is booked.
+    let key = format!("own-funds-move:venue-builder-account:test-venue-sim:USDT:{SWEEP_TX}");
+    let (status, body) = trade(&k, &sweep("10", "1"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&key), 0);
+    // The sweep as the venue paid it: 10 arrived and 0.25 was the venue's fee; the builder account is empty, once.
+    let first = booked(trade(&k, &sweep("10", "0.25")));
+    let again = booked(trade(&k, &sweep("10", "0.25")));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&key), 1);
+    assert_eq!(
+        (k.bal(&builder), k.bal(&wallet), k.bal(&fee_paid)),
+        ("0".to_owned(), "-10".to_owned(), "-0.25".to_owned())
+    );
+    // svc-market holds no grant for svc-trade's builder fees.
+    let (status, body) = k.keyed("svc-market", "/trpc/postRecipe", &claim);
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}

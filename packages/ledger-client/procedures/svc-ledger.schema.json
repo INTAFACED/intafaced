@@ -389,7 +389,8 @@
           "svc-market",
           "svc-ops",
           "svc-p2p",
-          "svc-token"
+          "svc-token",
+          "svc-trade"
         ]
       },
       "refusals": {
@@ -3225,6 +3226,258 @@
             },
             "required": ["recipe", "input"],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "recipe": {
+                "type": "string",
+                "const": "builderFeeEarn"
+              },
+              "input": {
+                "type": "object",
+                "properties": {
+                  "venueId": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "pattern": "^[a-z0-9][a-z0-9_-]*$"
+                  },
+                  "venueAccount": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "pattern": "^[^\\s:]+$"
+                  },
+                  "fillId": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "pattern": "^[^\\s:]+$"
+                  },
+                  "assetId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  },
+                  "userId": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "pattern": "^[^\\s]+$"
+                  }
+                },
+                "required": ["venueId", "venueAccount", "fillId", "assetId", "amount", "userId"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["recipe", "input"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "recipe": {
+                "type": "string",
+                "const": "builderFeeReceive"
+              },
+              "input": {
+                "type": "object",
+                "properties": {
+                  "venueId": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "pattern": "^[a-z0-9][a-z0-9_-]*$"
+                  },
+                  "claimId": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "pattern": "^[^\\s:]+$"
+                  },
+                  "assetId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  }
+                },
+                "required": ["venueId", "claimId", "assetId", "amount"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["recipe", "input"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "recipe": {
+                "type": "string",
+                "const": "ownFundsMove"
+              },
+              "input": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "treasury-wallet"
+                          },
+                          "walletId": {
+                            "type": "string",
+                            "maxLength": 128,
+                            "pattern": "^[a-z0-9][a-z0-9:_-]*$"
+                          }
+                        },
+                        "required": ["kind", "walletId"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "venue-builder-account"
+                          },
+                          "venueId": {
+                            "type": "string",
+                            "maxLength": 128,
+                            "pattern": "^[a-z0-9][a-z0-9:_-]*$"
+                          }
+                        },
+                        "required": ["kind", "venueId"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "partner-reserve"
+                          },
+                          "partnerId": {
+                            "type": "string",
+                            "maxLength": 128,
+                            "pattern": "^[a-z0-9][a-z0-9:_-]*$"
+                          }
+                        },
+                        "required": ["kind", "partnerId"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "to": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "treasury-wallet"
+                          },
+                          "walletId": {
+                            "type": "string",
+                            "maxLength": 128,
+                            "pattern": "^[a-z0-9][a-z0-9:_-]*$"
+                          }
+                        },
+                        "required": ["kind", "walletId"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "venue-builder-account"
+                          },
+                          "venueId": {
+                            "type": "string",
+                            "maxLength": 128,
+                            "pattern": "^[a-z0-9][a-z0-9:_-]*$"
+                          }
+                        },
+                        "required": ["kind", "venueId"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "partner-reserve"
+                          },
+                          "partnerId": {
+                            "type": "string",
+                            "maxLength": 128,
+                            "pattern": "^[a-z0-9][a-z0-9:_-]*$"
+                          }
+                        },
+                        "required": ["kind", "partnerId"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "assetId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  },
+                  "reference": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "costs": {
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": ["venue-withdrawal-fee", "network-fee"]
+                        },
+                        "paidTo": {
+                          "type": "string",
+                          "maxLength": 128,
+                          "pattern": "^[a-z0-9][a-z0-9:_-]*$"
+                        },
+                        "amount": {
+                          "type": "string",
+                          "maxLength": 64,
+                          "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                        }
+                      },
+                      "required": ["kind", "paidTo", "amount"],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": ["from", "to", "assetId", "amount", "reference"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["recipe", "input"],
+            "additionalProperties": false
           }
         ]
       },
@@ -4138,6 +4391,150 @@
               "refundedAmount": "0",
               "vendorUserId": "33333333-3333-4333-8333-333333333333",
               "commissionBps": 500
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "recipe": "builderFeeEarn",
+            "input": {
+              "venueId": "test-venue-sim",
+              "venueAccount": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "fillId": "9001",
+              "assetId": "USDC",
+              "amount": "0.25",
+              "userId": "11111111-1111-4111-8111-111111111111"
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "recipe": "builderFeeReceive",
+            "input": {
+              "venueId": "test-venue-sim",
+              "claimId": "claim-1",
+              "assetId": "USDC",
+              "amount": "0.25"
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "recipe": "ownFundsMove",
+            "input": {
+              "from": {
+                "kind": "venue-builder-account",
+                "venueId": "test-venue-sim"
+              },
+              "to": {
+                "kind": "treasury-wallet",
+                "walletId": "base:ops"
+              },
+              "assetId": "USDC",
+              "amount": "9.5",
+              "reference": "0xabababababababababababababababababababababababababababababababab",
+              "costs": [
+                {
+                  "kind": "venue-withdrawal-fee",
+                  "paidTo": "test-venue-sim",
+                  "amount": "0.5"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "builderFeeEarn",
+            "input": {
+              "venueId": "test-venue-sim",
+              "venueAccount": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "fillId": "fill:1",
+              "assetId": "USDC",
+              "amount": "0.25",
+              "userId": "11111111-1111-4111-8111-111111111111"
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "builderFeeEarn",
+            "input": {
+              "venueId": "Test-Venue",
+              "venueAccount": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "fillId": "9001",
+              "assetId": "USDC",
+              "amount": "0.25",
+              "userId": "11111111-1111-4111-8111-111111111111"
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "builderFeeReceive",
+            "input": {
+              "venueId": "test-venue-sim",
+              "claimId": "claim-1",
+              "assetId": "USDC",
+              "amount": 0.25
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "ownFundsMove",
+            "input": {
+              "from": {
+                "kind": "venue-builder-account",
+                "venueId": "test-venue-sim"
+              },
+              "to": {
+                "kind": "treasury-wallet",
+                "walletId": "base:ops"
+              },
+              "assetId": "USDC",
+              "amount": "9.5",
+              "reference": "two words",
+              "costs": [
+                {
+                  "kind": "venue-withdrawal-fee",
+                  "paidTo": "test-venue-sim",
+                  "amount": "0.5"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "ownFundsMove",
+            "input": {
+              "from": {
+                "kind": "venue-builder-account",
+                "venueId": "test-venue-sim"
+              },
+              "to": {
+                "kind": "treasury-wallet",
+                "walletId": "base:ops"
+              },
+              "assetId": "USDC",
+              "amount": "9.5",
+              "reference": "0xabababababababababababababababababababababababababababababababab",
+              "costs": [
+                {
+                  "kind": "gas",
+                  "paidTo": "base",
+                  "amount": "0.1"
+                }
+              ]
             }
           }
         },

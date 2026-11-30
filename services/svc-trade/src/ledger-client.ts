@@ -1,4 +1,5 @@
 import { createHttpLedgerClient, type LedgerClient } from '@intafaced/ledger-client';
+import { createHttpRecipePoster, recipePosterOver, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { installPreTradeCredit } from './futures/pretrade-credit.js';
@@ -22,15 +23,32 @@ installPreTradeCredit();
  */
 export const LEDGER_CALL_DEADLINE_MS = 25_000;
 
+/**
+ * svc-trade's ledger: the shared client, and the ledger's `postRecipe` door on the same signed transport and budget.
+ * The builder fees and the own-funds sweep name their recipe there (`builderFeeEarn`, `builderFeeReceive`,
+ * `ownFundsMove`) and the ledger builds the post; their deps take a `RecipePoster`, so a raw post does not compile in them.
+ */
+export type TradeLedger = LedgerClient & RecipePoster;
+
+/**
+ * A ledger given the `postRecipe` door in process (the in-memory ledger in tests): the door builds each call with the
+ * same builder the server runs, then hands it to this ledger's `post`, so a test books what the door books. The ledger
+ * keeps every method it had.
+ */
+export function tradeLedgerOver<L extends Pick<LedgerClient, 'post'>>(ledger: L): L & RecipePoster {
+  return Object.assign(ledger, recipePosterOver(ledger));
+}
+
 export function createLedgerClient(
   baseUrl: string,
   internalSecret: string,
   s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
-): LedgerClient {
-  return createHttpLedgerClient({
+): TradeLedger {
+  const options = {
     baseUrl,
     sign: serviceCallSigner({ service: 'svc-trade', audience: 'svc-ledger', legacySecret: internalSecret, s2s }),
     timeoutMs: LEDGER_CALL_DEADLINE_MS,
     deadlineMs: LEDGER_CALL_DEADLINE_MS,
-  });
+  };
+  return Object.assign(createHttpLedgerClient(options), createHttpRecipePoster(options));
 }
