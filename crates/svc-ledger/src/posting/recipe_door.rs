@@ -20,7 +20,9 @@
 //! `staff-hold.ts`'s (svc-ops' staff holds), and `recipes/index.ts`'s `stake`, `unstake`, `burn` and `mintEmission`
 //! (svc-token's staking, buyback burn and emission), and `campaign-lock.ts`'s and `reward-owed.ts`'s (svc-campaigns'
 //! locked rewards and the launch path's budget, Owe, Pay and reclaim), and `recipes/index.ts`'s `escrowLock`,
-//! `escrowRelease` and `escrowRefund` (svc-p2p's escrow, with no dispute ruling), held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
+//! `escrowRelease` and `escrowRefund` (svc-p2p's escrow, with no dispute ruling), and `market.ts`'s `marketPurchase` and
+//! `market-escrow.ts`'s `marketPurchaseHold`, `marketPurchaseRefund` and `marketPurchaseRelease` (svc-market's purchases),
+//! held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
 //! caller).
 
 use service_kit::json::Json;
@@ -35,7 +37,7 @@ use crate::posting::Posting;
 use crate::posting::gate::{Caller, grant_for};
 
 /// `POST_RECIPE_NAMES`: the recipes the door posts, in the record's order.
-pub const NAMES: [&str; 47] = [
+pub const NAMES: [&str; 51] = [
     "academyPurchase",
     "academyPurchaseRefund",
     "feeCharge",
@@ -83,6 +85,10 @@ pub const NAMES: [&str; 47] = [
     "escrowLock",
     "escrowRelease",
     "escrowRefund",
+    "marketPurchase",
+    "marketPurchaseHold",
+    "marketPurchaseRefund",
+    "marketPurchaseRelease",
 ];
 
 /// `ACADEMY_PURCHASE_MODULE`.
@@ -332,6 +338,10 @@ fn build(named: &str, input: &Json) -> Result<Request, String> {
         "rewardPayOut" => return reward_pay_out(input),
         "rewardReclaim" => return reward_reclaim(input),
         "escrowLock" | "escrowRelease" | "escrowRefund" => return escrow(named, input),
+        "marketPurchase" => return market_purchase(input),
+        "marketPurchaseHold" | "marketPurchaseRefund" | "marketPurchaseRelease" => {
+            return market_held(named, input);
+        }
         _ => {}
     }
     // `parseAmount(i.amount)` runs before the recipe, so a figure the book cannot hold is refused first.
@@ -2406,6 +2416,183 @@ fn escrow(named: &str, input: &Json) -> Result<Request, String> {
     Ok(Request {
         idempotency_key: format!("p2p.escrow.{key}:{trade_id}"),
         module: "p2p".to_owned(),
+        reason: reason.to_owned(),
+        meta,
+        entries,
+    })
+}
+
+// ── svc-market's purchases (`market.ts`, `market-escrow.ts`) ─────────────────────────────────────────────────────────
+
+/// The commission in basis points the record took (a whole number in 0..=9999), as the recipe's own bounds.
+fn commission_bps(input: &Json) -> Result<(i128, Json), String> {
+    let given = count(input, "commissionBps");
+    match &given {
+        Json::Number(n) if n.fract() == 0.0 && (0.0..=9_999.0).contains(n) => {
+            (0..=9_999_i128).find(|b| (*b as f64) == *n)
+        }
+        _ => None,
+    }
+    .map(|bps| (bps, given.clone()))
+    .ok_or_else(|| {
+        format!(
+            "market commissionBps must be an integer in 0..9999, got {}",
+            given.compact()
+        )
+    })
+}
+
+/// `marketPurchase`: the buyer's available pays the price; the seller's available gets it less the commission (rounded
+/// down, in the customer's favour), the market fee pot the commission, when there is one.
+fn market_purchase(input: &Json) -> Result<Request, String> {
+    let price = parse_amount(field(input, "price"))?;
+    require_positive("purchase price", price)?;
+    let (bps, bps_json) = commission_bps(input)?;
+    let purchase_id = js_trim(field(input, "purchaseId"));
+    let buyer_id = js_trim(field(input, "buyerId"));
+    let vendor_user_id = js_trim(field(input, "vendorUserId"));
+    let asset_id = js_trim(field(input, "assetId"));
+    let listing_id = js_trim(field(input, "listingId"));
+    if buyer_id == vendor_user_id {
+        return Err("buyer and vendor must be different users".to_owned());
+    }
+    let commission = mul_ratio(price, bps, 10_000, Rounding::Floor);
+    let vendor_net = price - commission;
+    if vendor_net <= Amount::ZERO {
+        return Err("Commission leaves the vendor with nothing — check commission bps".to_owned());
+    }
+    let mut entries = vec![
+        leg(available("user", buyer_id, asset_id), "credit", price),
+        leg(
+            available("user", vendor_user_id, asset_id),
+            "debit",
+            vendor_net,
+        ),
+    ];
+    if commission > Amount::ZERO {
+        entries.push(leg(
+            house_fees_account("market", asset_id),
+            "debit",
+            commission,
+        ));
+    }
+    Ok(Request {
+        idempotency_key: format!("market.purchase:{purchase_id}"),
+        module: "market".to_owned(),
+        reason: "market.purchase".to_owned(),
+        meta: vec![
+            ("purchaseId".to_owned(), Json::str(purchase_id)),
+            ("listingId".to_owned(), Json::str(listing_id)),
+            ("commissionBps".to_owned(), bps_json),
+            ("commission".to_owned(), scaled_text(commission)),
+            ("vendorNet".to_owned(), scaled_text(vendor_net)),
+        ],
+        entries,
+    })
+}
+
+/// `marketPurchaseHold` (the buyer's available into the purchase's own pot `market:purchase:<purchaseId>`),
+/// `marketPurchaseRefund` (the pot back to the buyer, under the refund's number) and `marketPurchaseRelease` (exactly what
+/// is left in the pot to the seller less the commission, rounded down, and the commission to the market fee pot), the
+/// amounts made the recipe's numbers first.
+fn market_held(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let release = if named == "marketPurchaseRelease" {
+        Some((
+            parse_amount(field(input, "heldAmount"))?,
+            parse_amount(field(input, "refundedAmount"))?,
+        ))
+    } else {
+        None
+    };
+    let purchase_id = js_trim(field(input, "purchaseId"));
+    let listing_id = js_trim(field(input, "listingId"));
+    let buyer_id = js_trim(field(input, "buyerId"));
+    let asset_id = js_trim(field(input, "assetId"));
+    let pot = purposed(
+        "user",
+        buyer_id,
+        asset_id,
+        "escrow",
+        &format!("market:purchase:{purchase_id}"),
+    );
+    let own = available("user", buyer_id, asset_id);
+    let ids = || {
+        vec![
+            ("purchaseId".to_owned(), Json::str(purchase_id)),
+            ("listingId".to_owned(), Json::str(listing_id)),
+        ]
+    };
+    let (key, reason, meta, entries) = match (named, release) {
+        ("marketPurchaseHold", _) => {
+            require_positive("held purchase amount", amount)?;
+            (
+                format!("market:hold:{purchase_id}"),
+                "market.purchase.held",
+                ids(),
+                vec![leg(own, "credit", amount), leg(pot, "debit", amount)],
+            )
+        }
+        ("marketPurchaseRefund", _) => {
+            require_positive("refund amount", amount)?;
+            // The record took a whole number from 1; `refundNo` goes into the key and the meta as JavaScript writes it.
+            let refund_no = count(input, "refundNo");
+            let mut meta = ids();
+            meta.push(("refundNo".to_owned(), refund_no.clone()));
+            (
+                format!("market:refund:{purchase_id}:{}", refund_no.compact()),
+                "market.purchase.refunded",
+                meta,
+                vec![leg(pot, "credit", amount), leg(own, "debit", amount)],
+            )
+        }
+        (_, Some((held, refunded))) => {
+            require_positive("release amount", amount)?;
+            let (bps, bps_json) = commission_bps(input)?;
+            require_positive("held amount", held)?;
+            if refunded < Amount::ZERO {
+                return Err("refunded amount must be zero or more".to_owned());
+            }
+            if amount.checked_add(refunded) != Some(held) {
+                return Err("market.release_remainder: a held purchase is released for exactly what is left (held minus refunded)".to_owned());
+            }
+            let vendor_user_id = js_trim(field(input, "vendorUserId"));
+            if vendor_user_id == buyer_id {
+                return Err("buyer and vendor must be different users".to_owned());
+            }
+            let commission = mul_ratio(amount, bps, 10_000, Rounding::Floor);
+            let vendor_net = amount - commission;
+            let mut entries = vec![
+                leg(pot, "credit", amount),
+                leg(
+                    available("user", vendor_user_id, asset_id),
+                    "debit",
+                    vendor_net,
+                ),
+            ];
+            if commission > Amount::ZERO {
+                entries.push(leg(
+                    house_fees_account("market", asset_id),
+                    "debit",
+                    commission,
+                ));
+            }
+            let mut meta = ids();
+            meta.push(("commissionBps".to_owned(), bps_json));
+            meta.push(("commission".to_owned(), scaled_text(commission)));
+            meta.push(("vendorNet".to_owned(), scaled_text(vendor_net)));
+            (
+                format!("market:release:{purchase_id}"),
+                "market.purchase.released",
+                meta,
+                entries,
+            )
+        }
+        _ => return Err(format!("{named} is not a held market purchase recipe")),
+    };
+    Ok(Request {
+        idempotency_key: key,
+        module: "market".to_owned(),
         reason: reason.to_owned(),
         meta,
         entries,

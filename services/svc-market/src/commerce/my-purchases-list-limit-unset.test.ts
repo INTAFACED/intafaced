@@ -5,6 +5,7 @@ import { recordingSql } from '../sql-recorder.testkit.js';
 import { MarketError, type VendorRecord, type VendorService } from '../vendor-service.js';
 import { userCopy } from '../user-copy.js';
 import { CommerceService, assertMyPurchasesListLimit } from './commerce-service.js';
+import { marketLedgerOver } from '../ledger-client.js';
 
 /**
  * myPurchases / purchasesOf page size is refuse-closed when unset.
@@ -59,7 +60,7 @@ describe('myPurchases limit unset refuse', () => {
 
   it('purchasesOf refuses an unset limit and never reads without LIMIT', async () => {
     const { sql, queries } = recordingSql();
-    const commerce = new CommerceService(sql, vendorsWith(APPROVED_VENDOR), new MemoryLedger(), { commissionBps: 500 });
+    const commerce = new CommerceService(sql, vendorsWith(APPROVED_VENDOR), marketLedgerOver(new MemoryLedger()), { commissionBps: 500 });
     await expect(commerce.purchasesOf(USER)).rejects.toMatchObject({ code: 'market.my_purchases_list_limit_unset' });
     expect(queries).toEqual([]);
 

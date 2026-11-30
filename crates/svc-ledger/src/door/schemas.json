@@ -2862,12 +2862,100 @@
       ],
       "catchall": "strict"
     },
+    { "t": "literal", "values": ["marketPurchase"] },
+    {
+      "t": "object",
+      "shape": [
+        ["purchaseId", 274],
+        ["listingId", 274],
+        ["buyerId", 274],
+        ["assetId", 425],
+        ["vendorUserId", 274],
+        ["price", 277],
+        ["commissionBps", 658]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 664],
+        ["input", 665]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["marketPurchaseHold"] },
+    {
+      "t": "object",
+      "shape": [
+        ["purchaseId", 274],
+        ["listingId", 274],
+        ["buyerId", 274],
+        ["assetId", 425],
+        ["amount", 277]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 667],
+        ["input", 668]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["marketPurchaseRefund"] },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 1, "incl": true }, { "k": "lt", "v": 2147483647, "incl": true }] },
+    {
+      "t": "object",
+      "shape": [
+        ["purchaseId", 274],
+        ["listingId", 274],
+        ["buyerId", 274],
+        ["assetId", 425],
+        ["amount", 277],
+        ["refundNo", 671]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 670],
+        ["input", 672]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["marketPurchaseRelease"] },
+    {
+      "t": "object",
+      "shape": [
+        ["purchaseId", 274],
+        ["listingId", 274],
+        ["buyerId", 274],
+        ["assetId", 425],
+        ["amount", 277],
+        ["heldAmount", 277],
+        ["refundedAmount", 277],
+        ["vendorUserId", 274],
+        ["commissionBps", 658]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 674],
+        ["input", 675]
+      ],
+      "catchall": "strict"
+    },
     {
       "t": "dunion",
       "disc": "recipe",
       "options": [
         270, 287, 290, 298, 304, 435, 439, 442, 445, 451, 453, 456, 462, 465, 467, 470, 473, 476, 483, 486, 489, 491, 494, 500, 504, 507,
-        509, 511, 626, 596, 599, 608, 611, 615, 617, 620, 623, 630, 632, 634, 639, 647, 650, 653, 656, 660, 663
+        509, 511, 626, 596, 599, 608, 611, 615, 617, 620, 623, 630, 632, 634, 639, 647, 650, 653, 656, 660, 663, 666, 669, 673, 676
       ]
     }
   ],
@@ -2907,7 +2995,7 @@
     "transactionsExist": 259,
     "reconciliationEvaluations": 262,
     "restoreWatermark": 268,
-    "postRecipe": 664,
+    "postRecipe": 677,
     "controlRun": 520,
     "evaluationFeed": 544,
     "postRecipeReply": 448,

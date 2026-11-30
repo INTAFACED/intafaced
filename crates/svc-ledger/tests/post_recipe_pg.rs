@@ -1376,3 +1376,234 @@ fn p2p_escrow_moves_a_customer_balance_so_the_custody_layer_off_refuses_it_and_n
     );
     assert_eq!(k.rows(&format!("p2p.escrow.lock:{TRADE}")), 0);
 }
+
+// ── svc-market's purchases ───────────────────────────────────────────────────────────────────────────────────────
+
+const PURCHASE: &str = "12121212-1212-4212-8212-121212121212";
+const HELD_PURCHASE: &str = "56565656-5656-4656-8656-565656565656";
+const LISTING: &str = "34343434-3434-4434-8434-343434343434";
+const MARKET_BUYER: &str = "11111111-1111-4111-8111-111111111111";
+const MARKET_SELLER: &str = "33333333-3333-4333-8333-333333333333";
+
+/// The door with svc-market's own key; with the custody layer on, the buyer holds `40` USDT.
+fn market_door(custody_on: bool) -> Option<(TestDb, Kit)> {
+    let db = migrated()?;
+    let k = Kit::new(
+        &db,
+        &Setup {
+            mode: Some(Mode::Keypair),
+            services: &["svc-market", "svc-p2p"],
+            custody_on,
+        },
+    );
+    if custody_on {
+        k.engine(&Json::obj([
+            (
+                "idempotencyKey",
+                Json::str("deposit:test:post-recipe-market"),
+            ),
+            ("module", Json::str("ledger")),
+            ("reason", Json::str("deposit")),
+            (
+                "entries",
+                Json::Array(vec![
+                    Json::obj([
+                        ("account", usdt("treasury", "rail:crypto-native", "")),
+                        ("direction", Json::str("credit")),
+                        ("amount", Json::str("40")),
+                    ]),
+                    Json::obj([
+                        ("account", usdt("user", MARKET_BUYER, "")),
+                        ("direction", Json::str("debit")),
+                        ("amount", Json::str("40")),
+                    ]),
+                ]),
+            ),
+        ]));
+    }
+    Some((db, k))
+}
+
+/// A market recipe's call for one purchase of the listing by the buyer, in USDT, with the recipe's own fields.
+fn market_call(recipe: &str, purchase: &str, fields: &[(&str, Json)]) -> Json {
+    let mut input = vec![
+        ("purchaseId", Json::str(purchase)),
+        ("listingId", Json::str(LISTING)),
+        ("buyerId", Json::str(MARKET_BUYER)),
+        ("assetId", Json::str("USDT")),
+    ];
+    input.extend(fields.iter().cloned());
+    call(
+        recipe,
+        Json::Object(input.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()),
+    )
+}
+
+fn market(k: &Kit, body: &Json) -> (u16, Json) {
+    k.keyed("svc-market", "/trpc/postRecipe", body)
+}
+
+#[test]
+fn market_a_sale_and_a_held_purchase_book_once_with_the_commission_rounded_down_and_a_release_leaving_a_remainder_is_refused()
+ {
+    let Some((_db, k)) = market_door(true) else {
+        return;
+    };
+    let buyer = usdt("user", MARKET_BUYER, "");
+    let seller = usdt("user", MARKET_SELLER, "");
+    let house = usdt("house", "fees:market", "");
+    // A sale above what the buyer holds is refused for funds, and nothing is booked.
+    let sale = |price: &str| {
+        market_call(
+            "marketPurchase",
+            PURCHASE,
+            &[
+                ("vendorUserId", Json::str(MARKET_SELLER)),
+                ("price", Json::str(price)),
+                ("commissionBps", Json::int(333)),
+            ],
+        )
+    };
+    let (status, body) = market(&k, &sale("100"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("market.purchase:{PURCHASE}")), 0);
+    // 15 at 333 bps: the commission 0.4995 goes to the house, 14.5005 to the seller; a retry is the same transaction.
+    let first = booked(market(&k, &sale("15")));
+    let again = booked(market(&k, &sale("15")));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&format!("market.purchase:{PURCHASE}")), 1);
+    assert_eq!(
+        (k.bal(&buyer), k.bal(&seller), k.bal(&house)),
+        ("25".to_owned(), "14.5005".to_owned(), "0.4995".to_owned())
+    );
+    // A held purchase: 25 into its own pot, once.
+    let pot = usdt(
+        "user",
+        MARKET_BUYER,
+        &format!("market:purchase:{HELD_PURCHASE}"),
+    );
+    let hold = market_call(
+        "marketPurchaseHold",
+        HELD_PURCHASE,
+        &[("amount", Json::str("25"))],
+    );
+    booked(market(&k, &hold));
+    booked(market(&k, &hold));
+    assert_eq!(k.rows(&format!("market:hold:{HELD_PURCHASE}")), 1);
+    assert_eq!(
+        (k.bal(&buyer), k.bal(&pot)),
+        ("0".to_owned(), "25".to_owned())
+    );
+    // A release that would leave part of the pot behind is refused before the book.
+    let release = |amount: &str| {
+        market_call(
+            "marketPurchaseRelease",
+            HELD_PURCHASE,
+            &[
+                ("amount", Json::str(amount)),
+                ("heldAmount", Json::str("25")),
+                ("refundedAmount", Json::str("0")),
+                ("vendorUserId", Json::str(MARKET_SELLER)),
+                ("commissionBps", Json::int(500)),
+            ],
+        )
+    };
+    let (status, body) = market(&k, &release("24"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(POST_RECIPE_INPUT_INVALID)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("market:release:{HELD_PURCHASE}")), 0);
+    // The whole pot: 1.25 to the house at 500 bps, 23.75 to the seller, once.
+    booked(market(&k, &release("25")));
+    booked(market(&k, &release("25")));
+    assert_eq!(k.rows(&format!("market:release:{HELD_PURCHASE}")), 1);
+    assert_eq!(
+        (k.bal(&pot), k.bal(&seller), k.bal(&house)),
+        ("0".to_owned(), "38.2505".to_owned(), "1.7495".to_owned())
+    );
+    // A refund of an emptied pot is refused by the book; svc-p2p holds no grant for svc-market's purchases.
+    let refund = market_call(
+        "marketPurchaseRefund",
+        HELD_PURCHASE,
+        &[("amount", Json::str("25")), ("refundNo", Json::int(1))],
+    );
+    let (status, body) = market(&k, &refund);
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("market:refund:{HELD_PURCHASE}:1")), 0);
+    let (status, body) = k.keyed("svc-p2p", "/trpc/postRecipe", &refund);
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}
+
+#[test]
+fn market_a_held_purchase_refunded_inside_its_window_goes_back_to_the_buyer_once() {
+    let Some((_db, k)) = market_door(true) else {
+        return;
+    };
+    let pot = usdt(
+        "user",
+        MARKET_BUYER,
+        &format!("market:purchase:{HELD_PURCHASE}"),
+    );
+    booked(market(
+        &k,
+        &market_call(
+            "marketPurchaseHold",
+            HELD_PURCHASE,
+            &[("amount", Json::str("25"))],
+        ),
+    ));
+    let refund = market_call(
+        "marketPurchaseRefund",
+        HELD_PURCHASE,
+        &[("amount", Json::str("25")), ("refundNo", Json::int(1))],
+    );
+    let first = booked(market(&k, &refund));
+    let again = booked(market(&k, &refund));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&format!("market:refund:{HELD_PURCHASE}:1")), 1);
+    assert_eq!(
+        (k.bal(&pot), k.bal(&usdt("user", MARKET_BUYER, ""))),
+        ("0".to_owned(), "40".to_owned())
+    );
+}
+
+#[test]
+fn market_a_purchase_moves_a_customer_balance_so_the_custody_layer_off_refuses_it_and_nothing_is_booked()
+ {
+    let Some((_db, k)) = market_door(false) else {
+        return;
+    };
+    let (status, body) = market(
+        &k,
+        &market_call(
+            "marketPurchaseHold",
+            HELD_PURCHASE,
+            &[("amount", Json::str("25"))],
+        ),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (412, Some(CUSTODY_LAYER_OFF)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("market:hold:{HELD_PURCHASE}")), 0);
+}

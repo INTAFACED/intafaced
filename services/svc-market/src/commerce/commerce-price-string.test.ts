@@ -4,6 +4,7 @@ import { recordingSql } from '../sql-recorder.testkit.js';
 import type { VendorService } from '../vendor-service.js';
 import { decimalPriceFromDriver, purchasePriceTermsMatch } from './commerce-price.js';
 import { CommerceService } from './commerce-service.js';
+import { marketLedgerOver } from '../ledger-client.js';
 
 /**
  * Driver numeric must be a decimal string. String(0.1) is IEEE-rounded and
@@ -49,7 +50,9 @@ describe('listing/purchase price is a decimal string', () => {
       updated_at: new Date('2026-10-23T00:00:00.000Z'),
     });
     const service = (price: unknown) =>
-      new CommerceService(recordingSql(() => [listingRow(price)]).sql, {} as VendorService, new MemoryLedger(), { commissionBps: 500 });
+      new CommerceService(recordingSql(() => [listingRow(price)]).sql, {} as VendorService, marketLedgerOver(new MemoryLedger()), {
+        commissionBps: 500,
+      });
     // A driver number is refused, not rounded through String(); a decimal string is canonicalised.
     await expect(service(0.1).getListing('cccccccc-cccc-4ccc-8ccc-cccccccccccc')).rejects.toThrow(MoneyError);
     await expect(service(0.1).getListing('cccccccc-cccc-4ccc-8ccc-cccccccccccc')).rejects.toThrow(/decimal string, got number/);

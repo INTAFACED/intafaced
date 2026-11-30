@@ -8,6 +8,7 @@ import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
 import type { VendorEntitlement } from '../stake-source.js';
 import { MARKET_OPS_SCOPE, MarketError, VendorService } from '../vendor-service.js';
 import { CommerceService } from './commerce-service.js';
+import { marketLedgerOver } from '../ledger-client.js';
 
 /**
  * L1231 — purchase access window and period snapshot.
@@ -352,7 +353,7 @@ describe('market.purchases access window (L1231)', () => {
       },
     });
     const ledger = new MemoryLedger();
-    const commerce = new CommerceService(sql, vendors, ledger, { commissionBps: 500 });
+    const commerce = new CommerceService(sql, vendors, marketLedgerOver(ledger), { commissionBps: 500 });
     const vendor = await vendors.applyAsVendor({ userId: seller, displayName: 'TEST feed', description: 'TEST' });
     await vendors.vet({ vendorId: vendor.id, decision: 'approved', reason: 'TEST', actorId: BUYER, actorScope: MARKET_OPS_SCOPE });
     const listing = await commerce.createListing({
