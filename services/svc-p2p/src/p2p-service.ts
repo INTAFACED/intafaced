@@ -4620,7 +4620,9 @@ export class P2pService {
    */
   paymentValidationBlocker(trade: Pick<TradeRecord, 'method'>): 'rail.bank' | 'p2p.method_not_rail_validated' | null {
     if (!this.paymentRail) return 'rail.bank';
-    return this.paymentRail.methods.has(trade.method) ? null : 'p2p.method_not_rail_validated';
+    const wanted = methodIdKey(trade.method);
+    for (const m of this.paymentRail.methods) if (methodIdKey(m) === wanted) return null;
+    return 'p2p.method_not_rail_validated';
   }
 
   /**
