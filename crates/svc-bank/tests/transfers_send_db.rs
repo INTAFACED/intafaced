@@ -2522,3 +2522,23 @@ fn transfers_to_the_dest_user_through_ledger_client() {
     assert_eq!(b.ledger.available(BOB), "25");
     assert_eq!(b.ledger.total(), "25");
 }
+
+#[test]
+fn hunt_refuses_a_customer_transfer_before_svc_ledger_when_the_custody_layer_is_off() {
+    let Some(b) = bank_with(pay_owner()) else {
+        return;
+    };
+    let a = primary(&b, ADA);
+    primary(&b, BOB);
+    b.ledger.fund(ADA, "25");
+    let before = b.ledger.keys();
+    let refused = b
+        .svc(|d| moves::transfer_to_user(d, "hunt-custody-off", &a, BOB, amt("10")))
+        .map(|m| format_amount(m.amount));
+    assert_eq!(
+        refused.map_err(|r| code_of(&r)),
+        Err("bank.no_partner_bank".to_owned()),
+        "a customer-balance post with LEDGER_CUSTODY_LAYER=off must refuse before svc-ledger"
+    );
+    assert_eq!(b.ledger.keys(), before, "nothing may reach svc-ledger");
+}
