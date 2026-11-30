@@ -28,7 +28,8 @@ import { LedgerError, type PostRequest } from './types.js';
  * (`loanCollateralLock`, `loanCollateralRelease`, `loanDraw`, `loanRepay`, `loanReserveFund`, `loanLiquidate`,
  * `loanBadDebt`), its business approvals and payroll (`businessApprovalHold`, `businessApprovalRelease`,
  * `businessApprovalSettle`, `businessPayroll`), its ramps and card holds (`deposit`, `withdrawHold`, `withdrawSettle`,
- * `withdrawReverse`) and its card cashback (`rewardPay`, `sweepFeesToRewards`).
+ * `withdrawReverse`) and its card cashback (`rewardPay`, `sweepFeesToRewards`); and svc-identity's affiliate payout
+ * (`sweepFeesToRewards` from the fee's own module, then `rewardPay`).
  */
 
 /** A positive or zero decimal string, at most 18 places: the recipe refuses zero where it must. */
@@ -295,8 +296,14 @@ const WINDOW_ID = z
   .min(1)
   .max(128)
   .regex(/^[^\s]+$/);
-/** `sweepFeesToRewards` from the bank's own fee revenue: svc-bank sweeps only `fees:bank`. */
-const sweepFeesWire = z.object({ windowId: WINDOW_ID, sourceModule: z.literal('bank'), assetId: ACCOUNT_ASSET, amount: AMOUNT }).strict();
+/**
+ * The module whose fee pot a sweep draws on (`fees:<module>`): svc-bank's `bank`, or the module an affiliate commission's
+ * fee came from (svc-identity's `AFFILIATE_FEE_SOURCE_MODULE_RE`). At most 32, so `token.fee.sweep:<window>:<module>:<asset>`
+ * stays within the ledger's 200-character key.
+ */
+const FEE_MODULE = z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/);
+/** `sweepFeesToRewards`: a module's fee revenue into the rewards engine (svc-bank's cashback, svc-identity's affiliate payout). */
+const sweepFeesWire = z.object({ windowId: WINDOW_ID, sourceModule: FEE_MODULE, assetId: ACCOUNT_ASSET, amount: AMOUNT }).strict();
 
 /**
  * The recipes the door posts, one entry each, plus its line in `postRecipeInput` below. TypeScript checks each `build`
@@ -555,7 +562,7 @@ export const LEDGER_POST_RECIPE = defineProcedure({
   method: 'POST',
   path: '/trpc/postRecipe',
   /** The services granted a recipe on this door (`gate/caller-allowlist.ts`); each holds a grant for one of its recipes (`post-recipe-client.test.ts`). */
-  access: { caller: 'service', callers: ['svc-academy', 'svc-agents', 'svc-bank'] },
+  access: { caller: 'service', callers: ['svc-academy', 'svc-agents', 'svc-bank', 'svc-identity'] },
   /** Plain-HTTP refusals: status and `{ message, code }` from svc-ledger's `httpError`. */
   refusals: {
     [POST_RECIPE_UNKNOWN]: 'BAD_REQUEST',
@@ -629,6 +636,13 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'accept', input: { recipe: 'withdrawReverse', input: sampleWithdraw } },
     { verdict: 'accept', input: { recipe: 'rewardPay', input: sampleReward } },
     { verdict: 'accept', input: { recipe: 'sweepFeesToRewards', input: sampleSweep } },
+    {
+      verdict: 'accept',
+      input: {
+        recipe: 'sweepFeesToRewards',
+        input: { ...sampleSweep, windowId: `affiliate:fill-1:${SAMPLE_PAYEE}:h1`, sourceModule: 'trade' },
+      },
+    },
     { verdict: 'refuse', input: { recipe: 'loanCollateralLock', input: { ...sampleCollateral, sequence: '0' } } },
     { verdict: 'refuse', input: { recipe: 'loanCollateralLock', input: { ...sampleCollateral, sequence: -1 } } },
     { verdict: 'refuse', input: { recipe: 'loanDraw', input: { ...sampleDraw, principal: 1000 } } },
@@ -650,7 +664,8 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'refuse', input: { recipe: 'withdrawHold', input: { ...sampleWithdraw, fee: '1' } } },
     { verdict: 'refuse', input: { recipe: 'withdrawSettle', input: { ...sampleWithdraw, rail: 'card sim' } } },
     { verdict: 'refuse', input: { recipe: 'rewardPay', input: { ...sampleReward, reason: 'Cash Back' } } },
-    { verdict: 'refuse', input: { recipe: 'sweepFeesToRewards', input: { ...sampleSweep, sourceModule: 'trade' } } },
+    { verdict: 'refuse', input: { recipe: 'sweepFeesToRewards', input: { ...sampleSweep, sourceModule: 'Trade' } } },
+    { verdict: 'refuse', input: { recipe: 'sweepFeesToRewards', input: { ...sampleSweep, sourceModule: 'm'.repeat(33) } } },
     { verdict: 'refuse', input: { recipe: 'tradeFill', input: samplePurchase } },
     { verdict: 'refuse', input: { recipe: 'deposit', input: samplePurchase } },
     { verdict: 'refuse', input: { recipe: 'earnDeposit', input: { ...samplePosition, amount: '-1' } } },

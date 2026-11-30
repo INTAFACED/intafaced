@@ -380,7 +380,7 @@
       "path": "/trpc/postRecipe",
       "access": {
         "caller": "service",
-        "callers": ["svc-academy", "svc-agents", "svc-bank"]
+        "callers": ["svc-academy", "svc-agents", "svc-bank", "svc-identity"]
       },
       "refusals": {
         "ledger.recipe_unknown": "BAD_REQUEST",
@@ -2143,7 +2143,7 @@
                   },
                   "sourceModule": {
                     "type": "string",
-                    "const": "bank"
+                    "pattern": "^[a-z][a-z0-9_-]{0,31}$"
                   },
                   "assetId": {
                     "type": "string",
@@ -2736,6 +2736,18 @@
           }
         },
         {
+          "verdict": "accept",
+          "input": {
+            "recipe": "sweepFeesToRewards",
+            "input": {
+              "windowId": "affiliate:fill-1:33333333-3333-4333-8333-333333333333:h1",
+              "sourceModule": "trade",
+              "assetId": "USDC",
+              "amount": "10"
+            }
+          }
+        },
+        {
           "verdict": "refuse",
           "input": {
             "recipe": "loanCollateralLock",
@@ -2948,7 +2960,19 @@
             "recipe": "sweepFeesToRewards",
             "input": {
               "windowId": "bank.card:2026-11",
-              "sourceModule": "trade",
+              "sourceModule": "Trade",
+              "assetId": "USDC",
+              "amount": "10"
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "sweepFeesToRewards",
+            "input": {
+              "windowId": "bank.card:2026-11",
+              "sourceModule": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
               "assetId": "USDC",
               "amount": "10"
             }
