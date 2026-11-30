@@ -3,8 +3,17 @@ import { preparedStep, type KeptSignature, type PreparedAnswer } from '../venue-
 import { keepsDraft, type ActionResult } from './VenueKit';
 import { builderApprovalLine, carriesBuilderFee } from './VenueReview';
 import { venueCopy } from './venue-copy';
-import { pickVenueSpotMarket, settledAddress, spotGateChoice } from '../../../screens/trade/desk/VenueSpotGate';
+import * as spotGate from '../../../screens/trade/desk/VenueSpotGate';
 import { futuresVenueCopy } from '../../../screens/trade/futures/venue-copy';
+
+const { pickVenueSpotMarket, spotGateChoice } = spotGate;
+/** The address the desk settles on, read off the module so this file loads on code that does not have it yet. */
+const settledAddress = (market: { symbol: string } | undefined, symbol: string, search: string): string | null => {
+  const settle = ('settledAddress' in spotGate ? spotGate.settledAddress : undefined) as
+    ((m: { symbol: string } | undefined, s: string, q: string) => string | null) | undefined;
+  expect(settle, 'the desk names the address it settles on').toBeTypeOf('function');
+  return settle!(market, symbol, search);
+};
 
 // The council's round on the venue desks: an answer that is not definite is read back and never re-sent; a definite
 // answer frees the draft id; the spot page never shows today's desk for a venue that is down; honest copy.
