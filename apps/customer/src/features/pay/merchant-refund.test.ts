@@ -40,6 +40,7 @@ const payment = {
   capturedAmount: '100',
   refundedAmount: '0',
   createdAt: '2026-10-10T09:00:00Z',
+  customerRef: null,
   pricingSnapshot: null,
   failure: null,
   attempts: [],

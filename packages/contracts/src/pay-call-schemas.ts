@@ -50,6 +50,8 @@ export const paymentView = z.object({
   capturedAmount: amountSchema,
   refundedAmount: amountSchema,
   createdAt: z.string().datetime({ offset: true }),
+  /** The merchant's own reference for the customer, given at create. Null when none was given. */
+  customerRef: z.string().nullable(),
   /** Stored when the fee was decided. Null when no snapshot row exists. Never recomputed. */
   pricingSnapshot: payPricingSnapshotViewSchema.nullable(),
   /** Catalog code and sentence. Null when the payment has not failed. */
