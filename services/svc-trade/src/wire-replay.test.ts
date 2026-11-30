@@ -105,6 +105,7 @@ import { registerPromoRest } from './spot/promo-rest.js';
 import { registerSpotOrderPreviewRest } from './spot/order-preview-rest.js';
 import { registerFeeTierRest } from './spot/fee-tier-rest.js';
 import { registerTierPassGrant } from './spot/tier-pass-internal.js';
+import { registerBotPassDoor } from './algo/bot-pass-door.js';
 import { registerVipRest } from './spot/vip-rest.js';
 import { installRouteInventory } from './route-inventory.js';
 import { SqlPreparedActionStore } from './venue/prepared-action-store.js';
@@ -1187,6 +1188,12 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     scheduleAt: (at) => feeScheduleAt(sql, feeSchedule, at),
     bootSchedule: feeSchedule,
     snapshotsRunning: env.TRADE_FEE_TIER_JOBS_INTERVAL_MS !== null && env.TRADE_FEE_TIER_JOBS_INTERVAL_MS > 0,
+  });
+  registerBotPassDoor(app, {
+    secret: env.INTERNAL_SERVICE_SECRET,
+    s2s: undefined,
+    jobsEnabled: env.TRADE_ALGO_JOBS_ENABLED,
+    pass: async () => ({ grids: await grid.tickAll(), algos: await trade.tickAllAlgos() }),
   });
   registerTierPassGrant(app, {
     sql,

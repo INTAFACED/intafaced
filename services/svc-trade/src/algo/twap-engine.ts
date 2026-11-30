@@ -172,6 +172,9 @@ export type SliceTickResult =
     }
   | { readonly kind: 'completed' };
 
+/** What one parent's tick did in a `tickAll` pass; `failed` when its tick threw. */
+export type AlgoTickReport = { readonly id: string; readonly result: SliceTickResult | { readonly kind: 'failed' } };
+
 /** Projected end from an event instant + remaining slice count (ADR formula). */
 export function projectTwapEndsAt(fromMs: number, remainingSlices: number, sliceIntervalMs: number): Date {
   return new Date(fromMs + remainingSlices * sliceIntervalMs);
@@ -973,20 +976,24 @@ export class TwapEngine {
   }
 
   /**
-   * Drive all active parents once (job host).
+   * Drive all active parents once (job host). Answers what each parent's tick did, in order; a parent whose tick threw
+   * answers `failed`.
    * One parent throw must not starve the rest of the sweep (W4 C2).
    */
-  async tickAll(): Promise<void> {
+  async tickAll(): Promise<AlgoTickReport[]> {
+    const reports: AlgoTickReport[] = [];
     for (const [id, parent] of this.parents) {
       const pausedChase = parent.status === 'paused' && parent.kind === 'chase' && parent.haltReason !== CANCEL_INCOMPLETE_HALT;
       if (parent.status !== 'active' && !pausedChase) continue;
       try {
-        await this.tick(id);
+        reports.push({ id, result: await this.tick(id) });
       } catch {
         // Per-parent isolation: log is the job host's onError if the whole
         // tickAllAlgos throws; here we keep siblings moving.
+        reports.push({ id, result: { kind: 'failed' } });
       }
     }
+    return reports;
   }
 
   private halt(parent: TwapParent, reason: string, code: AlgoMissCode): SliceTickResult {
