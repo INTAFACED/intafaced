@@ -135,6 +135,18 @@ function refusalCode(error: unknown): string | null {
   if (error instanceof PayGuardRefusal || error instanceof PurchaseHoldError || error instanceof WithdrawalQuoteError) return error.code;
   return null;
 }
+/** The code a typed refusal carries, whether or not it is final; null for any error that is no typed refusal. */
+function typedCode(error: unknown): string | null {
+  if (
+    error instanceof PayError ||
+    error instanceof WithdrawalApprovalError ||
+    error instanceof PayGuardRefusal ||
+    error instanceof PurchaseHoldError ||
+    error instanceof WithdrawalQuoteError
+  )
+    return error.code;
+  return null;
+}
 /** A release that finds the withdrawal already past cancelling has nothing left to give back. */
 const NOTHING_TO_RELEASE = new Set(['pay.withdrawal_not_cancellable', 'pay.withdrawal_not_found']);
 
@@ -457,7 +469,7 @@ export class WithdrawalApprovalService {
     const note = (requestId: string, error: unknown) =>
       result.failures.push({
         requestId,
-        code: error instanceof PayError || error instanceof WithdrawalApprovalError ? error.code : 'unexpected',
+        code: typedCode(error) ?? 'unexpected',
       });
 
     const due = await this.deps.sql<Array<{ id: string }>>`
