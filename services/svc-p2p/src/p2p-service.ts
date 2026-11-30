@@ -5416,7 +5416,7 @@ export class P2pService {
     if (resolution === 'released') {
       const releaseSecs = trade.escrowedAt ? Math.max(0, Math.round((now.getTime() - trade.escrowedAt.getTime()) / 1000)) : 0;
       await this.bumpReputation(tx, trade.sellerId, 'completed', releaseSecs);
-      await this.bumpReputation(tx, trade.buyerId, 'completed', releaseSecs);
+      await this.bumpReputation(tx, trade.buyerId, 'completed');
     } else if (resolution === 'refunded') {
       await this.bumpReputation(tx, trade.sellerId, 'cancelled');
       await this.bumpReputation(tx, trade.buyerId, 'cancelled');
