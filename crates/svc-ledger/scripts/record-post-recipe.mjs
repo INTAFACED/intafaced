@@ -15,6 +15,12 @@
 //   ledger. Same shape as `post-recipe.golden.jsonl`.
 // - `tests/fixtures/post-recipe-bank-2.golden.jsonl`: the same for svc-bank's other recipes (`BANK_RECIPES_2`: loans,
 //   business approvals and payroll, ramps and card holds, cashback), in its own file so each stays reviewable.
+// - `tests/fixtures/post-recipe-ops.golden.jsonl`: the same for svc-ops' staff holds (`OPS_RECIPES`), recorded for svc-ops
+//   and for callers with no grant for them.
+// - `tests/fixtures/post-recipe-token.golden.jsonl`: the same for svc-token's staking, burn and emission
+//   (`TOKEN_RECIPES`), recorded for svc-token and for callers with no grant for them.
+// - `tests/fixtures/post-recipe-campaigns.golden.jsonl`: the same for svc-campaigns' locked rewards and the launch path's
+//   budget, Owe, Pay and reclaim (`CAMPAIGNS_RECIPES`), recorded for svc-campaigns and for callers with no grant for them.
 //
 // The door is `handleS2sPostRecipe` as the deleted service ran it up to `ledger.post` (read it in git history:
 // `git show 653924e16^:services/svc-ledger/src/s2s-http.ts`), over this package's own record, gate and recipes. Before
@@ -67,8 +73,9 @@ function violationMessage(v) {
 
 /**
  * `handleS2sPostRecipe` then `postChecked` up to `ledger.post`, with no binding options (no keys configured): only a
- * proven caller is held to the allowlist. The four binding checks that read the book act on reasons none of the door's
- * recipes books; the frozen replay below would show it if one did.
+ * proven caller is held to the allowlist. The four binding checks that read the book run inside `ledger.post`, after
+ * this: on both doors alike. Of the door's recipes only svc-campaigns' locked rewards meet one (`campaign_lock`: an
+ * unlock or forfeit is bound to its posted lock), and `tests/post_recipe_pg.rs` books them through the door.
  */
 function door(caller, body) {
   const named = isRecord(body) ? body.recipe : undefined;
@@ -104,6 +111,8 @@ const STATUS = {
   [POST_RECIPE_INPUT_INVALID]: 400,
   [RECIPE_REQUIRED_CODE]: 400,
   'ledger.owner_identity_space': 400,
+  'ledger.reward_ceiling_unset': 400,
+  'ledger.reward_ceiling_exceeded': 400,
   [CALLER_UNBOUND]: 401,
   [CALLER_FORBIDDEN]: 403,
 };
@@ -148,6 +157,20 @@ const BANK_RECIPES_2 = [
   'rewardPay',
   'sweepFeesToRewards',
 ];
+// svc-ops' staff holds, recorded below.
+const OPS_RECIPES = ['staffHoldPlace', 'staffHoldRelease', 'staffHoldConfirm'];
+// svc-token's staking, buyback burn and emission, recorded below.
+const TOKEN_RECIPES = ['stake', 'unstake', 'burn', 'mintEmission'];
+// svc-campaigns' locked rewards and the launch path, recorded below.
+const CAMPAIGNS_RECIPES = [
+  'campaignRewardLock',
+  'campaignRewardUnlock',
+  'campaignRewardForfeit',
+  'campaignBudgetFund',
+  'rewardOwe',
+  'rewardPayOut',
+  'rewardReclaim',
+];
 // A frozen body that names one of svc-bank's recipes (the deleted service did not post `deposit`) is held by svc-bank's
 // recording instead: the frozen answer was the door before it took the recipe.
 const SUPERSEDED = [];
@@ -162,7 +185,10 @@ const FROZEN = `${CRATE}tests/fixtures/post-recipe.golden.jsonl`;
   for (const line of lines) {
     const [text, said] = JSON.parse(line);
     const body = text === null ? undefined : JSON.parse(text);
-    if (isRecord(body) && [...BANK_RECIPES, ...BANK_RECIPES_2].includes(body.recipe)) {
+    if (
+      isRecord(body) &&
+      [...BANK_RECIPES, ...BANK_RECIPES_2, ...OPS_RECIPES, ...TOKEN_RECIPES, ...CAMPAIGNS_RECIPES].includes(body.recipe)
+    ) {
       SUPERSEDED.push(body);
       continue;
     }
@@ -558,7 +584,7 @@ FIELDS.rewardPay = {
 };
 FIELDS.sweepFeesToRewards = {
   windowId: ['w', 'w'.repeat(128), 'w'.repeat(129), 'a b', '', 7, null],
-  sourceModule: ['trade', 'Bank', '', null],
+  sourceModule: ['trade', 'Bank', '', 'm'.repeat(32), 'm'.repeat(33), 'fees:bank', 7, null],
   assetId: ASSETS,
   amount: SOME_AMOUNTS,
 };
@@ -580,6 +606,22 @@ const BODIES_2 = [
   { recipe: 'deposit', input: { ...DEPOSIT, railRef: `cash-out-return:${SPACE}` } },
   { recipe: 'deposit', input: { ...DEPOSIT, rail: 'r'.repeat(60), railRef: 'r'.repeat(131) } },
   { recipe: 'deposit', input: { ...DEPOSIT, rail: 'r'.repeat(60), railRef: 'r'.repeat(132) } },
+  // svc-identity's affiliate payout (`affiliates/payout-engine.ts`): one sweep from the fee's own module and one payout
+  // per row, both keyed by the row (`affiliate:<feeEventId>:<beneficiary>:h<hop>`).
+  ...['trade', 'pay', 'identity'].map((sourceModule) => ({
+    recipe: 'sweepFeesToRewards',
+    input: { windowId: `affiliate:fill-7:${PAYEE}:h1`, sourceModule, assetId: 'USDT', amount: '1.25' },
+  })),
+  {
+    recipe: 'rewardPay',
+    input: {
+      rewardId: `affiliate:fill-7:${PAYEE}:h1`,
+      userId: PAYEE,
+      assetId: 'USDT',
+      amount: '1.25',
+      reason: 'identity.affiliate.commission',
+    },
+  },
   // One recipe's inputs under another's name.
   { recipe: 'loanDraw', input: COLLATERAL },
   { recipe: 'loanCollateralLock', input: DRAW },
@@ -622,8 +664,288 @@ for (const [recipe, base] of [
   fuzz(BODIES_2, recipe, base);
 }
 
-/** Each distinct body's answer for each caller; every recipe must book for svc-bank at least once. */
-function recording(recipes, bodies) {
+// svc-ops' staff holds (`services/svc-ops/src/staff-holds/desk.ts`), as it sends them: a hold's own number, the
+// customer, and each movement's stored number. Recorded for svc-ops first, then for a caller with no grant for them.
+const OPS_CALLERS = [
+  { kind: 'bound', service: 'svc-ops' },
+  { kind: 'bound', service: 'svc-bank' },
+  { kind: 'legacy', claimed: 'svc-ops' },
+  { kind: 'legacy', claimed: null },
+  null,
+];
+const STAFF_APPROVAL = 'abababab-abab-4bab-8bab-abababababab';
+const STAFF_HOLD = { holdNo: '12', userId: USER, assetId: 'USDC', amount: '25' };
+const STAFF_RELEASE = { ...STAFF_HOLD, releaseNo: '1', cause: { kind: 'approval', approvalId: STAFF_APPROVAL } };
+const STAFF_CONFIRM = { ...STAFF_HOLD, heldRemaining: '25', attempt: '1', approvalId: STAFF_APPROVAL, confirmAccount: 'ops-review' };
+const STAFF_SEQUENCES = ['1', '9'.repeat(19), '1'.repeat(20), '0', '01', '-1', ' 1', 7, null];
+const STAFF_APPROVALS = [' x ', 'a b', '   ', '', 'a'.repeat(128), 'a'.repeat(129), 7, null];
+FIELDS.staffHoldPlace = { holdNo: STAFF_SEQUENCES, userId: SOME_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
+FIELDS.staffHoldRelease = {
+  ...FIELDS.staffHoldPlace,
+  releaseNo: STAFF_SEQUENCES,
+  cause: [
+    { kind: 'expiry', expiresAt: '2026-11-30T15:00:00Z' },
+    { kind: 'expiry', expiresAt: '2026-11-30T15:00:00.123456Z' },
+    { kind: 'expiry', expiresAt: '2026-11-30T15:00:00.1234567Z' },
+    { kind: 'expiry', expiresAt: '2026-11-30T15:00:00+00:00' },
+    { kind: 'expiry', expiresAt: '2026-11-30' },
+    { kind: 'expiry', expiresAt: '２０２６-11-30T15:00:00Z' },
+    { kind: 'expiry', expiresAt: '' },
+    { kind: 'expiry', expiresAt: 'x'.repeat(65) },
+    { kind: 'expiry' },
+    ...STAFF_APPROVALS.map((approvalId) => ({ kind: 'approval', approvalId })),
+    { kind: 'approval' },
+    { kind: 'approval', approvalId: STAFF_APPROVAL, extra: 1 },
+    { kind: 'founder', approvalId: STAFF_APPROVAL },
+    null,
+  ],
+};
+FIELDS.staffHoldConfirm = {
+  ...FIELDS.staffHoldPlace,
+  heldRemaining: ['24', '25.0', '0', MAX, '-1', 25],
+  attempt: STAFF_SEQUENCES,
+  approvalId: STAFF_APPROVALS,
+  confirmAccount: ['a', 'a'.repeat(63), 'a'.repeat(64), 'a'.repeat(65), 'Ops', '1ops', 'ops_review', 'ops review', '', 7, null],
+};
+const OPS_BODIES = [
+  // svc-ops' own shapes: a release in part, a confirm of the whole remainder at its widest, the expiry worker.
+  { recipe: 'staffHoldRelease', input: { ...STAFF_RELEASE, amount: '0.000000000000000001', releaseNo: '4' } },
+  { recipe: 'staffHoldConfirm', input: { ...STAFF_CONFIRM, amount: MAX, heldRemaining: MAX } },
+  { recipe: 'staffHoldConfirm', input: { ...STAFF_CONFIRM, amount: '25.5', heldRemaining: '25.50' } },
+  { recipe: 'staffHoldRelease', input: { ...STAFF_RELEASE, cause: { kind: 'expiry', expiresAt: '2026-11-30T15:00:00.000Z' } } },
+  // One recipe's inputs under another's name.
+  { recipe: 'staffHoldPlace', input: STAFF_RELEASE },
+  { recipe: 'staffHoldRelease', input: STAFF_CONFIRM },
+  { recipe: 'staffHoldConfirm', input: STAFF_HOLD },
+  { recipe: 'payReceivedHold', input: STAFF_HOLD },
+];
+for (const [recipe, base] of [
+  ['staffHoldPlace', STAFF_HOLD],
+  ['staffHoldRelease', STAFF_RELEASE],
+  ['staffHoldConfirm', STAFF_CONFIRM],
+]) {
+  fuzz(OPS_BODIES, recipe, base);
+}
+
+// svc-token's staking, buyback burn and emission (`services/svc-token/src/token-service.ts`), as it sends them: a stake
+// row's own id, a buyback run's id, an epoch's number. Burn and mint name no account: the door holds them to the rewards
+// engine. Recorded for svc-token first, then for a caller with no grant for them.
+const TOKEN_CALLERS = [
+  { kind: 'bound', service: 'svc-token' },
+  { kind: 'bound', service: 'svc-ops' },
+  { kind: 'legacy', claimed: 'svc-token' },
+  { kind: 'legacy', claimed: null },
+  null,
+];
+const STAKE = { stakeId: 'abababab-abab-4bab-8bab-abababababab', userId: USER, assetId: 'IFC', amount: '1000', tier: 'flex' };
+const BURN = { runId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', assetId: 'IFC', amount: '12.5' };
+const MINT = { epoch: 3, assetId: 'IFC', amount: '136000' };
+const RUN_IDS = ['r1', 'r'.repeat(160), 'r'.repeat(161), 'r 1', ' r1', '', 7, null];
+FIELDS.stake = {
+  stakeId: SOME_IDS,
+  userId: SOME_IDS,
+  assetId: ASSETS,
+  amount: SOME_AMOUNTS,
+  tier: ['m3', 'm12', 'm6', 'FLEX', '', 7, null],
+};
+FIELDS.unstake = FIELDS.stake;
+FIELDS.burn = { runId: RUN_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
+FIELDS.mintEmission = {
+  epoch: [0, 2_147_483_647, 2_147_483_648, -1, 1.5, '3', null],
+  assetId: ASSETS,
+  amount: SOME_AMOUNTS,
+};
+const TOKEN_BODIES = [
+  // svc-token's own shapes: the widest key it can make, the smallest stake, the first epoch.
+  { recipe: 'burn', input: { ...BURN, assetId: 'U'.repeat(16), runId: 'r'.repeat(160) } },
+  { recipe: 'unstake', input: { ...STAKE, amount: '0.000000000000000001', tier: 'm3' } },
+  { recipe: 'mintEmission', input: { ...MINT, epoch: 0, amount: MAX } },
+  // An account the door does not take: burn and mint name none.
+  { recipe: 'burn', input: { ...BURN, from: { ownerType: 'user', ownerId: USER, assetId: 'IFC', kind: 'available' } } },
+  { recipe: 'mintEmission', input: { ...MINT, destination: { ownerType: 'user', ownerId: USER, assetId: 'IFC', kind: 'available' } } },
+  // One recipe's inputs under another's name.
+  { recipe: 'stake', input: BURN },
+  { recipe: 'burn', input: MINT },
+  { recipe: 'mintEmission', input: STAKE },
+  { recipe: 'rewardPay', input: STAKE },
+];
+for (const [recipe, base] of [
+  ['stake', STAKE],
+  ['unstake', STAKE],
+  ['burn', BURN],
+  ['mintEmission', MINT],
+]) {
+  fuzz(TOKEN_BODIES, recipe, base);
+}
+
+// svc-campaigns' rewards (`services/svc-campaigns/src/payouts.ts`, `reward-payer.ts`, `risk.ts`), as it sends them: the
+// stored reward key for a locked reward, the decision record's id (`ledgerRewardId`) for the launch path, our own-funds
+// place and the chain transaction for a payment. Recorded for svc-campaigns first, then for a caller with no grant.
+const CAMPAIGNS_CALLERS = [
+  { kind: 'bound', service: 'svc-campaigns' },
+  { kind: 'bound', service: 'svc-ops' },
+  { kind: 'legacy', claimed: 'svc-campaigns' },
+  { kind: 'legacy', claimed: null },
+  null,
+];
+const CAMPAIGN = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+const REWARD_KEY = `task:${CAMPAIGN}:${USER}:once`;
+const REWARD_ID = `campaign:${CAMPAIGN}:task-${CAMPAIGN}-${USER}-once`;
+const LOCK = { rewardKey: REWARD_KEY, userId: USER, assetId: 'USDC', amount: '5' };
+const BUDGET_FUND = { campaignId: CAMPAIGN, decisionId: `claim-task-${CAMPAIGN}-${USER}-once`, assetId: 'USDC', amount: '5' };
+const OWE = {
+  campaignId: CAMPAIGN,
+  rewardId: REWARD_ID,
+  userId: USER,
+  kind: 'reward',
+  assetId: 'USDC',
+  amount: '5',
+  ceiling: { perCampaign: '1000', total: '10000' },
+  owedSoFar: { campaign: '10', total: '100' },
+};
+const WALLET = `0x${'Ab'.repeat(20)}`;
+const CHAIN = `0x${'cd'.repeat(32)}`;
+const PAY_OUT = {
+  rewardId: REWARD_ID,
+  from: { kind: 'treasury-wallet', walletId: 'base:ops' },
+  toWallet: WALLET,
+  chainTx: CHAIN,
+  assetId: 'USDC',
+  amount: '5',
+};
+const RECLAIM = { campaignId: CAMPAIGN, rewardId: REWARD_ID, caseId: `risk-${USER}`, assetId: 'USDC', amount: '5' };
+const REWARD_KEYS = [
+  'task:x',
+  `task:${'k'.repeat(177)}`,
+  `task:${'k'.repeat(178)}`,
+  'task',
+  'Task:x',
+  'task:a.b',
+  'task::x',
+  'task:a b',
+  '',
+  7,
+  null,
+];
+const CAMPAIGN_IDS = [CAMPAIGN.toUpperCase(), 'c_1', 'a:b', 'a.b', '-a', 'c'.repeat(64), 'c'.repeat(65), '', null];
+const REWARD_IDS = [
+  `campaign:${CAMPAIGN}`,
+  `campaign:${CAMPAIGN}:${'r'.repeat(152)}`,
+  `campaign:${CAMPAIGN}:${'r'.repeat(153)}`,
+  `campaign:other:x`,
+  `Campaign:${CAMPAIGN}:x`,
+  `campaign:${CAMPAIGN}:a.b`,
+  'r'.repeat(201),
+  '',
+  null,
+];
+const REFERENCES = ['c', 'a:b', 'a.b', 'a b', 'r'.repeat(128), 'r'.repeat(129), '', 7, null];
+const USDC_ONLY = ['USDT', 'usdc', ' USDC', '', null];
+FIELDS.campaignRewardLock = { rewardKey: REWARD_KEYS, userId: SOME_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
+FIELDS.campaignRewardUnlock = FIELDS.campaignRewardLock;
+FIELDS.campaignRewardForfeit = FIELDS.campaignRewardLock;
+FIELDS.campaignBudgetFund = { campaignId: CAMPAIGN_IDS, decisionId: REFERENCES, assetId: USDC_ONLY, amount: SOME_AMOUNTS };
+FIELDS.rewardOwe = {
+  campaignId: CAMPAIGN_IDS,
+  rewardId: REWARD_IDS,
+  userId: SOME_IDS,
+  kind: ['cashback', 'rebate', 'referral', 'prize', 'bonus', '', null],
+  assetId: USDC_ONLY,
+  amount: SOME_AMOUNTS,
+  ceiling: [
+    { perCampaign: null, total: null },
+    { perCampaign: null, total: '1' },
+    { perCampaign: '1', total: null },
+    { perCampaign: '15', total: '10000' },
+    { perCampaign: '14.99', total: '10000' },
+    { perCampaign: '1000', total: '105' },
+    { perCampaign: '1000', total: '104.999999999999999999' },
+    { perCampaign: '0', total: '0' },
+    { perCampaign: MAX, total: MAX },
+    { perCampaign: `1${'0'.repeat(20)}`, total: '1' },
+    { perCampaign: '1000' },
+    { perCampaign: '-1', total: '1' },
+    { perCampaign: '1000', total: '10000', extra: 1 },
+    {},
+    null,
+  ],
+  owedSoFar: [
+    { campaign: '0', total: '0' },
+    { campaign: '101', total: '100' },
+    { campaign: MAX, total: MAX },
+    { campaign: '995', total: '995' },
+    { campaign: `1${'0'.repeat(20)}`, total: '0' },
+    { campaign: '-1', total: '0' },
+    { campaign: '0' },
+    null,
+  ],
+};
+FIELDS.rewardPayOut = {
+  rewardId: REWARD_IDS,
+  from: [
+    { kind: 'venue-builder-account', venueId: 'hl' },
+    { kind: 'partner-reserve', partnerId: 'reserve-a' },
+    { kind: 'treasury-wallet', walletId: 'Base' },
+    { kind: 'treasury-wallet', walletId: '' },
+    { kind: 'customer', walletId: 'x' },
+    null,
+  ],
+  toWallet: [WALLET.toLowerCase(), '0x1', `0x${'g'.repeat(40)}`, '', null],
+  chainTx: REFERENCES,
+  assetId: USDC_ONLY,
+  amount: SOME_AMOUNTS,
+};
+FIELDS.rewardReclaim = {
+  campaignId: CAMPAIGN_IDS,
+  rewardId: REWARD_IDS,
+  caseId: REFERENCES,
+  assetId: USDC_ONLY,
+  amount: SOME_AMOUNTS,
+};
+const CAMPAIGNS_BODIES = [
+  // svc-campaigns' own shapes: the longest reward key and reward id it can send, the smallest amount.
+  { recipe: 'campaignRewardForfeit', input: { ...LOCK, rewardKey: `task:${'k'.repeat(177)}`, amount: '0.000000000000000001' } },
+  { recipe: 'rewardReclaim', input: { ...RECLAIM, rewardId: `campaign:${CAMPAIGN}:${'r'.repeat(152)}` } },
+  { recipe: 'rewardOwe', input: { ...OWE, rewardId: `campaign:${CAMPAIGN}:${'r'.repeat(150)}` } },
+  { recipe: 'rewardOwe', input: { ...OWE, rewardId: `campaign:${CAMPAIGN}:${'r'.repeat(151)}` } },
+  {
+    recipe: 'rewardOwe',
+    input: { ...OWE, amount: MAX, owedSoFar: { campaign: '0', total: '0' }, ceiling: { perCampaign: MAX, total: MAX } },
+  },
+  { recipe: 'campaignBudgetFund', input: { ...BUDGET_FUND, campaignId: 'c'.repeat(50), decisionId: 'd'.repeat(128) } },
+  {
+    recipe: 'rewardPay',
+    input: { rewardId: 'r'.repeat(193), userId: USER, assetId: 'USDC', amount: '1', reason: 'campaigns.task.reward' },
+  },
+  {
+    recipe: 'rewardPay',
+    input: { rewardId: 'r'.repeat(194), userId: USER, assetId: 'USDC', amount: '1', reason: 'campaigns.task.reward' },
+  },
+  { recipe: 'rewardPay', input: { rewardId: REWARD_KEY, userId: USER, assetId: 'USDC', amount: '1', reason: 'campaigns.task.reward' } },
+  {
+    recipe: 'sweepFeesToRewards',
+    input: { windowId: `campaigns:${'f'.repeat(40)}`, sourceModule: 'trade', assetId: 'USDC', amount: '10' },
+  },
+  // One recipe's inputs under another's name.
+  { recipe: 'campaignRewardLock', input: OWE },
+  { recipe: 'rewardOwe', input: LOCK },
+  { recipe: 'rewardPayOut', input: RECLAIM },
+  { recipe: 'rewardReclaim', input: BUDGET_FUND },
+];
+for (const [recipe, base] of [
+  ['campaignRewardLock', LOCK],
+  ['campaignRewardUnlock', LOCK],
+  ['campaignRewardForfeit', LOCK],
+  ['campaignBudgetFund', BUDGET_FUND],
+  ['rewardOwe', OWE],
+  ['rewardPayOut', PAY_OUT],
+  ['rewardReclaim', RECLAIM],
+]) {
+  fuzz(CAMPAIGNS_BODIES, recipe, base);
+}
+
+/** Each distinct body's answer for each caller; every recipe must book for the first caller at least once. */
+function recording(recipes, bodies, callers = CALLERS) {
   const answers = [];
   const answerIndex = new Map();
   const cases = [];
@@ -632,7 +954,7 @@ function recording(recipes, bodies) {
     const text = JSON.stringify(body);
     if (seen.has(text)) continue;
     seen.add(text);
-    const said = CALLERS.map((caller) => {
+    const said = callers.map((caller) => {
       const a = answer(caller, JSON.parse(text));
       if (!answerIndex.has(a)) answerIndex.set(a, answers.push(a) - 1);
       return answerIndex.get(a);
@@ -642,15 +964,18 @@ function recording(recipes, bodies) {
   for (const recipe of recipes) {
     if (!POST_RECIPE_NAMES.includes(recipe)) throw new Error(`${NAME}: the door does not post ${recipe}`);
     const booked = cases.some(([text, said]) => JSON.parse(text).recipe === recipe && answers[said[0]].startsWith('{"post"'));
-    if (!booked) throw new Error(`${NAME}: no body books ${recipe} for svc-bank`);
+    if (!booked) throw new Error(`${NAME}: no body books ${recipe} for ${JSON.stringify(callers[0])}`);
   }
   const posts = answers.filter((a) => a.startsWith('{"post"')).length;
   // One line each: the recipes, the callers and the distinct answers, then one body a line (`[body, [answer per caller]]`).
-  const text = `${[JSON.stringify({ recipes, callers: CALLERS, answers }), ...cases.map((c) => JSON.stringify(c))].join('\n')}\n`;
+  const text = `${[JSON.stringify({ recipes, callers, answers }), ...cases.map((c) => JSON.stringify(c))].join('\n')}\n`;
   return { cases: cases.length, posts, text };
 }
 const bank = recording(BANK_RECIPES, BODIES);
 const bank2 = recording(BANK_RECIPES_2, BODIES_2);
+const ops = recording(OPS_RECIPES, OPS_BODIES, OPS_CALLERS);
+const token = recording(TOKEN_RECIPES, TOKEN_BODIES, TOKEN_CALLERS);
+const campaigns = recording(CAMPAIGNS_RECIPES, CAMPAIGNS_BODIES, CAMPAIGNS_CALLERS);
 
 // ── The record's schemas, in the door's tree ───────────────────────────────────────────────────────────────────────
 
@@ -860,6 +1185,9 @@ const outputs = [
   [PARITY, pretty(PARITY, `${JSON.stringify({ verdicts: verdictsOut, cases: casesOut })}\n`)],
   [`${CRATE}tests/fixtures/post-recipe-bank.golden.jsonl`, bank.text],
   [`${CRATE}tests/fixtures/post-recipe-bank-2.golden.jsonl`, bank2.text],
+  [`${CRATE}tests/fixtures/post-recipe-ops.golden.jsonl`, ops.text],
+  [`${CRATE}tests/fixtures/post-recipe-token.golden.jsonl`, token.text],
+  [`${CRATE}tests/fixtures/post-recipe-campaigns.golden.jsonl`, campaigns.text],
 ];
 let stale = 0;
 for (const [file, text] of outputs) {
@@ -875,6 +1203,6 @@ for (const [file, text] of outputs) {
   } else writeFileSync(file, text);
 }
 console.log(
-  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
+  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
 );
 if (stale) process.exit(1);

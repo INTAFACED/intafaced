@@ -53,6 +53,19 @@ export const p2pLimitSchema = z.object({
   ruleClass: z.string().regex(P2P_RULE_CLASS).optional(),
   /** The field a refused payment-method detail is about (`p2p.account_format_invalid`, field missing or invalid). */
   field: z.string().regex(P2P_FIELD_KEY).optional(),
+  /** The unmet check (`p2p.posting_threshold_not_met`, `p2p.requirement_not_met`): its id, the caller's value, the target. */
+  check: z
+    .string()
+    .regex(/^[a-z][a-z_]{0,39}$/)
+    .optional(),
+  current: z
+    .string()
+    .regex(/^[A-Za-z0-9.]{1,40}$/)
+    .optional(),
+  required: z
+    .string()
+    .regex(/^[A-Za-z0-9.]{1,40}$/)
+    .optional(),
 });
 
 /** A refused call's body: a tRPC error, or a REST route's `{ error, message, code }`. Each detail that does not parse is dropped. */

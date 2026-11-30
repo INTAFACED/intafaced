@@ -700,6 +700,13 @@ const BY_STATUS: Record<number, PlainRefusal> = {
   },
 };
 
+/** A write whose answer never came: it may have arrived and been applied, so nothing here says it was not saved. */
+export const OUTCOME_UNKNOWN: PlainRefusal = {
+  title: 'The service did not confirm this change',
+  body: 'This may or may not have been saved.',
+  next: 'Check before sending it again.',
+};
+
 export function explainRefusal(code: string | null, message: string, status: number): PlainRefusal {
   if (code !== null && COPY[code]) return COPY[code]!;
   if (code !== null && CONTROL_COPY[code]) return CONTROL_COPY[code]!;

@@ -97,6 +97,28 @@ test('contrast: low-contrast text a person sees fails, wherever it is on the pag
   assert.deepEqual(await contrastOn(`<div inert>${GREY}</div>`), FAINT, 'inert content is still drawn');
 });
 
+test('contrast: text on an inactive control is not judged (WCAG 1.4.3); the same text active, or a label, still is', { skip }, async () => {
+  // The console's disabled "Search accounts" and "Propose for approval" (#11477): dimmed because they cannot be pressed,
+  // which WCAG 1.4.3 exempts as an inactive user interface component, as axe's color-contrast does.
+  const style = 'color:#999;background:#fff;border:0;font-size:13px';
+  assert.deepEqual(await contrastOn(`<button class="off" disabled style="${style}">Search accounts</button>`), [], 'a disabled button');
+  assert.deepEqual(
+    await contrastOn(`<span class="aria" role="button" aria-disabled="true" style="${style}">Look up</span>`),
+    [],
+    'an aria-disabled control',
+  );
+  assert.deepEqual(
+    await contrastOn(`<button class="on" style="${style}">Search accounts</button>`),
+    ['button.on "Search accounts" 2.84 < 4.5'],
+    'the same button, active',
+  );
+  assert.deepEqual(
+    await contrastOn(`<label class="lbl" style="${style}">Name <input disabled style="border:0;background:#fff"></label>`),
+    ['label.lbl "Name" 2.84 < 4.5'],
+    'the label beside a disabled input',
+  );
+});
+
 test('contrast: a fixed dock is not measured as the background of text it covers only once vh content grows', { skip }, async () => {
   // /trade/spot's "Market" and /charts' note (22 Nov): a block sized in vh (capped, as the app's clamps are) grows when
   // the viewport is set to the page's height, the page grows past it, and the dock lands on text the bottom padding
@@ -149,6 +171,51 @@ test(
     }
   },
 );
+
+test(
+  'the height: a shell at least as tall as the viewport, under a header, is shot at its content, not grown to the cap (#11446)',
+  { skip },
+  async () => {
+    // The console's trade desk (trade-ops/layout.tsx: min-height calc(100vh - 64px) under a ~295 px header) reads 231 px
+    // taller than any viewport it is given, so each resize grew it again: 900 + 6 × 231 = 2286 px, two thirds empty.
+    // A room whose content ends at H is shot at max(H, the viewport floor).
+    const shell = (minHeight, content) =>
+      `<header style="height:200px;background:#222"></header>
+       <main style="min-height:${minHeight};background:#111"><div style="height:${content}px;background:#333"></div></main>`;
+    for (const [minHeight, content, want] of [
+      ['100vh', 300, 720], // content ends at 500: the floor
+      ['calc(100vh - 64px)', 400, 720], // content ends at 600: the floor
+      ['calc(100vh - 64px)', 900, 1100], // content ends at 1100, past the floor
+    ]) {
+      const { page, close } = await pageOf(shell(minHeight, content), { width: 400, height: 720 });
+      try {
+        assert.deepEqual(await fitToPage(page), { settled: true, fits: true }, `${minHeight}, ${content} px`);
+        assert.equal(page.viewportSize().height, want, `${minHeight}, ${content} px of content: shot ${want} px tall`);
+      } finally {
+        await close();
+      }
+    }
+  },
+);
+
+test('the height: a footer drawn after a viewport-tall shell is never in the shot, and the gate says so (#11849)', { skip }, async () => {
+  // A footer after a min-height: 100vh main sits below any viewport the page is given: the one-viewport shot never
+  // holds it. The shell's own empty excess (#11446) may be left out; what is drawn below it may not pass as fitting.
+  const page_ = (footer) =>
+    `<main style="min-height:100vh;background:#111"><div style="height:300px;background:#333"></div></main>${footer}`;
+  for (const [footer, fits, why] of [
+    ['<footer style="height:80px;background:#222;color:#ddd">Terms</footer>', false, 'a footer with words'],
+    ['<footer style="height:80px;background:#222"></footer>', false, 'an empty painted footer'],
+    ['<div style="height:80px"></div>', true, 'an unpainted spacer'],
+  ]) {
+    const { page, close } = await pageOf(page_(footer), { width: 400, height: 720 });
+    try {
+      assert.deepEqual(await fitToPage(page), { settled: true, fits }, why);
+    } finally {
+      await close();
+    }
+  }
+});
 
 test('the pointer: a click on landing leaves no hover drawn in the shot (#11334)', { skip }, async () => {
   // venue /trade/spot/PURR-USDC on #11333: Connect TEST Wallet's click left the pointer over the chart, which drew its

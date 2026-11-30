@@ -6,6 +6,7 @@
 - **OneSendPerReward**: one send per reward, however many payers and crashes.
 - **PaidOnAMinedTransfer**, **BookedOnAMinedTransfer**: a reward reads paid, and a payment is booked, only on a transfer that succeeded.
 - **OneTransferOneReward**, **BookedOnce**: no transfer pays two rewards, and each is booked under one key.
+- **PaidByItsOwnSend**, **BookedOnItsOwnSend**: a reward reads paid, and a payment is booked, only on the transfer sent for that reward.
 
 ## Run it
 
@@ -15,14 +16,16 @@ services/svc-campaigns/model/check.sh
 
 It needs Java 11 or later (`java` on the PATH, or `JAVA=/path/to/java`). It downloads the TLA+ tools pinned to v1.7.4 by URL and SHA-256 into `~/.cache/intafaced-tla`. It takes about a minute on the Mac. `SHOW_TRACE=1` prints the order of events for each violation.
 
-| Run                         | What                                                    | Expected                                         |
-| --------------------------- | ------------------------------------------------------- | ------------------------------------------------ |
-| `code-one-payer`            | the code, one payer, every rule                         | no error (7,305 distinct states)                 |
-| `code-two-payers`           | the code, two payers, every rule                        | no error (387,045 distinct states)               |
-| `before-fix`                | the code before #8581's fix (the `fix:` line taken out) | **NeverGiveUpOnALiveSend violated**: the finding |
-| `broken-no-row-before-send` | no payment row before the send                          | OneSendPerReward violated                        |
-| `broken-no-claimed-set`     | `find` may take a hash another reward holds             | OneTransferOneReward violated                    |
-| `broken-revert-as-paid`     | a reverted receipt read as success                      | BookedOnAMinedTransfer violated                  |
+| Run                         | What                                                    | Expected                                           |
+| --------------------------- | ------------------------------------------------------- | -------------------------------------------------- |
+| `code-one-payer`            | the code, one payer, every rule                         | no error (6,937 distinct states)                   |
+| `code-two-payers`           | the code, two payers, every rule                        | no error (141,269 distinct states)                 |
+| `before-fix`                | the code before #8581's fix (the `fix:` line taken out) | **NeverGiveUpOnALiveSend violated**: the finding   |
+| `broken-no-row-before-send` | no payment row before the send                          | OneSendPerReward violated                          |
+| `broken-no-claimed-set`     | `find` may take a hash another reward holds             | OneTransferOneReward violated (own-send rules off) |
+| `broken-revert-as-paid`     | a reverted receipt read as success                      | BookedOnAMinedTransfer violated                    |
+| `broken-no-wait-on-unknown` | a second same-amount send while the first is unknown    | BookedOnItsOwnSend violated                        |
+| `broken-stale-find`         | `find` writes over a hash another payer wrote meanwhile | BookedOnItsOwnSend violated (two payers)           |
 
 ## The finding, and the fix as coded
 
@@ -32,14 +35,18 @@ The fix in `reward-payer.ts` (#8581), the line tagged `fix:` in the model: a sen
 
 The same on the real payer with a real Postgres: `src/reward-payer.pg.test.ts`, the two tests under the `RewardPay.tla` comment, and the rewritten "a send not found on the chain after the wait" test.
 
+## Each transfer is booked on its own reward
+
+`find` matches a transfer by our wallet, their wallet, units and from block alone, so two payments to one wallet for one amount can't be told apart on the chain. So `payDue` records no payment while another to the same wallet for the same units is `sending` with no `chain_tx` (under a lock on those facts, held to commit): the reward waits, owed, with reason `campaigns.reward_waits_on_unknown_payment`, and is sent once the earlier one is found. A send that never reaches the chain keeps later same-amount rewards to that wallet waiting with it, for the same person. `settle` writes a found hash only `WHERE chain_tx IS NULL`, so a pass working from a stale row never writes a later reward's transfer over the hash another payer wrote. The model's `from_block` counts mined transfers (a block each), as the code's head does, so a transfer taken before a payment's row but mined after it is found by that payment's `find`, as on a real chain.
+
 ## What it covers
 
 | Model step                              | Code (`services/svc-campaigns/src/reward-payer.ts`)                                                                                            |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `StartDue`                              | `payDue`: `due()`, `head()`, the `reward_payments` insert `ON CONFLICT (reward_key) DO NOTHING`                                                |
+| `StartDue`                              | `payDue`: `due()`, `head()`, the wait on an unknown same-amount payment, the `reward_payments` insert `ON CONFLICT (reward_key) DO NOTHING`    |
 | `SendRefused`, `SendTaken`, `WriteHash` | `payDue`: `chain.send`, its `catch { continue; }`, the `chain_tx ... WHERE chain_tx IS NULL` update                                            |
 | `StartSettle`                           | `settleOpen`: the snapshot of `sending` and `sent` rows                                                                                        |
-| `Find`                                  | `settle`: the claimed hashes, `chain.find`, `LOST_PAYMENT_AFTER_MS`, `unconfirmed`, the `chain_tx` update (UNIQUE)                             |
+| `Find`                                  | `settle`: the claimed hashes, `chain.find`, `LOST_PAYMENT_AFTER_MS`, `unconfirmed`, the `chain_tx` update `WHERE chain_tx IS NULL` (UNIQUE)    |
 | `Receipt`                               | `settle`: `chain.receipt`, `fail` on a revert, the `state = 'sent'` update                                                                     |
 | `Book`, `Mark`                          | `book`: `rewardPayOut` under `campaigns:reward-paid:<chainTx>` (`packages/ledger-client/src/recipes/reward-owed.ts`), then `booked` and `paid` |
 | `Crash`, `Tick`, `Land`                 | a process dying, time passing since `sent_at`, the chain mining, reverting or dropping                                                         |
@@ -48,7 +55,7 @@ Not covered: the posting freeze and wallet-balance waits before a send (they sen
 
 ## Last confirmed
 
-Against `reward-payer.ts` with #8581's fix, branch `model/reward-payer-late-send` off `origin/main` at `76621e07ff`, 16 Nov 2026. Whoever changes a covered function reruns `check.sh` and updates this line.
+Against `reward-payer.ts` with the wait on an unknown same-amount payment, branch `fix/9994` off `origin/main` at `bc93533d56`, 30 Nov 2026. Whoever changes a covered function reruns `check.sh` and updates this line.
 
 ## Changing it
 

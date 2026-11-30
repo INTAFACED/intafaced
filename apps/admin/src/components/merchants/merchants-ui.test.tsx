@@ -89,7 +89,7 @@ describe('states', () => {
       { kind: 'forbidden', requestId: null },
       { kind: 'not_found', requestId: null },
       { kind: 'refused', refusal: { code: 'registries.version_conflict', message: '', status: 409 }, requestId: 'r' },
-      { kind: 'unavailable', requestId: null },
+      { kind: 'unavailable', uncertain: false, requestId: null },
       { kind: 'invalid', requestId: null },
     ] as const;
     for (const failure of kinds) {
@@ -97,7 +97,9 @@ describe('states', () => {
       expect(out).toMatch(/role="(alert|status)"/);
       expect(out).not.toMatch(/registries\.version_conflict|undefined/);
     }
-    expect(html(<FailureState failure={{ kind: 'unavailable', requestId: null }} what="Thing" retryHref="/x" />)).toContain('href="/x"');
+    expect(
+      html(<FailureState failure={{ kind: 'unavailable', uncertain: false, requestId: null }} what="Thing" retryHref="/x" />),
+    ).toContain('href="/x"');
   });
 
   it('a skeleton is one polite announcement, marked busy', () => {
@@ -255,6 +257,6 @@ describe('browser client', () => {
     );
     const down = await postRegistry({ action: 'reject', approvalId: 'x' });
     expect(down.ok === false && down.refusal.title).toBe('Could not reach the console');
-    expect(down.ok === false && down.refusal.body).toContain('nothing was changed');
+    expect(down.ok === false && down.refusal.body).toBe('This may or may not have been saved.');
   });
 });

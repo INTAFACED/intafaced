@@ -181,19 +181,6 @@ pub fn announce_unannounced(d: &Deps<'_>, limit: i64) -> Result<Vec<Result<(), S
         .collect())
 }
 
-/// `sentBy`: whether this person made this send (posted or still reserved).
-pub fn sent_by(d: &Deps<'_>, user_id: &str, transfer_id: &str) -> Result<bool, Refusal> {
-    let rows = with(d.store, |c| {
-        c.query(
-            "SELECT 1 FROM bank.personal_transfers WHERE transfer_id = $1 AND from_user_id = $2 \
-             AND status IN ('posted', 'reserved') LIMIT 1",
-            &[&transfer_id, &user_id],
-        )
-        .map_err(|e| pg(&e))
-    })?;
-    Ok(!rows.is_empty())
-}
-
 /// `partnerLabel`.
 fn partner_label(d: &Deps<'_>, user_id: &str) -> String {
     d.custody

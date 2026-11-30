@@ -286,6 +286,46 @@ describe('the key detail', () => {
     expect(world.asked[0]).toEqual({ kind: 'query', procedure: 'developerKeys.get', input: { keyId: KEY } });
   });
 
+  describe('on a fixed clock', () => {
+    // Only Date is faked: the settle loop's setTimeout stays real, and no test here waits with settleUntil, whose
+    // five-second limit reads Date.now() and would never pass on a frozen clock.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-11-30T12:00:00.000Z'));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    const expiryOf = async (expiresAt: string) => {
+      world.queries['developerKeys.get'] = [detail({ ...live, expiresAt })];
+      await render(<ApiKeyDetail keyId={KEY} />);
+      const region = host.querySelector('section[aria-label="Key detail"]')!;
+      return {
+        expiry: host.querySelector('[data-testid="api-keys__expiry"]')!.textContent,
+        state: /State\s*(Active|Ended|Revoked)/.exec(region.textContent ?? '')?.[1],
+      };
+    };
+
+    it('a key whose end has passed reads Ended with its last day, and its state is Ended', async () => {
+      expect(await expiryOf('2026-11-30T00:00:00.000Z')).toEqual({
+        expiry: 'Ended. Its last day was 2026-11-29 (UTC).',
+        state: 'Ended',
+      });
+    });
+
+    it('a key that ends at this very instant has already ended', async () => {
+      expect(await expiryOf('2026-11-30T12:00:00.000Z')).toEqual({
+        expiry: 'Ended. Its last day was 2026-11-30 (UTC).',
+        state: 'Ended',
+      });
+    });
+
+    it('a key that ends later still works through its last day, and its state is Active', async () => {
+      const { expiry, state } = await expiryOf('2026-12-01T00:00:00.000Z');
+      expect(expiry).toMatch(/^Works through 2026-11-30 \(UTC\)\. It stops at .+\.$/);
+      expect(state).toBe('Active');
+    });
+  });
+
   it('an empty address list says the key refuses every call when the list is required, and any address when not', async () => {
     const noAddress = { ...live, ipAllowlist: [] };
     world.queries['developerKeys.get'] = [detail(noAddress)];

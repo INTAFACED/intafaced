@@ -939,6 +939,17 @@ body[data-crm-view]:not([data-crm-view='enquiries']) .adm-skip-link {
   .adm-workspace > .adm-filters.is-open .adm-filter-field {
     display: flex;
   }
+  /*
+   * The two columns above are the enquiry list's search and its Filters button. A workspace form with no Filters button
+   * (/accounts: area, id, Inspect) stacks one part a row; in two columns its select was squeezed under its own name (#11477).
+   */
+  .adm-workspace > .adm-filters:not(:has(.adm-filters-toggle)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .adm-workspace > .adm-filters:not(:has(.adm-filters-toggle)) label:not(.adm-check) input {
+    flex: 1;
+    min-width: 0;
+  }
 }
 
 /* Local founder tokens. The public journey uses the same approved palette. */
@@ -956,8 +967,6 @@ body[data-crm-view]:not([data-crm-view='enquiries']) .adm-skip-link {
   --if-text-on-accent: #11170a;
   --if-radius-md: 8px;
   --if-radius-lg: 14px;
-  --if-font-display: var(--adm-font-body), 'Inter', system-ui, sans-serif;
-  --if-font-body: var(--adm-font-body), 'Inter', system-ui, -apple-system, sans-serif;
   --if-phosphor: var(--if-accent);
   /*
    * tokens.css does not define --if-black / --if-glass*. Undefined --if-black
@@ -1640,6 +1649,11 @@ code {
   border-radius: var(--if-radius-md);
   font-size: 12px;
   color: var(--if-text-muted);
+}
+
+/* A chip inside a callout's sentence keeps a gap from the words either side, so their text never touches its border. */
+.adm-callout .adm-chip {
+  margin-inline: 0.25em;
 }
 
 .adm-callout strong {

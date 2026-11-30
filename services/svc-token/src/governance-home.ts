@@ -455,6 +455,7 @@ export async function editGovernanceDraft(
   sql: Sql,
   input: {
     proposalId: string;
+    /** The caller: the draft's author, or an operator when `asAdmin`. Recorded as the editor of the new revision. */
     authorId: string;
     asAdmin?: boolean;
     title?: string;
@@ -522,6 +523,10 @@ export async function editGovernanceDraft(
       if (!saved) throw new TokenError(`Proposal ${input.proposalId} not found`, 'token.proposal_not_found');
       const loaded = await loadProposalRow(tx, saved.id);
       if (!loaded) throw new TokenError(`Proposal ${input.proposalId} not found`, 'token.proposal_not_found');
+      await tx`
+        INSERT INTO token.proposal_edits (proposal_id, revision, editor_id)
+        VALUES (${loaded.id}, ${loaded.revision}, ${input.authorId})
+      `;
       return loaded;
     },
     { isolation: 'read committed', maxAttempts: 5 },

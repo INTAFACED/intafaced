@@ -4276,7 +4276,7 @@
               "properties": {
                 "id": {
                   "type": "string",
-                  "enum": ["kyc_tier", "completed_orders", "completion_rate"]
+                  "enum": ["kyc_tier", "completed_orders", "completion_rate", "online_ads", "jurisdiction"]
                 },
                 "state": {
                   "type": "string",
@@ -5134,6 +5134,34 @@
               }
             ]
           },
+          "takerRequirements": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "minKycTier": {
+                    "type": "string",
+                    "enum": ["basic", "full", "institutional"]
+                  },
+                  "minCompletedOrders": {
+                    "type": "string",
+                    "pattern": "^\\d{1,9}$"
+                  },
+                  "minCompletionRatePct": {
+                    "type": "string",
+                    "pattern": "^(?:100(?:\\.0{1,2})?|\\d{1,2}(?:\\.\\d{1,2})?)$"
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "autoReply": {
+            "type": "string"
+          },
           "terms": {
             "type": "string"
           },
@@ -5216,6 +5244,8 @@
           "nonInstantMethods",
           "acceptsNonInstant",
           "releaseWindowSeconds",
+          "takerRequirements",
+          "autoReply",
           "terms",
           "status",
           "pauseReason",
@@ -5298,6 +5328,7 @@
         "p2p.buying_restricted": "CONFLICT",
         "p2p.unsupported_fiat": "BAD_REQUEST",
         "p2p.offer_methods_required": "BAD_REQUEST",
+        "p2p.methods_over_cap": "BAD_REQUEST",
         "p2p.instrument_method_unknown": "BAD_REQUEST",
         "p2p.floating_not_allowed_for_method": "BAD_REQUEST",
         "p2p.offer_method_no_destination": "BAD_REQUEST",
@@ -5409,6 +5440,28 @@
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991
+          },
+          "takerRequirements": {
+            "type": "object",
+            "properties": {
+              "minKycTier": {
+                "type": "string",
+                "enum": ["basic", "full", "institutional"]
+              },
+              "minCompletedOrders": {
+                "type": "string",
+                "pattern": "^\\d{1,9}$"
+              },
+              "minCompletionRatePct": {
+                "type": "string",
+                "pattern": "^(?:100(?:\\.0{1,2})?|\\d{1,2}(?:\\.\\d{1,2})?)$"
+              }
+            },
+            "additionalProperties": false
+          },
+          "autoReply": {
+            "type": "string",
+            "maxLength": 500
           }
         },
         "required": ["side", "asset", "fiatCurrency", "priceType", "price", "minAmount", "maxAmount", "methods"]
@@ -5525,6 +5578,34 @@
               }
             ]
           },
+          "takerRequirements": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "minKycTier": {
+                    "type": "string",
+                    "enum": ["basic", "full", "institutional"]
+                  },
+                  "minCompletedOrders": {
+                    "type": "string",
+                    "pattern": "^\\d{1,9}$"
+                  },
+                  "minCompletionRatePct": {
+                    "type": "string",
+                    "pattern": "^(?:100(?:\\.0{1,2})?|\\d{1,2}(?:\\.\\d{1,2})?)$"
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "autoReply": {
+            "type": "string"
+          },
           "terms": {
             "type": "string"
           },
@@ -5607,6 +5688,8 @@
           "nonInstantMethods",
           "acceptsNonInstant",
           "releaseWindowSeconds",
+          "takerRequirements",
+          "autoReply",
           "terms",
           "status",
           "pauseReason",
@@ -5769,7 +5852,8 @@
         "p2p.offer_not_found": "NOT_FOUND",
         "p2p.offer_private": "NOT_FOUND",
         "p2p.share_link_revoked": "CONFLICT",
-        "p2p.share_link_expired": "CONFLICT"
+        "p2p.share_link_expired": "CONFLICT",
+        "p2p.blocked": "FORBIDDEN"
       },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -5899,6 +5983,34 @@
               }
             ]
           },
+          "takerRequirements": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "minKycTier": {
+                    "type": "string",
+                    "enum": ["basic", "full", "institutional"]
+                  },
+                  "minCompletedOrders": {
+                    "type": "string",
+                    "pattern": "^\\d{1,9}$"
+                  },
+                  "minCompletionRatePct": {
+                    "type": "string",
+                    "pattern": "^(?:100(?:\\.0{1,2})?|\\d{1,2}(?:\\.\\d{1,2})?)$"
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "autoReply": {
+            "type": "string"
+          },
           "terms": {
             "type": "string"
           },
@@ -5981,6 +6093,8 @@
           "nonInstantMethods",
           "acceptsNonInstant",
           "releaseWindowSeconds",
+          "takerRequirements",
+          "autoReply",
           "terms",
           "status",
           "pauseReason",
@@ -6219,6 +6333,34 @@
                 }
               ]
             },
+            "takerRequirements": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "minKycTier": {
+                      "type": "string",
+                      "enum": ["basic", "full", "institutional"]
+                    },
+                    "minCompletedOrders": {
+                      "type": "string",
+                      "pattern": "^\\d{1,9}$"
+                    },
+                    "minCompletionRatePct": {
+                      "type": "string",
+                      "pattern": "^(?:100(?:\\.0{1,2})?|\\d{1,2}(?:\\.\\d{1,2})?)$"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "autoReply": {
+              "type": "string"
+            },
             "terms": {
               "type": "string"
             },
@@ -6301,6 +6443,8 @@
             "nonInstantMethods",
             "acceptsNonInstant",
             "releaseWindowSeconds",
+            "takerRequirements",
+            "autoReply",
             "terms",
             "status",
             "pauseReason",
@@ -6508,6 +6652,34 @@
                 }
               ]
             },
+            "takerRequirements": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "minKycTier": {
+                      "type": "string",
+                      "enum": ["basic", "full", "institutional"]
+                    },
+                    "minCompletedOrders": {
+                      "type": "string",
+                      "pattern": "^\\d{1,9}$"
+                    },
+                    "minCompletionRatePct": {
+                      "type": "string",
+                      "pattern": "^(?:100(?:\\.0{1,2})?|\\d{1,2}(?:\\.\\d{1,2})?)$"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "autoReply": {
+              "type": "string"
+            },
             "terms": {
               "type": "string"
             },
@@ -6590,6 +6762,8 @@
             "nonInstantMethods",
             "acceptsNonInstant",
             "releaseWindowSeconds",
+            "takerRequirements",
+            "autoReply",
             "terms",
             "status",
             "pauseReason",
@@ -6844,6 +7018,34 @@
                     }
                   ]
                 },
+                "takerRequirements": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "minKycTier": {
+                          "type": "string",
+                          "enum": ["basic", "full", "institutional"]
+                        },
+                        "minCompletedOrders": {
+                          "type": "string",
+                          "pattern": "^\\d{1,9}$"
+                        },
+                        "minCompletionRatePct": {
+                          "type": "string",
+                          "pattern": "^(?:100(?:\\.0{1,2})?|\\d{1,2}(?:\\.\\d{1,2})?)$"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "autoReply": {
+                  "type": "string"
+                },
                 "terms": {
                   "type": "string"
                 },
@@ -6926,6 +7128,8 @@
                 "nonInstantMethods",
                 "acceptsNonInstant",
                 "releaseWindowSeconds",
+                "takerRequirements",
+                "autoReply",
                 "terms",
                 "status",
                 "pauseReason",
@@ -7138,6 +7342,34 @@
               }
             ]
           },
+          "takerRequirements": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "minKycTier": {
+                    "type": "string",
+                    "enum": ["basic", "full", "institutional"]
+                  },
+                  "minCompletedOrders": {
+                    "type": "string",
+                    "pattern": "^\\d{1,9}$"
+                  },
+                  "minCompletionRatePct": {
+                    "type": "string",
+                    "pattern": "^(?:100(?:\\.0{1,2})?|\\d{1,2}(?:\\.\\d{1,2})?)$"
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "autoReply": {
+            "type": "string"
+          },
           "terms": {
             "type": "string"
           },
@@ -7220,6 +7452,8 @@
           "nonInstantMethods",
           "acceptsNonInstant",
           "releaseWindowSeconds",
+          "takerRequirements",
+          "autoReply",
           "terms",
           "status",
           "pauseReason",
@@ -7302,6 +7536,7 @@
         "p2p.buying_restricted": "CONFLICT",
         "p2p.unsupported_fiat": "BAD_REQUEST",
         "p2p.offer_methods_required": "BAD_REQUEST",
+        "p2p.methods_over_cap": "BAD_REQUEST",
         "p2p.instrument_method_unknown": "BAD_REQUEST",
         "p2p.floating_not_allowed_for_method": "BAD_REQUEST",
         "p2p.offer_method_no_destination": "BAD_REQUEST",
@@ -7451,6 +7686,34 @@
               }
             ]
           },
+          "takerRequirements": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "minKycTier": {
+                    "type": "string",
+                    "enum": ["basic", "full", "institutional"]
+                  },
+                  "minCompletedOrders": {
+                    "type": "string",
+                    "pattern": "^\\d{1,9}$"
+                  },
+                  "minCompletionRatePct": {
+                    "type": "string",
+                    "pattern": "^(?:100(?:\\.0{1,2})?|\\d{1,2}(?:\\.\\d{1,2})?)$"
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "autoReply": {
+            "type": "string"
+          },
           "terms": {
             "type": "string"
           },
@@ -7533,6 +7796,8 @@
           "nonInstantMethods",
           "acceptsNonInstant",
           "releaseWindowSeconds",
+          "takerRequirements",
+          "autoReply",
           "terms",
           "status",
           "pauseReason",
@@ -7741,6 +8006,34 @@
               }
             ]
           },
+          "takerRequirements": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "minKycTier": {
+                    "type": "string",
+                    "enum": ["basic", "full", "institutional"]
+                  },
+                  "minCompletedOrders": {
+                    "type": "string",
+                    "pattern": "^\\d{1,9}$"
+                  },
+                  "minCompletionRatePct": {
+                    "type": "string",
+                    "pattern": "^(?:100(?:\\.0{1,2})?|\\d{1,2}(?:\\.\\d{1,2})?)$"
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "autoReply": {
+            "type": "string"
+          },
           "terms": {
             "type": "string"
           },
@@ -7823,6 +8116,8 @@
           "nonInstantMethods",
           "acceptsNonInstant",
           "releaseWindowSeconds",
+          "takerRequirements",
+          "autoReply",
           "terms",
           "status",
           "pauseReason",
@@ -8085,6 +8380,34 @@
               }
             ]
           },
+          "takerRequirements": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "minKycTier": {
+                    "type": "string",
+                    "enum": ["basic", "full", "institutional"]
+                  },
+                  "minCompletedOrders": {
+                    "type": "string",
+                    "pattern": "^\\d{1,9}$"
+                  },
+                  "minCompletionRatePct": {
+                    "type": "string",
+                    "pattern": "^(?:100(?:\\.0{1,2})?|\\d{1,2}(?:\\.\\d{1,2})?)$"
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "autoReply": {
+            "type": "string"
+          },
           "terms": {
             "type": "string"
           },
@@ -8167,6 +8490,8 @@
           "nonInstantMethods",
           "acceptsNonInstant",
           "releaseWindowSeconds",
+          "takerRequirements",
+          "autoReply",
           "terms",
           "status",
           "pauseReason",
@@ -8680,6 +9005,34 @@
               }
             ]
           },
+          "takerRequirements": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "minKycTier": {
+                    "type": "string",
+                    "enum": ["basic", "full", "institutional"]
+                  },
+                  "minCompletedOrders": {
+                    "type": "string",
+                    "pattern": "^\\d{1,9}$"
+                  },
+                  "minCompletionRatePct": {
+                    "type": "string",
+                    "pattern": "^(?:100(?:\\.0{1,2})?|\\d{1,2}(?:\\.\\d{1,2})?)$"
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "autoReply": {
+            "type": "string"
+          },
           "terms": {
             "type": "string"
           },
@@ -8762,6 +9115,8 @@
           "nonInstantMethods",
           "acceptsNonInstant",
           "releaseWindowSeconds",
+          "takerRequirements",
+          "autoReply",
           "terms",
           "status",
           "pauseReason",
@@ -12417,6 +12772,7 @@
         "p2p.offer_not_active": "BAD_REQUEST",
         "p2p.self_trade": "FORBIDDEN",
         "p2p.blocked": "FORBIDDEN",
+        "p2p.requirement_not_met": "FORBIDDEN",
         "p2p.invalid_security_change_lock": "PRECONDITION_FAILED",
         "p2p.security_change_lock_unwired": "PRECONDITION_FAILED",
         "p2p.take_refused": "BAD_REQUEST",
@@ -13192,6 +13548,7 @@
         "p2p.offer_not_active": "BAD_REQUEST",
         "p2p.self_trade": "FORBIDDEN",
         "p2p.blocked": "FORBIDDEN",
+        "p2p.requirement_not_met": "FORBIDDEN",
         "p2p.invalid_security_change_lock": "PRECONDITION_FAILED",
         "p2p.security_change_lock_unwired": "PRECONDITION_FAILED",
         "p2p.take_refused": "BAD_REQUEST",
@@ -14389,6 +14746,7 @@
         "p2p.offer_not_active": "BAD_REQUEST",
         "p2p.self_trade": "FORBIDDEN",
         "p2p.blocked": "FORBIDDEN",
+        "p2p.requirement_not_met": "FORBIDDEN",
         "p2p.invalid_security_change_lock": "PRECONDITION_FAILED",
         "p2p.security_change_lock_unwired": "PRECONDITION_FAILED",
         "p2p.take_refused": "BAD_REQUEST",

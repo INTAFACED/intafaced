@@ -2,6 +2,7 @@ import type { Door } from './navigation';
 import { defaultDeskPair, findRoom, roomDescription, roomTitle, tradeTabHref } from './navigation';
 import type { UiLocale } from '../shared/i18n';
 import { isHiddenPath } from './feature-registry';
+import { bankPath } from './rooms/money';
 import type { ShellIconName } from './icons';
 import type { shellCopy } from './shell-copy';
 
@@ -90,11 +91,11 @@ export function tabSpecs(layoutMode: 'simple' | 'pro', signedIn = true): TabSpec
         { id: 'portfolio', href: '/money', icon: 'wallet', title: 'Portfolio', description: 'Your assets and their value' },
         { id: 'deposit', href: '/uc/recharge', icon: 'receive' },
         { id: 'withdraw', href: '/uc/withdraw', icon: 'send' },
-        { id: 'transfers', href: '/bank/transfers', icon: 'convert' },
-        { id: 'spaces', href: '/bank/spaces', icon: 'wallet' },
-        { id: 'cards', href: '/bank/cards', icon: 'cards' },
-        { id: 'earn', href: '/bank/earn', icon: 'activity' },
-        { id: 'loans', href: '/bank/loans', icon: 'loans' },
+        { id: 'transfers', href: bankPath('transfers'), icon: 'convert' },
+        { id: 'spaces', href: bankPath('spaces'), icon: 'wallet' },
+        { id: 'cards', href: bankPath('cards'), icon: 'cards' },
+        { id: 'earn', href: bankPath('earn'), icon: 'activity' },
+        { id: 'loans', href: bankPath('loans'), icon: 'loans' },
         { id: 'activity', href: '/money/activity', icon: 'activity', title: 'Activity', description: 'Trades, orders and transfers' },
         {
           id: 'pnl',
@@ -105,9 +106,9 @@ export function tabSpecs(layoutMode: 'simple' | 'pro', signedIn = true): TabSpec
           group: 'Advanced',
         },
         { id: 'addresses', href: '/uc/withdraw/address', icon: 'wallet', group: 'Advanced' },
-        { id: 'ramps', href: '/bank/ramps', icon: 'buy', group: 'Advanced' },
-        { id: 'analytics', href: '/bank/analytics', icon: 'markets', group: 'Advanced' },
-        { id: 'business', href: '/bank/business', icon: 'merchant', group: 'Advanced' },
+        { id: 'ramps', href: bankPath('ramps'), icon: 'buy', group: 'Advanced' },
+        { id: 'analytics', href: bankPath('analytics'), icon: 'markets', group: 'Advanced' },
+        { id: 'business', href: bankPath('business'), icon: 'merchant', group: 'Advanced' },
       ],
     },
     {

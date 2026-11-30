@@ -280,4 +280,3 @@ export class MemoryPostmortemStore implements PostmortemStore {
     });
   }
 }
-export { POSTMORTEMS_LIST_MAX };

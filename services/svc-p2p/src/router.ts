@@ -17,7 +17,8 @@ import {
   P2P_TRADE_REMINDERS,
 } from '@intafaced/contracts/p2p-procedures';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
-import { enabledFiat } from '@intafaced/config';
+import { checkAccess, enabledFiat } from '@intafaced/config';
+import { asKycTier } from './posting-eligibility.js';
 import { formatAmount, mulBps, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
 import {
   ActionApprovalConsumeError,
@@ -336,6 +337,7 @@ export function toTrpcError(err: unknown): TRPCError {
       case 'p2p.contact_self':
       // Support never decides their own appeal.
       case 'p2p.appeal_self_decision':
+      case 'p2p.requirement_not_met':
         return new TRPCError({ code: 'FORBIDDEN', message: err.message, cause: err });
       // Not a client auth mistake — the deployment has no human who can rule.
       // PRECONDITION_FAILED so an operator dash can alarm on the code, not on
@@ -405,6 +407,7 @@ export function toTrpcError(err: unknown): TRPCError {
       case 'p2p.content_rule_violation':
       // P-ads-merchant-12: the person meets the fiat's posting thresholds, which the checklist shows.
       case 'p2p.posting_threshold_not_met':
+      case 'p2p.methods_over_cap':
       // P-ads-merchant-08: a presence schedule that is not a valid week; a bulk action naming no ads or too many.
       case 'p2p.schedule_invalid':
       case 'p2p.bulk_scope_invalid':
@@ -1655,10 +1658,20 @@ export function createP2pRouter(
       /** P-ads-merchant-12: the posting checklist for one fiat; posting there refuses on the same checks. */
       'p2p.merchants.postingEligibility': async ({ ctx, input }) => {
         await merchantApi(ctx);
+        const tier = signed(ctx).principal.tier;
+        const decision = checkAccess({ module: 'p2p', plane: 'fiat', region: ctx.region, kycTier: asKycTier(tier) ?? 'none' });
+        const regionMet = decision.allowed || decision.code === 'denied.kyc_required';
         const eligibility = await p2p.postingEligibility({
           userId: requireUser(ctx),
-          tier: signed(ctx).principal.tier,
+          tier,
           fiatCurrency: input.fiatCurrency,
+          jurisdiction: {
+            id: 'jurisdiction',
+            state: regionMet ? 'met' : 'not_met',
+            current: /^[A-Z]{2}$/.test(ctx.region) ? ctx.region : null,
+            required: null,
+            reason: regionMet ? 'region.allowed' : decision.code,
+          },
         });
         return { fiatCurrency: input.fiatCurrency.toUpperCase(), ...eligibility };
       },
@@ -1803,6 +1816,8 @@ export function createP2pRouter(
             ...(input.acceptsNonInstant === undefined ? {} : { acceptsNonInstant: input.acceptsNonInstant }),
             ...(input.advertiserTermsVersion === undefined ? {} : { advertiserTermsVersion: input.advertiserTermsVersion }),
             ...(input.releaseWindowSeconds === undefined ? {} : { releaseWindowSeconds: input.releaseWindowSeconds }),
+            ...(input.takerRequirements === undefined ? {} : { takerRequirements: input.takerRequirements }),
+            ...(input.autoReply === undefined ? {} : { autoReply: input.autoReply }),
           }),
         );
       },
@@ -2385,6 +2400,8 @@ function toOfferOut(
     nonInstantMethods,
     acceptsNonInstant: offer.acceptsNonInstant,
     releaseWindowSeconds: offer.releaseWindowSeconds ?? null,
+    takerRequirements: offer.takerRequirements ?? null,
+    autoReply: offer.autoReply ?? '',
     terms: offer.terms,
     status: offer.status,
     pauseReason: offer.pauseReason ?? null,

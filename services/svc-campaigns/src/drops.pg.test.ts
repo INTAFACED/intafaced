@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -277,7 +278,7 @@ if (!db) {
       await book.post(recipes.sweepFeesToRewards({ windowId: 'seed', sourceModule: 'trade', assetId: 'USDC', amount: parseAmount('100') }));
       saga = new PayoutSaga({
         sql: db!.sql,
-        ledger,
+        ledger: campaignsLedgerOver(ledger),
         reconcileAfterSeconds: 0,
         rewardCeiling: { perCampaign: parseAmount('100'), total: parseAmount('1000') },
       });

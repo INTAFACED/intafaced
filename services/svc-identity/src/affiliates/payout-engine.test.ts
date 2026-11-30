@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { postRecipeRequest, recipePosterOver } from '@intafaced/ledger-client/post-recipe';
 import { MemoryLedger, formatAmount, houseFees, parseAmount, recipes, rewardsEngine, userAvailable } from '@intafaced/ledger-client';
 
 import { AffiliatePayoutRefuseError } from './admin-tree-read.js';
@@ -15,6 +16,7 @@ import {
   payoutKeysAreDistinct,
   planAffiliatePayout,
   postAffiliatePayout,
+  affiliatePayoutLegKeys,
 } from './payout-engine.js';
 
 /**
@@ -151,7 +153,7 @@ describe('payout refuses when the owner has published no rate', () => {
     await expect(
       (async () => {
         const plan = planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: UNPUBLISHED_ACCRUAL_TIER_LAW });
-        return postAffiliatePayout(ledger, plan);
+        return postAffiliatePayout(recipePosterOver(ledger), plan);
       })(),
     ).rejects.toBeInstanceOf(AffiliatePayoutRefuseError);
 
@@ -213,7 +215,7 @@ describe('multi-tier fan-out across the tree', () => {
     expect(plan.legs).toHaveLength(3);
     expect(plan.totalCommission).toBe('23'); // 13 + 7 + 3 on a fee of 100
 
-    await postAffiliatePayout(ledger, plan);
+    await postAffiliatePayout(recipePosterOver(ledger), plan);
 
     // Fan-out landed on every tier, at the published rate.
     expect(await bal(ledger, userAvailable(HOP0, ASSET))).toBe('13');
@@ -228,7 +230,7 @@ describe('multi-tier fan-out across the tree', () => {
 
   it('the whole book still sums to zero per asset after the fan-out', async () => {
     const ledger = await fundedLedger();
-    await postAffiliatePayout(ledger, planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED }));
+    await postAffiliatePayout(recipePosterOver(ledger), planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED }));
 
     // treasury holds the negative of every custodial balance; the invariant the
     // ledger enforces per transaction must also hold across the book.
@@ -247,7 +249,7 @@ describe('multi-tier fan-out across the tree', () => {
     const ledger = new MemoryLedger(); // no deposit, no fee charge
     const plan = planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED });
 
-    await expect(postAffiliatePayout(ledger, plan)).rejects.toThrow();
+    await expect(postAffiliatePayout(recipePosterOver(ledger), plan)).rejects.toThrow();
 
     // Nobody was paid out of a pool that never held the fee.
     expect(await bal(ledger, userAvailable(HOP0, ASSET))).toBe('0');
@@ -280,10 +282,10 @@ describe('multi-tier fan-out across the tree', () => {
     const plan = planAffiliatePayout({ feeEventId: FEE_EVENT, rows: tradeRows, law: PUBLISHED });
     // Plan must name trade in every sweep key path — not identity.
     for (const leg of plan.legs) {
-      expect(leg.sweep.idempotencyKey).toContain('trade');
+      expect(affiliatePayoutLegKeys(leg)[0]).toContain('trade');
     }
 
-    await postAffiliatePayout(ledger, plan);
+    await postAffiliatePayout(recipePosterOver(ledger), plan);
 
     expect(await bal(ledger, userAvailable(HOP0, ASSET))).toBe('13');
     expect(await bal(ledger, userAvailable(HOP1, ASSET))).toBe('7');
@@ -313,7 +315,7 @@ describe('multi-tier fan-out across the tree', () => {
     expect(identityRows.every((r) => r.sourceModule === 'identity')).toBe(true);
 
     await expect(
-      postAffiliatePayout(ledger, planAffiliatePayout({ feeEventId: FEE_EVENT, rows: identityRows, law: PUBLISHED })),
+      postAffiliatePayout(recipePosterOver(ledger), planAffiliatePayout({ feeEventId: FEE_EVENT, rows: identityRows, law: PUBLISHED })),
     ).rejects.toThrow();
     expect(await bal(ledger, userAvailable(HOP0, ASSET))).toBe('0');
     expect(await bal(ledger, houseFees('trade', ASSET))).toBe('100');
@@ -353,7 +355,7 @@ describe('a retried payout pays once', () => {
     const ledger = await fundedLedger();
     const plan = planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED });
 
-    const first = await postAffiliatePayout(ledger, plan);
+    const first = await postAffiliatePayout(recipePosterOver(ledger), plan);
     const after = {
       hop0: await bal(ledger, userAvailable(HOP0, ASSET)),
       hop1: await bal(ledger, userAvailable(HOP1, ASSET)),
@@ -362,7 +364,7 @@ describe('a retried payout pays once', () => {
     };
 
     // Retry the identical business event — as a crashed worker would.
-    const second = await postAffiliatePayout(ledger, plan);
+    const second = await postAffiliatePayout(recipePosterOver(ledger), plan);
 
     expect(await bal(ledger, userAvailable(HOP0, ASSET))).toBe(after.hop0);
     expect(await bal(ledger, userAvailable(HOP1, ASSET))).toBe(after.hop1);
@@ -385,7 +387,7 @@ describe('a retried payout pays once', () => {
       law: PUBLISHED,
     });
 
-    const keysOf = (p: typeof planA) => p.legs.flatMap((l) => [l.sweep.idempotencyKey, l.payout.idempotencyKey]);
+    const keysOf = (p: typeof planA) => p.legs.flatMap(affiliatePayoutLegKeys);
     expect(keysOf(planB)).toEqual(keysOf(planA));
   });
 
@@ -416,7 +418,10 @@ describe('a retried payout pays once', () => {
 
   it('every key is distinct and derived from the business event', async () => {
     const ledger = await fundedLedger();
-    const receipt = await postAffiliatePayout(ledger, planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED }));
+    const receipt = await postAffiliatePayout(
+      recipePosterOver(ledger),
+      planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED }),
+    );
 
     expect(payoutKeysAreDistinct(receipt)).toBe(true);
     expect(payoutKeysAreBusinessDerived(receipt)).toBe(true);
@@ -438,13 +443,13 @@ describe('a retried payout pays once', () => {
     const plan = planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED });
 
     // Simulate a crash after the first leg: post only leg 0.
-    await ledger.post(plan.legs[0]!.sweep);
-    await ledger.post(plan.legs[0]!.payout);
+    await recipePosterOver(ledger).postRecipe(plan.legs[0]!.sweep);
+    await recipePosterOver(ledger).postRecipe(plan.legs[0]!.payout);
     expect(await bal(ledger, userAvailable(HOP0, ASSET))).toBe('13');
     expect(await bal(ledger, userAvailable(HOP1, ASSET))).toBe('0'); // half-paid tree
 
     // Replay the whole plan.
-    await postAffiliatePayout(ledger, plan);
+    await postAffiliatePayout(recipePosterOver(ledger), plan);
 
     expect(await bal(ledger, userAvailable(HOP0, ASSET))).toBe('13'); // not 26
     expect(await bal(ledger, userAvailable(HOP1, ASSET))).toBe('7');
@@ -648,7 +653,7 @@ describe('fan-out integrity', () => {
     const ledger = await fundedLedger('33.333333333333333333');
     const fee = feeEvent({ feeAmount: '33.333333333333333333' });
     const plan = planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(PUBLISHED, fee), law: PUBLISHED });
-    await postAffiliatePayout(ledger, plan);
+    await postAffiliatePayout(recipePosterOver(ledger), plan);
 
     // 13% of 33.333333333333333333, truncated at 18dp by decimalMul.
     expect(await bal(ledger, userAvailable(HOP0, ASSET))).toBe('4.333333333333333333');
@@ -688,8 +693,13 @@ describe('fan-out integrity', () => {
     const plan = planAffiliatePayout({ feeEventId: FEE_EVENT, rows: rows(), law: PUBLISHED });
     for (const leg of plan.legs) {
       const claimed = parseAmount(leg.commissionAmount);
-      const sweepCredit = leg.sweep.entries.filter((e) => e.direction === 'credit').reduce((s, e) => s + e.amount, 0n);
-      const payoutCredit = leg.payout.entries.filter((e) => e.direction === 'credit').reduce((s, e) => s + e.amount, 0n);
+      // What the ledger's door builds from each call, so the check holds on the posts that are booked.
+      const sweepCredit = postRecipeRequest(leg.sweep)
+        .request.entries.filter((e) => e.direction === 'credit')
+        .reduce((s, e) => s + e.amount, 0n);
+      const payoutCredit = postRecipeRequest(leg.payout)
+        .request.entries.filter((e) => e.direction === 'credit')
+        .reduce((s, e) => s + e.amount, 0n);
       expect(sweepCredit).toBe(claimed);
       expect(payoutCredit).toBe(claimed);
     }

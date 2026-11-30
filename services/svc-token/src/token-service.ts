@@ -6,15 +6,12 @@ import type { EventBus } from '@intafaced/events';
 import {
   formatAmount,
   parseAmount,
-  recipes,
-  rewardsEngine,
   burnAccount,
   houseFees,
   tokenStakeAccount,
   InsufficientFundsError,
   MoneyError,
   type Amount,
-  type LedgerClient,
 } from '@intafaced/ledger-client';
 import {
   STAKE_TIERS,
@@ -34,6 +31,7 @@ import {
 import { distributeYield, splitBuyback, type BuybackParams } from './economics/buyback.js';
 import { cumulativeEmission, epochReward, type EmissionParams } from './economics/emission.js';
 import { withMoneySpan } from './tracing.js';
+import type { TokenLedger } from './ledger-client.js';
 import {
   BALLOT_BPS,
   BallotError,
@@ -758,7 +756,7 @@ export class TokenService {
 
   constructor(
     private readonly sql: Sql,
-    private readonly ledger: LedgerClient,
+    private readonly ledger: TokenLedger,
     private readonly bus: EventBus,
     private readonly options: TokenServiceOptions,
   ) {
@@ -831,15 +829,16 @@ export class TokenService {
         }
 
         try {
-          await this.ledger.post(
-            recipes.stake({
+          await this.ledger.postRecipe({
+            recipe: 'stake',
+            input: {
               stakeId: claimed.id,
               userId: claimed.userId,
               assetId: this.assetId,
-              amount: claimed.amount,
+              amount: formatAmount(claimed.amount),
               tier: claimed.tier,
-            }),
-          );
+            },
+          });
         } catch (err) {
           // Delete only on confirmed insufficient funds. Any other error may
           // have applied under `token.stake:${id}` — keep the pending row so
@@ -1058,15 +1057,16 @@ export class TokenService {
       { isolation: 'read committed', maxAttempts: 5 },
     );
 
-    await this.ledger.post(
-      recipes.unstake({
+    await this.ledger.postRecipe({
+      recipe: 'unstake',
+      input: {
         stakeId: claimed.id,
         userId: claimed.userId,
         assetId: this.assetId,
-        amount: claimed.amount,
+        amount: formatAmount(claimed.amount),
         tier: claimed.tier,
-      }),
-    );
+      },
+    });
 
     // Close is conditional so concurrent unstakes cannot both report success.
     // Ledger key is idempotent (second post is a no-op); only one UPDATE from
@@ -1703,14 +1703,10 @@ export class TokenService {
     const plan = await this.planYieldWindow(input.windowId, total, byModule);
 
     for (const [module, amount] of byModule) {
-      await this.ledger.post(
-        recipes.sweepFeesToRewards({
-          windowId: input.windowId,
-          sourceModule: module,
-          assetId: this.assetId,
-          amount,
-        }),
-      );
+      await this.ledger.postRecipe({
+        recipe: 'sweepFeesToRewards',
+        input: { windowId: input.windowId, sourceModule: module, assetId: this.assetId, amount: formatAmount(amount) },
+      });
     }
 
     if (plan.rows.length === 0) {
@@ -1737,15 +1733,16 @@ export class TokenService {
         continue;
       }
 
-      const posted = await this.ledger.post(
-        recipes.rewardPay({
+      const posted = await this.ledger.postRecipe({
+        recipe: 'rewardPay',
+        input: {
           rewardId: `yield:${input.windowId}:${row.userId}`,
           userId: row.userId,
           assetId: this.assetId,
-          amount: row.amount,
+          amount: formatAmount(row.amount),
           reason: 'token.yield.distributed',
-        }),
-      );
+        },
+      });
 
       // After the post, never before: a row that says "paid" must have a
       // transaction to point at, which is what `yield_payouts_paid_has_tx_ck`
@@ -1802,6 +1799,7 @@ export class TokenService {
     const existingHeader = await this.readYieldWindowHeader(this.sql, windowId);
     if (existingHeader !== null) {
       this.assertWindowTotal(windowId, existingHeader, total);
+      await this.assertSameSources(this.sql, windowId, byModule);
       return { rows: await this.readYieldPlan(this.sql, windowId), skipped: 0 };
     }
 
@@ -1816,6 +1814,7 @@ export class TokenService {
         const racedHeader = await this.readYieldWindowHeader(tx, windowId);
         if (racedHeader !== null) {
           this.assertWindowTotal(windowId, racedHeader, total);
+          await this.assertSameSources(tx, windowId, byModule);
           return { rows: await this.readYieldPlan(tx, windowId), skipped: 0 };
         }
 
@@ -1910,13 +1909,32 @@ export class TokenService {
   }
 
   async claimedYieldSources(windowId: string): Promise<Array<{ module: string; amount: Amount }> | null> {
+    return this.readYieldSources(this.sql, windowId);
+  }
+
+  private async readYieldSources(sql: Queryable, windowId: string): Promise<Array<{ module: string; amount: Amount }> | null> {
     const rows = YieldSourceRow.array().parse(
-      await this.sql`
+      await sql`
         SELECT module, amount::text AS amount FROM token.yield_window_sources WHERE window_id = ${windowId} ORDER BY module ASC
       `,
     );
     if (rows.length === 0) return null;
     return rows.map((r) => ({ module: r.module, amount: parseAmount(r.amount) }));
+  }
+
+  private async assertSameSources(sql: Queryable, windowId: string, byModule: ReadonlyMap<string, Amount>): Promise<void> {
+    const claimed = await this.readYieldSources(sql, windowId);
+    if (claimed === null) return;
+    const same = claimed.length === byModule.size && claimed.every((c) => byModule.get(c.module) === c.amount);
+    if (!same) {
+      const named = [...byModule].map(([module, amount]) => `${module} ${formatAmount(amount)}`).join(', ');
+      const held = claimed.map((c) => `${c.module} ${formatAmount(c.amount)}`).join(', ');
+      throw new TokenError(
+        `Window ${windowId} was already claimed from ${held} ${this.assetId}, but this call names ${named} — a re-run must ` +
+          `sweep the same fee pots for the same amounts. Use a new window id for other revenue`,
+        'token.yield_window_mismatch',
+      );
+    }
   }
 
   private async readYieldWindowHeader(sql: Queryable, windowId: string): Promise<Amount | null> {
@@ -2163,14 +2181,11 @@ export class TokenService {
 
     try {
       if (toBurn > 0n) {
-        await this.ledger.post(
-          recipes.burn({
-            runId: input.runId,
-            assetId: this.assetId,
-            amount: toBurn,
-            from: rewardsEngine(this.assetId),
-          }),
-        );
+        // The door burns only from the rewards engine.
+        await this.ledger.postRecipe({
+          recipe: 'burn',
+          input: { runId: input.runId, assetId: this.assetId, amount: formatAmount(toBurn) },
+        });
       }
     } catch (err) {
       if (err instanceof InsufficientFundsError && claimed.fresh) {
@@ -2637,38 +2652,26 @@ export class TokenService {
    * svc-token is the ONLY minter. svc-mining-pool (Phase 5) requests an epoch
    * allocation from here; it never mints. The epoch row is the dedupe: a closed
    * epoch cannot be minted twice, and the ledger's idempotency key on
-   * `token.emission:<assetId>:<epoch>` is the backstop if this check is ever bypassed.
+   * `token.emission:<assetId>:<epoch>` is the backstop if this check is ever bypassed. The supply lands in this asset's
+   * rewards engine, the only account the ledger's door mints into.
    */
-  async mintEpoch(epoch: number, destination = rewardsEngine(this.assetId)): Promise<{ epoch: number; minted: Amount }> {
-    return withMoneySpan('token.mintEpoch', { operation: 'emission', epoch }, async () => this.mintEpochInner(epoch, destination));
+  async mintEpoch(epoch: number): Promise<{ epoch: number; minted: Amount }> {
+    return withMoneySpan('token.mintEpoch', { operation: 'emission', epoch }, async () => this.mintEpochInner(epoch));
   }
 
   /** Mint the next sequential epoch. Used by the auto-tick and operator surface. */
-  async mintNextEpoch(destination = rewardsEngine(this.assetId)): Promise<{ epoch: number; minted: Amount }> {
+  async mintNextEpoch(): Promise<{ epoch: number; minted: Amount }> {
     const epoch = await this.nextEmissionEpoch();
-    return this.mintEpoch(epoch, destination);
+    return this.mintEpoch(epoch);
   }
 
-  private async mintEpochInner(
-    epoch: number,
-    destination: ReturnType<typeof rewardsEngine>,
-  ): Promise<{
+  private async mintEpochInner(epoch: number): Promise<{
     epoch: number;
     minted: Amount;
   }> {
-    // The mint recipe credits `this.assetId`, so a destination keyed to another
-    // asset would put this deployment's tokens into a foreign asset's account.
-    // The default used to be a hardcoded `rewardsEngine('IFC')` while
-    // TOKEN_ASSET_ID is configurable (env.ts) — a testnet running its own symbol
-    // minted that symbol into an IFC account. Fixing the default is not enough:
-    // an explicit caller can still pass a mismatch, and this is a mint.
-    if (destination.assetId !== this.assetId) {
-      throw new TokenError(
-        `Emission destination is an ${destination.assetId} account but this service mints ${this.assetId}`,
-        'token.params_invalid',
-      );
-    }
-
+    // New supply lands only in this asset's rewards engine: the door's `mintEmission` names no destination and mints
+    // into `rewardsEngine(assetId)` for the asset it is given, so a deployment running its own symbol (TOKEN_ASSET_ID,
+    // env.ts) can never mint into another asset's account.
     // Claim COMMITS before the ledger post — same shape as `stake` / buyback.
     // Wrapping claim+post in one Postgres transaction would roll back the row
     // on process death after the post, under-booking the ceiling again.
@@ -2679,7 +2682,8 @@ export class TokenService {
     // commit. Releasing it would remove reserved supply and permit a later
     // epoch to exceed maxSupply. A later retry uses this snapshotted reward
     // and the same idempotency key.
-    await this.ledger.post(recipes.mintEmission({ epoch, assetId: this.assetId, amount: claimed.reward, destination }));
+    // The door mints only into the rewards engine.
+    await this.ledger.postRecipe({ recipe: 'mintEmission', input: { epoch, assetId: this.assetId, amount: formatAmount(claimed.reward) } });
 
     await this.sql`
       UPDATE token.emission_epochs

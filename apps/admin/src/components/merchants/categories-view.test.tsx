@@ -58,7 +58,7 @@ describe('the business category console', () => {
   });
 
   it('names a failed read instead of showing an empty table', () => {
-    const failure = { kind: 'unavailable' as const, requestId: null };
+    const failure = { kind: 'unavailable' as const, uncertain: false, requestId: null };
     const out = renderToStaticMarkup(<CategoriesView policy={failure} history={ok([])} />);
     expect(out).not.toContain('No rule set');
     expect(out).not.toContain('Add a category');

@@ -328,9 +328,9 @@ function MoneyCalendar({ now = new Date() }: { now?: Date }) {
             const inMonth = data.items.filter((i) => dayIn(i.date, zone).startsWith(month));
             const items = inMonth.filter((i) => !hidden.has(i.source));
             if (items.length === 0) {
-              // Never claim an empty month the page cannot know is empty: a kind that was hidden or could not be read
-              // may hold something.
-              const unread = data.sources.some((s) => s.state === 'refused' || s.state === 'unavailable');
+              // Never claim an empty month the page cannot know is empty: a kind that was hidden, could not be read or
+              // was read only in part may hold something.
+              const unread = data.sources.some((s) => s.state === 'refused' || s.state === 'unavailable' || !s.complete);
               const body = inMonth.length > 0 ? t('emptyFiltered') : unread ? t('emptyPartial') : t('emptyBody');
               return (
                 <EmptyState title={inMonth.length > 0 || unread ? t('emptyShown') : t('empty', { month: monthName(month) })} body={body} />

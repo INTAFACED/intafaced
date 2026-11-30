@@ -2,25 +2,14 @@ import Link from 'next/link';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
 import { HOLD_STATE_LABEL } from '@/lib/bank-holds/model';
 import type { HoldControls, HoldDesk } from '@/lib/bank-holds/read';
-import type { Part } from '@/lib/part';
 import { HoldRowActions, PlaceHold } from './actions';
 import '../desk.css';
+import { PartFailed } from '../part-failed';
 
 /**
  * The global-send holds desk. Every part is svc-bank's own answer; a part that failed says why and shows no rows, so a down
  * service never reads as an empty queue. A setting the owner has not published is shown as not set, never as a default.
  */
-
-function Failed({ part, testId }: { part: Extract<Part<unknown>, { kind: 'failed' }>; testId: string }) {
-  return (
-    <div className="adm-callout" data-tone={part.forbidden || part.notBuilt ? 'warn' : 'danger'} role="status" data-testid={testId}>
-      <strong>{part.forbidden ? 'Access refused' : 'This part could not be read'}</strong>
-      <p>{part.message}</p>
-      {part.code && <p className="dk-muted">Code: {part.code}</p>}
-      <p className="dk-muted">Nothing is shown here rather than a guess.</p>
-    </div>
-  );
-}
 
 const bytes = (n: number | null): string => (n === null ? 'Not set' : `${n} bytes`);
 
@@ -62,10 +51,10 @@ export function HoldsDesk({ desk, operatorId }: { desk: HoldDesk; operatorId: st
         {formatAsOf(desk.asOf)}.
       </p>
       <h3>Owner settings</h3>
-      {desk.controls.kind === 'failed' ? <Failed part={desk.controls} testId="controls-failed" /> : <Controls c={desk.controls.data} />}
+      {desk.controls.kind === 'failed' ? <PartFailed part={desk.controls} testId="controls-failed" /> : <Controls c={desk.controls.data} />}
       <h3>Queue</h3>
       {desk.queue.kind === 'failed' ? (
-        <Failed part={desk.queue} testId="queue-failed" />
+        <PartFailed part={desk.queue} testId="queue-failed" />
       ) : rows.length === 0 ? (
         <p className="dk-muted" data-testid="queue-empty">
           svc-bank reports no open hold.
