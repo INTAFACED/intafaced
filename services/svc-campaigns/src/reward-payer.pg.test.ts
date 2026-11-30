@@ -640,6 +640,57 @@ if (!db) {
       await reconciles('20');
     });
 
+    // The chain tells two transfers from our wallet to one wallet for one amount apart by nothing `find` reads, so a
+    // second such send while the first's result is still unknown could be booked against the wrong reward. It waits.
+    it('never books one reward on another’s transfer: a second send of the same amount to the same wallet waits while the first is unknown (#9994)', async () => {
+      await seed('50', '20');
+      const missed = await claimed();
+      const send = world.chain.send;
+      world.chain.send = async () => {
+        throw new Error('TEST: the node did not take the transfer');
+      };
+      try {
+        await payer.pass();
+      } finally {
+        world.chain.send = send;
+      }
+
+      const later = await claimed();
+      world.mode.throwAfterTaking = true;
+      await payer.pass();
+      await payer.pass();
+
+      expect(await recordOf(missed.rewardKey)).toMatchObject({ state: 'owed', payout: null });
+      expect(await recordOf(later.rewardKey)).toMatchObject({
+        state: 'owed',
+        reason: 'campaigns.reward_waits_on_unknown_payment',
+        payout: null,
+      });
+      expect(world.transfers.filter((t) => t.to === MY_WALLET)).toEqual([]);
+      await reconciles('20');
+    });
+
+    it('a send of the same amount to the same wallet goes once the earlier unknown one is found on the chain, and each is booked on its own transfer (#9994)', async () => {
+      await seed('50', '20');
+      const first = await claimed();
+      world.mode.holdNext = true;
+      world.mode.throwAfterTaking = true;
+      await payer.pass();
+      const second = await claimed();
+      await payer.pass();
+      expect(world.pending).toHaveLength(1);
+      expect(world.transfers).toEqual([]);
+      expect(await recordOf(second.rewardKey)).toMatchObject({ state: 'owed', reason: 'campaigns.reward_waits_on_unknown_payment' });
+
+      world.mine();
+      await payer.pass();
+      await payer.pass();
+      expect(world.transfers).toHaveLength(2);
+      expect(await recordOf(first.rewardKey)).toMatchObject({ state: 'paid', payout: { chainTx: world.transfers[0]!.hash } });
+      expect(await recordOf(second.rewardKey)).toMatchObject({ state: 'paid', payout: { chainTx: world.transfers[1]!.hash } });
+      await reconciles('20');
+    });
+
     it('the payout board shows each intent where it stands, with its keys, its ledger transactions and its chain transaction (J-campaigns-19 #1 #2)', async () => {
       await seed('20', '20');
       const r3 = { reward: { asset: 'USDC', amount: '3' } };
