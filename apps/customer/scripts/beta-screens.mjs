@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The beta's rooms: every room of the route table an Order 1 journey step showed. Each journey test records the customer-app paths its steps showed (`beta screens`,
+// The beta's rooms: every room of the route table an Order 1 or launch-named journey step showed. Each journey test records the customer-app paths its steps showed (`beta screens`,
 // tooling/scripts/journey-screens.mjs); this reads one Real-app journeys report, keeps the steps of the `order: 1`
 // journeys in docs/roadmap/journeys.json, maps each path to its room (navigation.ts findRoom) and writes the sorted rooms
 // to src/app/beta-screens.json, which the beta's build reads (vite.config.ts betaVoltDefine). A step that shows a room this
@@ -24,9 +24,27 @@ const OUT = join(ROOT, 'apps/customer/src/app/beta-screens.json');
  */
 export const CATALOGUE_WALKS = { 'J-home-ia-02': 'walks every door and area of the full app (its #1 checks the full menu)' };
 
-/** Each `order: 1` journey's step paths, from a Playwright JSON report: `{ path: [journey, ...] }`. */
+/**
+ * The journeys outside Order 1 that the launch names: the launch is every Order 1 journey, a tester's top ten and the
+ * charts workspace. Their screens are on the beta like Order 1's, so a step of theirs can be proven there.
+ */
+export const LAUNCH_NAMED = [
+  'J-derivatives-32',
+  'J-derivatives-33',
+  'J-portfolio-18',
+  'J-portfolio-19',
+  'J-derivatives-35',
+  'J-derivatives-34',
+  'J-charts-desk-21',
+  'J-wallet-26',
+  'J-charts-desk-20',
+  'J-charts-desk-07',
+];
+
+/** Each `order: 1` (or launch-named) journey's step paths, from a Playwright JSON report: `{ path: [journey, ...] }`. */
 export function orderOneScreens(report, journeys) {
-  const order1 = new Set(journeys.filter((j) => j.order === 1 && !(j.id in CATALOGUE_WALKS)).map((j) => j.id));
+  const launch = new Set(LAUNCH_NAMED);
+  const order1 = new Set(journeys.filter((j) => (j.order === 1 || launch.has(j.id)) && !(j.id in CATALOGUE_WALKS)).map((j) => j.id));
   const seen = new Map();
   const walk = (suite) => {
     for (const spec of suite.specs ?? []) {
