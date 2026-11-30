@@ -53,10 +53,16 @@ class SentEmail implements NotificationChannel {
 }
 
 async function harness(
-  opts: { email?: NotificationChannel; confirmedEmail?: boolean; price?: string | { price: string }; triggerLog?: AlertTriggerLog } = {},
+  opts: {
+    email?: NotificationChannel;
+    inapp?: NotificationChannel;
+    confirmedEmail?: boolean;
+    price?: string | { price: string };
+    triggerLog?: AlertTriggerLog;
+  } = {},
 ) {
   const registry = new ChannelRegistry([
-    new InAppChannel(),
+    opts.inapp ?? new InAppChannel(),
     opts.email ?? new UnconfiguredChannel('email', ['NOTIFY_EMAIL_GATEWAY_URL', 'NOTIFY_EMAIL_GATEWAY_TOKEN']),
     new UnconfiguredChannel('push', ['NOTIFY_PUSH_GATEWAY_URL', 'NOTIFY_PUSH_GATEWAY_TOKEN']),
     new UnconfiguredChannel('sms', ['NOTIFY_SMS_GATEWAY_URL', 'NOTIFY_SMS_GATEWAY_TOKEN']),
@@ -249,6 +255,65 @@ describe('per-alert channels', () => {
     expect(email.attempts).toBe(1);
     expect(email.sent).toHaveLength(0);
     expect((await h.alertStore.get(USER, alert.id))!.status).toBe('cancelled');
+  });
+
+  it("two checks racing, each holding the other's channel, mark the alert fired once both sends are in (#11768)", async () => {
+    // A gate the test opens: the first send on its channel waits until the test lets it go, and says when it is waiting.
+    const gate = () => {
+      let open!: () => void;
+      let entered!: () => void;
+      const opened = new Promise<void>((r) => (open = r));
+      const waiting = new Promise<void>((r) => (entered = r));
+      return { open, waiting, opened, entered };
+    };
+    const inappGate = gate();
+    const emailGate = gate();
+    class GatedInApp extends InAppChannel {
+      calls = 0;
+      override async deliver(message: OutboundMessage) {
+        if (++this.calls === 1) {
+          inappGate.entered();
+          await inappGate.opened;
+        }
+        return super.deliver(message);
+      }
+    }
+    class GatedEmail extends SentEmail {
+      calls = 0;
+      override async deliver(message: OutboundMessage) {
+        if (++this.calls === 1) {
+          emailGate.entered();
+          await emailGate.opened;
+        }
+        return super.deliver(message);
+      }
+    }
+    const email = new GatedEmail();
+    const h = await harness({ email, inapp: new GatedInApp(), confirmedEmail: true });
+    const alert = await h.alerts.create({ ...rule, channels: ['email'] });
+    // The first check holds the in-app send; the second finds it held, then holds the email send; the first, let go, finds the
+    // email held. Each check's own report asks for another go on the channel the other one holds.
+    const first = h.alerts.evaluateAlert(USER, alert.id);
+    await inappGate.waiting;
+    const second = h.alerts.evaluateAlert(USER, alert.id);
+    await emailGate.waiting;
+    inappGate.open();
+    const one = await first;
+    expect(one.outcome.kind).toBe('fire');
+    expect((await h.alertStore.get(USER, alert.id))!.status).toBe('active');
+    emailGate.open();
+    await second;
+    // Both sends are in, so the alert has fired: no sweep is needed to say so, and nothing is sent twice.
+    expect(email.sent).toHaveLength(1);
+    expect((await h.alertStore.get(USER, alert.id))!.status).toBe('fired');
+    const { triggers } = await h.alerts.triggers(USER, { limit: 10 });
+    expect(triggers).toHaveLength(1);
+    expect(await h.deliveries.listForNotification(triggers[0]!.notificationId!)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ channel: 'inapp', status: 'accepted', attempts: 1 }),
+        expect.objectContaining({ channel: 'email', status: 'accepted', attempts: 1 }),
+      ]),
+    );
   });
 
   it('a one-shot alert whose email failed permanently is marked fired and never tried again', async () => {
