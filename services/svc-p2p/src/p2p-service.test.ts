@@ -2707,6 +2707,14 @@ describe('svc-p2p escrow', () => {
       expect(await p2p.reputationOf(TAKER)).toMatchObject({ tradesTotal: 1, completed: 1 });
     });
 
+    it('credits a completion to both parties but samples only the seller (#10041)', async () => {
+      const trade = await escrowedTrade('100');
+      await p2p.confirmFiatReceived(trade.id, MAKER);
+
+      expect(await p2p.reputationOf(MAKER)).toMatchObject({ completed: 1, releaseSamples: 1 });
+      expect(await p2p.reputationOf(TAKER)).toMatchObject({ completed: 1, releaseSamples: 0, avgReleaseSecs: 0 });
+    });
+
     it('drops the completion rate on a cancel', async () => {
       await fund(MAKER, '10000');
       const offer = await sellOffer({ maxAmt: amt('100'), totalAmt: amt('500') });
