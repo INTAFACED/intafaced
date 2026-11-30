@@ -699,8 +699,11 @@ export const PRESENCE_MODES = ['online', 'offline', 'scheduled'] as const;
 export const MAX_PRESENCE_WINDOWS = 28;
 /** What an open order waits on: the buyer's payment, the seller's release, the other side, or a dispute. */
 export const TODO_KINDS = ['payment_required', 'release_required', 'counterparty_action', 'dispute_open'] as const;
-/** P-ads-merchant-12: the checks posting an ad in one fiat makes, and their states. */
-export const POSTING_CHECK_IDS = ['kyc_tier', 'completed_orders', 'completion_rate'] as const;
+/**
+ * P-ads-merchant-12: the checks posting an ad in one fiat makes, and their states: the published thresholds, the fiat
+ * market's quota of open ads, and the jurisdiction gate the caller already passed (shown, judged by the gate itself).
+ */
+export const POSTING_CHECK_IDS = ['kyc_tier', 'completed_orders', 'completion_rate', 'online_ads', 'jurisdiction'] as const;
 export const POSTING_CHECK_STATES = ['met', 'not_met', 'unknown'] as const;
 /** What compliance published for a fiat: thresholds, none at all, nothing yet, or a list that does not parse. */
 export const POSTING_POLICIES = ['thresholds', 'none', 'unset', 'invalid'] as const;

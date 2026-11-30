@@ -1661,21 +1661,47 @@ export class P2pService {
     userId: string;
     tier: string | undefined;
     fiatCurrency: string;
+    /** The jurisdiction gate's verdict on the caller's region, judged by the router; listed last, never re-judged here. */
+    jurisdiction?: PostingCheck;
   }): Promise<{ policy: FiatPostingPolicy; checks: PostingCheck[] }> {
     const fiatCurrency = input.fiatCurrency.toUpperCase();
     const { policy, threshold } = fiatPostingPolicy(this.postingThresholds ?? { status: 'absent' }, fiatCurrency);
-    return { policy, checks: threshold ? postingChecks(threshold, await this.postingFacts(threshold, input.userId, input.tier)) : [] };
+    const checks = threshold
+      ? postingChecks(threshold, await this.postingFacts(threshold, { userId: input.userId, tier: input.tier, fiatCurrency }))
+      : [];
+    const region = input.jurisdiction && (policy === 'thresholds' || policy === 'none') ? [input.jurisdiction] : [];
+    return { policy, checks: [...checks, ...region] };
   }
 
-  /** The level from the request, and the order history only when a threshold needs it. */
-  private async postingFacts(threshold: FiatPostingThreshold, userId: string, tier: string | undefined) {
-    const rates = needsOrderHistory(threshold) ? await completionRates(this.sql, userId) : null;
+  /** The level from the request, the order history only when a threshold needs it, and the open ads only under a quota. */
+  private async postingFacts(
+    threshold: FiatPostingThreshold,
+    { userId, tier, fiatCurrency }: { userId: string; tier: string | undefined; fiatCurrency: string },
+  ) {
+    const [rates, openAds] = await Promise.all([
+      needsOrderHistory(threshold) ? completionRates(this.sql, userId) : null,
+      threshold.maxOnlineAds === undefined ? 0 : this.openAdsIn(userId, fiatCurrency),
+    ]);
     return {
       tier: asKycTier(tier),
       completedOrders: rates?.completedTotal ?? 0,
       countedOrders: rates?.countedTotal ?? 0,
       completionRatePct: rates?.completionRateTotal ?? null,
+      openAds,
     };
+  }
+
+  /** P-ads-merchant-12: the person's open ads in one fiat market (listed or paused), the count its quota caps. */
+  private async openAdsIn(makerId: string, fiatCurrency: string, db: Queryable = this.sql): Promise<number> {
+    const [row] = z
+      .object({ open: z.coerce.number().int() })
+      .array()
+      .parse(
+        await db`
+      SELECT count(*)::int AS open FROM p2p.offers
+       WHERE maker_id = ${makerId} AND fiat_currency = ${fiatCurrency} AND status IN ('active', 'paused')`,
+      );
+    return row?.open ?? 0;
   }
 
   /**
@@ -1694,16 +1720,39 @@ export class P2pService {
       return new P2pError(`${POSTING_THRESHOLDS_SETTING} is not a whole list, so no ad can be posted`, 'p2p.posting_thresholds_invalid');
     }
     if (policy === 'unset') {
-      return new P2pError(`No posting threshold is published for ${fiatCurrency} (${POSTING_THRESHOLDS_SETTING})`, 'p2p.config_unset');
+      return new P2pError(`No posting threshold is published for ${fiatCurrency} (${POSTING_THRESHOLDS_SETTING})`, 'p2p.config_unset', {
+        until: null,
+        currency: fiatCurrency,
+      });
     }
     if (!threshold) return null;
-    const missing = postingChecks(threshold, await this.postingFacts(threshold, makerId, tier)).find((check) => check.state !== 'met');
-    return missing
-      ? new P2pError(
-          `Posting an ad in ${fiatCurrency} needs ${missing.id.replaceAll('_', ' ')} ${missing.required}; nothing was posted`,
-          'p2p.posting_threshold_not_met',
-        )
-      : null;
+    const missing = postingChecks(threshold, await this.postingFacts(threshold, { userId: makerId, tier, fiatCurrency })).find(
+      (check) => check.state !== 'met',
+    );
+    return missing ? postingThresholdNotMet(fiatCurrency, missing) : null;
+  }
+
+  /**
+   * P-ads-merchant-12: the fiat market's open-ads quota, counted inside the create transaction under one lock per maker
+   * and fiat, so two posts at the same moment cannot both see one below the quota. The count before the transaction
+   * (`postingRefusal`) keeps the refusal order; this one decides.
+   */
+  private async assertAdQuota(tx: Queryable, makerId: string, fiatCurrency: string): Promise<void> {
+    const { threshold } = fiatPostingPolicy(this.postingThresholds ?? { status: 'absent' }, fiatCurrency);
+    if (threshold?.maxOnlineAds === undefined) return;
+    await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`p2p.ad_quota:${makerId}:${fiatCurrency}`}, 0))`;
+    const openAds = await this.openAdsIn(makerId, fiatCurrency, tx);
+    const quota = postingChecks(
+      { maxOnlineAds: threshold.maxOnlineAds },
+      {
+        tier: undefined,
+        completedOrders: 0,
+        countedOrders: 0,
+        completionRatePct: null,
+        openAds,
+      },
+    ).find((check) => check.state !== 'met');
+    if (quota) throw postingThresholdNotMet(fiatCurrency, quota);
   }
 
   /** P-ads-merchant-01: the advertiser terms version to accept and the caller's acceptance, or `p2p.config_unset`. */
@@ -2459,6 +2508,7 @@ export class P2pService {
               return { replayId: clientOfferId };
             }
           }
+          if (this.postingThresholds) await this.assertAdQuota(tx, input.makerId, fiatCurrency);
 
           const rows = OfferRow.array().parse(
             await tx`
@@ -7525,3 +7575,18 @@ function toPgTextArray(values: readonly string[]): string {
 }
 
 export { TradeStateError, PricingError };
+
+/** P-ads-merchant-12: the refusal for one unmet posting check, naming it with both numbers as the checklist shows them. */
+function postingThresholdNotMet(fiatCurrency: string, missing: PostingCheck): P2pError {
+  return new P2pError(
+    `Posting an ad in ${fiatCurrency} needs ${missing.id.replaceAll('_', ' ')} ${missing.required}; nothing was posted`,
+    'p2p.posting_threshold_not_met',
+    {
+      until: null,
+      currency: fiatCurrency,
+      check: missing.id,
+      ...(missing.current === null ? {} : { current: missing.current }),
+      ...(missing.required === null ? {} : { required: missing.required }),
+    },
+  );
+}

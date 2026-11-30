@@ -27,7 +27,7 @@ import {
   type RailWebhookRequest,
   type SettlementInstruction,
 } from './rail-adapter.js';
-import { signPayload, verifySignature } from './webhook-signature.js';
+import { requireToleranceSeconds, signPayload, verifySignature } from './webhook-signature.js';
 
 /**
  * crypto-native — §6.1's real v1 adapter, and §13's "crypto-native is real from
@@ -138,7 +138,7 @@ export class CryptoNativeAdapter implements RailAdapter {
     }
     this.minConfirmations = options.minConfirmations;
     this.now = options.now ?? (() => new Date());
-    this.toleranceSeconds = options.toleranceSeconds;
+    this.toleranceSeconds = requireToleranceSeconds(options.toleranceSeconds);
     this.lastContact = this.now();
   }
 

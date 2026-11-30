@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candle } from '../../data/types';
-import type { SocketLike } from './live-candles';
+import type { SocketLike } from '../../shared/live-socket';
 
 // TEST markets and candles, not published figures.
 const world = vi.hoisted(() => ({

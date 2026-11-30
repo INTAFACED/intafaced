@@ -82,7 +82,6 @@ import { isPremarket } from './futures/premarket.js';
 import { describeOptionsPolicy } from './spot/options-policy.js';
 import { describeOtcPolicy } from './otc/otc-policy.js';
 import { convertHistoryProcedures } from './convert/convert-history-router.js';
-import { staffAccessMineInputSchema, staffAccessMineOutputSchema } from '@intafaced/contracts/staff-access';
 import { convertHistoryTrpcError } from './convert/convert-history.js';
 import { deskTrpcError } from './desk/errors.js';
 import { copyCloseTrpcError } from './copy/copy-close-errors.js';
@@ -161,6 +160,7 @@ import {
 } from '@intafaced/contracts/trade-otc-procedures';
 import { TRADE_RFQ_GET, TRADE_RFQ_ACCEPT, TRADE_RFQ_EXPIRE, TRADE_RFQ_QUOTE } from '@intafaced/contracts/trade-rfq-procedures';
 import { TRADE_OPTIONS_POLICY } from '@intafaced/contracts/trade-options-procedures';
+import { TRADE_STAFF_ACCESS_MINE } from '@intafaced/contracts/trade-staff-access-procedures';
 
 /**
  * svc-trade's API (§5.2).
@@ -873,10 +873,9 @@ export function createTradeRouter(
      * that names their account, with the operator and the time, newest first.
      */
     staffAccess: router({
-      mine: scopedProcedure('trade:read')
-        .input(staffAccessMineInputSchema)
-        .output(staffAccessMineOutputSchema)
-        .query(async ({ ctx, input }) => {
+      mine: mountRecord(
+        TRADE_STAFF_ACCESS_MINE,
+        async ({ ctx, input }) => {
           if (!admin) throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: 'trade_ops_admin_unconfigured' });
           try {
             return await admin.staffAccessOf(ctx.principal, input);
@@ -885,7 +884,9 @@ export function createTradeRouter(
               throw new TRPCError({ code: 'BAD_REQUEST', message: `${err.message} [trade_ops.${err.code}]`, cause: err });
             throw toTrpcError(err);
           }
-        }),
+        },
+        tradeRefusal,
+      ),
     }),
     /** `support.tradeSummary`: read-only, svc-support only (D-ops-06). The case check is svc-support's; this door audits the read. */
     support: supportTradeSummaryRouter(supportSummary),

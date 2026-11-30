@@ -102,7 +102,7 @@ describe('pay action-approval consume', () => {
         signal.addEventListener('abort', fail, { once: true });
       })) as typeof fetch;
     try {
-      const consume = createIdentityApprovalClient('http://identity.test', 'test-internal-service-secret-32ch!!').consume({
+      const consume = createIdentityApprovalClient('http://identity.test', 'test-internal-service-secret-32ch!!', undefined).consume({
         approvalId: 'appr-1',
         operationId: 'op-1',
         payloadHash: 'sha256:abc',
@@ -206,7 +206,7 @@ describe('pay action-approval consume', () => {
           { status: 412 },
         )) as typeof fetch;
       try {
-        const client = createIdentityApprovalClient('http://identity.test', 'test-internal-service-secret-32ch!!');
+        const client = createIdentityApprovalClient('http://identity.test', 'test-internal-service-secret-32ch!!', undefined);
         await expect(consume(client)).rejects.toMatchObject({ code: 'action_approval.payload_mismatch' });
       } finally {
         globalThis.fetch = realFetch;
@@ -223,7 +223,7 @@ describe('pay action-approval consume', () => {
           { status: 403 },
         )) as typeof fetch;
       try {
-        const client = createIdentityApprovalClient('http://identity.test', 'test-internal-service-secret-32ch!!');
+        const client = createIdentityApprovalClient('http://identity.test', 'test-internal-service-secret-32ch!!', undefined);
         await expect(consume(client)).rejects.toMatchObject({ code: 'action_approval.consume_failed' });
       } finally {
         globalThis.fetch = realFetch;
@@ -237,7 +237,7 @@ describe('pay action-approval consume', () => {
         return new Response(JSON.stringify({ result: { data: consumeResult(input, 'CONSUMED', 'admin-1', {}) } }), { status: 200 });
       }) as typeof fetch;
       try {
-        const client = createIdentityApprovalClient('http://identity.test', 'test-internal-service-secret-32ch!!');
+        const client = createIdentityApprovalClient('http://identity.test', 'test-internal-service-secret-32ch!!', undefined);
         await expect(consume(client)).rejects.toMatchObject({ code: 'action_approval.not_founders' });
       } finally {
         globalThis.fetch = realFetch;
@@ -254,7 +254,7 @@ describe('pay action-approval consume', () => {
         });
       }) as typeof fetch;
       try {
-        const client = createIdentityApprovalClient('http://identity.test', 'test-internal-service-secret-32ch!!');
+        const client = createIdentityApprovalClient('http://identity.test', 'test-internal-service-secret-32ch!!', undefined);
         await expect(consume(client)).rejects.toMatchObject({ code: 'action_approval.consume_failed' });
       } finally {
         globalThis.fetch = realFetch;

@@ -77,7 +77,7 @@ describe('market action-approval consume', () => {
           }),
       ),
     );
-    const consumed = await createIdentityApprovalClient('http://identity.test', 'secret-secret-secret-secret-32ch').consume({
+    const consumed = await createIdentityApprovalClient('http://identity.test', 'secret-secret-secret-secret-32ch', undefined).consume({
       approvalId: 'appr-1',
       operationId: 'op-1',
       payloadHash: 'sha256:abc',
@@ -109,7 +109,7 @@ describe('market action-approval consume', () => {
       vi.fn(async () => new Response(JSON.stringify({ result: { data: row } }), { status: 200 })),
     );
     await expect(
-      createIdentityApprovalClient('http://identity.test', 'secret-secret-secret-secret-32ch').consume({
+      createIdentityApprovalClient('http://identity.test', 'secret-secret-secret-secret-32ch', undefined).consume({
         approvalId: 'appr-1',
         operationId: 'op-1',
         payloadHash: 'sha256:abc',

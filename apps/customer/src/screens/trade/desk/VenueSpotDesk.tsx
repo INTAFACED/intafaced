@@ -40,6 +40,7 @@ import { flowMarketOf } from './venue-flow';
 import { spotVenueCopy } from './venue-copy';
 import { VenueMarketPanel } from './VenueMarketData';
 import { VenueChartOrders } from './VenueChartOrders';
+import { WorkbenchLink } from './ChartPanel';
 import { NotOfferedTypes, TicketSideSwitch, VenueSelfTradeSelect, VenueTifSelect } from './VenueOrderOptions';
 import { VenueConditionalOrders } from './VenueConditionalOrders';
 import { VenueMarketRules } from './VenueMarketRules';
@@ -305,6 +306,7 @@ export function VenueSpotDesk({
                 </select>
               </label>
             ) : null}
+            <WorkbenchLink symbol={market.symbol} />
             <Button size="sm" aria-pressed={dom.open} data-testid="dk-open-dom" onClick={toggleDom}>
               {dom.open ? f('Close DOM') : f('Open DOM')}
             </Button>

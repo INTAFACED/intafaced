@@ -1556,16 +1556,18 @@ pub fn list(
     let rows = match cursor {
         Some(c) => {
             let (at, id) = decode_cursor(c)?;
+            // The cursor holds its row's time to the millisecond, so the page is keyed on that millisecond (#10267).
             sends_where(
                 d,
-                "user_id = $1 AND (created_at, id) < ($2::text::timestamptz, $3::text::uuid) \
-                 ORDER BY created_at DESC, id DESC LIMIT $4",
+                "user_id = $1 \
+                 AND (date_trunc('milliseconds', created_at), id) < ($2::text::timestamptz, $3::text::uuid) \
+                 ORDER BY date_trunc('milliseconds', created_at) DESC, id DESC LIMIT $4",
                 &[&user_id, &at, &id, &take],
             )?
         }
         None => sends_where(
             d,
-            "user_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2",
+            "user_id = $1 ORDER BY date_trunc('milliseconds', created_at) DESC, id DESC LIMIT $2",
             &[&user_id, &take],
         )?,
     };
