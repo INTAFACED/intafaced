@@ -68,6 +68,14 @@ describe('the withdrawal approvals room', () => {
     expect(html).toMatch(/<button[^>]*>Cancel request<\/button>/);
     expect(html).not.toContain('Your decision');
   });
+  it('shows the network a send goes out on beside its destination', () => {
+    resource = { status: 'ready', data: { ...base, rail: 'crypto-native', networkId: 'base-sepolia' } };
+    expect(page(`?requestId=${id}`)).toMatch(/Destination.*Network<\/dt><dd[^>]*><span lang="und">base-sepolia<\/span>/s);
+  });
+  it('says a request that leaves on no network has none, never a blank', () => {
+    resource = { status: 'ready', data: { ...base, networkId: null } };
+    expect(page(`?requestId=${id}`)).toContain('Not sent out on a network');
+  });
   it('turns cancel off once the request is no longer pending', () => {
     resource = { status: 'ready', data: { ...base, status: 'approved' } };
     expect(page(`?requestId=${id}`)).toMatch(/<button[^>]*disabled[^>]*>Cancel request<\/button>/);
