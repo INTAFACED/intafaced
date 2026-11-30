@@ -261,6 +261,22 @@ if (!db) {
       await invariant();
     });
 
+    it('keeps a rebate payable when the coupon face caps the accrual', async () => {
+      // A face finer than the paying token (0.0010005 USDC, six decimals): the cap is the face's payable part, 0.001,
+      // and the half-unit rest can never be paid, so nothing more accrues on it.
+      const coupon = await claimed({ rebateBps: 5000, delaySeconds: 3600 }, '0.0010005');
+      venue.fills.push(fill('0.004'));
+      await rebates.tick();
+
+      const current = (await mine()).find((v) => v.id === coupon.id)!;
+      expect(current.redemptions.map((r) => r.amount)).toEqual(['0.001']);
+      // A later fill accrues nothing more on it.
+      venue.fills.push(fill('0.004'));
+      await rebates.tick();
+      expect((await mine()).find((v) => v.id === coupon.id)!.redemptions).toHaveLength(1);
+      await invariant();
+    });
+
     it('#5 an unread venue accrues nothing and the next read accrues the fill once', async () => {
       await claimed();
       venue.fills.push(fill('0.0024'));
