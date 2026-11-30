@@ -272,9 +272,10 @@ export async function selectOfferBoard(sql: Sql, filter: BoardFilter): Promise<B
          ${filter.methodId ?? null}::text IS NULL
          OR EXISTS (
            SELECT 1 FROM jsonb_array_elements(methods) elem
-            -- Case is not meaning (README, Payment methods): the maker's own spelling matches the canonical id.
-            WHERE lower(btrim(elem #>> '{}')) = lower(btrim(${filter.methodId ?? null}))
-               OR lower(btrim(elem->>'id')) = lower(btrim(${filter.methodId ?? null}))
+            -- Case and surrounding whitespace are not meaning (README, Payment methods): the same trim as
+            -- \`methodIdKey\` (spaces, tabs, carriage returns, newlines), so the board and the bank rail agree.
+            WHERE lower(btrim(elem #>> '{}', E' \\t\\r\\n')) = lower(btrim(${filter.methodId ?? null}, E' \\t\\r\\n'))
+               OR lower(btrim(elem->>'id', E' \\t\\r\\n')) = lower(btrim(${filter.methodId ?? null}, E' \\t\\r\\n'))
          )
        )
        AND (
