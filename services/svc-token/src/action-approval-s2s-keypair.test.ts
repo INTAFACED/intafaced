@@ -60,13 +60,7 @@ describe('svc-token action approval client under S2S v3 keypair mode', () => {
 
     vi.stubGlobal('fetch', fetchMock);
     try {
-      const factory = createIdentityApprovalClient as (
-        baseUrl: string,
-        internalSecret: string,
-        s2s?: { signer: typeof signer; mode: 'dual' | 'keypair' },
-      ) => ReturnType<typeof createIdentityApprovalClient>;
-
-      const client = factory('http://identity.test', LEGACY_SECRET, { signer, mode: 'keypair' });
+      const client = createIdentityApprovalClient('http://identity.test', LEGACY_SECRET, { signer, mode: 'keypair' });
       const result = await client.consume(consumeReq);
       expect(result.status).toBe('CONSUMED');
     } finally {
