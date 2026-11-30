@@ -973,3 +973,47 @@ fn marks_a_portfolio_reporting_the_aggregate_and_each_loan_on_its_own() {
     assert_eq!(mark.portfolio_ltv_bps, 3_000);
     assert!(mark.loans.iter().any(|l| l.ltv_bps == 5_000));
 }
+
+#[test]
+fn repeated_batches_mark_and_accrue_loans_beyond_the_oldest_batch() {
+    // A batch of one and two open loans: every run must still mark and charge the newer loan, not only the oldest.
+    let Some(k) = kit() else { return };
+    let (product, old) = k.opened();
+    k.fund(OTHER, "BTC", "1");
+    let new = k
+        .open_as(OTHER, &uuid(), &product.id, "1", "4000")
+        .unwrap()
+        .loan;
+    k.sql(&format!(
+        "UPDATE bank.loans SET opened_at = opened_at - interval '1 day' WHERE id = '{}'",
+        old.loan.id
+    ));
+
+    for day in 1..=3 {
+        let at = plus(k.now, day * DAY);
+        k.prices.stamp(at);
+        k.at(at, |d| {
+            assert!(
+                sweep::run_risk_sweep(d, at, Some(1.0))
+                    .unwrap()
+                    .refused
+                    .is_empty()
+            );
+            assert!(
+                service::accrue_all(d, at, Some(1.0))
+                    .unwrap()
+                    .failures
+                    .is_empty()
+            );
+        });
+    }
+
+    let marked = k.count(&format!(
+        "SELECT count(*) FROM bank.loans WHERE id = '{}' AND last_marked_at IS NOT NULL",
+        new.id
+    )) == 1;
+    assert_eq!(
+        (marked, k.debt(&new.id).interest > Amount::ZERO),
+        (true, true)
+    );
+}
