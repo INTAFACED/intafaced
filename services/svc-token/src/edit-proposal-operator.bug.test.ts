@@ -108,6 +108,25 @@ describe('editProposal operator access', () => {
       .catch((err: unknown) => ({ refused: err instanceof Error ? err.message : String(err) }));
     expect(edited).toMatchObject({ title: 'Operator revised title', revision: 2 });
 
+    // Each revision names the caller who wrote it, so an operator's change to a member's draft is on record.
+    const authorEdit = await appRouter
+      .createCaller(ctxFor(AUTHOR_ID, ['token:stake']))
+      .editProposal({ proposalId: draft.id, bodyMd: 'Author answers the operator' });
+    expect(authorEdit).toMatchObject({ revision: 3 });
+    const unchanged = await appRouter
+      .createCaller(ctxFor(OPERATOR_ID, ['admin:write']))
+      .editProposal({ proposalId: draft.id, bodyMd: 'Author answers the operator' });
+    expect(unchanged).toMatchObject({ revision: 3 });
+    const [log] = await db.sql<Array<{ present: boolean }>>`SELECT to_regclass('token.proposal_edits') IS NOT NULL AS present`;
+    expect(log?.present).toBe(true);
+    const edits = await db.sql<Array<{ revision: number; editor_id: string }>>`
+      SELECT revision, editor_id FROM token.proposal_edits WHERE proposal_id = ${draft.id} ORDER BY revision
+    `;
+    expect(edits.map((e) => ({ revision: e.revision, editorId: e.editor_id }))).toEqual([
+      { revision: 2, editorId: OPERATOR_ID },
+      { revision: 3, editorId: AUTHOR_ID },
+    ]);
+
     const OTHER_MEMBER_ID = '44444444-4444-4444-8444-444444444444';
     await expect(
       appRouter.createCaller(ctxFor(OTHER_MEMBER_ID, ['token:stake'])).editProposal({ proposalId: draft.id, title: 'Stolen' }),
