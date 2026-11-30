@@ -425,13 +425,34 @@ async function settle(page) {
  * bottom padding keeps clear at a real screen's height, so the bar's own grey is measured as the text's background
  * (/trade/spot's "Market" at 1.05:1, /charts' note at 1.07:1, 22 Nov). `fits` is false when it still grows after
  * `tries` resizes, `settled` when the layout never stopped moving.
+ *
+ * A page that reads the same height past every viewport it is given (a shell at least as tall as the viewport, under a
+ * header: the console's trade desk, `min-height: calc(100vh - 64px)` below ~295 px) has no height that holds; each
+ * resize grew it again, to 900 + 6 × 231 = 2286 px, two thirds empty (#11446). Its rows end at H whatever the
+ * viewport, so at the floor less that excess it reads max(H, floor): it is shot at that height, the shell's empty
+ * excess below the shot.
  */
 export async function fitToPage(page, { tries = 6 } = {}) {
   const { width, height: floor } = page.viewportSize();
-  const want = async () => Math.min(Math.max(floor, await page.evaluate(() => Math.ceil(document.documentElement.scrollHeight))), 12_000);
+  const scrollHeight = () => page.evaluate(() => Math.ceil(document.documentElement.scrollHeight));
+  const want = async () => Math.min(Math.max(floor, await scrollHeight()), 12_000);
   let settled = false;
   let regrown = false;
+  let excess = null;
   for (let i = 0; i < tries; i++) {
+    const height = page.viewportSize().height;
+    const over = (await scrollHeight()) - height;
+    if (i > 0 && over > 0 && over === excess) {
+      // Grown by just what the viewport grew: sized by the viewport, with no height of its own to hold to.
+      await page.setViewportSize({ width, height: Math.max(1, floor - over) });
+      settled = await settle(page);
+      if (!settled) break;
+      const own = await want();
+      await page.setViewportSize({ width, height: own });
+      settled = await settle(page);
+      return { settled, fits: settled };
+    }
+    excess = over;
     const full = await want();
     if (i > 0 && full === page.viewportSize().height) {
       if (regrown || full === floor) return { settled, fits: true };
