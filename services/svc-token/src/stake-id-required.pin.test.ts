@@ -9,6 +9,7 @@ import { DEFAULT_EMISSION_PARAMS } from './economics/emission.js';
 import { createTokenRouter } from './router.js';
 import { recordingSql } from './sql-recorder.testkit.js';
 import { TokenService, type StakeRecord } from './token-service.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 const EDGE_SECRET = 'a-token-stake-id-pin-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -38,7 +39,7 @@ function staker() {
 function service(sql: ReturnType<typeof recordingSql>['sql'], loadParamsFromDb = false) {
   const ledger = new MemoryLedger();
   const post = vi.spyOn(ledger, 'post');
-  const token = new TokenService(sql, ledger, new MemoryEventBus('svc-token'), {
+  const token = new TokenService(sql, tokenLedgerOver(ledger), new MemoryEventBus('svc-token'), {
     assetId: 'IFC',
     emission: DEFAULT_EMISSION_PARAMS,
     buyback: DEFAULT_BUYBACK_PARAMS,

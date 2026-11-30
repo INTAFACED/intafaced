@@ -1,6 +1,6 @@
-import type { Part } from '@/lib/part';
 import type { DirectDebitsReport, RampMetrics } from '@/lib/bank-service/model';
 import type { ServiceDesk } from '@/lib/bank-service/read';
+import { PartFailed } from '../part-failed';
 
 /**
  * The finance desk's bank service page (J-bank-28 #3 #4): ramp metrics and direct debit mandates, each as the partner
@@ -20,16 +20,6 @@ const REASON_WORDS: Record<string, string> = {
   'bank.dd_mandate_blocked': 'The mandate is blocked',
 };
 const when = (at: string | null) => (at ? new Date(at).toISOString().replace('T', ' ').slice(0, 19) + ' UTC' : 'never');
-
-function Failed({ part, testId }: { part: Extract<Part<unknown>, { kind: 'failed' }>; testId: string }) {
-  return (
-    <div className="adm-callout" data-tone={part.forbidden || part.notBuilt ? 'warn' : 'danger'} role="status" data-testid={testId}>
-      <p>{part.message}</p>
-      {part.code && <p className="dk-muted">Code: {part.code}</p>}
-      <p className="dk-muted">Nothing is shown here rather than a guess.</p>
-    </div>
-  );
-}
 
 function NoData({ testId, what }: { testId: string; what: string }) {
   return (
@@ -182,7 +172,7 @@ export function ServiceDeskView({ desk }: { desk: ServiceDesk }) {
       </p>
       <h3>Ramp metrics</h3>
       {desk.ramps.kind === 'failed' ? (
-        <Failed part={desk.ramps} testId="ramps-failed" />
+        <PartFailed part={desk.ramps} testId="ramps-failed" />
       ) : desk.ramps.data === null ? (
         <NoData testId="ramps-no-data" what="ramps" />
       ) : (
@@ -190,7 +180,7 @@ export function ServiceDeskView({ desk }: { desk: ServiceDesk }) {
       )}
       <h3>Direct debit mandates</h3>
       {desk.directDebits.kind === 'failed' ? (
-        <Failed part={desk.directDebits} testId="dd-failed" />
+        <PartFailed part={desk.directDebits} testId="dd-failed" />
       ) : desk.directDebits.data === null ? (
         <NoData testId="dd-no-data" what="direct debits" />
       ) : (

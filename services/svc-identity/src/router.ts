@@ -61,7 +61,7 @@ import {
 import type { RankService } from './rank/rank-service.js';
 import { HANDLE_LOOKUP_RATE_LIMITED, HandleLookupLimiter, normaliseHandleQuery, type HandleLookupLimiterPort } from './handle-lookup.js';
 import { normalisePayeeEmail, normalisePayeePhone } from './payee-search.js';
-import type { LedgerClient } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import {
   AFFILIATE_PAYOUT_RESIDUAL,
   AffiliatePayoutRefuseError,
@@ -74,6 +74,7 @@ import {
   assertPayoutRateProvenance,
   planAffiliatePayout,
   postAffiliatePayout,
+  affiliatePayoutLegKeys,
 } from './affiliates/payout-engine.js';
 import { beneficiariesWhoCannotReceive } from './affiliates/account-standing.js';
 import { describeAffiliatesPolicy } from './affiliates/affiliates-policy.js';
@@ -1039,7 +1040,7 @@ export function createIdentityRouter(
      *
      * Absent → payout plans but refuses to post (`affiliate.payout.ledger_unwired`).
      */
-    ledger?: Pick<LedgerClient, 'post'>;
+    ledger?: RecipePoster;
     /**
      * §10 encrypted KYC document vault. Optional so light tests and boot without
      * IDENTITY_KYC_DOC_KEY still serve auth. When absent, document procedures
@@ -4285,7 +4286,7 @@ export function createIdentityRouter(
                 totalCommission: plan.totalCommission,
                 legCount: plan.legs.length,
                 beneficiaryCount: plan.beneficiaryCount,
-                idempotencyKeys: plan.legs.flatMap((l) => [l.sweep.idempotencyKey, l.payout.idempotencyKey]),
+                idempotencyKeys: plan.legs.flatMap(affiliatePayoutLegKeys),
                 statusLine: affiliatePayoutPlanStatusLine(plan),
               };
             }

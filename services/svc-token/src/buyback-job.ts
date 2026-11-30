@@ -42,7 +42,7 @@ export interface BuybackJobDeps {
   readonly assetId: string;
   /** Quote asset whose houseFees size the spend. Blank when enabled → unset. */
   readonly quoteAssetId: string;
-  readonly ledger: LedgerClient;
+  readonly ledger: Pick<LedgerClient, 'balance'>;
   readonly buybackParams: () => Promise<BuybackParams>;
   /**
    * IOC market-buy on the internal book. Fill qty is the only tokensBought

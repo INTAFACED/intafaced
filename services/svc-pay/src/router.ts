@@ -1558,6 +1558,8 @@ export function createPayRouter(
               reason: c.reason,
               createdAt: c.createdAt,
               reasons: reviewReasons(c),
+              claimedBy: c.claimedBy,
+              claimedAt: c.claimedAt,
             }));
           } catch (e) {
             if (e instanceof FraudReviewError) {

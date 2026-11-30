@@ -3,14 +3,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { roleNames, typeRoles } from '../contracts.js';
+import { components, roleNames, typeRoles } from '../contracts.js';
+import * as sheet from './index.js';
 import {
   Gate,
-  ActionKey,
   Button,
   Change,
   Checkbox,
-  Dock,
   Field,
   Figure,
   LegalSlot,
@@ -18,7 +17,6 @@ import {
   Radio,
   Rail,
   RefusalBox,
-  RiskMoment,
   Select,
   Surface,
   TextArea,
@@ -62,6 +60,10 @@ describe('the component sheet reads only lit roles', () => {
 });
 
 describe('components', () => {
+  it("names every part the sheet exports in the kit's component list", () => {
+    expect(Object.keys(sheet).filter((name) => !(name in components))).toEqual([]);
+  });
+
   it('a tab never shrinks below its words, so longer copy stays inside it (#9930; the row is one line and scrolls, #10303)', () => {
     const templates = readFileSync(join(here, '../templates/templates.css'), 'utf8');
     expect(templates).toMatch(/\n\.lt-tabs \{[^}]*flex-wrap: nowrap;[^}]*overflow-x: auto;/);
@@ -81,12 +83,6 @@ describe('components', () => {
     expect(html(<Button tone="primary">Go</Button>)).toContain('data-tone="primary"');
     // test locators read the kit's data-slot and data-variant, like the flat Button
     expect(html(<Button tone="primary">Go</Button>)).toContain('data-slot="button" data-variant="primary"');
-  });
-
-  it('ActionKey keeps its label as text and hides the icon from assistive tech', () => {
-    const out = html(<ActionKey icon={<svg />} label="Send" />);
-    expect(out).toContain('>Send<');
-    expect(out).toContain('aria-hidden="true"');
   });
 
   it('Figure splits the minor part, labels TEST, and reads as one value', () => {
@@ -144,7 +140,7 @@ describe('components', () => {
     );
   });
 
-  it('Dock shows all five doors in order and refuses a missing one', () => {
+  it('Rail shows all five doors in order and refuses a missing one', () => {
     const links: DoorLink[] = [
       { door: 'more', label: 'More', href: '/more', icon: null },
       { door: 'home', label: 'Home', href: '/home', icon: null },
@@ -152,12 +148,12 @@ describe('components', () => {
       { door: 'trade', label: 'Trade', href: '/trade', icon: null },
       { door: 'pay', label: 'Pay', href: '/pay', icon: null },
     ];
-    const out = html(<Dock links={links} current="home" label="Main" />);
-    expect(html(<Rail links={links} current="pay" label="Main" />)).toMatch(/^<nav aria-label="Main">/);
+    const out = html(<Rail links={links} current="home" label="Main" />);
+    expect(out).toMatch(/^<nav aria-label="Main">/);
     const order = [...out.matchAll(/href="\/([a-z]+)"/g)].map((m) => m[1]);
     expect(order).toEqual(['home', 'money', 'trade', 'pay', 'more']);
     expect(out).toContain('aria-current="page"');
-    expect(() => html(<Dock links={links.slice(1)} current="home" label="Main" />)).toThrow(/more door/);
+    expect(() => html(<Rail links={links.slice(1)} current="home" label="Main" />)).toThrow(/more door/);
   });
 
   it('Logo mark has an accessible name when it stands alone', () => {
@@ -237,17 +233,6 @@ describe('components', () => {
     expect(rtl).toMatch(/lang="en" dir="ltr" role="region"/);
     expect(rtl).toContain('<span data-part="text">Warning.</span>');
     expect(html(<LegalSlot {...base} text="" missing="Not set yet." />)).toContain('Not set yet.');
-  });
-
-  it('RiskMoment gives both choices the same weight', () => {
-    const out = html(
-      <RiskMoment title="Before you buy" proceed={{ label: 'Continue', onChoose: () => {} }} leave={{ label: 'Leave', onChoose: () => {} }}>
-        Body
-      </RiskMoment>,
-    );
-    const tones = [...out.matchAll(/data-tone="([a-z]+)"/g)].map((m) => m[1]);
-    expect(tones).toEqual(['secondary', 'secondary']);
-    expect(out).toContain('role="dialog"');
   });
 
   it('Gate puts its card in the flow above the room, which stays visible and inert, never a skeleton', () => {

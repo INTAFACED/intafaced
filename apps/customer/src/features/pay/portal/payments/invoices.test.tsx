@@ -305,6 +305,20 @@ describe('invoice line items and exact totals', () => {
     });
     expect(draftProblems({ ...blankDraft('USDT'), lineItems: [line({ unitAmount: '5' })] })).toEqual({});
   });
+  it('an out-of-range line price produces a validation problem', () => {
+    const draft = {
+      ...blankDraft('USDT'),
+      lineItems: [{ ...blankLine(), description: 'TEST service', unitAmount: '100000000000000000000' }],
+    };
+    expect(draftProblems(draft)).toEqual({ lineItems: 'lines' });
+    expect(lineProblem(line({ quantity: '100000000000000000000', unitAmount: '0.000000000000000001' }))).toBe('quantity');
+    expect(lineAmount(line({ unitAmount: '100000000000000000000' }))).toBeNull();
+  });
+  it('a lines total past the largest amount is a total problem, not a crash', () => {
+    const big = [line({ unitAmount: '99999999999999999999' }), line({ unitAmount: '99999999999999999999' })];
+    expect(linesTotal(big)).toBeNull();
+    expect(draftProblems({ ...blankDraft('USDT'), lineItems: big })).toEqual({ lineItems: 'total' });
+  });
   it('checks the typed amount only when there are no lines', () => {
     expect(draftProblems({ ...blankDraft('USDT'), amount: '', lineItems: [line({ unitAmount: '5' })] })).toEqual({});
   });

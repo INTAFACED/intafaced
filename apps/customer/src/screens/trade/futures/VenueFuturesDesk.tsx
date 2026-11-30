@@ -2,6 +2,7 @@ import { ActionLimitWarning } from '../../../features/trade';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { DeskTemplate } from '@intafaced/ui/lit/templates';
 import { VenueMarketPanel } from '../desk/VenueMarketData';
+import { WorkbenchLink } from '../desk/ChartPanel';
 import '../desk/exchange-desk.css';
 import { Button } from '@intafaced/ui/lit';
 import { displayAmount, parseAmount } from '../../../shared/money';
@@ -255,6 +256,7 @@ function Contracts({
             test={status.test}
             venueName={status.venue.displayName}
             collapsibleBookTape
+            chartTools={<WorkbenchLink symbol={market.symbol} />}
             chartOrders={
               owner
                 ? (host) => (

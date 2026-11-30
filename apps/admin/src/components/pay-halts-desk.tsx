@@ -321,7 +321,12 @@ export function PayHaltsDeskView(p: PayHaltsViewProps) {
             </div>
           )}
         </div>
-        {target && states && (
+        {target && states && !readable && (
+          <p className="dk-muted" data-testid="halt-current">
+            Right now: {SCOPE_LABEL[p.scope]} for {describeTarget(target)} cannot be read, so it counts as halted.
+          </p>
+        )}
+        {target && states && readable && (
           <p className="dk-muted" data-testid="halt-current">
             Right now: {SCOPE_LABEL[p.scope]} for {describeTarget(target)} is {halted ? 'HALTED' : 'running'} (version{' '}
             {versionFor(states, p.scope, target)}).

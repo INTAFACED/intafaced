@@ -267,6 +267,56 @@ test('recent activity: no BTC fill in a short list says none; in a full page of 
   await expect(empty.locator('a')).toHaveAttribute('href', '/money/activity?tab=all&asset=BTC');
 });
 
+test('recent activity on a 390 px phone: each fill stacks, every value under its own label, no figure broken mid-token (#11448)', async ({
+  page,
+}) => {
+  await mock(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  const table = page.getByTestId('recent').locator('table');
+  await expect(table.locator('tbody tr')).toHaveCount(5);
+  const read = await table.evaluate((node) => {
+    const heads = [...node.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+    const width = node.getBoundingClientRect().width;
+    const rows = [...node.querySelectorAll('tbody tr')].map((tr) =>
+      [...tr.querySelectorAll('td')].map((td) => ({
+        label: td.getAttribute('data-label'),
+        display: getComputedStyle(td).display,
+        share: td.getBoundingClientRect().width / width,
+      })),
+    );
+    return { heads, width, rows };
+  });
+  expect(read.heads).toEqual(['Time', 'Trade', 'Price', 'Total', 'Fee']);
+  expect(read.width).toBeLessThanOrEqual(390);
+  for (const cells of read.rows) {
+    // Each cell is a labelled line across the row, named by its column, never a narrow table column.
+    expect(cells.map((cell) => cell.label)).toEqual(read.heads);
+    for (const cell of cells) {
+      expect(cell.display).not.toBe('table-cell');
+      expect(cell.share).toBeGreaterThan(0.9);
+    }
+  }
+  // The money reads whole: the first fill's price, total and fee each on their own labelled line, in one piece.
+  const first = table.locator('tbody tr').first();
+  for (const [label, text] of [
+    ['Price', '67,700.10'],
+    ['Total', 'USDT'],
+    ['Fee', '0.00000015 BTC'],
+  ]) {
+    const cell = first.locator(`td[data-label="${label}"]`);
+    await expect(cell).toContainText(text);
+    // The value's own text is no taller than one of its lines: a figure broken mid-token stands two or more lines high.
+    const lines = await cell.evaluate((td) => {
+      const range = document.createRange();
+      range.selectNodeContents(td);
+      return range.getBoundingClientRect().height / parseFloat(getComputedStyle(td).lineHeight);
+    });
+    expect(lines, `${label} on one line`).toBeLessThan(1.5);
+  }
+  await page.getByTestId('recent').screenshot({ path: join(shots, 'recent-phone-390.png') });
+});
+
 test('the Buy card on the page is the working one: $10 of BTC reaches the review', async ({ page }) => {
   const api = await mock(page);
   await open(page);

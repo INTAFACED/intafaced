@@ -3,21 +3,22 @@ import type postgres from 'postgres';
 import { transaction } from '@intafaced/db';
 import { POST_DEADLINE_SECONDS } from './ledger-client.js';
 import {
-  InvalidEntryError,
   LedgerError,
   REWARD_ASSET,
   REWARD_CEILING_UNSET,
   classifyPostOutcome,
+  formatAmount,
   parseAmount,
   provesPostNotCommitted,
-  recipes,
-  type LedgerClient,
+  type Amount,
   type RewardCeiling,
 } from '@intafaced/ledger-client';
+import { POST_RECIPE_INPUT_INVALID, postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import type { CampaignsLedger } from './ledger-client.js';
 
 /**
  * The reward saga (CM-payouts-ledger-02, ENGINE RW-1 to RW-8): the only place svc-campaigns moves value, and only
- * through ledger-client recipes.
+ * by naming a ledger-client recipe and its inputs on svc-ledger's `postRecipe` door: the ledger builds each post.
  *
  * - `rewardPay` pays a claimed reward from the one reward pot to the customer's available balance, under the ledger key
  *   `reward:<reward_key>` (`reward_key` is `task:<campaign>:<account>:<period>`, a business key, never a clock or a
@@ -131,7 +132,7 @@ export function answerOf(err: unknown, firstAttempt: boolean): PostAnswer {
 
 export interface PayoutSagaOptions {
   sql: Sql;
-  ledger: LedgerClient;
+  ledger: CampaignsLedger;
   /** Owner value: seconds after an attempt before the reconciler posts the same key again. Null: no reconciler. */
   reconcileAfterSeconds: number | null;
   /** Owner value: the most INTAFACED may owe in rewards, per campaign and in total. Unset refuses every Owe. */
@@ -162,7 +163,7 @@ const STOPPED: Record<Exclude<GateVerdict['kind'], 'pass'>, { state: string; out
 export class PayoutSaga {
   readonly reconcileAfterSeconds: number | null;
   private readonly sql: Sql;
-  private readonly ledger: LedgerClient;
+  private readonly ledger: CampaignsLedger;
   private readonly rewardCeiling: RewardCeiling;
   private readonly gate: RewardGate | null;
 
@@ -206,13 +207,12 @@ export class PayoutSaga {
     }
     let answer: PostAnswer;
     try {
-      const terms = { userId: row.account_id, assetId: row.asset, amount: parseAmount(row.amount) };
+      const terms = { userId: row.account_id, assetId: row.asset, amount: row.amount };
       // A locked reward or a bonus goes into its own campaigns pot, never to the customer's balance.
-      const tx = await this.ledger.post(
+      const tx =
         row.form === 'paid'
-          ? recipes.rewardPay({ ...terms, rewardId: row.reward_key, reason: REWARD_REASON })
-          : recipes.campaignRewardLock({ ...terms, rewardKey: row.reward_key }),
-      );
+          ? await this.ledger.postRecipe({ recipe: 'rewardPay', input: { ...terms, rewardId: row.reward_key, reason: REWARD_REASON } })
+          : await this.ledger.postRecipe({ recipe: 'campaignRewardLock', input: { ...terms, rewardKey: row.reward_key } });
       answer = { state: 'posted', txId: tx.id };
     } catch (err) {
       answer = answerOf(err, row.attempts === 1);
@@ -241,8 +241,10 @@ export class PayoutSaga {
    * booked, so two at once can never both fit the last room; one waits for the next pass instead).
    */
   private async owe(row: IntentRow): Promise<PostAnswer> {
-    const amount = parseAmount(row.amount);
     const rewardId = ledgerRewardId(row.campaign_id, row.reward_key);
+    const ceilingOf = (value: Amount | null | undefined) => (value === null || value === undefined ? null : formatAmount(value));
+    let owe: PostRecipeCall;
+    let amount: string;
     try {
       const [sums] = await this.sql<{ campaign: string; total: string }[]>`
         SELECT coalesce(sum(amount) FILTER (WHERE campaign_id = ${row.campaign_id}), 0)::text AS campaign,
@@ -250,30 +252,39 @@ export class PayoutSaga {
         FROM campaigns.reward_intents
         WHERE form = 'paid' AND asset = ${REWARD_ASSET} AND reward_key <> ${row.reward_key}
           AND (state = 'owed' OR (state IN ('posting', 'unknown') AND owe_tx_id IS NULL))`;
-      // Built before anything posts, so a refused Owe books no budget either.
-      const owe = recipes.rewardOwe({
-        campaignId: row.campaign_id,
-        rewardId,
-        userId: row.account_id,
-        kind: 'reward',
-        assetId: row.asset,
-        amount,
-        ceiling: this.rewardCeiling,
-        owedSoFar: { campaign: parseAmount(sums!.campaign), total: parseAmount(sums!.total) },
-      });
-      await this.ledger.post(
-        recipes.campaignBudgetFund({
+      amount = formatAmount(parseAmount(row.amount));
+      owe = {
+        recipe: 'rewardOwe',
+        input: {
           campaignId: row.campaign_id,
-          decisionId: fundingDecisionOf(row.reward_key),
-          assetId: row.asset,
+          rewardId,
+          userId: row.account_id,
+          kind: 'reward',
+          assetId: REWARD_ASSET,
           amount,
-        }),
-      );
-      const tx = await this.ledger.post(owe);
-      return { state: 'posted', txId: tx.id };
+          ceiling: { perCampaign: ceilingOf(this.rewardCeiling.perCampaign), total: ceilingOf(this.rewardCeiling.total) },
+          owedSoFar: { campaign: formatAmount(parseAmount(sums!.campaign)), total: formatAmount(parseAmount(sums!.total)) },
+        },
+      };
+      // Built with the door's own builder before anything posts, so a refused Owe books no budget either.
+      postRecipeRequest(owe);
     } catch (err) {
       // Refused before any post: nothing was booked. The ceiling may be set or have room later; a malformed reward never.
-      if (err instanceof InvalidEntryError) return { state: 'failed', reason: 'campaigns.reward_unowable' };
+      const code = codeOf(err);
+      if (code === 'ledger.reward_ceiling_unset' || code === 'ledger.reward_ceiling_exceeded') {
+        return { state: 'pending_retry', reason: code };
+      }
+      if (code === POST_RECIPE_INPUT_INVALID) return { state: 'failed', reason: 'campaigns.reward_unowable' };
+      return answerOf(err, false);
+    }
+    try {
+      await this.ledger.postRecipe({
+        recipe: 'campaignBudgetFund',
+        input: { campaignId: row.campaign_id, decisionId: fundingDecisionOf(row.reward_key), assetId: REWARD_ASSET, amount },
+      });
+      const tx = await this.ledger.postRecipe(owe);
+      return { state: 'posted', txId: tx.id };
+    } catch (err) {
       const code = codeOf(err);
       if (code === 'ledger.reward_ceiling_unset' || code === 'ledger.reward_ceiling_exceeded') {
         return { state: 'pending_retry', reason: code };
@@ -355,14 +366,15 @@ export class PayoutSaga {
       )
       RETURNING reward_key, account_id, asset, amount::text AS amount, settle, form`;
     if (!row) return false;
-    const terms = { rewardKey: row.reward_key, userId: row.account_id, assetId: row.asset, amount: parseAmount(row.amount) };
+    const terms = { rewardKey: row.reward_key, userId: row.account_id, assetId: row.asset, amount: row.amount };
     let txId: string | null = null;
     let reason: string;
     let refused = false;
     try {
-      const tx = await this.ledger.post(
-        row.settle === 'unlock' ? recipes.campaignRewardUnlock(terms) : recipes.campaignRewardForfeit(terms),
-      );
+      const tx =
+        row.settle === 'unlock'
+          ? await this.ledger.postRecipe({ recipe: 'campaignRewardUnlock', input: terms })
+          : await this.ledger.postRecipe({ recipe: 'campaignRewardForfeit', input: terms });
       txId = tx.id;
       reason = row.settle === 'unlock' ? '' : row.form === 'bonus' ? 'campaigns.bonus_expired' : 'campaigns.lock_condition_failed';
     } catch (err) {
@@ -411,14 +423,10 @@ export class PayoutSaga {
     if (!row) return false;
     let answer: PostAnswer;
     try {
-      const tx = await this.ledger.post(
-        recipes.sweepFeesToRewards({
-          windowId: `campaigns:${row.reference}`,
-          sourceModule: row.source_module,
-          assetId: row.asset,
-          amount: parseAmount(row.amount),
-        }),
-      );
+      const tx = await this.ledger.postRecipe({
+        recipe: 'sweepFeesToRewards',
+        input: { windowId: `campaigns:${row.reference}`, sourceModule: row.source_module, assetId: row.asset, amount: row.amount },
+      });
       answer = { state: 'posted', txId: tx.id };
     } catch (err) {
       answer = answerOf(err, row.attempts === 1);

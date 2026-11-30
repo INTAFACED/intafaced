@@ -2590,6 +2590,42 @@ describe('svc-p2p escrow', () => {
       await expectBooksClosed();
     });
 
+    it('recognizes a replay after the first take used all liquidity', async () => {
+      await fund(MAKER, '1000');
+      const ad = await sellOffer({ totalAmt: amt('100'), maxAmt: amt('100') });
+      const input = { offerId: ad.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() };
+
+      expect(await p2p.takeOffer(input)).toMatchObject({ status: 'escrowed' });
+      await expect(p2p.takeOffer(input)).rejects.toMatchObject({ code: 'p2p.trade_exists' });
+      expect((await p2p.getOffer(ad.id)).remainingAmt).toBe(amt('0'));
+    });
+
+    it('recognizes a replay after the ad dropped the method the first take used', async () => {
+      await fund(MAKER, '1000');
+      await instruments.registerMethodSchema({
+        methodId: 'swift',
+        country: ANY_COUNTRY,
+        label: 'Wire transfer (test fixture)',
+        fields: [{ key: 'account_reference', label: 'Account reference', required: true }],
+      });
+      await instruments.createInstrument({
+        ownerId: MAKER,
+        methodId: 'swift',
+        country: 'DE',
+        fiatCurrency: 'USD',
+        label: 'USD wire destination',
+        details: { account_reference: 'ref-maker-wire' },
+        instrumentId: crypto.randomUUID(),
+      });
+      const ad = await sellOffer({ methods: ['sepa', 'swift'] });
+      const input = { offerId: ad.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() };
+
+      expect(await p2p.takeOffer(input)).toMatchObject({ status: 'escrowed' });
+      await p2p.updateOffer({ offerId: ad.id, makerId: MAKER, idempotencyKey: 'drop-sepa', methods: ['swift'] });
+      await expect(p2p.takeOffer(input)).rejects.toMatchObject({ code: 'p2p.trade_exists' });
+      expect((await p2p.getOffer(ad.id)).remainingAmt).toBe(amt('400'));
+    });
+
     it('posts a resolution that was recorded but never settled', async () => {
       const trade = await escrowedTrade('100');
 
@@ -2705,6 +2741,55 @@ describe('svc-p2p escrow', () => {
       expect(maker.avgReleaseSecs).toBeGreaterThanOrEqual(0);
 
       expect(await p2p.reputationOf(TAKER)).toMatchObject({ tradesTotal: 1, completed: 1 });
+    });
+
+    it('credits a completion to both parties but samples only the seller (#10041)', async () => {
+      const trade = await escrowedTrade('100');
+      await p2p.confirmFiatReceived(trade.id, MAKER);
+
+      expect(await p2p.reputationOf(MAKER)).toMatchObject({ completed: 1, releaseSamples: 1 });
+      expect(await p2p.reputationOf(TAKER)).toMatchObject({ completed: 1, releaseSamples: 0, avgReleaseSecs: 0 });
+    });
+
+    it('the recount migration drops buyer samples written before #10041 and keeps the seller its own (#11896)', async () => {
+      const trade = await escrowedTrade('100');
+      await p2p.confirmFiatReceived(trade.id, MAKER);
+      const seller = await p2p.reputationOf(MAKER);
+      expect(seller.releaseSamples).toBe(1);
+
+      // The rows as the old code left them: the buyer holds ten fast samples and the badge they earned, and the seller's
+      // counters hold buyer-side samples on top of its own.
+      await sql`
+        UPDATE p2p.p2p_reputation
+           SET release_samples = 10, total_release_secs = 100, avg_release_secs = 10,
+               badges = ARRAY['first-trade', 'fast-release']::text[]
+         WHERE user_id = ${TAKER}
+      `;
+      await sql`
+        UPDATE p2p.p2p_reputation SET release_samples = 3, total_release_secs = 999999, avg_release_secs = 333333
+         WHERE user_id = ${MAKER}
+      `;
+
+      // Found by name, so on code without the migration nothing runs and the expectations below fail on their own.
+      const recount =
+        readdirSync(drizzle)
+          .filter((f) => f.endsWith('_p2p_reputation_seller_release_samples.sql'))
+          .map((f) => readFileSync(join(drizzle, f), 'utf8'))
+          .join('\n') || 'SELECT 1';
+      await sql.unsafe(recount);
+
+      expect(await p2p.reputationOf(TAKER)).toMatchObject({
+        completed: 1,
+        releaseSamples: 0,
+        totalReleaseSecs: 0,
+        avgReleaseSecs: 0,
+        badges: ['first-trade'],
+      });
+      expect(await p2p.reputationOf(MAKER)).toEqual(seller);
+
+      // Running it again changes nothing.
+      await sql.unsafe(recount);
+      expect(await p2p.reputationOf(MAKER)).toEqual(seller);
     });
 
     it('drops the completion rate on a cancel', async () => {

@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -129,7 +130,7 @@ beforeEach(async () => {
   await book.post(recipes.sweepFeesToRewards({ windowId: 'seed', sourceModule: 'trade', assetId: 'USDC', amount: parseAmount('100') }));
   saga = new PayoutSaga({
     sql: db.sql,
-    ledger,
+    ledger: campaignsLedgerOver(ledger),
     reconcileAfterSeconds: 0,
     rewardCeiling: { perCampaign: parseAmount('100'), total: parseAmount('1000') },
   });
@@ -297,6 +298,19 @@ describe.skipIf(!available)('reward pools paying daily (J-campaigns-13)', () => 
     expect(first.map((r) => [r.account_id, r.amount])).toEqual([
       [ANN, '0.250000000000000000'],
       [BEN, '0.500000000000000000'],
+    ]);
+    await reconciles(c.id);
+  });
+
+  it('the tick settles a pool activated before its start time, whose stored state is still scheduled (#10260)', async () => {
+    const c = await live();
+    // Activated ahead of startsAt, the row keeps state 'scheduled' after the start passes; nothing rewrites it.
+    await db!.sql`UPDATE campaigns.campaigns SET state = 'scheduled' WHERE id = ${c.id}`;
+    await joined(c.id, [ANN]);
+    fills.set(ANN, [fill('a1', '10', at(1, 1))]);
+    await pools.tick();
+    expect((await intents(c.id)).filter((r) => r.period === 'pool:1').map((r) => [r.account_id, r.amount])).toEqual([
+      [ANN, '0.500000000000000000'],
     ]);
     await reconciles(c.id);
   });

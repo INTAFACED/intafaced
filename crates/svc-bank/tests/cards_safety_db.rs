@@ -1128,3 +1128,41 @@ fn a_decision_carries_its_reason_withdrawing_reverses_the_partner_credit_once_as
     );
     ledger_untouched(&db);
 }
+
+/// #10064: a purchase whose challenge the cardholder just passed is authorised under a `challenge_all` 3DS policy; the
+/// answer drives the authorisation as authenticated, never as "none was passed" (`bank.card_3ds_required`).
+#[test]
+fn a_passed_3d_secure_challenge_authorises_the_purchase_under_a_challenge_all_policy() {
+    let Some((db, b, ledger)) = paying_bank(secrets(), Some(3)) else {
+        return;
+    };
+    db.client()
+        .execute(
+            "INSERT INTO bank.card_programme_settings (key, value, version, updated_by) \
+             VALUES ('threeds', '{\"mode\":\"challenge_all\",\"lowValueExemption\":null}'::jsonb, 1, 'operator-a')",
+            &[],
+        )
+        .unwrap();
+    let card = issue(&b, HOLDER, "100");
+    let id = uuid();
+    challenge(&b, &card, &id, "3ds-policy-ok", "7").unwrap();
+    let right = s(&listed(&b, &card, &id), "testCode");
+
+    let approved = answer(&b, &card, &id, Some(&right)).ok();
+    assert_eq!(
+        (
+            s(&approved, "state"),
+            s(&approved, "decision"),
+            s(&approved, "declineCode")
+        ),
+        (
+            "approved".to_owned(),
+            "approved".to_owned(),
+            "null".to_owned()
+        ),
+        "{}",
+        approved.compact()
+    );
+    let auth = s(&approved, "authorizationId");
+    assert_eq!(ledger.held(&auth, HOLDER, "USDT"), "7");
+}

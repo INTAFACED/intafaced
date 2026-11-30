@@ -1101,9 +1101,13 @@ impl State {
             }
             return Ok(prior.clone());
         }
-        if self
-            .board
-            .read(&req.from.user_id, |s| s.bank_rail != "test")
+        // A debit already booked under this key (its reply was lost) is recovered below whatever the rail's switch
+        // says now: a paused rail refuses only a payment not yet made (#10264).
+        let booked = self.book.by_key(&req.key).is_some();
+        if !booked
+            && self
+                .board
+                .read(&req.from.user_id, |s| s.bank_rail != "test")
         {
             let rail = if req.method == "ach" {
                 "ACH"

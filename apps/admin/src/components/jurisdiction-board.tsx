@@ -94,7 +94,7 @@ export function JurisdictionBoard() {
             </div>
           )}
 
-          <div className="adm-scroll">
+          <div className="adm-scroll" tabIndex={0} role="region" aria-label="Regions">
             <table className="adm-table">
               <thead>
                 <tr>
@@ -144,7 +144,7 @@ export function JurisdictionBoard() {
       </Panel>
 
       <Panel title="Effective rules — module × region" className="adm-flush">
-        <div className="adm-scroll">
+        <div className="adm-scroll" tabIndex={0} role="region" aria-label="Effective rules by module and region">
           <table className="adm-table">
             <thead>
               <tr>

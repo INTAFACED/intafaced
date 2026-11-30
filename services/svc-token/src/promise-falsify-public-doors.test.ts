@@ -59,6 +59,7 @@ import { registerInternalEmissions } from './internal-emissions.js';
 import { stubApprovalConsumer } from './action-approval-consume.js';
 import { createTokenRouter } from './router.js';
 import { TokenService } from './token-service.js';
+import { tokenLedgerOver } from './ledger-client.js';
 
 const SECRET = 'token-promise-falsify-public-doors-secret-32';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -366,7 +367,7 @@ describe('D26-P2-01g public doors PG-hard', () => {
     `;
     ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-token');
-    token = new TokenService(sql, ledger, bus, options);
+    token = new TokenService(sql, tokenLedgerOver(ledger), bus, options);
   });
 
   describe('D26-P2-01g public doors — stake refuse invent funding', () => {
@@ -925,7 +926,7 @@ describe('D26-P2-01g public doors PG-hard', () => {
           throw new Error('getTxByKey is not exposed over the internal ledger API — query svc-ledger directly');
         },
       };
-      token = new TokenService(sql, s2s, bus, options);
+      token = new TokenService(sql, tokenLedgerOver(s2s), bus, options);
       const app = await mountDoors();
       const window = uniqueWindow('mounted-gettx-live');
 

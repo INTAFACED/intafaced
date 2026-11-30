@@ -107,6 +107,10 @@ export const offers = p2p.table(
     acceptsNonInstant: boolean('accepts_non_instant').notNull().default(false),
     /** P-trade-orders-15: this ad's release window in seconds (60 to the published release clock); null keeps that clock. */
     releaseWindowSeconds: integer('release_window_seconds'),
+    /** P-ads-merchant-04: what a taker must have (`taker-requirements.ts`); null asks nothing more. Fixed at post. */
+    takerRequirements: jsonb('taker_requirements'),
+    /** P-ads-merchant-04: the advertiser's greeting to a taker, screened like the terms; '' when none. */
+    autoReply: text('auto_reply').notNull().default(''),
     terms: text('terms').notNull().default(''),
     /**
      * Verification tier of the maker at create. Null on older rows: a published

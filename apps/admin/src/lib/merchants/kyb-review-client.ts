@@ -74,17 +74,9 @@ async function postTo(path: string, request: KybRequest | KybInfoRequest): Promi
         'The console did not accept your founder session for this action.',
         'Sign out and in again. Nothing was changed.',
       );
-    return fail(
-      'Could not reach the console',
-      'The request did not get through, so nothing was changed.',
-      'Check your connection and try again.',
-    );
+    return fail('Could not reach the console', 'This may or may not have been saved.', 'Check before sending it again.');
   } catch {
-    return fail(
-      'Could not reach the console',
-      'The request did not get through, so nothing was changed.',
-      'Check your connection and try again.',
-    );
+    return fail('Could not reach the console', 'This may or may not have been saved.', 'Check before sending it again.');
   }
 }
 
