@@ -172,7 +172,7 @@ describe('fraud read validation and rendering', () => {
   );
   it('keeps claimed fraud reviews in the queue', () => {
     const open = { ...sample, paymentRef: sample.paymentId, reason: sample.reasons[0]!.detail };
-    const claimed = { ...open, id: 'review-2', status: 'claimed' };
+    const claimed = { ...open, id: 'review-2', status: 'claimed', claimedBy: 'operator-7', claimedAt: now.toISOString() };
     expect(parseFraud([open, claimed])).toMatchObject([
       { id: open.id, status: 'open' },
       { id: claimed.id, status: 'claimed' },

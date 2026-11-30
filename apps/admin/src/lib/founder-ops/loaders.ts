@@ -41,6 +41,9 @@ export interface FraudRow {
   status: 'open' | 'claimed' | 'allowed' | 'declined';
   createdAt: string;
   reasons: { ruleId: string; detail: string }[];
+  /** Who claimed a claimed review and when; null while it is open. */
+  claimedBy: string | null;
+  claimedAt: string | null;
 }
 export function parseFraud(raw: unknown): FraudRow[] | null {
   if (!Array.isArray(raw) || raw.length > 100) return null;
@@ -62,6 +65,13 @@ export function parseFraud(raw: unknown): FraudRow[] | null {
       )
     )
       return null;
+    const claimedBy = r.claimedBy ?? null;
+    const claimedAt = r.claimedAt ?? null;
+    const claimed = r.status === 'claimed';
+    if (claimed) {
+      if (typeof claimedBy !== 'string' || !claimedBy || typeof claimedAt !== 'string' || !Number.isFinite(Date.parse(claimedAt)))
+        return null;
+    } else if (r.status === 'open' && (claimedBy !== null || claimedAt !== null)) return null;
     out.push({
       id: r.id as string,
       merchantId: r.merchantId as string,
@@ -71,6 +81,8 @@ export function parseFraud(raw: unknown): FraudRow[] | null {
       status: r.status as FraudRow['status'],
       createdAt: r.createdAt as string,
       reasons: r.reasons as FraudRow['reasons'],
+      claimedBy: typeof claimedBy === 'string' ? claimedBy : null,
+      claimedAt: typeof claimedAt === 'string' ? claimedAt : null,
     });
   }
   return out;

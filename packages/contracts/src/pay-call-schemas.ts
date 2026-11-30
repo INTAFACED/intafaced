@@ -345,6 +345,9 @@ export const fraudReviewRowSchema = z
     reason: z.string(),
     createdAt: z.string().min(1),
     reasons: z.array(z.object({ ruleId: z.string(), detail: z.string() }).strict()),
+    /** Who claimed a claimed review and when; null while the review is open. */
+    claimedBy: z.string().min(1).nullable(),
+    claimedAt: z.string().min(1).nullable(),
   })
   .strict();
 
