@@ -374,8 +374,7 @@ export function createSessionController(
     const outcome = await refresher.refresh({ unused });
     if (outcome.kind === 'session') refreshedAt = now();
     if (epoch !== started || state.session?.accessToken !== forSession.accessToken) return;
-    if (outcome.kind === 'session' && outcome.session.userId !== forSession.userId) signOut(null);
-    else if (outcome.kind === 'session') {
+    if (outcome.kind === 'session') {
       // Other tabs on the main account take the rotated main token; this tab keeps acting as its sub-account when it was.
       tell({ type: 'session', session: outcome.session });
       if (forSession.subAccountId && wanted) {
