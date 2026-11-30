@@ -465,11 +465,33 @@ pub fn resume_settlements(
     }
     cashback::retry_pending(m, &card, &authorization.id)?;
     cashback::earn_missing(m, &card, &authorization)?;
+    // What `capture` does after its posts, which a lost reply skipped (#11887): the round-up, keyed on the
+    // authorisation so a second resume moves nothing, and closing a card its captures have used up.
+    if let Some(captured) = settled_capture(m, &authorization.id)? {
+        cashback::apply_round_up(m, &card, &authorization, captured, false);
+        close_when_used_up(m, &card)?;
+    }
     Ok(Resumed {
         authorization_id: authorization.id.clone(),
         resumed,
         held: held_for(m, &authorization.id, &card.user_id, &card.asset_id)?,
     })
+}
+
+/// `settledCapture`: what this authorisation's sequence-0 capture moved, once it is settled.
+fn settled_capture(m: &Moves<'_>, authorization_id: &str) -> Result<Option<Amount>, Refusal> {
+    let raw: Option<String> = with(m.store(), |c| {
+        Ok(c.query(
+            "SELECT amount::text FROM bank.card_settlements \
+              WHERE authorization_id = $1::text::uuid AND sequence = 0 AND kind = 'capture' AND status = 'settled'",
+            &[&authorization_id],
+        )
+        .map_err(|e| pg(&e))?
+        .first()
+        .map(|r| r.get(0)))
+    })?;
+    raw.map(|r| parse_amount(&r).map_err(Refusal::Other))
+        .transpose()
 }
 
 /// `claimLostRemainder`: a partial capture whose reply was lost stopped before it claimed the reversal of the rest of
