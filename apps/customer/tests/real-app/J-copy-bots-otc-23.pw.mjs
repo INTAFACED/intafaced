@@ -17,6 +17,7 @@ import {
 } from './stack.mjs';
 import { free, fundedTrader, held, openOrders, signIn, signUp } from './desk.mjs';
 import { bodyRows, tableIn } from './tables.mjs';
+import { botPass } from './job-pass.mjs';
 
 // J-copy-bots-otc-23, in the running app (docs/roadmap/journeys.json): work a large order slowly with TWAP, chase or
 // iceberg on /execution. One test per step, titled "J-copy-bots-otc-23 #<n>", run in order. The trader starts signed
@@ -201,7 +202,7 @@ test(`${J} #2 creates a TWAP below the owner's tier: refused as tier insufficien
 test(`${J} #3 creates a TWAP with random size on, a fixed seed and a trigger price: slice sizes sum to the total to the decimal, a restart gives the same sizes, and the parent waits for the trigger`, async ({
   page,
 }) => {
-  // It watches one whole slice interval pass while the schedule waits, then restarts the trade service.
+  // It runs one whole scheduler pass while the schedule waits, then restarts the trade service.
   test.setTimeout(180_000);
   const trader = state('trader');
   await signIn(page, trader);
@@ -249,8 +250,13 @@ test(`${J} #3 creates a TWAP with random size on, a fixed seed and a trigger pri
   expect(await preview(2310)).toEqual(parent.plannedSliceQtys.map((q) => toUnits(q)));
   expect(await preview(2311)).not.toEqual(parent.plannedSliceQtys.map((q) => toUnits(q)));
 
-  // It waits: after more than one slice interval it is still active, awaiting the trigger, with no slice placed or missed.
-  await page.waitForTimeout(31_000);
+  // It waits: one whole scheduler pass ticks it and answers the trigger, ahead of whether its slice is due (an untriggered
+  // schedule's first slice is due at once), and it is still active, awaiting the trigger, with no slice placed or missed.
+  const pass = await botPass();
+  expect(
+    pass.algos.find((a) => a.id === id)?.result,
+    `the scheduler pass before the trigger: ${JSON.stringify(pass.algos).slice(0, 400)}`,
+  ).toEqual({ kind: 'idle', reason: 'awaiting_trigger' });
   const later = await parentOf(trader, id);
   expect(later.status).toBe('active');
   expect(later.awaitingTrigger).toBe(true);
@@ -304,9 +310,17 @@ test(`${J} #4 reviews, confirms and watches a TWAP run: partial fills; pause sto
   await expect(list.getByRole('button', { name: `Resume ${id}` })).toBeVisible({ timeout: 10_000 });
   const paused = await parentOf(trader, id);
   expect(paused.status).toBe('paused');
-  // Two intervals pass with no new child and no missed slice.
-  await page.waitForTimeout(31_000);
+  // Two whole scheduler passes, as two intervals would run, skip it (the scheduler ticks every active parent, so a
+  // parent left active would be in each pass's answer), and it takes no new child and no missed slice.
+  for (const n of [1, 2]) {
+    const pass = await botPass();
+    expect(
+      pass.algos.map((a) => a.id),
+      `scheduler pass ${n} after the pause: ${JSON.stringify(pass.algos).slice(0, 400)}`,
+    ).not.toContain(id);
+  }
   const stillPaused = await parentOf(trader, id);
+  expect(stillPaused.status).toBe('paused');
   expect(stillPaused.children).toEqual(paused.children);
   expect(stillPaused.misses).toEqual(paused.misses);
 
