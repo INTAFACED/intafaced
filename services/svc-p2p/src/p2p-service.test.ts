@@ -2590,6 +2590,16 @@ describe('svc-p2p escrow', () => {
       await expectBooksClosed();
     });
 
+    it('recognizes a replay after the first take used all liquidity', async () => {
+      await fund(MAKER, '1000');
+      const ad = await sellOffer({ totalAmt: amt('100'), maxAmt: amt('100') });
+      const input = { offerId: ad.id, takerId: TAKER, amount: amt('100'), method: 'sepa', tradeId: crypto.randomUUID() };
+
+      expect(await p2p.takeOffer(input)).toMatchObject({ status: 'escrowed' });
+      await expect(p2p.takeOffer(input)).rejects.toMatchObject({ code: 'p2p.trade_exists' });
+      expect((await p2p.getOffer(ad.id)).remainingAmt).toBe(amt('0'));
+    });
+
     it('posts a resolution that was recorded but never settled', async () => {
       const trade = await escrowedTrade('100');
 

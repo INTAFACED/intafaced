@@ -3674,6 +3674,10 @@ export class P2pService {
               await this.instruments.refuseTake({ takerId: input.takerId, sellerId, tradeId: input.tradeId, sink });
             }
 
+            if ((await tx`SELECT 1 FROM p2p.p2p_trades WHERE id = ${input.tradeId}`).length > 0) {
+              throw new P2pError(`Trade ${input.tradeId} already exists`, 'p2p.trade_exists');
+            }
+
             // BEFORE ANY LOCK. Both bounds and the remaining liquidity, under the
             // row lock, so two concurrent takers cannot both pass the same check.
             assertWithinBounds(input.amount, { minAmt: offer.minAmt, maxAmt: offer.maxAmt, remainingAmt: offer.remainingAmt });
