@@ -8,7 +8,7 @@ vi.mock('./components', async (original) => {
   const real = await original<typeof import('./components')>();
   return { ...real, useBankRecord: vi.fn(real.useBankRecord) };
 });
-import { ItemList, MoneyCalendar, MonthGrid, Sources } from './calendar/Calendar';
+import { CalendarRoom, ItemList, MonthGrid, Sources } from './calendar/Calendar';
 import { useBankRecord } from './components';
 import { type CalendarItem, type CalendarView } from './contracts';
 import { BANK_CALENDAR_WINDOW } from '@intafaced/contracts/bank-calendar-procedures';
@@ -129,7 +129,7 @@ describe('the money calendar', () => {
       },
       reload: vi.fn(),
     });
-    const html = renderToStaticMarkup(<MoneyCalendar now={new Date('2026-11-15T12:00:00Z')} />);
+    const html = renderToStaticMarkup(<CalendarRoom />);
     expect(html).toContain('Only the first 50 records were read');
     expect(html).not.toContain('Nothing is dated in');
     expect(html).toContain('Nothing to show here.');
