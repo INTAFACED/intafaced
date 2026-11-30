@@ -29,7 +29,8 @@ import { LedgerError, type PostRequest } from './types.js';
  * `loanBadDebt`), its business approvals and payroll (`businessApprovalHold`, `businessApprovalRelease`,
  * `businessApprovalSettle`, `businessPayroll`), its ramps and card holds (`deposit`, `withdrawHold`, `withdrawSettle`,
  * `withdrawReverse`) and its card cashback (`rewardPay`, `sweepFeesToRewards`); and svc-identity's affiliate payout
- * (`sweepFeesToRewards` from the fee's own module, then `rewardPay`).
+ * (`sweepFeesToRewards` from the fee's own module, then `rewardPay`); and svc-ops' staff holds (`staffHoldPlace`,
+ * `staffHoldRelease`, `staffHoldConfirm`).
  */
 
 /** A positive or zero decimal string, at most 18 places: the recipe refuses zero where it must. */
@@ -305,6 +306,37 @@ const FEE_MODULE = z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/);
 /** `sweepFeesToRewards`: a module's fee revenue into the rewards engine (svc-bank's cashback, svc-identity's affiliate payout). */
 const sweepFeesWire = z.object({ windowId: WINDOW_ID, sourceModule: FEE_MODULE, assetId: ACCOUNT_ASSET, amount: AMOUNT }).strict();
 
+/** A number svc-ops stored before the call (a hold, a release, a confirm attempt): a whole number from one, as text. */
+const STAFF_SEQUENCE = z.string().regex(/^[1-9][0-9]{0,18}$/);
+/** The second approver's approval (svc-identity's action approval id, 1 to 128); the recipe trims it and refuses it blank. */
+const STAFF_APPROVAL_ID = z.string().min(1).max(128);
+const staffHoldFields = { holdNo: STAFF_SEQUENCE, userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT };
+/** `staffHoldPlace`: one customer's available into the hold's own pot `ops:hold:<holdNo>`. */
+const staffHoldPlaceWire = z.object(staffHoldFields).strict();
+/** `staffHoldRelease`: part or all of a hold back to available, with its cause (a second approver, or the expiry worker). */
+const staffHoldReleaseWire = z
+  .object({
+    ...staffHoldFields,
+    releaseNo: STAFF_SEQUENCE,
+    cause: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('approval'), approvalId: STAFF_APPROVAL_ID }).strict(),
+      /** The stored expiry instant; the recipe holds it to ISO 8601 in UTC. */
+      z.object({ kind: z.literal('expiry'), expiresAt: z.string().max(64) }).strict(),
+    ]),
+  })
+  .strict();
+/** `staffHoldConfirm`: the whole remainder into the owner-named `ops:hold-confirm:<slug>`; the recipe refuses a part. */
+const staffHoldConfirmWire = z
+  .object({
+    ...staffHoldFields,
+    heldRemaining: AMOUNT,
+    attempt: STAFF_SEQUENCE,
+    approvalId: STAFF_APPROVAL_ID,
+    /** The owner's slug; the recipe holds it to lowercase letters, digits and dashes. */
+    confirmAccount: z.string().max(64),
+  })
+  .strict();
+
 /**
  * The recipes the door posts, one entry each, plus its line in `postRecipeInput` below. TypeScript checks each `build`
  * against the recipe's own input type, so a wire shape that drifts from its recipe does not compile.
@@ -383,6 +415,11 @@ const RECIPE_DOORS = {
   withdrawReverse: door(withdrawWire, (i) => recipes.withdrawReverse({ ...i, amount: parseAmount(i.amount) })),
   rewardPay: door(rewardPayWire, (i) => recipes.rewardPay({ ...i, amount: parseAmount(i.amount) })),
   sweepFeesToRewards: door(sweepFeesWire, (i) => recipes.sweepFeesToRewards({ ...i, amount: parseAmount(i.amount) })),
+  staffHoldPlace: door(staffHoldPlaceWire, (i) => recipes.staffHoldPlace({ ...i, amount: parseAmount(i.amount) })),
+  staffHoldRelease: door(staffHoldReleaseWire, (i) => recipes.staffHoldRelease({ ...i, amount: parseAmount(i.amount) })),
+  staffHoldConfirm: door(staffHoldConfirmWire, (i) =>
+    recipes.staffHoldConfirm({ ...i, amount: parseAmount(i.amount), heldRemaining: parseAmount(i.heldRemaining) }),
+  ),
 } as const satisfies Partial<Record<RecipeName, RecipeDoor>>;
 
 export type PostRecipeName = keyof typeof RECIPE_DOORS;
@@ -430,6 +467,9 @@ const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('withdrawReverse'),
   variant('rewardPay'),
   variant('sweepFeesToRewards'),
+  variant('staffHoldPlace'),
+  variant('staffHoldRelease'),
+  variant('staffHoldConfirm'),
 ]);
 
 const postedEntry = z.object({
@@ -527,6 +567,15 @@ const sampleLiquidate = {
   markPrice: '60000',
 };
 const SAMPLE_SPACE = '66666666-6666-4666-8666-666666666666';
+const sampleStaffHold = { holdNo: '7', userId: SAMPLE_USER, assetId: 'USDC', amount: '25' };
+const sampleStaffRelease = { ...sampleStaffHold, releaseNo: '1', cause: { kind: 'approval', approvalId: SAMPLE_BUSINESS } };
+const sampleStaffConfirm = {
+  ...sampleStaffHold,
+  heldRemaining: '25',
+  attempt: '1',
+  approvalId: SAMPLE_BUSINESS,
+  confirmAccount: 'ops-review',
+};
 const sampleSpace = { ownerType: 'subaccount', ownerId: SAMPLE_SPACE, assetId: 'USDC', kind: 'available' };
 const samplePrimary = { ownerType: 'user', ownerId: SAMPLE_USER, assetId: 'USDC', kind: 'available' };
 const sampleApproval = { approvalId: SAMPLE_BUSINESS, from: samplePrimary, amount: '250' };
@@ -562,7 +611,7 @@ export const LEDGER_POST_RECIPE = defineProcedure({
   method: 'POST',
   path: '/trpc/postRecipe',
   /** The services granted a recipe on this door (`gate/caller-allowlist.ts`); each holds a grant for one of its recipes (`post-recipe-client.test.ts`). */
-  access: { caller: 'service', callers: ['svc-academy', 'svc-agents', 'svc-bank', 'svc-identity'] },
+  access: { caller: 'service', callers: ['svc-academy', 'svc-agents', 'svc-bank', 'svc-identity', 'svc-ops'] },
   /** Plain-HTTP refusals: status and `{ message, code }` from svc-ledger's `httpError`. */
   refusals: {
     [POST_RECIPE_UNKNOWN]: 'BAD_REQUEST',
@@ -643,6 +692,20 @@ export const LEDGER_POST_RECIPE = defineProcedure({
         input: { ...sampleSweep, windowId: `affiliate:fill-1:${SAMPLE_PAYEE}:h1`, sourceModule: 'trade' },
       },
     },
+    { verdict: 'accept', input: { recipe: 'staffHoldPlace', input: sampleStaffHold } },
+    { verdict: 'accept', input: { recipe: 'staffHoldRelease', input: sampleStaffRelease } },
+    {
+      verdict: 'accept',
+      input: {
+        recipe: 'staffHoldRelease',
+        input: { ...sampleStaffRelease, cause: { kind: 'expiry', expiresAt: '2026-11-30T15:00:00.000Z' } },
+      },
+    },
+    { verdict: 'accept', input: { recipe: 'staffHoldConfirm', input: sampleStaffConfirm } },
+    { verdict: 'refuse', input: { recipe: 'staffHoldPlace', input: { ...sampleStaffHold, holdNo: '0' } } },
+    { verdict: 'refuse', input: { recipe: 'staffHoldPlace', input: { ...sampleStaffHold, holdNo: 7 } } },
+    { verdict: 'refuse', input: { recipe: 'staffHoldRelease', input: { ...sampleStaffRelease, cause: { kind: 'founder' } } } },
+    { verdict: 'refuse', input: { recipe: 'staffHoldConfirm', input: { ...sampleStaffConfirm, heldRemaining: undefined } } },
     { verdict: 'refuse', input: { recipe: 'loanCollateralLock', input: { ...sampleCollateral, sequence: '0' } } },
     { verdict: 'refuse', input: { recipe: 'loanCollateralLock', input: { ...sampleCollateral, sequence: -1 } } },
     { verdict: 'refuse', input: { recipe: 'loanDraw', input: { ...sampleDraw, principal: 1000 } } },
