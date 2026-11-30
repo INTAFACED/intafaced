@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { SUPPORT_GUEST_CREATE } from '@intafaced/contracts/support-guest-create-procedures';
 import { useDataEnv } from '../../data/hooks';
-import { writeContract } from '../../shared/contract-call';
 import type { ApiResult } from '../../shared/api';
 import { ServiceOffNotice } from '../../shared/service-off';
 import { Button, Field } from '../../shared/ui';
@@ -9,7 +9,7 @@ import { categoryLabel, topicFromAddress } from './support-category';
 import { CATEGORY_VALUES } from './support-schemas';
 import { deskCopy } from './support-desk-copy';
 import { guestCopy } from './support-guest-copy';
-import { guestCreate, guestRefusalWords } from './support-guest';
+import { guestRefusalWords } from './support-guest';
 import '../../shared/support-desk.css';
 import '../../shared/public-pages.css';
 import { localeDateTime } from '@intafaced/i18n/display';
@@ -63,7 +63,7 @@ export function GuestNewRequest() {
     setRefusal(null);
     const words = JSON.stringify([email.trim().toLowerCase(), category, subject.trim(), body.trim()]);
     if (key.current?.words !== words) key.current = { id: `guest:${crypto.randomUUID()}`, words };
-    const answer = await writeContract(api, guestCreate, {
+    const answer = await api.call(SUPPORT_GUEST_CREATE, {
       email: email.trim(),
       category,
       subject: subject.trim(),

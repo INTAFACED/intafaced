@@ -844,10 +844,12 @@ pub fn issue_bulk(d: &Deps<'_>, actor: &str, text: &str) -> Result<Json, Refusal
                 ..core::IssueAsk::default()
             },
         )?;
+        // No conflict target: `card_id` comes from the batch and the row, so a clash on either unique key is the
+        // same row written by another issue of this file, and the call that loses does nothing (#11800).
         with(d.store(), |c| {
             c.execute(
                 "INSERT INTO bank.card_bulk_cards (batch_id, row_no, cardholder_id, card_id) \
-                 VALUES ($1, $2::int8::int4, $3::text::uuid, $4::text::uuid) ON CONFLICT (batch_id, row_no) DO NOTHING",
+                 VALUES ($1, $2::int8::int4, $3::text::uuid, $4::text::uuid) ON CONFLICT DO NOTHING",
                 &[&batch, &r.row, &holder.id, &card.id],
             )
             .map_err(|e| pg(&e))?;

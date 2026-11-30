@@ -30,7 +30,6 @@ import {
   supportViewSchema,
 } from '@intafaced/contracts/support';
 import { supportAttachmentIdInputSchema, supportAttachmentSchema } from '@intafaced/contracts/support-attachments';
-import { supportAwaitingMineSchema } from '@intafaced/contracts/support-awaiting';
 import { publicProcedure, router, scopedProcedure } from '@intafaced/contracts/trpc';
 import { MemoryContactBook, type ContactBook } from './contact-channels.js';
 import { contactProcedures } from './contact-router.js';
@@ -128,6 +127,7 @@ import { SUPPORT_LIST_QUEUE } from '@intafaced/contracts/support-list-queue-proc
 import { SUPPORT_VIEWS_LIST } from '@intafaced/contracts/support-views-list-procedures';
 import { SUPPORT_TICKET_CHARTS_LOOKUP } from '@intafaced/contracts/support-ticket-charts-lookup-procedures';
 import { SUPPORT_VIEWS_SAVE } from '@intafaced/contracts/support-views-save-procedures';
+import { SUPPORT_AWAITING_MINE } from '@intafaced/contracts/support-awaiting-mine-procedures';
 
 /** The caller a scoped procedure has already checked; a missing one is refused, never assumed. */
 function principalOf<P>(principal: P | null | undefined): P {
@@ -274,15 +274,17 @@ export function createSupportRouter(
     ),
 
     /** How many of the caller's own requests wait on their reply, and the one that has waited longest. */
-    awaitingMine: scopedProcedure('support:read')
-      .output(supportAwaitingMineSchema)
-      .query(async ({ ctx }) => {
+    awaitingMine: mountRecord(
+      SUPPORT_AWAITING_MINE,
+      async ({ ctx }) => {
         try {
           return await support.awaitingMine({ userId: ctx.principal!.userId });
         } catch (err) {
           mapError(err);
         }
-      }),
+      },
+      supportRefusal,
+    ),
 
     listMine: mountRecord(
       SUPPORT_LIST_MINE,

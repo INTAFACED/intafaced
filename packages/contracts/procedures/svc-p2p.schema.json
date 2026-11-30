@@ -4276,7 +4276,7 @@
               "properties": {
                 "id": {
                   "type": "string",
-                  "enum": ["kyc_tier", "completed_orders", "completion_rate"]
+                  "enum": ["kyc_tier", "completed_orders", "completion_rate", "online_ads", "jurisdiction"]
                 },
                 "state": {
                   "type": "string",

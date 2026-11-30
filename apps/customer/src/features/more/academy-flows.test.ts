@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createApiClient } from '../../shared/api';
+import { callAs, createApiClient } from '../../shared/api';
+import { ACADEMY_LEAVE_CERT_PATH } from '@intafaced/contracts/academy-leave-cert-path-procedures';
 import {
   academyCodeOf,
   academyRefusalKey,
@@ -261,9 +262,9 @@ describe('enrolments', () => {
 
   it('settles a leave whose reply was lost from the real wire: one POST with the leave reference, one read', async () => {
     const { api, of } = harness({ leaveCertPath: [lostReply()], myEnrollments: [ok([row('foundations')])] });
-    const sent = await api.mutate(
-      'academy',
-      'leaveCertPath',
+    const sent = await callAs(
+      api,
+      ACADEMY_LEAVE_CERT_PATH,
       { pathSlug: 'markets', clientRequestId: 'leave-1' },
       leaveReceipt(owner, 'markets'),
     );

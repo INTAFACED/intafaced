@@ -1,15 +1,20 @@
 // volt-room: /status/manage
 import { useEffect, useState, type FormEvent } from 'react';
+import {
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_GET,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UNSUBSCRIBE,
+  NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UPDATE,
+} from '@intafaced/contracts/notify-status-page-procedures';
 import { useLinkToken } from './status-link-token';
 import { Button, Checkbox, Field, Radio } from '@intafaced/ui/lit';
 import { KeyValue, SettingsTemplate, type RoomState } from '@intafaced/ui/lit/templates';
 import { useDataEnv } from '../../data/hooks';
-import { readContract, writeContract, type ContractData } from '../../shared/contract-call';
+import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { ApiResult } from '../../shared/api';
-import { statusPageFetcher, statusSubscriptionGet, statusSubscriptionUpdate, statusUnsubscribe, type StatusPage } from './status';
+import { statusPageFetcher, type StatusPage } from './status';
 import { statusSubscribeCopy } from './status-subscribe-copy';
 
-export type View = ContractData<typeof statusSubscriptionGet>;
+export type View = ProcedureOutput<typeof NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_GET>;
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type T = ReturnType<typeof statusSubscribeCopy.useCopy>['t'];
 
@@ -30,9 +35,9 @@ export function StatusManageRoom() {
 
   useEffect(() => {
     if (!manageToken) return;
-    void readContract(api, statusSubscriptionGet, { token: manageToken }).then((answer) =>
-      answer.ok ? setView(answer.data) : setRefusal(answer),
-    );
+    void api
+      .call(NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_GET, { token: manageToken })
+      .then((answer) => (answer.ok ? setView(answer.data) : setRefusal(answer)));
   }, [api, manageToken]);
 
   const dead = !token || DEAD.has(refusal?.code ?? '');
@@ -96,7 +101,7 @@ export function ManageSubscription({ token, view, onChange, t }: { token: string
     setBusy(true);
     setSaved(false);
     setRefusal(null);
-    const answer = await writeContract(api, statusSubscriptionUpdate, {
+    const answer = await api.call(NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UPDATE, {
       token,
       componentIds: all ? null : picked,
       webhookUrl: webhook.trim() === '' ? null : webhook.trim(),
@@ -111,7 +116,7 @@ export function ManageSubscription({ token, view, onChange, t }: { token: string
   async function leave() {
     if (busy) return;
     setBusy(true);
-    const answer = await writeContract(api, statusUnsubscribe, { token });
+    const answer = await api.call(NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UNSUBSCRIBE, { token });
     setBusy(false);
     if (answer.ok) onChange(answer.data);
     else setRefusal(answer);
