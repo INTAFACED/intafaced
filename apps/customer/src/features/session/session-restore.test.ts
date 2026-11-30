@@ -920,6 +920,8 @@ describe('acting as a sub-account in this tab (auth.subAccountSession)', () => {
       const again = await controller.enterSubAccount(SUB);
       expect(again.ok).toBe(true);
       expect(ask.mock.calls.at(-1)?.[0].accessToken).toBe('other-signed-in');
+      expect(controller.getState().session).toMatchObject({ subAccountId: SUB, userId: OTHER_USER });
+      expect(tab.value).toEqual({ userId: OTHER_USER, subAccountId: SUB });
     } finally {
       controller.stop();
     }
