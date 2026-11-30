@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect } from './journey.mjs';
 import { api, fromUnits, fund, journeyState, tool, toUnits } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
-import { METHOD, p2p, readyTaker, refusalCode, registerTestMethod, retireTestMethod, testInstrument } from './p2p.mjs';
+import { METHOD, p2p, readyTaker, refusalCode, registerTestMethod, retireTestMethod, testInstrument, testReference } from './p2p.mjs';
 
 // J-p2p-03, in the running app (docs/roadmap/journeys.json): I post an ad to buy or sell. One test per step part,
 // titled "J-p2p-03 #<n>", run in order on one verified TEST advertiser with TEST 1000 USDT and a saved TEST bank
@@ -15,6 +15,11 @@ const FUNDS = '1000';
 const AD = { price: '0.93', min: '10', max: '100', total: '500' };
 // A part of a step whose door is not built yet refuses at once, so the run stays short.
 const UNBUILT = { timeout: 5_000 };
+// #3: the pair whose TEST reference the step moves, the reference it starts from, and how long one sweep may take (the
+// stack's P2P_SWEEP_INTERVAL_SECONDS is 30) plus slack.
+const PAIR = 'USDT/USD';
+const REFERENCE = '100';
+const SWEEP_WAIT = 90_000;
 
 test.describe.configure({ mode: 'default' });
 
@@ -219,45 +224,107 @@ test('J-p2p-03 #2 posting before accepting the advertiser terms refuses and open
   expect(await adsMarked(state, `${state.marker}-unaccepted`)).toHaveLength(0);
 });
 
-test('J-p2p-03 #3 a floating price resolves to an exact decimal from the reference, or refuses without one while a fixed price posts', async ({
+test('J-p2p-03 #3 a floating price resolves to an exact decimal; a price outside the guard rails, or a reference move outside the deviation, hides the ad with the reason', async ({
   page,
+  stepPicture,
 }) => {
+  test.setTimeout(300_000);
   const state = journey();
   const s = await advertiser(state);
-  const marker = `${state.marker}-float`;
-  const floating = await s.raw.mutate('offers.create', {
-    ...sellAd(state, { priceType: 'float', price: '1.02', terms: `TEST terms ${marker}` }),
-    idempotencyKey: `${J}:float:${state.seller.handle}`,
-  });
-  if (floating.status !== 200) {
-    // No reference price for USDT/EUR on this stack: the floating ad refuses with that reason, and nothing is listed.
-    expect(refusalCode(floating)).toBe('p2p.reference_price_unavailable');
-    expect(await adsMarked(state, marker)).toHaveLength(0);
-    // From the form: the summary says why and points to a fixed price.
+  // In USDT/USD, which no other journey posts in, so moving its TEST reference hides no one else's ad. USD's TEST posting
+  // policy asks nothing (tooling/profiles/test-owner-values/p2p.json); the advertiser gets a TEST USD account to be paid on.
+  await testInstrument(s, state.seller, 'USD');
+  const marker = `${state.marker}-price`;
+  // Small sizes: the step is about price, so no order or balance limit comes near.
+  const usdAd = (tag, extra) =>
+    sellAd(state, {
+      fiatCurrency: 'USD',
+      minAmount: '1',
+      maxAmount: '5',
+      totalAmount: '20',
+      terms: `TEST terms ${marker}-${tag}`,
+      ...extra,
+    });
+  const posted = [];
+  const post = async (tag, extra) => {
+    const ad = await s.mutate('offers.create', { ...usdAd(tag, extra), idempotencyKey: `${J}:price-${tag}:${state.seller.handle}` });
+    posted.push(ad.id);
+    return ad;
+  };
+  try {
+    // No reference published for the pair: a floating ad refuses with that reason and nothing is listed; a fixed one posts.
+    await testReference(PAIR, null);
+    const floatingWithout = await s.raw.mutate('offers.create', {
+      ...usdAd('no-reference', { priceType: 'float', price: '1.025' }),
+      idempotencyKey: `${J}:price-no-reference:${state.seller.handle}`,
+    });
+    expect(refusalCode(floatingWithout)).toBe('p2p.reference_price_unavailable');
+    expect(await adsMarked(state, `${marker}-no-reference`)).toHaveLength(0);
+    // From the form: the summary says why and points to a fixed price, and nothing is listed.
     await signIn(page, state.seller);
     await openPostAd(page);
     const form = await fillAd(page, `TEST terms ${marker}-form`);
+    await fiatPicker(form).selectOption('USD');
     await form.getByLabel('Follows a reference (multiplier)').check();
-    await form.getByLabel('Multiplier on the reference price').fill('1.02');
+    await form.getByLabel('Multiplier on the reference price').fill('1.025');
     await page.getByTestId('offer-submit').click();
     await page.getByTestId('offer-confirm').click();
     await expect(page.getByTestId('offer-summary').getByRole('alert')).toContainText(
       'No market price is published for this coin and currency, so a floating price cannot be worked out. Choose a fixed price instead.',
     );
     expect(await adsMarked(state, `${marker}-form`)).toHaveLength(0);
-    // The same ad at a fixed price posts.
-    const fixed = await s.mutate('offers.create', {
-      ...sellAd(state, { terms: `TEST terms ${marker}-fixed` }),
-      idempotencyKey: `${J}:float-fixed:${state.seller.handle}`,
-    });
-    expect(fixed.status).toBe('active');
-    await s.mutate('offers.close', { offerId: fixed.id });
-    return;
+    expect(await post('fixed-no-reference', { price: '101' })).toMatchObject({ status: 'active', pauseReason: null });
+
+    // TEST reference 100 USD per USDT. A floating ad at +2.5% resolves to exactly 102.5, and the board says so.
+    await testReference(PAIR, REFERENCE);
+    const floating = await post('floating', { priceType: 'float', price: '1.025' });
+    expect(floating).toMatchObject({ status: 'active', pauseReason: null });
+    const [listed] = (await adsMarked(state, `${marker}-floating`)).filter((ad) => ad.id === floating.id);
+    expect(toUnits(listed?.referencePrice ?? '0')).toBe(toUnits(REFERENCE));
+    expect(toUnits(listed?.resolvedPrice ?? '0')).toBe(toUnits('102.5'));
+
+    // Outside the guard rails (the TEST band: 1000 bps, 10% either way): a floating ad at +20% is posted hidden with the
+    // reason, never listed, and resuming it is refused while it stays outside.
+    const far = await post('outside', { priceType: 'float', price: '1.2' });
+    expect(far).toMatchObject({ status: 'paused', pauseReason: 'price_out_of_range' });
+    expect(await adsMarked(state, `${marker}-outside`)).toHaveLength(0);
+    expect(refusalCode(await s.raw.mutate('offers.resume', { offerId: far.id }))).toBe('p2p.price_out_of_range');
+
+    // A fixed ad at 101 is 1% from the reference and listed. The reference moves to 80: 101 is now 26% away, outside the
+    // deviation, and within one sweep (P2P_SWEEP_INTERVAL_SECONDS, 30 s on the stack) the ad is hidden with the reason.
+    const fixed = await post('fixed', { price: '101' });
+    expect(fixed).toMatchObject({ status: 'active', pauseReason: null });
+    await testReference(PAIR, '80');
+    await expect
+      .poll(async () => (await s.query('offers.get', { offerId: fixed.id })).pauseReason, { timeout: SWEEP_WAIT })
+      .toBe('price_out_of_range');
+    expect(await s.query('offers.get', { offerId: fixed.id })).toMatchObject({ status: 'paused' });
+    expect(await adsMarked(state, `${marker}-fixed`)).toHaveLength(0);
+    // The floating ad moves with its reference, so it stays listed, now at 82 exactly.
+    const [moved] = (await adsMarked(state, `${marker}-floating`)).filter((ad) => ad.id === floating.id);
+    expect(toUnits(moved?.resolvedPrice ?? '0')).toBe(toUnits('82'));
+
+    // What the advertiser sees in My offers: the floating ad listed with its price now, and the hidden ads with why.
+    await page.goto('/uc/ad');
+    await expect(page.locator(`li[data-offer-id="${floating.id}"]`).getByTestId('p2p-offer-resolved-price')).toContainText('82');
+    for (const id of [fixed.id, far.id]) {
+      const row = page.getByTestId('paused-offers').locator(`[data-offer-id="${id}"]`);
+      await expect(row).toHaveAttribute('data-pause-reason', 'price_out_of_range');
+      await expect(row.getByTestId('pause-reason')).toHaveText(
+        'Hidden because its price is too far from the USD / USDT reference price. It stays off the board while its price is outside the allowed range.',
+      );
+    }
+    await stepPicture();
+
+    // The reference moves back to 100: within one sweep the fixed ad is listed again; the +20% ad stays hidden.
+    await testReference(PAIR, REFERENCE);
+    await expect.poll(async () => (await s.query('offers.get', { offerId: fixed.id })).status, { timeout: SWEEP_WAIT }).toBe('active');
+    expect((await s.query('offers.get', { offerId: fixed.id })).pauseReason).toBeNull();
+    expect(await s.query('offers.get', { offerId: far.id })).toMatchObject({ status: 'paused', pauseReason: 'price_out_of_range' });
+  } finally {
+    for (const offerId of posted) await s.raw.mutate('offers.close', { offerId });
+    await testReference(PAIR, null);
   }
-  // Posted: the board must show the reference it resolves against, never an unresolved price.
-  const [ad] = await adsMarked(state, marker);
-  await s.mutate('offers.close', { offerId: floating.body.result.data.id });
-  expect(ad?.referencePrice ?? null, 'a floating ad posted without a reference price (P-ads-merchant-03)').not.toBeNull();
 });
 
 test('J-p2p-03 #4 a total above the free balance refuses with the free amount; the form shows what is free and that sell ads share it', async ({

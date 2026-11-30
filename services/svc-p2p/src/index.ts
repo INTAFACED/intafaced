@@ -55,6 +55,8 @@ import { parsePostingThresholds } from './posting-eligibility.js';
 import { AdvertiserTermsAcceptances, advertiserTermsVersion, createAdvertiserTerms } from './advertiser-terms.js';
 import { createLocalTestKeyProvider } from './local-test-kms.js';
 import { createLocalTestReferencePrices } from './local-test-reference.js';
+import { parsePriceGuardBps } from './price-guard.js';
+import { registerTestReferenceDoor } from './test-reference-door.js';
 import { createIdentityContactReader, createTakeGate, unwiredContactReader } from './take-eligibility.js';
 
 // §9 — register the TracerProvider before the first span is created.
@@ -151,6 +153,7 @@ const instruments = new InstrumentService(sql, {
 const offerLimits = offerLimitsFromEnv(env);
 const limitPosture = describeLimits(offerLimits);
 
+const testReferencePrices = createLocalTestReferencePrices(process.env);
 const p2p: P2pService = new P2pService(sql, ledger, bus, {
   instruments,
   feeBps: env.P2P_FEE_BPS,
@@ -219,7 +222,8 @@ const p2p: P2pService = new P2pService(sql, ledger, bus, {
   // priced from a stale number. svc-trade owns pricing (§5.2) and supplies this
   // when its mark-price surface lands. A test stack may set a labelled TEST
   // price per pair (local-test-reference.ts); unset, there is none, as in production.
-  referencePrices: createLocalTestReferencePrices(process.env),
+  referencePrices: testReferencePrices,
+  priceMaxDeviationBps: parsePriceGuardBps(env.P2P_PRICE_MAX_DEVIATION_BPS),
 });
 
 // §0.9. Stage 1: self-only, refuses while any escrow is live, and names what
@@ -304,6 +308,7 @@ registerTestAgeDoor(app, {
   subjects: { take_quote: ageTakeQuote(sql) },
   installRawBody: false,
 });
+registerTestReferenceDoor(app, { source: testReferencePrices, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
 
 const moderationPublic = moderationOnPublicDoor(isModerationConfigured(moderatorUserIds));
 
@@ -389,6 +394,11 @@ async function sweep(): Promise<SweepPassHanded | null> {
       app.log.error({ err, sweep: 'offer_paused' }, 'p2p ad-paused notice sweep failed — makers may not be told yet');
       return { sent: 0, failures: [] };
     });
+    const guarded = await p2p.sweepPriceGuard(500).catch((err: unknown) => {
+      app.log.error({ err, sweep: 'price_guard' }, 'p2p price guard sweep failed — ads outside the band may still be listed');
+      return { hidden: 0, restored: 0 };
+    });
+    if (guarded.hidden > 0 || guarded.restored > 0) app.log.info(guarded, 'p2p price guard hid or restored ads');
     // Followed-trader notices (a new ad) the fast path did not hand over, on their own catch likewise.
     const followers = await p2p.sweepFollowerNotices(100).catch((err: unknown) => {
       app.log.error({ err, sweep: 'follower_notice' }, 'p2p followed-trader notice sweep failed — followers may not be told yet');

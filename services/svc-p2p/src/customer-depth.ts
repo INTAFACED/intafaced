@@ -38,7 +38,7 @@ export interface BoardOffer {
   autoReply: string;
   status: 'active' | 'paused' | 'closed';
   /** P-ads-merchant-18: the board lists active ads only, so this is null there unless a row says otherwise. */
-  pauseReason: 'method_removed' | null;
+  pauseReason: 'method_removed' | 'price_out_of_range' | null;
   /** P-ads-merchant-06: null on the board, which lists active ads only. */
   closeReason: 'by_you' | 'sold_out' | null;
   /** P-ads-merchant-07: public on the board, except a viewer's own private ads. */
@@ -217,7 +217,7 @@ interface BoardRow {
   taker_requirements?: unknown;
   auto_reply?: string;
   status: 'active' | 'paused' | 'closed';
-  pause_reason?: 'method_removed' | null;
+  pause_reason?: 'method_removed' | 'price_out_of_range' | null;
   close_reason?: 'by_you' | 'sold_out' | null;
   visibility?: 'public' | 'private';
   status_since?: Date;

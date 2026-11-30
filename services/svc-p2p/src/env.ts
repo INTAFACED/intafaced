@@ -171,6 +171,13 @@ const schema = serviceEnvSchema
       P2P_AD_MAX_METHODS: ownerInt,
 
       /**
+       * P-ads-merchant-03. How far an ad's price may sit from its pair's reference price, in basis points either way. An
+       * ad further away is hidden from the board with the reason `price_out_of_range`, and comes back once inside. Empty
+       * is unset: no band is published and no ad is hidden by it. Not a whole number from 1 to 10000 refuses to start.
+       */
+      P2P_PRICE_MAX_DEVIATION_BPS: z.string().optional(),
+
+      /**
        * P-ads-merchant-05. Compliance's content rules for an ad's terms: a JSON
        * object of rule class to the phrases an ad may not carry, for example
        * `{"messenger":["telegram"],"link":["https://"]}`. Empty means no list is

@@ -20,6 +20,7 @@ import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import { checkAccess, enabledFiat } from '@intafaced/config';
 import { asKycTier } from './posting-eligibility.js';
 import { formatAmount, mulBps, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
+import { resolvedAdPrice } from './price-guard.js';
 import {
   ActionApprovalConsumeError,
   consumeDisputeResolveApproval,
@@ -742,26 +743,29 @@ export function createP2pRouter(
       boardSettlements(page.offers),
     ]);
     // One reference read per floating pair on the page, never per row.
-    const references = new Map<string, Promise<string | null>>();
+    const references = new Map<string, Promise<Amount | null>>();
     const referenceFor = (asset: string, fiat: string) => {
       const key = `${asset}/${fiat}`;
       if (!references.has(key)) {
         references.set(
           key,
-          p2p
-            .referencePrice(asset, fiat)
-            .then((price) => (price === null ? null : formatAmount(price)))
-            // A feed that fails prices nothing: the floating ad says so, and the rest of the board still reads.
-            .catch(() => null),
+          p2p.referencePrice(asset, fiat).catch(() => null),
         );
       }
       return references.get(key)!;
+    };
+    const floatingPrices = async (offer: (typeof page.offers)[number]) => {
+      const reference = await referenceFor(offer.asset, offer.fiatCurrency);
+      return {
+        referencePrice: reference === null ? null : formatAmount(reference),
+        resolvedPrice: reference === null ? null : formatAmount(resolvedAdPrice(offer, reference)),
+      };
     };
     return {
       offers: await Promise.all(
         page.offers.map(async (offer) => ({
           ...toOfferOut(offer, counts.get(offer.id) ?? 0, settlements),
-          ...(offer.priceType === 'float' ? { referencePrice: await referenceFor(offer.asset, offer.fiatCurrency) } : {}),
+          ...(offer.priceType === 'float' ? await floatingPrices(offer) : {}),
         })),
       ),
       nextCursor: page.nextCursor,

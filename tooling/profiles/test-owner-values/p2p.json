@@ -41,6 +41,11 @@
       "value": "3",
       "note": "Most payment methods one ad may list; journeys list at most two, and J-p2p-03 #5 lists four and sees the cap refuse."
     },
+    "P2P_PRICE_MAX_DEVIATION_BPS": {
+      "service": "p2p",
+      "value": "1000",
+      "note": "How far an ad's price may sit from its pair's reference, either way (10%); every journey's ad sits within it of the TEST references, and J-p2p-03 #3 posts one further away and moves the reference to see ads hidden and restored."
+    },
     "P2P_POSTING_THRESHOLDS": {
       "service": "p2p",
       "value": "{\"EUR\":{\"minKycTier\":\"basic\",\"minCompletedOrders\":\"0\",\"minCompletionRatePct\":\"0\",\"maxOnlineAds\":\"100\"},\"GBP\":{\"minKycTier\":\"basic\",\"minCompletedOrders\":\"1\"},\"USD\":\"none\"}",

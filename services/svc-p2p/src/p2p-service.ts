@@ -117,6 +117,7 @@ import {
   type PriceType,
   type ReferencePriceSource,
 } from './pricing.js';
+import { adOutsideBand } from './price-guard.js';
 import { brokenRuleClass, type AdContentRules } from './ad-content-rules.js';
 import {
   AD_MAX_METHODS_SETTING,
@@ -475,6 +476,14 @@ interface BuyAdRange {
   price: Amount;
   minAmt: Amount;
   maxAmt: Amount;
+}
+
+/** P-ads-merchant-03: an ad whose price sits outside the owner's band around the reference does not come back on the board. */
+function outOfBand(maxBps: number | null): PricingError {
+  return new PricingError(
+    `This ad's price is more than ${maxBps ?? 0} basis points from the reference price, so it stays hidden until its price or the reference is back inside`,
+    'p2p.price_out_of_range',
+  );
 }
 
 /** P-ads-merchant-03: a floating ad with no reference for its pair cannot be priced, so it is not listed. */
@@ -932,6 +941,11 @@ export interface P2pServiceOptions {
    */
   adMaxMethods?: number | null;
   /**
+   * P-ads-merchant-03. How far an ad's price may sit from its pair's reference, in basis points (`P2P_PRICE_MAX_DEVIATION_BPS`),
+   * or null when the owner left it blank: no band, so no ad is hidden by it. Omitted is the same (tests).
+   */
+  priceMaxDeviationBps?: number | null;
+  /**
    * Whether the ad's maker may be the other side of a new order (svc-identity's account status). `index.ts`
    * always passes it, where no IDENTITY_URL refuses every take `p2p.counterparty_unverifiable`; omitted is a service
    * built without it (tests).
@@ -1006,7 +1020,7 @@ export interface OfferRecord {
   createdAt: Date;
 }
 
-export type OfferPauseReason = 'method_removed';
+export type OfferPauseReason = 'method_removed' | 'price_out_of_range';
 export type OfferVisibility = 'public' | 'private';
 
 /** P-ads-merchant-07: one share link as its maker sees it. The token itself is shown once, when it is made. */
@@ -1288,7 +1302,7 @@ const OfferRow = z.object({
   taker_requirements: z.unknown().optional(),
   auto_reply: z.string().optional(),
   status: z.enum(['active', 'paused', 'closed']),
-  pause_reason: z.enum(['method_removed']).nullable().optional(),
+  pause_reason: z.enum(['method_removed', 'price_out_of_range']).nullable().optional(),
   close_reason: z.enum(['by_you', 'sold_out']).nullable().optional(),
   visibility: z.enum(['public', 'private']).optional(),
   status_since: z.date().optional(),
@@ -1623,6 +1637,7 @@ export class P2pService {
   private readonly adContentRules: AdContentRules;
   private readonly postingThresholds: PostingThresholds | undefined;
   private readonly adMaxMethods: number | null | undefined;
+  private readonly priceMaxDeviationBps: number | null;
   private readonly counterpartyState: CounterpartyStatePort | undefined;
   private tradingEnabled: boolean;
 
@@ -1672,6 +1687,7 @@ export class P2pService {
     this.adContentRules = options.adContentRules ?? { status: 'absent' };
     this.postingThresholds = options.postingThresholds;
     this.adMaxMethods = options.adMaxMethods;
+    this.priceMaxDeviationBps = options.priceMaxDeviationBps ?? null;
     this.counterpartyState = options.counterpartyState;
   }
 
@@ -2538,6 +2554,12 @@ export class P2pService {
             : undefined,
       },
     );
+    const hiddenAtPost = await this.outsidePriceBand({
+      asset: input.asset,
+      fiatCurrency,
+      priceType: input.priceType,
+      price: input.price,
+    });
     const createHashValue = requestHash([
       input.makerId,
       input.side,
@@ -2603,16 +2625,17 @@ export class P2pService {
             INSERT INTO p2p.offers (
               id, maker_id, side, asset, fiat_currency, price_type, price,
               min_amt, max_amt, total_amt, remaining_amt, methods, terms, status, maker_tier, accepts_non_instant,
-              relisted_from, visibility, release_window_seconds, taker_requirements, auto_reply
+              relisted_from, visibility, release_window_seconds, taker_requirements, auto_reply, pause_reason
             )
             VALUES (
               ${offerId}, ${input.makerId}, ${input.side}, ${input.asset}, ${fiatCurrency},
               ${input.priceType}, ${formatAmount(input.price)}::numeric,
               ${formatAmount(input.minAmt)}::numeric, ${formatAmount(input.maxAmt)}::numeric,
               ${formatAmount(totalAmt)}::numeric, ${formatAmount(totalAmt)}::numeric,
-              ${tx.json((input.methods ?? []) as never)}, ${input.terms ?? ''}, 'active', ${makerTier},
+              ${tx.json((input.methods ?? []) as never)}, ${input.terms ?? ''}, ${hiddenAtPost ? 'paused' : 'active'}, ${makerTier},
               ${input.acceptsNonInstant === true}, ${input.relistedFrom ?? null}, ${input.visibility ?? 'public'},
-              ${releaseWindowSeconds}, ${takerRequirements === null ? null : tx.json(takerRequirements)}, ${autoReply}
+              ${releaseWindowSeconds}, ${takerRequirements === null ? null : tx.json(takerRequirements)}, ${autoReply},
+              ${hiddenAtPost ? 'price_out_of_range' : null}
             )
             RETURNING *
           `,
@@ -2626,7 +2649,7 @@ export class P2pService {
             });
           }
           // P-ads-merchant-22: the notices owed to this trader's followers, from the same commit as the ad.
-          await this.writeFollowerNotices(tx, rows[0]!);
+          if (!hiddenAtPost) await this.writeFollowerNotices(tx, rows[0]!);
           return { row: rows[0]! };
         },
         { isolation: 'read committed', maxAttempts: 1 },
@@ -3329,6 +3352,7 @@ export class P2pService {
     ) {
       throw noReference(preview.asset, preview.fiatCurrency, 'resumed');
     }
+    if (preview.status === 'paused' && (await this.outsidePriceBand(preview))) throw outOfBand(this.priceMaxDeviationBps);
     // P-ads-merchant-19: nor while it lists a method the operator made cash in person during the pause (a locked price).
     if (preview.status === 'paused') await this.assertFloatingAllowed({ priceType: preview.priceType, methods: preview.methods });
     // P-ads-merchant-18: a paused sell ad comes back only while one of its methods still has a live destination, read under
@@ -3433,7 +3457,7 @@ export class P2pService {
       if (methods.length === 0 || !methodAllowed(methods, instrument.method_id)) continue;
       const pauses = !sellOfferBoardable(methods, after);
       if (row.status === 'active') ads.push({ offerId: row.id, asset: row.asset, fiatCurrency: row.fiat_currency, pauses });
-      else if (pauses && row.pause_reason == null) stranded.push(row.id);
+      else if (pauses && (row.pause_reason == null || row.pause_reason === 'price_out_of_range')) stranded.push(row.id);
     }
     return { impact: { instrumentId, methodId: instrument.method_id, fiatCurrency: instrument.fiat_currency, ads }, stranded };
   }
@@ -3460,6 +3484,7 @@ export class P2pService {
             await tx`
               UPDATE p2p.offers SET pause_reason = 'method_removed', updated_at = now()
                WHERE id = ANY(${stranded}::uuid[]) AND maker_id = ${input.ownerId} AND status = 'paused'
+                 AND (pause_reason IS NULL OR pause_reason = 'price_out_of_range')
             `;
           }
           if (pausing.length === 0) return { header, notice: null };
@@ -6708,6 +6733,60 @@ export class P2pService {
   /** The reference at post or resume: a feed that fails reads as no price, as on the board, so the refusal stays typed. */
   private referenceOrNull(asset: string, fiatCurrency: string): Promise<Amount | null> {
     return this.referencePrice(asset, fiatCurrency).catch(() => null);
+  }
+
+  /** P-ads-merchant-03: whether the ad's price sits outside the owner's band around its pair's reference now. */
+  private async outsidePriceBand(ad: { asset: string; fiatCurrency: string; priceType: PriceType; price: Amount }): Promise<boolean> {
+    if (this.priceMaxDeviationBps === null) return false;
+    return adOutsideBand(ad, await this.referenceOrNull(ad.asset, ad.fiatCurrency), this.priceMaxDeviationBps);
+  }
+
+  /**
+   * P-ads-merchant-03 (J-p2p-03 #3): the price guard sweep. A listed ad whose price now sits outside the owner's band
+   * around its pair's reference (the reference moved, or the maker edited the price) is hidden with the reason
+   * `price_out_of_range`; an ad hidden for that reason that is back inside comes back on the board. One reference read
+   * per pair. A pair with no reference judges nothing, and no band published hides nothing. Each write re-checks the
+   * status it read, so a maker's own pause, close or edit at the same moment wins, and a rerun changes nothing.
+   */
+  async sweepPriceGuard(limit = 500): Promise<{ hidden: number; restored: number }> {
+    if (this.priceMaxDeviationBps === null) return { hidden: 0, restored: 0 };
+    const rows = OfferRow.array().parse(
+      await this.sql`
+      SELECT * FROM p2p.offers
+       WHERE status = 'active' OR (status = 'paused' AND pause_reason = 'price_out_of_range')
+       ORDER BY updated_at, id
+       LIMIT ${Math.max(1, Math.min(limit, 5000))}
+    `,
+    );
+    const references = new Map<string, Promise<Amount | null>>();
+    const hide: string[] = [];
+    const restore: string[] = [];
+    for (const row of rows) {
+      const offer = toOffer(row);
+      const pair = `${offer.asset}/${offer.fiatCurrency}`;
+      const read = references.get(pair) ?? this.referenceOrNull(offer.asset, offer.fiatCurrency);
+      references.set(pair, read);
+      const reference = await read;
+      if (reference === null) continue;
+      const outside = adOutsideBand(offer, reference, this.priceMaxDeviationBps);
+      if (offer.status === 'active' && outside) hide.push(offer.id);
+      else if (offer.status === 'paused' && !outside) restore.push(offer.id);
+    }
+    const hidden =
+      hide.length === 0
+        ? []
+        : await this.sql`
+        UPDATE p2p.offers SET status = 'paused', pause_reason = 'price_out_of_range', updated_at = now()
+         WHERE id = ANY(${hide}::uuid[]) AND status = 'active'
+        RETURNING id`;
+    const restored =
+      restore.length === 0
+        ? []
+        : await this.sql`
+        UPDATE p2p.offers SET status = 'active', pause_reason = NULL, updated_at = now()
+         WHERE id = ANY(${restore}::uuid[]) AND status = 'paused' AND pause_reason = 'price_out_of_range'
+        RETURNING id`;
+    return { hidden: hidden.length, restored: restored.length };
   }
 
   async releasedTradeCounts(offerIds: readonly string[]): Promise<Map<string, number>> {
