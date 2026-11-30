@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
+import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
@@ -143,6 +144,41 @@ describe('svc-p2p posting thresholds at post, and the posting checklist (P-ads-m
     });
     await p2p.closeOffer(first.id, MAKER);
     await expect(p2p.createOffer(ad('EUR'))).resolves.toMatchObject({ status: 'active' });
+  });
+
+  it('posts exactly one of two ads sent at the same moment against a quota of one (#11824)', async () => {
+    const p2p = service(parsePostingThresholds(JSON.stringify({ EUR: { maxOnlineAds: '1' } })));
+    // Hold every insert into the offers table, on a connection of its own, until both posts have counted and are
+    // waiting, so the two counts overlap on every run, not only when the timing happens to line up.
+    const side = postgres(db!.url, { max: 2, onnotice: () => undefined });
+    const waiting = async () =>
+      (
+        await side<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM pg_stat_activity
+         WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`
+      )[0]?.n ?? 0;
+    let held: { posts: Promise<PromiseSettledResult<unknown>[]> };
+    try {
+      // The posts are handed out in an object: the lock is released when this returns, before they can finish.
+      held = await side.begin(async (hold) => {
+        await hold`LOCK TABLE p2p.offers IN EXCLUSIVE MODE`;
+        const posts = Promise.allSettled([p2p.createOffer(ad('EUR')), p2p.createOffer(ad('EUR'))]);
+        // Each look is one round trip to the database; the bound only stops a hung run.
+        for (let look = 0; look < 5_000 && (await waiting()) < 2; look++);
+        expect(await waiting()).toBe(2);
+        return { posts };
+      });
+    } finally {
+      await side.end();
+    }
+    const results = await held.posts;
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const refused = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+    expect(refused?.reason).toMatchObject({
+      code: 'p2p.posting_threshold_not_met',
+      limit: { until: null, currency: 'EUR', check: 'online_ads', current: '1', required: '1' },
+    });
+    expect(await offers()).toHaveLength(1);
   });
 
   it('lists the region the router judged after the thresholds, and under "none", never for an unset fiat', async () => {
