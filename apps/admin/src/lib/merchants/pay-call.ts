@@ -81,6 +81,14 @@ function unwrapData(body: unknown): { found: boolean; data: unknown } {
   return { found: true, data: data && typeof data === 'object' && 'json' in data ? (data as { json: unknown }).json : data };
 }
 
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
+
 export async function payCall<T>(
   ctx: PayCallContext,
   procedure: string,
@@ -108,7 +116,13 @@ export async function payCall<T>(
     return { kind: 'unavailable', uncertain: method === 'POST', requestId: null };
   }
   const requestId = response.headers.get('x-request-id');
-  const body: unknown = await response.json().catch(() => null);
+  let text: string;
+  try {
+    text = await response.text();
+  } catch {
+    return { kind: 'unavailable', uncertain: method === 'POST', requestId };
+  }
+  const body = parseJson(text);
 
   if (!response.ok) {
     const { code, message, trpcCode } = unwrapError(body);
