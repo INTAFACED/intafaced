@@ -892,7 +892,6 @@ fn serve(
         &fetch,
     )?
     .with_factories(factories(env, &fetch)?)
-    // The run webhooks (J-agents-12 #5). Loopback over http is the URL guard's dev/test hatch only.
     // The TEST age door (J-agents-07 #4): open only with `TEST_AGE_DOOR=on` on a dev or test process; anything else
     // that is not off stops the start.
     .with_test_age(svc_agents::own::test_age::open(
@@ -910,6 +909,7 @@ fn serve(
             .then(|| timers::schedule_workers(env)),
         Some(log.clone()),
     ))
+    // The run webhooks (J-agents-12 #5). Loopback over http is the URL guard's dev/test hatch only.
     .with_webhooks(RunWebhooks::new(
         matches!(env.str("APP_ENV"), Some("dev" | "test"))
             && env.str("NODE_ENV") != Some("production"),

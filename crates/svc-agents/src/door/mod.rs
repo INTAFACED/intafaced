@@ -388,7 +388,6 @@ impl AgentsDoor {
         self
     }
 
-    /// The run webhooks, when wired.
     /// The due-run workers' ticks as the schedule timer runs them (off unless the binary starts that timer).
     pub fn with_schedule_pass(
         mut self,
@@ -408,6 +407,7 @@ impl AgentsDoor {
         &self.schedule_pass
     }
 
+    /// The run webhooks, when wired.
     pub fn webhooks(&self) -> Option<&crate::webhooks::RunWebhooks> {
         self.webhooks.as_ref()
     }
