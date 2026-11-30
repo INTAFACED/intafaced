@@ -2734,7 +2734,12 @@ describe('svc-p2p escrow', () => {
          WHERE user_id = ${MAKER}
       `;
 
-      const recount = readFileSync(join(drizzle, '20261130174341_p2p_reputation_seller_release_samples.sql'), 'utf8');
+      // Found by name, so on code without the migration nothing runs and the expectations below fail on their own.
+      const recount =
+        readdirSync(drizzle)
+          .filter((f) => f.endsWith('_p2p_reputation_seller_release_samples.sql'))
+          .map((f) => readFileSync(join(drizzle, f), 'utf8'))
+          .join('\n') || 'SELECT 1';
       await sql.unsafe(recount);
 
       expect(await p2p.reputationOf(TAKER)).toMatchObject({
