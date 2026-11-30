@@ -373,7 +373,10 @@ test('J-p2p-03 #5 methods over the owner cap refuse; a taker below the requireme
   const autoReply = `TEST auto-reply ${reqMarker}: thanks, I release within ten minutes of your payment.`;
   await openPostAd(page);
   await fillAd(page, notes);
-  await page.getByTestId('offer-form').getByLabel('Auto-reply (optional)', { exact: true }).fill(autoReply);
+  await page
+    .getByTestId('offer-form')
+    .getByLabel(/^Auto-reply \(optional\)/)
+    .fill(autoReply);
   const requirements = page.getByTestId('offer-requirements');
   await expect(requirements, 'the form has no counterparty requirements yet (P-ads-merchant-04)').toBeVisible(UNBUILT);
   await requirements.getByLabel('Fewest finished orders', { exact: true }).fill('1');
