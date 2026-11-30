@@ -13,7 +13,7 @@ import { afterAll, beforeAll } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
 import { verifyServiceHeaders } from '@intafaced/contracts';
-import { MemoryLedger, parseAmount as amt, recipes, type LedgerClient } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
 import { describeMoneyDoor, type MoneyDoorScenario } from '@intafaced/ledger-client/testing/saga';
 import { createLedgerClient, tokenLedgerOver, type TokenLedger } from './ledger-client.js';
 import { TokenError, TokenService } from './token-service.js';

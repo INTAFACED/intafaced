@@ -16,7 +16,6 @@ import {
   houseFees,
   rewardsEngine,
   userAvailable,
-  type PostRequest,
   type LedgerClient,
   type LedgerTx,
 } from '@intafaced/ledger-client';
