@@ -16,7 +16,7 @@ import { recoveryClaimCopy } from '../recovery-claim-copy';
 import { AccountHome } from './AccountHome';
 import { OnboardingBanner } from './OnboardingBanner';
 import { isHiddenPath } from '../../../app/feature-registry';
-import { bankPath } from '../../../app/bank-table';
+import { bankPath } from '../../../app/rooms/money';
 
 const bankServices = [
   { href: bankPath('spaces'), label: 'nav.spaces', note: 'overview.spaces.note' },

@@ -54,7 +54,7 @@ test('a file writing out five or more Bank rooms fires at each address, and name
   });
   assert.deepEqual(countOf(diagnostics, RULE).files, { [PAST]: 8, 'apps/customer/src/features/money/overview.tsx': 5 });
   for (const d of diagnostics.filter((x) => x.code === 'garden(no-bank-list)'))
-    assert.match(d.message, /Bank rooms this file lists by hand: .*app\/bank-table\.ts.*bankPath/u);
+    assert.match(d.message, /Bank rooms this file lists by hand: .*app\/rooms\/money\.ts.*bankPath/u);
 });
 
 test('four rooms, bankPath links, the table, tests and other apps stay quiet', skip, () => {
@@ -62,7 +62,7 @@ test('four rooms, bankPath links, the table, tests and other apps stay quiet', s
   const diagnostics = lint({
     'apps/customer/src/app/menus.ts': ['export const items = [', ...['transfers', 'spaces', 'cards', 'earn'].map(row), '];'].join('\n'),
     'apps/customer/src/app/links.ts': "export const items = ['transfers', 'spaces', 'cards', 'earn', 'loans'].map((k) => bankPath(k));",
-    'apps/customer/src/app/bank-table.ts': five,
+    'apps/customer/src/app/rooms/money.ts': five,
     'apps/customer/src/app/menus.test.ts': five,
     'apps/admin/src/menus.ts': five,
   });

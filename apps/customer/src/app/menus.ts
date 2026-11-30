@@ -2,7 +2,7 @@ import type { Door } from './navigation';
 import { defaultDeskPair, findRoom, roomDescription, roomTitle, tradeTabHref } from './navigation';
 import type { UiLocale } from '../shared/i18n';
 import { isHiddenPath } from './feature-registry';
-import { bankPath } from './bank-table';
+import { bankPath } from './rooms/money';
 import type { ShellIconName } from './icons';
 import type { shellCopy } from './shell-copy';
 

@@ -1,5 +1,5 @@
 import { isHiddenPath } from '../../../app/feature-registry';
-import { bankPath } from '../../../app/bank-table';
+import { bankPath } from '../../../app/rooms/money';
 
 /** The Bank's nine rooms, in the order its navigation lists them, with the copy key of each one's name. */
 export const bankRooms = ['Overview', 'Spaces', 'Transfers', 'Earn', 'Loans', 'Cards', 'Ramps', 'Analytics', 'Business'] as const;

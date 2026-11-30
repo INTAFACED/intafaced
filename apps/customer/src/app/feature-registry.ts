@@ -1,6 +1,6 @@
 import { betaAccess, betaHides, betaRooms, type BetaNeed } from './beta-volt';
 import { hasPattern, matchPath } from './path-match';
-import { bankFeatures } from './bank-table';
+import { bankFeatures } from './rooms/money';
 
 /**
  * One row per feature that is still to be confirmed live (UI-SPEC 3.4), with the reason and what unlocks it.
@@ -153,7 +153,7 @@ export const features: readonly Feature[] = [
     unlock: 'scheduler flag + review',
     tab: 'money',
   },
-  // The Bank's rows: their one table is bank-table.ts.
+  // The Bank's rows: their one table is in rooms/money.ts.
   ...bankFeatures,
   {
     id: 'margin-futures-options',

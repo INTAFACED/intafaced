@@ -88,7 +88,7 @@ import { StatementLetters, TaxStatements } from './StatementExtras';
 import { statementCentreCopy } from './statement-centre-copy';
 import { bankLabels } from './bank-frame/bank-rooms';
 import { BankTabs } from './bank-frame/BankFrame';
-import { bankPath, bankRoomAt, type BankRoomId } from '../../app/bank-table';
+import { bankPath, bankRoomAt, type BankRoomId } from '../../app/rooms/money';
 import {
   BANK_TRANSFERS_CANCEL,
   BANK_TRANSFERS_LIST_SCHEDULES,
@@ -764,7 +764,7 @@ function CashOutRoom() {
   );
 }
 type BankScreen = (props: { search: string; open: (spec: ActionSpec) => void }) => React.ReactNode;
-/** The screen each Bank room draws: a key for every room of the one table (app/bank-table.ts), and no other. */
+/** The screen each Bank room draws: a key for every room of the one table (app/rooms/money.ts), and no other. */
 const bankScreens: Record<BankRoomId, BankScreen> = {
   overview: () => <BankOverview />,
   spaces: ({ open, search }) => <SpacesRoom open={open} search={search} />,
