@@ -4276,7 +4276,7 @@
               "properties": {
                 "id": {
                   "type": "string",
-                  "enum": ["kyc_tier", "completed_orders", "completion_rate"]
+                  "enum": ["kyc_tier", "completed_orders", "completion_rate", "online_ads", "jurisdiction"]
                 },
                 "state": {
                   "type": "string",
@@ -5769,7 +5769,8 @@
         "p2p.offer_not_found": "NOT_FOUND",
         "p2p.offer_private": "NOT_FOUND",
         "p2p.share_link_revoked": "CONFLICT",
-        "p2p.share_link_expired": "CONFLICT"
+        "p2p.share_link_expired": "CONFLICT",
+        "p2p.blocked": "FORBIDDEN"
       },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",

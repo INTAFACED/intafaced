@@ -16,8 +16,8 @@
 //! `chargeCollect`), `recipes/index.ts` `feeCharge`'s (its asset mode), `bank.ts` `bankTransfer`'s and its earn
 //! recipes' (`earnDeposit`, `earnWithdraw`, `earnPoolFund`, `earnInterest`), its business approvals and payroll,
 //! `pay-received-hold.ts`'s, `loans.ts`'s, and `recipes/index.ts`'s `deposit`, `withdrawHold`, `withdrawSettle`,
-//! `withdrawReverse`, `rewardPay` and `sweepFeesToRewards` (svc-bank's ramps, card holds and cashback), held to them
-//! case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
+//! `withdrawReverse`, `rewardPay` and `sweepFeesToRewards` (svc-bank's ramps, card holds and cashback), and
+//! `staff-hold.ts`'s (svc-ops' staff holds), held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
 //! caller).
 
 use service_kit::json::Json;
@@ -30,7 +30,7 @@ use crate::posting::Posting;
 use crate::posting::gate::{Caller, grant_for};
 
 /// `POST_RECIPE_NAMES`: the recipes the door posts, in the record's order.
-pub const NAMES: [&str; 30] = [
+pub const NAMES: [&str; 33] = [
     "academyPurchase",
     "academyPurchaseRefund",
     "feeCharge",
@@ -61,6 +61,9 @@ pub const NAMES: [&str; 30] = [
     "withdrawReverse",
     "rewardPay",
     "sweepFeesToRewards",
+    "staffHoldPlace",
+    "staffHoldRelease",
+    "staffHoldConfirm",
 ];
 
 /// `ACADEMY_PURCHASE_MODULE`.
@@ -292,6 +295,9 @@ fn build(named: &str, input: &Json) -> Result<Request, String> {
         "withdrawHold" | "withdrawSettle" | "withdrawReverse" => return withdraw(named, input),
         "rewardPay" => return reward_pay(input),
         "sweepFeesToRewards" => return sweep_fees_to_rewards(input),
+        "staffHoldPlace" | "staffHoldRelease" | "staffHoldConfirm" => {
+            return staff_hold(named, input);
+        }
         _ => {}
     }
     // `parseAmount(i.amount)` runs before the recipe, so a figure the book cannot hold is refused first.
@@ -1647,7 +1653,7 @@ fn reward_pay(input: &Json) -> Result<Request, String> {
     })
 }
 
-/// `sweepFeesToRewards`: a module's fee revenue into the rewards engine (the record takes only `bank`'s).
+/// `sweepFeesToRewards`: a module's fee revenue into the rewards engine (svc-bank's `bank`, or an affiliate fee's own module).
 fn sweep_fees_to_rewards(input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
     require_positive("fee sweep amount", amount)?;
@@ -1666,5 +1672,178 @@ fn sweep_fees_to_rewards(input: &Json) -> Result<Request, String> {
             leg(house_fees_account(source, asset_id), "credit", amount),
             leg(rewards_engine(asset_id), "debit", amount),
         ],
+    })
+}
+
+// ── svc-ops' staff holds (`staff-hold.ts`) ─────────────────────────────────────────────────────────────────────────
+
+/// `requireSequence`: a stored number, a positive decimal integer, so `:` can never reach a key.
+fn staff_sequence<'a>(input: &'a Json, name: &str) -> Result<&'a str, String> {
+    let value = field(input, name);
+    let b = value.as_bytes();
+    if b.first().is_some_and(|c| (b'1'..=b'9').contains(c)) && b.iter().all(u8::is_ascii_digit) {
+        Ok(value)
+    } else {
+        Err(format!(
+            "{name} must be a positive integer from a stored sequence"
+        ))
+    }
+}
+
+/// `requireText` in `staff-hold.ts`: present and not blank, trimmed.
+fn staff_text<'a>(value: &'a str, name: &str) -> Result<&'a str, String> {
+    let value = js_trim(value);
+    if value.is_empty() {
+        return Err(format!("{name} is required for a staff hold"));
+    }
+    Ok(value)
+}
+
+/// `EXPIRY_PATTERN`: `YYYY-MM-DDTHH:MM:SS`, then up to six fraction digits, then `Z`.
+fn is_staff_expiry(s: &str) -> bool {
+    let b = s.as_bytes();
+    let digits =
+        |r: std::ops::Range<usize>| b.get(r).is_some_and(|d| d.iter().all(u8::is_ascii_digit));
+    let at = |i: usize, c: u8| b.get(i) == Some(&c);
+    if b.len() < 20
+        || !(digits(0..4)
+            && at(4, b'-')
+            && digits(5..7)
+            && at(7, b'-')
+            && digits(8..10)
+            && at(10, b'T')
+            && digits(11..13)
+            && at(13, b':')
+            && digits(14..16)
+            && at(16, b':')
+            && digits(17..19))
+    {
+        return false;
+    }
+    match b.len() - 20 {
+        0 => at(19, b'Z'),
+        n @ 2..=7 => at(19, b'.') && digits(20..19 + n) && at(19 + n, b'Z'),
+        _ => false,
+    }
+}
+
+/// `CONFIRM_ACCOUNT_PATTERN`: a lowercase letter, then up to 62 lowercase letters, digits and dashes.
+fn is_confirm_account(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() <= 63
+        && b.first().is_some_and(u8::is_ascii_lowercase)
+        && b.iter()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
+}
+
+/// `staffHoldPlace`, `staffHoldRelease` and `staffHoldConfirm`, the amounts made the recipe's numbers first
+/// (`parseAmount(i.amount)`, then `parseAmount(i.heldRemaining)`). Place moves the customer's available into the
+/// hold's own pot `ops:hold:<holdNo>`; a release moves part or all of it back; a confirm moves the whole remainder to
+/// the owner-named `ops:hold-confirm:<slug>`.
+fn staff_hold(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    match named {
+        "staffHoldPlace" => require_positive("staff hold amount", amount)?,
+        "staffHoldRelease" => require_positive("staff hold release amount", amount)?,
+        _ => {
+            let held = parse_amount(field(input, "heldRemaining"))?;
+            require_positive("staff hold confirm amount", amount)?;
+            require_positive("held remaining", held)?;
+            if amount != held {
+                return Err(
+                    "ops.hold_amount_exceeds_remaining: a staff hold confirm moves exactly what is still held"
+                        .to_owned(),
+                );
+            }
+        }
+    }
+    // `pots(input)`.
+    let hold_no = staff_sequence(input, "holdNo")?;
+    let user_id = staff_text(field(input, "userId"), "userId")?;
+    let asset_id = staff_text(field(input, "assetId"), "assetId")?;
+    let pot = purposed(
+        "user",
+        user_id,
+        asset_id,
+        "hold",
+        &format!("ops:hold:{hold_no}"),
+    );
+    let mine = available("user", user_id, asset_id);
+    let mut meta = vec![("holdNo".to_owned(), Json::str(hold_no))];
+    let (key, reason, entries) = match named {
+        "staffHoldPlace" => (
+            format!("ops:hold:{hold_no}"),
+            "ops.hold.placed",
+            vec![leg(mine, "credit", amount), leg(pot, "debit", amount)],
+        ),
+        "staffHoldRelease" => {
+            let release_no = staff_sequence(input, "releaseNo")?;
+            meta.push(("releaseNo".to_owned(), Json::str(release_no)));
+            // `releaseCause`.
+            let cause = input.get("cause").cloned().unwrap_or(Json::Null);
+            match field(&cause, "kind") {
+                "expiry" => {
+                    let expires_at = field(&cause, "expiresAt");
+                    if !is_staff_expiry(expires_at) {
+                        return Err(
+                            "an expiry release carries the stored expiry instant (ISO 8601, UTC)"
+                                .to_owned(),
+                        );
+                    }
+                    meta.push(("cause".to_owned(), Json::str("expiry")));
+                    meta.push(("expiresAt".to_owned(), Json::str(expires_at)));
+                }
+                "approval" => {
+                    let approval_id = staff_text(field(&cause, "approvalId"), "approvalId")?;
+                    meta.push(("cause".to_owned(), Json::str("approval")));
+                    meta.push(("approvalId".to_owned(), Json::str(approval_id)));
+                }
+                _ => {
+                    return Err(
+                        "a staff hold release names its cause: a second approver or the expiry worker"
+                            .to_owned(),
+                    );
+                }
+            }
+            (
+                format!("ops:hold-release:{hold_no}:{release_no}"),
+                "ops.hold.released",
+                vec![leg(pot, "credit", amount), leg(mine, "debit", amount)],
+            )
+        }
+        _ => {
+            let attempt = staff_sequence(input, "attempt")?;
+            let approval_id = staff_text(field(input, "approvalId"), "approvalId")?;
+            let confirm_account = field(input, "confirmAccount");
+            if !is_confirm_account(confirm_account) {
+                return Err(
+                    "confirmAccount must be the owner-named slug (lowercase letters, digits and dashes)"
+                        .to_owned(),
+                );
+            }
+            meta.push(("attempt".to_owned(), Json::str(attempt)));
+            meta.push(("approvalId".to_owned(), Json::str(approval_id)));
+            meta.push(("confirmAccount".to_owned(), Json::str(confirm_account)));
+            let destination = available(
+                "module",
+                &format!("ops:hold-confirm:{confirm_account}"),
+                asset_id,
+            );
+            (
+                format!("ops:hold-confirm:{hold_no}:{attempt}"),
+                "ops.hold.confirmed",
+                vec![
+                    leg(pot, "credit", amount),
+                    leg(destination, "debit", amount),
+                ],
+            )
+        }
+    };
+    Ok(Request {
+        idempotency_key: key,
+        module: "ops".to_owned(),
+        reason: reason.to_owned(),
+        meta,
+        entries,
     })
 }

@@ -1802,6 +1802,7 @@ export class TokenService {
     const existingHeader = await this.readYieldWindowHeader(this.sql, windowId);
     if (existingHeader !== null) {
       this.assertWindowTotal(windowId, existingHeader, total);
+      await this.assertSameSources(this.sql, windowId, byModule);
       return { rows: await this.readYieldPlan(this.sql, windowId), skipped: 0 };
     }
 
@@ -1816,6 +1817,7 @@ export class TokenService {
         const racedHeader = await this.readYieldWindowHeader(tx, windowId);
         if (racedHeader !== null) {
           this.assertWindowTotal(windowId, racedHeader, total);
+          await this.assertSameSources(tx, windowId, byModule);
           return { rows: await this.readYieldPlan(tx, windowId), skipped: 0 };
         }
 
@@ -1910,13 +1912,32 @@ export class TokenService {
   }
 
   async claimedYieldSources(windowId: string): Promise<Array<{ module: string; amount: Amount }> | null> {
+    return this.readYieldSources(this.sql, windowId);
+  }
+
+  private async readYieldSources(sql: Queryable, windowId: string): Promise<Array<{ module: string; amount: Amount }> | null> {
     const rows = YieldSourceRow.array().parse(
-      await this.sql`
+      await sql`
         SELECT module, amount::text AS amount FROM token.yield_window_sources WHERE window_id = ${windowId} ORDER BY module ASC
       `,
     );
     if (rows.length === 0) return null;
     return rows.map((r) => ({ module: r.module, amount: parseAmount(r.amount) }));
+  }
+
+  private async assertSameSources(sql: Queryable, windowId: string, byModule: ReadonlyMap<string, Amount>): Promise<void> {
+    const claimed = await this.readYieldSources(sql, windowId);
+    if (claimed === null) return;
+    const same = claimed.length === byModule.size && claimed.every((c) => byModule.get(c.module) === c.amount);
+    if (!same) {
+      const named = [...byModule].map(([module, amount]) => `${module} ${formatAmount(amount)}`).join(', ');
+      const held = claimed.map((c) => `${c.module} ${formatAmount(c.amount)}`).join(', ');
+      throw new TokenError(
+        `Window ${windowId} was already claimed from ${held} ${this.assetId}, but this call names ${named} — a re-run must ` +
+          `sweep the same fee pots for the same amounts. Use a new window id for other revenue`,
+        'token.yield_window_mismatch',
+      );
+    }
   }
 
   private async readYieldWindowHeader(sql: Queryable, windowId: string): Promise<Amount | null> {

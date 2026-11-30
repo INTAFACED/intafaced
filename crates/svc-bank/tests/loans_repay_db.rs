@@ -1916,3 +1916,28 @@ fn reading_a_stored_number_keeps_that_number_including_0() {
         amt("12.5")
     );
 }
+
+/// A repayment that settled but whose collateral read then failed leaves the debt at zero, the collateral held and no
+/// release row; recovery still closes the loan and returns the collateral (#10221).
+#[test]
+fn recovery_closes_a_paid_loan_after_the_collateral_read_failed() {
+    let Some(k) = kit() else { return };
+    let loan = open_plain(&k);
+    let event = uuid();
+
+    k.ledger.reads_down(true);
+    let failure = repay(&k, &loan.id, "5000", &event);
+    k.ledger.reads_down(false);
+    assert!(failure.is_err());
+    assert_eq!(
+        status_of(&k, "loan_repayments", &event).0.as_deref(),
+        Some("settled")
+    );
+    assert_eq!(k.debt(&loan.id).total, Amount::ZERO);
+    assert_eq!(collateral(&k, &loan), "1");
+
+    recover(&k);
+    assert_eq!(k.status(&loan.id), "repaid");
+    assert_eq!(collateral(&k, &loan), "0");
+    assert_eq!(posts(&k, "loanRepay", &loan.id), 1);
+}

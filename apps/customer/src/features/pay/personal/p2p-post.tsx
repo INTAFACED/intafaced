@@ -126,8 +126,7 @@ function PostingChecks({ pay, fiatCurrency }: { pay: PersonalPayApi; fiatCurrenc
         <ul className="lt-points">
           {checks.map((check) => (
             <li key={check.id} data-check={check.id} data-state={check.state}>
-              <strong>{t(CHECK_LABEL[check.id])}</strong> · {t(STATE_LABEL[check.state])}.{' '}
-              {t('checkValues', { current: checkValue(t, check, check.current), required: checkValue(t, check, check.required) })}
+              <strong>{t(CHECK_LABEL[check.id])}</strong> · {t(STATE_LABEL[check.state])}. {checkSentence(t, check)}
             </li>
           ))}
         </ul>
@@ -141,15 +140,27 @@ const CHECK_LABEL = {
   kyc_tier: 'checkKycTier',
   completed_orders: 'checkCompletedOrders',
   completion_rate: 'checkCompletionRate',
+  online_ads: 'checkOnlineAds',
+  jurisdiction: 'checkJurisdiction',
 } as const;
 const STATE_LABEL = { met: 'checkMet', not_met: 'checkNotMet', unknown: 'checkUnknown' } as const;
 
+type PostT = ReturnType<typeof postCopy.useCopy>['t'];
+
 /** A check's value in words: the level by name, the rate as a percent. */
-function checkValue(t: ReturnType<typeof postCopy.useCopy>['t'], check: Check, value: string | null): string {
+function checkValue(t: PostT, id: Check['id'], value: string | null): string {
   if (value === null) return t('checkNoValue');
-  if (check.id === 'kyc_tier' && value in LEVEL_LABEL) return t(LEVEL_LABEL[value as keyof typeof LEVEL_LABEL]);
-  if (check.id === 'completion_rate') return `${value}%`;
+  if (id === 'kyc_tier' && value in LEVEL_LABEL) return t(LEVEL_LABEL[value as keyof typeof LEVEL_LABEL]);
+  if (id === 'completion_rate') return `${value}%`;
   return value;
+}
+
+/** Both numbers of a check: the quota as open now and at most, the region by name, the rest as yours and needed. */
+function checkSentence(t: PostT, check: Check): string {
+  if (check.id === 'jurisdiction')
+    return t(check.state === 'met' ? 'checkRegionMet' : 'checkRegionNotMet', { region: check.current ?? t('checkNoValue') });
+  const values = { current: checkValue(t, check.id, check.current), required: checkValue(t, check.id, check.required) };
+  return t(check.id === 'online_ads' ? 'checkQuotaValues' : 'checkValues', values);
 }
 
 /** The advertiser terms, read in full and accepted for the exact version svc-p2p published. */
@@ -290,6 +301,8 @@ export function OfferSummary({
   const band =
     failure?.code === 'p2p.verification_order_max' || failure?.code === 'p2p.verification_order_min' ? failure.p2pLimit : undefined;
   const ruleClass = failure?.code === 'p2p.content_rule_violation' ? failure.p2pLimit?.ruleClass : undefined;
+  const unmet = failure?.code === 'p2p.posting_threshold_not_met' ? failure.p2pLimit : undefined;
+  const unsetFiat = failure?.code === 'p2p.config_unset' ? failure.p2pLimit?.currency : undefined;
   const refused = refusalKey(failure);
   return (
     <section className="lt-stack" data-testid="offer-summary" aria-label={t('summaryTitle')}>
@@ -327,6 +340,19 @@ export function OfferSummary({
       ) : ruleClass ? (
         <p data-testid="failure" className="lt-refusal" role="alert">
           {t('refusedContentClass', { rule: ruleClass.replaceAll('_', ' ') })}
+        </p>
+      ) : unmet?.check && unmet.check in CHECK_LABEL && unmet.required ? (
+        <p data-testid="failure" className="lt-refusal" role="alert">
+          {t('refusedThresholdCheck', {
+            check: t(CHECK_LABEL[unmet.check as Check['id']]),
+            fiat: input.fiatCurrency,
+            current: checkValue(t, unmet.check as Check['id'], unmet.current ?? null),
+            required: checkValue(t, unmet.check as Check['id'], unmet.required),
+          })}
+        </p>
+      ) : unsetFiat ? (
+        <p data-testid="failure" className="lt-refusal" role="alert">
+          {t('refusedConfigFiat', { fiat: unsetFiat })}
         </p>
       ) : refused ? (
         <p data-testid="failure" className="lt-refusal" role="alert">

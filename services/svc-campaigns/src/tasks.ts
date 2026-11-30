@@ -824,8 +824,10 @@ export class TaskService {
     if (holdSeconds === null) throw new CampaignsError('campaigns.hold_period_unset', 'This campaign has no hold period set');
     const terms = lockTermsOf(tasks);
     const now = this.now();
-    // Withheld when its hold ended: it was claimed inside the window and served its hold, so neither applies again.
-    const served = existing?.state === 'withheld' && existing.hold_until !== null;
+    // Withheld with a hold: claimed inside the window, so the window never applies again; it keeps what is left of the hold.
+    const kept = existing?.state === 'withheld' ? existing.hold_until : null;
+    const served = kept !== null;
+    const holdLeft = kept !== null && kept > now ? kept : null;
     const closes = new Date(completion.completed_at.getTime() + tasks.claimWindowSeconds * 1000);
     if (!served && now >= closes) {
       await this.write(row, input.accountId, key, 'forfeited', 'campaigns.claim_expired', null, terms);
@@ -841,7 +843,7 @@ export class TaskService {
       const made = await this.write(row, input.accountId, key, 'withheld', `account.${who.status}`, null, terms);
       return { reward: await this.record(made.intent), created: made.created };
     }
-    const holdUntil = holdSeconds > 0 && !served ? new Date(now.getTime() + holdSeconds * 1000) : null;
+    const holdUntil = served ? holdLeft : holdSeconds > 0 ? new Date(now.getTime() + holdSeconds * 1000) : null;
     // A reward INTAFACED owes is owed at its claim; its hold only delays the payment to the customer's own wallet, and
     // the account check at hold end (checkOwedHolds) gates that payment.
     if (holdUntil && !owesReward({ form: terms.form, asset: row.reward_asset ?? '' })) {
@@ -1191,9 +1193,11 @@ export class TaskService {
     if (existing && existing.state !== 'withheld') return { reward: await this.record(existing), created: false };
     if (!this.saga) throw new CampaignsError('campaigns.reward_saga_unwired', 'Rewards cannot be paid: the ledger is not connected');
     const now = this.now();
-    // Withheld when its hold ended: it was claimed inside the window and served its hold, so neither applies again, and it
-    // keeps the terms it was claimed under.
-    const served = existing?.state === 'withheld' && existing.hold_until !== null;
+    // Withheld with a hold: claimed inside the window, so the window never applies again, and it keeps the terms it was
+    // claimed under and what is left of the hold.
+    const kept = existing?.state === 'withheld' ? existing.hold_until : null;
+    const served = kept !== null;
+    const holdLeft = kept !== null && kept > now ? kept : null;
     const window = welcomeWindowOf(account.signed_up_at, campaign.tasks, now);
     if (!served) {
       if (window.state === 'unset') throw new CampaignsError('campaigns.window_unset', 'This welcome checklist has no window set');
@@ -1223,7 +1227,7 @@ export class TaskService {
       const made = await this.write(row, account.account_id, key, 'withheld', `account.${who.status}`, null, terms, period);
       return { reward: await this.record(made.intent), created: made.created };
     }
-    const until = holdSeconds > 0 && !served ? new Date(now.getTime() + holdSeconds * 1000) : null;
+    const until = served ? holdLeft : holdSeconds > 0 ? new Date(now.getTime() + holdSeconds * 1000) : null;
     // A reward INTAFACED owes is owed at its claim; its hold only delays the payment to the customer's own wallet, and
     // the account check at hold end (checkOwedHolds) gates that payment.
     if (until && !owesReward({ form: terms.form, asset: terms0.asset })) {

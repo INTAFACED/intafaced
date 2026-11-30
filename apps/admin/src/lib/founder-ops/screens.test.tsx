@@ -179,7 +179,7 @@ describe('fraud read validation and rendering', () => {
           readAt: now.toISOString(),
           userId: USER,
           expiresAt: session.expiresAt,
-          fraud: { kind: 'unavailable', requestId: 'request-test' },
+          fraud: { kind: 'unavailable', uncertain: false, requestId: 'request-test' },
         }}
         path="/fraud"
       />,

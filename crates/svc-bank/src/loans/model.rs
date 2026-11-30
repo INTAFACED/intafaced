@@ -129,6 +129,36 @@ pub fn loan_cols(l: &str) -> String {
 /// How many columns [`loan_cols`] selects.
 pub const LOAN_COL_COUNT: usize = 15;
 
+/// Every open loan, oldest first, read `batch` at a time: each page starts after the last loan the one before it
+/// returned (`opened_at`, then `id`), so a job that walks the pages reaches every open loan, not only the first batch.
+pub fn open_loans(c: &mut impl GenericClient, batch: i64) -> Result<Vec<Loan>, Refusal> {
+    let mut out: Vec<Loan> = Vec::new();
+    loop {
+        let after = out.last().map(|l| l.id.clone());
+        let page = c
+            .query(
+                &format!(
+                    "SELECT {} FROM bank.loans
+                      WHERE status IN ('active', 'margin_call', 'liquidating')
+                        AND ($2::text IS NULL
+                          OR (opened_at, id) > (SELECT opened_at, id FROM bank.loans WHERE id = $2::text::uuid))
+                      ORDER BY opened_at ASC, id ASC LIMIT $1",
+                    loan_cols("")
+                ),
+                &[&batch, &after],
+            )
+            .map_err(|e| pg(&e))?
+            .iter()
+            .map(Loan::from_row)
+            .collect::<Result<Vec<_>, _>>()?;
+        let full = i64::try_from(page.len()).unwrap_or(i64::MAX) >= batch;
+        out.extend(page);
+        if !full {
+            return Ok(out);
+        }
+    }
+}
+
 impl Loan {
     /// `toLoan`.
     pub fn from_row(r: &Row) -> Result<Loan, Refusal> {
@@ -205,25 +235,25 @@ pub fn product(c: &mut impl GenericClient, id: &str) -> Result<Product, Refusal>
     })
 }
 
-/// `outstanding`: one aggregate over the write-once tables, interest and principal kept apart, each clamped at zero.
-/// An insured shortfall counts only once its bad-debt post is recorded (B-01).
-pub fn outstanding(c: &mut impl GenericClient, loan_id: &str) -> Result<Debt, Refusal> {
-    let rows = c
-        .query(
-            "WITH drawn AS (
-               SELECT principal FROM bank.loans WHERE id = $1::text::uuid
+/// `debtSql`: the one aggregate a loan's debt is read by, for the loan named by `id` (a parameter or an outer column),
+/// interest and principal kept apart, each clamped at zero. An insured shortfall counts only once its bad-debt post is
+/// recorded (B-01). `id` is written into the SQL as is: pass only a bind placeholder or a column name, never a value.
+pub fn debt_sql(id: &str) -> String {
+    format!(
+        "WITH drawn AS (
+               SELECT principal FROM bank.loans WHERE id = {id}
              ),
              accrued AS (
                SELECT COALESCE(SUM(interest_amount), 0) AS v
-                 FROM bank.loan_interest_accruals WHERE loan_id = $1::text::uuid
+                 FROM bank.loan_interest_accruals WHERE loan_id = {id}
              ),
              adjusted AS (
                SELECT COALESCE(SUM(amount), 0) AS v
-                 FROM bank.loan_adjustments WHERE loan_id = $1::text::uuid AND kind = 'interest_correction'
+                 FROM bank.loan_adjustments WHERE loan_id = {id} AND kind = 'interest_correction'
              ),
              repaid AS (
                SELECT COALESCE(SUM(principal_amount), 0) AS p, COALESCE(SUM(interest_amount), 0) AS i
-                 FROM bank.loan_repayments WHERE loan_id = $1::text::uuid AND status = 'settled'
+                 FROM bank.loan_repayments WHERE loan_id = {id} AND status = 'settled'
              ),
              seized AS (
                SELECT COALESCE(SUM(principal_repaid), 0) AS p, COALESCE(SUM(interest_repaid), 0) AS i,
@@ -233,12 +263,23 @@ pub fn outstanding(c: &mut impl GenericClient, loan_id: &str) -> Result<Debt, Re
                           ELSE 0
                         END
                       ), 0) AS s
-                 FROM bank.loan_liquidations WHERE loan_id = $1::text::uuid AND status = 'settled'
+                 FROM bank.loan_liquidations WHERE loan_id = {id} AND status = 'settled'
              )
              SELECT
-               GREATEST((SELECT principal FROM drawn) - repaid.p - seized.p - seized.s, 0)::text AS principal,
-               GREATEST(accrued.v + adjusted.v - repaid.i - seized.i, 0)::text AS interest
-               FROM accrued, adjusted, repaid, seized",
+               GREATEST((SELECT principal FROM drawn) - repaid.p - seized.p - seized.s, 0) AS principal,
+               GREATEST(accrued.v + adjusted.v - repaid.i - seized.i, 0) AS interest
+               FROM accrued, adjusted, repaid, seized"
+    )
+}
+
+/// `outstanding`: the loan's debt, read by `debt_sql`.
+pub fn outstanding(c: &mut impl GenericClient, loan_id: &str) -> Result<Debt, Refusal> {
+    let rows = c
+        .query(
+            &format!(
+                "SELECT principal::text, interest::text FROM ({}) d",
+                debt_sql("$1::text::uuid")
+            ),
             &[&loan_id],
         )
         .map_err(|e| pg(&e))?;

@@ -1661,21 +1661,47 @@ export class P2pService {
     userId: string;
     tier: string | undefined;
     fiatCurrency: string;
+    /** The jurisdiction gate's verdict on the caller's region, judged by the router; listed last, never re-judged here. */
+    jurisdiction?: PostingCheck;
   }): Promise<{ policy: FiatPostingPolicy; checks: PostingCheck[] }> {
     const fiatCurrency = input.fiatCurrency.toUpperCase();
     const { policy, threshold } = fiatPostingPolicy(this.postingThresholds ?? { status: 'absent' }, fiatCurrency);
-    return { policy, checks: threshold ? postingChecks(threshold, await this.postingFacts(threshold, input.userId, input.tier)) : [] };
+    const checks = threshold
+      ? postingChecks(threshold, await this.postingFacts(threshold, { userId: input.userId, tier: input.tier, fiatCurrency }))
+      : [];
+    const region = input.jurisdiction && (policy === 'thresholds' || policy === 'none') ? [input.jurisdiction] : [];
+    return { policy, checks: [...checks, ...region] };
   }
 
-  /** The level from the request, and the order history only when a threshold needs it. */
-  private async postingFacts(threshold: FiatPostingThreshold, userId: string, tier: string | undefined) {
-    const rates = needsOrderHistory(threshold) ? await completionRates(this.sql, userId) : null;
+  /** The level from the request, the order history only when a threshold needs it, and the open ads only under a quota. */
+  private async postingFacts(
+    threshold: FiatPostingThreshold,
+    { userId, tier, fiatCurrency }: { userId: string; tier: string | undefined; fiatCurrency: string },
+  ) {
+    const [rates, openAds] = await Promise.all([
+      needsOrderHistory(threshold) ? completionRates(this.sql, userId) : null,
+      threshold.maxOnlineAds === undefined ? 0 : this.openAdsIn(userId, fiatCurrency),
+    ]);
     return {
       tier: asKycTier(tier),
       completedOrders: rates?.completedTotal ?? 0,
       countedOrders: rates?.countedTotal ?? 0,
       completionRatePct: rates?.completionRateTotal ?? null,
+      openAds,
     };
+  }
+
+  /** P-ads-merchant-12: the person's open ads in one fiat market (listed or paused), the count its quota caps. */
+  private async openAdsIn(makerId: string, fiatCurrency: string, db: Queryable = this.sql): Promise<number> {
+    const [row] = z
+      .object({ open: z.coerce.number().int() })
+      .array()
+      .parse(
+        await db`
+      SELECT count(*)::int AS open FROM p2p.offers
+       WHERE maker_id = ${makerId} AND fiat_currency = ${fiatCurrency} AND status IN ('active', 'paused')`,
+      );
+    return row?.open ?? 0;
   }
 
   /**
@@ -1694,16 +1720,39 @@ export class P2pService {
       return new P2pError(`${POSTING_THRESHOLDS_SETTING} is not a whole list, so no ad can be posted`, 'p2p.posting_thresholds_invalid');
     }
     if (policy === 'unset') {
-      return new P2pError(`No posting threshold is published for ${fiatCurrency} (${POSTING_THRESHOLDS_SETTING})`, 'p2p.config_unset');
+      return new P2pError(`No posting threshold is published for ${fiatCurrency} (${POSTING_THRESHOLDS_SETTING})`, 'p2p.config_unset', {
+        until: null,
+        currency: fiatCurrency,
+      });
     }
     if (!threshold) return null;
-    const missing = postingChecks(threshold, await this.postingFacts(threshold, makerId, tier)).find((check) => check.state !== 'met');
-    return missing
-      ? new P2pError(
-          `Posting an ad in ${fiatCurrency} needs ${missing.id.replaceAll('_', ' ')} ${missing.required}; nothing was posted`,
-          'p2p.posting_threshold_not_met',
-        )
-      : null;
+    const missing = postingChecks(threshold, await this.postingFacts(threshold, { userId: makerId, tier, fiatCurrency })).find(
+      (check) => check.state !== 'met',
+    );
+    return missing ? postingThresholdNotMet(fiatCurrency, missing) : null;
+  }
+
+  /**
+   * P-ads-merchant-12: the fiat market's open-ads quota, counted inside the create transaction under one lock per maker
+   * and fiat, so two posts at the same moment cannot both see one below the quota. The count before the transaction
+   * (`postingRefusal`) keeps the refusal order; this one decides.
+   */
+  private async assertAdQuota(tx: Queryable, makerId: string, fiatCurrency: string): Promise<void> {
+    const { threshold } = fiatPostingPolicy(this.postingThresholds ?? { status: 'absent' }, fiatCurrency);
+    if (threshold?.maxOnlineAds === undefined) return;
+    await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`p2p.ad_quota:${makerId}:${fiatCurrency}`}, 0))`;
+    const openAds = await this.openAdsIn(makerId, fiatCurrency, tx);
+    const quota = postingChecks(
+      { maxOnlineAds: threshold.maxOnlineAds },
+      {
+        tier: undefined,
+        completedOrders: 0,
+        countedOrders: 0,
+        completionRatePct: null,
+        openAds,
+      },
+    ).find((check) => check.state !== 'met');
+    if (quota) throw postingThresholdNotMet(fiatCurrency, quota);
   }
 
   /** P-ads-merchant-01: the advertiser terms version to accept and the caller's acceptance, or `p2p.config_unset`. */
@@ -2459,6 +2508,7 @@ export class P2pService {
               return { replayId: clientOfferId };
             }
           }
+          if (this.postingThresholds) await this.assertAdQuota(tx, input.makerId, fiatCurrency);
 
           const rows = OfferRow.array().parse(
             await tx`
@@ -2707,6 +2757,9 @@ export class P2pService {
     const offer = await this.loadOfferRaw(offerId);
     // P-ads-merchant-07: a private ad reaches only its maker, or whoever holds a live share link to it.
     await this.assertOfferAccess(this.sql, offer, viewerId ?? null, shareToken);
+    if (viewerId && viewerId !== offer.makerId && (await eitherBlocked(this.sql, offer.makerId, viewerId))) {
+      throw new P2pError('p2p.blocked', 'p2p.blocked');
+    }
     const [projected] = await this.projectBoardMethods([offer]);
     // The maker still reads their own ad when no method on it is payable (P-ads-merchant-18: an ad paused because its last
     // method was removed stays visible to its maker, with the reason, so it can be resumed). Projected otherwise, so the
@@ -3619,6 +3672,10 @@ export class P2pService {
               // between them is a bit of information about someone else's bank
               // accounts, handed out for free. See `TAKE_REFUSED_MESSAGE`.
               await this.instruments.refuseTake({ takerId: input.takerId, sellerId, tradeId: input.tradeId, sink });
+            }
+
+            if ((await tx`SELECT 1 FROM p2p.p2p_trades WHERE id = ${input.tradeId}`).length > 0) {
+              throw new P2pError(`Trade ${input.tradeId} already exists`, 'p2p.trade_exists');
             }
 
             // BEFORE ANY LOCK. Both bounds and the remaining liquidity, under the
@@ -4570,7 +4627,9 @@ export class P2pService {
    */
   paymentValidationBlocker(trade: Pick<TradeRecord, 'method'>): 'rail.bank' | 'p2p.method_not_rail_validated' | null {
     if (!this.paymentRail) return 'rail.bank';
-    return this.paymentRail.methods.has(trade.method) ? null : 'p2p.method_not_rail_validated';
+    const wanted = methodIdKey(trade.method);
+    for (const m of this.paymentRail.methods) if (methodIdKey(m) === wanted) return null;
+    return 'p2p.method_not_rail_validated';
   }
 
   /**
@@ -4610,7 +4669,7 @@ export class P2pService {
     const confirmation = await this.paymentRail!.confirmation({
       tradeId,
       sellerId: trade.sellerId,
-      method: trade.method,
+      method: methodIdKey(trade.method),
       reference: tradeId,
     });
     if (!confirmation) return { outcome: 'pending', trade };
@@ -5361,7 +5420,7 @@ export class P2pService {
     if (resolution === 'released') {
       const releaseSecs = trade.escrowedAt ? Math.max(0, Math.round((now.getTime() - trade.escrowedAt.getTime()) / 1000)) : 0;
       await this.bumpReputation(tx, trade.sellerId, 'completed', releaseSecs);
-      await this.bumpReputation(tx, trade.buyerId, 'completed', releaseSecs);
+      await this.bumpReputation(tx, trade.buyerId, 'completed');
     } else if (resolution === 'refunded') {
       await this.bumpReputation(tx, trade.sellerId, 'cancelled');
       await this.bumpReputation(tx, trade.buyerId, 'cancelled');
@@ -6146,6 +6205,9 @@ export class P2pService {
    *
    * A trade that is decided but not yet settled still holds escrow — the post
    * has not happened — so it counts on this side too.
+   *
+   * A contract-escrow order holds nothing in the ledger (its coins sit in the
+   * contract), so its pot must read zero: any ledger money there is drift.
    */
   async escrowIntegrity(): Promise<
     | { ok: true }
@@ -6155,11 +6217,17 @@ export class P2pService {
       }
   > {
     const rows = z
-      .object({ id: z.string(), seller_id: z.string(), asset: z.string(), amount: z.string() })
+      .object({
+        id: z.string(),
+        seller_id: z.string(),
+        asset: z.string(),
+        amount: z.string(),
+        escrow_kind: z.enum(['ledger', 'contract']),
+      })
       .array()
       .parse(
         await this.sql`
-      SELECT id, seller_id, asset, amount
+      SELECT id, seller_id, asset, amount, escrow_kind
         FROM p2p.p2p_trades
        WHERE status IN ('escrowed', 'fiat_sent', 'disputed')
           OR (resolution IN ('released', 'refunded') AND settled_at IS NULL)
@@ -6168,7 +6236,7 @@ export class P2pService {
 
     const drift: Array<{ tradeId: string; sellerId: string; asset: string; expected: string; actual: string }> = [];
     for (const row of rows) {
-      const expected = parseAmount(row.amount);
+      const expected = row.escrow_kind === 'contract' ? 0n : parseAmount(row.amount);
       const actual = (await this.ledger.balance(tradeEscrowAccount(row.seller_id, row.asset, row.id))).amount;
       if (expected !== actual) {
         drift.push({
@@ -7525,3 +7593,18 @@ function toPgTextArray(values: readonly string[]): string {
 }
 
 export { TradeStateError, PricingError };
+
+/** P-ads-merchant-12: the refusal for one unmet posting check, naming it with both numbers as the checklist shows them. */
+function postingThresholdNotMet(fiatCurrency: string, missing: PostingCheck): P2pError {
+  return new P2pError(
+    `Posting an ad in ${fiatCurrency} needs ${missing.id.replaceAll('_', ' ')} ${missing.required}; nothing was posted`,
+    'p2p.posting_threshold_not_met',
+    {
+      until: null,
+      currency: fiatCurrency,
+      check: missing.id,
+      ...(missing.current === null ? {} : { current: missing.current }),
+      ...(missing.required === null ? {} : { required: missing.required }),
+    },
+  );
+}

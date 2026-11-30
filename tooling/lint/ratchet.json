@@ -7,7 +7,10 @@
     "garden/no-call-by-name",
     "garden/no-source-text-test",
     "garden/no-runtime-swap",
-    "garden/no-cross-feature-import"
+    "garden/no-raw-ledger-post",
+    "garden/no-cross-feature-import",
+    "garden/no-raw-stream",
+    "garden/no-bank-list"
   ],
   "fixes": {
     "eslint/no-console": "log through the service's structured logger (Fastify's app.log or req.log, an object first, then the message), not console.",

@@ -835,6 +835,13 @@ fn live_recipient(d: &Deps<'_>, user_id: &str, id: &str) -> Result<RecipientRow,
     .ok_or_else(|| refuse("bank.global_recipient_not_found"))
 }
 
+fn own_recipient(d: &Deps<'_>, user_id: &str, id: &str) -> Result<RecipientRow, Refusal> {
+    recipients_where(d, "id = $1::text::uuid AND user_id = $2", &[&id, &user_id])?
+        .into_iter()
+        .next()
+        .ok_or_else(|| refuse("bank.global_recipient_not_found"))
+}
+
 fn recipient_by_id(d: &Deps<'_>, id: &str) -> Result<RecipientRow, Refusal> {
     recipients_where(d, "id = $1::text::uuid", &[&id])?
         .into_iter()
@@ -1115,7 +1122,14 @@ pub fn send(d: &Deps<'_>, i: &SendAsk<'_>) -> Result<Json, Refusal> {
     }
     let compliance = canonical_compliance(i.compliance)?;
     let space = owned_space(d, i.user_id, i.from_space_id)?;
-    let recipient = live_recipient(d, i.user_id, i.recipient_id)?;
+    // A key that already holds a send is a retry of it: removing its recipient since must not stop the retry that
+    // `bank.global_outcome_unknown` asks for, so the person's own recipient is found removed or not. A new key still
+    // needs a live one.
+    let recipient = if send_by_key(d, i.user_id, &key)?.is_some() {
+        own_recipient(d, i.user_id, i.recipient_id)?
+    } else {
+        live_recipient(d, i.user_id, i.recipient_id)?
+    };
     // A lock id in any letter case is the same lock; it is kept as Postgres writes it, so a replay compares equal.
     let quote_id = i.quote_id.map(|q| js_trim(q).to_lowercase());
     if let Some(q) = &quote_id {
@@ -1556,16 +1570,18 @@ pub fn list(
     let rows = match cursor {
         Some(c) => {
             let (at, id) = decode_cursor(c)?;
+            // The cursor holds its row's time to the millisecond, so the page is keyed on that millisecond (#10267).
             sends_where(
                 d,
-                "user_id = $1 AND (created_at, id) < ($2::text::timestamptz, $3::text::uuid) \
-                 ORDER BY created_at DESC, id DESC LIMIT $4",
+                "user_id = $1 \
+                 AND (date_trunc('milliseconds', created_at), id) < ($2::text::timestamptz, $3::text::uuid) \
+                 ORDER BY date_trunc('milliseconds', created_at) DESC, id DESC LIMIT $4",
                 &[&user_id, &at, &id, &take],
             )?
         }
         None => sends_where(
             d,
-            "user_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2",
+            "user_id = $1 ORDER BY date_trunc('milliseconds', created_at) DESC, id DESC LIMIT $2",
             &[&user_id, &take],
         )?,
     };

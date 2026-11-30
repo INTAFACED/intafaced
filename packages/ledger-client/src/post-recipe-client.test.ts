@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { MemoryLedger } from './memory-ledger.js';
-import { formatAmount } from './money.js';
+import { formatAmount, parseAmount } from './money.js';
 import { classifyPostOutcome } from './post-outcome.js';
 import { LEDGER_ACK_INVALID_MESSAGE } from './http-client.js';
 import { recipes } from './recipes/index.js';
@@ -414,7 +414,47 @@ describe("postRecipeRequest: svc-bank's loans, business, ramp and cashback recip
     refusesInput({ recipe: 'deposit', input: { ...RAMP, railRef: 'r', confirmed: false } });
     refusesInput({ recipe: 'withdrawHold', input: { ...WITHDRAW, fee: '0.1' } });
     refusesInput({ recipe: 'withdrawSettle', input: { ...WITHDRAW, amount: '0' } });
-    refusesInput({ recipe: 'sweepFeesToRewards', input: { windowId: 'w', sourceModule: 'trade', assetId: 'USDC', amount: '1' } });
+    refusesInput({ recipe: 'sweepFeesToRewards', input: { windowId: 'w', sourceModule: 'Trade', assetId: 'USDC', amount: '1' } });
+    refusesInput({ recipe: 'sweepFeesToRewards', input: { windowId: 'w', sourceModule: 'm'.repeat(33), assetId: 'USDC', amount: '1' } });
+  });
+});
+
+describe("postRecipeRequest: svc-identity's affiliate payout is the registry's, key and body", () => {
+  const BENEFICIARY = '33333333-3333-4333-8333-333333333333';
+  const ROW_KEY = `affiliate:fill-7:${BENEFICIARY}:h1`;
+
+  it("the sweep from the fee's own module and the payout are exactly the registry recipes, under the keys svc-identity expects", () => {
+    for (const sourceModule of ['trade', 'pay', 'identity', 'bank']) {
+      const { request } = postRecipeRequest({
+        recipe: 'sweepFeesToRewards',
+        input: { windowId: ROW_KEY, sourceModule, assetId: 'USDT', amount: '12.5' },
+      });
+      expect(request).toEqual(
+        recipes.sweepFeesToRewards({ windowId: ROW_KEY, sourceModule, assetId: 'USDT', amount: parseAmount('12.5') }),
+      );
+      expect(request.idempotencyKey).toBe(`token.fee.sweep:${ROW_KEY}:${sourceModule}:USDT`);
+    }
+    const { request } = postRecipeRequest({
+      recipe: 'rewardPay',
+      input: { rewardId: ROW_KEY, userId: BENEFICIARY, assetId: 'USDT', amount: '12.5', reason: 'identity.affiliate.commission' },
+    });
+    expect(request).toEqual(
+      recipes.rewardPay({
+        rewardId: ROW_KEY,
+        userId: BENEFICIARY,
+        assetId: 'USDT',
+        amount: parseAmount('12.5'),
+        reason: 'identity.affiliate.commission',
+      }),
+    );
+    expect(request.idempotencyKey).toBe(`reward:${ROW_KEY}`);
+  });
+
+  it('svc-identity may call the door, and holds a grant for both recipes', () => {
+    expect(LEDGER_POST_RECIPE.access.callers).toContain('svc-identity');
+    const grants = LEDGER_POST_ALLOWLIST['svc-identity'] as Record<string, unknown>;
+    expect(grants.sweepFeesToRewards).toBeDefined();
+    expect(grants.rewardPay).toBeDefined();
   });
 });
 
@@ -549,5 +589,50 @@ describe('createHttpRecipePoster: the same transport as post', () => {
       expect((err as Error).message).toBe(LEDGER_ACK_INVALID_MESSAGE);
       expect(classifyPostOutcome(err)).toBe('unknown');
     }
+  });
+});
+
+describe("postRecipeRequest: svc-ops' staff holds are the registry's, key and body", () => {
+  const CUSTOMER = '33333333-3333-4333-8333-333333333333';
+  const APPROVAL = '44444444-4444-4444-8444-444444444444';
+  const BASE = { holdNo: '12', userId: CUSTOMER, assetId: 'USDC', amount: '25' };
+
+  it('place, release (by approval and by expiry) and confirm are exactly the registry recipes, under the keys svc-ops stores', () => {
+    const amount = parseAmount('25');
+    const place = postRecipeRequest({ recipe: 'staffHoldPlace', input: BASE }).request;
+    expect(place).toEqual(recipes.staffHoldPlace({ ...BASE, amount }));
+    expect(place.idempotencyKey).toBe('ops:hold:12');
+    for (const cause of [
+      { kind: 'approval' as const, approvalId: APPROVAL },
+      { kind: 'expiry' as const, expiresAt: '2026-11-30T15:00:00.000Z' },
+    ]) {
+      const release = postRecipeRequest({ recipe: 'staffHoldRelease', input: { ...BASE, releaseNo: '3', cause } }).request;
+      expect(release).toEqual(recipes.staffHoldRelease({ ...BASE, amount, releaseNo: '3', cause }));
+      expect(release.idempotencyKey).toBe('ops:hold-release:12:3');
+    }
+    const confirmInput = { ...BASE, heldRemaining: '25', attempt: '2', approvalId: APPROVAL, confirmAccount: 'ops-review' };
+    const confirm = postRecipeRequest({ recipe: 'staffHoldConfirm', input: confirmInput }).request;
+    expect(confirm).toEqual(recipes.staffHoldConfirm({ ...confirmInput, amount, heldRemaining: amount }));
+    expect(confirm.idempotencyKey).toBe('ops:hold-confirm:12:2');
+  });
+
+  it('refuses what the recipes refuse: a part confirm, a bad expiry, a blank approval, a confirm account outside the slug', () => {
+    const refusesInput = (body: unknown) =>
+      expect(() => postRecipeRequest(body)).toThrowError(expect.objectContaining({ code: POST_RECIPE_INPUT_INVALID }));
+    const confirmInput = { ...BASE, heldRemaining: '25', attempt: '2', approvalId: APPROVAL, confirmAccount: 'ops-review' };
+    refusesInput({ recipe: 'staffHoldConfirm', input: { ...confirmInput, amount: '24' } });
+    refusesInput({ recipe: 'staffHoldConfirm', input: { ...confirmInput, approvalId: '   ' } });
+    refusesInput({ recipe: 'staffHoldConfirm', input: { ...confirmInput, confirmAccount: 'Ops Review' } });
+    refusesInput({ recipe: 'staffHoldRelease', input: { ...BASE, releaseNo: '1', cause: { kind: 'expiry', expiresAt: '2026-11-30' } } });
+    refusesInput({ recipe: 'staffHoldPlace', input: { ...BASE, amount: '0' } });
+    refusesInput({ recipe: 'staffHoldPlace', input: { ...BASE, holdNo: '01' } });
+  });
+
+  it('svc-ops may call the door, and holds a grant for the three recipes', () => {
+    expect(LEDGER_POST_RECIPE.access.callers).toContain('svc-ops');
+    const grants = LEDGER_POST_ALLOWLIST['svc-ops'] as Record<string, unknown>;
+    expect(grants.staffHoldPlace).toBeDefined();
+    expect(grants.staffHoldRelease).toBeDefined();
+    expect(grants.staffHoldConfirm).toBeDefined();
   });
 });

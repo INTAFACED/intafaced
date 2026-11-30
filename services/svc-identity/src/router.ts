@@ -27,7 +27,6 @@ import {
 } from '@intafaced/contracts/identity-kyc-profile-procedures';
 import { z } from 'zod';
 import { router, publicProcedure, protectedProcedure, scopedProcedure, serviceProcedure, TRPCError } from '@intafaced/contracts/trpc';
-import { rankPerksSchema, rankStateSchema } from '@intafaced/contracts/identity';
 import { callFounderControl, type FounderControlsPort } from './controls/founder-controls-router.js';
 import { AuthError as GuardError, requireMfa } from '@intafaced/auth';
 import { requestIpAls } from './auth/auth-service-ip.js';
@@ -62,7 +61,7 @@ import {
 import type { RankService } from './rank/rank-service.js';
 import { HANDLE_LOOKUP_RATE_LIMITED, HandleLookupLimiter, normaliseHandleQuery, type HandleLookupLimiterPort } from './handle-lookup.js';
 import { normalisePayeeEmail, normalisePayeePhone } from './payee-search.js';
-import type { LedgerClient } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import {
   AFFILIATE_PAYOUT_RESIDUAL,
   AffiliatePayoutRefuseError,
@@ -75,6 +74,7 @@ import {
   assertPayoutRateProvenance,
   planAffiliatePayout,
   postAffiliatePayout,
+  affiliatePayoutLegKeys,
 } from './affiliates/payout-engine.js';
 import { beneficiariesWhoCannotReceive } from './affiliates/account-standing.js';
 import { describeAffiliatesPolicy } from './affiliates/affiliates-policy.js';
@@ -262,6 +262,7 @@ import {
   IDENTITY_COMPLIANCE_UNFREEZE_IDENTITY,
 } from '@intafaced/contracts/identity-compliance-procedures';
 import { IDENTITY_STAFF_TEST_STATUS } from '@intafaced/contracts/identity-staff-test-status-procedures';
+import { IDENTITY_RANK_GET, IDENTITY_RANK_PERKS } from '@intafaced/contracts/identity-rank-procedures';
 
 /**
  * svc-identity's API (§4.1).
@@ -1039,7 +1040,7 @@ export function createIdentityRouter(
      *
      * Absent → payout plans but refuses to post (`affiliate.payout.ledger_unwired`).
      */
-    ledger?: Pick<LedgerClient, 'post'>;
+    ledger?: RecipePoster;
     /**
      * §10 encrypted KYC document vault. Optional so light tests and boot without
      * IDENTITY_KYC_DOC_KEY still serve auth. When absent, document procedures
@@ -3124,10 +3125,9 @@ export function createIdentityRouter(
     rank: router({
       // Self-only on the interactive surface. Modules use HMAC
       // GET /internal/rank/:userId/perks — never free userId on edge tRPC.
-      get: scopedProcedure('identity:read')
-        .input(z.object({}).optional())
-        .output(rankStateSchema)
-        .query(async ({ ctx }) => {
+      get: mountRecord(
+        IDENTITY_RANK_GET,
+        async ({ ctx }) => {
           const userId = ctx.principal.userId;
           if (!userId) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Principal required' });
           const snapshot = await rank.get(userId);
@@ -3139,17 +3139,20 @@ export function createIdentityRouter(
             nextRankAt: snapshot.xpToNext?.toString() ?? null,
             updatedAt: snapshot.updatedAt.toISOString(),
           };
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /** Interactive self-only. Cross-user hot path is S2S HMAC, not this. */
-      perks: scopedProcedure('identity:read')
-        .input(z.object({}).optional())
-        .output(rankPerksSchema)
-        .query(({ ctx }) => {
+      perks: mountRecord(
+        IDENTITY_RANK_PERKS,
+        ({ ctx }) => {
           const userId = ctx.principal.userId;
           if (!userId) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Principal required' });
           return rank.perks(userId);
-        }),
+        },
+        kycProfileRefusal,
+      ),
 
       /**
        * Service-to-service only. Modules award XP by calling this rather than by
@@ -4283,7 +4286,7 @@ export function createIdentityRouter(
                 totalCommission: plan.totalCommission,
                 legCount: plan.legs.length,
                 beneficiaryCount: plan.beneficiaryCount,
-                idempotencyKeys: plan.legs.flatMap((l) => [l.sweep.idempotencyKey, l.payout.idempotencyKey]),
+                idempotencyKeys: plan.legs.flatMap(affiliatePayoutLegKeys),
                 statusLine: affiliatePayoutPlanStatusLine(plan),
               };
             }

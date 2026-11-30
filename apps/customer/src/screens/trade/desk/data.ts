@@ -4,7 +4,6 @@
  * book 2 s, trades 3 s (only while that tab shows), ticker 5 s, candles 10 s, open orders 10 s, balances 15 s, order history 15 s
  * (only while that tab shows), fills 60 s (15 s while Trade history shows or just after an order). Measured in desk.pw.mjs.
  *
- * The WebSocket the old desk tries (`useLinkedBook`) answers 503 on the local stack, so the desk polls.
  * Orders are never read or written from here; `OrderForm` owns that path.
  */
 import { useMemo } from 'react';

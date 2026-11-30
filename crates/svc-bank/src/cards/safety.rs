@@ -371,6 +371,8 @@ pub fn answer_challenge(
             merchant: decided.merchant.clone(),
             merchant_country: decided.merchant_country.clone(),
             channel: Some("online".to_owned()),
+            // The cardholder passed this purchase's challenge, so the 3DS policy reads it as authenticated (#10064).
+            three_ds: Some("authenticated".to_owned()),
             ..Default::default()
         },
     )?;
