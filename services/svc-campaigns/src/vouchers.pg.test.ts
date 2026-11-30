@@ -382,7 +382,12 @@ if (!db) {
       await campaigns().issueVoucher({ campaignId: c.id, code: 'TEST-FROZEN-RULES', actor: A });
       const v = await vouchers.claim({ code: 'TEST-FROZEN-RULES', accountId: ME, source: ADDRESS });
       people.set(ME, person(ME, { status: 'frozen' }));
-      const held = await vouchers.redeem({ voucherId: v.id, amount: '4', sequence: 1, accountId: ME });
+      const answer = await vouchers.redeem({ voucherId: v.id, amount: '4', sequence: 1, accountId: ME }).then(
+        (held) => ({ refused: null, held }),
+        (e: CampaignsError) => ({ refused: e.code, held: null }),
+      );
+      expect(answer.refused).toBeNull();
+      const held = answer.held!;
       expect(held.redemption.reward).toMatchObject({ state: 'withheld', reason: 'account.frozen', ledgerTxId: null });
       expect(held.voucher).toMatchObject({ remaining: '10', state: 'claimed' });
       expect(await book.getTxByKey(`reward:${held.redemption.reward.rewardKey}`)).toBeNull();
