@@ -59,12 +59,13 @@ use svc_agents::navigator::ports::{IdentitySessionHttp, TradeHttp};
 use svc_agents::navigator::research::{Research, parse_uncertainty_scale, research_environment};
 use svc_agents::ops::{Ops, alerts, log as oplog};
 use svc_agents::own::Own;
-use svc_agents::own::automation::{AutoRuns, Cadence, tick_schedules};
+use svc_agents::own::automation::{AutoRuns, Cadence};
 use svc_agents::own::background::{self as own_background, Settings as OwnBackground};
 use svc_agents::own::catalog::parse_own_templates;
 use svc_agents::own::controls::memory::Retention;
 use svc_agents::own::desk::{SupportDesk, SupportDeskHttp};
 use svc_agents::own::gates::parse_policy_baseline;
+use svc_agents::own::schedule_pass::SchedulePass;
 use svc_agents::runtime::chain_balance::{ChainBalance, PaymentToken, RpcChainBalance};
 use svc_agents::runtime::eligibility::parse_tier_laws;
 use svc_agents::runtime::funds::{BalancesHttp, FUNDS_READ_DEADLINE_MS, PersonFunds};
@@ -162,11 +163,7 @@ type Job<'a> = Box<dyn Fn() -> Result<(), String> + Sync + 'a>;
 
 /// The work each timer runs. Each comes with its slice (`timers::timers` names it); until then the timer does not run,
 /// as it would not in a process without that work.
-fn jobs<'a>(
-    door: &'a AgentsDoor,
-    env: &'a AgentsEnv,
-    log: &'a Logger,
-) -> Vec<(&'static str, Job<'a>)> {
+fn jobs(door: &AgentsDoor) -> Vec<(&'static str, Job<'_>)> {
     vec![
         (
             "route table sync",
@@ -247,29 +244,11 @@ fn jobs<'a>(
                     .map_err(|e| format!("background test runs did not advance: {}", e.message))
             }),
         ),
-        // `tickSchedules(autoRuns, AGENTS_SCHEDULE_WORKERS ?? 1)`: the due-run workers.
+        // `tickSchedules(autoRuns, AGENTS_SCHEDULE_WORKERS ?? 1)`: the due-run workers, one tick at a time with the
+        // schedule pass door's (`own::schedule_pass`); a tick skips while the door's runs.
         (
             "schedule workers",
-            Box::new(move || {
-                let pool = door.store().pool().map_err(|e| e.to_string())?;
-                let warn =
-                    |msg: &str, detail: &str| log.warn(vec![("detail", Json::str(detail))], msg);
-                let runs = AutoRuns {
-                    x: Rt {
-                        rt: door.runtime(),
-                        pool,
-                        gateway: &door.gateway().gateway,
-                        m: door.metering(),
-                        now: system_now(),
-                    },
-                    cadence: door.own().cadence,
-                    log: Some(&warn),
-                    pause: None,
-                };
-                tick_schedules(&runs, timers::schedule_workers(env))
-                    .map(|_| ())
-                    .map_err(|e| format!("own agent schedules did not tick: {e:?}"))
-            }),
+            Box::new(move || door.schedule_pass().tick(door)),
         ),
     ]
 }
@@ -914,6 +893,14 @@ fn serve(
     )?
     .with_factories(factories(env, &fetch)?)
     // The run webhooks (J-agents-12 #5). Loopback over http is the URL guard's dev/test hatch only.
+    // The due-run workers' ticks: the timer's and the schedule pass door's (J-agents-07 #4), on while the timer runs.
+    .with_schedule_pass(SchedulePass::new(
+        timers::timers(env)
+            .iter()
+            .any(|t| t.name == "schedule workers" && t.every.is_some())
+            .then(|| timers::schedule_workers(env)),
+        Some(log.clone()),
+    ))
     .with_webhooks(RunWebhooks::new(
         matches!(env.str("APP_ENV"), Some("dev" | "test"))
             && env.str("NODE_ENV") != Some("production"),
@@ -951,7 +938,7 @@ fn serve(
         signal_hook::flag::register(signal, stop.clone()).map_err(|e| e.to_string())?;
     }
     let table = timers::timers(env);
-    let jobs = jobs(&app.wire, env, log);
+    let jobs = jobs(&app.wire);
     for t in table.iter().filter(|t| t.every.is_some()) {
         if !jobs.iter().any(|(name, _)| *name == t.name) {
             log.warn(

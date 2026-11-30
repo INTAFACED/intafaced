@@ -49,6 +49,7 @@ pub mod notices;
 pub mod publishing;
 pub mod reviewer;
 pub mod runs;
+pub mod schedule_pass;
 pub mod self_freeze;
 pub mod sharing;
 pub mod sharing_slice;
