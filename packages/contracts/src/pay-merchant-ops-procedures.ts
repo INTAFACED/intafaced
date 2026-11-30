@@ -12,6 +12,7 @@ import {
   payPayoutListItemSchema,
 } from './pay-portal-reads.js';
 import { unsignedAmountSchema as decimalSchema } from './wire-amount.js';
+import { jsonValueSchema } from './procedure-strict-schema.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
 /** svc-pay `merchantOps.*`, one record per call: svc-pay mounts each (`mountRecord`) and every app caller calls it by its record. */
@@ -198,6 +199,15 @@ export const policySchema = z.object({
   retryScheduleSeconds: z.array(z.number().int()).nullable(),
   resendRate: z.object({ maxPerWindow: z.number().int(), windowMs: z.number().int() }).nullable(),
 });
+
+/** The public webhook events (J-developer-10 #4): each type, its summary and its body's JSON Schema document. */
+export const webhookCatalogueSchema = z
+  .object({
+    events: z.array(z.object({ type: z.string(), summary: z.string(), payloadSchema: z.record(z.string(), jsonValueSchema) }).strict()),
+    ordering: z.string(),
+    duplicates: z.string(),
+  })
+  .strict();
 
 export const guideSchema = z.object({
   headers: z.object({ timestamp: z.string(), signature: z.string(), eventId: z.string() }),
@@ -1588,6 +1598,21 @@ export const PAY_MERCHANT_OPS_DISPUTES_LIST = defineProcedure({
   }),
   output: z.object({ items: z.array(disputeSchema), nextCursor: z.string().nullable() }),
   outputChecks: { decimal_holds: { at: 'output.items[].amount', says: 'Expected an unsigned exact decimal string' } },
+  samples: [
+    { verdict: 'accept', input: {} },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const PAY_MERCHANT_OPS_WEBHOOKS_CATALOGUE = defineProcedure({
+  ...base,
+  name: 'pay.merchantOps.webhooks.catalogue',
+  kind: 'query',
+  path: 'merchantOps.webhooks.catalogue',
+  access: { caller: 'anyScope', scopes: ['pay:onboard', 'pay:read'], module: 'pay' },
+  refusals: {},
+  input: z.object({}).strict(),
+  output: webhookCatalogueSchema,
   samples: [
     { verdict: 'accept', input: {} },
     { verdict: 'refuse', input: 42 },

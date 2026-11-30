@@ -49,13 +49,6 @@ export const profileChangeSchema = z.object({
   createdAt: timestamp,
   decidedAt: timestamp.nullable(),
 });
-export const profileSubmitResultSchema = z.object({
-  requestId: z.string(),
-  outcome: z.enum(['applied', 'pending_review', 'pending_second_approval']),
-  version: z.string(),
-  changeHash: z.string().nullable(),
-  profile: profileSchema,
-});
 export const progressSchema = z.object({
   merchantId: z.string(),
   business: z.object({ done: z.boolean(), missing: z.array(z.string()) }),

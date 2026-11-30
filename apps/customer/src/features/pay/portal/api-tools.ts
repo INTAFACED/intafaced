@@ -15,24 +15,12 @@ type ListInput<R extends PayRecord> = Omit<ProcedureInput<R>, 'limit'> &
   Partial<Pick<ProcedureInput<R>, Extract<'limit', keyof ProcedureInput<R>>>>;
 
 /**
- * The three ways any portal call is made. Each package builds its own methods on these, so no package edits
+ * The ways any portal call is made. Each package builds its own methods on these, so no package edits
  * another's client. The merchant is never taken from here: every procedure scopes itself from the signed session.
  */
 export function portalTools(api: ApiClient, userId: string | null) {
   const signedIn = () => (userId ? null : portalRefusal('signInRequired', 'unauthorized'));
-  async function query<T>(procedure: string, input: unknown, schema: ZodType<T>, signal?: AbortSignal): Promise<ApiResult<T>> {
-    return signedIn() ?? api.query('pay', procedure, input, schema, { signal });
-  }
-  /** A refused change comes back with its message already in plain words, because the shared review dialog prints `message` as it finds it. */
-  async function mutate<T>(procedure: string, input: unknown, schema: ZodType<T>, opts?: { keepalive?: boolean }): Promise<ApiResult<T>> {
-    const denied = signedIn();
-    if (denied) return denied;
-    const result = opts?.keepalive
-      ? await api.mutate('pay', procedure, input, schema, { keepalive: true })
-      : await api.mutate('pay', procedure, input, schema);
-    return result.ok ? result : { ...result, message: refusalText(result) };
-  }
-  /** `query` by the call's written record: its path, input type and answer come from the record svc-pay mounts. */
+  /** A read by the call's written record: its path, input type and answer come from the record svc-pay mounts. */
   async function queryRecord<R extends PayRecord>(
     record: R,
     input: ProcedureInput<R>,
@@ -52,7 +40,10 @@ export function portalTools(api: ApiClient, userId: string | null) {
   ): Promise<ApiResult<T>> {
     return signedIn() ?? callAs(api, record, input, schema, { signal });
   }
-  /** `mutate` by the call's written record, its refusal in plain words as `mutate`'s is. */
+  /**
+   * A change by the call's written record. A refused change comes back with its message already in plain words, because
+   * the shared review dialog prints `message` as it finds it.
+   */
   async function mutateRecord<R extends PayRecord>(
     record: R,
     input: ProcedureInput<R>,
@@ -74,6 +65,6 @@ export function portalTools(api: ApiClient, userId: string | null) {
     destination: { merchantId: string; railId: string; kind: string; ref: string },
     proof: DestinationProof,
   ) => signedIn() ?? confirmDestination(api, destination, proof);
-  return { userId, query, mutate, queryRecord, queryRecordAs, mutateRecord, listRecord, listRecordAs, confirmDestinationStepUp };
+  return { userId, queryRecord, queryRecordAs, mutateRecord, listRecord, listRecordAs, confirmDestinationStepUp };
 }
 export type PortalTools = ReturnType<typeof portalTools>;

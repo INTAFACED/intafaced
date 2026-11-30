@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { AuthError, requireMfa } from '@intafaced/auth';
-import { kybApplicationSaveSectionInputSchema, kybApplicationViewSchema } from '@intafaced/contracts/kyb-application';
 import { kybRequirementsReadInputSchema, kybRequirementsViewSchema } from '@intafaced/contracts/kyb-entity-types';
 import { kybDecisionBindingSchema } from '@intafaced/contracts/merchant-portal';
 import { router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
@@ -41,6 +40,7 @@ import {
   PAY_KYB_APPLICATION_START,
   PAY_KYB_APPLICATION_CHANGE_TYPE,
   PAY_KYB_REQUESTS_ANSWER,
+  PAY_KYB_APPLICATION_SAVE_SECTION,
 } from '@intafaced/contracts/pay-kyb-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from './record-refusal.js';
@@ -255,15 +255,15 @@ export function createKybPspRouter(
         ),
 
         /** Save one section; names the version it read. A stale version is a conflict. */
-        saveSection: scopedProcedure('pay:onboard', { module: 'pay' })
-          .input(kybApplicationSaveSectionInputSchema)
-          .output(kybApplicationViewSchema)
-          .mutation(({ ctx, input }) =>
+        saveSection: mountRecord(
+          PAY_KYB_APPLICATION_SAVE_SECTION,
+          ({ ctx, input }) =>
             wrap(async () => {
               await ownedApplication(ctx.principal.userId, input.applicationId);
               return applicationService().saveSection({ ...input, actorId: ctx.principal.userId });
             }),
-          ),
+          payRefusal,
+        ),
 
         /** Clear the draft's sections (needs `confirm: true`). The history of earlier saves is kept. */
         restart: mountRecord(

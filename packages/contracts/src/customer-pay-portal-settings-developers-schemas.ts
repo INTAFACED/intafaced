@@ -16,8 +16,3 @@ export const keySchema = z.object({
   requireNonEmptyIpAllowlist: z.boolean(),
   ipAllowlist: z.array(z.string()),
 });
-export const catalogueSchema = z.object({
-  events: z.array(z.object({ type: z.string(), summary: z.string(), payloadSchema: z.unknown() })),
-  ordering: z.string(),
-  duplicates: z.string(),
-});

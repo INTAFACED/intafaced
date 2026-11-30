@@ -1,5 +1,5 @@
 import { type PayCap } from '@intafaced/contracts/merchant-control';
-import { payDestinationAddOutputSchema, type PayExportKind } from '@intafaced/contracts/pay-portal-reads';
+import { type PayExportKind } from '@intafaced/contracts/pay-portal-reads';
 import type { ProcedureInput } from '@intafaced/contracts/procedure';
 import { type PortalTools } from '../api-tools';
 import { PAY_PAYMENT_LIST, PAY_PAYMENT_REFUNDS_GET, PAY_PAYMENT_REFUNDS_LIST } from '@intafaced/contracts/pay-payment-procedures';
@@ -33,6 +33,7 @@ import {
   PAY_MERCHANT_PAYOUT_DESTINATIONS_CANCEL_HOLD,
   PAY_MERCHANT_PAYOUT_DESTINATIONS_SET_DEFAULT,
   PAY_MERCHANT_PAYOUT_DESTINATIONS_REMOVE,
+  PAY_MERCHANT_PAYOUT_DESTINATIONS_ADD,
 } from '@intafaced/contracts/pay-merchant-procedures';
 import {
   PAY_CONVERSION_LIST,
@@ -47,7 +48,7 @@ import { PAY_MERCHANT_ANALYTICS_FEES } from '@intafaced/contracts/pay-merchant-a
 export type ListQuery = { status?: string; assetId?: string; from?: string; to?: string; search?: string };
 const only = (q: ListQuery) => Object.fromEntries(Object.entries(q).filter(([, v]) => v !== undefined && v !== ''));
 
-export const moneyApi = ({ mutate, queryRecord, mutateRecord }: PortalTools) => ({
+export const moneyApi = ({ queryRecord, mutateRecord }: PortalTools) => ({
   // ---- reads that were here first ------------------------------------------------------------------
   settlement: (settlementId: string, signal?: AbortSignal) => queryRecord(PAY_SETTLEMENT_GET, { settlementId }, signal),
   control: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_CONTROL_GET, { merchantId }, signal),
@@ -97,7 +98,7 @@ export const moneyApi = ({ mutate, queryRecord, mutateRecord }: PortalTools) => 
    * fresh confirmation (`setPayoutDestination`), and then only after the hold.
    */
   destinationAdd: (input: { merchantId: string; railId: string; kind: string; ref: string }) =>
-    mutate('merchant.payoutDestinations.add', input, payDestinationAddOutputSchema),
+    mutateRecord(PAY_MERCHANT_PAYOUT_DESTINATIONS_ADD, input),
   /** Owner only. A held destination goes back to unverified; nothing is paid to it until it is verified again. */
   destinationCancelHold: (input: { merchantId: string; destinationId: string }) =>
     mutateRecord(PAY_MERCHANT_PAYOUT_DESTINATIONS_CANCEL_HOLD, input),

@@ -8,7 +8,7 @@ import { displayAmount } from '../../shared/money';
 import { Button, DataTable } from '@intafaced/ui';
 import type { BusinessPayApi } from './pay-api';
 import { PayDetails, PayNotice, PayPagination, PaySection, PayState, ReviewedAction, Status } from './components';
-import { validatedMutation } from './BusinessPay';
+import { validatedRecordMutation } from './BusinessPay';
 import { CreateMandate } from './volt/CreateMandate';
 import * as s from './schemas';
 import {
@@ -20,7 +20,7 @@ import {
   PAY_SUBSCRIPTION_RESUME,
   PAY_SUBSCRIPTION_CANCEL,
 } from '@intafaced/contracts/pay-subscription-procedures';
-import { PAY_MANDATE_LIST, PAY_MANDATE_CANCEL } from '@intafaced/contracts/pay-mandate-procedures';
+import { PAY_MANDATE_LIST, PAY_MANDATE_CANCEL, PAY_MANDATE_CREATE } from '@intafaced/contracts/pay-mandate-procedures';
 
 export function MerchantBilling({ pay, invoices }: { pay: BusinessPayApi; invoices: boolean }) {
   const merchantId = pay.authority!.merchantId;
@@ -283,9 +283,9 @@ export function submitCreateMandate(
     reference: string;
   },
 ) {
-  return validatedMutation(
+  return validatedRecordMutation(
     pay,
-    'mandate.create',
+    PAY_MANDATE_CREATE,
     {
       merchantId: pay.authority!.merchantId,
       customerId: form.customer,
@@ -310,7 +310,6 @@ export function submitCreateMandate(
       railAdapter: z.string().max(64).optional(),
       railMandateRef: z.string().max(256).optional(),
     }),
-    s.mandateSchema,
     'pay:write',
     'mandate-create',
   );

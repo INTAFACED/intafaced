@@ -77,7 +77,7 @@ import {
   P2P_TRADES_VALIDATE_PAYMENT,
 } from '@intafaced/contracts/p2p-procedures';
 import { payRefusal } from './copy';
-import { z, type ZodType } from 'zod';
+import { z } from 'zod';
 import type { ApiClient, ApiResult, AppProcedure } from '../../shared/api';
 import type { ProcedureInput } from '@intafaced/contracts/procedure';
 import { parseAmount } from '../../shared/money';
@@ -1476,16 +1476,18 @@ export function createBusinessPayApi(
     }
     return result;
   }
-  function query<T>(procedure: string, input: unknown, schema: ZodType<T>, signal?: AbortSignal): Promise<ApiResult<T>> {
-    return ownRead(() => api.query('pay', procedure, input, schema, { signal }), signal);
-  }
-  /** `query` by the call's written record: its path, input type and answer come from the record svc-pay mounts. */
+  /** A read by the call's written record: its path, input type and answer come from the record svc-pay mounts. */
   function queryRecord<R extends PayRecord>(record: R, input: ProcedureInput<R>, signal?: AbortSignal) {
     return ownRead(() => api.call(record, input, { signal }), signal);
   }
   /** An outcome that names a merchant must name this one. */
   const ownOutcome = (data: unknown) =>
     !data || typeof data !== 'object' || !('merchantId' in data) || data.merchantId === authority!.merchantId;
+  /** A change by the call's written record: its path, input type and answer come from the record svc-pay mounts. An outcome naming another merchant is refused. */
+  function mutateRecord<R extends PayRecord>(record: R, input: ProcedureInput<R>, scope: PayScope, operation: string, reference?: string) {
+    const send = (body: unknown) => api.call(record, body as ProcedureInput<R>, { accept: ownOutcome });
+    return ownMutation(record.path, send, input, scope, operation, reference);
+  }
   /**
    * `subscription.create` and `merchant.createLink` take `idempotencyKey` on the procedure input.
    * `api.mutate` has no header slot, so this is not an Idempotency-Key header.
@@ -1496,22 +1498,6 @@ export function createBusinessPayApi(
    * on that mandate uses a fresh attempt id. An uncertain or aborted replay
    * keeps the stored id and original path.
    */
-  function mutate<T>(
-    procedure: string,
-    input: unknown,
-    schema: ZodType<T>,
-    scope: PayScope,
-    operation: string,
-    reference?: string,
-  ): Promise<ApiResult<T>> {
-    const outcome = schema.refine(ownOutcome, 'The mutation outcome belongs to another merchant.');
-    return ownMutation(procedure, (body) => api.mutate('pay', procedure, body, outcome), input, scope, operation, reference);
-  }
-  /** `mutate` by the call's written record: its path, input type and answer come from the record svc-pay mounts. */
-  function mutateRecord<R extends PayRecord>(record: R, input: ProcedureInput<R>, scope: PayScope, operation: string, reference?: string) {
-    const send = (body: unknown) => api.call(record, body as ProcedureInput<R>, { accept: ownOutcome });
-    return ownMutation(record.path, send, input, scope, operation, reference);
-  }
   async function ownMutation<T>(
     procedure: string,
     send: (body: unknown) => Promise<ApiResult<T>>,
@@ -1589,9 +1575,7 @@ export function createBusinessPayApi(
   }
   return {
     merchant,
-    query,
     queryRecord,
-    mutate,
     mutateRecord,
     refund: createMerchantRefundApi({ api, userId, authority, access, merchant, ports: refundPorts }),
     access,

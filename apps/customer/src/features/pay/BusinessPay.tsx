@@ -8,7 +8,6 @@ import { usePreferences } from '../../shared/preferences';
 import { displayAmount } from '../../shared/money';
 import { Button, DataTable } from '@intafaced/ui';
 import { Field } from './ui-kit';
-import type { ApiResult } from '../../shared/api';
 import { createBusinessPayApi, type BusinessPayApi, type PayBusinessAuthority, type PayRecord } from './pay-api';
 import type { ProcedureInput } from '@intafaced/contracts/procedure';
 import { PayDetails, PayNotice, PayPagination, PaySection, PayState, ReviewedAction, Status, PayTime } from './components';
@@ -22,8 +21,19 @@ import { Redirect } from './portal/chrome/PortalNotFound';
 import { addressOf } from './portal/payments/checkout-address';
 import { moneyReason } from './portal/access/money-step';
 import './portal/portal.css';
-import { PAY_MERCHANT_BALANCES, PAY_MERCHANT_LIST_LINKS, PAY_MERCHANT_DEACTIVATE_LINK } from '@intafaced/contracts/pay-merchant-procedures';
-import { PAY_SETTLEMENT_LIST, PAY_SETTLEMENT_GET, PAY_SETTLEMENT_RELEASE } from '@intafaced/contracts/pay-settlement-procedures';
+import {
+  PAY_MERCHANT_BALANCES,
+  PAY_MERCHANT_LIST_LINKS,
+  PAY_MERCHANT_DEACTIVATE_LINK,
+  PAY_MERCHANT_CREATE_LINK,
+} from '@intafaced/contracts/pay-merchant-procedures';
+import {
+  PAY_SETTLEMENT_LIST,
+  PAY_SETTLEMENT_GET,
+  PAY_SETTLEMENT_RELEASE,
+  PAY_SETTLEMENT_RUN,
+  PAY_SETTLEMENT_PAYOUT,
+} from '@intafaced/contracts/pay-settlement-procedures';
 import { PAY_RAIL_HEALTH } from '@intafaced/contracts/pay-rail-health-procedures';
 
 /** Legacy room lookup. The shared portal frame owns navigation for every merchant route. */
@@ -100,20 +110,7 @@ export function BusinessPay({ path, authority }: { path: string; authority: PayB
     </LayoutFrame>
   );
 }
-export async function validatedMutation<I, O>(
-  pay: BusinessPayApi,
-  procedure: string,
-  input: unknown,
-  schema: z.ZodType<I>,
-  output: z.ZodType<O>,
-  scope: 'pay:write' | 'pay:refund' | 'pay:payout',
-  operation: string,
-): Promise<ApiResult<O>> {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) return payRefusal('invalidInput', { reason: 'error' });
-  return pay.mutate(procedure, parsed.data, output, scope, operation);
-}
-/** `validatedMutation` by the call's written record: the input is checked here first, the answer by the record. */
+/** A change by the call's written record: the input is checked here first, the answer by the record. */
 export async function validatedRecordMutation<R extends PayRecord>(
   pay: BusinessPayApi,
   record: R,
@@ -255,9 +252,7 @@ function MerchantLinks({ pay }: { pay: BusinessPayApi }) {
                 ]}
               />
             }
-            perform={() =>
-              validatedMutation(pay, 'merchant.createLink', input, linkCreateInputSchema, s.newLinkSchema, 'pay:write', 'link-create')
-            }
+            perform={() => validatedRecordMutation(pay, PAY_MERCHANT_CREATE_LINK, input, linkCreateInputSchema, 'pay:write', 'link-create')}
             disabled={
               !label.trim() || Boolean(pay.access('pay:write')) || Boolean(pay.guard.status(`${pay.authority!.userId}:link-create`))
             }
@@ -396,12 +391,11 @@ function MerchantSettlements({ pay, payouts, feeBps }: { pay: BusinessPayApi; pa
                 />
               }
               perform={() =>
-                validatedMutation(
+                validatedRecordMutation(
                   pay,
-                  'settlement.run',
+                  PAY_SETTLEMENT_RUN,
                   { merchantId, window, assetId: asset },
                   settlementRunInputSchema,
-                  s.settlementSchema,
                   'pay:write',
                   `settlement-window:${window}:${asset}`,
                 )
@@ -536,13 +530,12 @@ function MerchantSettlements({ pay, payouts, feeBps }: { pay: BusinessPayApi; pa
                         />
                       }
                       perform={() =>
-                        validatedMutation(
+                        validatedRecordMutation(
                           pay,
-                          'settlement.payout',
+                          PAY_SETTLEMENT_PAYOUT,
                           // The payout goes to the destination saved on the account; the service refuses one named here.
                           { settlementId: record.id, railId: rail },
                           settlementPayoutInputSchema,
-                          s.settlementSchema,
                           'pay:payout',
                           `settlement:${record.id}`,
                         )

@@ -1947,6 +1947,8 @@ import {
   PAY_FOUNDER_ADMIN_CATEGORY_POLICY_SET,
 } from './pay-founder-admin-procedures.js';
 
+import { PAY_FOUNDER_ADMIN_REGISTRIES_PREVIEW } from './pay-founder-admin-registries-procedures.js';
+
 import { PAY_FRAUD_LIST_OPEN_REVIEWS } from './pay-fraud-procedures.js';
 
 import { PAY_HALTS_OPERATOR_STATUS, PAY_HALTS_SET, PAY_HALTS_HISTORY, PAY_HALTS_PENDING_CLEARS } from './pay-halt-procedures.js';
@@ -1969,11 +1971,16 @@ import {
   PAY_KYB_APPLICATION_START,
   PAY_KYB_APPLICATION_CHANGE_TYPE,
   PAY_KYB_REQUESTS_ANSWER,
+  PAY_KYB_APPLICATION_SAVE_SECTION,
 } from './pay-kyb-procedures.js';
 
-import { PAY_MANDATE_LIST, PAY_MANDATE_CANCEL, PAY_MANDATE_GET } from './pay-mandate-procedures.js';
+import { PAY_MANDATE_LIST, PAY_MANDATE_CANCEL, PAY_MANDATE_GET, PAY_MANDATE_CREATE } from './pay-mandate-procedures.js';
 
-import { PAY_MERCHANT_ANALYTICS_FEES, PAY_MERCHANT_ANALYTICS_VOLUME } from './pay-merchant-analytics-procedures.js';
+import {
+  PAY_MERCHANT_ANALYTICS_FEES,
+  PAY_MERCHANT_ANALYTICS_VOLUME,
+  PAY_MERCHANT_ANALYTICS_DECLINES,
+} from './pay-merchant-analytics-procedures.js';
 
 import {
   PAY_MERCHANT_CATALOG_PRODUCTS_GET,
@@ -1999,7 +2006,11 @@ import {
   PAY_MERCHANT_CATALOG_PRODUCTS_LIST,
 } from './pay-merchant-catalog-procedures.js';
 
-import { PAY_MERCHANT_CHECKOUT_METHODS_PREVIEW } from './pay-merchant-checkout-methods-procedures.js';
+import {
+  PAY_MERCHANT_CHECKOUT_METHODS_PREVIEW,
+  PAY_MERCHANT_CHECKOUT_METHODS_GET,
+  PAY_MERCHANT_CHECKOUT_METHODS_SAVE,
+} from './pay-merchant-checkout-methods-procedures.js';
 
 import { PAY_MERCHANT_CHECKOUT_BRANDING_GET, PAY_MERCHANT_CHECKOUT_BRANDING_SAVE } from './pay-merchant-checkout-procedures.js';
 
@@ -2085,6 +2096,7 @@ import {
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER,
   PAY_MERCHANT_OPS_DISPUTES_LIST,
+  PAY_MERCHANT_OPS_WEBHOOKS_CATALOGUE,
 } from './pay-merchant-ops-procedures.js';
 
 import {
@@ -2115,6 +2127,9 @@ import {
   PAY_MERCHANT_BUSINESS_PROFILE_SET_SECOND_APPROVAL,
   PAY_MERCHANT_CHECKOUT_SETTINGS_GET,
   PAY_MERCHANT_CREATE,
+  PAY_MERCHANT_BUSINESS_PROFILE_SUBMIT,
+  PAY_MERCHANT_PAYOUT_DESTINATIONS_ADD,
+  PAY_MERCHANT_SET_PAYOUT_DESTINATION,
 } from './pay-merchant-procedures.js';
 
 import {
@@ -2161,6 +2176,7 @@ import {
   PAY_SETTLEMENT_LINES,
   PAY_SETTLEMENT_CLEARING,
   PAY_SETTLEMENT_LIFECYCLE,
+  PAY_SETTLEMENT_RUN,
   PAY_SETTLEMENT_PAYOUT,
 } from './pay-settlement-procedures.js';
 
@@ -4827,6 +4843,8 @@ const part_pay_founder_admin_procedures: readonly ProcedureRecord[] = [
   PAY_FOUNDER_ADMIN_CATEGORY_POLICY_SET,
 ];
 
+const part_pay_founder_admin_registries_procedures: readonly ProcedureRecord[] = [PAY_FOUNDER_ADMIN_REGISTRIES_PREVIEW];
+
 const part_pay_fraud_procedures: readonly ProcedureRecord[] = [PAY_FRAUD_LIST_OPEN_REVIEWS];
 
 const part_pay_halt_procedures: readonly ProcedureRecord[] = [
@@ -4854,11 +4872,16 @@ const part_pay_kyb_procedures: readonly ProcedureRecord[] = [
   PAY_KYB_APPLICATION_START,
   PAY_KYB_APPLICATION_CHANGE_TYPE,
   PAY_KYB_REQUESTS_ANSWER,
+  PAY_KYB_APPLICATION_SAVE_SECTION,
 ];
 
-const part_pay_mandate_procedures: readonly ProcedureRecord[] = [PAY_MANDATE_LIST, PAY_MANDATE_CANCEL, PAY_MANDATE_GET];
+const part_pay_mandate_procedures: readonly ProcedureRecord[] = [PAY_MANDATE_LIST, PAY_MANDATE_CANCEL, PAY_MANDATE_GET, PAY_MANDATE_CREATE];
 
-const part_pay_merchant_analytics_procedures: readonly ProcedureRecord[] = [PAY_MERCHANT_ANALYTICS_FEES, PAY_MERCHANT_ANALYTICS_VOLUME];
+const part_pay_merchant_analytics_procedures: readonly ProcedureRecord[] = [
+  PAY_MERCHANT_ANALYTICS_FEES,
+  PAY_MERCHANT_ANALYTICS_VOLUME,
+  PAY_MERCHANT_ANALYTICS_DECLINES,
+];
 
 const part_pay_merchant_catalog_procedures: readonly ProcedureRecord[] = [
   PAY_MERCHANT_CATALOG_PRODUCTS_GET,
@@ -4884,7 +4907,11 @@ const part_pay_merchant_catalog_procedures: readonly ProcedureRecord[] = [
   PAY_MERCHANT_CATALOG_PRODUCTS_LIST,
 ];
 
-const part_pay_merchant_checkout_methods_procedures: readonly ProcedureRecord[] = [PAY_MERCHANT_CHECKOUT_METHODS_PREVIEW];
+const part_pay_merchant_checkout_methods_procedures: readonly ProcedureRecord[] = [
+  PAY_MERCHANT_CHECKOUT_METHODS_PREVIEW,
+  PAY_MERCHANT_CHECKOUT_METHODS_GET,
+  PAY_MERCHANT_CHECKOUT_METHODS_SAVE,
+];
 
 const part_pay_merchant_checkout_procedures: readonly ProcedureRecord[] = [
   PAY_MERCHANT_CHECKOUT_BRANDING_GET,
@@ -4973,6 +5000,7 @@ const part_pay_merchant_ops_procedures: readonly ProcedureRecord[] = [
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RETRY,
   PAY_MERCHANT_OPS_WEBHOOKS_DELIVERIES_RECOVER,
   PAY_MERCHANT_OPS_DISPUTES_LIST,
+  PAY_MERCHANT_OPS_WEBHOOKS_CATALOGUE,
 ];
 
 const part_pay_merchant_procedures: readonly ProcedureRecord[] = [
@@ -5003,6 +5031,9 @@ const part_pay_merchant_procedures: readonly ProcedureRecord[] = [
   PAY_MERCHANT_BUSINESS_PROFILE_SET_SECOND_APPROVAL,
   PAY_MERCHANT_CHECKOUT_SETTINGS_GET,
   PAY_MERCHANT_CREATE,
+  PAY_MERCHANT_BUSINESS_PROFILE_SUBMIT,
+  PAY_MERCHANT_PAYOUT_DESTINATIONS_ADD,
+  PAY_MERCHANT_SET_PAYOUT_DESTINATION,
 ];
 
 const part_pay_merchant_receiving_wallet_procedures: readonly ProcedureRecord[] = [
@@ -5053,6 +5084,7 @@ const part_pay_settlement_procedures: readonly ProcedureRecord[] = [
   PAY_SETTLEMENT_LINES,
   PAY_SETTLEMENT_CLEARING,
   PAY_SETTLEMENT_LIFECYCLE,
+  PAY_SETTLEMENT_RUN,
   PAY_SETTLEMENT_PAYOUT,
 ];
 
@@ -5979,6 +6011,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_pay_conversion_procedures,
   ...part_pay_deposit_procedures,
   ...part_pay_founder_admin_procedures,
+  ...part_pay_founder_admin_registries_procedures,
   ...part_pay_fraud_procedures,
   ...part_pay_halt_procedures,
   ...part_pay_kyb_procedures,

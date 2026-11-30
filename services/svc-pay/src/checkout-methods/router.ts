@@ -1,18 +1,15 @@
 import type { Sql } from 'postgres';
-import {
-  checkoutMethodsGetInputSchema,
-  checkoutMethodsSaveInputSchema,
-  checkoutMethodsSavedSchema,
-  checkoutMethodsSchema,
-} from '@intafaced/contracts/merchant-checkout-methods';
-import { anyScopeProcedure, router } from '@intafaced/contracts/trpc';
+import { router } from '@intafaced/contracts/trpc';
 import { MerchantOpsError, wrapOps } from '../merchant-ops/errors.js';
 import { resolveMerchantCaller } from '../merchant-ops/roles.js';
-import { ownMerchantRead } from '../own-merchant-read.js';
-import { PAY_OR_ONBOARD, teamMemberCheck } from '../team-member-write.js';
+import { teamMemberCheck } from '../team-member-write.js';
 import type { MethodRails } from './catalogue.js';
 import { CheckoutMethodSettings } from './methods.js';
-import { PAY_MERCHANT_CHECKOUT_METHODS_PREVIEW } from '@intafaced/contracts/pay-merchant-checkout-methods-procedures';
+import {
+  PAY_MERCHANT_CHECKOUT_METHODS_PREVIEW,
+  PAY_MERCHANT_CHECKOUT_METHODS_GET,
+  PAY_MERCHANT_CHECKOUT_METHODS_SAVE,
+} from '@intafaced/contracts/pay-merchant-checkout-methods-procedures';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../record-refusal.js';
 
@@ -35,26 +32,26 @@ export function createCheckoutMethodsRouter(deps: CheckoutMethodsMountDeps | und
     if (!settings || !deps) throw new MerchantOpsError('pay.merchant_ops_unavailable', 'unavailable');
     return { settings, sql: deps.sql };
   };
-  const read = ownMerchantRead();
   const teamMember = teamMemberCheck(() => need().sql);
-  const write = anyScopeProcedure(PAY_OR_ONBOARD, { module: 'pay', check: teamMember });
   const callerOf = (ctx: { principal: { userId: string; kid?: string | undefined; mfa?: boolean; sub_account?: string | undefined } }) =>
     resolveMerchantCaller(need().sql, ctx.principal);
   return router({
     merchantCheckoutMethods: router({
-      get: read
-        .input(checkoutMethodsGetInputSchema)
-        .output(checkoutMethodsSchema)
-        .query(({ ctx }) => wrapOps(async () => need().settings.get(await callerOf(ctx)))),
+      get: mountRecord(
+        PAY_MERCHANT_CHECKOUT_METHODS_GET,
+        ({ ctx }) => wrapOps(async () => need().settings.get(await callerOf(ctx))),
+        payRefusal,
+      ),
       preview: mountRecord(
         PAY_MERCHANT_CHECKOUT_METHODS_PREVIEW,
         ({ ctx, input }) => wrapOps(async () => need().settings.preview(await callerOf(ctx), input)),
         payRefusal,
       ),
-      save: write
-        .input(checkoutMethodsSaveInputSchema)
-        .output(checkoutMethodsSavedSchema)
-        .mutation(({ ctx, input }) => wrapOps(async () => need().settings.save(await callerOf(ctx), input))),
+      save: mountRecord(
+        PAY_MERCHANT_CHECKOUT_METHODS_SAVE,
+        ({ ctx, input }) => wrapOps(async () => need().settings.save(await callerOf(ctx), input)),
+        { refusalOf: payRefusal, checks: { teamMember } },
+      ),
     }),
   });
 }

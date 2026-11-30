@@ -50,7 +50,7 @@ import {
   permissionCatalogueSchema,
 } from '@intafaced/contracts/pay-merchant-ops-procedures';
 import { onboardingDraftFieldsSchema, merchantRecordSchema } from '@intafaced/contracts/customer-pay-portal-schemas';
-export { destinationSchema, page } from '@intafaced/contracts/customer-pay-portal-schemas';
+export { page } from '@intafaced/contracts/customer-pay-portal-schemas';
 
 export { paymentEventSchema };
 
