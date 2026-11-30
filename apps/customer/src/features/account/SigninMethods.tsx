@@ -139,6 +139,8 @@ export function SigninMethods({ revision = 0, onChanged }: { revision?: number; 
         return setNote(t('phoneSent', { phone }));
       }
       if (answer.code === 'vendor.sms') return setOff({ code: 'vendor.sms', action: t('textedCodes') });
+      if (answer.code === 'identity.phone_code_too_soon')
+        return setProblem(answer.retryAfterSeconds ? t('phoneTooSoon', { seconds: answer.retryAfterSeconds }) : t('phoneTooSoonPlain'));
       setFailure(answer);
     } finally {
       if (mounted.current) setBusy(false);

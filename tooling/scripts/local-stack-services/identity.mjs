@@ -149,8 +149,11 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
       : { IDENTITY_MAIL_TRANSPORT: 'local-outbox', IDENTITY_LOCAL_MAIL_OUTBOX: path.join(STATE, 'email-outbox.log') }),
     // LOCAL TEST ONLY: texted codes (a phone to sign in with, J-identity-02 #1) go to a LOCAL-TEST outbox file beside the
     // mail one, never to a phone; refused at boot outside APP_ENV dev or test. No SMS provider is connected.
-    IDENTITY_SMS_TRANSPORT: 'local-outbox',
-    IDENTITY_LOCAL_SMS_OUTBOX: path.join(STATE, 'sms-outbox.log'),
+    // `LOCAL_STACK_IDENTITY_SMS=off` on a start or restart leaves the text transport out, as a build with no SMS provider
+    // runs, so Security's "texted codes need a provider" notice can be seen (J-identity-01 #7).
+    ...(process.env.LOCAL_STACK_IDENTITY_SMS === 'off'
+      ? {}
+      : { IDENTITY_SMS_TRANSPORT: 'local-outbox', IDENTITY_LOCAL_SMS_OUTBOX: path.join(STATE, 'sms-outbox.log') }),
     IDENTITY_EMAIL_CONFIRM_TTL_SECONDS: '600',
     IDENTITY_EMAIL_CONFIRM_RATE_MAX: '5',
     IDENTITY_EMAIL_CONFIRM_RATE_WINDOW_SECONDS: '3600',
