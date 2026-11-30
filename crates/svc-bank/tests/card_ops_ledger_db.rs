@@ -540,6 +540,35 @@ fn recovers_the_remainder_of_a_partial_capture_whose_reversal_post_failed() {
     assert_eq!(k.ledger.total("USDT"), "500");
 }
 
+// #10220: the capture's reply was lost, so the remainder's reversal was never claimed; resuming settles the capture
+// and claims and posts the reversal too, after which the hold reads zero.
+#[test]
+fn resumes_a_partial_capture_that_lost_its_reply_and_returns_the_remainder() {
+    let Some(k) = plain() else { return };
+    k.ledger.fund(HOLDER, "USDT", "500");
+    let c = card(&k);
+    let auth = id(&authorize(&k, &c, "auth-1", "120").ok());
+
+    k.ledger.fail_on("withdraw.settle", Fail::LoseReplyOnce);
+    assert_eq!(capture(&k, &c, "auth-1", "50").0, 500);
+    assert_eq!(k.ledger.held(&auth, HOLDER, "USDT"), "70");
+
+    let recovered = resume(&k, &c, "auth-1").ok();
+    assert_eq!(text(&recovered, "held"), "0");
+    assert_eq!(k.ledger.available(HOLDER, "USDT"), "450");
+    assert_eq!(k.ledger.booked(&format!("withdraw.settle:{auth}")), 1);
+    assert_eq!(k.ledger.booked(&format!("withdraw.reverse:{auth}")), 1);
+    assert_eq!(
+        kinds(&settlements(&k, &auth)),
+        vec![pair("capture", "settled"), pair("reversal", "settled")]
+    );
+    // A second resume finds nothing left to drive and moves nothing again.
+    let again = resume(&k, &c, "auth-1").ok();
+    assert_eq!(text(&again, "held"), "0");
+    assert_eq!(k.ledger.booked(&format!("withdraw.reverse:{auth}")), 1);
+    assert_eq!(k.ledger.total("USDT"), "500");
+}
+
 #[test]
 fn refuses_a_settlement_that_disagrees_with_the_amount_its_row_was_claimed_for() {
     let Some(k) = paying() else { return };
