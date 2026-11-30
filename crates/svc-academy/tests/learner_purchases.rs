@@ -1460,3 +1460,73 @@ fn reopening_a_failed_purchase_clears_the_previous_failure() {
     assert_eq!(s(&posted, "purchase.grant").as_deref(), Some("granted"));
     assert_eq!(*at(&posted, "purchase.failure"), Json::Null);
 }
+
+/// A poster whose ledger call outlives the deadline writes no failure onto a purchase a second poster has since posted.
+#[test]
+fn a_late_failed_post_does_not_overwrite_an_already_posted_purchase() {
+    struct StallingLedger {
+        state: Mutex<(bool, bool)>,
+        cv: Condvar,
+    }
+    impl Ledger for StallingLedger {
+        fn post_recipe(&self, _: &str, _: &str, _: &Json) -> Result<Json, Refusal> {
+            let mut s = self.state.lock().unwrap();
+            s.0 = true;
+            self.cv.notify_all();
+            while !s.1 {
+                s = self.cv.wait(s).unwrap();
+            }
+            Err(Refusal::Internal {
+                message: "frozen".to_owned(),
+                code: Some("ledger.frozen".to_owned()),
+            })
+        }
+    }
+
+    let w = world!();
+    w.course();
+    let p = w.purchases();
+    p.buy(L, "perps-101", WALLET, now()).unwrap();
+    w.pay_default();
+    p.submit_payment(L, &key(), &pay_hash(), now()).unwrap();
+    w.chain.advance(1);
+
+    let stalled = StallingLedger {
+        state: Mutex::new((false, false)),
+        cv: Condvar::new(),
+    };
+    let stalled_p = CoursePurchases {
+        pool: &w.store,
+        deps: Deps {
+            ledger: Some(&stalled),
+            ..w.deps(true, true)
+        },
+    };
+
+    std::thread::scope(|sc| {
+        let t1 = sc.spawn(|| stalled_p.reconcile(100, &mut |_, _| {}).unwrap());
+        {
+            let mut s = stalled.state.lock().unwrap();
+            while !s.0 {
+                s = stalled.cv.wait(s).unwrap();
+            }
+        }
+        w.sql("UPDATE academy.course_purchases SET updated_at = now() - interval '31 seconds'");
+        w.reconcile(&p);
+        assert_eq!(w.rows(), vec![row(&key(), "posted", Some(&pay_hash()))]);
+        assert_eq!(
+            w.grants(),
+            vec![("granted".to_owned(), "purchase".to_owned())]
+        );
+        {
+            let mut s = stalled.state.lock().unwrap();
+            s.1 = true;
+            stalled.cv.notify_all();
+        }
+        t1.join().unwrap();
+    });
+
+    let view = p.view(L, "perps-101").unwrap();
+    assert_eq!(s(&view, "purchase.state").as_deref(), Some("posted"));
+    assert_eq!(*at(&view, "purchase.failure"), Json::Null);
+}
