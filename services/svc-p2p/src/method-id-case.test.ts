@@ -115,4 +115,58 @@ describe('case-insensitive methodId matching on board filter and bank-rail valid
     });
     expect(p2p.paymentValidationBlocker(trade)).toBeNull();
   });
+
+  // `methodIdKey` trims with JS `trim()`, every Unicode space and line end, so the board's
+  // method filter must too: an offer whose method is padded with a no-break space, a vertical tab,
+  // an ideographic space or a byte-order mark is takeable by that method, so it is on its board.
+  it('board filter: an offer method padded with Unicode whitespace matches the canonical methodId', async () => {
+    const offer = await p2p.createOffer({
+      makerId: MAKER,
+      side: 'sell',
+      asset: ASSET,
+      fiatCurrency: 'USD',
+      priceType: 'fixed',
+      price: parseAmount('1'),
+      minAmt: parseAmount('10'),
+      maxAmt: parseAmount('100'),
+      totalAmt: parseAmount('100'),
+      methods: [' \u000bBank_Transfer　﻿'],
+    });
+    const board = await p2p.listOfferBoard({ methodId: 'bank_transfer', limit: 20 });
+    expect(board.offers.map((o) => o.id)).toEqual([offer.id]);
+  });
+
+  it('board filter: a methodId padded with Unicode whitespace matches the offer method', async () => {
+    const offer = await p2p.createOffer({
+      makerId: MAKER,
+      side: 'sell',
+      asset: ASSET,
+      fiatCurrency: 'USD',
+      priceType: 'fixed',
+      price: parseAmount('1'),
+      minAmt: parseAmount('10'),
+      maxAmt: parseAmount('100'),
+      totalAmt: parseAmount('100'),
+      methods: [{ id: 'bank_transfer' }],
+    });
+    const board = await p2p.listOfferBoard({ methodId: ' Bank_Transfer  ', limit: 20 });
+    expect(board.offers.map((o) => o.id)).toEqual([offer.id]);
+  });
+
+  it('board filter: inner whitespace is still meaning, so a different method does not match', async () => {
+    await p2p.createOffer({
+      makerId: MAKER,
+      side: 'sell',
+      asset: ASSET,
+      fiatCurrency: 'USD',
+      priceType: 'fixed',
+      price: parseAmount('1'),
+      minAmt: parseAmount('10'),
+      maxAmt: parseAmount('100'),
+      totalAmt: parseAmount('100'),
+      methods: ['Bank_Transfer'],
+    });
+    const board = await p2p.listOfferBoard({ methodId: 'bank _transfer', limit: 20 });
+    expect(board.offers).toEqual([]);
+  });
 });
