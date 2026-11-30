@@ -454,7 +454,7 @@ test('an undeclared finding says to re-run the job after adding the Test-change 
   eq(/then re-run the Doctrine gates job/.test(UNDECLARED_HINT), true, 'says to re-run');
 });
 
-test('check 7: the reader tries a GitHub server error again, and never a refusal or a limit', async () => {
+test('check 7: the reader throws on an answer that is not ok, with its status (its 5xx retry: github-fetch.test.mjs)', async () => {
   const reply = (status) => ({
     ok: status < 400,
     status,
@@ -467,31 +467,12 @@ test('check 7: the reader tries a GitHub server error again, and never a refusal
     const calls = [];
     return { calls, fetchImpl: async (url) => (calls.push(url), reply(statuses[calls.length - 1])) };
   };
-  const waited = [];
-  const pause = async (ms) => void waited.push(ms);
-
-  // A 502, then a 200: the read succeeds after one wait.
-  let s = scripted([502, 200]);
-  assert.deepEqual(await restReader('t', { fetchImpl: s.fetchImpl, waits: [5, 7], sleep: pause }).api('/x'), { status: 200 });
-  assert.equal(s.calls.length, 2);
-  assert.deepEqual(waited, [5]);
-
-  // Three 5xx in a row: it throws with the last status, after both waits.
-  waited.length = 0;
-  s = scripted([502, 503, 504]);
-  await assert.rejects(restReader('t', { fetchImpl: s.fetchImpl, waits: [5, 7], sleep: pause }).api('/x'), /GitHub 504 504 on \/x/);
-  assert.equal(s.calls.length, 3);
-  assert.deepEqual(waited, [5, 7]);
-
-  // A refusal and a limit throw at once, never retried.
-  for (const status of [403, 429, 404]) {
-    waited.length = 0;
+  let s = scripted([200]);
+  assert.deepEqual(await restReader('t', { fetchImpl: s.fetchImpl }).api('/x'), { status: 200 });
+  // A 5xx that outlasted githubFetch's own tries, a refusal and a limit: each throws at once with its status.
+  for (const status of [504, 403, 429, 404]) {
     s = scripted([status, 200]);
-    await assert.rejects(
-      restReader('t', { fetchImpl: s.fetchImpl, waits: [5, 7], sleep: pause }).api('/x'),
-      new RegExp(`GitHub ${status}`),
-    );
+    await assert.rejects(restReader('t', { fetchImpl: s.fetchImpl }).api('/x'), new RegExp(`GitHub ${status} ${status} on /x`));
     assert.equal(s.calls.length, 1);
-    assert.deepEqual(waited, []);
   }
 });
