@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -322,7 +323,12 @@ if (!db) {
       clock = null;
       connected = [MY_WALLET];
       venue = new Map();
-      const saga = new PayoutSaga({ sql: db.sql, ledger: wire.ledger, reconcileAfterSeconds: 1, rewardCeiling: CEILING });
+      const saga = new PayoutSaga({
+        sql: db.sql,
+        ledger: campaignsLedgerOver(wire.ledger),
+        reconcileAfterSeconds: 1,
+        rewardCeiling: CEILING,
+      });
       tasks = new TaskService({
         sql: db.sql,
         participants,
@@ -336,7 +342,7 @@ if (!db) {
       });
       payer = new RewardPayer({
         sql: db.sql,
-        ledger: wire.ledger,
+        ledger: campaignsLedgerOver(wire.ledger),
         chain: world.chain,
         wallet: WALLET,
         postingEnabled: async () => posting,
@@ -520,7 +526,7 @@ if (!db) {
       const welcome = new TaskService({
         sql: db.sql,
         participants,
-        saga: new PayoutSaga({ sql: db.sql, ledger: wire.ledger, reconcileAfterSeconds: 1, rewardCeiling: CEILING }),
+        saga: new PayoutSaga({ sql: db.sql, ledger: campaignsLedgerOver(wire.ledger), reconcileAfterSeconds: 1, rewardCeiling: CEILING }),
         markets: null,
         timeZone: () => 'UTC',
         rollbackWindowSeconds: 86_400,
@@ -837,7 +843,7 @@ if (!db) {
       world.chain.send = send;
       const second = new RewardPayer({
         sql: db!.sql,
-        ledger: wire.ledger,
+        ledger: campaignsLedgerOver(wire.ledger),
         chain: world.chain,
         wallet: WALLET,
         postingEnabled: async () => posting,

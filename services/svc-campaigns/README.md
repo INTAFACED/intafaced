@@ -1,6 +1,6 @@
 # svc-campaigns
 
-Campaigns, task steps and their rewards, seasons, limited drops and the TGE claim. **Not** a money book: it holds no balance. A task reward is paid by svc-ledger's `rewardPay` recipe from the rewards engine, and the pot is funded by `sweepFeesToRewards` from earned trade fees (through `@intafaced/ledger-client`); this service keeps only the intent, its answer and the redemption log.
+Campaigns, task steps and their rewards, seasons, limited drops and the TGE claim. **Not** a money book: it holds no balance. A task reward is paid by svc-ledger's `rewardPay` recipe from the rewards engine, and the pot is funded by `sweepFeesToRewards` from earned trade fees (through `@intafaced/ledger-client`); this service keeps only the intent, its answer and the redemption log. It never builds a post: it names each recipe and its inputs on svc-ledger's `postRecipe` door (`src/ledger-client.ts`, a `RecipePoster` with no raw `post`), and the ledger builds the post.
 
 It serves the campaign catalogue and join (J-campaigns-01), task campaigns and the reward saga (CM-tasks-quests-01, CM-payouts-ledger-02, J-campaigns-02), reward holds and the My Rewards hub (CM-payouts-ledger-01 holds, CM-rewards-hub-01, J-campaigns-03 #1-#3, #7) and the drop room (J-campaigns-20 #4-#6). Locked rewards, bonuses and reclaim (J-campaigns-03 #4-#6) are not built: they need restricted-credit recipes in `packages/ledger-client`.
 
