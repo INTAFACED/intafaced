@@ -450,7 +450,9 @@ export async function fitToPage(page, { tries = 6 } = {}) {
       const own = await want();
       await page.setViewportSize({ width, height: own });
       settled = await settle(page);
-      return { settled, fits: settled };
+      // The shell's empty excess may be left out; anything drawn below it (a footer after a min-height: 100vh main)
+      // sits below every viewport, so the shot never holds it (#11849).
+      return { settled, fits: settled && !(await page.evaluate(drawnBelow)) };
     }
     excess = over;
     const full = await want();
@@ -472,6 +474,65 @@ export async function fitToPage(page, { tries = 6 } = {}) {
     if (!settled) break;
   }
   return { settled, fits: (await want()) === page.viewportSize().height };
+}
+
+/**
+ * Whether anything is drawn below the viewport's bottom edge: words, a replaced element or control, or a box with no
+ * element inside it that paints a background, border or shadow. A shell that only reaches below (its min-height in
+ * vh) draws nothing there of its own; what an ancestor's overflow clips is not drawn. Runs in the browser.
+ */
+export function drawnBelow() {
+  const edge = innerHeight + 0.5;
+  const clipped = (el) => {
+    for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement) {
+      const s = getComputedStyle(a);
+      if (s.overflowY !== 'visible' && a.getBoundingClientRect().bottom <= edge) return true;
+    }
+    return false;
+  };
+  const shown = (el) => {
+    const s = getComputedStyle(el);
+    return s.visibility !== 'hidden' && Number(s.opacity) > 0;
+  };
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+    if (!t.data.trim() || !t.parentElement) continue;
+    const range = document.createRange();
+    range.selectNodeContents(t);
+    if ([...range.getClientRects()].some((r) => r.width > 0 && r.bottom > edge) && shown(t.parentElement) && !clipped(t.parentElement))
+      return true;
+  }
+  const replaced = new Set([
+    'IMG',
+    'SVG',
+    'CANVAS',
+    'VIDEO',
+    'IFRAME',
+    'INPUT',
+    'SELECT',
+    'TEXTAREA',
+    'BUTTON',
+    'PICTURE',
+    'OBJECT',
+    'EMBED',
+  ]);
+  for (const el of document.body.querySelectorAll('*')) {
+    const r = el.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0 && r.bottom > edge)) continue;
+    const s = getComputedStyle(el);
+    if (s.position === 'fixed') continue;
+    const paints =
+      replaced.has(el.tagName.toUpperCase()) ||
+      (el.childElementCount === 0 &&
+        (s.backgroundColor !== 'rgba(0, 0, 0, 0)' ||
+          s.backgroundImage !== 'none' ||
+          s.boxShadow !== 'none' ||
+          ['Top', 'Bottom', 'Left', 'Right'].some(
+            (side) => parseFloat(s[`border${side}Width`]) > 0 && s[`border${side}Style`] !== 'none',
+          )));
+    if (paints && shown(el) && !clipped(el)) return true;
+  }
+  return false;
 }
 
 /**
@@ -675,7 +736,10 @@ async function check(context, origin, target, vpName, opts) {
     if (target.scope) await page.addStyleTag({ content: 'header.sticky{display:none !important}' });
     const fit = target.scope ? { settled: await settle(page), fits: true } : await fitToPage(page);
     if (!fit.settled) row.notes.push('layout still moving after 6 s');
-    if (!fit.fits) row.notes.push('page still taller than its viewport after 6 resizes (content sized in vh)');
+    if (!fit.fits)
+      row.notes.push(
+        'page not whole in the shot: still taller than its viewport after 6 resizes (content sized in vh), or drawn below a viewport-tall shell',
+      );
 
     // The shots and the measurement back to back, so the boxes are where the pictures draw them.
     const shotOpts = { animations: 'disabled', caret: 'hide', timeout: 30_000 };
