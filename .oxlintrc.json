@@ -51,6 +51,7 @@
     "garden/no-raw-ledger-post": "error",
     "garden/no-raw-stream": "error",
     "garden/no-switch-router": "error",
+    "garden/no-bank-list": "error",
     "garden/no-cross-feature-import": "error",
     "garden/no-source-text-test": "error",
     "garden/no-restyled-kit-part": "error",
