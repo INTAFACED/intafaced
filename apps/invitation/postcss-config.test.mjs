@@ -13,7 +13,10 @@ test('vite.config.ts passes no PostCSS plugins inline', async () => {
     fileURLToPath(new URL('./vite.config.ts', import.meta.url)),
     root,
   );
-  assert.equal(loaded?.config.css?.postcss, undefined);
+  assert.ok(
+    loaded?.config.css?.postcss === undefined,
+    'vite.config.ts passes css.postcss inline; load the PostCSS plugins from postcss.config.mjs',
+  );
 });
 
 test('postcss.config.mjs loads @tailwindcss/postcss', async () => {
