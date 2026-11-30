@@ -53,6 +53,8 @@ import { VenueReviewRows } from './VenueReviewRows';
 import { VerifyNote } from './VenueVerifyDesk';
 import { SpotShortOffer, useAccountMode } from '../../../features/trade';
 import { localeDateTime } from '@intafaced/i18n/display';
+import { TicketFees } from './TicketFees';
+import { useTicketRates } from './use-ticket-rates';
 
 /** What a ticket is asked to hold by the DOM, the chart or one-click close (J-charts-desk-14). */
 export interface TicketPick {
@@ -140,6 +142,7 @@ export function VenueSideForm({
   const d = deskCopy.useCopy().t;
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
+  const { rates } = useTicketRates(market, status);
   const sign = useSignPrepared(owner ?? '');
   const entrySigner = useExitSigner(owner ?? '');
   // Good till date: the order rests on the venue good till cancelled, and our engine cancels it at the expiry.
@@ -540,6 +543,7 @@ export function VenueSideForm({
         onChange={(event) => edit(() => setOwnId(event.target.value))}
         data-testid="venue-own-client-id"
       />
+      <TicketFees rates={rates} />
       {shownWorst ? (
         <p className="lt-note lt-num" data-testid="venue-worst-price">
           {t('Worst price line', { price: displayAmount(shownWorst), quote: market.quoteAsset })}

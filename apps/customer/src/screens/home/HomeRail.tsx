@@ -218,6 +218,7 @@ export function LevelsSection({ hidden }: { hidden: boolean }) {
   const tier = kyc.status === 'ready' ? (kyc.data.tier as keyof typeof TIER) : null;
   const account = fee.status === 'ready' ? (fee.data?.value.account ?? null) : null;
   const taker = account?.perpetual.takerFeeBps;
+  const spotTaker = account?.spot.takerFeeBps;
   const volume = account?.volume;
   return (
     <Section id="levels" title={t('Your levels')} door={{ href: '/fees/my-tier', label: t('Fees') }}>
@@ -249,8 +250,9 @@ export function LevelsSection({ hidden }: { hidden: boolean }) {
       </dl>
       {account && taker?.known ? (
         <p className="lt-hint" data-testid="home-levels-fee">
-          {t('Fee line {taker} {days}', {
-            taker: `${percentOfBps(taker.value)}%`,
+          {t('Fee line {spot} {perp} {days}', {
+            spot: spotTaker?.known ? `${percentOfBps(spotTaker.value)}%` : t('Not read'),
+            perp: `${percentOfBps(taker.value)}%`,
             days: String(fee.status === 'ready' ? (fee.data?.value.schedule.volumeDays ?? '') : ''),
           })}{' '}
           {volume?.known ? <Amount value={fmtUsd(volume.value)} hidden={hidden} /> : t('Not read')}
