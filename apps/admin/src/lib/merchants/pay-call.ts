@@ -40,7 +40,11 @@ export type PayFailure =
   | { readonly kind: 'forbidden'; readonly requestId: string | null }
   | { readonly kind: 'not_found'; readonly requestId: string | null }
   | { readonly kind: 'refused'; readonly refusal: PayRefusal; readonly requestId: string | null }
-  | { readonly kind: 'unavailable'; readonly requestId: string | null }
+  /**
+   * The service gave no usable answer. `uncertain` is true for a write: the request may have arrived and been applied,
+   * so its outcome is unknown and the operator checks before sending it again. A read saves nothing, so it is false.
+   */
+  | { readonly kind: 'unavailable'; readonly uncertain: boolean; readonly requestId: string | null }
   | { readonly kind: 'invalid'; readonly requestId: string | null };
 
 export type PayCallResult<T> = { readonly kind: 'ok'; readonly data: T } | PayFailure;
@@ -101,7 +105,7 @@ export async function payCall<T>(
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch {
-    return { kind: 'unavailable', requestId: null };
+    return { kind: 'unavailable', uncertain: method === 'POST', requestId: null };
   }
   const requestId = response.headers.get('x-request-id');
   const body: unknown = await response.json().catch(() => null);
@@ -122,7 +126,7 @@ export async function payCall<T>(
         ? { kind: 'refused', refusal: { code, message, status: response.status }, requestId }
         : { kind: 'forbidden', requestId };
     }
-    if (response.status >= 500 && code === null) return { kind: 'unavailable', requestId };
+    if (response.status >= 500 && code === null) return { kind: 'unavailable', uncertain: method === 'POST', requestId };
     return { kind: 'refused', refusal: { code, message, status: response.status }, requestId };
   }
 
