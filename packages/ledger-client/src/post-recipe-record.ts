@@ -39,6 +39,8 @@ import { LedgerError, type PostRequest } from './types.js';
  * `campaignRewardForfeit`, and the launch path's `campaignBudgetFund`, `rewardOwe`, `rewardPayOut` and `rewardReclaim`).
  * `rewardOwe` refuses with the reward ceiling's own codes (`ledger.reward_ceiling_unset`, `ledger.reward_ceiling_exceeded`).
  * And svc-p2p's escrow (`escrowLock`, `escrowRelease`, `escrowRefund`), without a dispute ruling: svc-p2p sends none.
+ * And svc-market's purchases: paid through (`marketPurchase`) or held until the refund window ends (`marketPurchaseHold`,
+ * `marketPurchaseRefund`, `marketPurchaseRelease`).
  */
 
 /** A positive or zero decimal string, at most 18 places: the recipe refuses zero where it must. */
@@ -436,6 +438,30 @@ const escrowReleaseWire = z.object({ ...escrowFields, feeBps: z.number().int().m
 /** `escrowRefund`: the pot back to the seller, with the trade's stored resolution reason; the recipe refuses a machine one. */
 const escrowRefundWire = z.object({ ...escrowFields, resolution: z.string().min(1).max(256) }).strict();
 
+/** svc-market's purchase, as its row stores it: the purchase id (the business key), the listing, the buyer and the asset. */
+const marketFields = { purchaseId: UUID, listingId: UUID, buyerId: UUID, assetId: ACCOUNT_ASSET };
+/** The house commission the purchase snapshotted, in basis points; a blank commission is never sent as 0. */
+const COMMISSION_BPS = z.number().int().min(0).max(9_999);
+/** `marketPurchase`: the buyer pays the price; the seller gets it less the commission, the house the commission. */
+const marketPurchaseWire = z.object({ ...marketFields, vendorUserId: UUID, price: AMOUNT, commissionBps: COMMISSION_BPS }).strict();
+/** `marketPurchaseHold`: the buyer's available into the purchase's own pot `market:purchase:<purchaseId>`. */
+const marketPurchaseHoldWire = z.object({ ...marketFields, amount: AMOUNT }).strict();
+/** `marketPurchaseRefund`: the pot back to the buyer, under the refund's number (1 for the first). */
+const marketPurchaseRefundWire = z
+  .object({ ...marketFields, amount: AMOUNT, refundNo: z.number().int().min(1).max(2_147_483_647) })
+  .strict();
+/** `marketPurchaseRelease`: what is left in the pot to the seller, less the commission; the recipe refuses any remainder. */
+const marketPurchaseReleaseWire = z
+  .object({
+    ...marketFields,
+    amount: AMOUNT,
+    heldAmount: AMOUNT,
+    refundedAmount: AMOUNT,
+    vendorUserId: UUID,
+    commissionBps: COMMISSION_BPS,
+  })
+  .strict();
+
 /**
  * The recipes the door posts, one entry each, plus its line in `postRecipeInput` below. TypeScript checks each `build`
  * against the recipe's own input type, so a wire shape that drifts from its recipe does not compile.
@@ -545,6 +571,17 @@ const RECIPE_DOORS = {
   escrowLock: door(escrowLockWire, (i) => recipes.escrowLock({ ...i, amount: parseAmount(i.amount) })),
   escrowRelease: door(escrowReleaseWire, (i) => recipes.escrowRelease({ ...i, amount: parseAmount(i.amount) })),
   escrowRefund: door(escrowRefundWire, (i) => recipes.escrowRefund({ ...i, amount: parseAmount(i.amount) })),
+  marketPurchase: door(marketPurchaseWire, (i) => recipes.marketPurchase({ ...i, price: parseAmount(i.price) })),
+  marketPurchaseHold: door(marketPurchaseHoldWire, (i) => recipes.marketPurchaseHold({ ...i, amount: parseAmount(i.amount) })),
+  marketPurchaseRefund: door(marketPurchaseRefundWire, (i) => recipes.marketPurchaseRefund({ ...i, amount: parseAmount(i.amount) })),
+  marketPurchaseRelease: door(marketPurchaseReleaseWire, (i) =>
+    recipes.marketPurchaseRelease({
+      ...i,
+      amount: parseAmount(i.amount),
+      heldAmount: parseAmount(i.heldAmount),
+      refundedAmount: parseAmount(i.refundedAmount),
+    }),
+  ),
 } as const satisfies Partial<Record<RecipeName, RecipeDoor>>;
 
 export type PostRecipeName = keyof typeof RECIPE_DOORS;
@@ -609,6 +646,10 @@ const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('escrowLock'),
   variant('escrowRelease'),
   variant('escrowRefund'),
+  variant('marketPurchase'),
+  variant('marketPurchaseHold'),
+  variant('marketPurchaseRefund'),
+  variant('marketPurchaseRelease'),
 ]);
 
 const postedEntry = z.object({
@@ -758,6 +799,16 @@ const sampleOwe = {
   owedSoFar: { campaign: '0', total: '0' },
 };
 const sampleEscrow = { tradeId: SAMPLE_LOAN, sellerId: SAMPLE_USER, buyerId: SAMPLE_PAYEE, assetId: 'USDT', amount: '100' };
+const sampleMarket = { purchaseId: SAMPLE_LOAN, listingId: SAMPLE_CAMPAIGN, buyerId: SAMPLE_USER, assetId: 'USDC' };
+const sampleMarketSale = { ...sampleMarket, vendorUserId: SAMPLE_PAYEE, price: '25', commissionBps: 500 };
+const sampleMarketRelease = {
+  ...sampleMarket,
+  amount: '25',
+  heldAmount: '25',
+  refundedAmount: '0',
+  vendorUserId: SAMPLE_PAYEE,
+  commissionBps: 500,
+};
 
 export const LEDGER_POST_RECIPE = defineProcedure({
   name: 'ledger.postRecipe',
@@ -768,7 +819,7 @@ export const LEDGER_POST_RECIPE = defineProcedure({
   /** The services granted a recipe on this door (`gate/caller-allowlist.ts`); each holds a grant for one of its recipes (`post-recipe-client.test.ts`). */
   access: {
     caller: 'service',
-    callers: ['svc-academy', 'svc-agents', 'svc-bank', 'svc-campaigns', 'svc-identity', 'svc-ops', 'svc-p2p', 'svc-token'],
+    callers: ['svc-academy', 'svc-agents', 'svc-bank', 'svc-campaigns', 'svc-identity', 'svc-market', 'svc-ops', 'svc-p2p', 'svc-token'],
   },
   /** Plain-HTTP refusals: status and `{ message, code }` from svc-ledger's `httpError`. */
   refusals: {
@@ -902,6 +953,15 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'accept', input: { recipe: 'escrowLock', input: sampleEscrow } },
     { verdict: 'accept', input: { recipe: 'escrowRelease', input: { ...sampleEscrow, feeBps: 30 } } },
     { verdict: 'accept', input: { recipe: 'escrowRefund', input: { ...sampleEscrow, resolution: 'seller.cancelled' } } },
+    { verdict: 'accept', input: { recipe: 'marketPurchase', input: sampleMarketSale } },
+    { verdict: 'accept', input: { recipe: 'marketPurchaseHold', input: { ...sampleMarket, amount: '25' } } },
+    { verdict: 'accept', input: { recipe: 'marketPurchaseRefund', input: { ...sampleMarket, amount: '25', refundNo: 1 } } },
+    { verdict: 'accept', input: { recipe: 'marketPurchaseRelease', input: sampleMarketRelease } },
+    { verdict: 'refuse', input: { recipe: 'marketPurchase', input: { ...sampleMarketSale, commissionBps: undefined } } },
+    { verdict: 'refuse', input: { recipe: 'marketPurchase', input: { ...sampleMarketSale, price: 25 } } },
+    { verdict: 'refuse', input: { recipe: 'marketPurchaseHold', input: { ...sampleMarket, purchaseId: 'p-1', amount: '25' } } },
+    { verdict: 'refuse', input: { recipe: 'marketPurchaseRefund', input: { ...sampleMarket, amount: '25', refundNo: 0 } } },
+    { verdict: 'refuse', input: { recipe: 'marketPurchaseRelease', input: { ...sampleMarketRelease, refundedAmount: undefined } } },
     { verdict: 'refuse', input: { recipe: 'escrowLock', input: { ...sampleEscrow, tradeId: 'trade-1' } } },
     { verdict: 'refuse', input: { recipe: 'escrowRelease', input: sampleEscrow } },
     { verdict: 'refuse', input: { recipe: 'escrowRelease', input: { ...sampleEscrow, feeBps: 10_000 } } },

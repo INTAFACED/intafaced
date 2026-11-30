@@ -832,3 +832,56 @@ describe("postRecipeRequest: svc-p2p's escrow is the registry's, key and body", 
     for (const name of ['escrowLock', 'escrowRelease', 'escrowRefund']) expect(grants[name]).toBeDefined();
   });
 });
+
+describe("postRecipeRequest: svc-market's purchases are the registry's, key and body", () => {
+  const PURCHASE = '44444444-4444-4444-8444-444444444444';
+  const LISTING = '55555555-5555-4555-8555-555555555555';
+  const BUYER = '11111111-1111-4111-8111-111111111111';
+  const SELLER = '33333333-3333-4333-8333-333333333333';
+  const HELD = { purchaseId: PURCHASE, listingId: LISTING, buyerId: BUYER, assetId: 'USDC' };
+  const SALE = { ...HELD, vendorUserId: SELLER, price: '25', commissionBps: 500 };
+  const RELEASE = { ...HELD, amount: '25', heldAmount: '25', refundedAmount: '0', vendorUserId: SELLER, commissionBps: 500 };
+  const price = parseAmount('25');
+
+  it('a sale, a hold, a refund and a release are exactly the registry recipes, under the purchase key', () => {
+    const sale = postRecipeRequest({ recipe: 'marketPurchase', input: SALE }).request;
+    expect(sale).toEqual(recipes.marketPurchase({ ...SALE, price }));
+    expect(sale.idempotencyKey).toBe(`market.purchase:${PURCHASE}`);
+    const hold = postRecipeRequest({ recipe: 'marketPurchaseHold', input: { ...HELD, amount: '25' } }).request;
+    expect(hold).toEqual(recipes.marketPurchaseHold({ ...HELD, amount: price }));
+    expect(hold.idempotencyKey).toBe(`market:hold:${PURCHASE}`);
+    const refund = postRecipeRequest({ recipe: 'marketPurchaseRefund', input: { ...HELD, amount: '25', refundNo: 1 } }).request;
+    expect(refund).toEqual(recipes.marketPurchaseRefund({ ...HELD, amount: price, refundNo: 1 }));
+    expect(refund.idempotencyKey).toBe(`market:refund:${PURCHASE}:1`);
+    const release = postRecipeRequest({ recipe: 'marketPurchaseRelease', input: RELEASE }).request;
+    expect(release).toEqual(recipes.marketPurchaseRelease({ ...RELEASE, amount: price, heldAmount: price, refundedAmount: 0n }));
+    expect(release.idempotencyKey).toBe(`market:release:${PURCHASE}`);
+  });
+
+  it('a zero commission books no house leg', () => {
+    expect(postRecipeRequest({ recipe: 'marketPurchase', input: { ...SALE, commissionBps: 0 } }).request.entries).toHaveLength(2);
+    expect(postRecipeRequest({ recipe: 'marketPurchaseRelease', input: { ...RELEASE, commissionBps: 0 } }).request.entries).toHaveLength(2);
+  });
+
+  it('refuses what the recipes refuse, and a blank commission', () => {
+    const refusesInput = (body: unknown) =>
+      expect(() => postRecipeRequest(body)).toThrowError(expect.objectContaining({ code: POST_RECIPE_INPUT_INVALID }));
+    refusesInput({ recipe: 'marketPurchase', input: { ...SALE, price: '0' } });
+    refusesInput({ recipe: 'marketPurchase', input: { ...SALE, vendorUserId: BUYER } });
+    refusesInput({ recipe: 'marketPurchase', input: { ...SALE, commissionBps: undefined } });
+    refusesInput({ recipe: 'marketPurchase', input: { ...SALE, commissionBps: 10_000 } });
+    refusesInput({ recipe: 'marketPurchaseHold', input: { ...HELD, amount: '0' } });
+    refusesInput({ recipe: 'marketPurchaseHold', input: { ...HELD, purchaseId: 'purchase-1', amount: '1' } });
+    refusesInput({ recipe: 'marketPurchaseRefund', input: { ...HELD, amount: '1', refundNo: 0 } });
+    refusesInput({ recipe: 'marketPurchaseRelease', input: { ...RELEASE, amount: '24' } });
+    refusesInput({ recipe: 'marketPurchaseRelease', input: { ...RELEASE, vendorUserId: BUYER } });
+  });
+
+  it('svc-market may call the door, and holds a grant for each recipe it names there', () => {
+    expect(LEDGER_POST_RECIPE.access.callers).toContain('svc-market');
+    const grants = LEDGER_POST_ALLOWLIST['svc-market'] as Record<string, unknown>;
+    for (const name of ['marketPurchase', 'marketPurchaseHold', 'marketPurchaseRefund', 'marketPurchaseRelease']) {
+      expect(grants[name]).toBeDefined();
+    }
+  });
+});

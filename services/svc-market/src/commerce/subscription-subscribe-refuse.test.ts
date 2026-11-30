@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { MarketLedger } from '../ledger-client.js';
 import { CommerceService } from './commerce-service.js';
 import { MarketError } from '../vendor-service.js';
 
@@ -20,7 +21,7 @@ describe('subscribe — refuse unbuilt recurring before any write', () => {
       }),
       claimSlot: vi.fn(),
     };
-    const ledger = { post: vi.fn(async () => ({ id: 'invented' })) };
+    const ledger = { postRecipe: vi.fn(async () => ({ id: 'invented' }) as never) } satisfies Partial<MarketLedger>;
     const commerce = new CommerceService(sql as never, vendors as never, ledger as never, { commissionBps: 500 });
 
     await expect(commerce.subscribe({ listingId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' })).rejects.toMatchObject({
@@ -29,15 +30,15 @@ describe('subscribe — refuse unbuilt recurring before any write', () => {
     });
     expect(sql).not.toHaveBeenCalled();
     expect(vendors.myVendor).not.toHaveBeenCalled();
-    expect(ledger.post).not.toHaveBeenCalled();
+    expect(ledger.postRecipe).not.toHaveBeenCalled();
   });
 
   it('refuses even when commission is configured (C3 is the gate, not the rate)', async () => {
-    const ledger = { post: vi.fn() };
+    const ledger = { postRecipe: vi.fn() } satisfies Partial<MarketLedger>;
     const commerce = new CommerceService(vi.fn() as never, { myVendor: vi.fn() } as never, ledger as never, {
       commissionBps: 137,
     });
     await expect(commerce.subscribe()).rejects.toBeInstanceOf(MarketError);
-    expect(ledger.post).not.toHaveBeenCalled();
+    expect(ledger.postRecipe).not.toHaveBeenCalled();
   });
 });

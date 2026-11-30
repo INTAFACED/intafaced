@@ -23,6 +23,8 @@
 //   budget, Owe, Pay and reclaim (`CAMPAIGNS_RECIPES`), recorded for svc-campaigns and for callers with no grant for them.
 // - `tests/fixtures/post-recipe-p2p.golden.jsonl`: the same for svc-p2p's escrow (`P2P_RECIPES`), recorded for svc-p2p and
 //   for callers with no grant for them.
+// - `tests/fixtures/post-recipe-market.golden.jsonl`: the same for svc-market's purchases (`MARKET_RECIPES`), recorded for
+//   svc-market and for callers with no grant for them.
 //
 // The door is `handleS2sPostRecipe` as the deleted service ran it up to `ledger.post` (read it in git history:
 // `git show 653924e16^:services/svc-ledger/src/s2s-http.ts`), over this package's own record, gate and recipes. Before
@@ -175,6 +177,8 @@ const CAMPAIGNS_RECIPES = [
 ];
 // svc-p2p's escrow, recorded below.
 const P2P_RECIPES = ['escrowLock', 'escrowRelease', 'escrowRefund'];
+// svc-market's purchases, recorded below.
+const MARKET_RECIPES = ['marketPurchase', 'marketPurchaseHold', 'marketPurchaseRefund', 'marketPurchaseRelease'];
 // A frozen body that names one of svc-bank's recipes (the deleted service did not post `deposit`) is held by svc-bank's
 // recording instead: the frozen answer was the door before it took the recipe.
 const SUPERSEDED = [];
@@ -191,7 +195,15 @@ const FROZEN = `${CRATE}tests/fixtures/post-recipe.golden.jsonl`;
     const body = text === null ? undefined : JSON.parse(text);
     if (
       isRecord(body) &&
-      [...BANK_RECIPES, ...BANK_RECIPES_2, ...OPS_RECIPES, ...TOKEN_RECIPES, ...CAMPAIGNS_RECIPES, ...P2P_RECIPES].includes(body.recipe)
+      [
+        ...BANK_RECIPES,
+        ...BANK_RECIPES_2,
+        ...OPS_RECIPES,
+        ...TOKEN_RECIPES,
+        ...CAMPAIGNS_RECIPES,
+        ...P2P_RECIPES,
+        ...MARKET_RECIPES,
+      ].includes(body.recipe)
     ) {
       SUPERSEDED.push(body);
       continue;
@@ -1020,6 +1032,84 @@ for (const [recipe, base] of [
   fuzz(P2P_BODIES, recipe, base);
 }
 
+// svc-market's purchases (`services/svc-market/src/commerce/commerce-service.ts` `purchase`, `held-purchase.ts`), as it
+// sends them: the purchase row's id, listing, buyer, seller and asset, its snapshotted price and commission, refund number
+// 1, and a release of the whole held price. Recorded for svc-market first, then for callers with no grant for them.
+const MARKET_CALLERS = [
+  { kind: 'bound', service: 'svc-market' },
+  { kind: 'bound', service: 'svc-p2p' },
+  { kind: 'legacy', claimed: 'svc-market' },
+  { kind: 'legacy', claimed: null },
+  null,
+];
+const PURCHASE = '12121212-1212-4212-8212-121212121212';
+const LISTING = '34343434-3434-4434-8434-343434343434';
+const MARKET = { purchaseId: PURCHASE, listingId: LISTING, buyerId: USER, assetId: 'USDC' };
+const SALE = { ...MARKET, vendorUserId: PAYEE, price: '25', commissionBps: 500 };
+const MARKET_HOLD = { ...MARKET, amount: '25' };
+const MARKET_REFUND = { ...MARKET_HOLD, refundNo: 1 };
+const MARKET_RELEASE = { ...MARKET_HOLD, heldAmount: '25', refundedAmount: '0', vendorUserId: PAYEE, commissionBps: 500 };
+const MARKET_IDS = [USER.toUpperCase(), USER.replaceAll('-', ''), 'purchase-1', '', 7, null];
+const BPS = [0, 1, 9_999, 10_000, -1, 1.5, '500', null];
+FIELDS.marketPurchase = {
+  purchaseId: MARKET_IDS,
+  listingId: MARKET_IDS,
+  buyerId: [...MARKET_IDS, PAYEE],
+  assetId: ASSETS,
+  vendorUserId: [...MARKET_IDS, USER],
+  price: SOME_AMOUNTS,
+  commissionBps: BPS,
+};
+FIELDS.marketPurchaseHold = { purchaseId: MARKET_IDS, listingId: MARKET_IDS, buyerId: MARKET_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
+FIELDS.marketPurchaseRefund = { ...FIELDS.marketPurchaseHold, refundNo: [1, 2, 2_147_483_647, 2_147_483_648, 0, -1, 1.5, '1', null] };
+FIELDS.marketPurchaseRelease = {
+  ...FIELDS.marketPurchaseHold,
+  heldAmount: SOME_AMOUNTS,
+  refundedAmount: SOME_AMOUNTS,
+  vendorUserId: [...MARKET_IDS, USER],
+  commissionBps: BPS,
+};
+const MARKET_BODIES = [
+  // svc-market's own shapes: the smallest sale and release whose commission rounds down to nothing, the widest, a
+  // release after a part refund, a remainder left behind, and a release larger than the pot could have held.
+  { recipe: 'marketPurchase', input: { ...SALE, price: '0.000000000000000001', commissionBps: 9_999 } },
+  { recipe: 'marketPurchase', input: { ...SALE, price: '0.000000000000000002', commissionBps: 9_999 } },
+  { recipe: 'marketPurchase', input: { ...SALE, price: MAX, commissionBps: 9_999 } },
+  { recipe: 'marketPurchase', input: { ...SALE, price: '12.345678901234567891', commissionBps: 0 } },
+  { recipe: 'marketPurchase', input: { ...SALE, price: '12.345678901234567891', commissionBps: 333 } },
+  { recipe: 'marketPurchaseHold', input: { ...MARKET_HOLD, amount: MAX, assetId: 'U'.repeat(16) } },
+  { recipe: 'marketPurchaseRefund', input: { ...MARKET_REFUND, amount: '0.000000000000000001', refundNo: 2_147_483_647 } },
+  {
+    recipe: 'marketPurchaseRelease',
+    input: { ...MARKET_RELEASE, amount: '0.000000000000000001', heldAmount: '0.000000000000000001', commissionBps: 9_999 },
+  },
+  { recipe: 'marketPurchaseRelease', input: { ...MARKET_RELEASE, amount: '15', refundedAmount: '10' } },
+  { recipe: 'marketPurchaseRelease', input: { ...MARKET_RELEASE, amount: '15', refundedAmount: '9.999999999999999999' } },
+  { recipe: 'marketPurchaseRelease', input: { ...MARKET_RELEASE, amount: MAX, heldAmount: MAX, refundedAmount: MAX } },
+  {
+    recipe: 'marketPurchaseRelease',
+    input: { ...MARKET_RELEASE, amount: MAX, heldAmount: MAX, refundedAmount: '0', commissionBps: 9_999 },
+  },
+  {
+    recipe: 'marketPurchaseRelease',
+    input: { ...MARKET_RELEASE, amount: '12.345678901234567891', heldAmount: '12.345678901234567891', commissionBps: 333 },
+  },
+  // One recipe's inputs under another's name.
+  { recipe: 'marketPurchase', input: MARKET_RELEASE },
+  { recipe: 'marketPurchaseHold', input: MARKET_REFUND },
+  { recipe: 'marketPurchaseRefund', input: MARKET_HOLD },
+  { recipe: 'marketPurchaseRelease', input: SALE },
+  { recipe: 'escrowLock', input: MARKET_HOLD },
+];
+for (const [recipe, base] of [
+  ['marketPurchase', SALE],
+  ['marketPurchaseHold', MARKET_HOLD],
+  ['marketPurchaseRefund', MARKET_REFUND],
+  ['marketPurchaseRelease', MARKET_RELEASE],
+]) {
+  fuzz(MARKET_BODIES, recipe, base);
+}
+
 /** Each distinct body's answer for each caller; every recipe must book for the first caller at least once. */
 function recording(recipes, bodies, callers = CALLERS) {
   const answers = [];
@@ -1053,6 +1143,7 @@ const ops = recording(OPS_RECIPES, OPS_BODIES, OPS_CALLERS);
 const token = recording(TOKEN_RECIPES, TOKEN_BODIES, TOKEN_CALLERS);
 const campaigns = recording(CAMPAIGNS_RECIPES, CAMPAIGNS_BODIES, CAMPAIGNS_CALLERS);
 const p2p = recording(P2P_RECIPES, P2P_BODIES, P2P_CALLERS);
+const market = recording(MARKET_RECIPES, MARKET_BODIES, MARKET_CALLERS);
 
 // ── The record's schemas, in the door's tree ───────────────────────────────────────────────────────────────────────
 
@@ -1266,6 +1357,7 @@ const outputs = [
   [`${CRATE}tests/fixtures/post-recipe-token.golden.jsonl`, token.text],
   [`${CRATE}tests/fixtures/post-recipe-campaigns.golden.jsonl`, campaigns.text],
   [`${CRATE}tests/fixtures/post-recipe-p2p.golden.jsonl`, p2p.text],
+  [`${CRATE}tests/fixtures/post-recipe-market.golden.jsonl`, market.text],
 ];
 let stale = 0;
 for (const [file, text] of outputs) {
@@ -1281,6 +1373,6 @@ for (const [file, text] of outputs) {
   } else writeFileSync(file, text);
 }
 console.log(
-  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
+  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
 );
 if (stale) process.exit(1);
