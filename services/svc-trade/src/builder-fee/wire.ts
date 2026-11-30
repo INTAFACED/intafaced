@@ -6,7 +6,6 @@
  */
 import type { FastifyBaseLogger } from 'fastify';
 import type { Sql } from 'postgres';
-import type { LedgerClient } from '@intafaced/ledger-client';
 import { env } from '../env.js';
 import type { JobHost } from '../futures/job-host.js';
 import { AccountPace, AccountReadPace, accountPaceSetting } from '../venue/account-pace.js';
@@ -28,7 +27,7 @@ import { BUILDER_MODE_ALERTS_LISTED } from '@intafaced/contracts/trade-builder-m
 
 export function wireBuilderFees(deps: {
   sql: Sql;
-  ledger: BuilderFeePosterDeps['ledger'] & BuilderFeeReconDeps['ledger'] & Pick<LedgerClient, 'post' | 'balance'>;
+  ledger: BuilderFeePosterDeps['ledger'] & BuilderFeeReconDeps['ledger'] & OwnFundsSweepDeps['ledger'];
   userVenue: UserVenueDoor | null;
   userVenueDoors: readonly UserVenueDoor[];
   log: Pick<FastifyBaseLogger, 'error' | 'warn'>;

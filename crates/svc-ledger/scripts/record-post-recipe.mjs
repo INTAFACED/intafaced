@@ -25,6 +25,8 @@
 //   for callers with no grant for them.
 // - `tests/fixtures/post-recipe-market.golden.jsonl`: the same for svc-market's purchases (`MARKET_RECIPES`), recorded for
 //   svc-market and for callers with no grant for them.
+// - `tests/fixtures/post-recipe-trade.golden.jsonl`: the same for svc-trade's builder fees and own-funds sweep
+//   (`TRADE_RECIPES`), recorded for svc-trade and for callers with no grant for them.
 //
 // The door is `handleS2sPostRecipe` as the deleted service ran it up to `ledger.post` (read it in git history:
 // `git show 653924e16^:services/svc-ledger/src/s2s-http.ts`), over this package's own record, gate and recipes. Before
@@ -179,6 +181,8 @@ const CAMPAIGNS_RECIPES = [
 const P2P_RECIPES = ['escrowLock', 'escrowRelease', 'escrowRefund'];
 // svc-market's purchases, recorded below.
 const MARKET_RECIPES = ['marketPurchase', 'marketPurchaseHold', 'marketPurchaseRefund', 'marketPurchaseRelease'];
+// svc-trade's builder fees and own-funds sweep, recorded below.
+const TRADE_RECIPES = ['builderFeeEarn', 'builderFeeReceive', 'ownFundsMove'];
 // A frozen body that names one of svc-bank's recipes (the deleted service did not post `deposit`) is held by svc-bank's
 // recording instead: the frozen answer was the door before it took the recipe.
 const SUPERSEDED = [];
@@ -203,6 +207,7 @@ const FROZEN = `${CRATE}tests/fixtures/post-recipe.golden.jsonl`;
         ...CAMPAIGNS_RECIPES,
         ...P2P_RECIPES,
         ...MARKET_RECIPES,
+        ...TRADE_RECIPES,
       ].includes(body.recipe)
     ) {
       SUPERSEDED.push(body);
@@ -1110,6 +1115,126 @@ for (const [recipe, base] of [
   fuzz(MARKET_BODIES, recipe, base);
 }
 
+// svc-trade's builder fees (`services/svc-trade/src/builder-fee/builder-fee-poster.ts`, `builder-fee-collect.ts`) and
+// own-funds sweep (`own-funds-sweep.ts`), as it sends them: a venue fill of one of our users' venue accounts
+// (`<owner>/<subAccount>`), one claim the venue paid us, and a done withdrawal from our builder account to our wallet with
+// the venue's fee and the network fee. Recorded for svc-trade first, then for callers with no grant for them.
+const TRADE_CALLERS = [
+  { kind: 'bound', service: 'svc-trade' },
+  { kind: 'bound', service: 'svc-market' },
+  { kind: 'legacy', claimed: 'svc-trade' },
+  { kind: 'legacy', claimed: null },
+  null,
+];
+const OWNER = `0x${'aa'.repeat(20)}`;
+const EARN = {
+  venueId: 'test-venue-sim',
+  venueAccount: `${OWNER}/0x${'bb'.repeat(20)}`,
+  fillId: '9001',
+  assetId: 'USDC',
+  amount: '0.25',
+  userId: USER,
+};
+const CLAIM = { venueId: 'test-venue-sim', claimId: 'claim-1', assetId: 'USDC', amount: '0.65' };
+const SWEEP_TX = `0x${'cd'.repeat(32)}`;
+const MOVE = {
+  from: { kind: 'venue-builder-account', venueId: 'test-venue-sim' },
+  to: { kind: 'treasury-wallet', walletId: 'arbitrum:ops' },
+  assetId: 'USDC',
+  amount: '9.49',
+  reference: SWEEP_TX,
+  costs: [
+    { kind: 'venue-withdrawal-fee', paidTo: 'test-venue-sim', amount: '1' },
+    { kind: 'network-fee', paidTo: 'arbitrum', amount: '0.01' },
+  ],
+};
+const VENUE_IDS = ['hl', 'v'.repeat(32), 'v'.repeat(33), 'Sim', '-sim', 'a:b', '', 7, null];
+const VENUE_REFS = ['x', 'r'.repeat(128), 'r'.repeat(129), 'a:b', 'a b', '', 7, null];
+const PLACES = [
+  { kind: 'venue-builder-account', venueId: 'hl' },
+  { kind: 'partner-reserve', partnerId: 'reserve-a' },
+  { kind: 'treasury-wallet', walletId: 'arbitrum:ops' },
+  { kind: 'treasury-wallet', walletId: 'Base' },
+  { kind: 'treasury-wallet', walletId: '' },
+  { kind: 'customer', walletId: 'x' },
+  null,
+];
+FIELDS.builderFeeEarn = {
+  venueId: VENUE_IDS,
+  venueAccount: VENUE_REFS,
+  fillId: VENUE_REFS,
+  assetId: ASSETS,
+  amount: SOME_AMOUNTS,
+  userId: ['u-1', 'u'.repeat(128), 'u'.repeat(129), ' u', '', 7, null],
+};
+FIELDS.builderFeeReceive = { venueId: VENUE_IDS, claimId: VENUE_REFS, assetId: ASSETS, amount: SOME_AMOUNTS };
+FIELDS.ownFundsMove = {
+  from: PLACES,
+  to: PLACES,
+  assetId: ASSETS,
+  amount: SOME_AMOUNTS,
+  reference: ['x', 'r'.repeat(128), 'r'.repeat(129), 'a b', '', 7, null],
+  costs: [
+    [],
+    [{ kind: 'network-fee', paidTo: 'arbitrum', amount: '0.01' }],
+    [{ kind: 'network-fee', paidTo: 'arbitrum', amount: '0' }],
+    [{ kind: 'network-fee', paidTo: 'arbitrum', amount: '-1' }],
+    [{ kind: 'network-fee', paidTo: 'Arbitrum', amount: '0.01' }],
+    [{ kind: 'gas', paidTo: 'arbitrum', amount: '0.01' }],
+    [{ kind: 'network-fee', paidTo: 'arbitrum', amount: '0.01', extra: 1 }],
+    [
+      { kind: 'network-fee', paidTo: 'arbitrum', amount: '0.01' },
+      { kind: 'network-fee', paidTo: 'arbitrum', amount: '0.02' },
+    ],
+    [
+      { kind: 'network-fee', paidTo: 'a', amount: '1' },
+      { kind: 'network-fee', paidTo: 'b', amount: '1' },
+      { kind: 'network-fee', paidTo: 'c', amount: '1' },
+      { kind: 'network-fee', paidTo: 'd', amount: '1' },
+      { kind: 'network-fee', paidTo: 'e', amount: '1' },
+    ],
+    { kind: 'network-fee', paidTo: 'arbitrum', amount: '0.01' },
+    null,
+  ],
+};
+const TRADE_BODIES = [
+  // svc-trade's own shapes: the smallest fee and claim, the largest, a fill and a claim whose key is too long for the
+  // book, a sweep that cost nothing, a sweep whose total leaving the source does not fit the book, and one that just does.
+  { recipe: 'builderFeeEarn', input: { ...EARN, amount: '0.000000000000000001' } },
+  { recipe: 'builderFeeEarn', input: { ...EARN, amount: MAX, assetId: 'U'.repeat(16) } },
+  { recipe: 'builderFeeEarn', input: { ...EARN, venueId: 'v'.repeat(32), venueAccount: 'a'.repeat(85), fillId: 'f'.repeat(69) } },
+  { recipe: 'builderFeeEarn', input: { ...EARN, venueId: 'v'.repeat(32), venueAccount: 'a'.repeat(85), fillId: 'f'.repeat(70) } },
+  { recipe: 'builderFeeReceive', input: { ...CLAIM, amount: '0.000000000000000001' } },
+  { recipe: 'builderFeeReceive', input: { ...CLAIM, venueId: 'v'.repeat(32), claimId: 'c'.repeat(128) } },
+  { recipe: 'ownFundsMove', input: { ...MOVE, costs: undefined } },
+  {
+    recipe: 'ownFundsMove',
+    input: { ...MOVE, amount: MAX, costs: [{ kind: 'network-fee', paidTo: 'arbitrum', amount: '0.000000000000000001' }] },
+  },
+  {
+    recipe: 'ownFundsMove',
+    input: {
+      ...MOVE,
+      amount: '99999999999999999999.999999999999999998',
+      costs: [{ kind: 'network-fee', paidTo: 'arbitrum', amount: '0.000000000000000001' }],
+    },
+  },
+  { recipe: 'ownFundsMove', input: { ...MOVE, to: MOVE.from } },
+  { recipe: 'ownFundsMove', input: { ...MOVE, from: { kind: 'treasury-wallet', walletId: 'w'.repeat(128) }, reference: 'r'.repeat(128) } },
+  // One recipe's inputs under another's name.
+  { recipe: 'builderFeeEarn', input: CLAIM },
+  { recipe: 'builderFeeReceive', input: EARN },
+  { recipe: 'ownFundsMove', input: CLAIM },
+  { recipe: 'rewardPayOut', input: MOVE },
+];
+for (const [recipe, base] of [
+  ['builderFeeEarn', EARN],
+  ['builderFeeReceive', CLAIM],
+  ['ownFundsMove', MOVE],
+]) {
+  fuzz(TRADE_BODIES, recipe, base);
+}
+
 /** Each distinct body's answer for each caller; every recipe must book for the first caller at least once. */
 function recording(recipes, bodies, callers = CALLERS) {
   const answers = [];
@@ -1144,6 +1269,7 @@ const token = recording(TOKEN_RECIPES, TOKEN_BODIES, TOKEN_CALLERS);
 const campaigns = recording(CAMPAIGNS_RECIPES, CAMPAIGNS_BODIES, CAMPAIGNS_CALLERS);
 const p2p = recording(P2P_RECIPES, P2P_BODIES, P2P_CALLERS);
 const market = recording(MARKET_RECIPES, MARKET_BODIES, MARKET_CALLERS);
+const trade = recording(TRADE_RECIPES, TRADE_BODIES, TRADE_CALLERS);
 
 // ── The record's schemas, in the door's tree ───────────────────────────────────────────────────────────────────────
 
@@ -1358,6 +1484,7 @@ const outputs = [
   [`${CRATE}tests/fixtures/post-recipe-campaigns.golden.jsonl`, campaigns.text],
   [`${CRATE}tests/fixtures/post-recipe-p2p.golden.jsonl`, p2p.text],
   [`${CRATE}tests/fixtures/post-recipe-market.golden.jsonl`, market.text],
+  [`${CRATE}tests/fixtures/post-recipe-trade.golden.jsonl`, trade.text],
 ];
 let stale = 0;
 for (const [file, text] of outputs) {
@@ -1373,6 +1500,6 @@ for (const [file, text] of outputs) {
   } else writeFileSync(file, text);
 }
 console.log(
-  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
+  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} svc-trade bodies (${trade.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
 );
 if (stale) process.exit(1);

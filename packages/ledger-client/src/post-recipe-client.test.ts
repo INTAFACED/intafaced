@@ -885,3 +885,63 @@ describe("postRecipeRequest: svc-market's purchases are the registry's, key and 
     }
   });
 });
+
+describe("postRecipeRequest: svc-trade's builder fees and own-funds sweep are the registry's, key and body", () => {
+  const USER = '11111111-1111-4111-8111-111111111111';
+  const ACCOUNT = `0x${'aa'.repeat(20)}/0x${'bb'.repeat(20)}`;
+  const EARN = { venueId: 'test-venue-sim', venueAccount: ACCOUNT, fillId: '9001', assetId: 'USDC', amount: '0.25', userId: USER };
+  const CLAIM = { venueId: 'test-venue-sim', claimId: 'claim-1', assetId: 'USDC', amount: '0.65' };
+  const TX = `0x${'cd'.repeat(32)}`;
+  const MOVE = {
+    from: { kind: 'venue-builder-account', venueId: 'test-venue-sim' },
+    to: { kind: 'treasury-wallet', walletId: 'base:ops' },
+    assetId: 'USDC',
+    amount: '9.5',
+    reference: TX,
+  } as const;
+  const COSTS = [
+    { kind: 'venue-withdrawal-fee', paidTo: 'test-venue-sim', amount: '1' },
+    { kind: 'network-fee', paidTo: 'arbitrum', amount: '0.01' },
+  ] as const;
+
+  it('an earned fee, a collected claim and a sweep are exactly the registry recipes, under their keys', () => {
+    const earn = postRecipeRequest({ recipe: 'builderFeeEarn', input: EARN }).request;
+    expect(earn).toEqual(recipes.builderFeeEarn({ ...EARN, amount: parseAmount('0.25') }));
+    expect(earn.idempotencyKey).toBe(`builder-fee:test-venue-sim:${ACCOUNT}:9001`);
+    const claim = postRecipeRequest({ recipe: 'builderFeeReceive', input: CLAIM }).request;
+    expect(claim).toEqual(recipes.builderFeeReceive({ ...CLAIM, amount: parseAmount('0.65') }));
+    expect(claim.idempotencyKey).toBe('builder-fee-payout:test-venue-sim:claim-1');
+    const bare = postRecipeRequest({ recipe: 'ownFundsMove', input: MOVE }).request;
+    expect(bare).toEqual(recipes.ownFundsMove({ ...MOVE, amount: parseAmount('9.5') }));
+    expect(bare.idempotencyKey).toBe(`own-funds-move:venue-builder-account:test-venue-sim:USDC:${TX}`);
+    const costed = postRecipeRequest({ recipe: 'ownFundsMove', input: { ...MOVE, costs: COSTS } }).request;
+    expect(costed).toEqual(
+      recipes.ownFundsMove({ ...MOVE, amount: parseAmount('9.5'), costs: COSTS.map((c) => ({ ...c, amount: parseAmount(c.amount) })) }),
+    );
+    // The source comes down by what arrived and both costs.
+    expect(costed.entries[0]).toMatchObject({ direction: 'debit', amount: parseAmount('10.51') });
+    // An empty cost list books what no list books.
+    expect(postRecipeRequest({ recipe: 'ownFundsMove', input: { ...MOVE, costs: [] } }).request).toEqual(bare);
+  });
+
+  it('refuses what the recipes refuse', () => {
+    refusesInput({ recipe: 'builderFeeEarn', input: { ...EARN, amount: '0' } });
+    refusesInput({ recipe: 'builderFeeEarn', input: { ...EARN, fillId: 'a:b' } });
+    refusesInput({ recipe: 'builderFeeEarn', input: { ...EARN, venueId: 'Sim' } });
+    refusesInput({ recipe: 'builderFeeEarn', input: { ...EARN, userId: '' } });
+    refusesInput({ recipe: 'builderFeeEarn', input: { ...EARN, assetId: ' USDC' } });
+    refusesInput({ recipe: 'builderFeeReceive', input: { ...CLAIM, amount: '0' } });
+    refusesInput({ recipe: 'builderFeeReceive', input: { ...CLAIM, claimId: 'claim 1' } });
+    refusesInput({ recipe: 'ownFundsMove', input: { ...MOVE, amount: '0' } });
+    refusesInput({ recipe: 'ownFundsMove', input: { ...MOVE, to: { kind: 'venue-builder-account', venueId: 'test-venue-sim' } } });
+    refusesInput({ recipe: 'ownFundsMove', input: { ...MOVE, costs: [COSTS[0], COSTS[0]] } });
+    refusesInput({ recipe: 'ownFundsMove', input: { ...MOVE, costs: [{ ...COSTS[1], amount: '0' }] } });
+    refusesInput({ recipe: 'ownFundsMove', input: { ...MOVE, reference: 'two words' } });
+  });
+
+  it('svc-trade may call the door, and holds a grant for each recipe it names there', () => {
+    expect(LEDGER_POST_RECIPE.access.callers).toContain('svc-trade');
+    const grants = LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>;
+    for (const name of ['builderFeeEarn', 'builderFeeReceive', 'ownFundsMove']) expect(grants[name]).toBeDefined();
+  });
+});

@@ -4,6 +4,7 @@ import type { UserVenue, UserVenueAccount, UserVenueFill } from '@intafaced/venu
 import { partial } from '@intafaced/service-kit/testing';
 import { postBuilderFees } from './builder-fee-poster.js';
 import { InMemoryBuilderFeeStore } from './builder-fee-store.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 
 describe('postBuilderFees: a refused fill is tried again on the next run (#10046)', () => {
   it('re-fetches and posts an earlier refused fill even after a newer fill (> 60s later) was posted', async () => {
@@ -55,7 +56,7 @@ describe('postBuilderFees: a refused fill is tried again on the next run (#10046
       }),
     });
 
-    const ledger = new MemoryLedger({ idempotencyConflict: 'refuse' });
+    const ledger = tradeLedgerOver(new MemoryLedger({ idempotencyConflict: 'refuse' }));
     const store = new InMemoryBuilderFeeStore(() => [{ userId: USER, account, since: t0 }]);
     const ourOrders = async () => new Set(['cloid-1', 'cloid-2']);
 
@@ -71,7 +72,7 @@ describe('postBuilderFees: a refused fill is tried again on the next run (#10046
 
     const run1 = await postBuilderFees({
       venue: async () => venue,
-      ledger: flakyLedger,
+      ledger: tradeLedgerOver(flakyLedger),
       store,
       ourOrders,
       now: () => t2,
@@ -81,7 +82,7 @@ describe('postBuilderFees: a refused fill is tried again on the next run (#10046
     newcoinUnknown = false;
     const run2 = await postBuilderFees({
       venue: async () => venue,
-      ledger: flakyLedger,
+      ledger: tradeLedgerOver(flakyLedger),
       store,
       ourOrders,
       now: () => new Date('2026-11-20T00:06:00Z'),

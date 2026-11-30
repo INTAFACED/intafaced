@@ -41,6 +41,8 @@ import { LedgerError, type PostRequest } from './types.js';
  * And svc-p2p's escrow (`escrowLock`, `escrowRelease`, `escrowRefund`), without a dispute ruling: svc-p2p sends none.
  * And svc-market's purchases: paid through (`marketPurchase`) or held until the refund window ends (`marketPurchaseHold`,
  * `marketPurchaseRefund`, `marketPurchaseRelease`).
+ * And svc-trade's builder fees: one earned on a venue fill (`builderFeeEarn`), one claim the venue paid us
+ * (`builderFeeReceive`), and the collected fees swept from our builder account to our wallet (`ownFundsMove`).
  */
 
 /** A positive or zero decimal string, at most 18 places: the recipe refuses zero where it must. */
@@ -462,6 +464,46 @@ const marketPurchaseReleaseWire = z
   })
   .strict();
 
+/** A venue as the builder-fee accounts name it (`builder-fee.ts` `VENUE_ID`). */
+const VENUE_ID = z
+  .string()
+  .max(32)
+  .regex(/^[a-z0-9][a-z0-9_-]*$/);
+/** The venue's own id for an account, a fill or a claim (`builder-fee.ts` `VENUE_REF`): no spaces, no `:`. */
+const VENUE_REF = z
+  .string()
+  .max(128)
+  .regex(/^[^\s:]+$/);
+/** `builderFeeEarn`: our builder fee on one venue fill of one of our users' venue accounts. */
+const builderFeeEarnWire = z
+  .object({
+    venueId: VENUE_ID,
+    venueAccount: VENUE_REF,
+    fillId: VENUE_REF,
+    assetId: ACCOUNT_ASSET,
+    amount: AMOUNT,
+    userId: z
+      .string()
+      .max(128)
+      .regex(/^[^\s]+$/),
+  })
+  .strict();
+/** `builderFeeReceive`: one claim the venue records for our builder address. */
+const builderFeeReceiveWire = z.object({ venueId: VENUE_ID, claimId: VENUE_REF, assetId: ACCOUNT_ASSET, amount: AMOUNT }).strict();
+/** One cost of an own-funds move, as its outside record states it (`own-funds.ts` `OwnFundsMoveCost`). */
+const OWN_FUNDS_COST = z.object({ kind: z.enum(['venue-withdrawal-fee', 'network-fee']), paidTo: PLACE_ID, amount: AMOUNT }).strict();
+/** `ownFundsMove`: our own money from one named place to another, keyed by the outside record of the move. */
+const ownFundsMoveWire = z
+  .object({
+    from: PLACE,
+    to: PLACE,
+    assetId: ACCOUNT_ASSET,
+    amount: AMOUNT,
+    reference: OWN_REFERENCE,
+    costs: z.array(OWN_FUNDS_COST).max(4).optional(),
+  })
+  .strict();
+
 /**
  * The recipes the door posts, one entry each, plus its line in `postRecipeInput` below. TypeScript checks each `build`
  * against the recipe's own input type, so a wire shape that drifts from its recipe does not compile.
@@ -582,6 +624,15 @@ const RECIPE_DOORS = {
       refundedAmount: parseAmount(i.refundedAmount),
     }),
   ),
+  builderFeeEarn: door(builderFeeEarnWire, (i) => recipes.builderFeeEarn({ ...i, amount: parseAmount(i.amount) })),
+  builderFeeReceive: door(builderFeeReceiveWire, (i) => recipes.builderFeeReceive({ ...i, amount: parseAmount(i.amount) })),
+  ownFundsMove: door(ownFundsMoveWire, ({ costs: sent, ...i }) => {
+    const amount = parseAmount(i.amount);
+    const costs = sent?.map((c) => ({ ...c, amount: parseAmount(c.amount) }));
+    // What leaves the source (what arrived and every cost) must fit the book, as every amount the door takes does.
+    parseAmount(sum([amount, ...(costs ?? []).map((c) => c.amount)]));
+    return recipes.ownFundsMove({ ...i, amount, ...(costs === undefined ? {} : { costs }) });
+  }),
 } as const satisfies Partial<Record<RecipeName, RecipeDoor>>;
 
 export type PostRecipeName = keyof typeof RECIPE_DOORS;
@@ -650,6 +701,9 @@ const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('marketPurchaseHold'),
   variant('marketPurchaseRefund'),
   variant('marketPurchaseRelease'),
+  variant('builderFeeEarn'),
+  variant('builderFeeReceive'),
+  variant('ownFundsMove'),
 ]);
 
 const postedEntry = z.object({
@@ -801,6 +855,23 @@ const sampleOwe = {
 const sampleEscrow = { tradeId: SAMPLE_LOAN, sellerId: SAMPLE_USER, buyerId: SAMPLE_PAYEE, assetId: 'USDT', amount: '100' };
 const sampleMarket = { purchaseId: SAMPLE_LOAN, listingId: SAMPLE_CAMPAIGN, buyerId: SAMPLE_USER, assetId: 'USDC' };
 const sampleMarketSale = { ...sampleMarket, vendorUserId: SAMPLE_PAYEE, price: '25', commissionBps: 500 };
+const sampleBuilderEarn = {
+  venueId: 'test-venue-sim',
+  venueAccount: `0x${'aa'.repeat(20)}`,
+  fillId: '9001',
+  assetId: 'USDC',
+  amount: '0.25',
+  userId: SAMPLE_USER,
+};
+const sampleBuilderClaim = { venueId: 'test-venue-sim', claimId: 'claim-1', assetId: 'USDC', amount: '0.25' };
+const sampleOwnFundsMove = {
+  from: { kind: 'venue-builder-account', venueId: 'test-venue-sim' },
+  to: { kind: 'treasury-wallet', walletId: 'base:ops' },
+  assetId: 'USDC',
+  amount: '9.5',
+  reference: SAMPLE_TX,
+  costs: [{ kind: 'venue-withdrawal-fee', paidTo: 'test-venue-sim', amount: '0.5' }],
+};
 const sampleMarketRelease = {
   ...sampleMarket,
   amount: '25',
@@ -819,7 +890,18 @@ export const LEDGER_POST_RECIPE = defineProcedure({
   /** The services granted a recipe on this door (`gate/caller-allowlist.ts`); each holds a grant for one of its recipes (`post-recipe-client.test.ts`). */
   access: {
     caller: 'service',
-    callers: ['svc-academy', 'svc-agents', 'svc-bank', 'svc-campaigns', 'svc-identity', 'svc-market', 'svc-ops', 'svc-p2p', 'svc-token'],
+    callers: [
+      'svc-academy',
+      'svc-agents',
+      'svc-bank',
+      'svc-campaigns',
+      'svc-identity',
+      'svc-market',
+      'svc-ops',
+      'svc-p2p',
+      'svc-token',
+      'svc-trade',
+    ],
   },
   /** Plain-HTTP refusals: status and `{ message, code }` from svc-ledger's `httpError`. */
   refusals: {
@@ -957,6 +1039,17 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'accept', input: { recipe: 'marketPurchaseHold', input: { ...sampleMarket, amount: '25' } } },
     { verdict: 'accept', input: { recipe: 'marketPurchaseRefund', input: { ...sampleMarket, amount: '25', refundNo: 1 } } },
     { verdict: 'accept', input: { recipe: 'marketPurchaseRelease', input: sampleMarketRelease } },
+    { verdict: 'accept', input: { recipe: 'builderFeeEarn', input: sampleBuilderEarn } },
+    { verdict: 'accept', input: { recipe: 'builderFeeReceive', input: sampleBuilderClaim } },
+    { verdict: 'accept', input: { recipe: 'ownFundsMove', input: sampleOwnFundsMove } },
+    { verdict: 'refuse', input: { recipe: 'builderFeeEarn', input: { ...sampleBuilderEarn, fillId: 'fill:1' } } },
+    { verdict: 'refuse', input: { recipe: 'builderFeeEarn', input: { ...sampleBuilderEarn, venueId: 'Test-Venue' } } },
+    { verdict: 'refuse', input: { recipe: 'builderFeeReceive', input: { ...sampleBuilderClaim, amount: 0.25 } } },
+    { verdict: 'refuse', input: { recipe: 'ownFundsMove', input: { ...sampleOwnFundsMove, reference: 'two words' } } },
+    {
+      verdict: 'refuse',
+      input: { recipe: 'ownFundsMove', input: { ...sampleOwnFundsMove, costs: [{ kind: 'gas', paidTo: 'base', amount: '0.1' }] } },
+    },
     { verdict: 'refuse', input: { recipe: 'marketPurchase', input: { ...sampleMarketSale, commissionBps: undefined } } },
     { verdict: 'refuse', input: { recipe: 'marketPurchase', input: { ...sampleMarketSale, price: 25 } } },
     { verdict: 'refuse', input: { recipe: 'marketPurchaseHold', input: { ...sampleMarket, purchaseId: 'p-1', amount: '25' } } },

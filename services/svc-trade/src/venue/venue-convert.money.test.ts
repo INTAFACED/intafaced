@@ -15,6 +15,7 @@ import { UserVenueDoor, type BuilderFeeValue } from './user-venue-door.js';
 import { MemoryConvertQuoteStore, VenueConverts, convertKey, presentConvertQuote } from './venue-convert.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 
 /**
  * J-cex-spot-11 on the launch money model: a conversion is one venue order the person's wallet signs. Against the TEST
@@ -317,7 +318,7 @@ describe('venue Convert: the money invariant', () => {
       actionKey: `approve-builder:${USER}:convert`,
     });
     await door.submit(principal, approve.actionKey, await sign(approve.prepared));
-    const ledger = new MemoryLedger({ idempotencyConflict: 'refuse' });
+    const ledger = tradeLedgerOver(new MemoryLedger({ idempotencyConflict: 'refuse' }));
     const feeStore = new InMemoryBuilderFeeStore(() => [{ userId: USER, account, since: start }]);
     const poster = () =>
       postBuilderFees({
