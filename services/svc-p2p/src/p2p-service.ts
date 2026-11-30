@@ -3665,6 +3665,10 @@ export class P2pService {
               );
             }
 
+            if ((await tx`SELECT 1 FROM p2p.p2p_trades WHERE id = ${input.tradeId}`).length > 0) {
+              throw new P2pError(`Trade ${input.tradeId} already exists`, 'p2p.trade_exists');
+            }
+
             if (!methodAllowed(offer.methods, input.method)) {
               // NOT a distinct error any more. "The offer does not accept that
               // method" and "the seller holds no destination for that method" are
@@ -3672,10 +3676,6 @@ export class P2pService {
               // between them is a bit of information about someone else's bank
               // accounts, handed out for free. See `TAKE_REFUSED_MESSAGE`.
               await this.instruments.refuseTake({ takerId: input.takerId, sellerId, tradeId: input.tradeId, sink });
-            }
-
-            if ((await tx`SELECT 1 FROM p2p.p2p_trades WHERE id = ${input.tradeId}`).length > 0) {
-              throw new P2pError(`Trade ${input.tradeId} already exists`, 'p2p.trade_exists');
             }
 
             // BEFORE ANY LOCK. Both bounds and the remaining liquidity, under the
