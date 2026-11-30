@@ -405,8 +405,10 @@ test('J-p2p-03 #5 methods over the owner cap refuse; a taker below the requireme
   await signIn(page, taker);
   await page.goto('/p2p');
   await page.getByText('Open a specific offer', { exact: true }).click();
-  await page.getByLabel('Offer ID', { exact: true }).fill(ad.id);
-  await page.getByRole('button', { name: 'Inspect current offer', exact: true }).click();
+  // Each board row has its own Inspect button too; the offer-ID form is submitted from its field, as Enter does.
+  const offerIdField = page.getByLabel('Offer ID', { exact: true });
+  await offerIdField.fill(ad.id);
+  await offerIdField.press('Enter');
   const take = page.getByTestId('take-offer');
   await take.locator('select').selectOption(METHOD);
   await take.getByTestId('take-fiat-amount').fill('20');
