@@ -281,7 +281,10 @@ export const MarketChartWidget = memo(function MarketChartWidget({
   };
 
   let body: React.ReactNode;
-  if (polled.status === 'loading') body = <Skeleton className="cw-skeleton bg-field" />;
+  if (basis === 'mark' && mark.status === 'error')
+    body = <StateBlock kind="error" title={t('Couldn’t load the chart')} onRetry={mark.retry} retryLabel={t('Try again')} />;
+  else if (polled.status === 'loading' || (basis === 'mark' && mark.status === 'loading'))
+    body = <Skeleton className="cw-skeleton bg-field" />;
   else if (polled.status === 'empty')
     // Volume is the sum of the market's trades, so a market with no trades has none: the chart says so, as the volume
     // study does on loaded bars with no volume.

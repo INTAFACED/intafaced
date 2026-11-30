@@ -8,6 +8,7 @@ import type { Candle } from '../../data/types';
 const world = vi.hoisted(() => ({
   asked: [] as string[],
   marks: [] as { sampledAt: string; price: string }[],
+  markDown: false,
 }));
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
@@ -21,6 +22,7 @@ vi.mock('../../features/session/session', () => {
     rest: async (path: string, _schema: unknown, opts: { query?: Record<string, string> }) => {
       world.asked.push(`${path}?${new URLSearchParams(opts.query ?? {}).toString()}`);
       if (path !== '/venue/price-history') return new Promise(() => {});
+      if (world.markDown) return { ok: false, reason: 'network', status: 503 };
       return {
         ok: true,
         data: {
@@ -85,7 +87,12 @@ const source: ChartSource = {
   test: true,
   intervals: ['1m', '15m', '1h'],
   asOf: Date.now(),
-  markets: [venueMarket('BTC-PERP', 'perpetual'), venueMarket('ETH-PERP', 'perpetual'), venueMarket('BTC-USDC', 'spot')],
+  markets: [
+    venueMarket('BTC-PERP', 'perpetual'),
+    venueMarket('ETH-PERP', 'perpetual'),
+    venueMarket('XAU-PERP', 'perpetual'),
+    venueMarket('BTC-USDC', 'spot'),
+  ],
 };
 const deskMarket = (symbol: string) => ({
   symbol,
@@ -106,6 +113,7 @@ beforeEach(() => {
   document.body.appendChild(host);
   world.asked = [];
   world.marks = [];
+  world.markDown = false;
 });
 afterEach(() => {
   act(() => root?.unmount());
@@ -172,6 +180,16 @@ describe('the price source on a venue chart (J-charts-desk-01 #6)', () => {
     expect(refusal()?.textContent).toContain('Mark price is unavailable here');
     expect(select().value).toBe('last');
     expect(chart()?.getAttribute('data-last')).toBe('59000');
+  });
+
+  it('a mark read that fails says the chart could not load, with a retry, never a blank chart', async () => {
+    world.markDown = true;
+    await render('XAU-PERP');
+    await pick('mark');
+    expect(select().value).toBe('mark');
+    expect(chart()).toBeNull();
+    expect(host.textContent).toContain('Couldn’t load the chart');
+    expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Try again')).toBe(true);
   });
 
   it('Best bid is served by no market and is refused on a perpetual too', async () => {
