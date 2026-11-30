@@ -24,7 +24,7 @@ export function venueRowsOf(rows: readonly VenueCandle[]): OhlcvRow[] {
   return rows.map((c) => [Date.parse(c.openAt), c.openPrice, c.highPrice, c.lowPrice, c.closePrice, c.baseVolume]);
 }
 
-function barsFromRows(rows: readonly OhlcvRow[], interval: ChartInterval, nowMs: number, limit: number): Candle[] {
+export function barsFromRows(rows: readonly OhlcvRow[], interval: ChartInterval, nowMs: number, limit: number): Candle[] {
   const stepMs = TIMEFRAME_MS[interval];
   return interval === '1w'
     ? rows.map((row): Candle => ({ t: row[0], o: row[1], h: row[2], l: row[3], c: row[4], v: row[5], filled: false })).slice(-limit)
