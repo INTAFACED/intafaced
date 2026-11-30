@@ -370,13 +370,13 @@ export async function verifiedName(session, who, name = holderOf(who)) {
 }
 
 /** A TEST bank transfer destination for `who`, held in their verified TEST legal name, so their sell ads can be taken. */
-export async function testInstrument(client, who) {
+export async function testInstrument(client, who, fiatCurrency = 'EUR') {
   const holder = await verifiedName(client.session, who);
   return client.mutate('instruments.create', {
     instrumentId: randomUUID(),
     methodId: METHOD,
     country: 'DE',
-    fiatCurrency: 'EUR',
+    fiatCurrency,
     label: 'TEST account',
     details: { account_holder: holder, iban: TEST_IBAN },
   });
