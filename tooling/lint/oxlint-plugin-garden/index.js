@@ -28,6 +28,7 @@ import { storedSearchRules } from './stored-search-rule.js';
 import { callByNameRules } from './call-by-name-rule.js';
 import { runtimeSwapRules } from './runtime-swap-rule.js';
 import { switchRouterRules } from './switch-router-rule.js';
+import { bankListRules } from './bank-list-rule.js';
 import { crossFeatureImportRules } from './cross-feature-import-rule.js';
 import { sourceTextTestRules } from './source-text-test-rule.js';
 import { composeOnlyRules } from './compose-only-rule.js';
@@ -242,6 +243,7 @@ export default {
     ...callByNameRules,
     ...runtimeSwapRules,
     ...switchRouterRules,
+    ...bankListRules,
     ...crossFeatureImportRules,
     ...sourceTextTestRules,
     ...composeOnlyRules,
