@@ -37,7 +37,8 @@ export interface FraudRow {
   paymentId: string | null;
   amount: string;
   assetId: string;
-  status: 'open' | 'allowed' | 'declined';
+  /** svc-pay's queue lists open and claimed cases (`fraudReviewRowSchema`). */
+  status: 'open' | 'claimed' | 'allowed' | 'declined';
   createdAt: string;
   reasons: { ruleId: string; detail: string }[];
 }
@@ -52,7 +53,7 @@ export function parseFraud(raw: unknown): FraudRow[] | null {
       typeof r.amount !== 'string' ||
       !/^\d+(\.\d{1,18})?$/.test(r.amount) ||
       (r.paymentId !== null && typeof r.paymentId !== 'string') ||
-      !['open', 'allowed', 'declined'].includes(String(r.status)) ||
+      !['open', 'claimed', 'allowed', 'declined'].includes(String(r.status)) ||
       !Number.isFinite(Date.parse(String(r.createdAt))) ||
       !Array.isArray(r.reasons) ||
       !r.reasons.every(

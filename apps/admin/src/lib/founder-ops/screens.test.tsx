@@ -170,6 +170,14 @@ describe('fraud read validation and rendering', () => {
       expect(parseFraud([{ ...sample, ...change }])).toBeNull();
     },
   );
+  it('keeps claimed fraud reviews in the queue', () => {
+    const open = { ...sample, paymentRef: sample.paymentId, reason: sample.reasons[0]!.detail };
+    const claimed = { ...open, id: 'review-2', status: 'claimed' };
+    expect(parseFraud([open, claimed])).toMatchObject([
+      { id: open.id, status: 'open' },
+      { id: claimed.id, status: 'claimed' },
+    ]);
+  });
   it('does not turn unavailable into zero or empty', () => {
     const screen = SCREENS.find((s) => s.id === 'F30')!;
     const html = renderToStaticMarkup(
