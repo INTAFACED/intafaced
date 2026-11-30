@@ -307,6 +307,7 @@ function Venue({ venue, from, to }: { venue: BuilderFeeReconVenue; from: string;
           csv={builderFeeCsv(venue.venueId, venue.ledgerRecords, new Date().toISOString(), venue.asOf, { from, to })}
           filename={`builder-fees-${venue.venueId}-${from.slice(0, 10)}-${to.slice(0, 10)}.csv`}
           count={venue.ledgerRecords.length}
+          className="adm-btn"
         />
       </p>
     </section>
@@ -330,15 +331,17 @@ export default async function TreasuryPage({ searchParams }: { searchParams: Pro
         break is listed for a person to look at, and nothing is posted to make the two agree.
       </p>
       <form method="get" className="dk-row">
-        <label>
-          From (UTC)
-          <input name="from" defaultValue={period.from} />
-        </label>
-        <label>
-          To (UTC)
-          <input name="to" defaultValue={period.to} />
-        </label>
-        <button type="submit">Open recon</button>
+        <div className="adm-field">
+          <label htmlFor="tr-from-utc">From (UTC)</label>
+          <input id="tr-from-utc" className="adm-input" name="from" defaultValue={period.from} />
+        </div>
+        <div className="adm-field">
+          <label htmlFor="tr-to-utc">To (UTC)</label>
+          <input id="tr-to-utc" className="adm-input" name="to" defaultValue={period.to} />
+        </div>
+        <button type="submit" className="adm-btn">
+          Open recon
+        </button>
       </form>
       <p data-testid="builder-fee-period">
         Period {when(period.from)} to {when(period.to)}

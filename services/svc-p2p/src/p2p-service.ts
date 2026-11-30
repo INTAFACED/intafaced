@@ -2757,6 +2757,9 @@ export class P2pService {
     const offer = await this.loadOfferRaw(offerId);
     // P-ads-merchant-07: a private ad reaches only its maker, or whoever holds a live share link to it.
     await this.assertOfferAccess(this.sql, offer, viewerId ?? null, shareToken);
+    if (viewerId && viewerId !== offer.makerId && (await eitherBlocked(this.sql, offer.makerId, viewerId))) {
+      throw new P2pError('p2p.blocked', 'p2p.blocked');
+    }
     const [projected] = await this.projectBoardMethods([offer]);
     // The maker still reads their own ad when no method on it is payable (P-ads-merchant-18: an ad paused because its last
     // method was removed stays visible to its maker, with the reason, so it can be resumed). Projected otherwise, so the
@@ -4620,7 +4623,9 @@ export class P2pService {
    */
   paymentValidationBlocker(trade: Pick<TradeRecord, 'method'>): 'rail.bank' | 'p2p.method_not_rail_validated' | null {
     if (!this.paymentRail) return 'rail.bank';
-    return this.paymentRail.methods.has(trade.method) ? null : 'p2p.method_not_rail_validated';
+    const wanted = methodIdKey(trade.method);
+    for (const m of this.paymentRail.methods) if (methodIdKey(m) === wanted) return null;
+    return 'p2p.method_not_rail_validated';
   }
 
   /**

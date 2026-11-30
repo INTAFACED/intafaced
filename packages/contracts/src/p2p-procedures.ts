@@ -2319,7 +2319,7 @@ export const P2P_OFFERS_PAGE = defineProcedure({
 
 /**
  * One ad. P-ads-merchant-07: a private ad reads as not there to everyone but its maker unless the caller sends a live
- * share token for it; an ended or withdrawn link says so. guard: merchantApi.
+ * share token for it; an ended or withdrawn link says so. A blocked pair is refused `p2p.blocked`, either direction. guard: merchantApi.
  */
 export const P2P_OFFERS_GET = defineProcedure({
   ...base,
@@ -2332,6 +2332,7 @@ export const P2P_OFFERS_GET = defineProcedure({
     'p2p.offer_private': 'NOT_FOUND',
     'p2p.share_link_revoked': 'CONFLICT',
     'p2p.share_link_expired': 'CONFLICT',
+    'p2p.blocked': 'FORBIDDEN',
   }),
   input: z.object({ offerId: z.string().guid(), shareToken: P2P_SHARE_TOKEN.optional() }),
   output: P2P_OFFER,
