@@ -117,6 +117,8 @@ describe('editProposal operator access', () => {
       .createCaller(ctxFor(OPERATOR_ID, ['admin:write']))
       .editProposal({ proposalId: draft.id, bodyMd: 'Author answers the operator' });
     expect(unchanged).toMatchObject({ revision: 3 });
+    const [log] = await db.sql<Array<{ present: boolean }>>`SELECT to_regclass('token.proposal_edits') IS NOT NULL AS present`;
+    expect(log?.present).toBe(true);
     const edits = await db.sql<Array<{ revision: number; editor_id: string }>>`
       SELECT revision, editor_id FROM token.proposal_edits WHERE proposal_id = ${draft.id} ORDER BY revision
     `;
