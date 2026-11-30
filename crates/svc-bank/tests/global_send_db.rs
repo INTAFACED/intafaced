@@ -2240,6 +2240,45 @@ fn a_debited_send_whose_reply_was_lost_is_still_recovered_by_its_key_after_the_r
 }
 
 #[test]
+fn a_send_that_never_debited_is_stopped_by_removing_its_recipient_even_retried_by_its_key() {
+    let Some(db) = env() else { return };
+    let r = ready(&db, live_global());
+    r.b.ledger.set_hook(Some(Arc::new(|_, key, booked| {
+        if !booked && key.starts_with("bank.transfer.rail:") {
+            return Err(PostFailure::Unknown("ledger down".to_owned()));
+        }
+        Ok(())
+    })));
+    let first = r.send();
+    let (status, _, tx, _) = r.row();
+    assert_eq!(
+        (status.as_str(), tx),
+        ("submitted", None),
+        "{}",
+        first.1.compact()
+    );
+    assert_eq!(r.b.ledger.rail().len(), 0);
+    assert_eq!(r.b.balance(), "100");
+    r.b.ledger.set_hook(None);
+
+    call(
+        &r.b,
+        USER,
+        WRITE,
+        "global.recipients.remove",
+        &Json::obj([
+            ("recipientId", Json::str(s(&r.body, "recipientId"))),
+            ("idempotencyKey", Json::str("remove-before-any-debit")),
+        ]),
+    )
+    .ok();
+
+    r.send().refused("bank.global_recipient_not_found");
+    assert_eq!(r.b.ledger.rail().len(), 0);
+    assert_eq!(r.b.balance(), "100");
+}
+
+#[test]
 fn a_refused_payout_whose_return_cannot_be_posted_stays_open_as_unknown_and_the_retry_returns_the_money_once()
  {
     let Some(db) = env() else { return };
