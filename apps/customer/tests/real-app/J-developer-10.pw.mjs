@@ -6,6 +6,7 @@ import { signUp, verify } from './desk.mjs';
 import { addAuthenticator, forgetSession } from './identity-factors.mjs';
 import { drainPayWebhooks, openBusiness, paidCardPayment, payApiOf, signInWithCode, verifiedBusiness } from './merchant.mjs';
 import { HOOK_PORTS, ORIGIN, restartWith, restartWithSetting, ROOT } from './stack.mjs';
+import { ageRecord } from './test-age.mjs';
 import path from 'node:path';
 
 // J-developer-10, in the running app (docs/roadmap/journeys.json): receive webhooks and verify them. One test per step,
@@ -414,9 +415,13 @@ test(`${J} #8 my endpoint times out: the row is unknown, and no second worker se
     expect(Date.now(), `drain pass ${n} ended while the lease holds`).toBeLessThan(Date.parse(row.nextAttemptAt));
     expect(postsTo('hang', paymentId), 'sent once while the lease holds').toHaveLength(1);
   }
-  expect(await deliveriesOf(endpoints.hang.id)).toMatchObject([
-    { id: row.id, status: 'unknown', attempts: 1, nextAttemptAt: row.nextAttemptAt },
-  ]);
+  // Then the lease's last seconds: the TEST age door makes the row as old as it is 3 s before its lease ends, where the
+  // old wait ended, and one more whole pass there still does not send it.
+  const late = await ageRecord('pay', 'webhook_delivery', row.id, Date.parse(row.nextAttemptAt) - Date.now() - 3_000);
+  expect((await drainPayWebhooks()).ok, 'the late drain pass ran').toBe(true);
+  expect(Date.now(), 'the late drain pass ended while the lease holds').toBeLessThan(Date.parse(late.nextAttemptAt));
+  expect(postsTo('hang', paymentId), 'sent once while the lease holds').toHaveLength(1);
+  expect(await deliveriesOf(endpoints.hang.id)).toMatchObject([{ id: row.id, status: 'unknown', attempts: 1 }]);
   await hooks('disable', { endpointId: endpoints.hang.id });
 });
 

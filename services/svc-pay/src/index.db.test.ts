@@ -628,6 +628,13 @@ describe('svc-pay boot (index.ts)', { timeout: 60_000 }, () => {
       }
     });
 
+    it('mounts the TEST age door closed when TEST_AGE_DOOR is not on: a signed call ages nothing', async () => {
+      const payload = JSON.stringify({ subject: 'webhook_delivery', id: USER, ms: 1_000 });
+      const res = await app.inject({ method: 'POST', url: '/internal/test/age', headers: service(payload), payload });
+      expect(res.statusCode).toBe(403);
+      expect(res.json().error).toBe('test_age.door_closed');
+    });
+
     it('starts the hold sweep on the 5-minute timer and keeps the founder trigger', async () => {
       const conversion = one('ConversionService').result as {
         sweepOrphanHolds: (trigger: string) => Promise<unknown>;
