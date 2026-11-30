@@ -35,6 +35,12 @@ import { ledgerRewardId } from './payouts.js';
  * owed with that reason for a person. Once the receipt succeeds the payment is booked, and only the ledger's
  * answer makes the reward `paid`. A refused or lost booking leaves the payment `sent` and the reward owed with the reason;
  * the next pass books the same key again, so the ledger answers a booking that landed with its first transaction.
+ *
+ * A transfer on the chain is matched to its payment by (our wallet, their wallet, units, from block) alone, so no payment is
+ * sent while another to the same wallet for the same units has no chain transaction yet: it waits, owed, with reason
+ * `campaigns.reward_waits_on_unknown_payment`, and every transfer `settle` finds can only be its own payment's. Those
+ * payments are recorded one at a time (a lock on those facts, held to commit), so two payers never both send, and `settle`
+ * writes a found hash only while the row has none, so a pass working from a stale row never writes over another's.
  */
 
 type Sql = postgres.Sql;
@@ -47,6 +53,12 @@ export const PAYMENT_REVERTED = 'campaigns.reward_payment_reverted';
 export const AMOUNT_UNPAYABLE = 'campaigns.reward_amount_unpayable';
 /** A send whose answer was lost: it may be on the chain, so it is looked for there and never sent again (J-campaigns-19 #2). */
 export const SEND_UNANSWERED = 'campaigns.reward_send_unanswered';
+/**
+ * A send waits while a payment from our wallet to the same wallet for the same units has no known chain transaction: the
+ * chain tells those transfers apart by nothing `find` reads, so the later one's transfer could be booked on the earlier
+ * reward. It goes once the earlier one is found on the chain.
+ */
+export const WAITS_ON_UNKNOWN_PAYMENT = 'campaigns.reward_waits_on_unknown_payment';
 export const FROZEN = 'ledger.frozen';
 
 /** How long a send with no answer is looked for on the chain before its reward says so (the TEST chain mines at once). */
@@ -197,13 +209,28 @@ export class RewardPayer {
         const [still] = await tx<{ reward_key: string }[]>`
           SELECT reward_key FROM campaigns.reward_intents WHERE reward_key = ${r.reward_key} AND state = 'owed' FOR UPDATE`;
         if (!still) return null;
+        await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`campaigns.reward-pay:${this.wallet.walletId}:${r.pay_to_wallet}:${units}`}, 0))`;
+        const unknown = await tx`
+          SELECT 1 FROM campaigns.reward_payments
+          WHERE from_place = ${this.wallet.walletId} AND to_wallet = ${r.pay_to_wallet} AND units = ${units.toString()}
+            AND state = 'sending' AND chain_tx IS NULL AND reward_key <> ${r.reward_key}
+          LIMIT 1`;
+        if (unknown.length > 0) return 'wait' as const;
         const [row] = await tx<{ reward_key: string }[]>`
           INSERT INTO campaigns.reward_payments (reward_key, from_place, to_wallet, asset, amount, units, from_block, sent_at)
           VALUES (${r.reward_key}, ${this.wallet.walletId}, ${r.pay_to_wallet}, ${REWARD_ASSET}, ${r.amount}, ${units.toString()},
             ${fromBlock.toString()}, ${this.now()})
           ON CONFLICT (reward_key) DO NOTHING RETURNING reward_key`;
-        return row ?? null;
+        if (!row) return null;
+        await tx`
+          UPDATE campaigns.reward_intents SET reason = NULL, updated_at = now()
+          WHERE reward_key = ${r.reward_key} AND reason = ${WAITS_ON_UNKNOWN_PAYMENT}`;
+        return row;
       });
+      if (made === 'wait') {
+        await this.waitWith(r, WAITS_ON_UNKNOWN_PAYMENT, null);
+        continue;
+      }
       if (!made) continue;
       sent += 1;
       let hash: string;
@@ -270,7 +297,10 @@ export class RewardPayer {
           return false;
         }
         hash = found;
-        await this.sql`UPDATE campaigns.reward_payments SET chain_tx = ${hash}, updated_at = now() WHERE reward_key = ${p.reward_key}`;
+        const set = await this.sql`
+          UPDATE campaigns.reward_payments SET chain_tx = ${hash}, updated_at = now()
+          WHERE reward_key = ${p.reward_key} AND chain_tx IS NULL`;
+        if (set.count === 0) return false;
       }
       const ok = await this.chain.receipt(hash);
       if (ok === null) return false;

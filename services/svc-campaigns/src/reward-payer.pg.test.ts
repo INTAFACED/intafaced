@@ -27,6 +27,7 @@ import {
   PAYMENT_UNCONFIRMED,
   RewardPayer,
   SEND_UNANSWERED,
+  WAITS_ON_UNKNOWN_PAYMENT,
   WALLET_SHORT,
   rewardsPaidToWallet,
   unitsOf,
@@ -663,7 +664,7 @@ if (!db) {
       expect(await recordOf(missed.rewardKey)).toMatchObject({ state: 'owed', payout: null });
       expect(await recordOf(later.rewardKey)).toMatchObject({
         state: 'owed',
-        reason: 'campaigns.reward_waits_on_unknown_payment',
+        reason: WAITS_ON_UNKNOWN_PAYMENT,
         payout: null,
       });
       expect(world.transfers.filter((t) => t.to === MY_WALLET)).toEqual([]);
@@ -680,7 +681,7 @@ if (!db) {
       await payer.pass();
       expect(world.pending).toHaveLength(1);
       expect(world.transfers).toEqual([]);
-      expect(await recordOf(second.rewardKey)).toMatchObject({ state: 'owed', reason: 'campaigns.reward_waits_on_unknown_payment' });
+      expect(await recordOf(second.rewardKey)).toMatchObject({ state: 'owed', reason: WAITS_ON_UNKNOWN_PAYMENT });
 
       world.mine();
       await payer.pass();
@@ -706,16 +707,16 @@ if (!db) {
       const sending = await claimed(r3);
       await payer.pass();
       world.chain.send = send;
-      // Failed: the chain reverted it.
+      // Failed: the chain reverted it. Another amount: a send of 3 to this wallet waits while the one above is unknown.
       world.mode.revertNext = true;
-      const failed = await claimed(r3);
+      const failed = await claimed({ reward: { asset: 'USDC', amount: '2' } });
       await payer.pass();
       // Owed: no connected wallet to pay it to.
       connected = null;
       const owed = await claimed(r3);
       await payer.pass();
       connected = [MY_WALLET];
-      // Pending funding: the rewards engine holds 20 and 12 is set aside already, so 15 more can't be.
+      // Pending funding: the rewards engine holds 20 and 11 is set aside already, so 15 more can't be.
       const pending = await claimed({ reward: { asset: 'USDC', amount: '15' } });
       const board = await payoutBoard(db.sql, {});
       const at = (key: string) => board.rows.find((r) => r.rewardKey === key)!;
