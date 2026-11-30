@@ -8,11 +8,15 @@ import { MemoryLedger, formatAmount, parseAmount as amt, userAvailable, withdraw
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PayError } from '../../payment-service.js';
 import { CardSandboxAdapter } from '../../rails/card-sandbox.js';
+import { MemoryChain } from '../../rails/chain-port.js';
+import { CryptoNativeAdapter } from '../../rails/crypto-native.js';
 import { RailRegistry } from '../../rails/registry.js';
 import { UserMoneyService } from '../../user-money-service.js';
+import { SendOutDoor } from '../send-out/door.js';
+import { assertWithdrawSignerPosture } from '../send-out/signer-posture.js';
 import { WithdrawalApprovalError } from './errors.js';
 import { createWithdrawalApprovalGuards } from './guard.js';
-import { WithdrawalApprovalService, approvalMoneyOf, type WithdrawalApprovalMoney } from './service.js';
+import { WithdrawalApprovalService, approvalMoneyOf, type WithdrawalApprovalMoney, type WithdrawalTerms } from './service.js';
 import type { SetPolicyInput } from './schemas.js';
 
 /** Multi-approval for withdrawals against a real Postgres and the reference ledger. TEST figures only. */
@@ -546,5 +550,68 @@ describe('multi-approval withdrawals (real Postgres)', () => {
     expect(kinds.map((k) => k.kind)).toEqual(['proposed', 'approved', 'approved', 'quorum', 'executed']);
     await expect(db.sql`UPDATE pay.withdrawal_approval_events SET kind = 'x' WHERE request_id = ${req.id}`).rejects.toThrow(/append-only/);
     await expect(db.sql`DELETE FROM pay.withdrawal_approval_decisions WHERE request_id = ${req.id}`).rejects.toThrow(/append-only/);
+  });
+
+  // ── a send out of the platform ────────────────────────────────────────────
+
+  describe('under the send-out door as index.ts wires it', () => {
+    const OUT_ADDRESS = '0x00000000000000000000000000000000000000aa';
+    let sent: WithdrawalTerms[];
+    let outService: WithdrawalApprovalService;
+
+    beforeEach(() => {
+      const sendOut = new SendOutDoor({
+        signer: assertWithdrawSignerPosture({ APP_ENV: 'test', PAY_TEST_WITHDRAW_SIGNER_NETWORKS: 'base-sepolia' }),
+        settleDepth: 2,
+        destinations: { check: async () => ({ state: 'ready', destinationId: null, coolingOffEndsAt: null }) },
+      });
+      const cryptoRail = new CryptoNativeAdapter({ chain: new MemoryChain(), secret: SECRET, minConfirmations: 2, toleranceSeconds: 300 });
+      const wired = new UserMoneyService(db.sql, ledger, new RailRegistry([cryptoRail]), {
+        operatorCreditRails: [],
+        sendOut,
+        claimGuards: createWithdrawalApprovalGuards({ now: () => clock }),
+      });
+      sent = [];
+      outService = new WithdrawalApprovalService({
+        sql: db.sql,
+        money: { ...approvalMoneyOf(wired), execute: async (t) => void sent.push(t) },
+        eligibility: team,
+        now: () => clock,
+      });
+    });
+
+    const sendAsk = (over: Record<string, string> = {}) => ({
+      ...ask('w-out'),
+      railId: 'crypto-native',
+      destination: { kind: 'crypto', ref: OUT_ADDRESS },
+      networkId: 'base-sepolia',
+      quoteRef: 'q:1',
+      ...over,
+    });
+
+    it('a request naming its network and quote is accepted, and its approvals send exactly those', async () => {
+      await outService.setPolicy('founder', policy());
+      const req = await outService.propose(USER, sendAsk());
+      expect(req.status).toBe('pending');
+      await outService.approve(A1, req.id);
+      expect(sent).toEqual([]);
+      await outService.approve(A2, req.id);
+      expect(sent).toEqual([
+        expect.objectContaining({ clientRef: 'w-out', rail: 'crypto-native', networkId: 'base-sepolia', quoteRef: 'q:1' }),
+      ]);
+      // The same client reference on another network or quote is another withdrawal, never a retry of this one.
+      await expect(code(outService.propose(USER, sendAsk({ networkId: 'ethereum' })))).resolves.toBe('withdrawal_approval.conflict');
+      await expect(code(outService.propose(USER, sendAsk({ quoteRef: 'q:2' })))).resolves.toBe('withdrawal_approval.conflict');
+    });
+
+    it('a request naming no network, or no quote, is refused at submission and leaves no request', async () => {
+      await outService.setPolicy('founder', policy());
+      const { networkId: _n, ...noNetwork } = sendAsk();
+      await expect(code(outService.propose(USER, noNetwork))).resolves.toBe('pay.wallet_withdraw_unavailable');
+      const { quoteRef: _q, ...noQuote } = sendAsk();
+      await expect(code(outService.propose(USER, noQuote))).rejects.toMatchObject({ code: 'withdrawal_quote.required' });
+      const [n] = await db.sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM pay.withdrawal_approval_requests`;
+      expect(n!.n).toBe(0);
+    });
   });
 });

@@ -19,7 +19,8 @@ import type {
 
 /**
  * Multi-approval for withdrawals (W-withdraw-11, wallet-withdraw-037). A withdrawal that policy says needs N approvers is
- * submitted as a REQUEST that freezes its terms (amount, asset, rail, destination, client reference). The request moves
+ * submitted as a REQUEST that freezes its terms (amount, asset, rail, destination, client reference, and for a send out of
+ * the platform its network and accepted quote). The request moves
  * nothing by itself. When N distinct eligible approvers have approved, the frozen terms run through the ordinary
  * `UserMoneyService.withdraw` under the same client reference, so the ledger keys are the ones a customer withdrawal would
  * have used. This file owns the request and its decisions, and nothing about balances.
@@ -45,6 +46,9 @@ export interface WithdrawalTerms {
   rail: string;
   destination: { kind: string; ref: string };
   clientRef: string;
+  /** A send out of the platform's network and the fee quote the person accepted; null for any other withdrawal. */
+  networkId: string | null;
+  quoteRef: string | null;
 }
 
 /** What the approval flow needs from the withdrawal door. `approvalMoneyOf` adapts `UserMoneyService`. */
@@ -88,6 +92,8 @@ interface RequestRow {
   amount: string;
   rail: string;
   destination: { kind: string; ref: string };
+  network_id: string | null;
+  quote_ref: string | null;
   team_account_id: string;
   required_approvals: number;
   hold_at_submit: boolean;
@@ -112,7 +118,7 @@ export interface PolicyRow {
   set_at: Date;
 }
 
-const COLUMNS = `id, user_id, client_ref, asset_id, amount::text AS amount, rail, destination, team_account_id, required_approvals,
+const COLUMNS = `id, user_id, client_ref, asset_id, amount::text AS amount, rail, destination, network_id, quote_ref, team_account_id, required_approvals,
   hold_at_submit, status, failure_code, expires_at, created_at, decided_at`;
 
 /** A rail or ledger outcome nobody knows yet. The request stays `approved` and the same terms run again. */
@@ -127,6 +133,8 @@ const terms = (r: RequestRow): WithdrawalTerms => ({
   rail: r.rail,
   destination: r.destination,
   clientRef: r.client_ref,
+  networkId: r.network_id,
+  quoteRef: r.quote_ref,
 });
 
 /** The key of the lock that orders a user's withdrawals of one asset against each other and against new requests. */
@@ -249,6 +257,8 @@ export class WithdrawalApprovalService {
       rail: input.railId,
       destination: input.destination,
       clientRef: input.clientRef,
+      networkId: input.networkId ?? null,
+      quoteRef: input.quoteRef ?? null,
     };
 
     let request = await this.byRef(this.deps.sql, userId, input.clientRef);
@@ -286,8 +296,10 @@ export class WithdrawalApprovalService {
         }
         const rows = await tx<RequestRow[]>`
           INSERT INTO pay.withdrawal_approval_requests
-            (user_id, client_ref, asset_id, amount, rail, destination, team_account_id, required_approvals, hold_at_submit, expires_at, created_at, updated_at)
+            (user_id, client_ref, asset_id, amount, rail, destination, network_id, quote_ref, team_account_id, required_approvals,
+             hold_at_submit, expires_at, created_at, updated_at)
           VALUES (${userId}, ${input.clientRef}, ${input.assetId}, ${input.amount}::numeric, ${input.railId}, ${tx.json(input.destination as never)},
+                  ${wanted.networkId}, ${wanted.quoteRef},
                   ${policy.team_account_id}, ${policy.required_approvals}, ${policy.hold_at_submit},
                   ${new Date(now.getTime() + policy.expiry_seconds * 1000)}, ${now}, ${now})
           ON CONFLICT (user_id, client_ref) DO NOTHING
@@ -567,7 +579,9 @@ export class WithdrawalApprovalService {
       parseAmount(request.amount) === wanted.amount &&
       request.rail === wanted.rail &&
       request.destination.kind === wanted.destination.kind &&
-      request.destination.ref === wanted.destination.ref;
+      request.destination.ref === wanted.destination.ref &&
+      request.network_id === wanted.networkId &&
+      request.quote_ref === wanted.quoteRef;
     if (!same) {
       throw new WithdrawalApprovalError(
         'withdrawal_approval.conflict',
