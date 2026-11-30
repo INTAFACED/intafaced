@@ -2570,8 +2570,10 @@ pub struct Reconciled {
     pub independent: bool,
 }
 
-/// `reconcileReserve`: `funded − badDebt ≈ reserve + outstanding principal`, `funded` from the funding rows (not a
-/// tautology with the reserve), the residual as `drift`. Only drawn loans count.
+/// `reconcileReserve`: `funded ≈ reserve + outstanding principal`, `funded` from the funding rows (not a
+/// tautology with the reserve), the residual as `drift`. Only drawn loans count. Covered bad debt is in neither side:
+/// `loanBadDebt` puts the shortfall back into the reserve from the insurance fund, and outstanding principal nets it
+/// out, so subtracting it again would report every covered shortfall as drift (#10062).
 pub fn reconcile_reserve(d: &Deps<'_>, debt_asset_id: &str) -> Result<Reconciled, Refusal> {
     let reserve = d
         .ledger
@@ -2612,7 +2614,7 @@ pub fn reconcile_reserve(d: &Deps<'_>, debt_asset_id: &str) -> Result<Reconciled
         outstanding_principal,
         bad_debt,
         funded,
-        drift: funded - bad_debt - reserve - outstanding_principal,
+        drift: funded - reserve - outstanding_principal,
         independent: true,
     })
 }
