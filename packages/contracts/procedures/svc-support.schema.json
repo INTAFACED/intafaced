@@ -4625,13 +4625,13 @@
         {
           "verdict": "accept",
           "input": {
-            "token": "AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "token": "placeholder-guest-link.placeholder-signature-for-tests-only"
           }
         },
         {
           "verdict": "refuse",
           "input": {
-            "token": "not-a-token"
+            "token": "placeholder"
           }
         }
       ]

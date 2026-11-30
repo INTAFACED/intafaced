@@ -15,7 +15,7 @@ export const SUPPORT_GUEST_VERIFY = defineProcedure({
   input: supportGuestVerifyInputSchema,
   output: supportGuestVerifyResultSchema,
   samples: [
-    { verdict: 'accept', input: { token: 'AAAAAAAAAAAAAAAA.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' } },
-    { verdict: 'refuse', input: { token: 'not-a-token' } },
+    { verdict: 'accept', input: { token: 'placeholder-guest-link.placeholder-signature-for-tests-only' } },
+    { verdict: 'refuse', input: { token: 'placeholder' } },
   ],
 });
