@@ -290,7 +290,9 @@ describe('svc-p2p contract escrow (RC-p2p-02, J-p2p-21)', () => {
     const sync = (chainDeal: ContractDealRead) => p2p.syncContractDeal({ tradeId: trade.id, actorId: BUYER, deal: chainDeal });
 
     expect(await sync(disputedDeal)).toMatchObject({ status: 'disputed' });
-    await expect(sync({ ...disputedDeal, state: 'refunded' })).resolves.toMatchObject({
+    // Caught, not thrown: on the code before the fix the trigger's refusal is the value this expect reads.
+    const refunded = await sync({ ...disputedDeal, state: 'refunded' }).catch((e: unknown) => e);
+    expect(refunded).toMatchObject({
       status: 'cancelled',
       resolution: 'refunded',
       settledAt: expect.any(Date),
