@@ -275,9 +275,9 @@ export async function selectOfferBoard(sql: Sql, filter: BoardFilter): Promise<B
          OR EXISTS (
            SELECT 1 FROM jsonb_array_elements(methods) elem
             -- Case and padding are not meaning (README, Payment methods): each side is keyed as
-            -- \`methodIdKey\` keys it, trimmed of every Unicode whitespace and lowercased.
-            WHERE lower(regexp_replace(elem #>> '{}', ${METHOD_ID_PAD_SQL}, '', 'g')) = ${methodKey}
-               OR lower(regexp_replace(elem->>'id', ${METHOD_ID_PAD_SQL}, '', 'g')) = ${methodKey}
+            -- \`methodIdKey\` trims it, of every Unicode whitespace, and both are lowercased by the same \`lower()\`.
+            WHERE lower(regexp_replace(elem #>> '{}', ${METHOD_ID_PAD_SQL}, '', 'g')) = lower(${methodKey}::text)
+               OR lower(regexp_replace(elem->>'id', ${METHOD_ID_PAD_SQL}, '', 'g')) = lower(${methodKey}::text)
          )
        )
        AND (
