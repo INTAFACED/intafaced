@@ -492,7 +492,10 @@ const builderFeeEarnWire = z
 const builderFeeReceiveWire = z.object({ venueId: VENUE_ID, claimId: VENUE_REF, assetId: ACCOUNT_ASSET, amount: AMOUNT }).strict();
 /** One cost of an own-funds move, as its outside record states it (`own-funds.ts` `OwnFundsMoveCost`). */
 const OWN_FUNDS_COST = z.object({ kind: z.enum(['venue-withdrawal-fee', 'network-fee']), paidTo: PLACE_ID, amount: AMOUNT }).strict();
-/** `ownFundsMove`: our own money from one named place to another, keyed by the outside record of the move. */
+/**
+ * `ownFundsMove`: our own money from one named place to another, keyed by the outside record of the move. What leaves the
+ * source (what arrived and every cost) must fit the book, as every amount the door takes does.
+ */
 const ownFundsMoveWire = z
   .object({
     from: PLACE,
@@ -629,7 +632,6 @@ const RECIPE_DOORS = {
   ownFundsMove: door(ownFundsMoveWire, ({ costs: sent, ...i }) => {
     const amount = parseAmount(i.amount);
     const costs = sent?.map((c) => ({ ...c, amount: parseAmount(c.amount) }));
-    // What leaves the source (what arrived and every cost) must fit the book, as every amount the door takes does.
     parseAmount(sum([amount, ...(costs ?? []).map((c) => c.amount)]));
     return recipes.ownFundsMove({ ...i, amount, ...(costs === undefined ? {} : { costs }) });
   }),
