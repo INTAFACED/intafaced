@@ -52,6 +52,7 @@ import { loadScreeningReleaseTtl } from './screening/desk-config.js';
 import { createScreeningRouter } from './screening/desk-router.js';
 import { ScreeningDeskService } from './screening/desk-service.js';
 import { resolveMerchantControlsMode } from './control/mode.js';
+import { registerTestAgeDoor, testAgeDoorOpen } from '@intafaced/service-kit';
 import { assertNoLocalTestFixtures, edgeTrustFromEnv, isExplicitDevOrTestEnv } from '@intafaced/config';
 import Fastify from 'fastify';
 import postgres from 'postgres';
@@ -149,6 +150,8 @@ import { setIsolationDenialSink } from './isolation-log.js';
 import { onCapturedOverCap } from './control/over-cap-signal.js';
 import { setOverCapNoticeLogger } from './control/guards.js';
 import { registerCaptureReconcileRoutes } from './capture-reconcile-routes.js';
+import { drainPasses, registerWebhookDrainDoor } from './webhook-drain-door.js';
+import { ageWebhookDelivery } from './webhook-test-age.js';
 import { setCaptureReconcileLogger } from './capture-reconcile.js';
 import { loadTeamEmailInviteLimit } from './merchant-ops/team-email.js';
 import { loadWebhookRetryLimit, loadWebhookSettings, testDnsResolver } from './merchant-ops/webhooks.js';
@@ -194,6 +197,7 @@ assertNoThirdPartyMoneyLibrary();
 // LOCAL_TEST_KMS) refuse unless APP_ENV is exactly dev or test. Reads the raw APP_ENV:
 // unset, blank and typos are not dev. Throws before postgres opens.
 assertNoLocalTestFixtures(process.env);
+const testAgeDoor = testAgeDoorOpen(process.env);
 
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
@@ -1102,22 +1106,41 @@ await registerPublicPayRest(app, {
     assertOwnerPayScopeStillGranted(principal, scope, (userId) => pay.getMerchantByUserId(userId)),
 });
 
-/** Drain outbound merchant webhook deliveries (ADR §2.4 retry). */
+/**
+ * Drain outbound merchant webhook deliveries (ADR §2.4 retry). The timer and the signed job door
+ * (`webhook-drain-door.ts`) run the same pass, one at a time: a timer tick skips while a pass runs.
+ */
 let webhookDrainPausedLogged = false;
+const webhookDrains = drainPasses(() => merchantWebhooks.processDue(25));
 const webhookDrain = setInterval(() => {
-  void merchantWebhooks
-    .processDue(25)
+  void webhookDrains
+    .tick((err) => {
+      app.log.warn({ err }, 'merchant webhook drain failed');
+    })
     .then((pass) => {
+      if (!pass) return;
       // Said once, not every 15 seconds: the owner has not set a retry policy, so nothing is sent.
       if (pass.paused && !webhookDrainPausedLogged)
         app.log.warn({ code: pass.paused }, 'merchant webhooks: no retry policy set, nothing is sent');
       webhookDrainPausedLogged = Boolean(pass.paused);
-    })
-    .catch((err) => {
-      app.log.warn({ err }, 'merchant webhook drain failed');
     });
 }, 15_000);
 webhookDrain.unref?.();
+
+registerWebhookDrainDoor(app, {
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  pass: () => webhookDrains.pass(),
+  installRawBody: false,
+});
+
+registerTestAgeDoor(app, {
+  open: testAgeDoor,
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  subjects: { webhook_delivery: ageWebhookDelivery(sql) },
+  installRawBody: false,
+});
 
 /**
  * Late-fill detection stays off the quote and execute path. A venue or rate

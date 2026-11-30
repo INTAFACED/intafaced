@@ -12,6 +12,7 @@ import type { PaymentView } from './payment-service.js';
 import { signPayload } from './rails/webhook-signature.js';
 import type { PinnedPostRequest, WebhookTransport } from './webhook-pinned-post.js';
 import type { WebhookResolver } from './webhook-url-guard.js';
+import { ageWebhookDelivery } from './webhook-test-age.js';
 
 /**
  * J-developer-10 on the durable store: subscriptions filter the fan-out, every attempt is journalled with the row's
@@ -169,6 +170,47 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
     const outcomes = await sql<Array<{ outcome: string }>>`
       SELECT outcome FROM pay.merchant_webhook_attempts WHERE delivery_id = ${row!.id} ORDER BY attempt_no`;
     expect(outcomes.map((o) => o.outcome)).toEqual(['unknown', 'delivered']);
+  });
+
+  it('the TEST age door moves a waiting delivery and its attempts back together, and leaves a delivered one alone', async () => {
+    await sql`UPDATE pay.merchant_webhook_endpoints SET status = 'disabled'`;
+    const id = await endpoint(['payment.captured']);
+    const posts: PinnedPostRequest[] = [];
+    const svc = worker(['hang', 200], posts);
+    await svc.enqueue({ type: 'payment.captured', payment: payment() });
+    await svc.enqueue({ type: 'payment.captured', payment: payment() });
+    await svc.processDue(25);
+    type Row = { id: string; status: string; next_attempt_at: Date; created_at: Date };
+    const read = () =>
+      sql<
+        Row[]
+      >`SELECT id, status, next_attempt_at, created_at FROM pay.merchant_webhook_deliveries WHERE endpoint_id = ${id} ORDER BY status`;
+    const attemptsOf = (deliveryId: string) =>
+      sql<Array<{ started_at: Date; finished_at: Date }>>`
+        SELECT started_at, finished_at FROM pay.merchant_webhook_attempts WHERE delivery_id = ${deliveryId}`;
+    const [delivered, unknown] = await read();
+    expect([delivered!.status, unknown!.status]).toEqual(['delivered', 'unknown']);
+    const [attempt] = await attemptsOf(unknown!.id);
+    const age = ageWebhookDelivery(sql);
+
+    const aged = await age(unknown!.id, 30_000);
+    expect(aged).toEqual({
+      status: 'unknown',
+      nextAttemptAt: new Date(unknown!.next_attempt_at.getTime() - 30_000).toISOString(),
+      createdAt: new Date(unknown!.created_at.getTime() - 30_000).toISOString(),
+    });
+    const [movedAttempt] = await attemptsOf(unknown!.id);
+    expect(movedAttempt!.started_at.getTime()).toBe(attempt!.started_at.getTime() - 30_000);
+    expect(movedAttempt!.finished_at.getTime()).toBe(attempt!.finished_at.getTime() - 30_000);
+
+    // Delivered, unknown, or not a delivery id: nothing to age. The delivered row and its attempt keep their times.
+    const [deliveredAttempt] = await attemptsOf(delivered!.id);
+    expect(await age(delivered!.id, 30_000)).toBeNull();
+    expect(await age(randomUUID(), 30_000)).toBeNull();
+    expect(await age('not-a-delivery', 30_000)).toBeNull();
+    const [stillDelivered] = await read();
+    expect(stillDelivered!.next_attempt_at.getTime()).toBe(delivered!.next_attempt_at.getTime());
+    expect((await attemptsOf(delivered!.id))[0]!.started_at.getTime()).toBe(deliveredAttempt!.started_at.getTime());
   });
 
   it('a 410 disables the endpoint as receiver_gone', async () => {
