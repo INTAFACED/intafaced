@@ -779,7 +779,7 @@ test(`${J} #7 confirms and signs: the order rests on the venue, shows Open, and 
   expect(toUnits(order.price)).toBe(toUnits(price));
   // Open in the Open orders tab, with the venue's lock.
   await page.locator('[role=tab]', { hasText: 'Open orders' }).click();
-  const row = page.locator('tr', { hasText: Number(price).toLocaleString('en-US') });
+  const row = page.getByTestId('venue-open-orders').locator('tr', { hasText: Number(price).toLocaleString('en-US') });
   await expect(row).toContainText('Open');
   const heads = (await row.locator('xpath=ancestor::table//th').allInnerTexts()).map((h) => h.trim());
   const cells = await row.locator('td').allInnerTexts();
@@ -952,7 +952,7 @@ test(`${J} #10 rests a limit away from the market, cancels it, cancels it again:
       submits.push({ sent: r.request().postDataJSON(), status: r.status(), answer: await r.json().catch(() => null) });
   });
   await page.locator('[role=tab]', { hasText: 'Open orders' }).click();
-  const row = page.locator('tr', { hasText: Number(away).toLocaleString('en-US') });
+  const row = page.getByTestId('venue-open-orders').locator('tr', { hasText: Number(away).toLocaleString('en-US') });
   const asked = wallet.requests.length;
   await row.getByRole('button', { name: /^Cancel/ }).click();
   await continueInWallet(page);
