@@ -7,6 +7,9 @@ import type { BankApproverEligibilityPort, BankApproverEligibilityResult } from 
 import { MemoryLedger, formatAmount, parseAmount as amt, userAvailable, withdrawalHoldAccount } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PayError } from '../../payment-service.js';
+import { PayGuardRefusal } from '../../seams/guards.js';
+import { PurchaseHoldError } from '../purchase-holds/errors.js';
+import { WithdrawalQuoteError } from '../quotes/errors.js';
 import { CardSandboxAdapter } from '../../rails/card-sandbox.js';
 import { RailRegistry } from '../../rails/registry.js';
 import { UserMoneyService } from '../../user-money-service.js';
@@ -487,6 +490,57 @@ describe('multi-approval withdrawals (real Postgres)', () => {
     expect(await availableOf()).toBe('100');
     expect((await service.settleDue('system')).resumed).toBe(0);
     expect(await availableOf()).toBe('100');
+  });
+
+  // A refusal that is not a PayError (a guard, a purchase hold, a quote) is as final as one that is.
+  it('a guard refusal at dispatch ends the request failed with its code and gives the held amount back once', async () => {
+    await service.setPolicy('founder', policy({ holdAtSubmit: true }));
+    const req = await service.propose(USER, ask());
+    expect(await availableOf()).toBe('40');
+    await service.approve(A1, req.id);
+    executeFault = () => new PayGuardRefusal('pay.guard_withdrawal_limit_exceeded', 'refused');
+    await expect(service.approve(A2, req.id)).rejects.toBeInstanceOf(PayGuardRefusal);
+    const view = await service.get(USER, req.id);
+    expect(view.status).toBe('failed');
+    expect(view.failureCode).toBe('pay.guard_withdrawal_limit_exceeded');
+    expect(await availableOf()).toBe('100');
+    expect((await service.settleDue('system')).resumed).toBe(0);
+    expect(await availableOf()).toBe('100');
+    expect(ledger.reconcile()).toEqual({ ok: true });
+  });
+
+  it('a quote or purchase-hold refusal at dispatch ends the request failed with its code and gives the hold back', async () => {
+    await service.setPolicy('founder', policy({ holdAtSubmit: true }));
+    const faults: Array<[string, string, () => Error]> = [
+      ['q-1', 'withdrawal_quote.expired', () => new WithdrawalQuoteError('withdrawal_quote.expired', 'expired')],
+      ['p-1', 'purchase_hold.ref_differs', () => new PurchaseHoldError('purchase_hold.ref_differs', 'differs')],
+    ];
+    for (const [ref, failureCode, fault] of faults) {
+      const req = await service.propose(USER, ask(ref));
+      expect(await availableOf()).toBe('40');
+      await service.approve(A1, req.id);
+      executeFault = fault;
+      await expect(service.approve(A2, req.id)).rejects.toBeInstanceOf(Error);
+      const view = await service.get(USER, req.id);
+      expect(view.status).toBe('failed');
+      expect(view.failureCode).toBe(failureCode);
+      expect(await availableOf()).toBe('100');
+    }
+    expect(ledger.reconcile()).toEqual({ ok: true });
+  });
+
+  it('an error that is no refusal leaves the request approved and the hold in place, so the sweep runs the same terms', async () => {
+    await service.setPolicy('founder', policy({ holdAtSubmit: true }));
+    const req = await service.propose(USER, ask());
+    await service.approve(A1, req.id);
+    executeFault = () => new Error('connection reset');
+    await expect(service.approve(A2, req.id)).rejects.toThrow('connection reset');
+    expect((await service.get(USER, req.id)).status).toBe('approved');
+    expect(await availableOf()).toBe('40');
+    executeFault = null;
+    expect(await service.settleDue('system')).toMatchObject({ resumed: 1, failures: [] });
+    expect((await service.get(USER, req.id)).status).toBe('executed');
+    expect(await availableOf()).toBe('40');
   });
 
   it('a withdrawal the customer cancelled while it waited ends the request canceled at the last approval', async () => {
