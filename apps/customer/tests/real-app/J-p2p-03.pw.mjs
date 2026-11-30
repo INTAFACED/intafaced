@@ -25,10 +25,11 @@ const FUNDS = '1000';
 const AD = { price: '0.93', min: '10', max: '100', total: '500' };
 // A part of a step whose door is not built yet refuses at once, so the run stays short.
 const UNBUILT = { timeout: 5_000 };
-// #3: the pair whose TEST reference the step moves, the reference it starts from, and how long one sweep may take (the
+// #3: the pair whose TEST reference the step moves, the reference it starts from (the stack's seeded USD ad at 1 stays
+// inside the band at it and at 0.95, where the step moves it), and how long one sweep may take (the
 // stack's P2P_SWEEP_INTERVAL_SECONDS is 30) plus slack.
 const PAIR = 'USDT/USD';
-const REFERENCE = '100';
+const REFERENCE = '1.05';
 const SWEEP_WAIT = 90_000;
 
 test.describe.configure({ mode: 'default' });
@@ -286,15 +287,15 @@ test('J-p2p-03 #3 a floating price resolves to an exact decimal; a price outside
       'No market price is published for this coin and currency, so a floating price cannot be worked out. Choose a fixed price instead.',
     );
     expect(await adsMarked(state, `${marker}-form`)).toHaveLength(0);
-    expect(await post('fixed-no-reference', { price: '101' })).toMatchObject({ status: 'active', pauseReason: null });
+    expect(await post('fixed-no-reference', { price: '1.15' })).toMatchObject({ status: 'active', pauseReason: null });
 
-    // TEST reference 100 USD per USDT. A floating ad at +2.5% resolves to exactly 102.5, and the board says so.
+    // TEST reference 1.05 USD per USDT. A floating ad at +2.5% resolves to exactly 1.07625, and the board says so.
     await testReference(PAIR, REFERENCE);
     const floating = await post('floating', { priceType: 'float', price: '1.025' });
     expect(floating).toMatchObject({ status: 'active', pauseReason: null });
     const [listed] = (await adsMarked(state, `${marker}-floating`)).filter((ad) => ad.id === floating.id);
     expect(toUnits(listed?.referencePrice ?? '0')).toBe(toUnits(REFERENCE));
-    expect(toUnits(listed?.resolvedPrice ?? '0')).toBe(toUnits('102.5'));
+    expect(toUnits(listed?.resolvedPrice ?? '0')).toBe(toUnits('1.07625'));
 
     // Outside the guard rails (the TEST band: 1000 bps, 10% either way): a floating ad at +20% is posted hidden with the
     // reason, never listed, and resuming it is refused while it stays outside.
@@ -303,23 +304,23 @@ test('J-p2p-03 #3 a floating price resolves to an exact decimal; a price outside
     expect(await adsMarked(state, `${marker}-outside`)).toHaveLength(0);
     expect(refusalCode(await s.raw.mutate('offers.resume', { offerId: far.id }))).toBe('p2p.price_out_of_range');
 
-    // A fixed ad at 101 is 1% from the reference and listed. The reference moves to 80: 101 is now 26% away, outside the
+    // A fixed ad at 1.15 is 9.5% from the reference and listed. The reference moves to 0.95: 1.15 is now 21% away, outside the
     // deviation, and within one sweep (P2P_SWEEP_INTERVAL_SECONDS, 30 s on the stack) the ad is hidden with the reason.
-    const fixed = await post('fixed', { price: '101' });
+    const fixed = await post('fixed', { price: '1.15' });
     expect(fixed).toMatchObject({ status: 'active', pauseReason: null });
-    await testReference(PAIR, '80');
+    await testReference(PAIR, '0.95');
     await expect
       .poll(async () => (await s.query('offers.get', { offerId: fixed.id })).pauseReason, { timeout: SWEEP_WAIT })
       .toBe('price_out_of_range');
     expect(await s.query('offers.get', { offerId: fixed.id })).toMatchObject({ status: 'paused' });
     expect(await adsMarked(state, `${marker}-fixed`)).toHaveLength(0);
-    // The floating ad moves with its reference, so it stays listed, now at 82 exactly.
+    // The floating ad moves with its reference, so it stays listed, now at 0.97375 exactly.
     const [moved] = (await adsMarked(state, `${marker}-floating`)).filter((ad) => ad.id === floating.id);
-    expect(toUnits(moved?.resolvedPrice ?? '0')).toBe(toUnits('82'));
+    expect(toUnits(moved?.resolvedPrice ?? '0')).toBe(toUnits('0.97375'));
 
     // What the advertiser sees in My offers: the floating ad listed with its price now, and the hidden ads with why.
     await page.goto('/uc/ad');
-    await expect(page.locator(`li[data-offer-id="${floating.id}"]`).getByTestId('p2p-offer-resolved-price')).toContainText('82');
+    await expect(page.locator(`li[data-offer-id="${floating.id}"]`).getByTestId('p2p-offer-resolved-price')).toContainText('0.97375');
     for (const id of [fixed.id, far.id]) {
       const row = page.getByTestId('paused-offers').locator(`[data-offer-id="${id}"]`);
       await expect(row).toHaveAttribute('data-pause-reason', 'price_out_of_range');
@@ -329,7 +330,7 @@ test('J-p2p-03 #3 a floating price resolves to an exact decimal; a price outside
     }
     await stepPicture();
 
-    // The reference moves back to 100: within one sweep the fixed ad is listed again; the +20% ad stays hidden.
+    // The reference moves back to 1.05: within one sweep the fixed ad is listed again; the +20% ad stays hidden.
     await testReference(PAIR, REFERENCE);
     await expect.poll(async () => (await s.query('offers.get', { offerId: fixed.id })).status, { timeout: SWEEP_WAIT }).toBe('active');
     expect((await s.query('offers.get', { offerId: fixed.id })).pauseReason).toBeNull();

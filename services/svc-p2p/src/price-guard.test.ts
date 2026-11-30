@@ -217,6 +217,13 @@ describe('svc-p2p price guard (P-ads-merchant-03, J-p2p-03 #3)', () => {
     expect(await service(null).sweepPriceGuard()).toEqual({ hidden: 0, restored: 0 });
     reference = null;
     expect(await service().sweepPriceGuard()).toEqual({ hidden: 0, restored: 0 });
+    // An ad hidden while a reference said so is listed again once that reference is withdrawn.
+    reference = a('0.92');
+    const hidden = await sellAd(service(), 'fixed', '5');
+    expect(hidden).toMatchObject({ status: 'paused', pauseReason: 'price_out_of_range' });
+    reference = null;
+    expect(await service().sweepPriceGuard()).toEqual({ hidden: 0, restored: 1 });
+    expect(await service().getOffer(hidden.id)).toMatchObject({ status: 'active', pauseReason: null });
     await expect(sellAd(service(), 'fixed', '5')).resolves.toMatchObject({ status: 'active' });
   });
 });

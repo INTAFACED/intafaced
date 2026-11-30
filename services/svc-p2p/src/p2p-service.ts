@@ -6745,8 +6745,9 @@ export class P2pService {
    * P-ads-merchant-03 (J-p2p-03 #3): the price guard sweep. A listed ad whose price now sits outside the owner's band
    * around its pair's reference (the reference moved, or the maker edited the price) is hidden with the reason
    * `price_out_of_range`; an ad hidden for that reason that is back inside comes back on the board. One reference read
-   * per pair. Every listed or price-hidden ad is judged on each pass, a page at a time by id. A pair with no reference
-   * judges nothing, and no band published hides nothing. Each write re-checks the status it read, so a maker's own pause,
+   * per pair. Every listed or price-hidden ad is judged on each pass, a page at a time by id. A pair whose reference is
+   * withdrawn hides nothing more, and lists again the ads it hid: nothing says their price is out of range any longer.
+   * No band published hides nothing. Each write re-checks the status it read, so a maker's own pause,
    * close or edit at the same moment wins, and a rerun changes nothing.
    */
   async sweepPriceGuard(pageSize = 500): Promise<{ hidden: number; restored: number }> {
@@ -6775,8 +6776,8 @@ export class P2pService {
         const read = references.get(pair) ?? this.referenceOrNull(offer.asset, offer.fiatCurrency);
         references.set(pair, read);
         const reference = await read;
-        if (reference === null) continue;
-        const outside = adOutsideBand(offer, reference, maxBps);
+        const outside = reference !== null && adOutsideBand(offer, reference, maxBps);
+        if (reference === null && offer.status === 'active') continue;
         if (offer.status === 'active' && outside) hide.push(offer.id);
         else if (offer.status === 'paused' && !outside) restore.push(offer.id);
       }
