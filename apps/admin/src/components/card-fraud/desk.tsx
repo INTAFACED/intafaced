@@ -1,5 +1,6 @@
 import type { FraudPreview } from '@/lib/card-fraud/read';
 import type { Part } from '@/lib/part';
+import { PartFailed } from '../part-failed';
 import '../desk.css';
 
 /**
@@ -13,9 +14,7 @@ export function FraudPreviewDesk({ read }: { read: Part<FraudPreview> }) {
     <main className="dk-stack" data-testid="fraud-preview">
       <h1>Card fraud risk</h1>
       {read.kind === 'failed' ? (
-        <p role="alert" data-testid="fraud-preview-failed">
-          {read.message}
-        </p>
+        <PartFailed part={read} testId="fraud-preview-failed" />
       ) : (
         <>
           <p className="dk-badge" role="note" data-testid="fraud-preview-label">
