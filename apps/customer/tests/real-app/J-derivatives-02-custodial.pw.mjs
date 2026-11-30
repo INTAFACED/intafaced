@@ -42,7 +42,7 @@ function writes(page) {
   return sent;
 }
 
-test(`${J} #1, the custodial Later branch, checked on our own book: opens the margin and P&L calculator: margin, liquidation price and P&L for typed inputs, formulas named`, async ({
+test(`${J}, part of #1, the custodial Later branch, checked on our own book: opens the margin and P&L calculator: margin, liquidation price and P&L for typed inputs, formulas named`, async ({
   page,
 }) => {
   const who = await fundedTrader(page, 'jd2', '1000');
@@ -154,7 +154,7 @@ test(`${J} #1, the custodial Later branch, checked on our own book: opens the ma
 
 const TIERS = `/api/v1/futures/tiers?symbol=${encodeURIComponent(SYMBOL)}`;
 
-test(`${J} #5, the custodial Later branch, checked on our own book: previews past the order cap and the price band: a split offered and placed, the price moved to the band edge, the slippage cap shown`, async ({
+test(`${J}, part of #5, the custodial Later branch, checked on our own book: previews past the order cap and the price band: a split offered and placed, the price moved to the band edge, the slippage cap shown`, async ({
   page,
 }) => {
   const who = account();
@@ -321,7 +321,7 @@ test(`${J} #5, the custodial Later branch, checked on our own book: previews pas
   }
 });
 
-test(`${J} #6, the custodial Later branch, checked on our own book: adds size that crosses a tier threshold: a confirm step names the new tier and its leverage`, async ({
+test(`${J}, part of #6, the custodial Later branch, checked on our own book: adds size that crosses a tier threshold: a confirm step names the new tier and its leverage`, async ({
   page,
 }) => {
   const who = account();
@@ -477,7 +477,7 @@ test(`${J} #6, the custodial Later branch, checked on our own book: adds size th
   }
 });
 
-test(`${J} #8, the custodial Later branch, checked on our own book: previews while the dynamic price range is wider than usual: the band shown with its current width, an order outside refused`, async ({
+test(`${J}, part of #8, the custodial Later branch, checked on our own book: previews while the dynamic price range is wider than usual: the band shown with its current width, an order outside refused`, async ({
   page,
 }) => {
   test.setTimeout(240_000);
@@ -653,7 +653,7 @@ test(`${J} #8, the custodial Later branch, checked on our own book: previews whi
 
 // Held for #8 only, passed or not: the next step's BTC/USDT and perp books are quoted again.
 test.afterEach(() => {
-  if (!test.info().title.startsWith(`${J} #8,`)) return;
+  if (!test.info().title.startsWith(`${J}, part of #8,`)) return;
   tool('local-test-market.mjs', 'release', 'BTC/USDT');
   tool('local-test-market.mjs', 'release', SYMBOL);
 });
