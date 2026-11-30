@@ -217,6 +217,7 @@ import { startEngineLedgerReconcileJobs } from './spot/engine-ledger-reconcile-j
 import { startHoldUnknownSweepJobs } from './spot/hold-unknown-sweep-jobs.js';
 import type { CancelAllAfterHost } from './spot/cancel-all-after.js';
 import { startAlgoJobs } from './algo/algo-jobs.js';
+import { registerBotPassDoor, serialPasses } from './algo/bot-pass-door.js';
 import { recordSchedulerHeartbeat, schedulerInstanceId } from './algo/scheduler-heartbeat.js';
 import { startOptionsExerciseJobs } from './spot/options-exercise-jobs.js';
 import { checkEngineSequences, describeRegressions, describeUnavailable, probeEngineSequence } from './spot/sequence-guard.js';
@@ -1577,14 +1578,22 @@ if (env.TRADE_CONVERT_LIMIT_SWEEP_INTERVAL_MS !== null) {
 }
 // The grid's tick runs with the algo scheduler: off, a grid places its first levels and then waits.
 const gridJobs = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'grid tick failed') });
-if (env.TRADE_ALGO_JOBS_ENABLED) gridJobs.every('trade.grid_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => grid.tickAll());
+const gridPasses = serialPasses(() => grid.tickAll());
+const algoPasses = serialPasses(() => trade.tickAllAlgos());
+registerBotPassDoor(app, {
+  secret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  jobsEnabled: env.TRADE_ALGO_JOBS_ENABLED,
+  pass: async () => ({ grids: await gridPasses.pass(), algos: await algoPasses.pass() }),
+});
+if (env.TRADE_ALGO_JOBS_ENABLED) gridJobs.every('trade.grid_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => gridPasses.tick());
 if (env.TRADE_ALGO_JOBS_ENABLED && venueGrid)
   gridJobs.every('trade.venue_grid_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => venueGrid.tickAll());
 // The recurring buy's slots run with the algo scheduler: off, a rule is saved and waits.
 if (env.TRADE_ALGO_JOBS_ENABLED && recurringBuys)
   gridJobs.every('trade.recurring_buy_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => recurringBuys.tickAll());
 const algoJobs = startAlgoJobs({
-  trade,
+  trade: { tickAllAlgos: () => algoPasses.tick() },
   config: { enabled: env.TRADE_ALGO_JOBS_ENABLED, intervalMs: env.TRADE_ALGO_JOBS_INTERVAL_MS },
   recordHeartbeat: () => recordSchedulerHeartbeat(sql, schedulerInstanceId(), new Date()),
   onError: (name, err) => app.log.error({ err, job: name }, 'algo job tick failed'),

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Field, Select } from '@intafaced/ui/lit';
+import { Button, ButtonLink, Field, Select } from '@intafaced/ui/lit';
 import { ScrollTable } from '../../more';
 import { displayAmount, parseAmount, formatAmount } from '../../../shared/money';
 import { usePolled } from '../../protocol';
@@ -623,9 +623,12 @@ export function SpotShortOffer({
   const needed = formatAmount(neededUnits);
   if (neededUnits > units(perpsFree))
     return (
-      <p role="alert" className="lt-refusal" data-testid="spot-short" data-state="perps-short">
-        {t('spotShortNoPerps', { free: spotFree, lock, perps: perpsFree })}
-      </p>
+      <div role="alert" className="lt-refusal" data-testid="spot-short" data-state="perps-short">
+        <p>{t('spotShortNoPerps', { free: spotFree, lock, perps: perpsFree })}</p>
+        <ButtonLink tone="primary" href="/trade/account" data-testid="spot-short-fund">
+          {t('spotShortFund')}
+        </ButtonLink>
+      </div>
     );
   const move = async () => {
     setBusy(true);

@@ -71,6 +71,8 @@ export const accountModeCopy = defineCopy('trade.account-mode', {
     'Spot holds {free} USDC, too little for this buy’s {lock} USDC. Move {needed} USDC from perps to spot first: one move you sign. Nothing is bought until it lands.',
   spotShortNoPerps:
     'Spot holds {free} USDC, too little for this buy’s {lock} USDC, and perps holds {perps} USDC free, so there isn’t enough to move. Nothing is bought.',
+  /** Where the venue account is funded from the partner bank: the trading account room's move, under its own title. */
+  spotShortFund: 'Move to your trading account',
   spotShortSign: 'Sign the move of {needed} USDC',
   spotShortLanded: 'The move landed: spot now holds {free} USDC. Review the buy.',
   spotShortUnknown: 'Account mode not known at {venue}, so this buy can’t be paid from perps money. Nothing is signed or sent.',

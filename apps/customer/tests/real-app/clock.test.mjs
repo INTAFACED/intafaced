@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DAY, MINUTE, dayStart, dayTurnWait } from './clock.mjs';
+import { DAY, MINUTE, dayStart, dayTurnWait, weekStart, weekTurnWait } from './clock.mjs';
 
 describe('dayTurnWait', () => {
   const need = 15 * MINUTE;
@@ -26,5 +26,30 @@ describe('dayTurnWait', () => {
     expect(wait).toBe(1 + 5_000);
     expect(wait).toBeLessThan(need + 5_000 + 1);
     expect(dayTurnWait(Date.parse('2026-11-28T00:00:00Z'), DAY)).toBe(0);
+  });
+});
+
+describe('weekTurnWait', () => {
+  const need = 28 * MINUTE;
+
+  it('a UTC week starts at 00:00 UTC on its Monday', () => {
+    expect(weekStart(Date.parse('2026-11-29T23:59:59Z'))).toBe(Date.parse('2026-11-23T00:00:00Z'));
+    expect(weekStart(Date.parse('2026-11-30T00:00:00Z'))).toBe(Date.parse('2026-11-30T00:00:00Z'));
+    expect(weekStart(new Date('2026-12-02T10:00:00Z'))).toBe(Date.parse('2026-11-30T00:00:00Z'));
+  });
+
+  it('waits nothing when the UTC week has the whole window left, a midnight inside the week included', () => {
+    expect(weekTurnWait(Date.parse('2026-11-25T23:59:00Z'), need)).toBe(0);
+    expect(weekTurnWait(Date.parse('2026-11-29T23:32:00Z'), need)).toBe(0);
+  });
+
+  it('waits into the next UTC week when the window would cross Monday 00:00 UTC (J-wallet-26 #4, run 46321534426)', () => {
+    const at = Date.parse('2026-11-29T23:45:00Z');
+    const wait = weekTurnWait(at, need);
+    expect(wait).toBe(15 * MINUTE + 5_000);
+    const resumed = at + wait;
+    expect(weekStart(resumed)).toBe(Date.parse('2026-11-30T00:00:00Z'));
+    expect(weekTurnWait(resumed, need)).toBe(0);
+    expect(weekStart(resumed + need)).toBe(weekStart(resumed));
   });
 });

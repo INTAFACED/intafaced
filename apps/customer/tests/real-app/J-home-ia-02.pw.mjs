@@ -111,6 +111,7 @@ test(`${J} #1 the top bar has five doors with full dropdowns, the same five on t
       ['/trade/spot/BTC-USDT'],
       ['/trade/buy'],
       ['/trade/convert'],
+      ['/trade/account'],
       ['/trade/margin', true],
       ['/trade/futures', true],
       ['/trade/options', true],

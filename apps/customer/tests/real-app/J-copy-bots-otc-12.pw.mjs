@@ -192,6 +192,31 @@ async function algoGet(who, algoId) {
 /** The slices an algo bot has taken: children placed and misses recorded. */
 const slicesOf = (parent) => (parent.children?.length ?? 0) + (parent.misses?.length ?? 0);
 
+let stackCtx;
+/**
+ * One whole pass of svc-trade's grid tick and TWAP scheduler now, through its signed bot pass door, after any pass
+ * already running: the pass the algo jobs timer would run next, without waiting for it. Answers the live grids it
+ * ticked and each TWAP parent's tick result; anything but a 200 fails the step with the answer.
+ */
+async function botPass() {
+  stackCtx ??= import('../../../../tooling/scripts/local-test-gates.mjs').then((gates) => gates.makeContext({ log: () => {} }));
+  const ctx = await stackCtx;
+  const raw = '{}';
+  const res = await fetch(`${ctx.url('trade')}/internal/jobs/bot-pass`, {
+    method: 'POST',
+    redirect: 'error',
+    headers: {
+      'content-type': 'application/json',
+      ...ctx.contracts.serviceAuthHeadersForBody('local-test-stack', ctx.secrets.internal, raw),
+    },
+    body: raw,
+    signal: AbortSignal.timeout(60_000),
+  });
+  const answer = await res.json().catch(() => null);
+  if (res.status !== 200) throw new Error(`svc-trade bot pass door refused: ${res.status} ${JSON.stringify(answer).slice(0, 300)}`);
+  return answer;
+}
+
 const codeOf = (body) => body?.error?.data?.cause?.code ?? body?.error?.json?.data?.cause?.code;
 
 test.afterAll(async ({ browser }) => {
@@ -287,8 +312,9 @@ test(`${J} #2 pauses a bot type such as grid: a new grid is refused and running 
   expect(refused.status, JSON.stringify(refused.body).slice(0, 400)).not.toBe(200);
   expect(codeOf(refused.body), JSON.stringify(refused.body).slice(0, 400)).toBe('trade.bots_paused_by_platform');
   expect((await gridList(owner)).length).toBe(listed);
-  // The running grid continues: still live after the bot ticks have passed, with its level orders still working.
-  await page.waitForTimeout(20_000);
+  // The running grid continues: one whole bot pass after the pause ticks it, and it is still live with its level orders
+  // still working.
+  expect((await botPass()).grids, 'the bot pass after the pause ticked the running grid').toContain(gridId);
   const after = await gridGet(owner, gridId);
   expect(after.status).toMatch(/^(running|paused_range)$/);
   expect(after.statusReason ?? '').not.toContain('paused_by_platform');
@@ -346,10 +372,14 @@ test(`${J} #3 halts a symbol: copy mirrors and bot slices on it stop`, async ({ 
 
   await twoFounders(browser, pauseScope('symbol', 'ETH/USDT'));
 
-  // Bot slices on ETH/USDT stop: over three slice intervals the bot takes no slice (no child placed, no miss), and it is
-  // still live, not ended.
+  // Bot slices on ETH/USDT stop: one whole scheduler pass after the halt answers the halt for this bot, ahead of whether
+  // its slice is due, and the bot takes no slice (no child placed, no miss); it is still live, not ended.
   const slicesAtHalt = slicesOf(await algoGet(owner, twapId));
-  await page.waitForTimeout(65_000);
+  const pass = await botPass();
+  expect(
+    pass.algos.find((a) => a.id === twapId)?.result,
+    `the scheduler pass after the halt: ${JSON.stringify(pass.algos).slice(0, 400)}`,
+  ).toEqual({ kind: 'idle', reason: 'paused_by_platform' });
   const halted = await algoGet(owner, twapId);
   expect(slicesOf(halted), `no slice while the symbol is halted: ${JSON.stringify(halted).slice(0, 400)}`).toBe(slicesAtHalt);
   expect(halted.status).toBe('active');
