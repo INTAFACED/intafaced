@@ -665,7 +665,8 @@ pub struct SaveCustomRole<'a> {
     pub now: Instant,
 }
 
-/// A new custom role, inside the owner's limit, permitting nothing the founder making it does not hold academy-wide.
+/// A new custom role, inside the owner's limit, made only by a founder who holds `roles.assign` academy-wide and
+/// permitting nothing they do not hold there.
 pub fn save_custom_role(
     pool: &Db<'_>,
     limit: Option<i64>,
@@ -693,6 +694,12 @@ pub fn save_custom_role(
             return custom_view(tx, &again);
         }
         let mine = permissions_of(tx, input.caller.user_id, None)?;
+        if !mine.permissions.iter().any(|p| p == "roles.assign") {
+            return Err(academy(
+                "academy.permission_denied",
+                "academy.permission_denied your role here does not give or take roles",
+            ));
+        }
         let above: Vec<&str> = input
             .permissions
             .iter()
