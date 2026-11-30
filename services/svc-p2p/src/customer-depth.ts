@@ -12,6 +12,7 @@ import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { P2P_BOARD_SORTS } from '@intafaced/contracts/p2p-procedures';
+import { METHOD_ID_PAD_SQL, methodIdKey } from './instruments.js';
 
 export interface BoardOffer {
   id: string;
@@ -254,6 +255,7 @@ export async function selectOfferBoard(sql: Sql, filter: BoardFilter): Promise<B
   const minFiat = filter.minFiat == null ? null : formatAmount(filter.minFiat);
   const fiatAmount = filter.fiatAmount == null ? null : formatAmount(filter.fiatAmount);
   const desc = sort === 'price_desc';
+  const methodKey = filter.methodId == null ? null : methodIdKey(filter.methodId);
   return sql<BoardRow[]>`
     SELECT p2p.offers.*,
            to_char(p2p.offers.created_at AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISSUS') AS created_at_exact
@@ -269,12 +271,13 @@ export async function selectOfferBoard(sql: Sql, filter: BoardFilter): Promise<B
        AND (${filter.side ?? null}::text IS NULL OR side::text = ${filter.side ?? null})
        AND (${filter.makerId ?? null}::text IS NULL OR maker_id = ${filter.makerId ?? null})
        AND (
-         ${filter.methodId ?? null}::text IS NULL
+         ${methodKey}::text IS NULL
          OR EXISTS (
            SELECT 1 FROM jsonb_array_elements(methods) elem
-            -- Case is not meaning (README, Payment methods): the maker's own spelling matches the canonical id.
-            WHERE lower(btrim(elem #>> '{}')) = lower(btrim(${filter.methodId ?? null}))
-               OR lower(btrim(elem->>'id')) = lower(btrim(${filter.methodId ?? null}))
+            -- Case and padding are not meaning (README, Payment methods): each side is keyed as
+            -- \`methodIdKey\` keys it, trimmed of every Unicode whitespace and lowercased.
+            WHERE lower(regexp_replace(elem #>> '{}', ${METHOD_ID_PAD_SQL}, '', 'g')) = ${methodKey}
+               OR lower(regexp_replace(elem->>'id', ${METHOD_ID_PAD_SQL}, '', 'g')) = ${methodKey}
          )
        )
        AND (
