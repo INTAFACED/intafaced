@@ -296,6 +296,52 @@ fn a_revocation_turns_the_check_to_revoked_and_is_recorded_once() {
     );
 }
 
+/// Two claims of the same certificate at once (#8907): the loser of the insert must get the grant that won, never a
+/// `23505` on `cert_grants_idempotency_uq`, the second unique key of the row the conflict target names.
+#[test]
+fn claims_racing_for_one_certificate_all_answer_the_one_grant() {
+    let Some(db) = TestDb::migrated() else { return };
+    let store = Store::Pool(db.pool());
+    let c = certs(&store, &plain());
+    const CALLS: usize = 8;
+    for round in 0..25_u32 {
+        let user = format!("{round:08x}-0000-4000-8000-000000000907");
+        finish(&db, &c, &user, T0, &items());
+        let gate = std::sync::Barrier::new(CALLS);
+        let answers: Vec<Result<(String, bool), String>> = std::thread::scope(|scope| {
+            let calls: Vec<_> = (0..CALLS)
+                .map(|_| {
+                    scope.spawn(|| {
+                        let own = Store::Pool(db.pool());
+                        let mine = certs(&own, &plain());
+                        gate.wait();
+                        mine.grant_cert(&user, CERT, false, T0)
+                            .map(|g| (g.public_id, g.already_granted))
+                            .map_err(|e| format!("{e:?}"))
+                    })
+                })
+                .collect();
+            calls.into_iter().map(|h| h.join().unwrap()).collect()
+        });
+        let held = db.texts(&format!(
+            "SELECT public_id FROM academy.cert_grants WHERE user_id = '{user}' AND cert_id = '{CERT}'"
+        ));
+        assert_eq!(held.len(), 1, "round {round}: one grant row");
+        let mut fresh = 0;
+        for a in answers {
+            let (public_id, already) = a.unwrap_or_else(|e| panic!("round {round}: {e}"));
+            assert_eq!(
+                public_id, held[0],
+                "round {round}: every claim answers the grant that won"
+            );
+            if !already {
+                fresh += 1;
+            }
+        }
+        assert_eq!(fresh, 1, "round {round}: exactly one claim wrote the grant");
+    }
+}
+
 #[test]
 fn a_revoked_certificate_is_never_claimed_again() {
     let Some(db) = TestDb::migrated() else { return };
