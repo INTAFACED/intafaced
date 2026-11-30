@@ -201,6 +201,16 @@ describe('svc-p2p price guard (P-ads-merchant-03, J-p2p-03 #3)', () => {
     expect(await p2p.getOffer(byHand.id)).toMatchObject({ status: 'paused', pauseReason: null });
   });
 
+  it('one pass judges every ad, however many pages they take', async () => {
+    const p2p = service();
+    const ads = [await sellAd(p2p, 'fixed', '0.93'), await sellAd(p2p, 'fixed', '0.94'), await sellAd(p2p, 'fixed', '0.95')];
+    reference = a('0.80');
+    expect(await p2p.sweepPriceGuard(1)).toEqual({ hidden: 3, restored: 0 });
+    reference = a('0.92');
+    expect(await p2p.sweepPriceGuard(2)).toEqual({ hidden: 0, restored: 3 });
+    for (const ad of ads) expect(await p2p.getOffer(ad.id)).toMatchObject({ status: 'active', pauseReason: null });
+  });
+
   it('no reference judges nothing, and no band hides nothing', async () => {
     const far = await sellAd(service(null), 'fixed', '5');
     expect(far).toMatchObject({ status: 'active' });

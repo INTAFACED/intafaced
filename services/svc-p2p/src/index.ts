@@ -394,7 +394,7 @@ async function sweep(): Promise<SweepPassHanded | null> {
       app.log.error({ err, sweep: 'offer_paused' }, 'p2p ad-paused notice sweep failed — makers may not be told yet');
       return { sent: 0, failures: [] };
     });
-    const guarded = await p2p.sweepPriceGuard(500).catch((err: unknown) => {
+    const guarded = await p2p.sweepPriceGuard().catch((err: unknown) => {
       app.log.error({ err, sweep: 'price_guard' }, 'p2p price guard sweep failed — ads outside the band may still be listed');
       return { hidden: 0, restored: 0 };
     });

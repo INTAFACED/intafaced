@@ -6745,48 +6745,62 @@ export class P2pService {
    * P-ads-merchant-03 (J-p2p-03 #3): the price guard sweep. A listed ad whose price now sits outside the owner's band
    * around its pair's reference (the reference moved, or the maker edited the price) is hidden with the reason
    * `price_out_of_range`; an ad hidden for that reason that is back inside comes back on the board. One reference read
-   * per pair. A pair with no reference judges nothing, and no band published hides nothing. Each write re-checks the
-   * status it read, so a maker's own pause, close or edit at the same moment wins, and a rerun changes nothing.
+   * per pair. Every listed or price-hidden ad is judged on each pass, a page at a time by id. A pair with no reference
+   * judges nothing, and no band published hides nothing. Each write re-checks the status it read, so a maker's own pause,
+   * close or edit at the same moment wins, and a rerun changes nothing.
    */
-  async sweepPriceGuard(limit = 500): Promise<{ hidden: number; restored: number }> {
-    if (this.priceMaxDeviationBps === null) return { hidden: 0, restored: 0 };
-    const rows = OfferRow.array().parse(
-      await this.sql`
-      SELECT * FROM p2p.offers
-       WHERE status = 'active' OR (status = 'paused' AND pause_reason = 'price_out_of_range')
-       ORDER BY updated_at, id
-       LIMIT ${Math.max(1, Math.min(limit, 5000))}
-    `,
-    );
+  async sweepPriceGuard(pageSize = 500): Promise<{ hidden: number; restored: number }> {
+    const maxBps = this.priceMaxDeviationBps;
+    if (maxBps === null) return { hidden: 0, restored: 0 };
+    const size = Math.max(1, Math.min(pageSize, 5000));
     const references = new Map<string, Promise<Amount | null>>();
-    const hide: string[] = [];
-    const restore: string[] = [];
-    for (const row of rows) {
-      const offer = toOffer(row);
-      const pair = `${offer.asset}/${offer.fiatCurrency}`;
-      const read = references.get(pair) ?? this.referenceOrNull(offer.asset, offer.fiatCurrency);
-      references.set(pair, read);
-      const reference = await read;
-      if (reference === null) continue;
-      const outside = adOutsideBand(offer, reference, this.priceMaxDeviationBps);
-      if (offer.status === 'active' && outside) hide.push(offer.id);
-      else if (offer.status === 'paused' && !outside) restore.push(offer.id);
+    let hidden = 0;
+    let restored = 0;
+    let after: string | null = null;
+    for (;;) {
+      const rows = OfferRow.array().parse(
+        await this.sql`
+        SELECT * FROM p2p.offers
+         WHERE (status = 'active' OR (status = 'paused' AND pause_reason = 'price_out_of_range'))
+           ${after === null ? this.sql`` : this.sql`AND id > ${after}`}
+         ORDER BY id
+         LIMIT ${size}
+      `,
+      );
+      const hide: string[] = [];
+      const restore: string[] = [];
+      for (const row of rows) {
+        const offer = toOffer(row);
+        const pair = `${offer.asset}/${offer.fiatCurrency}`;
+        const read = references.get(pair) ?? this.referenceOrNull(offer.asset, offer.fiatCurrency);
+        references.set(pair, read);
+        const reference = await read;
+        if (reference === null) continue;
+        const outside = adOutsideBand(offer, reference, maxBps);
+        if (offer.status === 'active' && outside) hide.push(offer.id);
+        else if (offer.status === 'paused' && !outside) restore.push(offer.id);
+      }
+      if (hide.length > 0) {
+        hidden += (
+          await this.sql`
+          UPDATE p2p.offers SET status = 'paused', pause_reason = 'price_out_of_range', updated_at = now()
+           WHERE id = ANY(${hide}::uuid[]) AND status = 'active'
+          RETURNING id`
+        ).length;
+      }
+      if (restore.length > 0) {
+        restored += (
+          await this.sql`
+          UPDATE p2p.offers SET status = 'active', pause_reason = NULL, updated_at = now()
+           WHERE id = ANY(${restore}::uuid[]) AND status = 'paused' AND pause_reason = 'price_out_of_range'
+          RETURNING id`
+        ).length;
+      }
+      const last = rows.at(-1);
+      if (rows.length < size || last === undefined) break;
+      after = last.id;
     }
-    const hidden =
-      hide.length === 0
-        ? []
-        : await this.sql`
-        UPDATE p2p.offers SET status = 'paused', pause_reason = 'price_out_of_range', updated_at = now()
-         WHERE id = ANY(${hide}::uuid[]) AND status = 'active'
-        RETURNING id`;
-    const restored =
-      restore.length === 0
-        ? []
-        : await this.sql`
-        UPDATE p2p.offers SET status = 'active', pause_reason = NULL, updated_at = now()
-         WHERE id = ANY(${restore}::uuid[]) AND status = 'paused' AND pause_reason = 'price_out_of_range'
-        RETURNING id`;
-    return { hidden: hidden.length, restored: restored.length };
+    return { hidden, restored };
   }
 
   async releasedTradeCounts(offerIds: readonly string[]): Promise<Map<string, number>> {
