@@ -382,6 +382,18 @@ export function restartWithSetting(service, envKey, value) {
   }
 }
 
+/** The LOCAL-TEST text-message codes the stack sent to `phone` (svc-identity's sms-outbox.log), oldest first. */
+export function textedCodes(phone) {
+  const file = stackFile('sms-outbox.log');
+  if (!existsSync(file)) return [];
+  const digits = phone.replace(/\D/g, '');
+  return readFileSync(file, 'utf8')
+    .split('\n')
+    .filter((line) => line.replace(/\D/g, '').includes(digits))
+    .map((line) => /code=(\d{6})/.exec(line)?.[1])
+    .filter(Boolean);
+}
+
 /** Every LOCAL-TEST sign-up code the stack's identity service mailed to `email`, oldest first (its outbox file). */
 export function mailedCodes(email, purpose = 'signup-code') {
   const file = path.join(STATE, 'email-outbox.log');

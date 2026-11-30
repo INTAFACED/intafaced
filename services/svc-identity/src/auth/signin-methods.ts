@@ -322,7 +322,6 @@ export async function sendPhoneLinkCode(sql: Sql, config: PhoneConfig, userId: s
     const [recent] = await tx<Array<{ n: number; last: Date | null; oldest: Date | null }>>`
       SELECT count(*)::int AS n, max(created_at) AS last, min(created_at) AS oldest FROM auth_flows
       WHERE user_id = ${userId} AND kind = 'phone_link' AND created_at > ${new Date(now.getTime() - 3_600_000)}`;
-    // The next code is free once the 30 s since the last one and, past the hourly five, the hour since the oldest have run.
     const free = Math.max(
       recent?.last ? recent.last.getTime() + PHONE_CODE_RESEND_MS : 0,
       recent && recent.n >= PHONE_CODE_HOURLY && recent.oldest ? recent.oldest.getTime() + 3_600_000 : 0,

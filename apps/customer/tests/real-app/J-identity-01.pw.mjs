@@ -17,6 +17,7 @@ import {
   signOutBrowser,
   signUpInBrowser,
   stackFile,
+  textedCodes,
   tool,
 } from './stack.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
@@ -531,18 +532,6 @@ test(`${J} #7 with email delivery switched off, sending the code from Account sa
   }
 });
 
-/** The LOCAL-TEST text-message codes the stack sent to `phone` (svc-identity's sms-outbox.log), oldest first. */
-function textedCodes(phone) {
-  const file = stackFile('sms-outbox.log');
-  if (!existsSync(file)) return [];
-  const digits = phone.replace(/\D/g, '');
-  return readFileSync(file, 'utf8')
-    .split('\n')
-    .filter((line) => line.replace(/\D/g, '').includes(digits))
-    .map((line) => /code=(\d{6})/.exec(line)?.[1])
-    .filter(Boolean);
-}
-
 /** Identity restarted with no text transport, as a build without an SMS provider runs, or back on the stack's outbox. */
 async function texts(on) {
   await restartService('identity', { LOCAL_STACK_IDENTITY_SMS: on ? undefined : 'off' });
@@ -574,14 +563,16 @@ test(`${J} #7 a phone: the code texted to it, typed back, shows the number added
   await expect(card.getByRole('status')).toContainText(`We texted a 6-digit code to ${phone}.`);
   await expect.poll(() => textedCodes(phone).length, { timeout: 20_000 }).toBe(1);
 
-  // Asking again before the interval is refused with the seconds left, and nothing more is texted.
+  // Asking again before the interval is refused with the seconds left, and nothing more is texted: identity answers only
+  // after it would have written the text.
+  const again = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/linkSigninMethod'));
   await row.getByRole('button', { name: 'Text a new code', exact: true }).click();
+  await again;
   const early = card.getByRole('alert');
   await expect(early).toContainText(/A code was texted a moment ago\. You can ask for a new one in \d+ s\./);
   const left = Number(/in (\d+) s\./.exec(await early.innerText())?.[1]);
   expect(left).toBeGreaterThan(0);
   expect(left).toBeLessThanOrEqual(30);
-  await page.waitForTimeout(1_500);
   expect(textedCodes(phone)).toHaveLength(1);
 
   // The texted code, typed back and confirmed with the authenticator, adds the number: shown on the row, and still there
@@ -608,14 +599,15 @@ test(`${J} #7 a phone with text messages switched off: asking for the code says 
   const phone = `+4479${String(Date.now()).slice(-8)}`;
   await texts(false);
   try {
+    const asked = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/linkSigninMethod'));
     const { card, row } = await askPhoneCode(page, phone);
+    await asked;
     const off = card.locator('[data-not-connected="vendor.sms"]');
     await expect(off).toBeVisible({ timeout: 15_000 });
     await expect(off).toContainText('Texting a sign-in code needs an SMS delivery provider. It is switched off in this build.');
     await expect(off).toContainText('vendor.sms');
     await expect(row.getByLabel('6-digit code from the text', { exact: true })).toHaveCount(0);
     await expect(row).toContainText('No phone number linked.');
-    await page.waitForTimeout(1_500);
     expect(textedCodes(phone)).toHaveLength(0);
   } finally {
     await texts(true);
