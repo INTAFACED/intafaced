@@ -1,5 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   blankJsComments,
   findingId,
@@ -8,6 +11,7 @@ import {
   insertsWithTarget,
   judge,
   resolveTable,
+  scan,
   schemaFromSql,
   targetText,
   unabsorbedKeys,
@@ -208,4 +212,59 @@ test('a finding the baseline does not list fails, and an entry nothing matches i
     ['gone.ts'],
   );
   assert.equal(known.length, 1);
+});
+
+// ── the third past mistake: the Rust crates were not read (#11797) ───────────
+
+// crates/svc-academy/migrations/0004_certs.sql (the keys only)
+const CERTS = `CREATE TABLE IF NOT EXISTS "academy"."cert_grants" (
+  "user_id"           uuid NOT NULL,
+  "cert_id"           text NOT NULL,
+  "granted_at"        timestamptz NOT NULL DEFAULT now(),
+  "idempotency_key"   text NOT NULL,
+  PRIMARY KEY ("user_id", "cert_id"),
+  CONSTRAINT "cert_grants_idempotency_uq" UNIQUE ("idempotency_key")
+);`;
+
+// crates/svc-academy/src/certs/service.rs at ffa7e5b, before #11795 (#8907's race, ported to Rust)
+const CERTS_BEFORE = `
+    /// \`insertCertGrant\`: a new serial; nothing when the learner already holds this certificate.
+    fn insert_cert_grant(&self, grant: &Grant) -> Result<Option<(Grant, String)>, Refusal> {
+        let public_id = random_public_id()?;
+        self.with(|c| {
+            q(
+                c,
+                &format!(
+                    "INSERT INTO academy.cert_grants (user_id, cert_id, granted_at, idempotency_key) \\
+                     VALUES ($1::text::uuid, $2, $3::text::timestamptz, $4) \\
+                     ON CONFLICT (user_id, cert_id) DO NOTHING \\
+                     RETURNING user_id::text, cert_id, {}, idempotency_key",
+                    ms("granted_at")
+                ),
+                &[&grant.user_id, &grant.cert_id, &at(grant.granted_at), &grant.idempotency_key],
+            )
+        })
+    }
+`;
+const CERTS_AFTER = CERTS_BEFORE.replace('ON CONFLICT (user_id, cert_id) DO NOTHING', 'ON CONFLICT DO NOTHING');
+
+/** A repo holding one Rust crate, with the given migration and source, and an empty services/. */
+function crateRepo(source) {
+  const root = mkdtempSync(join(tmpdir(), 'conflict-keys-'));
+  mkdirSync(join(root, 'services'));
+  mkdirSync(join(root, 'crates/svc-academy/migrations'), { recursive: true });
+  mkdirSync(join(root, 'crates/svc-academy/src/certs'), { recursive: true });
+  writeFileSync(join(root, 'crates/svc-academy/migrations/0004_certs.sql'), CERTS);
+  writeFileSync(join(root, 'crates/svc-academy/migrations/0004_certs.down.sql'), 'DROP TABLE "academy"."cert_grants";');
+  writeFileSync(join(root, 'crates/svc-academy/src/certs/service.rs'), source);
+  return root;
+}
+
+test("fails a Rust crate's cert grant insert before #11795 and passes it after (#11797)", () => {
+  const before = findings(scan(crateRepo(CERTS_BEFORE)));
+  assert.deepEqual(
+    before.map((f) => `${f.file}:${f.line} | ${f.table} | ${f.target} | ${f.constraint}`),
+    ['crates/svc-academy/src/certs/service.rs:9 | cert_grants | (user_id, cert_id) | cert_grants_idempotency_uq'],
+  );
+  assert.deepEqual(findings(scan(crateRepo(CERTS_AFTER))), []);
 });
