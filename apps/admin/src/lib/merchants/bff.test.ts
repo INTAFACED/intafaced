@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { payCall, type PayCallContext } from './pay-call';
 import { fromFailure } from './bff';
 
-// #8842: a merchant write whose answer never came may have been applied, so the operator is never told "Nothing was saved".
+// A merchant write whose answer never came may have been applied, so the operator is never told "Nothing was saved".
 
 const ctx: PayCallContext = {
   session: {
@@ -34,7 +34,7 @@ const timeout = async (): Promise<Response> => {
   throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
 };
 
-describe('a merchant write whose answer never came (#8842)', () => {
+describe('a merchant write whose answer never came', () => {
   it('a timed-out POST tells the operator it may or may not have been saved', async () => {
     const { body } = await operatorMessage('POST', timeout);
     expect(body.refusal.body).toBe('This may or may not have been saved.');
