@@ -268,7 +268,7 @@ export function Sources({ view, items = view.items }: { view: CalendarView; item
   );
 }
 
-function MoneyCalendar({ now = new Date() }: { now?: Date }) {
+export function MoneyCalendar({ now = new Date() }: { now?: Date }) {
   const { t } = calendarCopy.useCopy();
   const zone = currentPreferences().timeZone;
   const [month, setMonth] = useState(() => dayIn(now, zone).slice(0, 7));
