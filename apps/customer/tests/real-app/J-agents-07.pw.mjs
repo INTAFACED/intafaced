@@ -6,6 +6,7 @@ import { test, expect } from './journey.mjs';
 import { OWN_AGENT, UNBUILT, agentsRun, createOwnAgent, openOwnAgent, tableIn } from './agents.mjs';
 import { signIn } from './desk.mjs';
 import { api, STACK_PORTS } from './stack.mjs';
+import { agePast } from './test-age.mjs';
 
 // J-agents-07, in the running app (docs/roadmap/journeys.json): schedule an agent, trigger it from an event and hand
 // work to a specialist. One test per step, titled "J-agents-07 #<n>", run in order on one verified TEST account with a
@@ -302,10 +303,14 @@ test(`${J} #4 cancels the schedule: no further occurrences`, async ({ page }) =>
   const cancelled = (await schedulesHeld()).find((s) => s.repeat === 'repeat');
   expect(cancelled).toMatchObject({ state: 'cancelled', nextDueAt: null });
   const count = cancelled.recent.length;
-  // No further occurrence: one whole tick of the due-run workers after the cancel, begun once any tick already running
-  // has ended, claims none of this schedule's. Its next due time is cleared, so the workers' read of what is due
-  // (active and due by now) never names it however late they wake. svc-agents' own test cancels a schedule whose next
-  // occurrence is already due, then ticks, and none runs (own_automation_pg.rs, "none runs when it would have been due").
+  // No further occurrence: the schedule is aged past when its next occurrence would have been due (one interval after
+  // the last, plus the workers' tick), as the wait it replaces let that time pass. Its stored times move back together,
+  // its stored next due time with them if the cancel had left one. Then one whole tick of the due-run workers, begun
+  // once any tick already running has ended, claims none of this schedule's.
+  const last = Math.max(...cancelled.recent.map((r) => Date.parse(r.dueAt)));
+  const aged = await agePast('agents', 'schedule', cancelled.id, new Date(last + 60_000 + 10_000).toISOString());
+  expect(aged).toMatchObject({ ok: true, nextDueAt: null });
+  expect(aged.occurrences).toBeGreaterThanOrEqual(count);
   const pass = await schedulePass();
   expect(
     pass.runs.filter((key) => key.startsWith(`agents:schedule:${cancelled.id}:`)),

@@ -893,6 +893,15 @@ fn serve(
     )?
     .with_factories(factories(env, &fetch)?)
     // The run webhooks (J-agents-12 #5). Loopback over http is the URL guard's dev/test hatch only.
+    // The TEST age door (J-agents-07 #4): open only with `TEST_AGE_DOOR=on` on a dev or test process; anything else
+    // that is not off stops the start.
+    .with_test_age(svc_agents::own::test_age::open(
+        env.raw
+            .get(svc_agents::own::test_age::ENV)
+            .map(String::as_str),
+        env.raw.get("APP_ENV").map(String::as_str),
+        env.raw.get("NODE_ENV").map(String::as_str),
+    )?)
     // The due-run workers' ticks: the timer's and the schedule pass door's (J-agents-07 #4), on while the timer runs.
     .with_schedule_pass(SchedulePass::new(
         timers::timers(env)

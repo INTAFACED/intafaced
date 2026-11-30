@@ -55,6 +55,7 @@ use svc_agents::own::automation::{
 };
 use svc_agents::own::background::{self, Settings};
 use svc_agents::own::schedule_pass::{self, SchedulePass};
+use svc_agents::own::test_age;
 use svc_agents::runtime::{Rt, Runtime};
 use svc_agents::self_freeze::{
     OWNER_FREEZE_UNREAD, OWNER_FROZEN_SELF, Reading, SelfFreezeRead, Unavailable,
@@ -1503,4 +1504,117 @@ fn a_schedule_pass_names_the_occurrences_it_claimed_and_none_of_a_cancelled_sche
     assert_eq!(list(get(&body, "runs")), &[] as &[Json]);
     assert_eq!(list(get(&p.schedule_list(&id)[0], "recent")).len(), 1);
     assert_eq!(w.completions(), 1);
+}
+
+/// `POST /internal/test/age`, signed as `service` (none: unsigned): its status and body.
+fn age(p: &People, service: Option<&str>, body: &str) -> (u16, Json) {
+    let mut headers = service.map_or_else(Vec::new, |s| {
+        CallSigner::new(s, "svc-agents", SERVICE_SECRET, None)
+            .sign(body, "POST", test_age::PATH, "application/json")
+            .unwrap()
+    });
+    headers.push(("content-type".to_owned(), "application/json".to_owned()));
+    let res = p.door.handle(&Request {
+        method: "POST",
+        url: test_age::PATH,
+        headers: &headers,
+        body,
+    });
+    (res.status, json::parse(&res.body).unwrap())
+}
+
+/// The TEST age door ages a schedule's own times together: an active schedule's next occurrence comes due and the next
+/// pass runs it; a cancelled one keeps no next due time and the next pass runs nothing of it (J-agents-07 #4). Closed,
+/// unsigned, svc-edge's, a wrong subject and an unknown id are refused and age nothing.
+#[test]
+fn the_test_age_door_ages_a_schedule_and_a_cancelled_one_still_runs_nothing() {
+    let w = world_or_skip!();
+    let closed = w.open();
+    let id = closed.agent(&w, true);
+    let schedule = closed
+        .schedule(&id, "sched:age:1", "repeat", "60", "0.1")
+        .data();
+    let sid = text(&schedule, "id");
+    let body = |subject: &str, id: &str, ms: i64| {
+        Json::obj([
+            ("subject", Json::str(subject)),
+            ("id", Json::str(id)),
+            ("ms", Json::int(ms)),
+        ])
+        .compact()
+    };
+    let (status, res) = age(
+        &closed,
+        Some("local-test-stack"),
+        &body("schedule", &sid, 1000),
+    );
+    assert_eq!(status, 403, "{}", res.compact());
+    assert_eq!(text(&res, "error"), "test_age.door_closed");
+    let p = People {
+        door: w
+            .open()
+            .door
+            .with_test_age(true)
+            .with_schedule_pass(SchedulePass::new(Some(2), None)),
+    };
+    let next_of = || {
+        w.pg_time(&format!(
+            "(SELECT next_due_at FROM agents.own_agent_schedules WHERE id = '{sid}')"
+        ))
+    };
+    let before = next_of();
+    for (who, code) in [(None, 401), (Some("svc-edge"), 401)] {
+        let (status, res) = age(&p, who, &body("schedule", &sid, 1000));
+        assert_eq!(status, code, "{who:?}: {}", res.compact());
+    }
+    let (status, res) = age(&p, Some("local-test-stack"), &body("invite", &sid, 1000));
+    assert_eq!(status, 400, "{}", res.compact());
+    let (status, res) = age(
+        &p,
+        Some("local-test-stack"),
+        &body("schedule", "00000000-0000-0000-0000-000000000000", 1000),
+    );
+    assert_eq!(status, 404, "{}", res.compact());
+    assert_eq!(next_of(), before, "a refused call ages nothing");
+
+    // The first occurrence runs; the next is an hour away, so a pass runs nothing until the schedule is aged past it.
+    let (_, first) = schedule_pass(&p, Some("local-test-stack"));
+    assert_eq!(list(get(&first, "runs")).len(), 1);
+    let (_, idle) = schedule_pass(&p, Some("local-test-stack"));
+    assert_eq!(list(get(&idle, "runs")), &[] as &[Json]);
+    let (status, res) = age(
+        &p,
+        Some("local-test-stack"),
+        &body("schedule", &sid, 3_610_000),
+    );
+    assert_eq!(status, 200, "{}", res.compact());
+    assert_eq!(num(&res, "occurrences"), 1);
+    assert_ne!(get(&res, "nextDueAt"), &Json::Null);
+    let (_, due) = schedule_pass(&p, Some("local-test-stack"));
+    assert_eq!(
+        list(get(&due, "runs")),
+        &[Json::str(schedule_run_key(&sid, 2))]
+    );
+
+    // Cancelled, then aged past when its next occurrence would have been due: no next due time, and nothing runs.
+    p.mutate(
+        USER,
+        "own.schedules.cancel",
+        &Json::obj([
+            ("id", Json::str(id.clone())),
+            ("scheduleId", Json::str(sid.clone())),
+        ]),
+    )
+    .data();
+    let (status, res) = age(
+        &p,
+        Some("local-test-stack"),
+        &body("schedule", &sid, 3_610_000),
+    );
+    assert_eq!(status, 200, "{}", res.compact());
+    assert_eq!(get(&res, "nextDueAt"), &Json::Null);
+    assert_eq!(num(&res, "occurrences"), 2);
+    let (_, after) = schedule_pass(&p, Some("local-test-stack"));
+    assert_eq!(list(get(&after, "runs")), &[] as &[Json]);
+    assert_eq!(list(get(&p.schedule_list(&id)[0], "recent")).len(), 2);
 }
