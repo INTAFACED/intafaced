@@ -572,17 +572,18 @@ test(`${J} #6 changes the colour scheme and the price source on the launch model
   await page.reload();
   await expect(canvas(page)).toHaveAttribute('data-scheme', 'inverted');
   await expect.poll(async () => [(await drawn(page)).up, (await drawn(page)).down]).toEqual([standard.down, standard.up]);
-  // The venue serves this market's candles from its trades alone: no bid or mark series, so both are refused.
+  // BTC-PERP is a perpetual: the venue publishes its mark (served) and no bid series (not served).
   const market = await venueMarketOf(SYMBOL);
   expect(market.kind).toBe('perpetual');
+  expect(market.mark.known).toBe(true);
   const source = page.getByRole('combobox', { name: 'Price source', exact: true }).first();
-  await source.selectOption({ label: 'Best bid' });
   const refusal = page.locator('[data-code="trade.chart.basis_unpublished"]').first();
+  const widget = page.getByTestId('cw').first();
+  await source.selectOption({ label: 'Best bid' });
   await expect(refusal).toContainText('Best bid is unavailable here');
   await expect(refusal).toContainText('last trade prices');
   await expect(source).toHaveValue('last');
-  await source.selectOption({ label: 'Mark price' });
-  await expect(refusal).toContainText('Mark price is unavailable here');
+  await expect(widget).toHaveAttribute('data-basis', 'last');
   await expect
     .poll(
       async () => {
@@ -593,6 +594,48 @@ test(`${J} #6 changes the colour scheme and the price source on the launch model
       { timeout: 30_000 },
     )
     .toBe(true);
+
+  // The mark is served: picking it draws the venue's own published marks, the newest last, and refuses nothing.
+  await source.selectOption({ label: 'Mark price' });
+  await expect(source).toHaveValue('mark');
+  await expect(widget).toHaveAttribute('data-basis', 'mark');
+  await expect(refusal).toHaveCount(0);
+  const marks = async () => {
+    const { status, body } = await testVenue('/price-history', { symbol: SYMBOL, kind: 'mark', since: new Date(0).toISOString() });
+    expect(status, JSON.stringify(body)).toBe(200);
+    expect(body.value.known).toBe(true);
+    return body.value.value;
+  };
+  await expect
+    .poll(
+      async () => {
+        const published = await marks();
+        const prices = new Set(published.map((sample) => Number(sample.price)));
+        const newest = published[published.length - 1];
+        const got = await libraryPoints(page);
+        const shown = shownUnits(await page.getByTestId('chart-legend').first().locator('b').nth(3).textContent());
+        return [
+          published.length > 0,
+          got.points.length > 0,
+          got.points.every((p) => [p.open, p.high, p.low, p.close].every((v) => prices.has(v))),
+          shown !== null && newest !== undefined && shown === toUnits(newest.price),
+        ];
+      },
+      { timeout: 30_000 },
+    )
+    .toEqual([true, true, true, true]);
+
+  // A cash spot market has no mark: the venue refuses its mark history, and the chart refuses Mark with its reason.
+  const { smallMarket } = run.read();
+  const spotMarks = await testVenue('/price-history', { symbol: smallMarket, kind: 'mark', since: new Date(0).toISOString() });
+  expect(spotMarks.status, JSON.stringify(spotMarks.body)).not.toBe(200);
+  expect((await venueMarketOf(smallMarket)).kind).toBe('spot');
+  await openChart(page, `/charts/${smallMarket}`, smallMarket);
+  await source.selectOption({ label: 'Mark price' });
+  await expect(refusal).toContainText('Mark price is unavailable here');
+  await expect(refusal).toContainText('last trade prices');
+  await expect(source).toHaveValue('last');
+  await expect(widget).toHaveAttribute('data-basis', 'last');
   await stepPicture();
 });
 
