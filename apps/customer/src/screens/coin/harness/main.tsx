@@ -7,11 +7,12 @@ import '../../../app/redesign.css';
 import '../../../app/shell.css';
 import '../../../app/lit-look-styles';
 import './harness-tokens.css';
-import { StrictMode, useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { StrictMode, useSyncExternalStore, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui';
 import { SessionProvider, useSession } from '../../../features/session/session';
 import { usePreferences } from '../../../shared/preferences';
+import { useHarnessSignIn } from '../../../shared/harness-sign-in';
 import { TopBar } from '../../../app/TopBar';
 import Coin from '../index';
 
@@ -19,14 +20,7 @@ import Coin from '../index';
 function SignedIn({ children }: { children: ReactNode }) {
   const { session, commit } = useSession();
   const signedOut = new URLSearchParams(location.search).has('signedout');
-  useEffect(() => {
-    if (signedOut) return;
-    commit({
-      accessToken: 'harness-token',
-      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-      userId: '00000000-0000-4000-8000-000000000001',
-    });
-  }, []);
+  useHarnessSignIn(commit, signedOut);
   return session || signedOut ? <>{children}</> : null;
 }
 

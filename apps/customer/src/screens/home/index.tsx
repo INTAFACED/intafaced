@@ -33,11 +33,11 @@ import { GetStarted, NextStepHead } from './GetStarted';
 import { RecentActivity } from './RecentActivity';
 import { useRecentActivityLimit } from './recent-activity-limit';
 import { StandingFigure, StandingScope, StandingSpendable, launchStanding, useHomeStanding, useLaunchVenue } from './HomeStanding';
-import { WorkList } from './WorkList';
+import { useNeedsYou, WorkList } from './WorkList';
 import { TotalFigure, TotalUnitNote } from './TotalFigure';
 import { HOME_LINKS } from './links';
 import { useStartedTile } from './started-data';
-import type { NeedsYouShown } from './work-list';
+
 import { CustomiseHome } from './CustomiseHome';
 import { HomeNotices } from './Notices';
 import { HomeInbox } from './HomeInbox';
@@ -286,9 +286,9 @@ function HomeSimple() {
   const started = useStartedTile(side.includes('started'));
   const startedOpen = side.includes('started') && started.show;
   // What "Needs you" shows, so the inbox row is never a notice it already carries.
-  const [needsYou, setNeedsYou] = useState<NeedsYouShown | null>(null);
   const [range, setRange] = useValueRange();
   const shown = new Set<HomeTileId>([...main, ...side]);
+  const [needsYou, setNeedsYou] = useNeedsYou(shown.has('work'));
 
   // The total, its label and the value over time: the panel Home A leads with. The eye, the key to "How this is worked
   // out" and Assets stay beside the label (J-home-ia-01).

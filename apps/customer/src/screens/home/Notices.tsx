@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useInterval, useWhenSet } from '../../shared/outside';
 import { ChevronRight } from 'lucide-react';
 import { dayTime } from './clock';
 import { homeCopy } from './copy';
@@ -35,9 +36,7 @@ function useLastAnswer<T>(resource: Resource<T>): T | null {
 /** A failed read draws nothing on Home; one line goes to the console so the gap is not silent. */
 function useLogged(resource: Resource<unknown>, what: string) {
   const code = resource.status === 'failed' ? resource.failure.code : null;
-  useEffect(() => {
-    if (code) console.warn(`home notices: ${what} unread (${code})`);
-  }, [code, what]);
+  useWhenSet(code || null, (unread) => console.warn(`home notices: ${what} unread (${unread})`));
 }
 
 /**
@@ -61,16 +60,11 @@ export function HomeNotices() {
   useLogged(announcement.resource, 'announcements');
   const stripUnset = config.resource.status === 'ready' && limit === null;
   const [now, setNow] = useState(() => Date.now());
-  const reread = useRef(() => {});
-  reread.current = () => {
+  useInterval(() => {
     setNow(Date.now());
     status.reload();
     announcement.reload();
-  };
-  useEffect(() => {
-    const timer = setInterval(() => reread.current(), REREAD_MS);
-    return () => clearInterval(timer);
-  }, []);
+  }, REREAD_MS);
   const lastStatus = useLastAnswer(status.resource);
   const lastAnnouncement = useLastAnswer(announcement.resource);
   const { banner, strip } = useMemo(

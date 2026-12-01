@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { useWhenSet } from '../../shared/outside';
 import { startedPasskeysSchema } from '@intafaced/contracts/started-checklist-reads';
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 import { IDENTITY_WEBAUTHN_LIST } from '@intafaced/contracts/identity-webauthn-procedures';
@@ -205,7 +206,11 @@ export function useStartedTile(
 ): { show: boolean; steps: Step[]; hide: () => void } {
   const { userId } = useSession();
   const [dismissed, setDismissed] = useState(() => readDismissed(userId));
-  useEffect(() => setDismissed(readDismissed(userId)), [userId]);
+  const [person, setPerson] = useState(userId);
+  if (userId !== person) {
+    setPerson(userId);
+    setDismissed(readDismissed(userId));
+  }
   const hide = useCallback(() => {
     writeDismissed(userId);
     setDismissed(true);
@@ -214,9 +219,8 @@ export function useStartedTile(
   const steps = useGetStarted(on);
   const { complete, settled } = progress(steps);
   const lastOpen = useMemo(() => readLastOpen(userId), [userId]);
-  useEffect(() => {
-    if (on && settled) writeLastOpen(userId, !complete);
-  }, [on, settled, complete, userId]);
+  // This device remembers whether the list was open, each time a settled read changes it.
+  useWhenSet(on && settled ? `${userId}:${complete}` : null, () => writeLastOpen(userId, !complete));
   // until every step is read, draw the list only if it was open last time (readLastOpen)
   return { show: on && !complete && (settled || lastOpen), steps, hide };
 }
