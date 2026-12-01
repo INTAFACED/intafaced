@@ -3097,11 +3097,11 @@ a.lit-button {
   border-block-end-color: var(--lit-accent-fill);
   color: var(--lit-text-1);
 }
-/* Fields with their words beside the control: the words in a 9rem column, the control filling the rest, the hint under
-   the words, an error across both. */
+/* Fields with their words beside the control: the words in a 5rem column, the control filling the rest, the hint under
+   the words, an error across both. In a narrow room each field stacks, its words above its control. */
 [data-lit-fields='beside'] .lit-field-control {
   display: grid;
-  grid-template-columns: 9rem minmax(0, 1fr);
+  grid-template-columns: 5rem minmax(0, 1fr);
   align-items: center;
   column-gap: 0.75rem;
   row-gap: 0.125rem;
@@ -3123,6 +3123,21 @@ a.lit-button {
 }
 [data-lit-fields='beside'] .lit-field-control > [data-part='error'] {
   grid-column: 1 / -1;
+}
+@container room (max-width: 1023px) {
+  [data-lit-fields='beside'] .lit-field-control {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-lit-fields='beside'] .lit-field-control > :not(label) {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  [data-lit-fields='beside'] .lit-field-control > [data-part='hint'] {
+    grid-row: 3;
+  }
+  [data-lit-fields='beside'] .lit-field-control > [data-part='error'] {
+    grid-row: 4;
+  }
 }
 
 /* A dense order ticket (the perps desk's, in Lime A): `data-lit-ticket='dense'` on the ticket's panel. The ticket marks
