@@ -8,6 +8,7 @@ import * as React from 'react';
 import { clsx } from 'clsx';
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
 import { Tooltip as TooltipPrimitive } from '@base-ui/react/tooltip';
+import { usePortalContainer } from '../../components/portal-container.js';
 
 // ---- Popover -------------------------------------------------------------------------------------------------
 
@@ -37,8 +38,9 @@ export function PopoverContent({
   size = 'md',
   ...props
 }: PopoverContentProps) {
+  const container = usePortalContainer();
   return (
-    <PopoverPrimitive.Portal>
+    <PopoverPrimitive.Portal container={container}>
       <PopoverPrimitive.Positioner
         side={side}
         sideOffset={sideOffset}
@@ -81,8 +83,9 @@ export function TooltipContent({
   align = 'center',
   ...props
 }: TooltipPrimitive.Popup.Props & Pick<TooltipPrimitive.Positioner.Props, 'side' | 'sideOffset' | 'align'>) {
+  const container = usePortalContainer();
   return (
-    <TooltipPrimitive.Portal>
+    <TooltipPrimitive.Portal container={container}>
       <TooltipPrimitive.Positioner side={side} sideOffset={sideOffset} align={align} className="lt-layer">
         <TooltipPrimitive.Popup data-slot="tooltip-content" className={clsx('lt-tip', className)} {...props} />
       </TooltipPrimitive.Positioner>
