@@ -185,12 +185,6 @@
     display: block;
     font: 400 var(--if-text-sm)/var(--if-leading-sm) var(--if-font-ui);
   }
-  .acct-body .subaccounts__ref {
-    margin: var(--if-space-1) 0 0 !important;
-    font: 400 var(--if-text-base)/var(--if-leading-base) var(--lit-font-mono) !important;
-    color: var(--if-fg) !important;
-    overflow-wrap: anywhere;
-  }
   .acct-body .rank-perks {
     grid-template-columns: minmax(0, 280px) minmax(0, 1fr) !important;
     gap: var(--if-space-8) !important;
@@ -210,23 +204,16 @@
     min-width: 0;
   }
 
-  .acct-body .identity-sessions__ref,
-  .acct-body .security__ref {
-    font: 400 var(--if-text-xs)/var(--if-leading-xs) var(--if-font-mono);
-    color: var(--if-fg-3);
-    overflow-wrap: anywhere;
-  }
   /* Security: the long session list scrolls inside its card; raw IDs stay readable by screen readers only */
   .acct-body .identity-sessions__rows,
   .acct-body [data-testid='security__rows'] {
-    position: relative; /* the hidden .identity-sessions__ref spans are absolute: without this they escape the scroller and stretch the page */
+    position: relative; /* the hidden reference spans are absolute: without this they escape the scroller and stretch the page */
   }
   .acct-body .identity-sessions__rows {
     max-height: 360px;
     overflow-y: auto;
     border-block: 1px solid var(--if-line);
   }
-  .acct-body .identity-sessions__ref,
   .acct-body [data-testid='security__rows'] [data-testid='security__ref'] {
     position: absolute;
     width: 1px;

@@ -16,12 +16,6 @@
   gap: var(--if-space-3);
   min-width: 0;
 }
-.subaccounts__ref {
-  font-size: var(--if-text-sm);
-  line-height: 22px;
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
-}
 .subaccounts__columns {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
