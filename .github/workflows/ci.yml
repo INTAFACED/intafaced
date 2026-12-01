@@ -518,6 +518,46 @@ jobs:
           git checkout -- "$gate"
           echo "record-posting --check failed the planted grant, as it must"
 
+  # The Rust tests again with the wall clock a year ahead (tooling/ci/clock-ahead.sh), beside `rust` and on the same
+  # changes: a test that passes only until a literal date in it goes red here today (svc-bank's transfers_send_db held
+  # `2026-12-01` and failed on that day). The tests are built first on the real clock, then only run ahead. The test
+  # database keeps the real clock. Any job of the run that finishes red holds the merge (ci-jobs-seal.mjs otherRedJobs).
+  rust-clock-ahead:
+    name: Rust a year ahead
+    if: needs.changes.outputs.rust == 'true'
+    needs: [changes]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: intafaced
+          POSTGRES_PASSWORD: intafaced
+          POSTGRES_DB: intafaced_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U intafaced"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://intafaced:intafaced@localhost:5432/intafaced_test
+      REQUIRE_POSTGRES: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Install the pinned toolchain
+        run: rustup toolchain install && rustc --version
+      - name: Test Postgres skips crash durability
+        run: bash tooling/ci/postgres-skip-durability.sh "$TEST_DATABASE_URL"
+      - name: Build the tests on the real clock
+        run: cargo test --workspace --locked --no-run
+      - name: Run the tests a year ahead
+        run: bash tooling/ci/clock-ahead.sh cargo test --workspace --locked
+
   build:
     name: Typecheck & build
     runs-on: ubuntu-24.04
@@ -916,6 +956,119 @@ jobs:
             !services/svc-fix/.tools/m2/**/resolver-status.properties
           key: maven-repo-svc-fix-${{ runner.os }}-${{ hashFiles('services/svc-fix/pom.xml') }}
 
+  # The unit tests again with the wall clock a year ahead (tooling/ci/clock-ahead.sh, libfaketime): a test that passes only
+  # until a literal date in it or its fixtures goes red here today, not on main on that date (main went red on 1 Dec 2026
+  # with no commit to blame, #11954). Same packages and shards as `test-full`, run beside it; no failure is excused, as a
+  # failure here is one the real clock will bring. Databases and containers keep the real clock. Any job of the run that
+  # finishes red holds the merge (ci-jobs-seal.mjs otherRedJobs). The first shard also proves the check: a planted test
+  # with a date a week ahead must pass on today's clock and fail here.
+  clock-ahead:
+    name: Tests a year ahead (${{ matrix.shard }})
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.affected == 'true'
+    needs: [changes]
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.changes.outputs.shards) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: intafaced
+          POSTGRES_PASSWORD: intafaced
+          POSTGRES_DB: intafaced
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U intafaced"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - uses: ./.github/actions/test-infra
+
+      - name: Pick this job's packages
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          if [ "$SHARD" = changed ]; then
+            node tooling/ci/ci-affected.mjs --filters > "$RUNNER_TEMP/filters.txt"
+          else
+            node tooling/ci/test-shards.mjs --shard "$SHARD" > "$RUNNER_TEMP/filters.txt"
+            node tooling/ci/test-shards.mjs --vitest-shard "$SHARD" > "$RUNNER_TEMP/piece.txt"
+          fi
+          echo "packages for $SHARD:"; cat "$RUNNER_TEMP/filters.txt"
+          if [ ! -s "$RUNNER_TEMP/filters.txt" ]; then echo "::error::no packages for $SHARD"; exit 1; fi
+
+      - name: The check fails on a planted test dated a week ahead
+        if: strategy.job-index == 0
+        run: |
+          plant=packages/events/src/planted-clock-ahead.test.ts
+          printf "import { expect, it } from 'vitest';\n\nit('a date a week ahead is still ahead', () => {\n  expect(Date.parse('%s')).toBeGreaterThan(Date.now());\n});\n" \
+            "$(date -u -d '+7 days' +%FT%TZ)" > "$plant"
+          cd packages/events
+          npx vitest run src/planted-clock-ahead.test.ts || { echo "::error::the planted test failed on today's clock"; exit 1; }
+          if bash ../../tooling/ci/clock-ahead.sh npx vitest run src/planted-clock-ahead.test.ts > "$RUNNER_TEMP/planted.log" 2>&1; then
+            cat "$RUNNER_TEMP/planted.log"; echo "::error::a year ahead passed the planted test dated a week ahead"; exit 1
+          fi
+          grep -q 'a date a week ahead is still ahead' "$RUNNER_TEMP/planted.log" ||
+            { cat "$RUNNER_TEMP/planted.log"; echo "::error::a year ahead failed, but not on the planted test"; exit 1; }
+          rm "../../$plant"
+          echo "the planted test passed on today's clock and failed a year ahead, as it must"
+
+      - name: Build this job's packages
+        run: |
+          filters=()
+          while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
+          pnpm turbo run build "${filters[@]}" '--filter=!./apps/*'
+
+      - name: Run pnpm test a year ahead
+        run: |
+          set -o pipefail
+          filters=()
+          while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
+          piece=()
+          if [ -s "$RUNNER_TEMP/piece.txt" ]; then piece=(-- "--shard=$(cat "$RUNNER_TEMP/piece.txt")"); fi
+          bash tooling/ci/clock-ahead.sh pnpm test --continue --concurrency=3 "${filters[@]}" "${piece[@]}" 2>&1 |
+            tee "$RUNNER_TEMP/test-output.log"
+
+      - name: Collect failing tests
+        if: failure()
+        run: |
+          out="$RUNNER_TEMP/test-output.log"
+          [ -f "$out" ] || exit 0
+          sed -E 's/\x1b\[[0-9;]*m//g' "$out" | { grep -E '(^|[: ]) FAIL  ' || true; } | sed 's#@intafaced/##' | cut -c1-160 | sort -u |
+            head -n 60 | tee "$RUNNER_TEMP/failures.txt" | sed 's/^/::error::/'
+          { echo "## Failing a year ahead"; echo '```'; cat "$RUNNER_TEMP/failures.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Every infrastructure-backed suite actually ran
+        if: always()
+        run: node tooling/ci/infra-verdict.mjs
+
   # The look gate on the rooms a pull request changes (#9325; look-pr.yml): before and after pictures for the CI review,
   # and red when the head adds a finding on a new-look page. Only when the change draws a Customer room or the kit
   # (ci-affected.mjs reachesLook); the seal needs it green then.
@@ -1047,7 +1200,19 @@ jobs:
   # Not on a pull request into a Volt layer branch (`volt/<template>`): no seal guards those; CI's own jobs do.
   seal-start:
     name: Start the seal
-    needs: [changes, gates, build, test-full, rust, look, bug-test, merge-seal]
+    needs:
+      [
+        changes,
+        gates,
+        build,
+        test-full,
+        clock-ahead,
+        rust,
+        rust-clock-ahead,
+        look,
+        bug-test,
+        merge-seal,
+      ]
     if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && !startsWith(github.base_ref, 'volt/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 6 # healthy run: seconds; waiting out a seal that is already running takes up to 4 minutes
