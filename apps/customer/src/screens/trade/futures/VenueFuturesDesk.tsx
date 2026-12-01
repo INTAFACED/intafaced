@@ -56,6 +56,7 @@ import type { ChartOrderHost } from '../../charts/chart-host';
 import { TicketPreview } from './TicketPreview';
 import { VenueAccount as VenueAccountPanel } from './VenueAccount';
 import { Ticket, type TicketFill, type TicketHandle } from './VenueTicket';
+import { useDeskView } from './desk-view';
 import { Blotter } from './VenueBlotter';
 import { VenueContractList, VenueRiskRow, VenueTopRow } from './VenueTopRow';
 import { ContractStrip, MarketRules } from './VenueContractRules';
@@ -272,6 +273,7 @@ function Contracts({
   };
   const market = perps.find((m) => m.symbol === chosen) ?? perps[0]!;
   const owner = useOwner();
+  const { hideBalances } = useDeskView();
   const account = useVenueAccount(owner, { positions: true });
   // A venue whose orders a trading session's key signs (status `tradesSignedBy`): the desk signs with this tab's live key.
   const session = useDeskSession(owner, status);
@@ -405,7 +407,7 @@ function Contracts({
       ) : null}
       {owner ? <MarginStep key={market.symbol} market={market} owner={owner} run={run} test={status.test} disabled={false} /> : null}
       <ReadProblem failure={account.balances.failure} venueName={status.venue.displayName} />
-      {owner ? <BalancesPanel balances={account.balances.data} test={status.test} /> : null}
+      {owner ? <BalancesPanel balances={account.balances.data} test={status.test} hidden={hideBalances} /> : null}
       {owner ? (
         <VenueCollateral market={market} venueName={status.venue.displayName} balances={account.balances.data} test={status.test} />
       ) : null}
