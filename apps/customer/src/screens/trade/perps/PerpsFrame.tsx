@@ -117,7 +117,7 @@ const SIDE: Shares = [1, 3.6];
 /** The desk beside the ticket column. */
 const CENTRE: Shares = [3.4, 1];
 /** The chart over the positions. */
-const UNDER: Shares = [3, 2];
+const UNDER: Shares = [2, 1];
 
 /**
  * Sets the room's own height to the window below the point it starts at, less the space the page keeps under the room

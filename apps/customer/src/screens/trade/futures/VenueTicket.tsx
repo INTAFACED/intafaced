@@ -197,6 +197,8 @@ export function Ticket({
   const summary = ticketSummary({
     market,
     side,
+    type,
+    book: best.data ? { bestBid: best.data.value.bid, bestAsk: best.data.value.ask } : null,
     size,
     entry,
     position: account.positions.data?.value.find((x) => x.symbol === market.symbol),
@@ -695,7 +697,15 @@ export function Ticket({
                   label: summary.leverage ? t('Margin at', { times: summary.leverage }) : t('Margin'),
                   value: quoted(summary.margin),
                 },
-                { label: t('Opening fee'), value: summary.fee === null ? t('Not published') : quoted(summary.fee) },
+                {
+                  label:
+                    summary.feeRole === 'maker'
+                      ? t('Opening fee maker')
+                      : summary.feeRole === 'taker'
+                        ? t('Opening fee taker')
+                        : t('Opening fee'),
+                  value: summary.feeRole === null ? t('At review') : summary.fee === null ? t('Not published') : quoted(summary.fee),
+                },
                 { label: t('Line liquidation'), value: quoted(summary.liquidation) },
               ]}
             />

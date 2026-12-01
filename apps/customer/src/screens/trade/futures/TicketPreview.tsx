@@ -49,6 +49,8 @@ export function TicketPreview({
   const summary = ticketSummary({
     market,
     side,
+    type: 'market',
+    book: null,
     size,
     entry,
     position: usable === null ? undefined : { leverageBps: usable * 10_000, marginMode: 'cross' },
@@ -101,7 +103,7 @@ export function TicketPreview({
               value: quoted(summary?.margin ?? null),
             },
             {
-              label: t('Opening fee'),
+              label: summary?.feeRole === 'taker' && summary.fee !== null ? t('Opening fee taker') : t('Opening fee'),
               value: quoted(summary?.fee ?? null),
             },
             { label: t('Liquidation price'), value: p('At review') },
