@@ -9,6 +9,7 @@ import { Button } from '@intafaced/ui/lit';
 import { displayAmount, parseAmount } from '../../../shared/money';
 import type { VenueMode } from '../../../features/trade/use-venue-mode';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { holdInView } from '../../../shared/hold-in-view';
 import {
   canonicalDecimal,
   draftId,
@@ -323,10 +324,10 @@ function Contracts({
   // A phone: the ticket is far below the chart, so Long and Short wait at the bottom and bring it into view.
   const toTicket = (s: 'buy' | 'sell') => {
     setSide(s);
-    ticketRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (ticketRef.current) holdInView(ticketRef.current);
   };
   const toTicketField = () => {
-    ticketRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (ticketRef.current) holdInView(ticketRef.current);
     ticketRef.current?.querySelector<HTMLElement>('input:not([disabled]), button:not([disabled])')?.focus({ preventScroll: true });
   };
   const topRow = {
