@@ -12,9 +12,9 @@ export type ScreenComponent = LazyExoticComponent<ComponentType<ScreenProps>>;
 type Loader = () => Promise<{ default: ComponentType<ScreenProps> }>;
 
 const loaders: Record<ScreenId, Loader> = {
-  home: () => import('../screens/home'),
+  home: () => import('../features/home/screen'),
   money: () => import('../features/money/screen'),
-  coin: () => import('../screens/coin'),
+  coin: () => import('../features/coin/screen'),
   'trade/markets': () => import('../screens/trade/markets'),
   'trade/desk': () => import('../screens/trade/desk'),
   'trade/buy': () => import('../screens/trade/buy'),
@@ -27,7 +27,7 @@ const loaders: Record<ScreenId, Loader> = {
   'trade/perps': () => import('../screens/trade/perps'),
   'trade/margin': () => import('../screens/trade/margin'),
   charts: () => import('../screens/charts'),
-  pay: () => import('../screens/pay'),
+  pay: () => import('../features/pay/screen'),
   more: () => import('../features/more/screen'),
   notifications: () => import('../screens/notifications'),
   account: () => import('../features/account/screen'),

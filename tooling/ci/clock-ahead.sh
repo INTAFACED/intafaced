@@ -8,7 +8,8 @@
 # CLOCK_AHEAD_DAYS (default 365); the monotonic clock is left alone, so timers and timeouts run at their real pace.
 # With CLOCK_AHEAD_SYSTEM=1 (CI) it also preloads the shift for every process the command starts, whatever environment
 # a tool hands its children (turbo passes a task only the variables turbo.json names; a test may start a script with
-# only PATH): /etc/ld.so.preload and /etc/faketimerc, both removed when the command ends.
+# only PATH): /etc/ld.so.preload and /etc/faketimerc, both removed when the command ends. The machine's /tmp cleaner is
+# held meanwhile (below).
 # CLOCK_AHEAD_WITH=shift preloads clock-shift.c instead (see below).
 # Containers keep the real clock, but for the test Postgres, which postgres-ahead.sh starts a year ahead. Before running
 # the command it proves the shift took: node must read a date at least 360 days after the real one, or this fails, so a broken preload can never pass
@@ -56,8 +57,24 @@ fi
 echo "Clock moved $FAKETIME: the command reads $(date -u -d "@$seen" +%FT%TZ) (real $(date -u -d "@$real" +%FT%TZ))"
 if [ "${CLOCK_AHEAD_SYSTEM:-}" != 1 ]; then exec "$@"; fi
 
-restore() { sudo rm -f /etc/ld.so.preload /etc/faketimerc; }
+# The system-wide shift reaches every process started while it is in place, the machine's own jobs included. Ubuntu's
+# systemd-tmpfiles-clean.timer (first run 15 min after boot) then reads the clock a year ahead and the file times as
+# they are, so every file in /tmp looks a year old and it deletes them under the running tests: vitest's module copies
+# in /tmp/<id>/client/ went missing mid-run (job 142460712138, ENOENT on the last 21 parts, 15½ min after boot). The
+# timer is held while the shift is in place, and started again after.
+timer=systemd-tmpfiles-clean.timer
+held=
+restore() {
+  sudo rm -f /etc/ld.so.preload /etc/faketimerc
+  if [ -n "$held" ]; then sudo systemctl start "$timer"; fi
+}
 trap restore EXIT
+if systemctl is-active --quiet "$timer" 2> /dev/null; then
+  sudo systemctl stop "$timer"
+  held=1
+  if systemctl is-active --quiet "$timer"; then echo "::error::$timer still runs: it would empty /tmp under the shift"; exit 1; fi
+  echo "Held $timer while the clock is shifted, so it cannot age today's files in /tmp by a clock a year ahead"
+fi
 if [ "$pkg" = libfaketime ]; then printf '%s\n' "$FAKETIME" | sudo tee /etc/faketimerc > /dev/null; fi
 printf '%s\n' "$lib" | sudo tee /etc/ld.so.preload > /dev/null
 bare=$(env -i PATH="$PATH" node -e 'process.stdout.write(String(Math.floor(Date.now() / 1000)))')

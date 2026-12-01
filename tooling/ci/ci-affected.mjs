@@ -196,6 +196,10 @@ export const reachesRust = (file, crates = rustCrates()) =>
   crates.some((name) => posix(file).startsWith(`services/${name}/`));
 /** What defines the Rust job (its steps, and the `rust:check` script it runs): a change to one runs it too. */
 const RUST_JOB_FILES = ['.github/workflows/ci.yml', 'package.json'];
+/** What the year-ahead jobs run (`ahead`, `rust-ahead`): the clock script, its compiled shift and the year-ahead Postgres.
+ *  A change to one runs every shard of both, so it is proven on its own head; narrowed alone, a change to clock-ahead.sh
+ *  ran only its tooling test and neither job (#12089). */
+export const AHEAD_JOB_FILES = ['tooling/ci/clock-ahead.sh', 'tooling/ci/clock-shift.c', 'tooling/ci/postgres-ahead.sh'];
 
 function posix(p) {
   return String(p || '')
@@ -247,6 +251,7 @@ export function mergeEdges(a, b) {
 export function classify(files, { forceFull = false, crates = rustCrates(), edges, reach, readers, tree } = {}) {
   if (forceFull) return { full: true, affected: false, rust: true };
   const list = (files || []).map(posix).filter(Boolean);
+  if (list.some((f) => AHEAD_JOB_FILES.includes(f))) return { full: true, affected: false, rust: true };
   const rust = list.some((f) => reachesRust(f, crates) || RUST_JOB_FILES.includes(f));
   const narrow = new Set(narrowed(list, { reach, tree }));
   let affected = false;

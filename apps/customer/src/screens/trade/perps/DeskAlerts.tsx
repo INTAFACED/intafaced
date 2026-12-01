@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Bell, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { Button, ButtonLink, Field, Select } from '@intafaced/ui/lit';
 import type { ApiClient, ApiResult } from '../../../shared/api';
@@ -105,6 +105,15 @@ function SignedIn({
 }) {
   const list = useResource((signal) => listAlerts(api, signal), `desk-alerts:${userId}`);
   const [notice, setNotice] = useState<string | null>(null);
+  const hub = useRef<HTMLElement | null>(null);
+  const hubRef = useCallback((el: HTMLElement | null) => {
+    hub.current = el;
+    focusOnOpen(el);
+  }, []);
+  const closeDialogBackToHub = () => {
+    setDialog(null);
+    hub.current?.focus({ preventScroll: true });
+  };
   return (
     <>
       {dialog ? (
@@ -115,9 +124,9 @@ function SignedIn({
           market={market}
           state={dialog}
           beside={panel}
-          onClose={() => setDialog(null)}
+          onClose={closeDialogBackToHub}
           onSaved={(words) => {
-            setDialog(null);
+            closeDialogBackToHub();
             setNotice(words);
             list.reload();
           }}
@@ -125,6 +134,7 @@ function SignedIn({
       ) : null}
       {panel ? (
         <AlertsPanel
+          hubRef={hubRef}
           api={api}
           list={list.resource}
           reload={list.reload}
@@ -161,6 +171,7 @@ function HubHead({ close, add }: { close: () => void; add?: () => void }) {
 
 /** The bell's panel: the person's open and paused price alerts, newest first, each with Edit and Delete. */
 function AlertsPanel({
+  hubRef,
   api,
   list,
   reload,
@@ -170,6 +181,7 @@ function AlertsPanel({
   add,
   edit,
 }: {
+  hubRef: (el: HTMLElement | null) => void;
   api: ApiClient;
   list: ListResource;
   reload: () => void;
@@ -203,7 +215,7 @@ function AlertsPanel({
       role="dialog"
       aria-label={t('Alerts')}
       data-testid="perps-alerts"
-      ref={focusOnOpen}
+      ref={hubRef}
       onKeyDown={escape(close)}
       tabIndex={-1}
     >
@@ -307,6 +319,10 @@ function AlertDialog({
   const onDesk = symbol.trim() === market.symbol;
   const mark = onDesk ? deskMark : null;
   const tick = onDesk ? market.tickSize : null;
+  function editPrice(next: string) {
+    setPrice(next);
+    if (invalid === 'price') setInvalid(null);
+  }
   async function save() {
     const name = symbol.trim();
     const target = price.trim();
@@ -358,7 +374,10 @@ function AlertDialog({
           readOnly={editing !== null}
           autoComplete="off"
           spellCheck={false}
-          onChange={(event) => setSymbol(event.target.value)}
+          onChange={(event) => {
+            setSymbol(event.target.value);
+            if (invalid === 'market') setInvalid(null);
+          }}
           error={invalid === 'market' ? t('Market required', { symbol: market.symbol }) : undefined}
         />
         <Select
@@ -373,25 +392,20 @@ function AlertDialog({
           inputMode="decimal"
           autoComplete="off"
           value={price}
-          onChange={(event) => setPrice(event.target.value)}
+          onChange={(event) => editPrice(event.target.value)}
           hint={mark ? t('Mark', { price: mark }) : t('Mark unknown')}
           error={invalid === 'price' ? t('Price invalid') : undefined}
           after={
             tick ? (
               <span className="pda-steps">
-                <Button
-                  tone="quiet"
-                  size="sm"
-                  aria-label={t('Increase target price')}
-                  onClick={() => setPrice((p) => stepPrice(p, tick, 1))}
-                >
+                <Button tone="quiet" size="sm" aria-label={t('Increase target price')} onClick={() => editPrice(stepPrice(price, tick, 1))}>
                   +
                 </Button>
                 <Button
                   tone="quiet"
                   size="sm"
                   aria-label={t('Decrease target price')}
-                  onClick={() => setPrice((p) => stepPrice(p, tick, -1))}
+                  onClick={() => editPrice(stepPrice(price, tick, -1))}
                 >
                   −
                 </Button>
