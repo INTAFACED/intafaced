@@ -25,7 +25,7 @@ const publishedFee: CopyFeeShareLaw = {
 
 const sgOnly: CopyJurisdictionLaw = { published: true, allowedRegions: ['SG'] };
 const none: CopyJurisdictionLaw = { published: true, allowedRegions: [] };
-const futureExpiry = '2026-12-01T00:00:00.000Z';
+const futureExpiry = '2099-12-01T00:00:00.000Z';
 
 function lookupFillFee(feeAmount: string): LookupFollowerFillFeePort {
   return async (fillId) => ({
