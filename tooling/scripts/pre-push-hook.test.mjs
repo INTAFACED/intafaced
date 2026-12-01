@@ -15,7 +15,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const git = (cwd, ...a) =>
+  execFileSync('git', a, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 // CI and GITHUB_ACTIONS are unset, so each push here runs as on a builder's machine, even when this file runs inside CI
 // (under GITHUB_ACTIONS the lint ratchet would fetch the real repository's main, which a planted repository shares nothing with).
 const BUILDER = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'CI' && k !== 'GITHUB_ACTIONS'));
@@ -180,6 +181,7 @@ test('the tooling tests that read every journey file carry the marker, and each 
   const marked = execFileSync('git', ['grep', '-l', '-E', `^${MARK.replace(/[.()]/g, '\\$&')}`, '--', 'tooling/*.test.mjs'], {
     cwd: ROOT,
     encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
   })
     .split('\n')
     .filter(Boolean)
@@ -209,6 +211,7 @@ const RATCHET = Object.fromEntries(
   execFileSync('git', ['ls-files', '--', '.oxlintrc.json', 'tooling/lint', 'tooling/ci/lint-ratchet.mjs', 'tooling/ci/exact-revert.mjs'], {
     cwd: ROOT,
     encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
   })
     .split('\n')
     .filter(Boolean)

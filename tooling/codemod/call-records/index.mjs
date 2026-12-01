@@ -95,6 +95,7 @@ function refusalReaders(serviceDir) {
   const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'src'], {
     cwd: serviceDir,
     encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
   })
     .split('\n')
     .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
