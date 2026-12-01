@@ -866,7 +866,7 @@ const candle = (hour: number, open: string, close: string) => ({
 });
 
 describe('/trade/perps, the chart', () => {
-  // J-charts-desk-15 #3 "The order shows as a line with its size" (#12223): a resting limit order with no position held.
+  // J-charts-desk-15 #3 "The order shows as a line with its size": a resting limit order with no position held.
   it('draws a resting limit order as a line at its price with its size, with no position held (#12223)', () => {
     mockState.positions = [];
     mockState.candles = { 'BTC-PERP': [candle(1, '58000', '58500'), candle(2, '58500', '59000'), candle(3, '59000', '60030')] };
