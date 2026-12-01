@@ -32,7 +32,14 @@ test('the unit tests run a year ahead on the same shards as the Tests job, and t
 
 test('turbo lets the preload through to every task, so the vitest workers read the clock ahead too', () => {
   const turbo = JSON.parse(readFileSync(new URL('../../turbo.json', import.meta.url), 'utf8'));
-  for (const name of ['LD_PRELOAD', 'FAKETIME', 'FAKETIME_DONT_FAKE_MONOTONIC', 'FAKETIME_DISABLE_SHM'])
+  for (const name of [
+    'LD_PRELOAD',
+    'FAKETIME',
+    'FAKETIME_DONT_FAKE_MONOTONIC',
+    'FAKETIME_DISABLE_SHM',
+    'NO_FAKE_STAT',
+    'FAKETIME_SKIP_CMDS',
+  ])
     assert.ok(turbo.globalPassThroughEnv.includes(name), `turbo.json globalPassThroughEnv lacks ${name}`);
 });
 

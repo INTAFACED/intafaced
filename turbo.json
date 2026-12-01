@@ -14,7 +14,9 @@
     "LD_PRELOAD",
     "FAKETIME",
     "FAKETIME_DONT_FAKE_MONOTONIC",
-    "FAKETIME_DISABLE_SHM"
+    "FAKETIME_DISABLE_SHM",
+    "NO_FAKE_STAT",
+    "FAKETIME_SKIP_CMDS"
   ],
   "globalEnv": [
     "NODE_ENV",

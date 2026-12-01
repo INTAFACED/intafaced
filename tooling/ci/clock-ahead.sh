@@ -26,6 +26,11 @@ export LD_PRELOAD="$lib${LD_PRELOAD:+:$LD_PRELOAD}"
 export FAKETIME="${CLOCK_AHEAD:-+365d}"
 export FAKETIME_DONT_FAKE_MONOTONIC=1
 export FAKETIME_DISABLE_SHM=1
+# File times stay real: a shifted mtime made vite resolve a workspace package as missing.
+export NO_FAKE_STAT=1
+# Chromium keeps the real clock: under the preload Playwright's own waits misfire (a strict-mode error came back as a
+# 1 s timeout). Browser-driven tests still run; the page's clock is today's.
+export FAKETIME_SKIP_CMDS=chrome,headless_shell
 
 seen=$(node -e 'process.stdout.write(String(Math.floor(Date.now() / 1000)))')
 if [ $((seen - real)) -lt $((360 * 86400)) ]; then
