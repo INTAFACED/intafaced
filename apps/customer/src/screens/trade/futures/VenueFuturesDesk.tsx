@@ -56,7 +56,7 @@ import type { ChartOrderLine } from '../chart/PriceChart';
 import type { ChartOrderHost } from '../../charts/chart-host';
 import { TicketPreview } from './TicketPreview';
 import { VenueAccount as VenueAccountPanel } from './VenueAccount';
-import { Ticket } from './VenueTicket';
+import { Ticket, type TicketFill, type TicketHandle } from './VenueTicket';
 import { useDeskView } from './desk-view';
 import { Blotter } from './VenueBlotter';
 import { VenueRiskRow, VenueTopRow } from './VenueTopRow';
@@ -100,7 +100,8 @@ export interface DeskParts {
     owner: string | null;
     position: VenuePosition | null;
     openOrders: number;
-    toTicket: (side: 'buy' | 'sell') => void;
+    /** Brings the ticket up on a side; with a fill, its size too, and with a price, a limit order there in review. */
+    toTicket: (side: 'buy' | 'sell', fill?: TicketFill) => void;
   };
   /** The same layers for a chart on another listed market (a second chart in its own link group). */
   chartLayersOf: (market: VenueMarket) => DeskParts['chartLayers'];
@@ -322,8 +323,10 @@ function Contracts({
   const netFor = (p: VenuePosition, price: string) => netAt(p, price, basisOf(p));
   const breakeven = useBreakeven(owner ?? '', account.reload);
   // A phone: the ticket is far below the chart, so Long and Short wait at the bottom and bring it into view.
-  const toTicket = (s: 'buy' | 'sell') => {
+  const ticketHandle = useRef<TicketHandle | null>(null);
+  const toTicket = (s: 'buy' | 'sell', fill?: TicketFill) => {
     setSide(s);
+    if (fill) ticketHandle.current?.fill(s, fill);
     if (ticketRef.current) holdInView(ticketRef.current);
   };
   const toTicketField = () => {
@@ -411,6 +414,7 @@ function Contracts({
           side={side}
           setSide={setSide}
           disabled={needsSession}
+          handle={ticketHandle}
         />
       ) : null}
       {owner ? <WalletBar /> : null}

@@ -1,9 +1,21 @@
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChartCandlestick, ChartSpline, Expand, Maximize2, PanelRightClose, PanelRightOpen, PenLine, ZoomIn, ZoomOut } from 'lucide-react';
+import {
+  ChartCandlestick,
+  ChartSpline,
+  Expand,
+  Maximize2,
+  Minus,
+  PanelRightClose,
+  PanelRightOpen,
+  PenLine,
+  Plus,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import { BookLadder, Button, ButtonLink, HIDDEN_MASK, Menu, Segmented, StateBlock, TradeTape } from '@intafaced/ui/lit';
-import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
+import { DecimalInput, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
-import { displayAmount } from '../../../shared/money';
+import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
@@ -312,6 +324,8 @@ export function PerpsChart({
   );
 }
 
+const decimalsOf = (step: string) => step.split('.')[1]?.length ?? 0;
+
 /** The book and trades column: the P&L head, the side keys, the book or the tape, and the zoom keys at its foot. */
 function BookColumn({
   id,
@@ -333,6 +347,19 @@ function BookColumn({
   const [tab, setTab] = useState<'book' | 'tape'>('book');
   const [zoom, setZoom] = useState(BOOK_ZOOM.length - 1);
   const symbol = market.symbol;
+  const [size, setSize] = useState(market.lotSize);
+  const [sizeFor, setSizeFor] = useState(symbol);
+  if (sizeFor !== symbol) {
+    setSizeFor(symbol);
+    setSize(market.lotSize);
+  }
+  const lot = parseAmount(market.lotSize);
+  const stepSize = (direction: 1 | -1) => {
+    const now = /^\d+(\.\d+)?$/.test(size.trim()) ? parseAmount(size.trim()) : 0n;
+    const next = now + BigInt(direction) * lot;
+    setSize(formatAmount(next < lot ? lot : next));
+  };
+  const pick = (price: string, side: 'ask' | 'bid') => layers.toTicket(side === 'ask' ? 'buy' : 'sell', { price, size });
   const book = useVenueRead((signal) => venue.book(symbol, BOOK_DEPTH, signal), `venue-book:${symbol}`, VENUE_POLL_MS);
   const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
   const levels = BOOK_ZOOM[zoom]!;
@@ -358,22 +385,38 @@ function BookColumn({
   return (
     <aside className="pdc-book" id={id} aria-label={t('Book and trades')} data-testid="venue-book-tape" hidden={hidden}>
       <PnlHead market={market} layers={layers} />
-      <div className="pdc-sides" role="group" aria-label={t('Book and trades')}>
+      <div className="pdc-sides" role="group" aria-label={t('Book and trades')} data-testid="perps-book-sides">
         <Button
           tone="up"
           size="sm"
           aria-label={t('Ticket long', { symbol })}
           data-testid="perps-book-long"
-          onClick={() => layers.toTicket('buy')}
+          onClick={() => layers.toTicket('buy', { size })}
         >
           {t('Long')}
         </Button>
+        <span className="pdc-size" data-testid="perps-book-size">
+          <Button tone="quiet" size="sm" aria-label={t('Less size', { base: market.baseAsset })} onClick={() => stepSize(-1)}>
+            <Minus aria-hidden="true" />
+          </Button>
+          <DecimalInput
+            aria-label={t('Ladder size', { base: market.baseAsset })}
+            value={size}
+            onValueChange={setSize}
+            precision={decimalsOf(market.lotSize)}
+            tick={market.lotSize}
+            min={market.lotSize}
+          />
+          <Button tone="quiet" size="sm" aria-label={t('More size', { base: market.baseAsset })} onClick={() => stepSize(1)}>
+            <Plus aria-hidden="true" />
+          </Button>
+        </span>
         <Button
           tone="down"
           size="sm"
           aria-label={t('Ticket short', { symbol })}
           data-testid="perps-book-short"
-          onClick={() => layers.toTicket('sell')}
+          onClick={() => layers.toTicket('sell', { size })}
         >
           {t('Short')}
         </Button>
@@ -402,6 +445,7 @@ function BookColumn({
               spread: t('Spread'),
               pick: (price) => t('Pick price', { price }),
             }}
+            onPick={pick}
             rowMarks={(_, side) => ({ 'data-testid': 'perps-book-row', 'data-side': side })}
             priceMarks={{ 'data-testid': 'perps-book-price' }}
             amountMarks={{ 'data-testid': 'perps-book-amount' }}

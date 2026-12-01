@@ -1,0 +1,225 @@
+// @vitest-environment happy-dom
+// The perp desk's book ladder trades through the ticket (J-charts-desk-14 #4): a price picked on the ladder fills
+// the ticket as a limit order at that price, on the side it meets (an ask buys, a bid sells), at the ladder's size, and
+// opens the ticket's own review; nothing is prepared, signed or sent before the review's confirm. Long and Short with the
+// ladder's size fill the side and size only and open no review.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
+import { VenueFuturesDesk, type DeskParts } from './VenueFuturesDesk';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const { ASOF, mockState, preview, bestPrices, run } = vi.hoisted(() => ({
+  ASOF: '2026-11-25T00:00:00Z',
+  mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] } as {
+    markets: VenueMarket[];
+    best: { bid: string | null; ask: string | null };
+    /** Contracts whose best-price poll has not answered yet: only the fresh read at review knows their price. */
+    unpolled: string[];
+  },
+  preview: vi.fn(),
+  bestPrices: vi.fn(),
+  run: vi.fn(),
+}));
+
+// ETH-PERP's book sits far from BTC-PERP's, so a worst price carried over from the other contract shows.
+const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
+
+// The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
+vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/risk/daily-loss-source')>()),
+  useDailyLoss: () => ({ status: 'empty' }),
+}));
+vi.mock('../../../features/trade/venue/shared-read', () => ({
+  useVenueRead: (_fn: unknown, key: string) => {
+    if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
+    if (key === 'venue-gated-list')
+      return {
+        data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
+        failure: null,
+        reload: vi.fn(),
+      };
+    if (key.startsWith('best:') && !mockState.unpolled.includes(key.slice('best:'.length)))
+      return {
+        data: {
+          asOf: ASOF,
+          value: { symbol: key.slice('best:'.length), ...bestOf(key.slice('best:'.length)) },
+          slippageCapBps: { known: true, value: '50' },
+        },
+        failure: null,
+        reload: vi.fn(),
+      };
+    return { data: null, failure: null, reload: vi.fn() };
+  },
+}));
+
+vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
+  const real = await original<typeof import('../../../features/trade/venue/VenueKit')>();
+  const empty = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
+  return {
+    ...real,
+    VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    WalletBar: () => <div data-testid="venue-wallet" />,
+    useOwner: () => '0x1111111111111111111111111111111111111111',
+    useVenueAccount: () => ({ balances: empty, positions: empty, openOrders: empty, fills: empty, reload: vi.fn() }),
+    useVenueActions: () => ({ run, resend: vi.fn() }),
+    useVenueApi: () => ({ preview, bestPrices, markets: async () => ({ ok: true, data: { asOf: ASOF, value: mockState.markets } }) }),
+  };
+});
+vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
+vi.mock('../../../features/session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
+vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
+vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
+vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
+vi.mock('./VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
+vi.mock('./VenueRoutes', () => ({ RoutedReview: () => null, VenueRoutes: () => null }));
+
+const STATUS: VenueUp = {
+  enabled: true,
+  available: true,
+  venue: { id: 'hyperliquid', displayName: 'TEST Venue', proofLevel: 'simulator' },
+  chainId: 84532,
+  builder: null,
+  test: true,
+  routes: false,
+};
+
+const BTC: VenueMarket = {
+  symbol: 'BTC-PERP',
+  kind: 'perpetual',
+  baseAsset: 'BTC',
+  quoteAsset: 'USDC',
+  orderTypes: ['market', 'limit'],
+  timeInForce: ['GTC', 'IOC'],
+  marginModes: ['isolated'],
+  maxLeverageBps: 100000,
+  tickSize: '1',
+  lotSize: '0.001',
+  makerFeeBps: { known: true, value: '1' },
+  takerFeeBps: { known: true, value: '3' },
+  listedBy: { known: true, value: { kind: 'venue', name: 'TEST Venue' } },
+  oracleRule: { known: false },
+  markRule: { known: false },
+  tradingHours: { known: true, value: '24/7' },
+  feed: { known: false },
+  session: { known: false },
+  contractSize: { known: true, value: '1' },
+  mark: { known: true, value: '90000' },
+  funding: { known: false },
+};
+
+let host: HTMLDivElement;
+let root: Root | null = null;
+
+beforeEach(() => {
+  host = document.createElement('div');
+  document.body.append(host);
+  mockState.markets = [BTC];
+  mockState.best = { bid: '89990', ask: '90000' };
+  mockState.unpolled = [];
+  preview.mockReset();
+  run.mockReset();
+  // The review reads the best price fresh: here it answers as the poll does.
+  bestPrices.mockReset();
+  bestPrices.mockImplementation(async (symbol: string) => ({
+    ok: true,
+    data: { asOf: ASOF, value: { symbol, ...bestOf(symbol) }, slippageCapBps: { known: true, value: '50' } },
+  }));
+  preview.mockResolvedValue({
+    ok: true,
+    data: {
+      asOf: ASOF,
+      value: {
+        symbol: 'BTC-PERP',
+        kind: 'perpetual',
+        lock: { asset: 'USDC', amount: '9.045' },
+        role: 'taker',
+        venueFee: { known: true, value: { asset: 'USDC', amount: '0.027' } },
+        builderFee: { known: true, value: { asset: 'USDC', amount: '0' } },
+        perpetual: {
+          leverageBps: 100000,
+          marginMode: 'isolated',
+          initialMargin: { known: true, value: '9.045' },
+          liquidationPrice: { known: false },
+        },
+      },
+    },
+  });
+});
+
+afterEach(() => {
+  if (root) {
+    const mounted = root;
+    root = null;
+    act(() => mounted.unmount());
+  }
+  host.remove();
+});
+
+let parts: DeskParts | null = null;
+function render() {
+  root = createRoot(host);
+  const mounted = root;
+  // The perp desk's frame hands the chart column its `toTicket`; here the frame keeps the parts and draws the ticket.
+  const frame = (p: DeskParts) => {
+    parts = p;
+    return p.ticket;
+  };
+  act(() => mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />));
+}
+
+const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
+const field = (label: string) => ticket().querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+const button = (scope: HTMLElement, text: string) =>
+  [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text)!;
+
+async function press(b: HTMLButtonElement) {
+  await act(async () => {
+    b.click();
+  });
+}
+const typesGroup = () => ticket().querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
+
+const toTicket = async (...args: Parameters<DeskParts['chartLayers']['toTicket']>) => {
+  await act(async () => {
+    parts!.chartLayers.toTicket(...args);
+  });
+};
+const review = () => document.querySelector<HTMLElement>('[data-testid="venue-review"]');
+
+describe('a price picked on the perp desk’s book ladder', () => {
+  it('fills a limit buy at a picked ask, at the ladder’s size, and opens the review; nothing is sent', async () => {
+    render();
+    await toTicket('buy', { price: '90010', size: '0.002' });
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(preview.mock.calls[0]![1]).toMatchObject({ symbol: 'BTC-PERP', side: 'buy', type: 'limit', price: '90010', amount: '0.002' });
+    expect(review()).not.toBeNull();
+    expect(field('Price').value).toBe('90010');
+    expect(field('Size (BTC)').value).toBe('0.002');
+    expect(button(typesGroup(), 'Limit').getAttribute('aria-pressed')).toBe('true');
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('fills a limit sell at a picked bid, from a market ticket on the long side, and opens the review; nothing is sent', async () => {
+    render();
+    await press(button(typesGroup(), 'Market'));
+    await toTicket('sell', { price: '89980', size: '0.005' });
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'sell', type: 'limit', price: '89980', amount: '0.005' });
+    expect(review()).not.toBeNull();
+    expect(field('Price').value).toBe('89980');
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('Long and Short with the ladder’s size fill the side and size only: no review, nothing sent', async () => {
+    render();
+    await toTicket('sell', { size: '0.003' });
+    expect(field('Size (BTC)').value).toBe('0.003');
+    expect(button(ticket(), 'Review short')).toBeTruthy();
+    expect(preview).not.toHaveBeenCalled();
+    expect(review()).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
+});

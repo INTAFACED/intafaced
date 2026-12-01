@@ -178,8 +178,23 @@
 }
 .pdc-sides {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 0.4rem;
+  align-items: center;
+}
+/* The ladder's order size in its own row under Long and Short, so the narrow column keeps both keys: minus, the size, plus. */
+.pdc-size {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.2rem;
+}
+.pdc-size input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  text-align: center;
 }
 /* Prices sit in the ladder's middle, on either side of the spread. */
 .pdc-book [data-testid='perps-book-price'] {
