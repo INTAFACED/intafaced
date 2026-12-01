@@ -14,7 +14,7 @@ const NOT_LOADED = new Set([join(ui, 'tokens.css')]);
 
 const KIT_NAME = /--(?:if|lit)-[\w-]+/;
 const DECLARED = new RegExp(`(${KIT_NAME.source})['"]?\\s*:|setProperty\\(\\s*['"](${KIT_NAME.source})['"]`, 'g');
-const READ = new RegExp(`(?:var\\(\\s*|\\()(${KIT_NAME.source})\\s*[,)]`, 'g');
+const READ = new RegExp(`(?:var\\(\\s*|\\()(${KIT_NAME.source})\\s*[,)]|text-\\(${KIT_NAME.source})`, 'g');
 
 function files(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -73,7 +73,7 @@ describe('Kit token usage validation', () => {
   test('No raw color values in customer app', () => {
     for (const pattern of forbiddenColorPatterns) {
       const matches = customerAppFiles.flatMap(file => {
-        const content = readFileSync(join(__dirname, '..', '..', file), 'utf-8');
+        const content = readFileSync(join(__dirname, '..', 'src', file.replace('apps/customer/src/', '')), 'utf-8');
         return content.match(pattern) || [];
       });
 
