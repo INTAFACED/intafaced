@@ -395,38 +395,6 @@ pub fn serialise_guardrail(g: &Guardrail) -> Json {
     Json::Object(fields)
 }
 
-/// \`REFUSAL_CODES\`, in the TypeScript's order.
-pub const REFUSAL_CODES: [&str; 28] = [
-    "agents.tool_not_declared",
-    "agents.tool_call_limit",
-    "agents.module_not_allowed",
-    "agents.task_not_allowed",
-    "agents.action_limit",
-    "agents.spend_limit",
-    "agents.output_limit",
-    "agents.approval_required",
-    "agents.session_closed",
-    "agents.mode_unknown",
-    "agents.mode_forbids_write",
-    "agents.withdraw_scope_required",
-    "agents.place_idempotency_required",
-    "agents.place_key_conflict",
-    "agents.price_unset",
-    "agents.funds_insufficient",
-    "agents.funds_unread",
-    "agents.spend.cap_exceeded",
-    "agents.spend.cap_unset",
-    "agents.team.allocation_exceeded",
-    "agents.team.project_limit_exceeded",
-    "agents.team.pool_exceeded",
-    "agents.team.allocation_unset",
-    "agents.usage.hard_limit_reached",
-    "agents.overage_grace_exceeded",
-    "agents.overage_grace_unset",
-    "agents.window_sealed",
-    "agents.copy_intel.returns_board_refused",
-];
-
 /// A refusal (\`Refusal\`): its code, the copy key a surface renders and the key's parameters.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Refusal {

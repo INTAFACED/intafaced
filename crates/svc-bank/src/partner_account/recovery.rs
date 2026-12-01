@@ -26,7 +26,6 @@ use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::s2s::{CallSigner, s2s_from_env};
 use service_kit::schema::Value;
-use service_kit::server::Response;
 use sha2::{Digest, Sha256};
 
 use self::identity::{IdentityRecovery, Verdict};
@@ -860,11 +859,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
             }
         }
     })())
-}
-
-/// This part has no job door.
-pub fn job(_d: &Deps<'_>, _path: &str, _body: &Value) -> Option<Response> {
-    None
 }
 
 #[cfg(test)]

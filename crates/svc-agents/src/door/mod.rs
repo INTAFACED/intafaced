@@ -114,24 +114,6 @@ pub enum Slice {
 }
 
 impl Slice {
-    pub const ALL: [Slice; 15] = [
-        Slice::Door,
-        Slice::Gateway,
-        Slice::Runtime,
-        Slice::Metering,
-        Slice::Background,
-        Slice::Navigator,
-        Slice::Factories,
-        Slice::Advisors,
-        Slice::Ops,
-        Slice::Team,
-        Slice::OwnBuilder,
-        Slice::OwnRuns,
-        Slice::OwnControls,
-        Slice::OwnSharing,
-        Slice::Webhooks,
-    ];
-
     /// The slice's name in `README.md`.
     pub fn name(self) -> &'static str {
         match self {
@@ -199,9 +181,6 @@ pub struct Ctx<'a> {
     pub input: Value,
     /// `ctx.principal`: none for a public or a service call made without one.
     pub principal: Option<&'a Principal>,
-    /// `ctx.service`: the verified calling service, if any.
-    pub service: Option<&'a str>,
-    pub region: &'a str,
     pub now: Instant,
     /// `forwardedPrincipalHeaders(ctx)`: the edge-signed principal, byte for byte, its signature and its region, for a
     /// call made while acting for this person; empty without a verified principal.
@@ -729,8 +708,6 @@ impl AgentsDoor {
             call,
             input,
             principal: principal.as_ref(),
-            service: service.as_deref(),
-            region: &region,
             now,
             forwarded,
         })

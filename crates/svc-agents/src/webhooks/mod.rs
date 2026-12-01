@@ -27,7 +27,7 @@ use service_kit::time::Instant;
 use crate::db::{self, StoreError};
 use crate::runtime::ms;
 use pinned_post::{PinnedPost, PinnedTransport, Transport};
-use url_guard::{Resolver, UrlRefusal};
+use url_guard::Resolver;
 
 /// `FinishedRunKind`: one `run.complete` (the room's run) or a background run of the session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,7 +117,7 @@ pub fn enqueue_run_finished(
 /// A webhook call's refusal: the URL guard's, a conflicting register, or the store failing.
 #[derive(Debug)]
 pub enum WebhookError {
-    Url(UrlRefusal),
+    Url,
     /// `RunWebhookConflict`: `agents.webhook_endpoint_conflict`.
     Conflict,
     Store(StoreError),
@@ -196,7 +196,7 @@ impl RunWebhooks {
         url: &str,
     ) -> Result<Json, WebhookError> {
         let url = url_guard::assert_public_webhook_url(url, self.allow_local_http)
-            .map_err(WebhookError::Url)?
+            .map_err(|_| WebhookError::Url)?
             .to_string();
         let secret = new_secret().map_err(|e| WebhookError::Store(StoreError::new(e, None)))?;
         db::with_client(pool, |c| {
