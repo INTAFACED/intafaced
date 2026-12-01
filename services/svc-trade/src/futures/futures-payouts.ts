@@ -75,7 +75,7 @@ export function isInsufficientFunds(err: unknown): boolean {
 }
 
 /** `futuresRealizeProfit` on the door exactly as the payout row describes it, so a retry names the identical call. */
-export function payoutCall(row: { profitId: string; positionId: string; userId: string; assetId: string; amount: Amount }): PostRecipeCall {
+function payoutCall(row: { profitId: string; positionId: string; userId: string; assetId: string; amount: Amount }): PostRecipeCall {
   return {
     recipe: 'futuresRealizeProfit',
     input: {
