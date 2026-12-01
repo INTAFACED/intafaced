@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { authoredRefusal, type ApiResult } from './api';
 import type { Resource } from './resource';
 
@@ -10,12 +10,15 @@ import type { Resource } from './resource';
  * (garden/no-effect-in-product).
  */
 export function useOpenWrite<T>(open: () => Promise<ApiResult<T>>, key: string): { resource: Resource<T>; retry: () => void } {
+  const latest = useRef(open);
+  latest.current = open;
   const [revision, setRevision] = useState(0);
   const effectiveKey = `${key}:${revision}`;
   const [state, setState] = useState<{ key: string; resource: Resource<T> }>({ key: effectiveKey, resource: { status: 'loading' } });
   useEffect(() => {
     let listening = true;
-    void open()
+    void latest
+      .current()
       .then((result) => {
         if (listening)
           setState({
