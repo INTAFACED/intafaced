@@ -361,8 +361,8 @@ test(`${J} #4 attaches a take profit and a stop loss to an entry order: the entr
     ['take_profit', 'armed', '0.5'],
   ]);
 
-  // The person cancels the 0.3 still resting from Orders; the exits stay armed on the 0.5 it filled.
-  await page.getByTestId('venue-blotter').getByRole('button', { name: 'Orders', exact: true }).click();
+  // The person cancels the 0.3 still resting from Open orders; the exits stay armed on the 0.5 it filled.
+  await page.getByTestId('venue-blotter').getByRole('button', { name: 'Open orders', exact: true }).click();
   const entryRow = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${entryCloid}"]`);
   await expect(entryRow).toBeVisible({ timeout: 20_000 });
   await entryRow.getByRole('button', { name: 'Cancel', exact: true }).click();
