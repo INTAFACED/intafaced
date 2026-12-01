@@ -33,6 +33,9 @@
 // - `tests/fixtures/post-recipe-trade-3.golden.jsonl`: the same for svc-trade's spot holds (`TRADE_RECIPES_3`: the token
 //   buyback's hold and its release) and for a call's `attribution` (the session and API key ids the door writes into the
 //   post's meta) on the spot holds and on another recipe.
+// - `tests/fixtures/post-recipe-trade-4.golden.jsonl`: the same for svc-trade's spot fills (`TRADE_RECIPES_4`: two
+//   customers matched, the maker's rebate, the token buyback taking a resting ask) and a fill's `attribution` (one stamp
+//   for the maker and one for the taker).
 //
 // The door is `handleS2sPostRecipe` as the deleted service ran it up to `ledger.post` (read it in git history:
 // `git show 653924e16^:services/svc-ledger/src/s2s-http.ts`), over this package's own record, gate and recipes. Before
@@ -218,6 +221,8 @@ const TRADE_RECIPES_2 = [
 ];
 // svc-trade's spot holds, recorded below in a file of its own.
 const TRADE_RECIPES_3 = ['buybackOrderHold', 'buybackOrderHoldRelease'];
+// svc-trade's spot fills, recorded below in a file of its own.
+const TRADE_RECIPES_4 = ['tradeFill', 'tradeFillMakerRebate', 'buybackTakerFill'];
 // A frozen body that names one of svc-bank's recipes (the deleted service did not post `deposit`) is held by svc-bank's
 // recording instead: the frozen answer was the door before it took the recipe.
 const SUPERSEDED = [];
@@ -245,6 +250,7 @@ const FROZEN = `${CRATE}tests/fixtures/post-recipe.golden.jsonl`;
         ...TRADE_RECIPES,
         ...TRADE_RECIPES_2,
         ...TRADE_RECIPES_3,
+        ...TRADE_RECIPES_4,
       ].includes(body.recipe)
     ) {
       SUPERSEDED.push(body);
@@ -1703,6 +1709,106 @@ TRADE_BODIES_3.push(
   { attribution: ATTRIBUTIONS[1], recipe: 'orderHold', input: ORDER_HOLD },
 );
 
+// svc-trade's spot fills (`spot/trade-service/fills.ts`): two customers' orders matched on the book, the maker's rebate
+// from that fill's taker fee, and the token buyback's IOC order taking a customer's resting ask; and a fill's stamps, one
+// for each side's order, which the door writes into the post's meta as svc-trade stamped a fill it built.
+const MAKER = '33333333-3333-4333-8333-333333333333';
+const MAKER_ORDER = '4a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
+const TRADE_FILL = { ...MM_FILL, makerId: MAKER, makerOrderId: MAKER_ORDER, makerFeeBps: 10, takerFeeBps: 20 };
+const REBATE = { ...TRADE_FILL, makerFeeBps: 0, makerRebateBps: 5 };
+const BUYBACK_FILL = {
+  fillId: MM_FILL.fillId,
+  makerId: MAKER,
+  makerOrderId: MAKER_ORDER,
+  takerOrderId: TAKER_ORDER,
+  baseAsset: 'IFC',
+  quoteAsset: 'USDT',
+  qty: '5',
+  quoteAmount: '100',
+  makerFeeBps: 10,
+};
+const { product: _product, ...FILL_FIELDS } = FIELDS.marketMakerMakerFill;
+FIELDS.tradeFill = { ...FILL_FIELDS, makerId: ORDER_IDS };
+FIELDS.tradeFillMakerRebate = { ...FIELDS.tradeFill, makerRebateBps: FILL_BPS };
+FIELDS.buybackTakerFill = {
+  fillId: ORDER_IDS,
+  makerId: ORDER_IDS,
+  makerOrderId: ORDER_IDS,
+  takerOrderId: ORDER_IDS,
+  baseAsset: ASSETS,
+  quoteAsset: ASSETS,
+  qty: SOME_AMOUNTS,
+  quoteAmount: SOME_AMOUNTS,
+  makerFeeBps: FILL_BPS,
+};
+const TRADE_BODIES_4 = [
+  // The taker sells; no fees; a fee that leaves a side nothing; the smallest fill with a fee.
+  { recipe: 'tradeFill', input: { ...TRADE_FILL, takerSide: 'sell' } },
+  { recipe: 'tradeFill', input: { ...TRADE_FILL, makerFeeBps: 0, takerFeeBps: 0 } },
+  { recipe: 'tradeFill', input: { ...TRADE_FILL, qty: '0.000000000000000001', takerFeeBps: 1 } },
+  { recipe: 'tradeFill', input: { ...TRADE_FILL, qty: '0.000000000000000001', takerFeeBps: 0, makerFeeBps: 0 } },
+  { recipe: 'tradeFill', input: { ...TRADE_FILL, qty: MAX, quoteAmount: MAX } },
+  // A maker and taker who are the same person on two orders.
+  { recipe: 'tradeFill', input: { ...TRADE_FILL, makerId: USER } },
+  // The rebate: the taker sells, a rate at the taker fee, above it, a maker fee, a rate that rounds to nothing.
+  { recipe: 'tradeFillMakerRebate', input: { ...REBATE, takerSide: 'sell' } },
+  { recipe: 'tradeFillMakerRebate', input: { ...REBATE, makerRebateBps: 20 } },
+  { recipe: 'tradeFillMakerRebate', input: { ...REBATE, makerRebateBps: 21 } },
+  { recipe: 'tradeFillMakerRebate', input: { ...REBATE, makerFeeBps: 1 } },
+  { recipe: 'tradeFillMakerRebate', input: { ...REBATE, qty: '0.000000000000000001' } },
+  { recipe: 'tradeFillMakerRebate', input: { ...REBATE, qty: '0', makerRebateBps: 0 } },
+  { recipe: 'tradeFillMakerRebate', input: { ...REBATE, takerFeeBps: 0 } },
+  // The buyback: no fee, one asset on both sides, a fee that leaves the maker nothing.
+  { recipe: 'buybackTakerFill', input: { ...BUYBACK_FILL, makerFeeBps: 0 } },
+  { recipe: 'buybackTakerFill', input: { ...BUYBACK_FILL, baseAsset: 'USDT' } },
+  { recipe: 'buybackTakerFill', input: { ...BUYBACK_FILL, quoteAmount: '0.000000000000000001', makerFeeBps: 1 } },
+  // One recipe's inputs under another's name.
+  { recipe: 'tradeFill', input: MM_FILL },
+  { recipe: 'tradeFill', input: REBATE },
+  { recipe: 'tradeFillMakerRebate', input: TRADE_FILL },
+  { recipe: 'buybackTakerFill', input: TRADE_FILL },
+  { recipe: 'marketMakerMakerFill', input: TRADE_FILL },
+];
+for (const [recipe, base] of [
+  ['tradeFill', TRADE_FILL],
+  ['tradeFillMakerRebate', REBATE],
+  ['buybackTakerFill', BUYBACK_FILL],
+]) {
+  fuzz(TRADE_BODIES_4, recipe, base);
+}
+const STAMPS = ATTRIBUTIONS.slice(0, 3);
+const FILL_ATTRIBUTIONS = [
+  ...STAMPS.flatMap((maker) => STAMPS.map((taker) => ({ maker, taker }))),
+  ...ATTRIBUTIONS.slice(3).map((bad) => ({ maker: STAMPS[0], taker: bad })),
+  ...ATTRIBUTIONS.slice(3).map((bad) => ({ maker: bad, taker: STAMPS[1] })),
+  { maker: STAMPS[0] },
+  { taker: STAMPS[0] },
+  { maker: STAMPS[0], taker: STAMPS[1], extra: 1 },
+  { maker: STAMPS[0], taker: STAMPS[1], sessionId: STAMPS[0].sessionId },
+  { ...STAMPS[0], maker: STAMPS[0], taker: STAMPS[1] },
+];
+// Every fill stamp on each fill, a single stamp on each fill, and a fill stamp on a hold and on the house maker's fill.
+for (const attribution of FILL_ATTRIBUTIONS) {
+  for (const [recipe, input] of [
+    ['tradeFill', TRADE_FILL],
+    ['buybackTakerFill', BUYBACK_FILL],
+    ['marketMakerMakerFill', MM_FILL],
+  ]) {
+    TRADE_BODIES_4.push({ recipe, input, attribution });
+  }
+}
+for (const attribution of STAMPS) {
+  TRADE_BODIES_4.push(
+    { recipe: 'tradeFill', input: TRADE_FILL, attribution },
+    { recipe: 'tradeFillMakerRebate', input: REBATE, attribution },
+  );
+}
+TRADE_BODIES_4.push(
+  { recipe: 'tradeFillMakerRebate', input: REBATE, attribution: FILL_ATTRIBUTIONS[1] },
+  { recipe: 'orderHold', input: ORDER_HOLD, attribution: FILL_ATTRIBUTIONS[0] },
+  { recipe: 'tradeFill', input: { ...TRADE_FILL, takerFeeBps: 10_000 }, attribution: FILL_ATTRIBUTIONS[0] },
+);
+
 /** Each distinct body's answer for each caller; every recipe must book for the first caller at least once. */
 function recording(recipes, bodies, callers = CALLERS) {
   const answers = [];
@@ -1740,6 +1846,7 @@ const market = recording(MARKET_RECIPES, MARKET_BODIES, MARKET_CALLERS);
 const trade = recording(TRADE_RECIPES, TRADE_BODIES, TRADE_CALLERS);
 const trade2 = recording(TRADE_RECIPES_2, TRADE_BODIES_2, TRADE_CALLERS);
 const trade3 = recording(TRADE_RECIPES_3, TRADE_BODIES_3, TRADE_CALLERS);
+const trade4 = recording(TRADE_RECIPES_4, TRADE_BODIES_4, TRADE_CALLERS);
 
 // ── The record's schemas, in the door's tree ───────────────────────────────────────────────────────────────────────
 
@@ -1957,6 +2064,7 @@ const outputs = [
   [`${CRATE}tests/fixtures/post-recipe-trade.golden.jsonl`, trade.text],
   [`${CRATE}tests/fixtures/post-recipe-trade-2.golden.jsonl`, trade2.text],
   [`${CRATE}tests/fixtures/post-recipe-trade-3.golden.jsonl`, trade3.text],
+  [`${CRATE}tests/fixtures/post-recipe-trade-4.golden.jsonl`, trade4.text],
 ];
 let stale = 0;
 for (const [file, text] of outputs) {
@@ -1972,6 +2080,6 @@ for (const [file, text] of outputs) {
   } else writeFileSync(file, text);
 }
 console.log(
-  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} + ${trade2.cases} + ${trade3.cases} svc-trade bodies (${trade.posts} + ${trade2.posts} + ${trade3.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
+  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} + ${trade2.cases} + ${trade3.cases} + ${trade4.cases} svc-trade bodies (${trade.posts} + ${trade2.posts} + ${trade3.posts} + ${trade4.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
 );
 if (stale) process.exit(1);
