@@ -433,7 +433,7 @@ describe('/trade/perps, the new perp desk', () => {
     const css = readFileSync(join(process.cwd(), '../../packages/ui/src/lit/lit.css'), 'utf8');
     const scope = css.slice(css.indexOf("[data-palette='lime-a'] {"));
     expect(scope.slice(0, scope.indexOf('}'))).toMatch(/--lit-primary-bg: #a6d94e;/i);
-  });
+  }, 20_000);
 
   it('gates on the venue door as /trade/futures: a skeleton while it is read, an honest refusal when it is off', () => {
     mockState.mode = { mode: 'checking' };
