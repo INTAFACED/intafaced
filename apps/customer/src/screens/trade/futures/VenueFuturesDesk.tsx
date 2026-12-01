@@ -55,7 +55,7 @@ import { TicketPreview } from './TicketPreview';
 import { VenueAccount as VenueAccountPanel } from './VenueAccount';
 import { Ticket } from './VenueTicket';
 import { Blotter } from './VenueBlotter';
-import { VenueTopRow } from './VenueTopRow';
+import { VenueContractList, VenueRiskRow, VenueTopRow } from './VenueTopRow';
 import { ContractStrip, MarketRules } from './VenueContractRules';
 
 export { percentOf, totalToCommit } from './VenueTicket';
@@ -63,16 +63,58 @@ export { closeMarketPrice, closeWorstPrice } from './VenueBlotter';
 
 const MODES: readonly VenueMarginMode[] = ['isolated', 'cross'];
 
+/**
+ * The desk's parts, each one of today's widgets wired once in `Contracts`: today's desk lays them out in the DeskTemplate,
+ * the new perp desk (/trade/perps, screens/trade/perps) docks them in its own columns. Neither changes a widget.
+ */
+export interface DeskParts {
+  status: VenueUp;
+  market: VenueMarket;
+  /** The venue's header: its name, trading mode and the email notice. */
+  header: React.ReactNode;
+  /** The action limit warning and a markets read problem, above the desk. */
+  alerts: React.ReactNode;
+  /** The contracts to pick from (VenueContractList). */
+  markets: React.ReactNode;
+  /** The risk strip, the breakeven note and the flatten hold (VenueRiskRow): the totals strip. */
+  totals: React.ReactNode;
+  chart: React.ReactNode;
+  ticket: React.ReactNode;
+  /** The positions, orders and history tabs (Blotter), the routes and the venue account. */
+  blotter: React.ReactNode;
+  /** The contract's fixed specs, the gated list, the market's rules and its margin tiers. */
+  specs: React.ReactNode;
+}
+
+/** A layout of the desk's parts; absent, today's DeskTemplate arrangement. */
+export type DeskFrame = (parts: DeskParts) => React.ReactNode;
+
 /** The futures desk in venue mode: every perpetual the venue lists, on the customer's own venue account. */
-export function VenueFuturesDesk({ mode, symbol }: { mode: Extract<VenueMode, { mode: 'on' }>; symbol: string | null }) {
+export function VenueFuturesDesk({
+  mode,
+  symbol,
+  frame,
+}: {
+  mode: Extract<VenueMode, { mode: 'on' }>;
+  symbol: string | null;
+  frame?: DeskFrame;
+}) {
   return (
     <VenueFrame mode={mode}>
-      <Desk status={mode.status} requested={symbol} />
+      <Desk status={mode.status} requested={symbol} frame={frame} />
     </VenueFrame>
   );
 }
 
-function Desk({ status, requested }: { status: Extract<VenueMode, { mode: 'on' }>['status']; requested: string | null }) {
+function Desk({
+  status,
+  requested,
+  frame,
+}: {
+  status: Extract<VenueMode, { mode: 'on' }>['status'];
+  requested: string | null;
+  frame?: DeskFrame;
+}) {
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
@@ -88,17 +130,23 @@ function Desk({ status, requested }: { status: Extract<VenueMode, { mode: 'on' }
   }
   const perps = (markets.data?.value ?? []).filter((m) => m.kind === 'perpetual');
   const down = markets.failure?.code === 'trade.venue.venue_down';
-  const head = (
+  const header = <VenueHeader status={status} title={t('Futures on venue')} />;
+  const alerts = (
     <>
-      <VenueHeader status={status} title={t('Futures on venue')} />
       <ActionLimitWarning venueName={status.venue.displayName} />
       {down || markets.failure ? <ReadProblem failure={markets.failure} venueName={status.venue.displayName} /> : null}
+    </>
+  );
+  const head = (
+    <>
+      {header}
+      {alerts}
     </>
   );
   if (markets.data && perps.length > 0)
     return (
       <div data-testid="if-futures" className="xd" data-venue="on">
-        <Contracts status={status} perps={perps} requested={requested} head={head} />
+        <Contracts status={status} perps={perps} requested={requested} head={head} header={header} alerts={alerts} frame={frame} />
       </div>
     );
   return (
@@ -176,11 +224,17 @@ function Contracts({
   perps,
   requested,
   head,
+  header,
+  alerts,
+  frame,
 }: {
   status: VenueUp;
   perps: VenueMarket[];
   requested: string | null;
   head: React.ReactNode;
+  header: React.ReactNode;
+  alerts: React.ReactNode;
+  frame?: DeskFrame;
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const [chosen, setChosen] = useState<string>(perps.find((m) => m.symbol === requested)?.symbol ?? perps[0]!.symbol);
@@ -224,134 +278,124 @@ function Contracts({
     setSide(s);
     ticketRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
-  return (
-    <DeskSigningContext.Provider value={session.signing}>
-      <DeskTemplate
-        title={t('Futures on venue')}
-        mode="pro"
-        state={{ kind: 'ready' }}
-        instrument={
-          <div className="lt-stack-tight">
-            {head}
-            <VenueTopRow
-              status={status}
-              perps={perps}
-              market={market}
-              onChoose={setChosen}
-              owner={owner}
-              positions={positionsNow}
-              orders={ordersNow}
-              netAt={netFor}
-              breakevenNote={breakeven.note}
-              run={run}
-              heldKey={(id) => flattenKeys?.get(id)}
-              onSettled={account.reload}
-            />
-          </div>
-        }
-        chart={
-          <VenueMarketPanel
-            key={`m:${market.symbol}`}
-            market={market}
-            test={status.test}
-            venueName={status.venue.displayName}
-            collapsibleBookTape
-            chartTools={<WorkbenchLink symbol={market.symbol} />}
-            chartOrders={
-              owner
-                ? (host) => (
-                    <ExitLines
-                      host={host}
-                      market={market}
-                      owner={owner}
-                      position={held}
-                      openOrders={ordersNow}
-                      basis={held ? basisOf(held) : null}
-                      movesInPlace={status.movesTriggersInPlace === true}
-                      breakeven={(symbol) => void breakeven.run(symbol)}
-                      breakevenBusy={breakeven.busy}
-                      onChanged={account.reload}
-                    />
-                  )
-                : undefined
-            }
-            chartLines={positionLines(
-              account.positions.data?.value.find((p) => p.symbol === market.symbol),
-              account.openOrders.data?.value ?? [],
-            )
-              // With a wallet, the stop and target are the draggable lines the venue holds (ExitLines), drawn once.
-              .filter((line) => !owner || (line.kind !== 'stop' && line.kind !== 'target'))
-              .map((line) =>
-                chartLineOf(
-                  line,
-                  t,
-                  account.positions.data?.value.find((p) => p.symbol === market.symbol),
-                ),
-              )}
-          />
-        }
-        ticket={
-          <div className="lt-stack" ref={watchTicket}>
-            {/* No wallet yet: the order form with its one step, connecting it; then the wallet. Connected: the ticket
-                comes first, the wallet under it; with no live trading session on a venue a session signs, starting one
-                comes first and the ticket waits for it. */}
-            {owner ? null : <TicketPreview status={status} market={market} side={side} setSide={setSide} />}
-            {owner ? null : <WalletBar />}
-            {owner && needsSession ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
-            {owner ? (
-              <Ticket
-                key={`t:${market.symbol}`}
-                status={status}
+  const topRow = {
+    status,
+    perps,
+    market,
+    onChoose: setChosen,
+    owner,
+    positions: positionsNow,
+    orders: ordersNow,
+    netAt: netFor,
+    breakevenNote: breakeven.note,
+    run,
+    heldKey: (id: string) => flattenKeys?.get(id),
+    onSettled: account.reload,
+  };
+  const chart = (
+    <VenueMarketPanel
+      key={`m:${market.symbol}`}
+      market={market}
+      test={status.test}
+      venueName={status.venue.displayName}
+      collapsibleBookTape
+      chartTools={<WorkbenchLink symbol={market.symbol} />}
+      chartOrders={
+        owner
+          ? (host) => (
+              <ExitLines
+                host={host}
                 market={market}
                 owner={owner}
-                account={account}
-                run={run}
-                resend={resend}
-                side={side}
-                setSide={setSide}
-                disabled={needsSession}
+                position={held}
+                openOrders={ordersNow}
+                basis={held ? basisOf(held) : null}
+                movesInPlace={status.movesTriggersInPlace === true}
+                breakeven={(symbol) => void breakeven.run(symbol)}
+                breakevenBusy={breakeven.busy}
+                onChanged={account.reload}
               />
-            ) : null}
-            {owner ? <WalletBar /> : null}
-            {owner && !needsSession ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
-            {owner && market.marginAccount?.known ? (
-              <MarketMarginStep key={`mm:${market.symbol}`} market={market} owner={owner} run={run} test={status.test} />
-            ) : null}
-            {owner ? <MarginStep key={market.symbol} market={market} owner={owner} run={run} test={status.test} disabled={false} /> : null}
-            <ReadProblem failure={account.balances.failure} venueName={status.venue.displayName} />
-            {owner ? <BalancesPanel balances={account.balances.data} test={status.test} /> : null}
-            {owner ? (
-              <VenueCollateral market={market} venueName={status.venue.displayName} balances={account.balances.data} test={status.test} />
-            ) : null}
-          </div>
-        }
-        orders={
-          <div className="xd-under">
-            <div className="lt-stack">
-              {owner ? (
-                <Blotter
-                  status={status}
-                  market={market}
-                  owner={owner}
-                  account={account}
-                  run={run}
-                  onBreakeven={(symbol) => void breakeven.run(symbol)}
-                  breakevenBusy={breakeven.busy}
-                />
-              ) : null}
-              {owner && status.routes ? <PrimaryLeverageRoutes symbol={market.symbol} owner={owner} side={side} run={run} /> : null}
-              {owner ? <VenueAccountPanel status={status} owner={owner} /> : null}
-            </div>
-            <div className="lt-stack">
-              {/* The contract's fixed specs sit under the positions: the top of the desk is for prices and risk. */}
-              <ContractStrip market={market} test={status.test} />
-              <GatedList status={status} />
-              <MarketRules market={market} venueName={status.venue.displayName} test={status.test} />
-              <VenueTiers market={market} venueName={status.venue.displayName} test={status.test} />
-            </div>
-          </div>
-        }
-      />
+            )
+          : undefined
+      }
+      chartLines={positionLines(
+        account.positions.data?.value.find((p) => p.symbol === market.symbol),
+        account.openOrders.data?.value ?? [],
+      )
+        // With a wallet, the stop and target are the draggable lines the venue holds (ExitLines), drawn once.
+        .filter((line) => !owner || (line.kind !== 'stop' && line.kind !== 'target'))
+        .map((line) =>
+          chartLineOf(
+            line,
+            t,
+            account.positions.data?.value.find((p) => p.symbol === market.symbol),
+          ),
+        )}
+    />
+  );
+  const ticket = (
+    <div className="lt-stack" ref={watchTicket}>
+      {/* No wallet yet: the order form with its one step, connecting it; then the wallet. Connected: the ticket
+          comes first, the wallet under it; with no live trading session on a venue a session signs, starting one
+          comes first and the ticket waits for it. */}
+      {owner ? null : <TicketPreview status={status} market={market} side={side} setSide={setSide} />}
+      {owner ? null : <WalletBar />}
+      {owner && needsSession ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
+      {owner ? (
+        <Ticket
+          key={`t:${market.symbol}`}
+          status={status}
+          market={market}
+          owner={owner}
+          account={account}
+          run={run}
+          resend={resend}
+          side={side}
+          setSide={setSide}
+          disabled={needsSession}
+        />
+      ) : null}
+      {owner ? <WalletBar /> : null}
+      {owner && !needsSession ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
+      {owner && market.marginAccount?.known ? (
+        <MarketMarginStep key={`mm:${market.symbol}`} market={market} owner={owner} run={run} test={status.test} />
+      ) : null}
+      {owner ? <MarginStep key={market.symbol} market={market} owner={owner} run={run} test={status.test} disabled={false} /> : null}
+      <ReadProblem failure={account.balances.failure} venueName={status.venue.displayName} />
+      {owner ? <BalancesPanel balances={account.balances.data} test={status.test} /> : null}
+      {owner ? (
+        <VenueCollateral market={market} venueName={status.venue.displayName} balances={account.balances.data} test={status.test} />
+      ) : null}
+    </div>
+  );
+  const blotter = (
+    <div className="lt-stack">
+      {owner ? (
+        <Blotter
+          status={status}
+          market={market}
+          owner={owner}
+          account={account}
+          run={run}
+          onBreakeven={(symbol) => void breakeven.run(symbol)}
+          breakevenBusy={breakeven.busy}
+        />
+      ) : null}
+      {owner && status.routes ? <PrimaryLeverageRoutes symbol={market.symbol} owner={owner} side={side} run={run} /> : null}
+      {owner ? <VenueAccountPanel status={status} owner={owner} /> : null}
+    </div>
+  );
+  const specs = (
+    <div className="lt-stack">
+      {/* The contract's fixed specs sit under the positions: the top of the desk is for prices and risk. */}
+      <ContractStrip market={market} test={status.test} />
+      <GatedList status={status} />
+      <MarketRules market={market} venueName={status.venue.displayName} test={status.test} />
+      <VenueTiers market={market} venueName={status.venue.displayName} test={status.test} />
+    </div>
+  );
+  const phoneBar = (
+    <>
       {/* Sticky over the page's foot: marked as covering the bottom, so a control scrolled or focused into view clears it. */}
       {ticketShown ? null : (
         <div className="xd-phone-bar" role="group" aria-label={t('Ticket')} data-testid="venue-phone-bar" data-obscures="bottom">
@@ -363,6 +407,48 @@ function Contracts({
           </Button>
         </div>
       )}
+    </>
+  );
+  if (frame)
+    return (
+      <DeskSigningContext.Provider value={session.signing}>
+        {frame({
+          status,
+          market,
+          header,
+          alerts,
+          markets: <VenueContractList {...topRow} />,
+          totals: <VenueRiskRow {...topRow} />,
+          chart,
+          ticket,
+          blotter,
+          specs,
+        })}
+        {phoneBar}
+      </DeskSigningContext.Provider>
+    );
+  return (
+    <DeskSigningContext.Provider value={session.signing}>
+      <DeskTemplate
+        title={t('Futures on venue')}
+        mode="pro"
+        state={{ kind: 'ready' }}
+        instrument={
+          <div className="lt-stack-tight">
+            {head}
+            <VenueTopRow {...topRow} />
+          </div>
+        }
+        chart={chart}
+        ticket={ticket}
+        orders={
+          <div className="xd-under">
+            {blotter}
+            {specs}
+          </div>
+        }
+      />
+      {phoneBar}
     </DeskSigningContext.Provider>
   );
 }
