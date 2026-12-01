@@ -4,7 +4,7 @@ import { Button, Field } from '@intafaced/ui/lit';
 import type { ApiResult } from '../../shared/api';
 import { FailureNote } from '../../shared/failure-note';
 import { useSession } from '../session';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../money';
 import { usePreferences } from '../../shared/preferences';
 import { mfaResetCopy } from './mfa-reset-copy';
 import { IDENTITY_MFA_RESET_CONFIRM, IDENTITY_MFA_RESET_START } from '@intafaced/contracts/identity-mfa-reset-procedures';

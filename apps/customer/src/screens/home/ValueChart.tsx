@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { AreaChart, Segmented, Skeleton } from '@intafaced/ui/lit/templates';
-import { useValueOverTime } from '../money/pnl-source';
+import { useValueOverTime } from '../../features/money/screen/pnl-source';
 import { commandCopy } from './command-copy';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import { dec, fmtUsd } from './deps';

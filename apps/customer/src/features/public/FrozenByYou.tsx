@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AccountRestriction } from '@intafaced/contracts/identity-account-status';
 import { Button } from '@intafaced/ui/lit';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../money';
 import { accountStatusCopy, selfFreezeCopy } from '../account';
 import { frozenByYouCopy } from './frozen-by-you-copy';
 

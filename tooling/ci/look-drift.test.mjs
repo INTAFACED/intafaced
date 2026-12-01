@@ -189,7 +189,7 @@ test('judgeFile and blockSides: migrated rooms', () => {
   const rooms = new Set(['apps/customer/src/screens/home']);
   const b = (path, text) => judgeFile(path, text, null, rooms).findings.map((x) => x.rule);
   eq(b('apps/customer/src/screens/home/home.css', '.h { margin-top: 0; }'), ['top or bottom side'], 'a migrated room');
-  eq(b('apps/customer/src/screens/money/money.css', '.m { margin-top: 0; }'), [], 'a room not migrated');
+  eq(b('apps/customer/src/features/money/screen/money.css', '.m { margin-top: 0; }'), [], 'a room not migrated');
   eq(b('packages/ui/src/lit/components/key.css', '.k { padding-bottom: 0; }'), ['top or bottom side'], 'the lit kit');
   eq(
     b('apps/customer/src/app/App.tsx', "import { X } from '@intafaced/ui/lit';\nconst s = { marginTop: 4 };"),

@@ -34,10 +34,10 @@ import { Membership } from './Membership';
 import { VerifyEmail } from './VerifyEmail';
 import { AccountStatus } from './AccountStatus';
 import { EligibilityStatement } from '../money';
-import { accountScreenCopy } from '../../screens/account/copy';
+import { accountScreenCopy } from './screen/copy';
 import { useIdentity } from '../../screens/pay/identity-state';
 import { featureById } from '../../app/feature-registry';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../money';
 import { usePreferences } from '../../shared/preferences';
 import {
   IDENTITY_SUB_ACCOUNTS_CREATE,

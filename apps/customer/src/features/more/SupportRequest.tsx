@@ -3,7 +3,7 @@ import { Button, Tag } from '@intafaced/ui/lit';
 import { TextAreaField } from '@intafaced/ui/lit/templates';
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../money';
 import { useApi, useSession } from '../session';
 import { t as copyText } from './copy';
 import { KitDetails, type KitAction } from './volt-action';

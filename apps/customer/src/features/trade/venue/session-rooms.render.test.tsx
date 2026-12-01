@@ -131,7 +131,7 @@ vi.mock('../../session/session', () => ({ useSession: () => ({ userId: USER, api
 import { freshKey } from '../../protocol';
 import { VenueOrdersRoom } from '../orders/VenueOrders';
 import { VenueRisk } from '../risk/VenueRisk';
-import { OrdersPanel } from '../../../screens/money/TradeTabs';
+import { OrdersPanel } from '../../money';
 
 const STATUS = {
   enabled: true,

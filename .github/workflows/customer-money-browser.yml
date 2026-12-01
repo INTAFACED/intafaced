@@ -57,7 +57,7 @@ jobs:
         uses: ./.github/actions/browser
 
       - name: Money screen in the harness
-        run: pnpm exec playwright test --config apps/customer/src/screens/money/money.playwright.config.mjs
+        run: pnpm exec playwright test --config apps/customer/src/features/money/screen/money.playwright.config.mjs
 
       # The bell and Notifications centre, and the coin page, in their harnesses: run here so a red shows on the pull request
       # that causes it, instead of rotting unseen (#6467).

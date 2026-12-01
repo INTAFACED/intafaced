@@ -35,13 +35,13 @@ export { BuyCard } from '../trade/buy/BuyCard';
 export { useChartCandles, type ChartInterval } from '../trade/chart/candles';
 export { useDeskMarkets, useFills } from '../trade/desk/data';
 // How many fills the fills call returns at most; a full page means older fills may exist that it never saw.
-export { FILLS_PAGE } from '../money/activity-view';
+export { FILLS_PAGE } from '../../features/money/screen/activity-view';
 export { byNewest, FillsTable, LoadState, precisionOf } from '../trade/desk/OrderTables';
 export { stepOf } from '../trade/chart/chart-data';
 export { partialWindowStart, sinceLabel } from '../trade/markets/window';
 export { zoneName } from '../trade/desk/time';
 export { usePreferences } from '../../shared/preferences';
 export { useSession } from '../../features/session/session';
-export { useLotBook } from '../money/pnl-source';
+export { useLotBook } from '../../features/money/screen/pnl-source';
 export { fmtUsdChange } from '../../data/format';
 export { useSupportedAssets } from '../../features/money/supported-assets-reads';

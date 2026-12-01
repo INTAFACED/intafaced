@@ -6,7 +6,7 @@ import { DataTable, EmptyState, Panel } from '../volt/parts';
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { currentPreferences, usePreferences } from '../../../shared/preferences';
 import type { ApiResult } from '../../../shared/api';
-import { stamp } from '../../../screens/money/time';
+import { stamp } from '../../money';
 import { useApi } from '../../session';
 import { APP_CHAIN_ID } from '../wallet/eip1193';
 import { useWallet } from '../wallet/WalletProvider';

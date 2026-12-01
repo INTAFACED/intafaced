@@ -13,7 +13,7 @@ type Loader = () => Promise<{ default: ComponentType<ScreenProps> }>;
 
 const loaders: Record<ScreenId, Loader> = {
   home: () => import('../screens/home'),
-  money: () => import('../screens/money'),
+  money: () => import('../features/money/screen'),
   coin: () => import('../screens/coin'),
   'trade/markets': () => import('../screens/trade/markets'),
   'trade/desk': () => import('../screens/trade/desk'),
@@ -27,9 +27,9 @@ const loaders: Record<ScreenId, Loader> = {
   'trade/margin': () => import('../screens/trade/margin'),
   charts: () => import('../screens/charts'),
   pay: () => import('../screens/pay'),
-  more: () => import('../screens/more'),
+  more: () => import('../features/more/screen'),
   notifications: () => import('../screens/notifications'),
-  account: () => import('../screens/account'),
+  account: () => import('../features/account/screen'),
 };
 
 export const screens = Object.fromEntries(Object.entries(loaders).map(([id, load]) => [id, lazy(load)])) as Record<

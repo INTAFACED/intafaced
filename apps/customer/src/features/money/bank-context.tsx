@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { z } from 'zod';
 import { usePreferences } from '../../shared/preferences';
 import { useSession } from '../session';
-import { stamp } from '../../screens/money/time';
+import { stamp } from './screen/time';
 import { Text } from './copy';
 
 /** A reference identifies one record in the current owner response. This

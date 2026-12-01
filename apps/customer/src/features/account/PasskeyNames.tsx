@@ -4,7 +4,7 @@ import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { Button, EmptyState, Field } from '@intafaced/ui/lit';
 import { Failure, Loading } from './kit-parts';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../money';
 import { usePreferences } from '../../shared/preferences';
 import { passkeyNamesCopy as copy } from './passkey-names-copy';
 import {

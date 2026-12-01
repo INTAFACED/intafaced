@@ -3,7 +3,7 @@ import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import { Failure, Loading } from './kit-parts';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../money';
 import { accountStatusCopy as copy } from './account-status-copy';
 import { verificationCapabilitiesCopy } from './verification-capabilities-copy';
 import { AccountAppeals } from './AccountAppeals';

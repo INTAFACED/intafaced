@@ -7,7 +7,7 @@ import { Button, EmptyState, StatusNote } from '@intafaced/ui/lit';
 import { FileField, FlowTemplate, KeyValue, RefusalBox } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../../app/location';
 import { usePreferences } from '../../../../shared/preferences';
-import { stamp } from '../../../../screens/money/time';
+import { stamp } from '../../../money';
 import { useSession } from '../../../session';
 import { readRequests, removeRequest } from '../personal-model';
 import { cameraRefusal, payTarget, readCode, scanImage, ScanError, type ScanRefusal } from '../scan';

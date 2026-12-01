@@ -9,9 +9,9 @@ import { WalletBar } from '../../features/trade/venue/WalletBar';
 import type { VenueUp } from '../../features/trade/venue-api';
 import { useVenueMode } from '../../features/trade/use-venue-mode';
 import { usePreferences } from '../../shared/preferences';
-import { usePartnerStanding, useStanding } from '../money/standing-data';
-import { StandingTotal } from '../money/StandingTotal';
-import { standingCopy } from '../money/standing-copy';
+import { usePartnerStanding, useStanding } from '../../features/money/screen/standing-data';
+import { StandingTotal } from '../../features/money/screen/StandingTotal';
+import { standingCopy } from '../../features/money/screen/standing-copy';
 import type { Loadable } from './deps';
 
 const PayYourself = lazy(() => import('./PayYourself'));

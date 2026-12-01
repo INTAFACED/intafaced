@@ -49,7 +49,7 @@ import {
   type SecurityRecord,
 } from './security-guards';
 import { nativeRegistration, registrationFor, registrationPayload } from './security-webauthn';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../money';
 import { usePreferences } from '../../shared/preferences';
 import { VerifyEmail } from './VerifyEmail';
 import { StepUpSheet } from '../money';

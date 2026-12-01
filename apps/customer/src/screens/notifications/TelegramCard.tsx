@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../money/time';
+import { stamp } from '../../features/money/screen/time';
 import { LoadFailed, Loading, StateTag } from './parts';
 import { telegramCopy } from './telegram-copy';
 import { useTelegram } from './telegram-source';

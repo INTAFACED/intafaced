@@ -24,8 +24,8 @@ import {
   type VenueWithdrawalTerms,
 } from '../../features/protocol/venue-wallet/venue-account-api';
 import type { VenueUp } from '../../features/trade/venue-api';
-import type { PartnerRead } from '../money/standing-data';
-import type { VenueRow, WalletRead } from '../money/where-it-sits';
+import type { PartnerRead } from '../../features/money/screen/standing-data';
+import type { VenueRow, WalletRead } from '../../features/money/screen/where-it-sits';
 import { payYourselfCopy } from './pay-yourself-copy';
 import {
   PAY_ASSET,
