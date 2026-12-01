@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The perp desk's chart panel (#11373): the head's last price and change, a range asking the venue for exactly that
+// The perp desk's chart panel: the head's last price and change, a range asking the venue for exactly that
 // span, the book column that collapses, Long and Short that only set the ticket's side, the P&L head from the venue's
 // own figures (never a zero for one it did not publish), and the book's zoom.
 import { act } from 'react';
