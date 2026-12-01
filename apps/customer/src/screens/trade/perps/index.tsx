@@ -35,7 +35,7 @@ export default function PerpsScreen({ search }: ScreenProps) {
       data-accessible-colours={accessibleColours ? 'on' : undefined}
     >
       <DeskSettingsProvider value={settings}>
-        <DeskViewProvider value={{ hideBalances, orders }}>
+        <DeskViewProvider value={{ hideBalances, orders, perpDeskTicketBeforeCutover: true }}>
           {venue.mode === 'checking' ? (
             <div role="status" aria-busy="true">
               <Skeleton shape="chart" />
