@@ -168,12 +168,13 @@
 /* The foot: the estimate set off by a rule, then Review at the end; it stays in view at the bottom of the column. */
 .pd [data-testid='perps-ticket'] .xd-ticket-go {
   position: sticky;
-  inset-block-end: 0;
+  /* Past the panel body's own bottom padding, so no field shows through under the foot. */
+  inset-block-end: -0.5rem;
   z-index: 1;
   display: grid;
   gap: 0.6rem;
   margin-block-start: 0.25rem;
-  padding-block: 0.65rem 0.25rem;
+  padding-block: 0.65rem 0.5rem;
   border-block-start: 1px solid var(--lit-line);
   background: var(--lit-solid-bg);
 }
