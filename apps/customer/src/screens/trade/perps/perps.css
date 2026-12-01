@@ -4,14 +4,15 @@
  * dialogs are native <dialog> elements drawn in place, so they keep the scope).
  */
 
-/* The frame fills the window below where it starts (PerpsFrame's fitToWindow sets --pd-top); each panel scrolls alone. */
+/* The frame fills the window below where it starts, less the space the page keeps under it (PerpsFrame's fitToWindow sets
+   --pd-top and --pd-below); each panel scrolls alone. */
 .pd-room {
   background: var(--lit-page);
   color: var(--lit-text-1);
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  block-size: calc(100dvh - var(--pd-top, 0rem));
+  block-size: calc(100dvh - var(--pd-top, 0rem) - var(--pd-below, 0rem));
   min-block-size: 36rem;
 }
 .pd-frame {
