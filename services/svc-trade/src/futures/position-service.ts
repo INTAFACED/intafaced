@@ -45,7 +45,6 @@ import {
   SCALE as LEDGER_SCALE,
   userAvailable,
   type Amount,
-  type LedgerClient,
   type PostRequest,
 } from '@intafaced/ledger-client';
 import type { TradeLedger } from '../trade-ledger.js';

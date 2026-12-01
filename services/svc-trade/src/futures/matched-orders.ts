@@ -65,7 +65,7 @@ import { createHash } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 import { z } from 'zod';
 import type { Principal } from '@intafaced/auth';
-import { formatAmount, MoneyError, parseAmount, recipes, userAvailable, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import { formatAmount, MoneyError, parseAmount, recipes, userAvailable, type Amount } from '@intafaced/ledger-client';
 import type { TradeLedger } from '../trade-ledger.js';
 import type { EngineSubmitRequest, EngineSubmitResult, MatchingClient } from '../spot/matching-client.js';
 import type { LifecycleAdmissionProof } from '../lifecycle-proof.js';
