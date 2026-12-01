@@ -364,11 +364,15 @@
   }
   .acct[data-layout='a'] .acct-nav a {
     height: 2.25rem;
+    border-inline-start: 2px solid transparent;
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
     font: var(--lit-type-body-weight) var(--lit-type-body-size) / var(--lit-type-body-line) var(--lit-font-ui);
   }
   .acct[data-layout='a'] .acct-nav a[aria-current='page'] {
     background: var(--lit-field);
     color: var(--lit-text-1);
+    border-inline-start-color: var(--lit-accent);
     font-weight: var(--lit-type-label-weight);
   }
 
@@ -379,8 +383,11 @@
     gap: var(--lit-gap-section);
     width: min(var(--if-container-max), calc(100% - 3.5rem));
   }
+  /* The room below keeps the page frame's gutter (app/volt.css), so the title and tabs take the same inset and the
+     three share one left edge. */
   .acct[data-layout='b'] .acct-nav {
     position: static;
+    padding-inline: var(--if-gutter);
     border-block-end: 1px solid var(--lit-line);
   }
   .acct[data-layout='b'] .acct-nav__title {
@@ -420,7 +427,7 @@
     grid-template-rows: auto 1fr;
     gap: 0;
     width: min(var(--if-container-max), calc(100% - 3.5rem));
-    margin-block-start: var(--if-space-6);
+    margin-block: var(--if-space-6) var(--if-space-16);
     padding: 0;
     border: 1px solid var(--lit-line);
     border-radius: var(--lit-radius-panel);
@@ -474,6 +481,9 @@
       border: 1px solid var(--lit-line);
       border-radius: var(--if-r-pill);
     }
+    .acct[data-layout='a'] .acct-nav a[aria-current='page'] {
+      border-color: var(--lit-accent);
+    }
     .acct[data-layout='b'] {
       width: calc(100% - 2rem);
     }
@@ -506,7 +516,7 @@
       border-block-end-color: var(--lit-accent);
     }
     .acct[data-layout='c'] .acct-body {
-      padding: var(--if-space-4) var(--if-space-3);
+      padding: var(--if-space-4) var(--if-space-1);
     }
   }
 }
