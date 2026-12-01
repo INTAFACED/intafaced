@@ -75,7 +75,15 @@
   block-size: 1.15rem;
 }
 
-/* The layout tabs (S10): a lit pill for the shown layout, its menu key after a hairline; + opens the new-layout popover. */
+/* The layout tabs (S10): a lit pill for the shown layout, its menu key after a hairline; + opens the new-layout popover.
+   The tabs scroll sideways in their own strip; + stays outside it, since a scrolling box clips both ways and would hide
+   the popover. */
+.pd-layouts {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-inline-size: 0;
+}
 .pd-tabs {
   display: flex;
   align-items: center;
@@ -347,10 +355,14 @@
     flex-wrap: wrap;
     justify-content: space-between;
   }
-  /* The layout tabs take the bar's whole first line and wrap onto more, so every tab, its menu key and + show whole,
-     with nothing hidden past the edge. */
-  .pd-tabs {
+  /* The layout tabs and + take the bar's whole first line and wrap onto more, so every tab, its menu key and + show
+     whole, with nothing hidden past the edge. */
+  .pd-layouts {
     flex: 1 1 100%;
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+  }
+  .pd-tabs {
     flex-wrap: wrap;
     row-gap: 0.25rem;
     overflow-x: visible;

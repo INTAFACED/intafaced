@@ -223,3 +223,37 @@ describe('a price picked on the perp desk’s book ladder', () => {
     expect(run).not.toHaveBeenCalled();
   });
 });
+
+// A second chart in its own link group shows another market; its book's Long and Short prepare that market's
+// ticket, never the desk's ticket on the market it already had.
+describe('Long and Short on a second chart’s book, on another market', () => {
+  const ETH: VenueMarket = { ...BTC, symbol: 'ETH-PERP', baseAsset: 'ETH', mark: { known: true, value: '3000' } };
+  const layersOn = (market: VenueMarket) => parts!.chartLayersOf(market);
+
+  it('Short on ETH-PERP’s book turns the ticket to ETH-PERP, short, at the ladder’s size; nothing is reviewed or sent', async () => {
+    mockState.markets = [BTC, ETH];
+    render();
+    expect(field('Size (BTC)')).toBeTruthy();
+    await act(async () => {
+      layersOn(ETH).toTicket('sell', { size: '0.04' });
+    });
+    expect(field('Size (BTC)')).toBeNull();
+    expect(field('Size (ETH)').value).toBe('0.04');
+    expect(button(ticket(), 'Review short')).toBeTruthy();
+    expect(preview).not.toHaveBeenCalled();
+    expect(review()).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('a price picked on ETH-PERP’s ladder reviews a limit order on ETH-PERP, not on the desk’s BTC-PERP', async () => {
+    mockState.markets = [BTC, ETH];
+    render();
+    await act(async () => {
+      layersOn(ETH).toTicket('buy', { price: '3001', size: '0.05' });
+    });
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(preview.mock.calls[0]![1]).toMatchObject({ symbol: 'ETH-PERP', side: 'buy', type: 'limit', price: '3001', amount: '0.05' });
+    expect(field('Size (ETH)').value).toBe('0.05');
+    expect(run).not.toHaveBeenCalled();
+  });
+});

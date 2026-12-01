@@ -25,7 +25,14 @@ test('the unit tests run a year ahead on the same shards as the Tests job, and t
     /clock-ahead\.sh pnpm test --filter=@intafaced\/events --only -- src\/planted-clock-ahead\.test\.ts/,
     'the plant goes through turbo',
   );
-  assert.match(job('rust-ahead'), /bash tooling\/ci\/clock-ahead\.sh cargo test --workspace --locked --no-fail-fast/);
+  // The crates the `rust` job tests (#12185: the touched crates and their dependents, else the whole workspace).
+  assert.match(job('rust-ahead'), /bash tooling\/ci\/clock-ahead\.sh cargo test \$RUST_SCOPE --locked --no-fail-fast/);
+  for (const id of ['rust', 'rust-ahead'])
+    assert.match(
+      job(id),
+      /scope=\$\(node tooling\/ci\/rust-scope\.mjs \$RUST_CRATES\)\n\s+echo "RUST_SCOPE=\$scope" >> "\$GITHUB_ENV"/,
+      `${id} reads its crates`,
+    );
   assert.match(job('rust-ahead'), /CLOCK_AHEAD_WITH: shift/, 'the Rust tests use the compiled shift, which a cleared environment keeps');
   for (const id of ['ahead', 'rust-ahead'])
     assert.match(job(id), /CLOCK_AHEAD_SYSTEM: '1'\n[^]*?bash tooling\/ci\/clock-ahead\.sh /, `${id} preloads the shift for every process`);

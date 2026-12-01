@@ -13,9 +13,6 @@ use super::ports::{ONRAMP_METHODS, QuoteAsk, QuoteSource, QuoteTerms};
 use super::shape::{decimal, field, int_in, js_len, strict, string, test_label, upper};
 use crate::errors::Refusal;
 
-/// `ONRAMP_RATE_SETTINGS`.
-pub const SETTINGS: [&str; 2] = ["none", "ramp-sim"];
-
 /// One priced line of the catalogue.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Line {
