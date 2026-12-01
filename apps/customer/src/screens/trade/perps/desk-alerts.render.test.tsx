@@ -41,6 +41,8 @@ const BTC: VenueMarket = {
   funding: { known: false },
 };
 
+const ETH: VenueMarket = { ...BTC, symbol: 'ETH-PERP', baseAsset: 'ETH', tickSize: '0.01', mark: { known: true, value: '3000' } };
+
 const row = (patch: Partial<PriceAlert> = {}): PriceAlert => ({
   id: ID,
   userId: USER,
@@ -105,7 +107,9 @@ afterEach(() => {
 function Desk({ panel: open = true, start = null }: { panel?: boolean; start?: AlertDialogState | null }) {
   const [dialog, setDialog] = useStateHook<AlertDialogState | null>(start);
   const [panel, setPanel] = useStateHook(open);
-  return <DeskAlerts market={BTC} panel={panel} closePanel={() => setPanel(false)} dialog={dialog} setDialog={setDialog} />;
+  return (
+    <DeskAlerts market={BTC} perps={[BTC, ETH]} panel={panel} closePanel={() => setPanel(false)} dialog={dialog} setDialog={setDialog} />
+  );
 }
 
 /** Lets each answer's promises run: the fake fetch answers at once, so a few turns of the microtask queue settle it. */
@@ -217,6 +221,21 @@ describe('the perp desk alerts panel', () => {
       { kind: 'price', market: { kind: 'venue', symbol: 'NOPE-PERP' }, direction: 'above', targetPrice: '1.5', condition: 'greater_than' },
     ]);
     expect(q('[data-testid="perps-alert-dialog"] [role="alert"]')?.textContent).toBe('NOPE-PERP is not a market the venue lists.');
+  });
+
+  it('naming another listed market shows its mark, puts an untouched target at it, and steps by its tick (#12086)', async () => {
+    act(() => root.render(<Desk panel={false} start={{ mode: 'create' }} />));
+    await settle();
+    expect(field('Target price').value).toBe('60000');
+    type(field('Market'), 'ETH-PERP');
+    expect(field('Target price').value).toBe('3000');
+    expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 3000');
+    act(() => byLabel('Increase target price')!.click());
+    expect(field('Target price').value).toBe('3000.01');
+    // A target the person set stays theirs when the market changes back; the mark beside it follows the market.
+    type(field('Market'), 'BTC-PERP');
+    expect(field('Target price').value).toBe('3000.01');
+    expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 60000');
   });
 
   it('closing the editor with Escape gives the keyboard back to the hub, so the next Escape closes the hub (#12088)', async () => {
