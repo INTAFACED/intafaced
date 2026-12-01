@@ -1640,6 +1640,28 @@ button.lt-menu-item:focus-visible {
   gap: 0.75rem;
   min-inline-size: 0;
 }
+/* A market's name as its pick key (MarketTable's pickLabel): the name's own look, the key's focus ring. */
+.lt-market-pick {
+  display: inline-flex;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.lt-market-pick:focus-visible {
+  outline: 2px solid var(--lit-focus);
+  outline-offset: 2px;
+  border-radius: var(--lit-radius-key);
+}
+/* A watchlist's rank: quiet, tabular. */
+.lt-market-rank {
+  color: var(--lit-text-3);
+  font-variant-numeric: tabular-nums;
+}
 .lt-market-text {
   display: flex;
   flex-direction: column;

@@ -73,8 +73,10 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
 });
 vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
 vi.mock('../../../features/trade/use-venue-mode', () => ({ useVenueMode: () => mockState.mode }));
-vi.mock('../../../features/session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
-vi.mock('../../../features/session/session', () => ({ useSession: () => ({ api: {}, userId: null }) }));
+// One session for every render, as the app's is: a new api object per render would re-run every store's first read.
+const session = vi.hoisted(() => ({ api: {}, userId: null }));
+vi.mock('../../../features/session', () => ({ useApi: () => session.api, useSession: () => session }));
+vi.mock('../../../features/session/session', () => ({ useSession: () => session }));
 vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 
 const STATUS: VenueUp = {

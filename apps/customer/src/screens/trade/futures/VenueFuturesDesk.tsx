@@ -77,6 +77,14 @@ export interface DeskParts {
   alerts: React.ReactNode;
   /** The contracts to pick from (VenueContractList). */
   markets: React.ReactNode;
+  /** Every market the venue lists, spot included (the new desk's market search and watchlists). */
+  listing: VenueMarket[];
+  /** The perpetuals this desk trades, in the venue's order. */
+  perps: VenueMarket[];
+  /** Picks the desk's market: one of `perps`, by its symbol. */
+  choose: (symbol: string) => void;
+  /** The connected wallet the venue account belongs to, or null with none. */
+  owner: string | null;
   /** The risk strip, the breakeven note and the flatten hold (VenueRiskRow): the totals strip. */
   totals: React.ReactNode;
   chart: React.ReactNode;
@@ -147,7 +155,16 @@ function Desk({
   if (markets.data && perps.length > 0)
     return (
       <div data-testid="if-futures" className="xd" data-venue="on">
-        <Contracts status={status} perps={perps} requested={requested} head={head} header={header} alerts={alerts} frame={frame} />
+        <Contracts
+          status={status}
+          listing={markets.data.value}
+          perps={perps}
+          requested={requested}
+          head={head}
+          header={header}
+          alerts={alerts}
+          frame={frame}
+        />
       </div>
     );
   return (
@@ -222,6 +239,7 @@ function GatedList({ status }: { status: VenueUp }) {
  */
 function Contracts({
   status,
+  listing,
   perps,
   requested,
   head,
@@ -230,6 +248,7 @@ function Contracts({
   frame,
 }: {
   status: VenueUp;
+  listing: VenueMarket[];
   perps: VenueMarket[];
   requested: string | null;
   head: React.ReactNode;
@@ -432,6 +451,10 @@ function Contracts({
           header,
           alerts,
           markets: <VenueContractList {...topRow} />,
+          listing,
+          perps,
+          choose,
+          owner,
           totals: <VenueRiskRow {...topRow} />,
           chart,
           ticket,

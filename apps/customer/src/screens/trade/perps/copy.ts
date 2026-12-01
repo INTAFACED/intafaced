@@ -12,7 +12,6 @@ export const perpsCopy = defineCopy('trade.perps', {
   Settings: 'Settings',
   'Full screen': 'Full screen',
   'Leave full screen': 'Leave full screen',
-  Account: 'Account',
   Markets: 'Markets',
   Chart: 'Chart',
   'Positions and orders': 'Positions and orders',
