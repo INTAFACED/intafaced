@@ -6,6 +6,7 @@ import { VenueFuturesDesk } from '../futures/VenueFuturesDesk';
 import { PerpsFrame } from './PerpsFrame';
 import { perpsCopy } from './copy';
 import './perps.css';
+import './blotter.css';
 import './ticket.css';
 
 /**

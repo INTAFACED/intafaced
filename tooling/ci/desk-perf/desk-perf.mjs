@@ -30,6 +30,9 @@ import { extname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { BUSY_PATHS, busyAnswer } from './busy-feed.mjs';
 
+/** The perp desk's book row (PerpsChart's ladder, #12056): first data waits for one, and the planted fault lands in them. */
+export const BOOK_ROW = 'perps-book-row';
+
 /** How many times each side is measured. */
 const TRIALS = 5;
 /** Head fails above this many times base. */
@@ -130,7 +133,7 @@ function serve(dir) {
  * Runs in the page before the app: the timer pace, the long-task log, the first-data clock and, with `plant`, the busy
  * loop in each book update. Everything it keeps is on `window.__deskPerf`.
  */
-function pageProbe({ loading, plantMs }) {
+function pageProbe({ loading, plantMs, bookRow }) {
   const perf = (window.__deskPerf = { speed: 1, longTasks: [], ready: null, frames: null, plant: plantMs > 0 });
   const pace = (real) =>
     function (fn, ms, ...rest) {
@@ -145,7 +148,7 @@ function pageProbe({ loading, plantMs }) {
     const screen = document.querySelector('[data-screen="perps"]');
     if (!screen || !screen.querySelector('[data-testid="perps-frame"]')) return false;
     if (document.querySelector(loading)) return false;
-    if (!screen.querySelector('[data-testid="venue-book-row"]') || !screen.querySelector('[data-testid="pc-host"] canvas')) return false;
+    if (!screen.querySelector(`[data-testid="${bookRow}"]`) || !screen.querySelector('[data-testid="pc-host"] canvas')) return false;
     for (const el of screen.querySelectorAll('*')) if (!el.firstElementChild && el.textContent.trim() === '…') return false;
     return true;
   };
@@ -157,7 +160,7 @@ function pageProbe({ loading, plantMs }) {
   if (plantMs > 0) {
     const inBook = (node) => {
       const el = node?.nodeType === 1 ? node : node?.parentElement;
-      return !!el?.closest?.('[data-testid="venue-book-row"]');
+      return !!el?.closest?.(`[data-testid="${bookRow}"]`);
     };
     new MutationObserver((records) => {
       if (!records.some((r) => inBook(r.target) || [...r.addedNodes].some(inBook))) return;
@@ -209,7 +212,7 @@ async function trial(browser, origin, { plant = false } = {}) {
       refusal: { code: 'desk_perf.no_answer', message: 'The demo world has no answer for this call.' },
     });
     // After the demo world's frozen clock, which installs its own timers: the pace wraps those.
-    await page.addInitScript(pageProbe, { loading: LOADING, plantMs: plant ? PLANT_MS : 0 });
+    await page.addInitScript(pageProbe, { loading: LOADING, plantMs: plant ? PLANT_MS : 0, bookRow: BOOK_ROW });
     // The busy market, ahead of the demo world's own answers (a later route wins).
     const reads = new Map();
     await page.route('**/api/v1/venue/**', (route) => {

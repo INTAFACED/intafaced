@@ -185,6 +185,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   Short: 'Short',
   'Order types': 'Order types',
   Size: 'Size ({asset})',
+  'Size column': 'Size',
   Price: 'Price',
   'Worst price': 'Worst price (slippage limit)',
   'Worst price wrong side buy':
@@ -218,6 +219,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'No positions': 'No open position on the venue.',
   'Close percent': 'Close percent of {symbol}',
   'Close button': 'Close {percent}%',
+  'Close unlisted': 'Close waits for {symbol} in the venue’s contract list, which does not name it now. Nothing is sent.',
   'Close sent': 'Close of {amount} {asset}: {outcome}',
   'Closed positions': 'Closed positions',
   'Closed fees': 'Venue fees {venue}; our builder fees {builder}',

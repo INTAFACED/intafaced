@@ -27,4 +27,5 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Off body signed out': 'Sign in, and connect the wallet your venue account belongs to, to trade perpetuals here.',
   'Off body': 'The venue is not switched on for your account here, so there is nothing to trade on this desk.',
   'Sign in': 'Sign in',
+  'Trade asset': 'Trade {asset}',
 });
