@@ -32,7 +32,8 @@ name: Main trust
 # run was green at 23:50 UTC on 11 Nov and the open pull requests stayed red until a person re-ran six of them.)
 #
 # After each Real-app journeys run on main (`spent`): an open automatic revert whose failing steps main's run passed
-# outright with the culprit still in is closed (tooling/ci/journeys-revert.mjs spent).
+# outright with the culprit still in is closed, and a revert of main's CI red once main's newest CI run is green on its
+# first attempt with the culprit still in (tooling/ci/journeys-revert.mjs spent).
 #
 # After PR checks on main, on a push whose subject is an automatic journeys revert's (`back`): the journeys it names start
 # alone on that commit (tooling/ci/journeys-revert.mjs confirm). It was journeys-back.yml, whose run on every push to main
