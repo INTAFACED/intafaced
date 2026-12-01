@@ -147,11 +147,13 @@ describe('sizeFromRisk', () => {
 describe('positionLines', () => {
   it('draws the entry, the resting stop and target with their results, and the published liquidation', () => {
     const p = position({ liquidationPrice: { known: true, value: '88000' } } as Partial<VenuePosition>);
-    const lines = positionLines(p, [trigger({ at: '95000', role: 'stop_loss' }), trigger({ at: '98500', role: 'take_profit' })]);
+    const stop = trigger({ at: '95000', role: 'stop_loss' });
+    const target = trigger({ at: '98500', role: 'take_profit' });
+    const lines = positionLines(p, [stop, target]);
     expect(lines).toEqual([
       { kind: 'entry', price: '96000', result: '500' },
-      { kind: 'stop', price: '95000', result: '-500' },
-      { kind: 'target', price: '98500', result: '1250' },
+      { kind: 'stop', price: '95000', result: '-500', order: stop },
+      { kind: 'target', price: '98500', result: '1250', order: target },
       { kind: 'liquidation', price: '88000', result: null },
     ]);
   });

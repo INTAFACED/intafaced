@@ -2049,9 +2049,20 @@ a.lt-mover:hover {
 /* On a phone a market stays one row, the way exchanges list them: its name at the start, the price over its 24h change
    at the end; the line, volume and row action step aside (the row itself opens the market). The name gives way (its
    words end in an ellipsis) and the figures keep their width, so even at 200% text nothing draws over anything. */
+/* The sort keys a sortable table keeps for a phone, where its header row (and its sort buttons) step aside. */
+.lt-market-sorts {
+  display: none;
+}
+.lt-market-sorts button {
+  gap: 0.25rem;
+}
 @container room (max-width: 599px) {
   .lt-market-table .lt-table thead {
     display: none;
+  }
+  .lt-market-sorts {
+    display: flex;
+    padding-block: 0.5rem;
   }
   .lt-market-table .lt-table tr {
     display: grid;

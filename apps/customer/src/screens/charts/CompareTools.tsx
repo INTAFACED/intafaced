@@ -4,7 +4,7 @@
  * owner's compare cap: a blank cap refuses every add. Snapshot is a PNG of the chart at its size; the link names the
  * market, interval and style only; a public page is refused because no publishing store exists.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Candle } from '../../data/types';
 import { usePreferences } from '../../shared/preferences';
 import { useChartCandles, type ChartInterval } from '../trade/chart/candles';
@@ -15,6 +15,7 @@ import { barsCsv, chartLink, fileStem, visibleBars } from './chart-files';
 import type { ChartHost, ChartSeries } from './chart-host';
 import { firstHeldValue, percentBase, rebasePoints, type ChartStyle, type DrawnPoint } from './chart-style';
 import { chartsCopy } from './copy';
+import { ChartLookContext, compareSeriesLook } from './chart-look';
 import { OWNER_VALUE_UNSET, ownerValue, useChartOwnerCounts, useChartOwnerValues } from './owner-values';
 import { useChartSource } from '../trade/chart/chart-source';
 import { boxColours } from '../../shared/box-colours';
@@ -65,9 +66,10 @@ function CompareLine({
       }
     };
   }, [host, symbol, token]);
+  const look = useContext(ChartLookContext);
   useEffect(() => {
-    series.current?.applyOptions({ priceScaleId: percent ? 'right' : 'left' });
-  }, [percent, host]);
+    series.current?.applyOptions({ priceScaleId: percent ? 'right' : 'left', ...compareSeriesLook(look, symbol) });
+  }, [percent, host, look, symbol]);
   useEffect(() => {
     const line = series.current;
     if (read.status !== 'ready') {

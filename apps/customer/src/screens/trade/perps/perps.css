@@ -376,8 +376,19 @@
     row-gap: 0.25rem;
   }
   .pd-bar {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
+  }
+  /* + may sit at the bar's end edge here, so the new-layout chooser opens from the bar's start edge, under the whole
+     bar, and narrows its two columns to fit the window. */
+  .pd-add {
+    position: static;
+  }
+  .pd-presets {
+    inset-inline-start: 0.5rem;
+    max-inline-size: calc(100% - 1rem);
+    grid-template-columns: repeat(2, minmax(0, 10rem));
   }
 }

@@ -12,7 +12,8 @@ import * as React from 'react';
 import { clsx } from 'clsx';
 import { AssetIcon } from './asset-icon.js';
 import { Sparkline } from './b2-charts.js';
-import { Table, type Column, type DataMarks, type SortState } from './b2-table.js';
+import { moveFocusByArrow } from './arrow-focus.js';
+import { nextSort, Table, type Column, type DataMarks, type SortState } from './b2-table.js';
 import { Pct, Price } from './b2-values.js';
 import type { DecimalString } from '../templates/types.js';
 
@@ -48,6 +49,12 @@ export interface MarketTableLabels {
   volume?: string;
   /** A screen reader's name for a row's line: given the row, says what it shows ("BTC, last 7 days"). */
   trendLabel?: (row: MarketRow) => string;
+  /**
+   * With `onSort`: on a phone the header row steps aside, so the sortable columns get keys of their own, in a group
+   * with this name (`Sort the list`), each saying the order in force (a figure: highest or lowest first; the market:
+   * A to Z or Z to A).
+   */
+  sort?: { group: string; highFirst: string; lowFirst: string; aToZ: string; zToA: string };
 }
 
 export interface MarketTableProps<R extends MarketRow = MarketRow> {
@@ -214,6 +221,7 @@ function MarketGrid<R extends MarketRow>({
       cell: (r) => (loading ? null : <span className="lt-market-action">{action(r)}</span>),
     });
   const anyHref = !loading && rows.some((r) => r.href !== undefined);
+  const words = labels.sort;
   return (
     <div
       className="lt-market-table"
@@ -221,6 +229,37 @@ function MarketGrid<R extends MarketRow>({
       data-numbered={numbered !== undefined || undefined}
       data-change={(numbered !== undefined && labels.change !== undefined) || undefined}
     >
+      {onSort && words && !loading ? (
+        <div className="lit-chips lt-market-sorts" role="group" aria-label={words.group} onKeyDown={moveFocusByArrow}>
+          {columns.flatMap((c) => {
+            if (!c.sortType) return [];
+            const on = sort?.columnId === c.key ? sort.direction : null;
+            const said =
+              on === null
+                ? undefined
+                : c.sortType === 'text'
+                  ? on === 'asc'
+                    ? words.aToZ
+                    : words.zToA
+                  : on === 'desc'
+                    ? words.highFirst
+                    : words.lowFirst;
+            return [
+              <button
+                key={c.key}
+                type="button"
+                aria-pressed={on !== null}
+                aria-description={said}
+                data-direction={on ?? undefined}
+                onClick={() => onSort(nextSort(sort ?? null, c.key, c.sortType))}
+              >
+                {c.label}
+                {on ? <span className={`lt-arrow lt-arrow-${on === 'asc' ? 'up' : 'down'}`} aria-hidden="true" /> : null}
+              </button>,
+            ];
+          })}
+        </div>
+      ) : null}
       <Table<R>
         caption={labels.caption}
         columns={columns}
