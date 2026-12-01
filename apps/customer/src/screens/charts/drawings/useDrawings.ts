@@ -130,7 +130,18 @@ export interface DrawingsOptions {
   magnetSensitivityPx?: number | null;
   /** Defaults to this device's local storage; tests pass their own. */
   storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
+  /**
+   * Kept with the account instead of on this device (the perp desk): the drawings as the account holds them, and the
+   * write of each committed change, which answers whether the account stored it. Read once, when the tools mount.
+   */
+  account?: AccountDrawings;
   newId?: () => string;
+}
+
+/** Drawings kept with the account: what it holds, and a write that says whether it was stored. */
+export interface AccountDrawings {
+  doc: DrawingDoc;
+  save: (doc: DrawingDoc) => Promise<boolean>;
 }
 
 export interface DrawingsApi {
@@ -245,7 +256,8 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
   const newId = options.newId ?? defaultId;
   const sensitivity = options.magnetSensitivityPx === undefined ? MAGNET_SENSITIVITY_DEFAULT : options.magnetSensitivityPx;
 
-  const [hist, dispatch] = useReducer(reduceHistory, undefined, () => startHistory(readDoc(storage, storageKey)));
+  const account = options.account;
+  const [hist, dispatch] = useReducer(reduceHistory, undefined, () => startHistory(account ? account.doc : readDoc(storage, storageKey)));
   const liveRef = useRef<DrawingDoc | null>(null);
   const [live, setLive] = useState<DrawingDoc | null>(null);
   const doc = live ?? hist.present;
@@ -823,8 +835,15 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     }
   });
 
-  // Save each committed change to this device. A failed write is shown, never dropped.
-  useSaveOnChange(hist.present, storageKey, (key, value) => writeDoc(storage, key, value), setSaved);
+  // Save each committed change to this device or the account. A failed write is shown, never dropped.
+  const save = (key: string, value: DrawingDoc): boolean => {
+    if (!account) return writeDoc(storage, key, value);
+    void account.save(value).then((ok) => {
+      if (latest.current.doc === value || !ok) setSaved(ok);
+    });
+    return true;
+  };
+  useSaveOnChange(hist.present, storageKey, save, setSaved);
 
   const removeById = (id: string) => {
     const result = removeDrawing(latest.current.doc, id);
@@ -932,7 +951,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
       commitDoc(clearDoc(latest.current.doc));
     },
     saved,
-    retrySave: () => setSaved(writeDoc(storage, storageKey, latest.current.doc)),
+    retrySave: () => setSaved(save(storageKey, latest.current.doc)),
     drawings: doc.drawings,
     figures: (drawing) => figureLines(drawing, options.tickSize, (time) => barIndexAt(barTimes, time), t),
   };

@@ -76,6 +76,7 @@ import {
   type MarkPolicy,
 } from './mark-policy.js';
 import { PROFIT_SOURCE_UNCONFIGURED, type ProfitSource } from './profit-source.js';
+import { futuresReleaseCall } from './close-calls.js';
 import { payOrOweProfit, profitLegOf } from './futures-payouts.js';
 import { INSURANCE_UNDERFUNDED, checkInsuranceBound } from './insurance-bound.js';
 import { breakerBasis, readAcceptedMark, type PreviousMark } from './accepted-mark.js';
@@ -1964,13 +1965,13 @@ export class PositionService {
   }
 
   private async releaseFailedOpenMargin(userId: string, positionId: string, assetId: string, amount: Amount): Promise<void> {
-    await this.ledger.post(
-      recipes.futuresMarginRelease({
+    await this.ledger.postRecipe(
+      futuresReleaseCall({
+        releaseId: 1,
         positionId,
         userId,
         assetId,
         amount,
-        sequence: 1,
       }),
     );
   }
@@ -2158,13 +2159,13 @@ export class PositionService {
           );
         } else if (delta < 0n) {
           ledgerAttempted = true;
-          await this.ledger.post(
-            recipes.futuresMarginRelease({
+          await this.ledger.postRecipe(
+            futuresReleaseCall({
+              releaseId: seq,
               positionId: row.id,
               userId: input.userId,
               assetId: row.margin_asset,
               amount: -delta,
-              sequence: seq,
             }),
           );
         }
@@ -2449,13 +2450,13 @@ export class PositionService {
         const seq = (Number.isFinite(prevSeq) && prevSeq >= 1 ? prevSeq : 1) + 1;
 
         ledgerAttempted = true;
-        await this.ledger.post(
-          recipes.futuresMarginRelease({
+        await this.ledger.postRecipe(
+          futuresReleaseCall({
+            releaseId: seq,
             positionId: row.id,
             userId: input.userId,
             assetId: row.margin_asset,
             amount: input.amount,
-            sequence: seq,
           }),
         );
         await this.afterMarginLedgerPost?.(request);

@@ -12,7 +12,7 @@ import { chartValue } from '../../../shared/chart-value';
 import { usePreferences } from '../../../shared/preferences';
 import type { Candle } from '../../../data/types';
 import type { ChartInterval } from './candles';
-import type { ChartApi, ChartOrderHost, ChartSeries } from '../../charts/chart-host';
+import type { ChartApi, ChartHost, ChartSeries } from '../../charts/chart-host';
 import {
   fillMarkers,
   legendValues,
@@ -40,6 +40,9 @@ interface Engine {
   CandlestickSeries: unknown;
   LineSeries: unknown;
   HistogramSeries: unknown;
+  AreaSeries: unknown;
+  BarSeries: unknown;
+  BaselineSeries: unknown;
   createSeriesMarkers(series: SeriesApi, markers: Marker[]): { setMarkers(markers: Marker[]): void };
 }
 const engineOf = (): Engine | undefined => (window as unknown as { LightweightCharts?: Engine }).LightweightCharts;
@@ -98,12 +101,26 @@ export interface PriceChartProps {
   fills: readonly FillMark[];
   /** IANA zone, or undefined for the device's own. Times on the axis and legend follow the person's setting. */
   timeZone: string | undefined;
-  labels: { buy: string; sell: string; open: string; high: string; low: string; close: string; change: string; chart: string };
+  labels: {
+    buy: string;
+    sell: string;
+    open: string;
+    high: string;
+    low: string;
+    close: string;
+    change: string;
+    /** The readout's volume word, before the candle's volume. */
+    volume: string;
+    chart: string;
+  };
   /**
-   * Hands the chart to what draws on it from outside (the venue desk's orders on the chart, J-charts-desk-15) once its
-   * main series is ready, again when that series is recreated, and null when the chart goes.
+   * Hands the chart to what draws on it from outside (the venue desk's orders on the chart, J-charts-desk-15; the perp
+   * desk's studies, comparisons and drawings) once its main series is ready, again when that series is recreated, and
+   * null when the chart goes.
    */
-  onHost?: (host: ChartOrderHost | null) => void;
+  onHost?: (host: ChartHost | null) => void;
+  /** The market drawn, handed on with the host to the add-ons that key their state by it. */
+  symbol?: string;
 }
 
 const MA_PERIODS = [5, 10, 20] as const;
@@ -127,7 +144,19 @@ export function tickMark(seconds: number, kind: number, zone: Zone): string {
   return stamp(seconds, zone, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 }
 
-export function PriceChart({ candles, mode, interval, resetKey, tickSize, orderLines, fills, timeZone, labels, onHost }: PriceChartProps) {
+export function PriceChart({
+  candles,
+  mode,
+  interval,
+  resetKey,
+  tickSize,
+  orderLines,
+  fills,
+  timeZone,
+  labels,
+  onHost,
+  symbol = '',
+}: PriceChartProps) {
   const { upColor, language } = usePreferences();
   const host = useRef<HTMLDivElement>(null);
   const engine = useRef<Engine | null>(null);
@@ -265,10 +294,10 @@ export function PriceChart({ candles, mode, interval, resetKey, tickSize, orderL
           });
     // The axis follows the first series on it (the averages were added first), so they carry the price format too.
     averages.current.forEach((s) => s.applyOptions({ visible: mode === 'candles', priceFormat: priceFormat(tickSize, language) }));
-    if (host.current) handHost.current?.({ chart: api, main: main.current, element: host.current, tickSize });
+    if (host.current) handHost.current?.({ lib, chart: api, main: main.current, element: host.current, tickSize, symbol });
     setReady((n) => n + 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, tickSize, language, ready === 0]);
+  }, [mode, tickSize, language, symbol, ready === 0]);
 
   // Feed candles: `update` for the newest ones, a full reset only when the window moved.
   useEffect(() => {
@@ -370,6 +399,9 @@ export function PriceChart({ candles, mode, interval, resetKey, tickSize, orderL
             </span>
             <span data-testid="pc-ohlc">
               {labels.close} <b>{legend.close}</b>
+            </span>
+            <span data-testid="pc-volume">
+              {labels.volume} <b>{legend.volume}</b>
             </span>
             <span className="lt-signed" data-direction={legend.direction}>
               {labels.change} {legend.change}

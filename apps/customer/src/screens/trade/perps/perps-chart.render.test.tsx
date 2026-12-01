@@ -9,6 +9,8 @@ import { BOOK_ROW } from '../../../../../../tooling/ci/desk-perf/desk-perf.mjs';
 import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { PerpsChart } from './PerpsChart';
+import { DeskSettingsProvider } from './desk-settings';
+import { FEATURESETS, describeFeatureset } from '../../charts/featureset';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -75,6 +77,19 @@ vi.mock('../../../features/trade/venue/shared-read', () => ({
     return { data: value === undefined ? null : { asOf: AS_OF, value }, failure: null, reload: vi.fn() };
   },
 }));
+// The chart workbench's own reads (the venue's chart listing, the owner's chart counts) answer nothing here: the panel's
+// menus mount with them unread, as on a slow network.
+vi.mock('../../charts/venue-charts', async (original) => ({
+  ...(await original<typeof import('../../charts/venue-charts')>()),
+  useVenueChartMarkets: () => ({ status: 'off' }),
+}));
+vi.mock('../../charts/owner-values', async (original) => ({
+  ...(await original<typeof import('../../charts/owner-values')>()),
+  useChartOwnerValues: () => ({ status: 'loading' }),
+  useChartOwnerCounts: () => ({ status: 'loading' }),
+}));
+vi.mock('../../../features/session/session', () => ({ useSession: () => ({ api: {}, userId: null }) }));
+vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 // The person's zone is pinned so the change's span reads the same on every machine.
 vi.mock('../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../shared/preferences')>();
@@ -143,14 +158,16 @@ const draw = (l: DeskParts['chartLayers']) =>
   act(() =>
     root.render(
       <div data-palette="lime-a">
-        <PerpsChart
-          market={BTC}
-          test
-          venueName="TEST Venue"
-          layers={l}
-          head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-          alertKey={null}
-        />
+        <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+          <PerpsChart
+            market={BTC}
+            test
+            venueName="TEST Venue"
+            layers={l}
+            head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+            alertKey={null}
+          />
+        </DeskSettingsProvider>
       </div>,
     ),
   );
@@ -236,6 +253,85 @@ describe('the perp chart panel', () => {
     expect((byId('perps-book-zoom-in') as HTMLButtonElement).disabled).toBe(true);
     press(byId('perps-book-zoom-out'));
     expect(rows()).toBe(10);
+  });
+
+  it("draws the chart workbench's indicators, drawings and templates: the desk's featureset reads them on, the spot desk's stays off", () => {
+    draw(layers());
+    expect(byId('venue-market').dataset.featureset).toBe('styles=candles studies=on drawings=on templates=on');
+    expect(describeFeatureset(FEATURESETS['spot-desk'])).toBe('styles=candles,line studies=off drawings=off templates=off');
+  });
+
+  it("opens the workbench's indicators, comparisons and drawing tools from the head's keys, one menu at a time", () => {
+    draw(layers());
+    const menus = [
+      ['perps-chart-studies', 'perps-fly-studies', 'Indicators'],
+      ['perps-chart-compare', 'perps-fly-compare', 'Comparisons'],
+      ['perps-chart-drawings', 'perps-fly-drawings', 'Drawing tools'],
+    ] as const;
+    for (const [, fly] of menus) expect(byId(fly).hidden).toBe(true);
+    for (const [key, fly, title] of menus) {
+      press(byId(key));
+      expect(byId(key).getAttribute('aria-expanded')).toBe('true');
+      expect(byId(fly).hidden).toBe(false);
+      expect(byId(fly).querySelector('h2')!.textContent).toBe(title);
+      for (const [, other] of menus) if (other !== fly) expect(byId(other).hidden).toBe(true);
+    }
+    // Each menu holds the workbench's own part, not a copy: its studies bar, its compare tools, its drawing toolbar.
+    expect(byId('perps-fly-studies').querySelector('[data-testid="study-legend"]')).not.toBeNull();
+    expect(byId('perps-fly-compare').querySelector('[role="group"][aria-label="Compare and share"]')).not.toBeNull();
+    expect(byId('perps-fly-drawings').querySelector('[role="toolbar"][aria-label="Drawing tools"]')).not.toBeNull();
+    // The same key again closes its menu; Escape closes an open one.
+    press(byId('perps-chart-drawings'));
+    expect(byId('perps-fly-drawings').hidden).toBe(true);
+    press(byId('perps-chart-compare'));
+    act(() => byId('perps-fly-compare').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(byId('perps-fly-compare').hidden).toBe(true);
+    expect(byId('perps-chart-compare').getAttribute('aria-expanded')).toBe('false');
+    // Opening the chart's tools sends nothing to the venue.
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('two chart panels on one desk each point their book toggle and tabs at their own column, with no id repeated', () => {
+    const panel = () => (
+      <PerpsChart
+        market={BTC}
+        test
+        venueName="TEST Venue"
+        layers={layers()}
+        head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+        alertKey={null}
+      />
+    );
+    act(() =>
+      root.render(
+        <div data-palette="lime-a">
+          <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+            {panel()}
+            {panel()}
+          </DeskSettingsProvider>
+        </div>,
+      ),
+    );
+    const ids = [...host.querySelectorAll('[id]')].map((el) => el.id);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
+    const markets = [...host.querySelectorAll<HTMLElement>('[data-testid="venue-market"]')];
+    expect(markets).toHaveLength(2);
+    const toggles = [...host.querySelectorAll<HTMLElement>('[data-testid="venue-book-tape-toggle"]')];
+    expect(toggles).toHaveLength(2);
+    toggles.forEach((toggle, i) => {
+      const column = document.getElementById(toggle.getAttribute('aria-controls')!);
+      expect(column?.dataset.testid).toBe('venue-book-tape');
+      expect(markets[i]!.contains(column)).toBe(true);
+    });
+    for (const market of markets) {
+      const tabs = [...market.querySelectorAll<HTMLElement>('[role="tab"]')];
+      expect(tabs).toHaveLength(2);
+      const shown = tabs.find((tab) => tab.getAttribute('aria-selected') === 'true')!;
+      const tabPanel = document.getElementById(shown.getAttribute('aria-controls')!);
+      expect(tabPanel).not.toBeNull();
+      expect(market.contains(tabPanel)).toBe(true);
+    }
   });
 
   it('draws the book row the perp desk speed measure waits for and plants in (#12127)', () => {

@@ -48,7 +48,7 @@ export function futuresLiveReleverageMounted(): boolean {
     /typeof body\.leverage === 'string'/.test(rest) &&
     /async setLeverage\(/.test(setLev) &&
     /recipes\.futuresMarginAdd\(/.test(setLev) &&
-    /recipes\.futuresMarginRelease\(/.test(setLev) &&
+    /futuresReleaseCall\(/.test(setLev) &&
     !/notSupported\(/.test(setLev) &&
     /positions\.setLeverage\(/.test(index)
   );
