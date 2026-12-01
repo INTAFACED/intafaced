@@ -113,7 +113,19 @@ describe('the perp desk’s settings menu', () => {
       'Show the newest bars again',
     ]);
     act(() => testId('perps-shortcuts-tab-general')!.click());
-    expect(titles()).toEqual(['Menus and dialogs']);
+    expect(titles()).toEqual(['Layout', 'Menus and dialogs']);
+    // S08's layout keys (PerpsFrame's layoutKey), each with the keys pressed for it.
+    expect(
+      [...dialog.querySelectorAll('.pks-row')].map((row) => [
+        row.querySelector('dt')!.textContent,
+        [...row.querySelectorAll('kbd')].map((k) => k.textContent).join(' '),
+      ]),
+    ).toEqual([
+      ['Show the previous or next layout', 'Option or Alt ← Option or Alt →'],
+      ['Jump to layout 1 to 8', 'Option or Alt 1–8'],
+      ['Create a new layout', 'Option or Alt N'],
+      ['Close a menu or dialog', 'Esc'],
+    ]);
     act(() => q<HTMLButtonElement>('[aria-label="Close keyboard shortcuts"]')!.click());
     expect(testId('perps-shortcuts')).toBeNull();
   });
