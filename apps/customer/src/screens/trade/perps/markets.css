@@ -118,6 +118,13 @@
   padding-block: 0.25rem;
 }
 
+/* On a phone each row is a grid (the kit's phone rule): it grows with a name that wraps, never spilling into the next. */
+@container room (max-width: 599px) {
+  .pdm-table .lt-table tbody tr {
+    block-size: auto;
+  }
+}
+
 /* "+ Add" at the foot, a 41px row. */
 .pdm-add {
   align-self: flex-start;
