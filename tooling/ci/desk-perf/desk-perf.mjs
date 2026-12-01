@@ -31,18 +31,18 @@ import { pathToFileURL } from 'node:url';
 import { BUSY_PATHS, busyAnswer } from './busy-feed.mjs';
 
 /** How many times each side is measured. */
-export const TRIALS = 5;
+const TRIALS = 5;
 /** Head fails above this many times base. */
-export const RATIO = 1.5;
+const RATIO = 1.5;
 /** The least base each number is judged against, in ms: below these the difference is the machine's noise. */
-export const FLOORS = { firstDataMs: 1000, longTaskMs: 250, frameP95Ms: 2 * (1000 / 60) };
+const FLOORS = { firstDataMs: 1000, longTaskMs: 250, frameP95Ms: 2 * (1000 / 60) };
 /** How long the busy feed is measured, after a warm-up that lets every read reach the faster pace. */
-export const BUSY_MS = 10_000;
-export const WARM_MS = 2_000;
+const BUSY_MS = 10_000;
+const WARM_MS = 2_000;
 /** How much faster the desk's reads come under the busy feed: its 2 s venue reads every 100 ms. */
-export const SPEED = 20;
+const SPEED = 20;
 /** The planted fault: this long a busy loop in each book update. */
-export const PLANT_MS = 100;
+const PLANT_MS = 100;
 const VIEWPORT = { width: 1440, height: 900 };
 const METRICS = [
   ['firstDataMs', 'first data (ms)'],
@@ -63,7 +63,7 @@ export const percentile = (xs, p) => {
 };
 
 /** Each number's median over its trials. */
-export const summary = (trials) => Object.fromEntries(METRICS.map(([k]) => [k, median(trials.map((t) => t[k]))]));
+const summary = (trials) => Object.fromEntries(METRICS.map(([k]) => [k, median(trials.map((t) => t[k]))]));
 
 /**
  * Head against base, from `pairs` of trials measured one after the other ({ base, head }, each a trial's numbers): per
@@ -83,7 +83,7 @@ export function verdict(pairs) {
 
 const round = (x) => (Number.isFinite(x) ? Math.round(x * 10) / 10 : x);
 
-export function table({ rows }) {
+function table({ rows }) {
   return rows
     .map(
       (r) =>
