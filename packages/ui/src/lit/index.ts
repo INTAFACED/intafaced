@@ -22,6 +22,10 @@ export * from './components/controls.js';
 export { asOfIso, formatAsOf } from '../components/freshness.js';
 export { heldStateOf, totalFreshness, type HeldState } from '../components/freshness.js';
 export { useFreshnessClock } from '../components/use-freshness-clock.js';
+/** Hide balances: the switch every money figure in the kit reads (`Amount`, `HeroFigure`). */
+export { HideBalancesProvider, useHideBalances } from '../components/numbers.js';
+/** The brand: mark, wordmark, lockups and the iris (CSS: `@intafaced/ui/brand.css`). */
+export { BrandBar, BrandIris, BrandLockup, BrandMark, BrandWordmark } from '../brand/brand.js';
 export { GridTable, type GridColumn, type GridTableProps } from './components/grid-table.js';
 export { FreshnessTag, type FreshnessTagProps } from './components/freshness-tag.js';
 export { SearchField, type SearchFieldProps } from './components/search-field.js';
