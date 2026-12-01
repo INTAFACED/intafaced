@@ -40,6 +40,10 @@
 .hm .lt-page-grid[data-home-look='b'] .hm-rail-sec + .hm-rail-sec {
   border-block-start: 1px solid var(--lit-line);
 }
+.hm .lt-page-grid:is([data-home-look='b'], [data-home-look='c']) .hm-rail-head > a {
+  flex: none;
+  white-space: nowrap;
+}
 .hm .lt-page-grid[data-home-look='b'] .hm-side > .hm-rail-foot {
   padding: 0;
   border: 0;
@@ -47,7 +51,7 @@
 @container lt-page (min-width: 64rem) {
   .hm .lt-page-grid[data-home-look='b'] {
     grid-template-columns: minmax(0, 1fr);
-    max-inline-size: 64rem;
+    max-inline-size: 72rem;
     inline-size: 100%;
     margin-inline: auto;
     gap: var(--lit-gap-section);
@@ -60,7 +64,7 @@
   }
   .hm .lt-page-grid[data-home-look='b'] .hm-side {
     display: block;
-    columns: 3 16rem;
+    columns: 3 18rem;
     column-gap: var(--lit-gap-item);
   }
   .hm .lt-page-grid[data-home-look='b'] .hm-side > * {
@@ -114,6 +118,7 @@
 .hm .lt-page-grid[data-home-look='c'] .hm-hero .lt-action {
   flex-direction: row;
   gap: 0.5rem;
+  font-size: var(--lit-type-label-size);
   block-size: 2.75rem;
   padding-block: 0;
   padding-inline: 0.75rem;
@@ -127,6 +132,19 @@
 @container lt-page (min-width: 64rem) {
   .hm .lt-page-grid[data-home-look='c'] {
     grid-template-columns: minmax(19rem, 23rem) minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .hm .lt-page-grid[data-home-look='c'] > .hm-band {
+    align-self: start;
+  }
+  .hm .lt-page-grid[data-home-look='c'] .hm-hero {
+    display: flex;
+    flex-direction: column;
+  }
+  .hm .lt-page-grid[data-home-look='c'] .hm-chart {
+    flex: 1 1 auto;
+    block-size: auto;
+    min-block-size: 10rem;
   }
   .hm .lt-page-grid[data-home-look='c'] > .hm-main {
     display: contents;
@@ -146,7 +164,7 @@
 }
 @container lt-page (min-width: 80rem) {
   .hm .lt-page-grid[data-home-look='c'] {
-    grid-template-columns: minmax(19rem, 23rem) minmax(0, 1fr) minmax(18rem, 22rem);
+    grid-template-columns: minmax(19rem, 23rem) minmax(0, 1fr) minmax(20rem, 24rem);
   }
   .hm .lt-page-grid[data-home-look='c'] .hm-markets {
     grid-row: 2;
