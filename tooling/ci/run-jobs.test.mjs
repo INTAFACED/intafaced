@@ -75,7 +75,10 @@ function strays(files) {
 }
 
 test("no reader asks a run's jobs list by itself (project-state#3258)", () => {
-  const paths = execFileSync('git', ['ls-files', 'tooling/*.mjs', '.github/workflows/*.yml'], { encoding: 'utf8' })
+  const paths = execFileSync('git', ['ls-files', 'tooling/*.mjs', '.github/workflows/*.yml'], {
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  })
     .split('\n')
     .filter((p) => p && !p.endsWith('.test.mjs') && p !== 'tooling/ci/run-jobs.mjs');
   assert.ok(paths.length > 50, 'the scan read the tree');

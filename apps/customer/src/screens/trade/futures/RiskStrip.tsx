@@ -2,7 +2,7 @@ import { displayAmount } from '../../../shared/money';
 import { useBalance } from './desk-view';
 import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 import { futuresVenueCopy } from './venue-copy';
-import { riskOf, type NetAt } from './risk-strip';
+import { riskOf, type NetAt, type Unknown, type WhyUnknown } from './risk-strip';
 
 /**
  * Desk A's strip at the top: open P&L netted at the mark, and what the positions would make or lose if every stop, or every target,
@@ -14,24 +14,27 @@ export function RiskStrip({
   orders,
   quote,
   netAt,
+  whyUnknown,
 }: {
   positions: readonly VenuePosition[];
   orders: readonly VenueOrder[];
   quote: string;
   netAt: NetAt;
+  /** Why a position's after-fee figures are not known, so the strip names the right cause. */
+  whyUnknown?: WhyUnknown;
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
   if (positions.length === 0) return null;
-  const r = riskOf(positions, orders, netAt);
+  const r = riskOf(positions, orders, netAt, whyUnknown);
   const figure = (value: string, testid: string) => (
     <dd data-testid={testid} data-value={value} data-sign={value.startsWith('-') ? 'down' : value === '0' ? 'flat' : 'up'}>
       {shown(`${value.startsWith('-') || value === '0' ? '' : '+'}${displayAmount(value, 2)} ${quote}`)}
     </dd>
   );
-  const unknown = (testid: string) => (
-    <dd data-testid={testid} data-value="">
-      {t('After fees unknown')}
+  const unknown = (testid: string, why: Unknown | null) => (
+    <dd data-testid={testid} data-value="" data-unknown={why ?? 'fees'}>
+      {why === 'history' ? t('After fees unknown history') : t('After fees unknown')}
     </dd>
   );
   return (
@@ -39,7 +42,7 @@ export function RiskStrip({
       <dl>
         <div>
           <dt>{t('Open result')}</dt>
-          {r.open === null ? unknown('venue-risk-open') : figure(r.open, 'venue-risk-open')}
+          {r.open === null ? unknown('venue-risk-open', r.unknownBecause.open) : figure(r.open, 'venue-risk-open')}
         </div>
         <div>
           <dt>{t('If every stop hits')}</dt>
@@ -48,7 +51,7 @@ export function RiskStrip({
               {r.noStop.length === r.count ? t('None set') : t('No stop named', { symbols: r.noStop.join(', ') })}
             </dd>
           ) : r.ifStops === null ? (
-            unknown('venue-risk-stops')
+            unknown('venue-risk-stops', r.unknownBecause.ifStops)
           ) : (
             figure(r.ifStops, 'venue-risk-stops')
           )}
@@ -60,7 +63,7 @@ export function RiskStrip({
               {t('None set')}
             </dd>
           ) : r.ifTargets === null ? (
-            unknown('venue-risk-targets')
+            unknown('venue-risk-targets', r.unknownBecause.ifTargets)
           ) : (
             figure(r.ifTargets, 'venue-risk-targets')
           )}
