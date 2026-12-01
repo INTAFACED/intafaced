@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 // The perp desk's alerts panel and alert dialog: create, edit and delete go through notify-api.ts to svc-notify's own
 // records, with exactly what the person chose; a refusal is named; a bad price sends nothing; signed out, a sign-in link.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, useState as useStateHook } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -40,6 +42,8 @@ const BTC: VenueMarket = {
   mark: { known: true, value: '60000' },
   funding: { known: false },
 };
+
+const ETH: VenueMarket = { ...BTC, symbol: 'ETH-PERP', baseAsset: 'ETH', tickSize: '0.01', mark: { known: true, value: '3000' } };
 
 const row = (patch: Partial<PriceAlert> = {}): PriceAlert => ({
   id: ID,
@@ -102,9 +106,12 @@ afterEach(() => {
 });
 
 /** The desk's frame, as far as the alerts need it: the panel open, and the dialog the panel or the chart opens. */
-function Desk({ panel = true, start = null }: { panel?: boolean; start?: AlertDialogState | null }) {
+function Desk({ panel: open = true, start = null }: { panel?: boolean; start?: AlertDialogState | null }) {
   const [dialog, setDialog] = useStateHook<AlertDialogState | null>(start);
-  return <DeskAlerts market={BTC} panel={panel} closePanel={() => undefined} dialog={dialog} setDialog={setDialog} />;
+  const [panel, setPanel] = useStateHook(open);
+  return (
+    <DeskAlerts market={BTC} perps={[BTC, ETH]} panel={panel} closePanel={() => setPanel(false)} dialog={dialog} setDialog={setDialog} />
+  );
 }
 
 /** Lets each answer's promises run: the fake fetch answers at once, so a few turns of the microtask queue settle it. */
@@ -201,6 +208,9 @@ describe('the perp desk alerts panel', () => {
     await settle();
     expect(host.textContent).toContain('Enter a price above zero');
     expect(posted('notify.createAlert')).toEqual([]);
+    type(field('Target price'), '70000');
+    expect(host.textContent).not.toContain('Enter a price above zero');
+    expect(field('Target price').getAttribute('aria-invalid')).not.toBe('true');
 
     type(field('Market'), 'NOPE-PERP');
     type(field('Target price'), '1.5');
@@ -213,6 +223,42 @@ describe('the perp desk alerts panel', () => {
       { kind: 'price', market: { kind: 'venue', symbol: 'NOPE-PERP' }, direction: 'above', targetPrice: '1.5', condition: 'greater_than' },
     ]);
     expect(q('[data-testid="perps-alert-dialog"] [role="alert"]')?.textContent).toBe('NOPE-PERP is not a market the venue lists.');
+  });
+
+  it('naming another listed market shows its mark, puts an untouched target at it, and steps by its tick (#12086)', async () => {
+    act(() => root.render(<Desk panel={false} start={{ mode: 'create' }} />));
+    await settle();
+    expect(field('Target price').value).toBe('60000');
+    type(field('Market'), 'ETH-PERP');
+    expect(field('Target price').value).toBe('3000');
+    expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 3000');
+    act(() => byLabel('Increase target price')!.click());
+    expect(field('Target price').value).toBe('3000.01');
+    // A target the person set stays theirs when the market changes back; the mark beside it follows the market.
+    type(field('Market'), 'BTC-PERP');
+    expect(field('Target price').value).toBe('3000.01');
+    expect(q('[data-testid="perps-alert-dialog"]')!.textContent).toContain('Mark: 60000');
+  });
+
+  it('closing the editor with Escape gives the keyboard back to the hub, so the next Escape closes the hub (#12088)', async () => {
+    act(() => root.render(<Desk />));
+    await settle();
+    const add = byText('Add alert')!;
+    act(() => {
+      add.focus();
+      add.click();
+    });
+    const dialog = q('[data-testid="perps-alert-dialog"]')!;
+    expect(document.activeElement).toBe(dialog);
+    const escape = () =>
+      act(() => {
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+    escape();
+    expect(q('[data-testid="perps-alert-dialog"]')).toBeNull();
+    expect(q('[data-testid="perps-alerts"]')!.contains(document.activeElement)).toBe(true);
+    escape();
+    expect(q('[data-testid="perps-alerts"]')).toBeNull();
   });
 
   it('says when no alert can fire', async () => {
@@ -240,5 +286,48 @@ describe('stepping a price', () => {
     expect(stepPrice('100', '0.01', -1)).toBe('99.99');
     expect(stepPrice('0.1', '0.1', -1)).toBe('0.1');
     expect(stepPrice('abc', '0.1', 1)).toBe('abc');
+  });
+});
+
+// The dialog's layout is its stylesheet's: a native select never wraps, so the longest trigger must fit its box whole,
+// beside a dropdown indicator, at a computer's width and at a phone's.
+describe('the trigger field', () => {
+  const css = readFileSync(join(process.cwd(), 'src/screens/trade/perps/alerts.css'), 'utf8');
+  const block = (selector: string, from = 0) => {
+    const start = css.indexOf(`${selector} {`, from);
+    expect(start, `${selector} in alerts.css`).toBeGreaterThanOrEqual(0);
+    return css.slice(start, css.indexOf('}', start));
+  };
+  const rem = (body: string, property: string) => {
+    const value = new RegExp(`${property}: ([^;]+);`).exec(body)?.[1] ?? '';
+    return value.split(' ').map((part) => Number(part.replace('rem', '')));
+  };
+
+  it('draws a dropdown indicator at the end of the select, with room kept for it', () => {
+    const mark = block('.pda-form .lt-field::after');
+    expect(mark).toMatch(/content: '';/);
+    expect(mark).toMatch(/background: var\(--lit-text-2\);/);
+    expect(mark).toMatch(/clip-path: polygon\(/);
+    expect(mark).toMatch(/pointer-events: none;/);
+    expect(block('.pda-form .lt-field > select')).toMatch(/padding-inline-end: /);
+  });
+
+  it('on a computer, leaves the select room for the longest trigger, words and indicator whole', () => {
+    // "Crosses down through target price", the longest, is 192px at the dialog's 14px Manrope (measured in Chromium,
+    // 1 Dec): 12rem, plus the select's start padding (0.75rem) and the indicator's room (1.75rem).
+    const longest = 12 + 0.75 + 1.75;
+    const dialog = rem(block('.pda-dialog', css.indexOf('/* The dialog: 25rem')), 'inline-size')[0]!;
+    const [, inlineStart, inlineEnd] = [0, ...rem(block('.pda-form'), 'padding-inline')];
+    const field = block('.pda-form .lit-field-control,\n.pda-form .lt-field');
+    const words = Number(/grid-template-columns: ([\d.]+)rem minmax\(0, 1fr\);/.exec(field)?.[1]);
+    const gap = rem(field, 'column-gap')[0]!;
+    const select = dialog - inlineStart! - inlineEnd! - words - gap;
+    expect(select).toBeGreaterThanOrEqual(longest);
+  });
+
+  it("on a phone, stacks each field so the select takes the dialog's whole width", () => {
+    const narrow = css.indexOf('@container room (max-width: 1023px)');
+    expect(narrow).toBeGreaterThanOrEqual(0);
+    expect(block('.pda-form .lit-field-control,\n  .pda-form .lt-field', narrow)).toMatch(/grid-template-columns: minmax\(0, 1fr\);/);
   });
 });

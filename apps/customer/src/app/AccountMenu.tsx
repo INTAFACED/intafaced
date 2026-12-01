@@ -13,7 +13,7 @@ import { accountMenuCopy } from './account-menu-copy';
 import { isHiddenPath } from './feature-registry';
 import { navigate } from './location';
 import { shellCopy } from './shell-copy';
-import { proCopy } from '../screens/home/pro-copy';
+import { proCopy } from '../features/home/screen/pro-copy';
 import { ShellSwitch } from '../features/protocol/ShellSwitch';
 import { IDENTITY_PROFILE_GET } from '@intafaced/contracts/identity-profile-procedures';
 import { callAs } from '../shared/api';

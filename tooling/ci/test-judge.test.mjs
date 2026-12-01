@@ -69,7 +69,7 @@ test('judged: journey tests and the shared code they run on; not: product code, 
   for (const f of [
     'docs/x.md',
     'services/svc-bank/src/a.ts',
-    'apps/customer/src/screens/home/index.tsx',
+    'apps/customer/src/features/home/screen/index.tsx',
     'tooling/scripts/local-test-world.test.mjs',
     'tooling/scripts/journey-world.test.mjs',
   ])

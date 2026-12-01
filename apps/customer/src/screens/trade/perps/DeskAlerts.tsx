@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Bell, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { Button, ButtonLink, Field, Select } from '@intafaced/ui/lit';
 import type { ApiClient, ApiResult } from '../../../shared/api';
@@ -32,12 +32,15 @@ export type AlertDialogState = { mode: 'create' } | { mode: 'edit'; alert: Price
  */
 export function DeskAlerts({
   market,
+  perps,
   panel,
   closePanel,
   dialog,
   setDialog,
 }: {
   market: VenueMarket;
+  /** The venue's listed perps, so an alert named on another of them shows that market's mark and tick. */
+  perps: readonly VenueMarket[];
   panel: boolean;
   closePanel: () => void;
   dialog: AlertDialogState | null;
@@ -48,7 +51,16 @@ export function DeskAlerts({
   return (
     <div className="pda" data-testid="perps-alerts-layer">
       {userId ? (
-        <SignedIn api={api} userId={userId} market={market} panel={panel} closePanel={closePanel} dialog={dialog} setDialog={setDialog} />
+        <SignedIn
+          api={api}
+          userId={userId}
+          market={market}
+          perps={perps}
+          panel={panel}
+          closePanel={closePanel}
+          dialog={dialog}
+          setDialog={setDialog}
+        />
       ) : (
         <SignedOut
           close={() => {
@@ -90,6 +102,7 @@ function SignedIn({
   api,
   userId,
   market,
+  perps,
   panel,
   closePanel,
   dialog,
@@ -98,6 +111,7 @@ function SignedIn({
   api: ApiClient;
   userId: string;
   market: VenueMarket;
+  perps: readonly VenueMarket[];
   panel: boolean;
   closePanel: () => void;
   dialog: AlertDialogState | null;
@@ -105,6 +119,15 @@ function SignedIn({
 }) {
   const list = useResource((signal) => listAlerts(api, signal), `desk-alerts:${userId}`);
   const [notice, setNotice] = useState<string | null>(null);
+  const hub = useRef<HTMLElement | null>(null);
+  const hubRef = useCallback((el: HTMLElement | null) => {
+    hub.current = el;
+    focusOnOpen(el);
+  }, []);
+  const closeDialogBackToHub = () => {
+    setDialog(null);
+    hub.current?.focus({ preventScroll: true });
+  };
   return (
     <>
       {dialog ? (
@@ -113,11 +136,12 @@ function SignedIn({
           api={api}
           userId={userId}
           market={market}
+          perps={perps}
           state={dialog}
           beside={panel}
-          onClose={() => setDialog(null)}
+          onClose={closeDialogBackToHub}
           onSaved={(words) => {
-            setDialog(null);
+            closeDialogBackToHub();
             setNotice(words);
             list.reload();
           }}
@@ -125,6 +149,7 @@ function SignedIn({
       ) : null}
       {panel ? (
         <AlertsPanel
+          hubRef={hubRef}
           api={api}
           list={list.resource}
           reload={list.reload}
@@ -161,6 +186,7 @@ function HubHead({ close, add }: { close: () => void; add?: () => void }) {
 
 /** The bell's panel: the person's open and paused price alerts, newest first, each with Edit and Delete. */
 function AlertsPanel({
+  hubRef,
   api,
   list,
   reload,
@@ -170,6 +196,7 @@ function AlertsPanel({
   add,
   edit,
 }: {
+  hubRef: (el: HTMLElement | null) => void;
   api: ApiClient;
   list: ListResource;
   reload: () => void;
@@ -203,7 +230,7 @@ function AlertsPanel({
       role="dialog"
       aria-label={t('Alerts')}
       data-testid="perps-alerts"
-      ref={focusOnOpen}
+      ref={hubRef}
       onKeyDown={escape(close)}
       tabIndex={-1}
     >
@@ -282,6 +309,7 @@ function AlertDialog({
   api,
   userId,
   market,
+  perps,
   state,
   beside,
   onClose,
@@ -290,6 +318,7 @@ function AlertDialog({
   api: ApiClient;
   userId: string;
   market: VenueMarket;
+  perps: readonly VenueMarket[];
   state: AlertDialogState;
   beside: boolean;
   onClose: () => void;
@@ -299,14 +328,23 @@ function AlertDialog({
   const editing = state.mode === 'edit' ? state.alert : null;
   const [symbol, setSymbol] = useState(editing ? symbolOf(editing) : market.symbol);
   const [condition, setCondition] = useState<AlertCondition>(editing ? conditionOf(editing) : 'greater_than');
-  const deskMark = market.mark.known ? market.mark.value : null;
-  const [price, setPrice] = useState(editing ? editing.targetPrice : (deskMark ?? ''));
+  const markOf = (name: string) => {
+    const named = name.trim() === market.symbol ? market : perps.find((m) => m.symbol === name.trim());
+    return named?.mark.known ? named.mark.value : null;
+  };
+  const [price, setPrice] = useState(editing ? editing.targetPrice : (markOf(market.symbol) ?? ''));
+  const [targetSetByPerson, setTargetSetByPerson] = useState(editing !== null);
+  const changePrice = (next: string) => {
+    setTargetSetByPerson(true);
+    setPrice(next);
+    if (invalid === 'price') setInvalid(null);
+  };
   const [invalid, setInvalid] = useState<'market' | 'price' | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
-  const onDesk = symbol.trim() === market.symbol;
-  const mark = onDesk ? deskMark : null;
-  const tick = onDesk ? market.tickSize : null;
+  const named = symbol.trim() === market.symbol ? market : perps.find((m) => m.symbol === symbol.trim());
+  const mark = markOf(symbol);
+  const tick = named?.tickSize ?? null;
   async function save() {
     const name = symbol.trim();
     const target = price.trim();
@@ -358,7 +396,12 @@ function AlertDialog({
           readOnly={editing !== null}
           autoComplete="off"
           spellCheck={false}
-          onChange={(event) => setSymbol(event.target.value)}
+          onChange={(event) => {
+            const next = event.target.value;
+            setSymbol(next);
+            if (!targetSetByPerson) setPrice(markOf(next) ?? '');
+            if (invalid === 'market') setInvalid(null);
+          }}
           error={invalid === 'market' ? t('Market required', { symbol: market.symbol }) : undefined}
         />
         <Select
@@ -373,7 +416,7 @@ function AlertDialog({
           inputMode="decimal"
           autoComplete="off"
           value={price}
-          onChange={(event) => setPrice(event.target.value)}
+          onChange={(event) => changePrice(event.target.value)}
           hint={mark ? t('Mark', { price: mark }) : t('Mark unknown')}
           error={invalid === 'price' ? t('Price invalid') : undefined}
           after={
@@ -383,7 +426,7 @@ function AlertDialog({
                   tone="quiet"
                   size="sm"
                   aria-label={t('Increase target price')}
-                  onClick={() => setPrice((p) => stepPrice(p, tick, 1))}
+                  onClick={() => changePrice(stepPrice(price, tick, 1))}
                 >
                   +
                 </Button>
@@ -391,7 +434,7 @@ function AlertDialog({
                   tone="quiet"
                   size="sm"
                   aria-label={t('Decrease target price')}
-                  onClick={() => setPrice((p) => stepPrice(p, tick, -1))}
+                  onClick={() => changePrice(stepPrice(price, tick, -1))}
                 >
                   −
                 </Button>

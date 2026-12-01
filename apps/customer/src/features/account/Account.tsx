@@ -35,7 +35,7 @@ import { VerifyEmail } from './VerifyEmail';
 import { AccountStatus } from './AccountStatus';
 import { EligibilityStatement } from '../money';
 import { accountScreenCopy } from './screen/copy';
-import { useIdentity } from '../../screens/pay/identity-state';
+import { useIdentity } from '../pay';
 import { featureById } from '../../app/feature-registry';
 import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';

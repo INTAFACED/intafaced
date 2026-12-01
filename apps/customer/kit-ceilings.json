@@ -168,7 +168,7 @@
     "apps/customer/src/screens/charts/studies/StudyDialogs.tsx": 7,
     "apps/customer/src/screens/charts/TemplatesMenu.tsx": 8,
     "apps/customer/src/screens/charts/trading/ChartTrading.tsx": 17,
-    "apps/customer/src/screens/home/PayYourself.tsx": 1,
+    "apps/customer/src/features/home/screen/PayYourself.tsx": 1,
     "apps/customer/src/features/money/screen/Activity.tsx": 8,
     "apps/customer/src/features/money/screen/ActivityNote.tsx": 1,
     "apps/customer/src/features/money/screen/StatementPanel.tsx": 2,

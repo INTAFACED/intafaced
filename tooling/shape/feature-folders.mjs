@@ -20,10 +20,8 @@
  * feature's entry. A second run finds nothing to move and nothing to rewrite.
  *
  * WAITING (tooling/shape/waiting-screens.json): the screens that stay in `src/screens/` for now, each with what it waits for. The trading desk's wait for
- * the desk's own rebuild, which moves them. Home, Coin and Pay import from several other features: inside a feature
- * each of those imports goes through the other feature's entry, and today's entries carry their whole feature (Home's
- * page would load the Money and Trade copy catalogs, src/data/core-imports.test.ts; Pay and Coin would load a fifth
- * more script). They move once the entries they read are light.
+ * the desk's own rebuild, which moves them. A screen that moves reads other features through their entries; the build
+ * treats an entry as free of side effects (apps/customer/vite.config.ts, FEATURE_ENTRY), so that costs the page no script.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';

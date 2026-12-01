@@ -1,5 +1,5 @@
 // The only file in this screen that knows where the shared data pieces come from: the data layer in ../../data and the
-// feature registry (same arrangement as screens/home/deps.ts). The old kit's parts the rooms not yet in Volt draw are in
+// feature registry (same arrangement as features/home/screen/deps.ts). The old kit's parts the rooms not yet in Volt draw are in
 // ./ui-deps.ts, so a room in Volt reaches this file without reaching the old kit.
 
 export { fmtAmount, fmtChangeLine, fmtPct, fmtUsd, refusalCopy, useMarkets, useTickers } from '../../../data';

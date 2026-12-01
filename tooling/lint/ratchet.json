@@ -9,6 +9,7 @@
     "garden/no-runtime-swap",
     "garden/no-raw-ledger-post",
     "garden/no-cross-feature-import",
+    "garden/entry-only-reexports",
     "garden/no-raw-stream",
     "garden/no-bank-list"
   ],
