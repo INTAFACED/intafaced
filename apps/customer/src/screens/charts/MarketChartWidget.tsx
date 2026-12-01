@@ -27,7 +27,7 @@ import {
   type PriceBasis,
 } from './chart-style';
 import { chartsCopy } from './copy';
-import { Menu, MenuContent, MenuItem, MenuTrigger, refusalCopy, Skeleton, StateBlock } from './deps';
+import { Menu, refusalCopy, Skeleton, StateBlock } from './deps';
 import { HISTORY_DEPTH, locateDate, useChartHistory, withHistory } from './history';
 import { REPLAY_SPEEDS, replayBars, replayStart, useReplay, type ReplayRefusal, type ReplaySpeed } from './replay';
 import { isStreamInterval, mergeLive, useCandleStream } from './live-candles';
@@ -284,8 +284,7 @@ export const MarketChartWidget = memo(function MarketChartWidget({
   let body: React.ReactNode;
   if (basis === 'mark' && mark.status === 'error')
     body = <StateBlock kind="error" title={t('Couldn’t load the chart')} onRetry={mark.retry} retryLabel={t('Try again')} />;
-  else if (polled.status === 'loading' || (basis === 'mark' && mark.status === 'loading'))
-    body = <Skeleton className="cw-skeleton bg-field" />;
+  else if (polled.status === 'loading' || (basis === 'mark' && mark.status === 'loading')) body = <Skeleton shape="chart" />;
   else if (polled.status === 'empty')
     // Volume is the sum of the market's trades, so a market with no trades has none: the chart says so, as the volume
     // study does on loaded bars with no volume.
@@ -389,19 +388,20 @@ export const MarketChartWidget = memo(function MarketChartWidget({
             </button>
           ))}
           {extraIntervals.length > 0 && (
-            <Menu>
-              <MenuTrigger data-testid="cw-more" className="cw-more" data-active={moreActive || undefined}>
-                {moreActive ? intervalLabel(interval) : t('More intervals')}
-                <span aria-hidden="true"> ▾</span>
-              </MenuTrigger>
-              <MenuContent align="start">
-                {extraIntervals.map((id) => (
-                  <MenuItem key={id} onClick={() => onInterval(id)}>
-                    {intervalLabel(id)}
-                  </MenuItem>
-                ))}
-              </MenuContent>
-            </Menu>
+            <Menu
+              testId="cw-more"
+              size="sm"
+              tone="quiet"
+              align="start"
+              active={moreActive}
+              label={
+                <>
+                  {moreActive ? intervalLabel(interval) : t('More intervals')}
+                  <span aria-hidden="true"> ▾</span>
+                </>
+              }
+              items={extraIntervals.map((id) => ({ key: id, label: intervalLabel(id), onSelect: () => onInterval(id) }))}
+            />
           )}
         </div>
         <div className="cw-chips" role="group" aria-label={t('Chart style')}>

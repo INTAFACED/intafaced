@@ -65,7 +65,7 @@ import { createHash } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 import { z } from 'zod';
 import type { Principal } from '@intafaced/auth';
-import { formatAmount, MoneyError, parseAmount, recipes, userAvailable, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, MoneyError, parseAmount, userAvailable, type Amount } from '@intafaced/ledger-client';
 import type { TradeLedger } from '../trade-ledger.js';
 import type { EngineSubmitRequest, EngineSubmitResult, MatchingClient } from '../spot/matching-client.js';
 import type { LifecycleAdmissionProof } from '../lifecycle-proof.js';
@@ -77,6 +77,7 @@ import { HAIRCUT_CREDIT_SHORT, HAIRCUT_UNSET } from './haircut-credit.js';
 import { checkOpenAdmission, LIMIT_MAX_ORDER, limitAmount, PRETRADE_LIMIT_HTTP_STATUS, resolveAdmissionLimits } from './pretrade-limits.js';
 import { assertDatedFuturesTradable } from './dated-futures.js';
 import { callKey, futuresLossCall, futuresReleaseCall } from './close-calls.js';
+import { futuresOrderApplyCall, futuresOrderHoldCall, futuresOrderReleaseCall } from './margin-recipe-calls.js';
 import { CLEARING_POT_SHORT, isInsufficientFunds, payOrOweProfit } from './futures-payouts.js';
 import type { DerivativesAccessGate } from './derivatives-access.js';
 import { unconfirmedTierRefusal, type RiskTierCrossing } from './risk-tier-confirm.js';
@@ -1686,8 +1687,8 @@ export class MatchedFuturesOrders {
       if (this.deps.openInterest) await this.refuseOverOpenInterestOnRow(row, market);
       if (this.deps.assertCollateralCredit) await this.refuseShortOfCredit(row);
       try {
-        await this.deps.ledger.post(
-          recipes.futuresOrderMarginHold({
+        await this.deps.ledger.postRecipe(
+          futuresOrderHoldCall({
             orderId: row.id,
             userId: row.user_id,
             assetId: row.hold_asset,
@@ -1999,8 +2000,8 @@ export class MatchedFuturesOrders {
     }
 
     if (intent.amount > 0n) {
-      await this.deps.ledger.post(
-        recipes.futuresOrderMarginApply({
+      await this.deps.ledger.postRecipe(
+        futuresOrderApplyCall({
           orderId: intent.order.id,
           userId: intent.order.user_id,
           assetId: intent.order.hold_asset,
@@ -3188,8 +3189,8 @@ export class MatchedFuturesOrders {
     const remainder = holdOf(order) - applied - feeCharged;
     if (remainder <= 0n) return;
     if (remainder === parseAmount(order.released_amount)) return;
-    await this.deps.ledger.post(
-      recipes.futuresOrderMarginRelease({
+    await this.deps.ledger.postRecipe(
+      futuresOrderReleaseCall({
         orderId,
         userId: order.user_id,
         assetId: order.hold_asset,
