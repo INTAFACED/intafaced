@@ -498,6 +498,7 @@ function PayFromPanel({ view: p, reload }: { view: PayFrom; reload: () => void }
     reload();
   }
   const known = (value: string | null, render: (v: string) => string) => (value === null ? t('payFromNotKnown') : render(value));
+  const rateHead = p.settlementAssetId ? t('payFromRateHead', { asset: p.settlementAssetId }) : t('payFromRateHeadNone');
   return (
     <section data-testid="card-pay-from" data-mode={p.custodyMode ?? 'not_known'}>
       <h3>{t('payFromTitle')}</h3>
@@ -505,13 +506,13 @@ function PayFromPanel({ view: p, reload }: { view: PayFrom; reload: () => void }
       <p data-testid="card-pay-from-mode">
         {t('payFromHow')}: {t(p.custodyMode ? PAY_FROM_MODE[p.custodyMode] : 'payFromModeUnknown')}
       </p>
-      <table aria-label={t('payFromAssets')}>
+      <table className="lt-table" aria-label={t('payFromAssets')}>
         <thead>
           <tr>
             <th scope="col">{t('payFromAssetHead')}</th>
             <th scope="col">{t('payFromStateHead')}</th>
             <th scope="col">{t('payFromBalanceHead')}</th>
-            <th scope="col">{p.settlementAssetId ? t('payFromRateHead', { asset: p.settlementAssetId }) : t('payFromRateHeadNone')}</th>
+            <th scope="col">{rateHead}</th>
             <th scope="col">{t('payFromRateTimeHead')}</th>
           </tr>
         </thead>
@@ -520,12 +521,12 @@ function PayFromPanel({ view: p, reload }: { view: PayFrom; reload: () => void }
             const offeredRow = row.state === 'offered';
             return (
               <tr key={row.assetId} data-testid={`card-pay-from-${row.assetId}`} data-state={row.state}>
-                <td>{row.assetId}</td>
-                <td>{t(PAY_FROM_STATE[row.state])}</td>
-                <td data-testid={`card-pay-from-${row.assetId}-balance`}>
+                <td data-label={t('payFromAssetHead')}>{row.assetId}</td>
+                <td data-label={t('payFromStateHead')}>{t(PAY_FROM_STATE[row.state])}</td>
+                <td data-testid={`card-pay-from-${row.assetId}-balance`} data-label={t('payFromBalanceHead')}>
                   {offeredRow ? known(row.partnerBalance, (v) => `${v} ${row.assetId}`) : null}
                 </td>
-                <td data-testid={`card-pay-from-${row.assetId}-rate`}>
+                <td data-testid={`card-pay-from-${row.assetId}-rate`} data-label={rateHead}>
                   {offeredRow ? known(row.rate, (v) => `${v} ${p.settlementAssetId ?? ''}`.trim()) : null}
                   {offeredRow && row.rate !== null ? (
                     <span className="lt-hint" data-testid={`card-pay-from-${row.assetId}-rate-estimate`}>
@@ -534,7 +535,7 @@ function PayFromPanel({ view: p, reload }: { view: PayFrom; reload: () => void }
                     </span>
                   ) : null}
                 </td>
-                <td data-testid={`card-pay-from-${row.assetId}-rate-time`}>
+                <td data-testid={`card-pay-from-${row.assetId}-rate-time`} data-label={t('payFromRateTimeHead')}>
                   {offeredRow ? (
                     row.rateAsOf === null ? (
                       t('payFromNotKnown')
