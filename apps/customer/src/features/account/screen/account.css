@@ -218,7 +218,7 @@
   }
   /* Security: the long session list scrolls inside its card; raw IDs stay readable by screen readers only */
   .acct-body .identity-sessions__rows,
-  .acct-body .security__rows {
+  .acct-body [data-testid='security__rows'] {
     position: relative; /* the hidden .identity-sessions__ref spans are absolute: without this they escape the scroller and stretch the page */
   }
   .acct-body .identity-sessions__rows {
@@ -227,7 +227,7 @@
     border-block: 1px solid var(--if-line);
   }
   .acct-body .identity-sessions__ref,
-  .acct-body .security__rows .security__ref {
+  .acct-body [data-testid='security__rows'] [data-testid='security__ref'] {
     position: absolute;
     width: 1px;
     height: 1px;
