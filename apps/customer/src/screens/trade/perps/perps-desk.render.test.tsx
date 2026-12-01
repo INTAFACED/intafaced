@@ -903,6 +903,30 @@ describe('/trade/perps, the chart', () => {
     const lines = mockState.chartLines.at(-1);
     expect(lines).toEqual([{ price: '55000', side: 'buy', title: 'Buy 0.1' }]);
   });
+
+  it("draws the account's chart look: no limit line with limit orders off, a trigger order by its kind, and the high and low", () => {
+    mockState.positions = [];
+    mockState.candles = { 'BTC-PERP': [candle(1, '58000', '58500'), candle(2, '58500', '59000'), candle(3, '59000', '60030')] };
+    const stop: VenueOrder = {
+      ...mockState.orders[0]!,
+      venueOrderId: '10',
+      venueClientOrderId: '0x456',
+      type: 'market',
+      price: '0',
+      trigger: { price: '61000', source: 'mark', role: 'stop', state: 'waiting', triggeredAt: null, failure: null },
+    };
+    mockState.orders = [mockState.orders[0]!, stop];
+    deskState.value = { chart: { orderKinds: { limit: false }, highLow: true } };
+    render(perps());
+    const lines = mockState.chartLines.at(-1)!;
+    expect(lines.map((line) => [line.price, line.title])).toEqual([
+      ['61000', 'Stop market buy 0.1'],
+      ['60030', 'High'],
+      ['58000', 'Low'],
+    ]);
+    expect(lines.find((line) => line.price === '55000')).toBeUndefined();
+    deskState.value = {};
+  });
 });
 
 describe('/trade/perps, the positions, orders and history tabs under the chart', () => {

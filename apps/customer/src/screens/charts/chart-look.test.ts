@@ -1,0 +1,245 @@
+// The chart's drawing settings: each one round-trips through the account's desk settings record, checked by
+// the door's own schema as a second device reads it, and each one changes what the chart library is told to draw.
+import { describe, expect, it } from 'vitest';
+import { DESK_SETTINGS_NAMESPACE, deskSettingsPreferenceSchema } from '@intafaced/contracts/desk-settings-preferences';
+import type { Candle } from '../../data/types';
+import {
+  DEFAULT_CHART_LOOK,
+  chartLookOf,
+  chartLookOptions,
+  compareSeriesLook,
+  crosshairModeOf,
+  drawsOrderKind,
+  highLowOf,
+  mainSeriesLook,
+  orderKindOf,
+  ownSnapOf,
+  pnlPercentOf,
+  studySeriesLook,
+  withChartLook,
+  withoutChartLook,
+  type ChartLook,
+} from './chart-look';
+
+const stored = (value: unknown) =>
+  deskSettingsPreferenceSchema.parse(JSON.parse(JSON.stringify({ namespace: DESK_SETTINGS_NAMESPACE, version: 7, value }))).value!;
+
+const COLOURS = { up: 'rgb(1, 2, 3)', down: 'rgb(4, 5, 6)' };
+const look = (patch: Partial<ChartLook>): ChartLook => ({ ...DEFAULT_CHART_LOOK, ...patch });
+
+/** Every setting, a value that is not its default, and what that value makes the chart draw differently. */
+const CASES: Array<{ name: string; patch: Partial<ChartLook>; drawn: (l: ChartLook) => unknown; expected: unknown }> = [
+  {
+    name: 'zoom',
+    patch: { zoom: 'right' },
+    drawn: (l) => chartLookOptions(l, true, 'bars').timeScale,
+    expected: { rightBarStaysOnScroll: true },
+  },
+  { name: 'snap', patch: { snap: true, snapTo: 'close' }, drawn: (l) => crosshairModeOf(l, 'bars'), expected: 1 },
+  { name: 'snapTo ohlc', patch: { snap: true, snapTo: 'ohlc' }, drawn: (l) => crosshairModeOf(l, 'bars'), expected: 3 },
+  {
+    name: 'snapTo high',
+    patch: { snap: true, snapTo: 'high' },
+    drawn: (l) => [crosshairModeOf(l, 'bars'), ownSnapOf(l, 'bars')],
+    expected: [0, 'high'],
+  },
+  { name: 'snapTo low', patch: { snap: true, snapTo: 'low' }, drawn: (l) => ownSnapOf(l, 'bars'), expected: 'low' },
+  {
+    name: 'gridMode vertical',
+    patch: { gridMode: 'vertical' },
+    drawn: (l) => chartLookOptions(l, true, 'bars').grid,
+    expected: { vertLines: { visible: true }, horzLines: { visible: false } },
+  },
+  {
+    name: 'gridMode horizontal',
+    patch: { gridMode: 'horizontal' },
+    drawn: (l) => chartLookOptions(l, true, 'bars').grid,
+    expected: { vertLines: { visible: false }, horzLines: { visible: true } },
+  },
+  { name: 'highLow', patch: { highLow: true }, drawn: (l) => l.highLow, expected: true },
+  {
+    name: 'mainMarkers',
+    patch: { mainMarkers: false },
+    drawn: (l) => mainSeriesLook(l, 'BTC-PERP', null),
+    expected: { priceLineVisible: false, lastValueVisible: false, title: '' },
+  },
+  {
+    name: 'mainPriceLine',
+    patch: { mainPriceLine: false },
+    drawn: (l) => mainSeriesLook(l, 'BTC-PERP', null).priceLineVisible,
+    expected: false,
+  },
+  {
+    name: 'mainPriceLabel',
+    patch: { mainPriceLabel: false },
+    drawn: (l) => mainSeriesLook(l, 'BTC-PERP', null).lastValueVisible,
+    expected: false,
+  },
+  { name: 'mainName', patch: { mainName: true }, drawn: (l) => mainSeriesLook(l, 'BTC-PERP', null).title, expected: 'BTC-PERP' },
+  {
+    name: 'compareMarkers',
+    patch: { compareMarkers: false },
+    drawn: (l) => compareSeriesLook(l, 'ETH-PERP'),
+    expected: { priceLineVisible: false, lastValueVisible: false, title: '' },
+  },
+  {
+    name: 'comparePriceLine',
+    patch: { comparePriceLine: true },
+    drawn: (l) => compareSeriesLook(l, 'ETH-PERP').priceLineVisible,
+    expected: true,
+  },
+  {
+    name: 'comparePriceLabel',
+    patch: { comparePriceLabel: false },
+    drawn: (l) => compareSeriesLook(l, 'ETH-PERP').lastValueVisible,
+    expected: false,
+  },
+  { name: 'compareName', patch: { compareName: false }, drawn: (l) => compareSeriesLook(l, 'ETH-PERP').title, expected: '' },
+  {
+    name: 'studyMarkers',
+    patch: { studyMarkers: true, studyLastLine: true },
+    drawn: (l) => studySeriesLook(l),
+    expected: { priceLineVisible: true, lastValueVisible: false },
+  },
+  {
+    name: 'studyLastLine',
+    patch: { studyMarkers: true, studyLastLine: true },
+    drawn: (l) => studySeriesLook(l).priceLineVisible,
+    expected: true,
+  },
+  {
+    name: 'studyLastLabel',
+    patch: { studyMarkers: true, studyLastLabel: true },
+    drawn: (l) => studySeriesLook(l).lastValueVisible,
+    expected: true,
+  },
+  { name: 'openOrders', patch: { openOrders: false }, drawn: (l) => drawsOrderKind(l, 'limit'), expected: false },
+  {
+    name: 'orderKinds',
+    patch: { orderKinds: { ...DEFAULT_CHART_LOOK.orderKinds, stopLimit: false } },
+    drawn: (l) => [drawsOrderKind(l, 'stopLimit'), drawsOrderKind(l, 'stopMarket')],
+    expected: [false, true],
+  },
+  { name: 'openPositions', patch: { openPositions: false }, drawn: (l) => l.openPositions, expected: false },
+  { name: 'pnlUnit', patch: { pnlUnit: 'percent' }, drawn: (l) => l.pnlUnit, expected: 'percent' },
+  { name: 'stackLabels', patch: { stackLabels: false }, drawn: (l) => l.stackLabels, expected: false },
+  {
+    name: 'candleBody',
+    patch: { candleBody: false },
+    drawn: (l) => mainSeriesLook(l, 'BTC-PERP', COLOURS),
+    expected: expect.objectContaining({ upColor: 'transparent', downColor: 'transparent' }),
+  },
+  {
+    name: 'candleBorder',
+    patch: { candleBorder: true },
+    drawn: (l) => mainSeriesLook(l, 'BTC-PERP', COLOURS),
+    expected: expect.objectContaining({ borderVisible: true, borderUpColor: COLOURS.up, borderDownColor: COLOURS.down }),
+  },
+  { name: 'candleWick', patch: { candleWick: false }, drawn: (l) => mainSeriesLook(l, 'BTC-PERP', COLOURS).wickVisible, expected: false },
+];
+
+describe('each chart drawing setting', () => {
+  it.each(CASES)('$name round-trips through the account and changes what the chart draws', ({ patch, drawn, expected }) => {
+    const kept = stored(withChartLook({ orders: { perpetual: { timeInForce: 'GTC' } }, chart: { gridLines: false } }, patch));
+    const read = chartLookOf(kept);
+    expect(read).toEqual(look(patch));
+    expect(kept.orders).toEqual({ perpetual: { timeInForce: 'GTC' } });
+    expect(kept.chart?.gridLines).toBe(false);
+    expect(drawn(read)).toEqual(expected);
+    expect(drawn(DEFAULT_CHART_LOOK)).not.toEqual(expected);
+  });
+
+  it('covers every setting the account keeps', () => {
+    const named = new Set(CASES.flatMap((c) => Object.keys(c.patch)));
+    expect([...named].sort()).toEqual(Object.keys(DEFAULT_CHART_LOOK).sort());
+  });
+
+  it('reads an empty record, or none, as the chart drawn by default', () => {
+    expect(chartLookOf({})).toEqual(DEFAULT_CHART_LOOK);
+    expect(chartLookOf(stored(null) ?? {})).toEqual(DEFAULT_CHART_LOOK);
+    expect(chartLookOptions(DEFAULT_CHART_LOOK, true, 'bars')).toEqual({
+      crosshair: { mode: 0 },
+      grid: { vertLines: { visible: true }, horzLines: { visible: true } },
+      timeScale: { rightBarStaysOnScroll: false },
+    });
+    expect(mainSeriesLook(DEFAULT_CHART_LOOK, 'BTC-PERP', COLOURS)).toEqual({
+      priceLineVisible: true,
+      lastValueVisible: true,
+      title: '',
+      upColor: COLOURS.up,
+      downColor: COLOURS.down,
+      borderVisible: false,
+      borderUpColor: COLOURS.up,
+      borderDownColor: COLOURS.down,
+      wickVisible: true,
+    });
+  });
+
+  it('an order kind set alone keeps the other kinds the account holds', () => {
+    const one = stored(withChartLook({}, { orderKinds: { market: false } }));
+    const two = stored(withChartLook(one, { orderKinds: { limit: false } }));
+    expect(two.chart?.orderKinds).toEqual({ market: false, limit: false });
+    expect(chartLookOf(two).orderKinds).toEqual({ market: false, limit: false, stopMarket: true, stopLimit: true, trailingStop: true });
+  });
+
+  it("a page's reset forgets its settings and keeps the others", () => {
+    const set = stored(withChartLook({}, { zoom: 'right', highLow: true, orderKinds: { limit: false } }));
+    const reset = stored(withoutChartLook(set, ['zoom', 'orderKinds']));
+    expect(chartLookOf(reset)).toEqual(look({ highLow: true }));
+  });
+
+  it('the door refuses a value outside its list and an unknown setting', () => {
+    const at = (chart: unknown) => () => stored({ chart });
+    expect(at({ snapTo: 'middle' })).toThrow();
+    expect(at({ gridMode: 'diagonal' })).toThrow();
+    expect(at({ zoom: 'left' })).toThrow();
+    expect(at({ pnlUnit: 'bps' })).toThrow();
+    expect(at({ orderKinds: { iceberg: true } })).toThrow();
+    expect(at({ candleColour: 'red' })).toThrow();
+    expect(at({ highLow: 'yes' })).toThrow();
+  });
+});
+
+describe('what the settings are drawn from', () => {
+  const bar = (h: string, l: string): Candle => ({ t: 0, o: l, h, l, c: h, v: '1', filled: false });
+
+  it('high and low are the highest high and the lowest low, as the venue wrote them', () => {
+    expect(highLowOf([bar('60100.5', '59000'), bar('60200', '58999.75'), bar('60150', '59100')])).toEqual({
+      high: '60200',
+      low: '58999.75',
+    });
+    expect(highLowOf([])).toBeNull();
+  });
+
+  it('a line series has only its close: every snap target snaps there, and none is set by the chart itself', () => {
+    for (const snapTo of ['open', 'high', 'low', 'ohlc', 'close'] as const) {
+      expect(crosshairModeOf(look({ snap: true, snapTo }), 'line')).toBe(1);
+      expect(ownSnapOf(look({ snap: true, snapTo }), 'line')).toBeNull();
+    }
+    expect(crosshairModeOf(look({ snap: false, snapTo: 'ohlc' }), 'bars')).toBe(0);
+  });
+
+  it('gridlines off draws none in any direction', () => {
+    expect(chartLookOptions(look({ gridMode: 'vertical' }), false, 'bars').grid).toEqual({
+      vertLines: { visible: false },
+      horzLines: { visible: false },
+    });
+  });
+
+  it("names each open order's kind from its type and trigger", () => {
+    expect(orderKindOf({ type: 'limit' })).toBe('limit');
+    expect(orderKindOf({ type: 'market' })).toBe('market');
+    expect(orderKindOf({ type: 'market', trigger: { role: 'stop_loss' } })).toBe('stopMarket');
+    expect(orderKindOf({ type: 'limit', trigger: { role: 'take_profit' } })).toBe('stopLimit');
+    expect(orderKindOf({ type: 'stop_limit' })).toBe('stopLimit');
+    expect(orderKindOf({ type: 'trailing_stop' })).toBe('trailingStop');
+  });
+
+  it("writes the open P&L as a percent of the entry value, to two places, and none when it can't be known", () => {
+    expect(pnlPercentOf('500', '96000', '0.5')).toBe('1.04');
+    expect(pnlPercentOf('-500', '96000', '-0.5')).toBe('-1.04');
+    expect(pnlPercentOf('0', '96000', '1')).toBe('0.00');
+    expect(pnlPercentOf(null, '96000', '1')).toBeNull();
+    expect(pnlPercentOf('5', '0', '1')).toBeNull();
+  });
+});

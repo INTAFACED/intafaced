@@ -148,6 +148,7 @@ afterEach(() => {
 const layers = (patch: Partial<DeskParts['chartLayers']> = {}): DeskParts['chartLayers'] => ({
   orders: undefined,
   lines: [],
+  orderLines: [],
   owner: OWNER,
   position: LONG,
   openOrders: 2,
