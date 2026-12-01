@@ -83,8 +83,13 @@ export function windowOf(from: string, to: string): { from?: string; to?: string
 }
 export const windowProblem = (from: string, to: string) => Boolean(from && to && from > to);
 
+/**
+ * The filters a job was asked with, as text: a stored job's (its asset id branded) or the form's before it is sent.
+ */
+export type JobFilters = { from?: string; to?: string; status?: string; assetId?: string };
+
 /** What a job covers, for a list: the days (end shown as the last included day), the status and the asset. */
-export function rangeParts(job: Pick<ExportJob, 'filters'>): {
+export function rangeParts(job: { filters: JobFilters }): {
   from: string | null;
   to: string | null;
   status: string | null;

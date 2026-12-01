@@ -70,7 +70,7 @@ const messages = {
   'Fee tier': 'Fee tier',
   'Not read': 'Not read',
   'Fee tier no wallet': 'With your first trade',
-  'Fee line {taker} {days}': 'Each trade: {taker} venue taker fee. Traded in the last {days} days:',
+  'Fee line {spot} {perp} {days}': 'Venue taker fee: {spot} on spot, {perp} on perpetuals. Traded in the last {days} days:',
   'Step label register': 'Account',
   'Step label verify': 'Verified',
   'Step label secure': 'Secured',

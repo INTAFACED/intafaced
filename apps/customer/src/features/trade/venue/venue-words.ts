@@ -9,6 +9,7 @@ import { useSession } from '../../session';
 import { venueApi, type VenueApi } from '../venue-api';
 import { venueCopy } from './venue-copy';
 import type { ActionResult } from './VenueKit';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type T = ReturnType<typeof venueCopy.useCopy>['t'];
 
@@ -27,7 +28,7 @@ export function useAsOfText(): (iso: string) => string {
         // The setting is a choice ('device', 'UTC', 'UTC+8'), not a zone name: the device's own clock unless one was
         // picked, which is then named (Intl refuses 'device', and the raw ISO string used to show in its place).
         const zone = timeZone === 'UTC' ? 'UTC' : timeZone === 'UTC+8' ? 'Etc/GMT-8' : undefined;
-        text = new Intl.DateTimeFormat('en-GB', { timeZone: zone, dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(iso));
+        text = dateTimeFormatter({ timeZone: zone, dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(new Date(iso));
         if (zone) text = `${text} ${timeZone}`;
       } catch {
         text = iso;
@@ -66,6 +67,8 @@ export function outcomeText(t: T, result: ActionResult): string {
     case 'refused':
       // The same client order id with a changed order (J-cex-spot-02 #5): refused at prepare, so nothing was signed.
       if (result.code === 'idempotency.conflict') return t('Outcome id conflict');
+      // Our door holds a new order until the email is proved (J-identity-01 #8): our refusal, never the venue's.
+      if (result.code === 'trade.email_proof_required') return t('Outcome email proof');
       return result.beforeWallet && /step_up/.test(result.code ?? '')
         ? t('Outcome step up', { detail: result.message })
         : t('Outcome refused', { detail: result.message });

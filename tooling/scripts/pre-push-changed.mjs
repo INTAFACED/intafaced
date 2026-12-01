@@ -13,6 +13,10 @@
  *   recorded calls, ui tokens, ops-desk catalog: the one test file, after the turbo-cached build its
  *                       package's tests need                                       the Tests job
  *   render record       render.compare.tsx, only on the parts the change most likely redraws (at most MAX_PARTS)
+ *   tooling tests       each changed tooling test file, and each changed tooling/**\/x.mjs's own x.test.mjs  the tooling-tests gate
+ *   bug test            a fix/<n> push for a `bug` issue that adds or changes no test file (file names only)  Bug test on the base
+ * The last two are #11485: over 24 hours to 29 Nov, 19 PR runs failed the tooling-tests gate and 8 failed the bug test
+ * for want of a test file, each a CI round for what is known here in seconds.
  * The lint ratchet, the wire replay, the journey-file scans and the size count stay in the hook itself. No typecheck and
  * no full test run: the box's CPU is why #9599 took them out, and CI's Typecheck and Tests jobs run them.
  *
@@ -20,12 +24,15 @@
  *   exit 1  a check failed: its output is printed, then the command that fixes it
  *
  *   node tooling/scripts/pre-push-changed.mjs [--base <commit>] [--limit <seconds>] [--refusals <file>] [--build-after <file>]
+ *                                             [--branches "<branch> ..."]
+ *   --branches names the branches the push sends (the hook's remote refs; else the checked-out branch): a `fix/<n>` one
+ *   is read for the bug test, its issue's labels asked of GitHub with `gh` only when the change holds no test file.
  *   --refusals writes the name of each check that refused, one a line, for the hook's list at the end.
  *   --build-after holds the turbo build (and the checks that need it) until that file exists: the hook creates it once
  *   its wire replay, which builds with turbo too, is done, so two builds never write the same packages at once. The
  *   checks that build nothing run meanwhile; the ones that wait get the whole limit from when it opens.
  */
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, execFile, execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -35,6 +42,12 @@ const LIMIT_SECONDS = 90;
 /** The render parts one push may compare: each costs about a second, and the first few the module transforms (13 s for one). */
 const MAX_PARTS = 8;
 const RENDER_DIR = 'apps/customer/render-record';
+/**
+ * The test checks' packages, and the vitest each runs from its own folder: `pnpm --filter <pkg> exec` held a 108 MB pnpm
+ * beside every run, and a builder's push must fit its 1.5 GB (project-state#3674).
+ */
+const PACKAGE_DIR = { '@intafaced/customer': 'apps/customer', '@intafaced/ui': 'packages/ui', '@intafaced/admin': 'apps/admin' };
+const VITEST = ['node_modules/.bin/vitest'];
 
 const CODE = /\.(?:ts|tsx|mts|cts|mjs|cjs|js|jsx)$/;
 const TEST = /\.(?:test|spec|node-test|compare)\.[cm]?[jt]sx?$/;
@@ -62,7 +75,7 @@ const under = (files, re) => files.some((f) => re.test(f));
  * The checks this push's changed files call for, each with what it runs and the command that fixes it. Pure: the
  * caller gives the files (all changed, and those still present) and what the repo holds.
  */
-export function plan({ changed, present, formatExts, registries, has }) {
+export function plan({ changed, present, formatExts, registries, has, needsBuild = {}, runsAlone = () => false }) {
   const checks = [];
   const fmt = new RegExp(`\\.(?:${formatExts.join('|')})$`);
   const toFormat = present.filter((f) => fmt.test(f));
@@ -100,7 +113,8 @@ export function plan({ changed, present, formatExts, registries, has }) {
   const vitest = (id, pkg, file, fix, extra = []) => ({
     id,
     build: pkg,
-    cmd: ['pnpm', '--filter', pkg, 'exec', 'vitest', 'run', file, ...extra],
+    cwd: PACKAGE_DIR[pkg],
+    cmd: VITEST.concat('run', file, ...extra),
     fix: `${fix}; check again: pnpm --filter ${pkg} exec vitest run ${file}`,
   });
   if ((customer || contracts) && has('apps/customer/src/app/recorded-calls.test.ts'))
@@ -147,7 +161,41 @@ export function plan({ changed, present, formatExts, registries, has }) {
       render: true,
       fix: 'pnpm --filter @intafaced/customer render:record, then commit the recordings it changes (they are the change in what people see)',
     });
+  const tooling = toolingTestsOf(changed, has, needsBuild).filter((f) => !runsAlone(f));
+  if (tooling.length)
+    checks.push({
+      id: 'tooling tests',
+      cmd: ['node', '--test', '--test-concurrency=1', ...tooling],
+      fix: `make each failing test named above pass (fix the code it checks, or the test if the test is wrong); check again: node --test ${tooling.join(' ')}`,
+    });
   return checks;
+}
+
+/**
+ * The tooling tests a push runs before it goes: each changed `tooling/**\/*.test.mjs`, and each changed (or deleted)
+ * `tooling/**\/x.mjs`'s own `x.test.mjs`, when it is there. The tooling-tests gate runs them all on CI (tooling-tests.mjs);
+ * those that read a build (its NEEDS_BUILD) stay in CI's build job, and the caller leaves out those marked to run alone
+ * (they take the checkout's index lock or fetch into its .git, beside the hook's own fetch).
+ */
+export function toolingTestsOf(changed, has, needsBuild = {}) {
+  const out = new Set();
+  for (const f of changed) {
+    if (!/^tooling\/.*\.mjs$/.test(f) || /(?:^|\/)(?:node_modules|dist|\.turbo)\//.test(f)) continue;
+    const t = f.endsWith('.test.mjs') ? f : f.replace(/\.mjs$/, '.test.mjs');
+    if (has(t) && !(t in needsBuild)) out.add(t);
+  }
+  return [...out].sort();
+}
+
+/**
+ * The refusal CI's Bug test on the base gives before it runs anything (bug-test-base.mjs `verdict`): a fix for a `bug`
+ * issue whose change adds or changes no test file. `changedStatus` is git's `--name-status` against the base; a path is a
+ * test as that job reads it (`isTestPath`, and `kindOf` not null: a test, a journey, a Rust, a forge or a Java test). Null: nothing to refuse.
+ */
+export function bugTestRefusal({ issue, changedStatus, isTestPath, kindOf }) {
+  const tests = changedStatus.filter((c) => c.status !== 'D' && isTestPath(c.path) && kindOf(c.path, '', {}) !== null);
+  if (tests.length) return null;
+  return `this fix for #${issue} adds or changes no test file: CI's Bug test on the base fails it with "this fix for #${issue} adds or changes no test file, so nothing shows it catches the bug".`;
 }
 
 // ── render record: which parts this change most likely redraws ──────────────────────────────────────────────────────
@@ -302,6 +350,60 @@ function run([bin, ...args], { cwd = ROOT, deadline, env }) {
   });
 }
 
+/** The repo `gh` is asked about: origin's GitHub name, else this repo's. */
+function repoOf(git) {
+  try {
+    const m = /github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?$/.exec(git('remote', 'get-url', 'origin').trim());
+    if (m) return m[1];
+  } catch {}
+  return 'INTAFACED/intafaced';
+}
+
+/** An issue as fetch's Response, by `gh api` (the builder's own login), or a throw that bugOf reads as unreadable. */
+const ghIssue = (repo) => (n) =>
+  new Promise((resolve, reject) =>
+    execFile('gh', ['api', `repos/${repo}/issues/${n}`], { timeout: 15_000, encoding: 'utf8' }, (err, stdout, stderr) => {
+      if (err)
+        return reject(
+          new Error(
+            String(stderr || err.message)
+              .trim()
+              .split('\n')[0],
+          ),
+        );
+      resolve({ ok: true, status: 200, json: async () => JSON.parse(stdout) });
+    }),
+  );
+
+/**
+ * The bug test's check, ready-refused, or null: a `fix/<n>` branch whose change holds no test file, for an issue that is
+ * a `bug` (or can't be read: CI's Bug test then runs too, bug-test-base.mjs bugOf). No GitHub call when a test is there.
+ */
+async function bugCheck({ git, has, changedStatus, branches }) {
+  if (!has('tooling/ci/bug-test-base.mjs')) return null;
+  let names = String(branches ?? '')
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!names.length)
+    try {
+      names = [git('symbolic-ref', '--short', 'HEAD').trim()];
+    } catch {}
+  const base = await import('../ci/bug-test-base.mjs');
+  const candidates = [...new Set(names.flatMap((b) => base.bugCandidates({ headRef: b })))];
+  if (!candidates.length) return null;
+  const seen = bugTestRefusal({ issue: candidates[0], changedStatus, isTestPath: base.isTestPath, kindOf: base.kindOf });
+  if (!seen) return null;
+  const issue = await base.bugOf(candidates, ghIssue(repoOf(git)), (line) =>
+    console.log(`changed-file checks: bug test: ${line} (as CI's Bug test on the base does)`),
+  );
+  if (!issue) return null;
+  return {
+    id: 'bug test',
+    refused: bugTestRefusal({ issue, changedStatus, isTestPath: base.isTestPath, kindOf: base.kindOf }),
+    fix: `add the test that fails on the code before this fix, beside the code it checks (a *.test.* file, a journey or a Rust test), in this push; the Bug test on the base runs it there. Check again: node tooling/scripts/pre-push-changed.mjs`,
+  };
+}
+
 async function main() {
   const flag = (name) => {
     const at = process.argv.indexOf(name);
@@ -313,10 +415,16 @@ async function main() {
   let base;
   let changed;
   let present;
+  let changedStatus;
   try {
     base = flag('--base') ?? git('merge-base', 'origin/main', 'HEAD').trim();
     changed = git('diff', '--name-only', '--no-renames', base, 'HEAD').split('\n').filter(Boolean);
     present = git('diff', '--name-only', '--no-renames', '--diff-filter=ACMR', base, 'HEAD').split('\n').filter(Boolean);
+    changedStatus = git('diff', '--name-status', '--no-renames', base, 'HEAD')
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => l.split('\t'))
+      .map(([status, path]) => ({ status: status[0], path }));
   } catch {
     console.log('changed-file checks: git cannot say what this push changes; left to CI');
     return 0;
@@ -324,6 +432,8 @@ async function main() {
   if (!changed.length) return 0;
   const has = (f) => existsSync(join(ROOT, f));
   const readJson = (f) => JSON.parse(readFileSync(join(ROOT, f), 'utf8'));
+  // The tooling-tests gate's own lists and the bug test's own reading of a path, from their files (a planted repo may lack them).
+  const toolingGate = has('tooling/scripts/tooling-tests.mjs') ? await import('./tooling-tests.mjs') : null;
   const packages = has('packages') ? readdirSync(join(ROOT, 'packages')).filter((d) => has(`packages/${d}/package.json`)) : [];
   const checks = plan({
     changed,
@@ -331,13 +441,19 @@ async function main() {
     formatExts: has('package.json') ? formatExtensions(readJson('package.json').scripts?.['format:check']) : [],
     registries: registriesOf(packages.map((d) => ({ dir: `packages/${d}`, json: readJson(`packages/${d}/package.json`) }))),
     has,
+    needsBuild: toolingGate?.NEEDS_BUILD ?? {},
+    runsAlone: (f) => Boolean(toolingGate?.runsAlone(readFileSync(join(ROOT, f), 'utf8'))),
   });
+  const bug = await bugCheck({ git, has, changedStatus, branches: flag('--branches') });
+  if (bug) checks.push(bug);
   if (!checks.length) return 0;
 
   const started = Date.now();
   const deadline = started + limitSeconds * 1000;
   const env = { ...process.env };
   for (const k of ['WIRE_REPLAY_WRITE', 'RENDER_RECORD', 'NODE_TEST_CONTEXT']) delete env[k];
+  // git hands its hook the pushing repo (GIT_DIR and the like); a test that makes its own repo would act on this one.
+  for (const k of Object.keys(env)) if (k.startsWith('GIT_') && k !== 'GIT_EXEC_PATH') delete env[k];
   console.log(`changed-file checks: ${checks.map((c) => c.id).join(', ')}; limit ${limitSeconds}s`);
 
   // The packages the test checks import, from turbo's cache when main's (about a second); a changed package builds here.
@@ -355,9 +471,11 @@ async function main() {
         });
       })()
     : Promise.resolve({ verdict: 'pass', out: '' });
+  let tests = Promise.resolve();
   const results = await Promise.all(
     checks.map(async (c) => {
       const t0 = Date.now();
+      if (c.refused) return { c, verdict: 'fail', out: c.refused, took: 0 };
       if (c.build) {
         const b = await built;
         if (b.verdict !== 'pass') return { c, ...b, out: `the packages its test reads did not build:\n${b.out}`, took: 0 };
@@ -367,20 +485,13 @@ async function main() {
         const parts = renderPlan(git, base, changed);
         c.name = c.id;
         c.id = `render record (${parts.length ? parts.join(' ') : 'stale recordings only'})`;
-        cmd = [
-          'pnpm',
-          '--filter',
-          '@intafaced/customer',
-          'exec',
-          'vitest',
-          'run',
-          '--config',
-          'vitest.render.config.ts',
-          '-t',
-          renderPattern(parts),
-        ];
+        c.cwd = PACKAGE_DIR['@intafaced/customer'];
+        cmd = VITEST.concat('run', '--config', 'vitest.render.config.ts', '-t', renderPattern(parts));
       }
-      const r = await run(cmd, { cwd: c.cwd, deadline: c.build ? buildDeadline : deadline, env });
+      // The test checks run one after another: each is a vitest with its own workers, and side by side with knip they
+      // took a push past 1.4 GB (project-state#3674). The checks that build nothing still run beside them.
+      const go = () => run(cmd, { cwd: c.cwd, deadline: c.build ? buildDeadline : deadline, env });
+      const r = c.build ? await (tests = tests.then(go, go)) : await go();
       return { c, ...r, took: Math.round((Date.now() - t0) / 1000) };
     }),
   );

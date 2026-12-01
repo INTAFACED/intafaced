@@ -97,7 +97,7 @@ const commerce = new CommerceService(sql, vendors, ledger, {
 });
 const perpProposals = new PerpProposalService(sql, vendors);
 const actionApprovals = env.IDENTITY_URL
-  ? createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET)
+  ? createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey)
   : unwiredApprovalConsumer();
 const reviews = new ReviewsService(sql);
 // Signals (J-copy-bots-otc-22): the owner's provider criteria and the provider's own fills in svc-trade. Blank criteria

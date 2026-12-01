@@ -2209,6 +2209,37 @@ fn a_lost_payout_reply_keeps_the_debit_and_says_the_outcome_is_unknown_the_retry
 }
 
 #[test]
+fn a_debited_send_whose_reply_was_lost_is_still_recovered_by_its_key_after_the_recipient_is_removed()
+ {
+    let Some(db) = env() else { return };
+    let ports = live_global().scripted(vec![
+        Reply::Lost,
+        Reply::Answer(accepted("payout-recovered", "sent")),
+    ]);
+    let r = ready(&db, ports.clone());
+    r.send().refused("bank.global_outcome_unknown");
+    assert_eq!(r.b.balance(), "90");
+
+    call(
+        &r.b,
+        USER,
+        WRITE,
+        "global.recipients.remove",
+        &Json::obj([
+            ("recipientId", Json::str(s(&r.body, "recipientId"))),
+            ("idempotencyKey", Json::str("remove-after-lost-reply")),
+        ]),
+    )
+    .ok();
+
+    // The retry the refusal asks for finds the recorded send and asks the rail, never the address book.
+    assert_eq!(s(&r.send().ok(), "status"), "sent");
+    assert_eq!(ports.calls(), 2);
+    assert_eq!(r.b.ledger.rail().len(), 1);
+    assert_eq!(r.b.balance(), "90");
+}
+
+#[test]
 fn a_refused_payout_whose_return_cannot_be_posted_stays_open_as_unknown_and_the_retry_returns_the_money_once()
  {
     let Some(db) = env() else { return };
@@ -2266,4 +2297,45 @@ fn an_accepted_payout_with_no_usable_reference_or_status_is_unknown_not_sent_the
         let (status, _, _, provider) = r.row();
         assert_eq!((status.as_str(), provider), ("submitted", None));
     }
+}
+
+/// #10267: a page's cursor holds its last row's time to the millisecond, so an older send in that same millisecond is
+/// the next page's first row, never skipped.
+#[test]
+fn global_cursor_keeps_older_sends_in_the_same_millisecond() {
+    let Some(db) = env() else { return };
+    let r = ready(&db, live_global());
+    let older = id_of(&r.send().ok());
+    let next_body = with_field(&r.body, "idempotencyKey", Json::str("send-next-page"));
+    let newer = id_of(&send(&r.b, USER, &next_body).ok());
+
+    let mut sql = r.b.sql();
+    for (id, stamp) in [
+        (&older, "2026-11-20T12:00:00.123100Z"),
+        (&newer, "2026-11-20T12:00:00.123900Z"),
+    ] {
+        sql.execute(
+            "UPDATE bank.global_sends SET created_at = $2::text::timestamptz
+             WHERE id = $1::text::uuid",
+            &[id, &stamp],
+        )
+        .unwrap();
+    }
+
+    let page = |body: &Json| call(&r.b, USER, WRITE, "global.list", body).ok();
+    let ids = |page: &Json| match page.get("items") {
+        Some(Json::Array(rows)) => rows.iter().map(id_of).collect::<Vec<_>>(),
+        _ => panic!("{}", page.compact()),
+    };
+    let first = page(&j(r#"{"limit":1}"#));
+    let second = page(&Json::obj([
+        ("limit", Json::int(1)),
+        ("cursor", first.get("nextCursor").unwrap().clone()),
+    ]));
+    let mut both = ids(&first);
+    both.extend(ids(&second));
+    both.sort();
+    let mut want = vec![older, newer];
+    want.sort();
+    assert_eq!(both, want, "{} then {}", first.compact(), second.compact());
 }

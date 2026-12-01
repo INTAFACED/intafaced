@@ -788,7 +788,7 @@ export class VenueSpotConditionals {
   }
 
   /** The venue's record of one of this conditional's orders, by its key; null when no such order was ever prepared. */
-  private async orderOf(row: SpotConditional, key: string): Promise<VenueOrderByKey | null> {
+  async orderOf(row: Pick<SpotConditional, 'userId'>, key: string): Promise<VenueOrderByKey | null> {
     try {
       return await this.deps.door.orderByKey(engineActor(row.userId, 'none'), key);
     } catch (err) {
@@ -988,9 +988,10 @@ export class VenueSpotConditionals {
   /**
    * One action on the person's venue account signed by the spot-order key, after the person's level, freeze and region
    * are read again. `pending` when the venue has not answered definitely: the same key is sent again on the next pass.
+   * The venue TWAP (venue-algo.ts) sends its slices through here too, under the same key the person approved.
    */
-  private async sendAsAgent(
-    row: SpotConditional,
+  async sendAsAgent(
+    row: Pick<SpotConditional, 'userId' | 'owner' | 'region'>,
     intent: PlaceUserOrderIntent | { kind: 'cancel_order'; symbol: string; clientOrderKey: string },
   ): Promise<{ kind: 'done'; order: UserVenueOrder | null } | { kind: 'refused'; detail: string } | { kind: 'pending' }> {
     if (!this.deps.liveTier) throw new Error('the verification level cannot be read here, so our engine sends no order');

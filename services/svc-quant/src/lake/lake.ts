@@ -188,23 +188,28 @@ export interface CoverageRange {
  * range; anything longer between them, or a failed pass, is a hole. One pass alone covers its own instant.
  */
 export function coverageOf(passes: readonly LakePass[], captureSeconds: number): { ranges: CoverageRange[]; holes: CoverageRange[] } {
-  const ok = passes
-    .filter((p) => p.ok)
-    .map((p) => Date.parse(p.at))
-    .sort((a, b) => a - b);
+  // Every pass in time order, failed ones included: a failed pass between two ok passes breaks the range.
+  // At one instant an ok pass sorts before a failed one, so a failure there still ends the range.
+  const timeline = passes.map((p) => ({ t: Date.parse(p.at), ok: p.ok })).sort((a, b) => a.t - b.t || Number(b.ok) - Number(a.ok));
   const ranges: CoverageRange[] = [];
   const holes: CoverageRange[] = [];
   const limit = 2 * captureSeconds * 1000;
   let start: number | null = null;
   let prev: number | null = null;
-  for (const t of ok) {
-    if (prev !== null && t - prev > limit) {
+  let failedSince = false;
+  for (const { t, ok } of timeline) {
+    if (!ok) {
+      failedSince = prev !== null;
+      continue;
+    }
+    if (prev !== null && (failedSince || t - prev > limit)) {
       ranges.push({ from: new Date(start!).toISOString(), to: new Date(prev).toISOString() });
       holes.push({ from: new Date(prev).toISOString(), to: new Date(t).toISOString() });
       start = t;
     }
     if (start === null) start = t;
     prev = t;
+    failedSince = false;
   }
   if (start !== null && prev !== null) ranges.push({ from: new Date(start).toISOString(), to: new Date(prev).toISOString() });
   return { ranges, holes };

@@ -120,11 +120,22 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
       // refuses wallet.embedded_provider_unset. `LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET=off` on a restart leaves it blank, so
       // that refusal can be seen too (J-wallet-22 #1); `=no-export` sets TEST:test-no-export, the same TEST provider
       // standing in for one whose plan offers no key export (J-wallet-22 #5); `=turnkey` names the owner's provider, reached
-      // through svc-identity, which then holds his keys from the box's sealed file (identity.mjs).
+      // through svc-identity, which then holds his keys from the box's sealed file (identity.mjs). Under it the TEST
+      // provider keeps serving: the wallets made there keep signing there, and svc-identity routes the automated walkers'
+      // new wallets there (LOCAL_STACK_EMBEDDED_WALLET_WALKERS, identity.mjs), so only invited testers' wallets are at the
+      // paid provider. `LOCAL_STACK_PAID_SIGNATURES_PER_MONTH` is the month's ceiling on signatures there (#11567); blank
+      // refuses every one.
       ...(process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'off'
         ? {}
         : process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'turnkey'
-          ? { PROTOCOL_EMBEDDED_WALLET_PROVIDER: 'turnkey', IDENTITY_URL: urlOf('identity') }
+          ? {
+              PROTOCOL_EMBEDDED_WALLET_PROVIDER: 'turnkey',
+              IDENTITY_URL: urlOf('identity'),
+              PROTOCOL_EMBEDDED_WALLET_TEST_URL: `http://127.0.0.1:${PORTS['test-wallet-provider']}`,
+              ...(process.env.LOCAL_STACK_PAID_SIGNATURES_PER_MONTH
+                ? { PROTOCOL_PAID_SIGNATURES_PER_MONTH: process.env.LOCAL_STACK_PAID_SIGNATURES_PER_MONTH }
+                : {}),
+            }
           : {
               PROTOCOL_EMBEDDED_WALLET_PROVIDER:
                 process.env.LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET === 'no-export' ? 'TEST:test-no-export' : 'TEST:test',

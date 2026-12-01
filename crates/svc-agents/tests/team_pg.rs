@@ -29,6 +29,7 @@ use svc_agents::gateway::readiness::ReadyInput;
 use svc_agents::metering::Metering;
 use svc_agents::runtime::holds::{self, HoldError, ReserveInput};
 use svc_agents::runtime::{Rt, Runtime};
+use svc_agents::self_freeze::{Reading, SelfFreezeRead, Unavailable};
 use svc_agents::team::membership::{Member, Membership, TeamMembership};
 use svc_agents::team::runs::TeamRuns;
 use svc_agents::team::store::{GrantInput, PoolInput, ProjectInput, TeamStore};
@@ -111,8 +112,23 @@ impl TeamMembership for FakeTeam {
     }
 }
 
+/// identity's read of the owner's own freeze: open until a test freezes it.
+#[derive(Clone, Default)]
+struct FakeFreeze(Arc<Mutex<bool>>);
+
+impl SelfFreezeRead for FakeFreeze {
+    fn read(&self, _: &str) -> Result<Reading, Unavailable> {
+        Ok(if *self.0.lock().unwrap() {
+            Reading::Frozen { since: None }
+        } else {
+            Reading::Open
+        })
+    }
+}
+
 struct World {
     db: TestDb,
+    freeze: FakeFreeze,
     store: Store,
     team: FakeTeam,
     gateway: GatewaySlice,
@@ -125,12 +141,16 @@ impl World {
         let db = TestDb::new()?;
         db.migrated();
         let store = db::open(&db.url, "svc-agents", 8, false).unwrap();
+        let freeze = FakeFreeze::default();
+        let mut runtime = Runtime::unwired();
+        runtime.self_freeze = Some(Box::new(freeze.clone()));
         let w = World {
+            freeze,
             store,
             team: FakeTeam::new(),
             gateway: GatewaySlice::unwired("IFC"),
             metering: Metering::unwired("IFC", 60),
-            runtime: Runtime::unwired(),
+            runtime,
             db,
         };
         // The three probe sessions `runs.test.ts` links to the business.
@@ -1242,4 +1262,187 @@ fn a_run_session_opens_only_with_the_runner_role_and_the_agents_caps_set_and_clo
     ))[0]
         .get(0);
     assert_eq!(status, "closed");
+}
+
+/// #10105: a team hold counts against the business's balance with every other hold on that business, and never
+/// against the member's personal balance.
+#[test]
+fn team_and_personal_funds_exposure_do_not_bleed_across_payers() {
+    use svc_agents::metering::ports::{Collected, HeldBy, PaymentUnavailable, UsagePayment};
+    use svc_agents::runtime::funds::{FUNDS_READ_DEADLINE_MS, NoBalances, PersonFunds};
+
+    struct FixedPartnerBalance(&'static str);
+    impl UsagePayment for FixedPartnerBalance {
+        fn read(&self, _: &str, _: &str, _: Option<&str>) -> Result<HeldBy, PaymentUnavailable> {
+            Ok(HeldBy::Partner)
+        }
+        fn read_available(
+            &self,
+            _: &str,
+            _: &str,
+            _: Option<&str>,
+        ) -> Result<(HeldBy, Option<String>), PaymentUnavailable> {
+            Ok((HeldBy::Partner, Some(self.0.to_owned())))
+        }
+        fn collect(
+            &self,
+            _: &str,
+            _: &str,
+            _: Amount,
+            _: &str,
+            _: Option<&str>,
+        ) -> Result<Collected, PaymentUnavailable> {
+            Ok(Collected::Refused("unused".to_owned()))
+        }
+    }
+
+    let w = world_or_skip!();
+    w.pool_set("4", &[(ANA, "2"), (BEN, "2")], 1).unwrap();
+    let personal_session = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    w.exec(&format!(
+        "INSERT INTO agents.agent_sessions (id, user_id, agent_id, guardrail, guardrail_version)
+         VALUES ('{personal_session}', '{ANA}', 'probe', '{{\"limits\":{{}}}}', 1)"
+    ));
+
+    let funds = PersonFunds {
+        payment: Box::new(FixedPartnerBalance("1.5")),
+        balances: Box::new(NoBalances),
+        wallets: None,
+        chain: None,
+        deadline_ms: FUNDS_READ_DEADLINE_MS,
+    };
+    let reserve_funded = |user: &str, session: &str, key: &str, amount: &str, team_run: bool| {
+        holds::reserve(
+            w.pool(),
+            &ReserveInput {
+                user_id: user,
+                session_id: session,
+                reservation_key: key,
+                asset_id: "IFC",
+                amount: parse_amount(amount).unwrap(),
+                now: system_now(),
+                agent_cap: Some(parse_amount("100").unwrap()),
+                funds: Some((&funds, "probe")),
+                overage_grace: None,
+                team_run,
+            },
+        )
+    };
+
+    reserve_funded(ANA, ANA_SESSION, "team:ana-1", "1", true).unwrap();
+    let ben_res = reserve_funded(BEN, BEN_SESSION, "team:ben-1", "1", true);
+    assert_eq!(hold_code(ben_res).0, "agents.funds_insufficient");
+    let personal_res = reserve_funded(ANA, personal_session, "personal:ana-1", "1", false);
+    assert!(
+        personal_res.is_ok(),
+        "business hold must not block member's personal balance, got {personal_res:?}"
+    );
+}
+
+// ---- #10104: team runs ask the agent's switches and the owner's own freeze, as `own.session.open` does
+
+fn capped(w: &World, agent: &str) {
+    w.exec(&format!(
+        "UPDATE agents.own_agents SET per_session_cap = 1 WHERE id = '{agent}';
+         INSERT INTO agents.own_agent_limits (owner_id, agent_id, per_call, per_session, per_period, period)
+         VALUES ('{ANA}', '{agent}', 0.5, 1, 5, 'month');"
+    ));
+}
+
+#[test]
+fn team_runs_open_refuses_a_quarantined_or_kind_killed_own_agent() {
+    let w = world_or_skip!();
+    let agent = w.ana_agent();
+    role(&w, ANA, "runner");
+    capped(&w, &agent);
+    w.exec(&format!(
+        "INSERT INTO agents.agent_switches (agent_ref, reason, set_by)
+         VALUES ('own:{agent}', 'TEST quarantine', '{OWNER}');"
+    ));
+    let before = w.rows("SELECT 1 FROM agents.agent_sessions").len();
+    assert_eq!(
+        code(w.runs().open(ANA, BUSINESS, &agent)),
+        "agents.agent.disabled"
+    );
+    assert_eq!(w.rows("SELECT 1 FROM agents.agent_sessions").len(), before);
+
+    w.exec(&format!(
+        "DELETE FROM agents.agent_switches WHERE agent_ref = 'own:{agent}';
+         INSERT INTO agents.agent_kind_switches (kind, reason, set_by)
+         VALUES ('customer_built', 'TEST kind kill', '{OWNER}');"
+    ));
+    assert_eq!(
+        code(w.runs().open(ANA, BUSINESS, &agent)),
+        "agents.agent.disabled"
+    );
+    assert_eq!(w.rows("SELECT 1 FROM agents.agent_sessions").len(), before);
+}
+
+#[test]
+fn team_runs_open_refuses_while_the_owner_has_frozen_themself_or_the_freeze_is_unread() {
+    let w = world_or_skip!();
+    let agent = w.ana_agent();
+    role(&w, ANA, "runner");
+    capped(&w, &agent);
+    let before = w.rows("SELECT 1 FROM agents.agent_sessions").len();
+    *w.freeze.0.lock().unwrap() = true;
+    assert_eq!(
+        code(w.runs().open(ANA, BUSINESS, &agent)),
+        "agents.identity.owner_frozen_self"
+    );
+    assert_eq!(w.rows("SELECT 1 FROM agents.agent_sessions").len(), before);
+
+    let mut x = w.runs();
+    let unwired = Runtime::unwired();
+    x.x.rt = &unwired;
+    assert_eq!(
+        code(x.open(ANA, BUSINESS, &agent)),
+        "agents.identity.owner_freeze_unread"
+    );
+    assert_eq!(w.rows("SELECT 1 FROM agents.agent_sessions").len(), before);
+}
+
+#[test]
+fn a_team_run_on_an_open_session_refuses_once_the_agent_is_switched_off_or_its_owner_frozen() {
+    let w = world_or_skip!();
+    let agent = w.ana_agent();
+    role(&w, ANA, "runner");
+    capped(&w, &agent);
+    let opened = w.runs().open(ANA, BUSINESS, &agent).unwrap();
+    let Some(Json::String(session)) = opened.get("sessionId").cloned() else {
+        panic!()
+    };
+    w.exec(&format!(
+        "INSERT INTO agents.agent_switches (agent_ref, reason, set_by)
+         VALUES ('own:{agent}', 'TEST quarantine', '{OWNER}');"
+    ));
+    assert_eq!(
+        code(
+            w.runs()
+                .run(ANA, BUSINESS, &session, "req-quarantined-1", "TEST")
+        ),
+        "agents.agent.disabled"
+    );
+    w.exec(&format!(
+        "DELETE FROM agents.agent_switches WHERE agent_ref = 'own:{agent}';
+         INSERT INTO agents.agent_kind_switches (kind, reason, set_by)
+         VALUES ('customer_built', 'TEST kind kill', '{OWNER}');"
+    ));
+    assert_eq!(
+        code(
+            w.runs()
+                .run(ANA, BUSINESS, &session, "req-kind-off-1", "TEST")
+        ),
+        "agents.agent.disabled"
+    );
+    w.exec("DELETE FROM agents.agent_kind_switches WHERE kind = 'customer_built';");
+    *w.freeze.0.lock().unwrap() = true;
+    assert_eq!(
+        code(
+            w.runs()
+                .run(ANA, BUSINESS, &session, "req-frozen-1", "TEST")
+        ),
+        "agents.identity.owner_frozen_self"
+    );
+    assert_eq!(w.held(), Amount::ZERO, "nothing is held for a refused run");
 }

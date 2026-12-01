@@ -3,13 +3,13 @@ import { CUBE_VIEWS_V0, evaluateCubeFixtures, filterCubeFactsByDim, listPresentD
 import { ANALYTICS_METRICS_V0 } from './ops-analytics.js';
 
 describe('analytics Slice B — cube views + fixtures', () => {
-  it('maps every v0 metric to a SQL view definition', () => {
+  it('maps every v0 metric to a cube view', () => {
     expect(CUBE_VIEWS_V0).toHaveLength(ANALYTICS_METRICS_V0.length);
     for (const m of ANALYTICS_METRICS_V0) {
       const v = CUBE_VIEWS_V0.find((x) => x.metricId === m.id);
       expect(v, m.id).toBeDefined();
-      expect(v!.sqlView.length).toBeGreaterThan(20);
-      expect(v!.sqlView).toMatch(/VIEW|view|--/);
+      expect(v!.money).toBe(m.money || m.kind === 'amount');
+      expect(Object.keys(v!).sort(), 'a cube view holds no SQL on another service').toEqual(['metricId', 'money']);
     }
   });
 

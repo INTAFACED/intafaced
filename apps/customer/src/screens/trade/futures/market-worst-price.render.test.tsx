@@ -13,14 +13,24 @@ import { VenueFuturesDesk } from './VenueFuturesDesk';
 
 const { ASOF, mockState, preview, bestPrices } = vi.hoisted(() => ({
   ASOF: '2026-11-25T00:00:00Z',
-  mockState: { markets: [], best: { bid: '89990', ask: '90000' } } as {
+  mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] } as {
     markets: VenueMarket[];
     best: { bid: string | null; ask: string | null };
+    /** Contracts whose best-price poll has not answered yet: only the fresh read at review knows their price. */
+    unpolled: string[];
   },
   preview: vi.fn(),
   bestPrices: vi.fn(),
 }));
 
+// ETH-PERP's book sits far from BTC-PERP's, so a worst price carried over from the other contract shows.
+const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
+
+// The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
+vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/risk/daily-loss-source')>()),
+  useDailyLoss: () => ({ status: 'empty' }),
+}));
 vi.mock('../../../features/protocol/wallet/use-polled', () => ({
   usePolled: (_fn: unknown, key: string) => {
     if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
@@ -30,11 +40,11 @@ vi.mock('../../../features/protocol/wallet/use-polled', () => ({
         failure: null,
         reload: vi.fn(),
       };
-    if (key === 'best:BTC-PERP')
+    if (key.startsWith('best:') && !mockState.unpolled.includes(key.slice('best:'.length)))
       return {
         data: {
           asOf: ASOF,
-          value: { symbol: 'BTC-PERP', ...mockState.best },
+          value: { symbol: key.slice('best:'.length), ...bestOf(key.slice('best:'.length)) },
           slippageCapBps: { known: true, value: '50' },
         },
         failure: null,
@@ -107,12 +117,13 @@ beforeEach(() => {
   document.body.append(host);
   mockState.markets = [BTC];
   mockState.best = { bid: '89990', ask: '90000' };
+  mockState.unpolled = [];
   preview.mockReset();
   // The review reads the best price fresh: here it answers as the poll does.
   bestPrices.mockReset();
-  bestPrices.mockImplementation(async () => ({
+  bestPrices.mockImplementation(async (symbol: string) => ({
     ok: true,
-    data: { asOf: ASOF, value: { symbol: 'BTC-PERP', ...mockState.best }, slippageCapBps: { known: true, value: '50' } },
+    data: { asOf: ASOF, value: { symbol, ...bestOf(symbol) }, slippageCapBps: { known: true, value: '50' } },
   }));
   preview.mockResolvedValue({
     ok: true,
@@ -233,5 +244,56 @@ describe('the futures ticket never sends a worst price left over from a limit or
     expect(preview.mock.calls[0]![1]).toMatchObject({ type: 'market', price: '91000' });
     const review = document.querySelector<HTMLElement>('[data-testid="venue-review"]')!;
     expect(review.querySelector('[data-line="worst-price"]')?.textContent).toBe('91,000 USDC');
+  });
+});
+
+const ETH: VenueMarket = {
+  ...BTC,
+  symbol: 'ETH-PERP',
+  baseAsset: 'ETH',
+  tickSize: '0.1',
+  lotSize: '0.01',
+  mark: { known: true, value: '3000' },
+};
+
+async function choose(symbol: string) {
+  const tile = host.querySelector<HTMLButtonElement>(`[data-testid="venue-contract-list"] button[aria-label^="${symbol} "]`)!;
+  await press(tile);
+}
+
+// A market ticket on a contract chosen after the desk opened shows its worst price from that contract's best price and
+// the cap, and reviews at it even before that contract's best-price poll has answered.
+describe('a market ticket on a newly chosen contract has its worst price from that contract', () => {
+  it('shows the worst price from the new contract’s best ask plus the 50 bps cap, with nothing pressed', async () => {
+    mockState.markets = [BTC, ETH];
+    render();
+    await choose('ETH-PERP');
+    expect(ticket().querySelector('[data-testid="venue-order-types"] button[aria-pressed="true"]')?.textContent).toBe('Market');
+    // 3000 × (1 + 0.005) = 3015, on the 0.1 tick.
+    expect(field('Worst price (slippage limit)').value).toBe('3015');
+  });
+
+  it('reviews a market order there at that worst price, never "Enter a price."', async () => {
+    mockState.markets = [BTC, ETH];
+    render();
+    await choose('ETH-PERP');
+    type(field('Size (ETH)'), '0.01');
+    await press(button(ticket(), 'Review long'));
+    expect(ticket().textContent).not.toContain('Enter a price.');
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(preview.mock.calls[0]![1]).toMatchObject({ symbol: 'ETH-PERP', type: 'market', price: '3015', timeInForce: 'IOC' });
+    const review = document.querySelector<HTMLElement>('[data-testid="venue-review"]')!;
+    expect(review.querySelector('[data-line="worst-price"]')?.textContent).toBe('3,015 USDC');
+  });
+
+  it('with the new contract’s best-price poll not in yet, the review works its worst price out from the fresh read', async () => {
+    mockState.markets = [BTC, ETH];
+    mockState.unpolled = ['ETH-PERP'];
+    render();
+    await choose('ETH-PERP');
+    type(field('Size (ETH)'), '0.01');
+    await press(button(ticket(), 'Review long'));
+    expect(ticket().textContent).not.toContain('Enter a price.');
+    expect(preview.mock.calls[0]![1]).toMatchObject({ symbol: 'ETH-PERP', type: 'market', price: '3015' });
   });
 });

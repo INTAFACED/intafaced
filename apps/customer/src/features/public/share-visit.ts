@@ -6,7 +6,6 @@ import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 // The visit of a signed share tag (RC-campaigns-06, J-campaigns-05 #2). `/invite?tag=<tag>` counts one visit per browser
 // session per surface, then the invitation page works on the tag's link as it does on `?token=`. An edited tag is refused
 // by the service (`share.tag_invalid`) and counts nothing.
-// hand-declared-ok: svc-identity's affiliates procedures have no browser-safe schema in packages/contracts yet
 /** The surfaces svc-identity signs tags for (its SHARE_SURFACES); one list for the browser, shared with the share sheet. */
 const SHARE_SURFACES = ['promotion', 'card', 'token', 'strategy', 'receipt'] as const;
 export type ShareSurface = (typeof SHARE_SURFACES)[number];

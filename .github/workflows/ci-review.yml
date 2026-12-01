@@ -85,7 +85,7 @@ jobs:
       # fails the job, as any unreadable input does.
       - name: Mint a project-state read token
         id: ps-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: Iv23lihKJK3UhiuiTgLa
           private-key: ${{ secrets.INTAFACED_APP_KEY }}
@@ -125,8 +125,9 @@ jobs:
       # that repository only, and only when a step needs judging), written only to the prompt file, and never printed.
       # The pull request's code is read as text (the compare API and two shallow fetches of its base and head), never
       # checked out or run. A changed look baseline's PNGs, which the text diff shows only as "Binary files differ", are
-      # read as blobs at the same base and head and given as images (ci-review.mjs collectBaselineImages; project-state
-      # #1819); past any of its caps, none are. A change that draws a Customer room or kit part waits for CI's look gate on
+      # read as blobs at the same base and head and given as sheets, before beside after (ci-review.mjs
+      # collectBaselineImages, baseline-sheets.mjs; project-state #1819); one it can't show is named, and the review FAILs
+      # it whatever the reviewer answers (#11396). A change that draws a Customer room or kit part waits for CI's look gate on
       # the same head and gives the reviewer a band of each reached room's before and after picture (look-pictures.mjs,
       # #9325), in what the image caps leave; `actions: read` reads that run's jobs and artifacts.
       - name: Read the diff
@@ -334,7 +335,7 @@ jobs:
         id: issues-token
         if: ${{ !cancelled() && env.APP_KEY_SET == 'true' && (steps.review.outputs.kind == 'down' || steps.review.outputs.called == 'true') }}
         continue-on-error: true
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: Iv23lihKJK3UhiuiTgLa
           private-key: ${{ secrets.INTAFACED_APP_KEY }}
@@ -429,7 +430,7 @@ jobs:
       - name: Mint a project-state read token
         id: ps-token
         continue-on-error: true
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: Iv23lihKJK3UhiuiTgLa
           private-key: ${{ secrets.INTAFACED_APP_KEY }}
@@ -571,7 +572,7 @@ jobs:
         id: issues-token
         if: ${{ !cancelled() && env.APP_KEY_SET == 'true' && steps.reads.outputs.kind == 'down' }}
         continue-on-error: true
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: Iv23lihKJK3UhiuiTgLa
           private-key: ${{ secrets.INTAFACED_APP_KEY }}

@@ -7,7 +7,7 @@ import { tabSpecs } from './menus';
 import { findRoom, rooms, searchRooms } from './navigation';
 import betaScreens from './beta-screens.json';
 // @ts-expect-error: a plain .mjs script with no type declarations
-import { CATALOGUE_WALKS, orderOneScreens, roomsOf } from '../../scripts/beta-screens.mjs';
+import { CATALOGUE_WALKS, LAUNCH_NAMED, orderOneScreens, roomsOf } from '../../scripts/beta-screens.mjs';
 import { shownBankRooms } from '../features/money/bank-frame/bank-rooms';
 import { allServices, visibleSections } from '../screens/more/tiles';
 
@@ -43,14 +43,35 @@ describe("the beta's menus", () => {
     }
   });
 
-  it("keep Trade's Orders row, whose room (/money/activity) counts in Volt (#10708)", () => {
+  it("give the phone a More tile for each trading record the computer's Money and Trade menus reach (#11941)", () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
-    expect(shownRooms.has('/money/activity')).toBe(true);
+    // The phone's bottom tabs are plain links with no dropdown, so More is the phone's one menu (tap More, tap the tile).
+    const records = [
+      '/money/activity',
+      '/money/pnl',
+      '/trade/orders',
+      '/trade/positions',
+      '/trade/journal',
+      '/trade/risk/rules',
+      '/trade/markets/downloads',
+    ];
+    for (const path of records) expect(shownRooms.has(path), path).toBe(true);
+    // Positions reads the person's venue account, so like every venue room it waits for the venue door.
+    setBetaAccess({ business: false, venue: true });
+    const tiles = () => visibleSections().flatMap((group) => group.tiles.map((tile) => tile.href));
+    expect(records.filter((path) => !tiles().includes(path))).toEqual([]);
+    setBetaAccess({ business: false, venue: false });
+    expect(records.filter((path) => !tiles().includes(path))).toEqual(['/trade/positions']);
+  });
+
+  it("keep Trade's Orders row, whose room (/trade/orders, More's Order history) counts in Volt", () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+    expect(shownRooms.has('/trade/orders')).toBe(true);
     for (const mode of ['simple', 'pro'] as const) {
       const trade = tabSpecs(mode, true).find((tab) => tab.door === 'Trade');
-      expect(trade?.items.map((item) => item.href)).toContain('/money/activity?tab=orders');
+      expect(trade?.items.map((item) => item.href)).toContain('/trade/orders');
     }
-    expect(betaHides('/money/activity')).toBe(false);
+    expect(betaHides('/trade/orders')).toBe(false);
   });
 
   it('shows Futures (/trade/futures) in Trade menus, More > All services, search and contract addresses in the beta (#10700)', () => {
@@ -233,7 +254,7 @@ describe("the beta's menus", () => {
     expect(betaOffFeatureFor('/oauth/authorize')?.id).toBe('oauth-apps');
   });
 
-  it('shows Official channels (/help/official-channels) on the beta while keeping Rulebook, Support chat and Money mule policy blocked (J-identity-13 #1)', () => {
+  it('shows Official channels (/help/official-channels) on the beta while keeping Rulebook and Support chat blocked (J-identity-13 #1)', () => {
     const betaList = betaRoomList(betaScreens.rooms, rooms);
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaList);
     expect(shownRooms.has('/help/official-channels')).toBe(true);
@@ -242,7 +263,7 @@ describe("the beta's menus", () => {
     expect(isHiddenPath('/help/official-channels')).toBe(false);
     expect(allServices().flatMap((group) => group.rooms.map((room) => room.path))).toContain('/help/official-channels');
     expect(searchRooms('official channels', 'Personal').map((room) => room.path)).toContain('/help/official-channels');
-    for (const blockedPath of ['/rulebook', '/support/chat', '/help/mule-policy']) {
+    for (const blockedPath of ['/rulebook', '/support/chat']) {
       expect(betaOffFeatureFor(blockedPath)?.id, blockedPath).toBe('owner-blank-pages');
       expect(isHiddenPath(blockedPath), blockedPath).toBe(true);
     }
@@ -255,6 +276,26 @@ describe("the beta's menus", () => {
     expect(betaHides('/status', betaList)).toBe(false);
     expect(betaOffFeatureFor('/status')).toBeUndefined();
     expect(isHiddenPath('/status')).toBe(false);
+  });
+
+  it("shows the launch desk's Journal and Risk rules, Support, its requests and the money mule policy on the beta, each reached from a menu (#11785)", () => {
+    const betaList = betaRoomList(betaScreens.rooms, rooms);
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaList);
+    // The pages J-portfolio-18, J-portfolio-19, J-charts-desk-20, J-derivatives-35 and J-support-public-20 open (run 14417).
+    const SCREENS = ['/trade/journal', '/trade/risk/rules', '/support', '/support/tickets', '/help/mule-policy'];
+    for (const path of SCREENS) {
+      expect(shownRooms.has(path), path).toBe(true);
+      expect(betaHides(path, betaList), path).toBe(false);
+      expect(betaOffFeatureFor(path), path).toBeUndefined();
+      expect(isHiddenPath(path), path).toBe(false);
+    }
+    // A menu reaches each: More's Help row opens /support (its Requests tab opens /support/tickets), and More's All rooms lists the rest.
+    expect(links().map(pathOf)).toContain('/support');
+    const allRooms = allServices().flatMap((group) => group.rooms.map((room) => room.path));
+    for (const path of ['/trade/journal', '/trade/risk/rules', '/help/mule-policy']) expect(allRooms, path).toContain(path);
+    // The rulebook and support chat keep their owner blocker.
+    for (const blockedPath of ['/rulebook', '/support/chat'])
+      expect(betaOffFeatureFor(blockedPath)?.id, blockedPath).toBe('owner-blank-pages');
   });
 
   it('keep every door and row with the switch off, as on the test stack and in CI', () => {
@@ -285,6 +326,7 @@ describe("the beta's menus", () => {
       ['/quant', false],
       ['/quant/editor', false],
       ['/money/activity', false],
+      ['/trade/orders', false],
     ]);
     const tabs = tabSpecs('simple', true);
     expect(tabs.find((tab) => tab.door === 'Trade')).toBeUndefined();
@@ -377,6 +419,26 @@ describe('beta-screens.json, the rooms Order 1 showed (scripts/beta-screens.mjs)
     const screens = orderOneScreens(report, journeys);
     expect([...screens.keys()]).toEqual(['/trade/spot/BTC-USDT', '/nowhere']);
     expect(roomsOf(screens, findRoom)).toEqual(['/trade/spot/:pair']);
+  });
+
+  it('takes in the journeys the launch names outside Order 1, so a newer report keeps their rooms (#11785)', () => {
+    expect(LAUNCH_NAMED).toEqual(
+      expect.arrayContaining(['J-portfolio-18', 'J-portfolio-19', 'J-derivatives-35', 'J-charts-desk-20', 'J-charts-desk-07']),
+    );
+    const report = {
+      suites: [
+        {
+          specs: [
+            {
+              title: 'J-portfolio-18 #1 opens Journal',
+              tests: [{ annotations: [{ type: 'beta screens', description: JSON.stringify(['/trade/journal']) }], results: [] }],
+            },
+          ],
+        },
+      ],
+    };
+    const screens = orderOneScreens(report, [{ id: 'J-portfolio-18', order: 2 }]);
+    expect(roomsOf(screens, findRoom)).toEqual(['/trade/journal']);
   });
 
   it('names only rooms of the route table, sorted, home and the desks among them', () => {

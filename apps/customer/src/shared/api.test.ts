@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { wireRecord } from './record.testkit';
 import { z } from 'zod';
 import { defineProcedure, NO_INPUT } from '@intafaced/contracts/procedure';
 import { callAs, createApiClient, setScopedBearer } from './api';
@@ -7,7 +8,7 @@ import { savePreferences } from './preferences';
 describe('customer transport boundary', () => {
   it('refuses a monetary JSON number instead of rendering a successful balance', async () => {
     const api = createApiClient({ fetch: async () => new Response(JSON.stringify({ result: { data: { available: 0.1 } } })) });
-    const result = await api.query('bank', 'overview', {}, z.object({ available: z.string() }));
+    const result = await api.call(wireRecord('bank', 'overview', 'query', z.object({ available: z.string() })), {});
     expect(result).toMatchObject({ ok: false, reason: 'invalid_response' });
   });
   it('preserves the service explanation when a REST refusal carries a string error', async () => {
@@ -49,7 +50,7 @@ describe('customer transport boundary', () => {
           { status: 412 },
         ),
     });
-    expect(await api.mutate('notify', 'notify.registerTarget', {}, z.unknown())).toMatchObject({
+    expect(await api.call(wireRecord('notify', 'notify.registerTarget', 'mutation', z.unknown()), {})).toMatchObject({
       ok: false,
       status: 412,
       code: 'notify.verify_ttl_unset',
@@ -69,33 +70,27 @@ describe('customer transport boundary', () => {
           { status: 403 },
         ),
     });
-    expect(await api.query('bank', 'read', {}, z.unknown())).toMatchObject({ ok: false, code: 'denied.kyc_required' });
+    expect(await api.call(wireRecord('bank', 'read', 'query', z.unknown()), {})).toMatchObject({ ok: false, code: 'denied.kyc_required' });
   });
   it('carries the account state of a frozen or closed sign-in, and nothing unknown', async () => {
     const answer = (data: Record<string, unknown>) =>
       createApiClient({
         fetch: async () => new Response(JSON.stringify({ error: { message: 'You do not have access to this.', data } }), { status: 403 }),
       });
-    const closed = await answer({ intafacedCode: 'auth.account_frozen', accountState: 'closed' }).mutate(
-      'identity',
-      'auth.login',
+    const closed = await answer({ intafacedCode: 'auth.account_frozen', accountState: 'closed' }).call(
+      wireRecord('identity', 'auth.login', 'mutation', z.unknown()),
       {},
-      z.unknown(),
     );
     expect(closed).toMatchObject({ ok: false, code: 'auth.account_frozen', accountState: 'closed' });
-    const odd = await answer({ intafacedCode: 'auth.account_frozen', accountState: 'active' }).mutate(
-      'identity',
-      'auth.login',
+    const odd = await answer({ intafacedCode: 'auth.account_frozen', accountState: 'active' }).call(
+      wireRecord('identity', 'auth.login', 'mutation', z.unknown()),
       {},
-      z.unknown(),
     );
     expect(odd).toMatchObject({ ok: false, code: 'auth.account_frozen' });
     expect(odd).not.toHaveProperty('accountState');
-    const other = await answer({ intafacedCode: 'auth.invalid_credentials', accountState: 'closed' }).mutate(
-      'identity',
-      'auth.login',
+    const other = await answer({ intafacedCode: 'auth.invalid_credentials', accountState: 'closed' }).call(
+      wireRecord('identity', 'auth.login', 'mutation', z.unknown()),
       {},
-      z.unknown(),
     );
     expect(other).not.toHaveProperty('accountState');
   });
@@ -182,20 +177,20 @@ describe('a call with its own bearer', () => {
         return new Response(JSON.stringify({ result: { data: {} } }));
       },
     });
-    await api.mutate('pay', 'payment.refund', {}, z.unknown(), { bearer: 'confirm-token' });
-    await api.mutate('pay', 'payment.refund', {}, z.unknown());
-    await api.query('pay', 'payment.get', {}, z.unknown());
+    await api.call(wireRecord('pay', 'payment.refund', 'mutation', z.unknown()), {}, { bearer: 'confirm-token' });
+    await api.call(wireRecord('pay', 'payment.refund', 'mutation', z.unknown()), {});
+    await api.call(wireRecord('pay', 'payment.get', 'query', z.unknown()), {});
     expect(seen).toEqual(['Bearer confirm-token', 'Bearer session-token', 'Bearer session-token']);
   });
   it('does not end the session when its own token is refused', async () => {
     const ended: Array<string | undefined> = [];
     const api = createApiClient({ token: () => 'session-token', onUnauthorized: (t) => ended.push(t), fetch: async () => unauthorized() });
-    expect(await api.mutate('pay', 'settlement.payout', {}, z.unknown(), { bearer: 'confirm-token' })).toMatchObject({
+    expect(await api.call(wireRecord('pay', 'settlement.payout', 'mutation', z.unknown()), {}, { bearer: 'confirm-token' })).toMatchObject({
       ok: false,
       reason: 'unauthorized',
     });
     expect(ended).toEqual([]);
-    await api.mutate('pay', 'settlement.payout', {}, z.unknown());
+    await api.call(wireRecord('pay', 'settlement.payout', 'mutation', z.unknown()), {});
     expect(ended).toEqual(['session-token']);
   });
   it('keeps the session when the edge cannot reach identity (503 is retryable, only 401 signs out)', async () => {
@@ -206,7 +201,10 @@ describe('a call with its own bearer', () => {
       fetch: async () =>
         new Response(JSON.stringify({ code: 'edge.authority_unavailable' }), { status: 503, headers: { 'retry-after': '1' } }),
     });
-    expect(await api.query('identity', 'identity.me', {}, z.unknown())).toMatchObject({ ok: false, code: 'edge.authority_unavailable' });
+    expect(await api.call(wireRecord('identity', 'identity.me', 'query', z.unknown()), {})).toMatchObject({
+      ok: false,
+      code: 'edge.authority_unavailable',
+    });
     expect(ended).toEqual([]);
   });
   it('keeps the session only for the codes a call names as its own answer (a wrong code); any other 401 ends it', async () => {
@@ -218,13 +216,13 @@ describe('a call with its own bearer', () => {
     let next = withCode('auth.mfa_invalid');
     const api = createApiClient({ token: () => 'session-token', onUnauthorized: (t) => ended.push(t), fetch: async () => next.clone() });
     const own = { keepSessionFor: ['auth.mfa_invalid', 'auth.webauthn_invalid'] };
-    await api.mutate('identity', 'auth.stepUpPay', {}, z.unknown(), own);
+    await api.call(wireRecord('identity', 'auth.stepUpPay', 'mutation', z.unknown()), {}, own);
     expect(ended).toEqual([]);
     // the session really ended: a 401 with another code, or none, signs out as usual
     next = withCode('auth.session_invalid');
-    await api.mutate('identity', 'auth.stepUpPay', {}, z.unknown(), own);
+    await api.call(wireRecord('identity', 'auth.stepUpPay', 'mutation', z.unknown()), {}, own);
     next = withCode();
-    await api.mutate('identity', 'auth.stepUpPay', {}, z.unknown(), own);
+    await api.call(wireRecord('identity', 'auth.stepUpPay', 'mutation', z.unknown()), {}, own);
     expect(ended).toEqual(['session-token', 'session-token']);
   });
   it('asks the registered resolver for a mutation, by procedure, and for nothing else', async () => {
@@ -238,10 +236,10 @@ describe('a call with its own bearer', () => {
     });
     setScopedBearer((module, procedure) => (module === 'pay' && procedure === 'payment.refund' ? 'confirm-token' : undefined));
     try {
-      await api.mutate('pay', 'payment.refund', {}, z.unknown());
-      await api.mutate('pay', 'payment.capture', {}, z.unknown());
-      await api.mutate('identity', 'payment.refund', {}, z.unknown());
-      await api.query('pay', 'payment.refund', {}, z.unknown());
+      await api.call(wireRecord('pay', 'payment.refund', 'mutation', z.unknown()), {});
+      await api.call(wireRecord('pay', 'payment.capture', 'mutation', z.unknown()), {});
+      await api.call(wireRecord('identity', 'payment.refund', 'mutation', z.unknown()), {});
+      await api.call(wireRecord('pay', 'payment.refund', 'query', z.unknown()), {});
     } finally {
       setScopedBearer(null);
     }

@@ -7,6 +7,7 @@ import {
   type UserVenueDescriptor,
   type VenueRefusalCode,
 } from '@intafaced/venue-contracts';
+import { HyperliquidMarketStream, type MarketStreamSocket } from './market-stream.js';
 import { HL_TESTNET_API_URL, assertTestnetUrl } from './signing.js';
 
 /**
@@ -44,13 +45,35 @@ const MARKETS_MISS_REFRESH_MS = 10_000;
 const LIGHT_READS = new Set(['l2Book', 'allMids', 'clearinghouseState', 'orderStatus', 'spotClearinghouseState', 'exchangeStatus']);
 const SLOW_READS = new Set(['meta', 'spotMeta', 'perpDexs']);
 /**
+ * An account's order history (`historicalOrders`, 20 a read and more with its orders): what is live on a desk (its open
+ * orders, fills and positions) is read apart, and the account's own order or cancel drops it, so it is kept 45 s. Money's
+ * activity polls it every few seconds on each open page; kept 15 s, five testers' pages were 140 a minute.
+ */
+const HISTORY_READS = new Set(['historicalOrders']);
+/**
  * An account's reads that change only by its own signed action of another kind than an order or a cancel: its fee
  * rates (`userFees`, by its volume over days), its builder approval (`maxBuilderFee`), its session keys (`extraAgents`)
  * a market's leverage (`activeAssetData`, of which only `leverage` is read) and its account mode (`userAbstraction`). Kept for minutes; an order or a cancel
- * keeps them (`ORDER_ACTIONS`), any other signed action of the account drops them.
+ * keeps them (`ORDER_ACTIONS`), an action named in `RARE_CHANGED_BY` drops the ones it changes, and any other signed
+ * action of the account drops them all.
  */
 const RARE_READS = new Set(['userFees', 'maxBuilderFee', 'extraAgents', 'activeAssetData', 'userAbstraction']);
-export const READ_FRESH_MS = { light: 2_000, heavy: 15_000, slow: 30_000, rare: 300_000 } as const;
+/**
+ * The rare reads each of these actions changes, and no other: a session key changes the agents, a builder approval the
+ * approval, a leverage or isolated-margin change the market's leverage, and a move of USDC none of them. A new tester's
+ * agent, approval and first move each dropped all five, so six testers starting together re-read them three times over.
+ */
+const RARE_CHANGED_BY: Readonly<Record<string, readonly string[]>> = {
+  approveAgent: ['extraAgents'],
+  approveBuilderFee: ['maxBuilderFee'],
+  updateLeverage: ['activeAssetData'],
+  updateIsolatedMargin: ['activeAssetData'],
+  usdClassTransfer: [],
+  usdSend: [],
+  spotSend: [],
+  withdraw3: [],
+};
+export const READ_FRESH_MS = { light: 2_000, heavy: 15_000, slow: 30_000, history: 45_000, rare: 300_000 } as const;
 /**
  * The exchange actions that change only an account's orders, positions, balances and fills, never its fee rates,
  * approvals, session keys or leverage: after one, only those reads of the account are read again.
@@ -70,8 +93,15 @@ const ORDER_ACTIONS: ReadonlySet<string> = new Set([
  * and background reads asking from moments a few seconds apart share one read instead of each weighing 20.
  */
 export const FILLS_GRID_MS = 3_600_000;
-/** How long to wait before the one retry of a read the venue answered 429, unless it says (Retry-After, capped at 5 s). */
-const READ_RETRY_MS = 1_000;
+/**
+ * How long every read is held back once the venue answers one 429, unless it says longer (Retry-After, capped at a
+ * minute). The venue limits the box's one address by weight a minute and, past the limit, lets one request through every
+ * 10 s (its rate-limit docs); a read sent inside the hold would only be refused and counted. The read it refused is tried
+ * once more when the hold ends; any other read not kept is refused `venue_down` without a send, so open desks polling
+ * every few seconds cannot keep the box over the limit.
+ */
+export const READ_HOLD_MS = 10_000;
+const READ_HOLD_MAX_MS = 60_000;
 /** A venue answer's text as JSON; `readOnce` has already checked that it parses. */
 const parseJson = (text: string): Json => JSON.parse(text);
 /**
@@ -95,6 +125,10 @@ export interface VenueWeightMinute {
   readonly minute: string;
   readonly weight: number;
   readonly byType: Readonly<Record<string, { readonly requests: number; readonly weight: number; readonly accounts?: number }>>;
+  /** Reads the market stream answered that minute, by type, weighing nothing; absent when it answered none. */
+  readonly streamed?: Readonly<Record<string, number>>;
+  /** The market stream's live subscriptions at the minute's end; absent with no stream. */
+  readonly subscriptions?: number;
 }
 const freshFor = (type: string) =>
   LIGHT_READS.has(type)
@@ -103,7 +137,9 @@ const freshFor = (type: string) =>
       ? READ_FRESH_MS.rare
       : SLOW_READS.has(type)
         ? READ_FRESH_MS.slow
-        : READ_FRESH_MS.heavy;
+        : HISTORY_READS.has(type)
+          ? READ_FRESH_MS.history
+          : READ_FRESH_MS.heavy;
 /** The venue's documented cap on one `userFillsByTime` answer ("at most 2000 fills per response"). */
 export const FILLS_PAGE_CAP = 2000;
 
@@ -175,6 +211,17 @@ export interface HyperliquidTestnetOptions {
    */
   readonly shareReads?: boolean;
   /**
+   * Take each viewed market's book, trades and candles from one WebSocket to the venue (`HyperliquidMarketStream`,
+   * market-stream.ts) instead of REST, which weighs them against the machine's one IP. Only with `shareReads`. `true`
+   * opens the platform's own WebSocket to the test network; tests pass their own `connect` and `every`.
+   */
+  readonly marketStream?:
+    | true
+    | {
+        readonly connect: (url: string) => MarketStreamSocket;
+        readonly every?: (ms: number, tick: () => void) => () => void;
+      };
+  /**
    * Told once a minute what this instance spent at the venue the minute before (`VenueWeightMinute`), at its first
    * request in the next minute: every request that left for the venue, by type, weighed as the venue weighs it.
    */
@@ -190,6 +237,11 @@ export interface HyperliquidTestnetOptions {
    * main listing stays up. Defaults to standard error.
    */
   readonly warn?: (message: string) => void;
+  /**
+   * How long to wait between read-backs of an order the venue answered "success" to cancelling while its record still
+   * lists it live (`CANCEL_READ_BACKS`): the venue's reads lag its own cancel by a moment. Defaults to 500 ms; tests pass 0.
+   */
+  readonly readBackGapMs?: number;
 }
 
 /** The chain the customer app holds a wallet on (Base Sepolia, 84532; apps/customer `APP_CHAIN_ID`), which is not INTACHAIN. */
@@ -266,12 +318,17 @@ export abstract class HyperliquidCore {
   protected readonly fetchImpl: FetchLike;
   protected readonly clock: () => Date;
   protected readonly timeoutMs: number;
+  protected readonly readBackGapMs: number;
   protected readonly nonceSource: HyperliquidNonceSource;
   private marketsCache: { index: MarketIndex; loadedAtMs: number } | null = null;
+  /** Until when no read is sent: set by a 429 (`READ_HOLD_MS`). */
+  private readsHeldUntilMs = 0;
   /** One listing read at a time: concurrent callers share it. */
   private marketsInFlight: Promise<MarketIndex> | null = null;
   private lastMissRefreshMs = Number.NEGATIVE_INFINITY;
   private readonly shareReads: boolean;
+  /** Viewed markets' public reads from one WebSocket (`marketStream`), or null. */
+  protected readonly marketStream: HyperliquidMarketStream | null;
   /** The HIP-3 perp DEXs listed beside the main one (`HyperliquidTestnetOptions.perpDexs`). */
   protected readonly perpDexs: readonly string[];
   protected readonly warn: (message: string) => void;
@@ -279,9 +336,13 @@ export abstract class HyperliquidCore {
   private readonly kept = new Map<string, { text: string; atMs: number; user: string | null; type: string }>();
   private readonly reading = new Map<string, { read: Promise<string>; user: string | null; type: string }>();
   /** Per account, bumped by every signed action for it, so a read of it that began before the action is not kept after. */
-  private readonly readsEpoch = new Map<string, { orders: number; rare: number }>();
+  private readonly readsEpoch = new Map<string, { orders: number; rare: Map<string, number> }>();
   private readonly onWeightMinute: ((spent: VenueWeightMinute) => void) | null;
-  private weightMinute: { startMs: number; byType: Map<string, { requests: number; weight: number; users: Set<string> }> } | null = null;
+  private weightMinute: {
+    startMs: number;
+    byType: Map<string, { requests: number; weight: number; users: Set<string> }>;
+    streamed: Map<string, number>;
+  } | null = null;
   /**
    * Destinations of withdrawals signed and sent through this instance, by
    * nonce. The venue's ledger read does not report one; this is the
@@ -315,11 +376,22 @@ export abstract class HyperliquidCore {
     this.fetchImpl = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
     this.clock = options.clock ?? (() => new Date());
     this.timeoutMs = options.timeoutMs ?? 10_000;
+    this.readBackGapMs = options.readBackGapMs ?? 500;
     this.nonceSource = options.nonceSource ?? new InMemoryNonceSource();
     const chainId = options.walletChainId ?? WALLET_CHAIN_ID;
     if (!Number.isSafeInteger(chainId) || chainId <= 0) throw new Error(`wallet chain ${String(chainId)} is not a chain id`);
     this.chainId = chainId;
     this.shareReads = options.shareReads === true;
+    const stream = options.marketStream;
+    this.marketStream =
+      this.shareReads && stream !== undefined
+        ? new HyperliquidMarketStream({
+            url: `${this.baseUrl.replace(/^https:/, 'wss:')}/ws`,
+            clock: this.clock,
+            warn: (message) => this.warn(message),
+            ...(stream === true ? {} : { connect: stream.connect, ...(stream.every ? { every: stream.every } : {}) }),
+          })
+        : null;
     this.onWeightMinute = options.onWeightMinute ?? null;
     this.perpDexs = [...new Set(options.perpDexs ?? [])];
     this.warn = options.warn ?? ((message) => process.stderr.write(`${message}\n`));
@@ -330,20 +402,29 @@ export abstract class HyperliquidCore {
 
   // ── transport ──────────────────────────────────────────────────────────
 
-  /** A read. Any failure to get a readable answer is `venue_down`: nothing was changed by a read. */
-  protected async info(body: Record<string, Json>): Promise<Json> {
+  /**
+   * A read. Any failure to get a readable answer is `venue_down`: nothing was changed by a read. `fresh` goes to the venue
+   * past an answer kept for its seconds (a read-back after the venue's record lagged), and keeps what it brings.
+   */
+  protected async info(body: Record<string, Json>, { fresh = false }: { fresh?: boolean } = {}): Promise<Json> {
     if (!this.shareReads) return parseJson(await this.readOnce(body));
+    const streamed = this.marketStream?.answer(body);
+    if (streamed !== undefined) {
+      this.streamed(String(body.type));
+      return parseJson(streamed);
+    }
     const key = JSON.stringify(body);
     const user = typeof body.user === 'string' ? body.user.toLowerCase() : null;
     const type = String(body.type);
     const now = this.clock().getTime();
     const kept = this.kept.get(key);
-    if (kept && now - kept.atMs < freshFor(type)) return parseJson(kept.text);
-    let inFlight = this.reading.get(key);
+    if (!fresh && kept && now - kept.atMs < freshFor(type)) return parseJson(kept.text);
+    let inFlight = fresh ? undefined : this.reading.get(key);
     if (!inFlight) {
       const epoch = this.epochOf(user, type);
       const read: Promise<string> = this.readOnce(body, true)
         .then((text) => {
+          this.marketStream?.seed(body, text, now);
           if (epoch === this.epochOf(user, type)) this.keep(key, { text, user, type });
           return text;
         })
@@ -360,16 +441,19 @@ export abstract class HyperliquidCore {
    * A signed action changes what its own accounts read (orders, positions, balances, fees, agents and approvals), not
    * another person's: only reads of `users` kept before it are dropped, and a read of them begun before it is not kept.
    * An order or a cancel (`ORDER_ACTIONS`) changes only the account's orders, positions, balances and fills, so its fee
-   * rates, approvals, session keys and leverage (`RARE_READS`) stay kept; any other action, or none named, drops them all.
+   * rates, approvals, session keys and leverage (`RARE_READS`) stay kept; an action in `RARE_CHANGED_BY` drops the ones it
+   * changes; any other action, or none named, drops them all.
    * Market reads (books, trades, candles, prices) are kept for their few seconds whoever trades.
    */
   protected forgetReads(users: readonly string[], actionType?: string): void {
     const forget = new Set(users.map((u) => u.toLowerCase()));
-    const all = actionType === undefined || !ORDER_ACTIONS.has(actionType);
-    const drops = (type: string) => all || !RARE_READS.has(type);
+    const named = actionType !== undefined && Object.hasOwn(RARE_CHANGED_BY, actionType) ? RARE_CHANGED_BY[actionType] : undefined;
+    const changed: readonly string[] = actionType !== undefined && ORDER_ACTIONS.has(actionType) ? [] : (named ?? [...RARE_READS]);
+    const drops = (type: string) => !RARE_READS.has(type) || changed.includes(type);
     for (const u of forget) {
-      const epoch = this.readsEpoch.get(u) ?? { orders: 0, rare: 0 };
-      this.readsEpoch.set(u, { orders: epoch.orders + 1, rare: epoch.rare + (all ? 1 : 0) });
+      const epoch = this.readsEpoch.get(u) ?? { orders: 0, rare: new Map<string, number>() };
+      for (const type of changed) epoch.rare.set(type, (epoch.rare.get(type) ?? 0) + 1);
+      this.readsEpoch.set(u, { orders: epoch.orders + 1, rare: epoch.rare });
     }
     for (const [k, v] of this.kept) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.kept.delete(k);
     for (const [k, v] of this.reading) if (v.user !== null && forget.has(v.user) && drops(v.type)) this.reading.delete(k);
@@ -378,7 +462,7 @@ export abstract class HyperliquidCore {
   private epochOf(user: string | null, type: string): number {
     if (user === null) return 0;
     const epoch = this.readsEpoch.get(user);
-    return epoch === undefined ? 0 : RARE_READS.has(type) ? epoch.rare : epoch.orders;
+    return epoch === undefined ? 0 : RARE_READS.has(type) ? (epoch.rare.get(type) ?? 0) : epoch.orders;
   }
 
   private keep(key: string, read: { text: string; user: string | null; type: string }): void {
@@ -389,7 +473,29 @@ export abstract class HyperliquidCore {
 
   /** Counts one request that left for the venue, and tells `onWeightMinute` the last minute's spend once a new one starts. */
   protected spend(type: string, weight: number, user: string | null = null): void {
-    if (this.onWeightMinute === null) return;
+    const current = this.minuteNow();
+    if (current === null) return;
+    const row = current.byType.get(type) ?? { requests: 0, weight: 0, users: new Set<string>() };
+    row.requests += 1;
+    row.weight += weight;
+    if (user !== null) row.users.add(user.toLowerCase());
+    current.byType.set(type, row);
+  }
+
+  /** Closes the market stream's socket, if one is open (`marketStream`). */
+  closeMarketStream(): void {
+    this.marketStream?.close();
+  }
+
+  /** Counts one read the market stream answered, weighing nothing. */
+  private streamed(type: string): void {
+    const current = this.minuteNow();
+    if (current !== null) current.streamed.set(type, (current.streamed.get(type) ?? 0) + 1);
+  }
+
+  /** This minute's tally, after telling `onWeightMinute` the last one's once a new minute starts; null when nobody is told. */
+  private minuteNow() {
+    if (this.onWeightMinute === null) return null;
     const startMs = Math.floor(this.clock().getTime() / 60_000) * 60_000;
     let current = this.weightMinute;
     if (current === null || current.startMs !== startMs) {
@@ -400,22 +506,33 @@ export abstract class HyperliquidCore {
           byType[t] = { requests: v.requests, weight: v.weight, ...(v.users.size > 0 ? { accounts: v.users.size } : {}) };
           total += v.weight;
         }
-        this.onWeightMinute({ minute: new Date(current.startMs).toISOString(), weight: total, byType });
+        this.onWeightMinute({
+          minute: new Date(current.startMs).toISOString(),
+          weight: total,
+          byType,
+          ...(current.streamed.size > 0 ? { streamed: Object.fromEntries(current.streamed) } : {}),
+          ...(this.marketStream !== null ? { subscriptions: this.marketStream.live } : {}),
+        });
       }
-      current = { startMs, byType: new Map() };
+      current = { startMs, byType: new Map(), streamed: new Map() };
       this.weightMinute = current;
     }
-    const row = current.byType.get(type) ?? { requests: 0, weight: 0, users: new Set<string>() };
-    row.requests += 1;
-    row.weight += weight;
-    if (user !== null) row.users.add(user.toLowerCase());
-    current.byType.set(type, row);
+    return current;
   }
 
-  private async readOnce(body: Record<string, Json>, retry429 = false): Promise<string> {
+  private async readOnce(body: Record<string, Json>, retry429 = false, held = false): Promise<string> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
+      // The read a 429 refused is the one sent when its hold ends (`held`), whatever the clock says by then.
+      const heldMs = held ? 0 : this.readsHeldUntilMs - this.clock().getTime();
+      if (heldMs > 0) {
+        throw refusal(
+          this.venue.id,
+          'venue_down',
+          `info ${String(body.type)} not sent: the venue's rate limit holds reads for ${Math.ceil(heldMs / 1000)} s more`,
+        );
+      }
       const res = await this.fetchImpl(`${this.baseUrl}/info`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -430,11 +547,15 @@ export abstract class HyperliquidCore {
         answer = undefined;
       }
       this.spend(String(body.type), readWeight(String(body.type), answer), typeof body.user === 'string' ? body.user : null);
-      if (res.status === 429 && retry429) {
-        clearTimeout(timer);
+      if (res.status === 429) {
         const said = Number(res.headers?.get('retry-after') ?? NaN);
-        await new Promise((r) => setTimeout(r, Number.isFinite(said) && said > 0 ? Math.min(said * 1000, 5_000) : READ_RETRY_MS));
-        return await this.readOnce(body, false);
+        const holdMs = Number.isFinite(said) && said > 0 ? Math.min(Math.max(said * 1000, READ_HOLD_MS), READ_HOLD_MAX_MS) : READ_HOLD_MS;
+        this.readsHeldUntilMs = Math.max(this.readsHeldUntilMs, this.clock().getTime() + holdMs);
+        if (retry429) {
+          clearTimeout(timer);
+          await new Promise((r) => setTimeout(r, holdMs));
+          return await this.readOnce(body, false, true);
+        }
       }
       if (!res.ok) throw refusal(this.venue.id, 'venue_down', `info ${String(body.type)} answered HTTP ${res.status}`);
       if (answer === undefined) throw new Error('the answer is not JSON');

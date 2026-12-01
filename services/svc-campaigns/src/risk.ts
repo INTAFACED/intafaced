@@ -1,14 +1,7 @@
 import type postgres from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
-import {
-  LedgerError,
-  REWARD_ASSET,
-  classifyPostOutcome,
-  formatAmount,
-  parseAmount,
-  recipes,
-  type LedgerClient,
-} from '@intafaced/ledger-client';
+import { LedgerError, REWARD_ASSET, classifyPostOutcome, formatAmount, parseAmount } from '@intafaced/ledger-client';
+import type { CampaignsLedger } from './ledger-client.js';
 import type {
   MyRiskCase,
   RiskAction,
@@ -52,7 +45,7 @@ type Sql = postgres.Sql;
 
 export interface RiskOptions {
   sql: Sql;
-  ledger: LedgerClient | null;
+  ledger: CampaignsLedger | null;
   participants: ParticipantSource | null;
   /** Owner value: how many distinct signals hold an account's rewards for review. Null: blank, which refuses. */
   threshold: number | null;
@@ -97,7 +90,7 @@ export const THRESHOLD_UNSET = 'campaigns.risk_threshold_unset';
 
 export class RiskService implements RewardGate {
   private readonly sql: Sql;
-  private readonly ledger: LedgerClient | null;
+  private readonly ledger: CampaignsLedger | null;
   private readonly participants: ParticipantSource | null;
   readonly threshold: number | null;
   readonly appealWindowSeconds: number | null;
@@ -377,15 +370,16 @@ export class RiskService implements RewardGate {
     if (!reclaim || reclaim.state === 'posted') return;
     let txId: string;
     try {
-      const posted = await this.ledger!.post(
-        recipes.rewardReclaim({
+      const posted = await this.ledger!.postRecipe({
+        recipe: 'rewardReclaim',
+        input: {
           campaignId: claimed.campaign_id,
           rewardId: ledgerRewardId(claimed.campaign_id, rewardKey),
           caseId: `risk-${accountId}`,
           assetId: REWARD_ASSET,
-          amount: parseAmount(reclaim.amount),
-        }),
-      );
+          amount: formatAmount(parseAmount(reclaim.amount)),
+        },
+      });
       txId = posted.id;
     } catch (err) {
       // Refused or lost: it stays reclaiming, never paid; the next revoke posts the same key.
@@ -454,10 +448,13 @@ export class RiskService implements RewardGate {
         VALUES (${input.accountId}, 'appeal_decided', ${input.actor}, ${`${input.outcome}: ${input.reason}`})`;
       if (input.outcome === 'upheld') return [];
       await tx`UPDATE campaigns.risk_cases SET flagged = false, updated_at = now() WHERE account_id = ${input.accountId}`;
-      const freed = await tx<{ reward_key: string }[]>`
+      const freed = await tx<{ reward_key: string; hold_until: Date | null }[]>`
         UPDATE campaigns.reward_intents SET state = 'qualified', reason = NULL, updated_at = now()
-        WHERE account_id = ${input.accountId} AND state = 'review' RETURNING reward_key`;
+        WHERE account_id = ${input.accountId} AND state = 'review' RETURNING reward_key, hold_until`;
+      const now = this.now();
       for (const f of freed) {
+        const holdStillRunsToItsOwnCheck = f.hold_until !== null && f.hold_until > now;
+        if (holdStillRunsToItsOwnCheck) continue;
         await tx`INSERT INTO campaigns.redemption_attempts (reward_key, outcome) VALUES (${f.reward_key}, 'released')`;
       }
       return freed.map((f) => f.reward_key);

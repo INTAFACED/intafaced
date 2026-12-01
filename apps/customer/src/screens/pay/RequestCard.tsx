@@ -26,6 +26,7 @@ import { absoluteLink, canShare, copyText, shareLink } from './share';
 import { QrCode } from './QrCode';
 import type { IdentityState } from './identity-state';
 import { AskAPerson, RequestLists } from './ServerRequests';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 const DOLLAR_COINS = ['USDT', 'USDC', 'USD'];
 
@@ -148,7 +149,7 @@ function CreateRequest({ userId, payeeId, assets }: { userId: string; payeeId: s
     const result = await shareLink(absoluteLink(entry.path), t('shareTitle'));
     if (result === 'failed') await copy(entry);
   }
-  const when = (iso: string) => new Date(iso).toLocaleString(requestedLocale);
+  const when = (iso: string) => localeDateTime(new Date(iso), undefined, requestedLocale);
 
   return (
     <>

@@ -36,6 +36,7 @@ import { PromotionTabs, promotionsViewFor } from './promotion-tabs';
 import { callAs } from '../../shared/api';
 import { ShortReference } from '../../shared/ShortReference';
 import { IDENTITY_AFFILIATES_CREATE_SHARE, IDENTITY_AFFILIATES_REVOKE_SHARE } from '@intafaced/contracts/identity-affiliates-procedures';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type Intent = {
   owner: string;
@@ -336,7 +337,7 @@ export function Promotions({ path = '/uc/promotion' }: { path?: string }) {
   function time(value: string) {
     return (
       <time dateTime={value} lang={requestedLocale}>
-        {new Intl.DateTimeFormat(requestedLocale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(value))} UTC
+        {dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }, requestedLocale).format(new Date(value))} UTC
       </time>
     );
   }

@@ -10,6 +10,7 @@ import { p2pDepth } from './p2p-depth-copy';
 import {
   checkOfferForm,
   emptyOffer,
+  requirementProblems,
   offerChanges,
   offerToForm,
   type OfferFormField,
@@ -17,7 +18,16 @@ import {
   type OfferFormValues,
 } from './p2p-model';
 import { settlementCopy } from './settlement-copy';
-import { AdvertiserTermsSheet, LevelLimits, OfferReceipt, OfferSummary, PostingChecklist, SellAvailability, postInput } from './p2p-post';
+import {
+  AdvertiserTermsSheet,
+  LevelLimits,
+  OfferReceipt,
+  OfferSummary,
+  PostingChecklist,
+  RequirementFields,
+  SellAvailability,
+  postInput,
+} from './p2p-post';
 import { postCopy } from './p2p-post-copy';
 
 /**
@@ -373,7 +383,7 @@ function Fields({
     // An edit keeps the consent the ad was posted with, so the way out is a new ad, not a tick.
     return problem === 'nonInstantConsent' && mode === 'edit' ? t('problemNonInstantEdit') : t(PROBLEM_KEY[problem]);
   };
-  const complete = Object.keys(problems).length === 0;
+  const complete = Object.keys(problems).length === 0 && (mode === 'edit' || Object.keys(requirementProblems(values)).length === 0);
   const changed = mode === 'edit' ? offerChanges(baseline, values) : [];
   const text = (
     field: 'asset' | 'price' | 'minAmount' | 'maxAmount' | 'totalAmount',
@@ -510,6 +520,7 @@ function Fields({
           aria-invalid={Boolean(shown('terms'))}
           hint={shown('terms')}
         />
+        {mode === 'create' ? <RequirementFields values={values} onChange={(key, value) => set(key, value as never)} /> : null}
       </fieldset>
       {mode === 'edit' ? (
         <PayDetails

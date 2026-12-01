@@ -37,6 +37,29 @@ test('finds a recipe posted through recipes., an alias, a named import and a dyn
   );
 });
 
+test('finds a customer-balance recipe named on the postRecipe door, and only in a file that imports the door', () => {
+  const door = `import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';\n`;
+  assert.deepEqual(
+    customerRecipeCalls(
+      `${door}const a = { recipe: 'sweepFeesToRewards', input };\nconst b = doorCall({\n  recipe: 'rewardPay',\n  input });`,
+      CUSTOMER,
+    ),
+    ['rewardPay'],
+  );
+  assert.deepEqual(customerRecipeCalls(`const b = { recipe: 'rewardPay', input };`, CUSTOMER), []);
+});
+
+test('finds a customer-balance recipe in a postRecipe call through any client type, with no door import', () => {
+  // svc-token holds its client as its own `TokenLedger`; its door calls are postings all the same.
+  assert.deepEqual(
+    customerRecipeCalls(
+      `await this.ledger.postRecipe({\n  recipe: 'feeCharge',\n  input });\nawait l.postRecipe({ recipe: 'rewardPay', input });`,
+      CUSTOMER,
+    ),
+    ['feeCharge', 'rewardPay'],
+  );
+});
+
 test('a new site or a new recipe at a listed site is a violation, and so is a stale row', () => {
   const { violations, stale } = judgeCustodyLayer(
     { 'services/a.ts': ['deposit'], 'services/b.ts': ['deposit', 'feeCharge'] },

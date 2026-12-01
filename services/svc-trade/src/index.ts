@@ -42,7 +42,7 @@ import { registerTrackRecord } from './signals/track-record.js';
 import { leadOrderGate, registerLeadCheck } from './copy/lead-api.js';
 import { readSupportOrder, registerSupportOrderRead } from './support/order-read.js';
 import { subscribeMatchingEvents, type MatchedFillsSink } from './events.js';
-import { subscribeSelfFreeze, subscribeSupportAccountFreeze } from './self-freeze-events.js';
+import { subscribeSelfFreeze, subscribeStaffAccountFreeze, subscribeSupportAccountFreeze } from './self-freeze-events.js';
 import { FUTURES_PRICE_BAND_UNSET, parsePriceBand, perpetualFeeRates } from './futures/matched-order-plan.js';
 import { MATCHED_FILL_RETRY_BATCH } from './futures/matched-orders.js';
 import { createTradeRouter, type TradeRouter } from './router.js';
@@ -81,32 +81,25 @@ import { listFuturesExecutions } from './futures/futures-executions.js';
 import { listPayoutsForUser } from './futures/futures-payouts.js';
 import { presentAccountFees, presentCcxtBalances, registerPrivateRest } from './private-rest.js';
 import { registerSupportBalanceRead } from './support/balance-read.js';
-import { bindExpireAt, installGtdGttPlace } from './spot/gtd-gtt-place.js';
-import { bindReduceOnly, installReduceOnlyPlace } from './spot/reduce-only-place.js';
-import { attachBoundClosePosition } from './spot/close-position.js';
-import { bindPostOnly, installPostOnlyPlace } from './spot/post-only-place.js';
-import { bindIoc, installIocPlace } from './spot/ioc-place.js';
-import { bindFok, installFokPlace } from './spot/fok-place.js';
-import { bindIceberg, installIcebergPlace } from './spot/iceberg-place.js';
+import { registerSupportVenueLinks, registerSupportVenueWithdrawals, venueBalances } from './support/venue-reads.js';
+import { bindExpireAt, withGtdGttPlace } from './spot/gtd-gtt-place.js';
+import { bindReduceOnly, withReduceOnlyPlace } from './spot/reduce-only-place.js';
+import { attachBoundClosePosition, withClosePosition } from './spot/close-position.js';
+import { bindPostOnly, withPostOnlyPlace } from './spot/post-only-place.js';
+import { bindIoc, withIocPlace } from './spot/ioc-place.js';
+import { bindFok, withFokPlace } from './spot/fok-place.js';
+import { bindIceberg, withIcebergPlace } from './spot/iceberg-place.js';
 import { sqlIcebergDisplay } from './spot/iceberg-door.js';
 import { sqlStopTrigger } from './spot/stop-trigger-door.js';
-import { bindStopLimit, installStopLimitPlace } from './spot/stop-limit-place.js';
-import { bindTrailingStop, installTrailingStopPlace } from './spot/trailing-stop-place.js';
-import { bindOption, installOptionPlace } from './spot/option-place.js';
-import { bindMinQty, installMinQtyPlace } from './spot/min-qty-place.js';
-import { bindAon, installAonPlace } from './spot/aon-place.js';
-import { bindPeg, installPegPlace } from './spot/peg-place.js';
-import { bindAuction, installAuctionPlace } from './spot/auction-place.js';
-import { installSelfTradePlace } from './spot/self-trade-place.js';
-import { installMarketHaltPlace } from './spot/market-halt-place.js';
-import { installVenueHaltPlace } from './spot/venue-halt-place.js';
-import { installMarketReduceOnlyPlace } from './spot/market-reduce-only-place.js';
-import { installMarketPostOnlyPlace } from './spot/market-post-only-place.js';
-import { installMarketPrelaunchPlace } from './spot/market-prelaunch-place.js';
-import { installMarketExpiredPlace } from './spot/market-expired-place.js';
-import { installMarketDelistedPlace } from './spot/market-delisted-place.js';
-import { bindCollar, installCollarPlace } from './spot/collar-place.js';
-import { bindCombo, installComboPlace } from './spot/combo-place.js';
+import { bindStopLimit, withStopLimitPlace } from './spot/stop-limit-place.js';
+import { bindTrailingStop, withTrailingStopPlace } from './spot/trailing-stop-place.js';
+import { bindOption, withOptionPlace, withOptionAmend } from './spot/option-place.js';
+import { bindMinQty, withMinQtyPlace } from './spot/min-qty-place.js';
+import { bindAon, withAonPlace } from './spot/aon-place.js';
+import { bindPeg, withPegPlace } from './spot/peg-place.js';
+import { bindAuction, withAuctionPlace } from './spot/auction-place.js';
+import { bindCollar, withCollarPlace } from './spot/collar-place.js';
+import { bindCombo, withComboPlace } from './spot/combo-place.js';
 import { memoryOutcomeCatalogue, registerOutcomesRest } from './outcomes-rest.js';
 import { registerPositionPreviewRest } from './futures/position-preview-rest.js';
 import { resolveAdmissionLimits } from './futures/pretrade-limits.js';
@@ -121,6 +114,7 @@ import { endExpiredPasses } from './spot/tier-passes.js';
 import { registerVipRest } from './spot/vip-rest.js';
 import { installRouteInventory } from './route-inventory.js';
 import { SqlPreparedActionStore } from './venue/prepared-action-store.js';
+import { SqlTradeJournalStore } from './venue/trade-journal-store.js';
 import { UserVenueDoorError, parseBuilderFee } from './venue/user-venue-door.js';
 import { wireUserVenue } from './venue/wire.js';
 import { wireVenueAgents } from './venue/agents-wire.js';
@@ -137,9 +131,14 @@ import { VenueBalanceWatch } from './venue/balance-watch.js';
 import { SqlBalanceWatchStore } from './venue/balance-watch-store.js';
 import { busRiskAlertNotices, VenueRiskAlerts } from './venue/risk-alerts.js';
 import { SqlRiskAlertStore } from './venue/risk-alerts-store.js';
+import { busProfitLockNotices, VenueProfitLocks } from './venue/profit-lock.js';
+import { ageProfitLock, SqlProfitLockStore } from './venue/profit-lock-store.js';
 import { VenueDailyLossLimits } from './venue/daily-loss-limit.js';
+import { ageDailyLossLimit } from './venue/daily-loss-limit-store.js';
 import { VenueSpotConditionals } from './venue/spot-conditionals.js';
 import { SqlSpotConditionalStore } from './venue/spot-conditional-store.js';
+import { VenueAlgoOrders } from './venue/venue-algo.js';
+import { SqlVenueAlgoStore } from './venue/venue-algo-store.js';
 import { routingReport } from './venue/routing-report.js';
 import { claimReader, wireBuilderFees } from './builder-fee/wire.js';
 import { runVenueFeeShares } from './copy/venue-fee-share.js';
@@ -185,6 +184,7 @@ import { createConfiguredVenueMarkSource, createVenueMarketDataAdapter, parseVen
 import { presentVenueLatencyHealth } from './futures/venue-latency-health.js';
 import { presentInsuranceListingPolicy } from './futures/insurance-listing-gate.js';
 import { presentFuturesJobsHealth } from './futures/futures-jobs-health.js';
+import { futuresJobsHostDeps } from './futures/futures-jobs-host.js';
 import { sqlMarginModeSwitchAudit } from './futures/margin-mode.js';
 import { MaintainedBook } from '@intafaced/venue-adapter';
 import { registerInternalFundingRate } from './futures/internal-funding-rate.js';
@@ -203,6 +203,7 @@ import { parseCandleMarketIds, parseCandleTimeframes } from './spot/candles.js';
 import { startCandleJobs } from './spot/candle-jobs.js';
 import { SqlHistoryDatasets } from './spot/history-datasets.js';
 import { startHistoryJobs } from './spot/history-jobs.js';
+import { SqlVenueHistory } from './spot/venue-history.js';
 import { FEED_WATCH_INTERVAL_MS, runFeedWatchTick } from './admin/feed-health.js';
 import { startTrailingMarkJobs } from './spot/trailing-mark-jobs.js';
 import { startFeeTierJobs } from './spot/fee-tier-jobs.js';
@@ -211,14 +212,12 @@ import { markBookResolver, parseIndexSpotMarkets } from './futures/mark-from-spo
 import { liquidationPriceFor } from './futures/liquidation-price.js';
 import { registerRiskCalculatorRest } from './futures/risk-calculator-rest.js';
 import { registerCollateralRest } from './futures/collateral-rest.js';
-import { ownerLadderPolicy } from './futures/futures-ladder-owner-gate.js';
-import { publishedLiquidationLimitsFrom } from './futures/liquidation-limits.js';
 import type { QuotedMarkSource } from './futures/liquidation-tick.js';
 import { startEngineLedgerReconcileJobs } from './spot/engine-ledger-reconcile-jobs.js';
 import { startHoldUnknownSweepJobs } from './spot/hold-unknown-sweep-jobs.js';
 import type { CancelAllAfterHost } from './spot/cancel-all-after.js';
-import './spot/cancel-all-after.js';
 import { startAlgoJobs } from './algo/algo-jobs.js';
+import { registerBotPassDoor, serialPasses } from './algo/bot-pass-door.js';
 import { recordSchedulerHeartbeat, schedulerInstanceId } from './algo/scheduler-heartbeat.js';
 import { startOptionsExerciseJobs } from './spot/options-exercise-jobs.js';
 import { checkEngineSequences, describeRegressions, describeUnavailable, probeEngineSequence } from './spot/sequence-guard.js';
@@ -246,6 +245,7 @@ import { SqlGridStore } from './grid/store.js';
 import { VenueGrid } from './grid/venue-grid.js';
 import { SqlVenueGridStore } from './grid/venue-grid-store.js';
 import { RecurringBuys } from './recurring/recurring-buys.js';
+import { loadRecurringTopUpCap } from './recurring/policy.js';
 import { busRecurringNotices } from './recurring/notices.js';
 import { SqlRecurringStore, ageRecurringBuy } from './recurring/store.js';
 import { SqlCopyFollowStore } from './copy/follow-store.js';
@@ -260,11 +260,67 @@ import { createJobHost } from './futures/job-host.js';
 import { SqlMarketLifecycleAuthority, SqlMarketLifecycleEvidenceStore, assertNoLocalTestLifecycleRows } from './market-lifecycle.js';
 import { registerBuybackDoor } from './spot/buyback-door.js';
 import { registerMarketLifecycleRoutes } from './market-lifecycle-routes.js';
+import { registerLifecycleAdmissionProofDoor } from './lifecycle-admission-proof-door.js';
 import { localTestTapeRetimeEnabled } from './spot/local-test-tape.js';
 import { registerLocalTestTapeRoutes } from './spot/local-test-tape-routes.js';
 import { testAgeDoorOpen } from '@intafaced/service-kit';
 import { ageOtcQuote, registerTestAgeDoor } from './test-age-door.js';
 import { logTrpcServerFault } from './trpc-error-log.js';
+import { withPreTradeCreditPlace, withPreTradeCreditOpen } from './futures/pretrade-credit.js';
+import { withPositionModePlace, withPositionModeOpen } from './futures/position-mode.js';
+import { withNativeQtyUpAmend } from './spot/qty-up-amend.js';
+import { withOcoCancel } from './spot/oco-cancel.js';
+import { withBracketPlace } from './spot/bracket-place.js';
+import { withOcoPlace } from './spot/oco-place.js';
+import { withMarketHaltPlace } from './spot/market-halt-place.js';
+import { withVenueHaltPlace } from './spot/venue-halt-place.js';
+import { withMarketReduceOnlyPlace } from './spot/market-reduce-only-place.js';
+import { withMarketPostOnlyPlace } from './spot/market-post-only-place.js';
+import { withMarketPrelaunchPlace } from './spot/market-prelaunch-place.js';
+import { withMarketExpiredPlace } from './spot/market-expired-place.js';
+import { withMarketDelistedPlace } from './spot/market-delisted-place.js';
+import { withSelfTradePlace } from './spot/self-trade-place.js';
+import { withCancelAllAfter } from './spot/cancel-all-after.js';
+import { layered } from './layered.js';
+import { withCollateralHaircutOpen } from './futures/collateral-haircut.js';
+
+// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
+const LayeredTradeService = layered(
+  TradeService,
+  withPreTradeCreditPlace,
+  withPositionModePlace,
+  withNativeQtyUpAmend,
+  withGtdGttPlace,
+  withReduceOnlyPlace,
+  withPostOnlyPlace,
+  withIocPlace,
+  withFokPlace,
+  withIcebergPlace,
+  withStopLimitPlace,
+  withOcoCancel,
+  withBracketPlace,
+  withTrailingStopPlace,
+  withOptionPlace,
+  withOptionAmend,
+  withMinQtyPlace,
+  withAonPlace,
+  withPegPlace,
+  withAuctionPlace,
+  withOcoPlace,
+  withMarketHaltPlace,
+  withVenueHaltPlace,
+  withMarketReduceOnlyPlace,
+  withMarketPostOnlyPlace,
+  withMarketPrelaunchPlace,
+  withMarketExpiredPlace,
+  withMarketDelistedPlace,
+  withClosePosition,
+  withSelfTradePlace,
+  withCollarPlace,
+  withComboPlace,
+  withCancelAllAfter,
+);
+const LayeredPositionService = layered(PositionService, withPreTradeCreditOpen, withPositionModeOpen, withCollateralHaircutOpen);
 
 registerProcessHooks(
   startTelemetry({
@@ -344,13 +400,6 @@ registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS
 // A signal provider's own fills, for svc-market's provider criteria (CB-bots-api-signal-05).
 registerTrackRecord(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
 registerSupportOrderRead(app, { read: (orderId) => readSupportOrder(sql, orderId), secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
-// A customer's balance for svc-support, under the customer's own grant (J-support-public-20 #2): the same projection of
-// the ledger their own balance read gives.
-registerSupportBalanceRead(app, {
-  balances: async (userId) => presentCcxtBalances(await ledger.balances('user', userId)).balances,
-  secret: env.INTERNAL_SERVICE_SECRET,
-  s2s: doorS2s,
-});
 // Matching's depth read carries no timestamp, so the read time is the observation time: the book was read from the
 // live engine at this moment. A stale, one-sided or thin book still gives no mark.
 const trailingMarkSource = markSourceFromDepth(async (marketId) => ({
@@ -372,7 +421,7 @@ const botVerification = loadBotVerificationPolicy({
   TRADE_BOTS_VERIFICATION: env.TRADE_BOTS_VERIFICATION,
   TRADE_BOTS_VERIFICATION_LEVEL: env.TRADE_BOTS_VERIFICATION_LEVEL,
 });
-const trade = new TradeService(sql, ledger, matching, perks, bus, {
+const trade = new LayeredTradeService(sql, ledger, matching, perks, bus, {
   trailingMarkSource: trailingPlacementMarkSource,
   accountAdmission: tradingControls,
   marketLifecycle,
@@ -525,6 +574,34 @@ const {
   venueConverts,
   dailyLossStore,
 } = userVenueWiring;
+// A customer's balance for svc-support, under the customer's own grant (J-support-public-20 #2). Custody on, the same
+// projection of the ledger their own balance read gives; custody off, as launch runs, their own venue accounts' balances
+// read from the venue (support/venue-reads.ts), and with the door off no answer (503). The venue withdrawals their own
+// wallet signed, for support to link and, under the grant, to read where they went.
+registerSupportBalanceRead(app, {
+  balances:
+    env.LEDGER_CUSTODY_LAYER === 'on'
+      ? async (userId) => presentCcxtBalances(await ledger.balances('user', userId)).balances
+      : async (userId) => {
+          if (!userVenue) throw new Error('the user-venue door is off');
+          return venueBalances({ venue: () => userVenue.venue(), store: userVenueStore }, userId);
+        },
+  secret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+});
+registerSupportVenueWithdrawals(app, { store: userVenue ? userVenueStore : null, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
+// The customer's own venue orders and deposits, for support to link to a request (J-support-public-20 #1).
+registerSupportVenueLinks(app, {
+  source: userVenue
+    ? {
+        venue: () => userVenue.venue(),
+        store: userVenueStore,
+        orderState: (userId, actionKey) => userVenue.ownOrderState(userId, actionKey),
+      }
+    : null,
+  secret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+});
 // The agents beside the door, each off with it (src/venue/agents-wire.ts).
 const { agentAccountStore, agentAccountValues, agentAccounts, agentOrders, agentActivity, agentDesk, ownAgentTrading, ownAgentRebalance } =
   wireVenueAgents({
@@ -562,6 +639,12 @@ const venueSpotConditionals = userVenue
       now: () => new Date(),
     })
   : null;
+// A TWAP on the person's own venue account (J-cex-spot-15 #6): held by our engine, each slice sent under the same spot-order
+// key the person approved, ticked with the protections. Off with the door.
+const venueAlgo =
+  userVenue && venueSpotConditionals
+    ? new VenueAlgoOrders({ door: userVenue, store: new SqlVenueAlgoStore(sql), agent: venueSpotConditionals, now: () => new Date() })
+    : null;
 // Auto top-up of an isolated position's margin on the person's own venue account (J-derivatives-06 #4): one agent-signed
 // margin change per crossing of the person's level, within the position's cap and the permission's own cap, ticked with
 // the protections. Off with the door.
@@ -602,6 +685,21 @@ const venueDailyLoss = userVenue ? new VenueDailyLossLimits({ door: userVenue, s
 const venueRiskAlerts = userVenue
   ? new VenueRiskAlerts({ door: userVenue, store: new SqlRiskAlertStore(sql), notices: busRiskAlertNotices(bus), now: () => new Date() })
   : null;
+// The weekly Profit lock on the person's own venue account (J-wallet-26): one offer and one message per week, published to
+// svc-notify after its row is written, ticked with the protections. INTAFACED's own addresses (the venue builder address)
+// are refused as a cold wallet. Off with the door.
+const venueProfitLocks = userVenue
+  ? new VenueProfitLocks({
+      door: userVenue,
+      store: new SqlProfitLockStore(sql),
+      actions: new SqlPreparedActionStore(sql),
+      notices: busProfitLockNotices(bus),
+      ourAddresses: [parseBuilderFee(env.TRADE_USER_VENUE_BUILDER_ADDRESS, env.TRADE_USER_VENUE_BUILDER_FEE_BPS)?.address ?? '']
+        .map((a) => a.trim().toLowerCase())
+        .filter((a) => a !== ''),
+      now: () => new Date(),
+    })
+  : null;
 const protectionEngineMs = /^\d+$/.test(env.TRADE_PROTECTION_ENGINE_INTERVAL_MS.trim())
   ? Number(env.TRADE_PROTECTION_ENGINE_INTERVAL_MS.trim())
   : 0;
@@ -610,7 +708,14 @@ if (venueProtections && protectionEngineMs > 0) {
   setInterval(() => {
     if (busy) return;
     busy = true;
-    Promise.all([venueProtections.tick(), venueSpotConditionals?.tick(), venueAutoTopUp?.tick(), venueRiskAlerts?.tick()])
+    Promise.all([
+      venueProtections.tick(),
+      venueSpotConditionals?.tick(),
+      venueAlgo?.tick(),
+      venueAutoTopUp?.tick(),
+      venueRiskAlerts?.tick(),
+      venueProfitLocks?.tick(),
+    ])
       .catch((err: unknown) =>
         process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.protection_engine.tick_failed', message: String(err) })}\n`),
       )
@@ -900,6 +1005,7 @@ const recurringBuys = userVenue
       freeze: createIdentityFreezeRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s),
       notices: busRecurringNotices(bus, (message, fields) => app.log.warn(fields, message)),
       platformPauses: readPlatformPauses,
+      topUpCap: loadRecurringTopUpCap(process.env),
       now: () => new Date(),
     })
   : null;
@@ -1023,16 +1129,22 @@ export const appRouter = createTradeRouter(
     now: () => new Date(),
   },
   venueRiskAlerts,
-  // The perps trade journal: read only, off with the door.
+  // The perps trade journal: the venue's closed trades, kept in its own record; off with the door.
   userVenue
     ? {
         venue: () => userVenue.venue(),
         account: (owner: string, subAccount: string | null) => userVenue.readableAccount(owner, subAccount),
+        // Only a wallet whose owner signature this person gave through the door.
+        ownWallets: (userId: string, venueId: string) => userVenueStore.ownerSignedAccounts(userId, venueId),
+        store: new SqlTradeJournalStore(sql),
         now: () => new Date(),
+        // The warnings the daily loss limit gave, for the "keeping my rules" line (J-portfolio-19 #4).
+        warned: (key) => dailyLossStore.warned(key),
       }
     : null,
   venueDailyLoss,
   userVenue,
+  venueProfitLocks,
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({
@@ -1076,35 +1188,24 @@ if (fundingMaxAbsRate) {
 }
 // Liquidation through the book (futures ADR slice 7): bound once the position service exists, below.
 const matchedLiquidation: { current: MatchedLiquidationPort | null } = { current: null };
-const futuresJobs = startFuturesJobs({
-  sql,
-  ledger,
-  matching,
-  bus,
-  venueMarkSource: venueMarkConfigured?.source ?? null,
-  markBookFor: markBookResolver(parseIndexSpotMarkets(env.TRADE_FUTURES_INDEX_SPOT_MARKETS), {
-    byId: (marketId) => trade.marketById(marketId),
-    bySymbol: (symbol) => trade.marketBySymbol(symbol),
-  }),
-  // Only futures orders through the book need a book mark; off, a depth read with no time still gives none (#5033).
-  stampDepthReads: env.TRADE_FUTURES_MATCHING_ENABLED,
-  // The owner's maintenance ladder (D3). Blank: no ladder, as before; a value that is not a coherent policy stops boot.
-  ladderPolicy: ownerLadderPolicy(env.TRADE_FUTURES_LADDER_POLICY),
-  config: {
-    enabled: env.TRADE_FUTURES_JOBS_ENABLED,
-    liqIntervalMs: env.TRADE_FUTURES_LIQ_INTERVAL_MS,
+const futuresJobs = startFuturesJobs(
+  futuresJobsHostDeps(env, {
+    sql,
+    ledger,
+    matching,
+    bus,
+    venueMarkSource: venueMarkConfigured?.source ?? null,
+    markBookFor: markBookResolver(parseIndexSpotMarkets(env.TRADE_FUTURES_INDEX_SPOT_MARKETS), {
+      byId: (marketId) => trade.marketById(marketId),
+      bySymbol: (symbol) => trade.marketBySymbol(symbol),
+    }),
     liquidationFeeFraction,
-    // Blank: unpublished, every liquidation refuses; a malformed value stops boot.
-    liquidationLimits: publishedLiquidationLimitsFrom(env.TRADE_FUTURES_LIQUIDATION_LIMITS),
-    fundingIntervalMs: env.TRADE_FUTURES_FUNDING_INTERVAL_MS,
-    fundingComputerPollMs: env.TRADE_FUTURES_FUNDING_COMPUTER_POLL_MS,
     fundingMarketIds,
     fundingMaxAbsRate,
-    settlementFixing: env.TRADE_FUTURES_SETTLEMENT_FIXING,
-  },
-  onError: (name, err) => app.log.error({ err, job: name }, 'futures job tick failed'),
-  matchedLiquidation,
-});
+    onError: (name, err) => app.log.error({ err, job: name }, 'futures job tick failed'),
+    matchedLiquidation,
+  }),
+);
 const profitSource = optionalProfitSourceFromConfig(env.TRADE_FUTURES_PROFIT_SOURCE);
 const maxLeverage = parseConfiguredMaxLeverage(env.TRADE_FUTURES_MAX_LEVERAGE);
 if (profitSource) {
@@ -1146,7 +1247,7 @@ const futuresSlippageCapBps = async (marketId: string): Promise<number | null> =
 /** The perpetual rates an account pays now: the owner's schedule in force (TRADE_FEE_SCHEDULE `perpetual`) less its rank discount. */
 const futuresFeeRates = async (userId: string) =>
   perpetualFeeRates(await feeScheduleAt(sql, feeSchedule, new Date()), (await perks.perksOf(userId)).feeDiscountBps);
-const positions = new PositionService(sql, ledger, {
+const positions = new LayeredPositionService(sql, ledger, {
   accountAdmission: tradingControls,
   emailProof,
   marks: futuresJobs.marks,
@@ -1188,6 +1289,7 @@ const subscriptions = await subscribeMatchingEvents(bus, trade, undefined, match
 subscriptions.push(await subscribeSelfFreeze(bus, { liveRuns, agentOrders, ownAgentTrading }));
 // A support agent's account freeze from a request (J-support-public-20 #7): the same revokes, on identity's event.
 subscriptions.push(await subscribeSupportAccountFreeze(bus, { liveRuns, agentOrders, ownAgentTrading }));
+subscriptions.push(await subscribeStaffAccountFreeze(bus, { liveRuns, agentOrders, ownAgentTrading }));
 // While TRADE_FUTURES_MATCHING_ENABLED is on, a liquidation works its tranche in the book instead of at the mark.
 matchedLiquidation.current = positions.matchedLiquidation;
 builderFeeWiring.scheduleJobs(futuresJobs.host);
@@ -1350,9 +1452,25 @@ const candleJobs = startCandleJobs({
 });
 const historyDatasets = new SqlHistoryDatasets(sql, {
   bookIntervalMs: env.TRADE_HISTORY_BOOK_INTERVAL_MS,
+  // With our own book off (the launch desk) the published files are the venue's public prints and book.
+  source: env.TRADE_SPOT_ENABLED ? 'own_book' : 'venue',
 });
 const historyJobs = startHistoryJobs({
   history: historyDatasets,
+  // The venue's public prints and book on each spot market we list, read through the door; off with the door.
+  venue: userVenue
+    ? {
+        store: new SqlVenueHistory(sql, historyDatasets),
+        source: {
+          listed: async () => {
+            const read = await userVenue.markets();
+            return { venueId: read.venueId, symbols: read.value.filter((m) => m.kind === 'spot').map((m) => m.symbol) };
+          },
+          trades: async (symbol, limit) => (await userVenue.marketTrades(symbol, limit)).value,
+          book: async (symbol, depth) => (await userVenue.marketBook(symbol, depth)).value,
+        },
+      }
+    : null,
   markets: () => trade.markets(MARKETS_LIMIT_MAX),
   depth: (marketId, limit) => matching.depth(marketId, limit),
   bookIntervalMs: env.TRADE_HISTORY_BOOK_INTERVAL_MS,
@@ -1460,14 +1578,22 @@ if (env.TRADE_CONVERT_LIMIT_SWEEP_INTERVAL_MS !== null) {
 }
 // The grid's tick runs with the algo scheduler: off, a grid places its first levels and then waits.
 const gridJobs = createJobHost({ onError: (name, err) => app.log.error({ err, job: name }, 'grid tick failed') });
-if (env.TRADE_ALGO_JOBS_ENABLED) gridJobs.every('trade.grid_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => grid.tickAll());
+const gridPasses = serialPasses(() => grid.tickAll());
+const algoPasses = serialPasses(() => trade.tickAllAlgos());
+registerBotPassDoor(app, {
+  secret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  jobsEnabled: env.TRADE_ALGO_JOBS_ENABLED,
+  pass: async () => ({ grids: await gridPasses.pass(), algos: await algoPasses.pass() }),
+});
+if (env.TRADE_ALGO_JOBS_ENABLED) gridJobs.every('trade.grid_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => gridPasses.tick());
 if (env.TRADE_ALGO_JOBS_ENABLED && venueGrid)
   gridJobs.every('trade.venue_grid_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => venueGrid.tickAll());
 // The recurring buy's slots run with the algo scheduler: off, a rule is saved and waits.
 if (env.TRADE_ALGO_JOBS_ENABLED && recurringBuys)
   gridJobs.every('trade.recurring_buy_tick', env.TRADE_ALGO_JOBS_INTERVAL_MS, () => recurringBuys.tickAll());
 const algoJobs = startAlgoJobs({
-  trade,
+  trade: { tickAllAlgos: () => algoPasses.tick() },
   config: { enabled: env.TRADE_ALGO_JOBS_ENABLED, intervalMs: env.TRADE_ALGO_JOBS_INTERVAL_MS },
   recordHeartbeat: () => recordSchedulerHeartbeat(sql, schedulerInstanceId(), new Date()),
   onError: (name, err) => app.log.error({ err, job: name }, 'algo job tick failed'),
@@ -1836,6 +1962,12 @@ registerMarketLifecycleRoutes(app, {
   store: marketLifecycleStore,
   installRawBody: false,
 });
+registerLifecycleAdmissionProofDoor(app, {
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  admit: (input) => trade.lifecycleProofForSymbol(input.symbol, input.action, input.orderType),
+  installRawBody: false,
+});
 registerBuybackDoor(app, {
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
@@ -1849,7 +1981,12 @@ registerTestAgeDoor(app, {
   open: testAgeDoor,
   internalSecret: env.INTERNAL_SERVICE_SECRET,
   s2s: doorS2s,
-  subjects: { 'otc-quote': ageOtcQuote(sql), 'recurring-buy': ageRecurringBuy(sql) },
+  subjects: {
+    'otc-quote': ageOtcQuote(sql),
+    'recurring-buy': ageRecurringBuy(sql),
+    'daily-loss-limit': ageDailyLossLimit(sql),
+    'profit-lock': ageProfitLock(sql),
+  },
   installRawBody: false,
 });
 const copyLeaderFixturesStore = createCopyLeaderFixturesStore(sql);
@@ -1869,30 +2006,7 @@ registerOutcomesRest(app, {
   installRawBody: false,
   catalogue: memoryOutcomeCatalogue([]),
 });
-installGtdGttPlace(TradeService);
-installReduceOnlyPlace(TradeService);
 attachBoundClosePosition(app);
-installPostOnlyPlace(TradeService);
-installIocPlace(TradeService);
-installFokPlace(TradeService);
-installIcebergPlace(TradeService);
-installStopLimitPlace(TradeService);
-installTrailingStopPlace(TradeService);
-installOptionPlace(TradeService);
-installMinQtyPlace(TradeService);
-installAonPlace(TradeService);
-installPegPlace(TradeService);
-installAuctionPlace(TradeService);
-installSelfTradePlace(TradeService);
-installMarketHaltPlace(TradeService);
-installVenueHaltPlace(TradeService);
-installMarketReduceOnlyPlace(TradeService);
-installMarketPostOnlyPlace(TradeService);
-installMarketPrelaunchPlace(TradeService);
-installMarketExpiredPlace(TradeService);
-installMarketDelistedPlace(TradeService);
-installCollarPlace(TradeService);
-installComboPlace(TradeService);
 registerPrivateRest(app, {
   ownBookEnabled: env.TRADE_SPOT_ENABLED,
   userVenueSlippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
@@ -2078,6 +2192,7 @@ registerPrivateRest(app, {
   leadOrderGate: leadOrderGate((userId) => leaderDirectory.leadListing(userId)),
   leadTrading: leadDesk.trading,
   grid,
+  recurring: recurringBuys,
   userVenue: userVenueRouter,
   agentAccounts,
   agentOrders,
@@ -2086,6 +2201,7 @@ registerPrivateRest(app, {
   ownAgentRebalance,
   venueProtections,
   venueSpotConditionals,
+  venueAlgo,
   liveRuns,
   venueSellQuotes,
   venueConverts,

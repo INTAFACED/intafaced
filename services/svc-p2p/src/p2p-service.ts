@@ -15,7 +15,6 @@ import {
   compare,
   formatAmount,
   parseAmount,
-  recipes,
   div,
   mul,
   mulBps,
@@ -23,8 +22,8 @@ import {
   tradeEscrowAccount,
   userAvailable,
   type Amount,
-  type LedgerClient,
 } from '@intafaced/ledger-client';
+import type { P2pLedger } from './ledger-client.js';
 import {
   DepthError,
   boardRowToOffer,
@@ -117,7 +116,16 @@ import {
   type PriceType,
   type ReferencePriceSource,
 } from './pricing.js';
+import { adOutsideBand } from './price-guard.js';
 import { brokenRuleClass, type AdContentRules } from './ad-content-rules.js';
+import {
+  AD_MAX_METHODS_SETTING,
+  distinctMethodCount,
+  requirementsNeedHistory,
+  takerRequirementsOf,
+  unmetRequirement,
+  type TakerRequirements,
+} from './taker-requirements.js';
 import {
   asKycTier,
   fiatPostingPolicy,
@@ -235,6 +243,8 @@ import { MAX_EVIDENCE_PER_CALL } from '@intafaced/contracts/p2p-call-schemas';
 export type P2pErrorCode =
   // RC-p2p-02: the contract escrow.
   | 'p2p.contract_escrow_unavailable'
+  // The custody switch is off: INTAFACED holds no customer coins, so the ledger escrow is offered nowhere.
+  | 'p2p.ledger_escrow_off'
   | 'p2p.escrow_contract_held'
   | 'p2p.escrow_deal_mismatch'
   | 'p2p.escrow_kind_immutable'
@@ -244,6 +254,8 @@ export type P2pErrorCode =
   | 'p2p.content_rules_invalid'
   | 'p2p.posting_threshold_not_met'
   | 'p2p.posting_thresholds_invalid'
+  | 'p2p.methods_over_cap'
+  | 'p2p.requirement_not_met'
   | 'p2p.dispute_before_settlement'
   | 'p2p.quote_not_found'
   | 'p2p.quote_mismatch'
@@ -463,6 +475,14 @@ interface BuyAdRange {
   price: Amount;
   minAmt: Amount;
   maxAmt: Amount;
+}
+
+/** P-ads-merchant-03: an ad whose price sits outside the owner's band around the reference does not come back on the board. */
+function outOfBand(maxBps: number | null): PricingError {
+  return new PricingError(
+    `This ad's price is more than ${maxBps ?? 0} basis points from the reference price, so it stays hidden until its price or the reference is back inside`,
+    'p2p.price_out_of_range',
+  );
 }
 
 /** P-ads-merchant-03: a floating ad with no reference for its pair cannot be priced, so it is not listed. */
@@ -900,6 +920,12 @@ export interface P2pServiceOptions {
    * leave posting as it was.
    */
   sellBalanceAtPost?: boolean;
+  /**
+   * Whether the ledger escrow is offered: only with the custody switch on (`index.ts`, `LEDGER_CUSTODY_LAYER`). Off,
+   * INTAFACED holds no customer coins, so a take with the ledger escrow refuses `p2p.ledger_escrow_off` before anything
+   * is locked, and the contract escrow is the escrow. Unset: offered, as before (tests built without it).
+   */
+  ledgerEscrow?: boolean;
   /** P-ads-merchant-05. Compliance's content rules for an ad's terms. Absent: no list is published, the filter is off. */
   adContentRules?: AdContentRules;
   /**
@@ -908,6 +934,16 @@ export interface P2pServiceOptions {
    * in it `p2p.config_unset`.
    */
   postingThresholds?: PostingThresholds;
+  /**
+   * P-ads-merchant-04. The most payment methods one ad may list (`P2P_AD_MAX_METHODS`), or null when the owner left it
+   * blank, which refuses every post `p2p.config_unset`. Omitted is a service built without it (tests): no cap is checked.
+   */
+  adMaxMethods?: number | null;
+  /**
+   * P-ads-merchant-03. How far an ad's price may sit from its pair's reference, in basis points (`P2P_PRICE_MAX_DEVIATION_BPS`),
+   * or null when the owner left it blank: no band, so no ad is hidden by it. Omitted is the same (tests).
+   */
+  priceMaxDeviationBps?: number | null;
   /**
    * Whether the ad's maker may be the other side of a new order (svc-identity's account status). `index.ts`
    * always passes it, where no IDENTITY_URL refuses every take `p2p.counterparty_unverifiable`; omitted is a service
@@ -963,6 +999,10 @@ export interface OfferRecord {
   acceptsNonInstant: boolean;
   /** P-trade-orders-15: seconds the seller has to release once paid, before a dispute opens; null is the published clock. */
   releaseWindowSeconds?: number | null;
+  /** P-ads-merchant-04: what a taker must have to take this ad, or null when it asks nothing more. Fixed at post. */
+  takerRequirements: TakerRequirements | null;
+  /** P-ads-merchant-04: the advertiser's greeting to a taker, screened like the terms; '' when the ad has none. */
+  autoReply: string;
   /** P-ads-merchant-07: `public` ads are on the board; `private` ones only reach their maker or a share link. */
   visibility: OfferVisibility;
   status: 'active' | 'paused' | 'closed';
@@ -979,7 +1019,7 @@ export interface OfferRecord {
   createdAt: Date;
 }
 
-export type OfferPauseReason = 'method_removed';
+export type OfferPauseReason = 'method_removed' | 'price_out_of_range';
 export type OfferVisibility = 'public' | 'private';
 
 /** P-ads-merchant-07: one share link as its maker sees it. The token itself is shown once, when it is made. */
@@ -1258,8 +1298,10 @@ const OfferRow = z.object({
   maker_tier: z.string().nullable(),
   accepts_non_instant: z.boolean().optional(),
   release_window_seconds: z.number().nullable().optional(),
+  taker_requirements: z.unknown().optional(),
+  auto_reply: z.string().optional(),
   status: z.enum(['active', 'paused', 'closed']),
-  pause_reason: z.enum(['method_removed']).nullable().optional(),
+  pause_reason: z.enum(['method_removed', 'price_out_of_range']).nullable().optional(),
   close_reason: z.enum(['by_you', 'sold_out']).nullable().optional(),
   visibility: z.enum(['public', 'private']).optional(),
   status_since: z.date().optional(),
@@ -1589,8 +1631,12 @@ export class P2pService {
   private readonly paymentRail: PaymentRail | null;
   private readonly advertiserTerms: AdvertiserTerms | undefined;
   private readonly sellBalanceAtPost: boolean;
+  /** Whether a take may use the ledger escrow (the custody switch on); see the `ledgerEscrow` option. */
+  readonly ledgerEscrowOffered: boolean;
   private readonly adContentRules: AdContentRules;
   private readonly postingThresholds: PostingThresholds | undefined;
+  private readonly adMaxMethods: number | null | undefined;
+  private readonly priceMaxDeviationBps: number | null;
   private readonly counterpartyState: CounterpartyStatePort | undefined;
   private tradingEnabled: boolean;
 
@@ -1604,7 +1650,7 @@ export class P2pService {
 
   constructor(
     private readonly sql: Sql,
-    private readonly ledger: LedgerClient,
+    private readonly ledger: P2pLedger,
     private readonly bus: EventBus,
     options: P2pServiceOptions,
   ) {
@@ -1636,8 +1682,11 @@ export class P2pService {
     this.paymentRail = options.paymentRail ?? null;
     this.advertiserTerms = options.advertiserTerms;
     this.sellBalanceAtPost = options.sellBalanceAtPost === true;
+    this.ledgerEscrowOffered = options.ledgerEscrow !== false;
     this.adContentRules = options.adContentRules ?? { status: 'absent' };
     this.postingThresholds = options.postingThresholds;
+    this.adMaxMethods = options.adMaxMethods;
+    this.priceMaxDeviationBps = options.priceMaxDeviationBps ?? null;
     this.counterpartyState = options.counterpartyState;
   }
 
@@ -1650,21 +1699,47 @@ export class P2pService {
     userId: string;
     tier: string | undefined;
     fiatCurrency: string;
+    /** The jurisdiction gate's verdict on the caller's region, judged by the router; listed last, never re-judged here. */
+    jurisdiction?: PostingCheck;
   }): Promise<{ policy: FiatPostingPolicy; checks: PostingCheck[] }> {
     const fiatCurrency = input.fiatCurrency.toUpperCase();
     const { policy, threshold } = fiatPostingPolicy(this.postingThresholds ?? { status: 'absent' }, fiatCurrency);
-    return { policy, checks: threshold ? postingChecks(threshold, await this.postingFacts(threshold, input.userId, input.tier)) : [] };
+    const checks = threshold
+      ? postingChecks(threshold, await this.postingFacts(threshold, { userId: input.userId, tier: input.tier, fiatCurrency }))
+      : [];
+    const region = input.jurisdiction && (policy === 'thresholds' || policy === 'none') ? [input.jurisdiction] : [];
+    return { policy, checks: [...checks, ...region] };
   }
 
-  /** The level from the request, and the order history only when a threshold needs it. */
-  private async postingFacts(threshold: FiatPostingThreshold, userId: string, tier: string | undefined) {
-    const rates = needsOrderHistory(threshold) ? await completionRates(this.sql, userId) : null;
+  /** The level from the request, the order history only when a threshold needs it, and the open ads only under a quota. */
+  private async postingFacts(
+    threshold: FiatPostingThreshold,
+    { userId, tier, fiatCurrency }: { userId: string; tier: string | undefined; fiatCurrency: string },
+  ) {
+    const [rates, openAds] = await Promise.all([
+      needsOrderHistory(threshold) ? completionRates(this.sql, userId) : null,
+      threshold.maxOnlineAds === undefined ? 0 : this.openAdsIn(userId, fiatCurrency),
+    ]);
     return {
       tier: asKycTier(tier),
       completedOrders: rates?.completedTotal ?? 0,
       countedOrders: rates?.countedTotal ?? 0,
       completionRatePct: rates?.completionRateTotal ?? null,
+      openAds,
     };
+  }
+
+  /** P-ads-merchant-12: the person's open ads in one fiat market (listed or paused), the count its quota caps. */
+  private async openAdsIn(makerId: string, fiatCurrency: string, db: Queryable = this.sql): Promise<number> {
+    const [row] = z
+      .object({ open: z.coerce.number().int() })
+      .array()
+      .parse(
+        await db`
+      SELECT count(*)::int AS open FROM p2p.offers
+       WHERE maker_id = ${makerId} AND fiat_currency = ${fiatCurrency} AND status IN ('active', 'paused')`,
+      );
+    return row?.open ?? 0;
   }
 
   /**
@@ -1683,16 +1758,39 @@ export class P2pService {
       return new P2pError(`${POSTING_THRESHOLDS_SETTING} is not a whole list, so no ad can be posted`, 'p2p.posting_thresholds_invalid');
     }
     if (policy === 'unset') {
-      return new P2pError(`No posting threshold is published for ${fiatCurrency} (${POSTING_THRESHOLDS_SETTING})`, 'p2p.config_unset');
+      return new P2pError(`No posting threshold is published for ${fiatCurrency} (${POSTING_THRESHOLDS_SETTING})`, 'p2p.config_unset', {
+        until: null,
+        currency: fiatCurrency,
+      });
     }
     if (!threshold) return null;
-    const missing = postingChecks(threshold, await this.postingFacts(threshold, makerId, tier)).find((check) => check.state !== 'met');
-    return missing
-      ? new P2pError(
-          `Posting an ad in ${fiatCurrency} needs ${missing.id.replaceAll('_', ' ')} ${missing.required}; nothing was posted`,
-          'p2p.posting_threshold_not_met',
-        )
-      : null;
+    const missing = postingChecks(threshold, await this.postingFacts(threshold, { userId: makerId, tier, fiatCurrency })).find(
+      (check) => check.state !== 'met',
+    );
+    return missing ? postingThresholdNotMet(fiatCurrency, missing) : null;
+  }
+
+  /**
+   * P-ads-merchant-12: the fiat market's open-ads quota, counted inside the create transaction under one lock per maker
+   * and fiat, so two posts at the same moment cannot both see one below the quota. The count before the transaction
+   * (`postingRefusal`) keeps the refusal order; this one decides.
+   */
+  private async assertAdQuota(tx: Queryable, makerId: string, fiatCurrency: string): Promise<void> {
+    const { threshold } = fiatPostingPolicy(this.postingThresholds ?? { status: 'absent' }, fiatCurrency);
+    if (threshold?.maxOnlineAds === undefined) return;
+    await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`p2p.ad_quota:${makerId}:${fiatCurrency}`}, 0))`;
+    const openAds = await this.openAdsIn(makerId, fiatCurrency, tx);
+    const quota = postingChecks(
+      { maxOnlineAds: threshold.maxOnlineAds },
+      {
+        tier: undefined,
+        completedOrders: 0,
+        countedOrders: 0,
+        completionRatePct: null,
+        openAds,
+      },
+    ).find((check) => check.state !== 'met');
+    if (quota) throw postingThresholdNotMet(fiatCurrency, quota);
   }
 
   /** P-ads-merchant-01: the advertiser terms version to accept and the caller's acceptance, or `p2p.config_unset`. */
@@ -2219,6 +2317,54 @@ export class P2pService {
     if (free !== null && compare(totalAmt, free) > 0) throw shortOf(free, totalAmt, asset, "this ad's total; nothing was posted");
   }
 
+  /** P-ads-merchant-04: the owner's cap on how many payment methods one ad lists; blank refuses every post. */
+  private assertMethodsWithinCap(methods: readonly unknown[]): void {
+    if (this.adMaxMethods === undefined) return;
+    if (this.adMaxMethods === null) {
+      throw new P2pError(
+        `The most payment methods one ad may list is not set (${AD_MAX_METHODS_SETTING}); nothing was posted`,
+        'p2p.config_unset',
+      );
+    }
+    const listed = distinctMethodCount(methods);
+    if (listed <= this.adMaxMethods) return;
+    throw new P2pError(
+      `This ad lists ${listed} payment methods; at most ${this.adMaxMethods} may be listed. Nothing was posted`,
+      'p2p.methods_over_cap',
+      { until: null, cap: String(this.adMaxMethods) },
+    );
+  }
+
+  /**
+   * P-ads-merchant-04: a taker below one of the ad's counterparty requirements is refused, before anything is reserved,
+   * with the check, their value (absent when they have none yet) and what the ad needs.
+   */
+  private async assertTakerMeetsRequirements(
+    requirements: TakerRequirements | null,
+    takerId: string,
+    tier: string | undefined,
+  ): Promise<void> {
+    if (!requirements) return;
+    const rates = requirementsNeedHistory(requirements) ? await completionRates(this.sql, takerId) : null;
+    const unmet = unmetRequirement(requirements, {
+      tier: asKycTier(tier),
+      completedOrders: rates?.completedTotal ?? 0,
+      countedOrders: rates?.countedTotal ?? 0,
+      completionRatePct: rates?.completionRateTotal ?? null,
+    });
+    if (!unmet) return;
+    throw new P2pError(
+      `This ad asks a taker for ${unmet.id.replaceAll('_', ' ')} ${unmet.required}; nothing was reserved`,
+      'p2p.requirement_not_met',
+      {
+        until: null,
+        check: unmet.id,
+        ...(unmet.current === null ? {} : { current: unmet.current }),
+        ...(unmet.required === null ? {} : { required: unmet.required }),
+      },
+    );
+  }
+
   /**
    * P-ads-merchant-05. An ad's terms are screened against compliance's content rules (`ad-content-rules.ts`). The
    * refusal names the rule class (in `limit.ruleClass`) and never the matched phrase.
@@ -2286,6 +2432,10 @@ export class P2pService {
     visibility?: OfferVisibility;
     /** P-trade-orders-15: the ad's own release window; absent keeps the published release clock. */
     releaseWindowSeconds?: number;
+    /** P-ads-merchant-04: what a taker must have; absent or empty asks nothing more. */
+    takerRequirements?: TakerRequirements;
+    /** P-ads-merchant-04: the advertiser's greeting to a taker; absent is none. */
+    autoReply?: string;
   }): Promise<OfferRecord> {
     this.assertTradingEnabled();
     this.assertSellNotLocked(input.side === 'sell');
@@ -2316,6 +2466,9 @@ export class P2pService {
     if (!Array.isArray(input.methods) || input.methods.length === 0) {
       throw new PricingError(resolveP2pCopy(P2P_COPY.offerMethodsRequired), 'p2p.offer_methods_required');
     }
+    this.assertMethodsWithinCap(input.methods);
+    const takerRequirements = takerRequirementsOf(input.takerRequirements);
+    const autoReply = input.autoReply?.trim() ?? '';
 
     /**
      * AN EMPTY REGISTRY IS NOT A PAYABLE RAIL.
@@ -2384,7 +2537,7 @@ export class P2pService {
       { idempotencyKey, offerId: clientOfferId },
       input.advertiserTermsVersion,
       {
-        terms: input.terms,
+        terms: [input.terms, autoReply].filter(Boolean).join('\n') || undefined,
         posting: { fiatCurrency, tier: input.makerTier },
         floating: input.priceType === 'float',
         buyRange:
@@ -2400,6 +2553,12 @@ export class P2pService {
             : undefined,
       },
     );
+    const hiddenAtPost = await this.outsidePriceBand({
+      asset: input.asset,
+      fiatCurrency,
+      priceType: input.priceType,
+      price: input.price,
+    });
     const createHashValue = requestHash([
       input.makerId,
       input.side,
@@ -2418,6 +2577,8 @@ export class P2pService {
       ...(input.acceptsNonInstant === true ? ['non-instant'] : []),
       // Likewise only an ad with its own release window adds one.
       ...(releaseWindowSeconds === null ? [] : [`release:${releaseWindowSeconds}`]),
+      ...(takerRequirements === null ? [] : [`requires:${JSON.stringify(takerRequirements)}`]),
+      ...(autoReply === '' ? [] : [`auto-reply:${autoReply}`]),
     ]);
 
     let replayId: string | null = null;
@@ -2442,28 +2603,38 @@ export class P2pService {
           } else if (clientOfferId) {
             const existing = OfferRow.array().parse(await tx`SELECT * FROM p2p.offers WHERE id = ${clientOfferId}`);
             if (existing[0]) {
-              if (!sameCreate(toOffer(existing[0]), { ...input, releaseWindowSeconds }, fiatCurrency, totalAmt, makerTier)) {
+              if (
+                !sameCreate(
+                  toOffer(existing[0]),
+                  { ...input, releaseWindowSeconds, takerRequirements, autoReply },
+                  fiatCurrency,
+                  totalAmt,
+                  makerTier,
+                )
+              ) {
                 throw new P2pError('p2p.idempotency_conflict', 'p2p.idempotency_conflict');
               }
               return { replayId: clientOfferId };
             }
           }
+          if (this.postingThresholds) await this.assertAdQuota(tx, input.makerId, fiatCurrency);
 
           const rows = OfferRow.array().parse(
             await tx`
             INSERT INTO p2p.offers (
               id, maker_id, side, asset, fiat_currency, price_type, price,
               min_amt, max_amt, total_amt, remaining_amt, methods, terms, status, maker_tier, accepts_non_instant,
-              relisted_from, visibility, release_window_seconds
+              relisted_from, visibility, release_window_seconds, taker_requirements, auto_reply, pause_reason
             )
             VALUES (
               ${offerId}, ${input.makerId}, ${input.side}, ${input.asset}, ${fiatCurrency},
               ${input.priceType}, ${formatAmount(input.price)}::numeric,
               ${formatAmount(input.minAmt)}::numeric, ${formatAmount(input.maxAmt)}::numeric,
               ${formatAmount(totalAmt)}::numeric, ${formatAmount(totalAmt)}::numeric,
-              ${tx.json((input.methods ?? []) as never)}, ${input.terms ?? ''}, 'active', ${makerTier},
+              ${tx.json((input.methods ?? []) as never)}, ${input.terms ?? ''}, ${hiddenAtPost ? 'paused' : 'active'}, ${makerTier},
               ${input.acceptsNonInstant === true}, ${input.relistedFrom ?? null}, ${input.visibility ?? 'public'},
-              ${releaseWindowSeconds}
+              ${releaseWindowSeconds}, ${takerRequirements === null ? null : tx.json(takerRequirements)}, ${autoReply},
+              ${hiddenAtPost ? 'price_out_of_range' : null}
             )
             RETURNING *
           `,
@@ -2477,7 +2648,7 @@ export class P2pService {
             });
           }
           // P-ads-merchant-22: the notices owed to this trader's followers, from the same commit as the ad.
-          await this.writeFollowerNotices(tx, rows[0]!);
+          if (!hiddenAtPost) await this.writeFollowerNotices(tx, rows[0]!);
           return { row: rows[0]! };
         },
         { isolation: 'read committed', maxAttempts: 1 },
@@ -2618,7 +2789,12 @@ export class P2pService {
   }
 
   /** Hand over every followed-trader notice still owed, oldest first; each ad is read once per sweep. */
-  async sweepFollowerNotices(limit?: number): Promise<{ sent: number; failures: FollowerNoticeSweepFailure[] }> {
+  async sweepFollowerNotices(limit?: number): Promise<{
+    sent: number;
+    /** Each notice this pass handed to the bus, by its ad and follower. */
+    handed: { offerId: string; followerId: string }[];
+    failures: FollowerNoticeSweepFailure[];
+  }> {
     const lim = assertSweepSettlementsLimit(limit);
     const owed = z
       .object({ offer_id: z.string(), follower_id: z.string(), posted_at: z.date() })
@@ -2631,7 +2807,7 @@ export class P2pService {
        LIMIT ${lim}
     `,
       );
-    let sent = 0;
+    const handed: { offerId: string; followerId: string }[] = [];
     const failures: FollowerNoticeSweepFailure[] = [];
     const offers = new Map<string, Promise<OfferRecord>>();
     for (const row of owed) {
@@ -2641,7 +2817,9 @@ export class P2pService {
           offer = this.loadOfferRaw(row.offer_id);
           offers.set(row.offer_id, offer);
         }
-        if (await this.handOverFollowerNotice(await offer, row.follower_id, row.posted_at)) sent++;
+        if (await this.handOverFollowerNotice(await offer, row.follower_id, row.posted_at)) {
+          handed.push({ offerId: row.offer_id, followerId: row.follower_id });
+        }
       } catch (err) {
         const code = (err as { code?: unknown })?.code;
         failures.push({
@@ -2652,7 +2830,7 @@ export class P2pService {
         });
       }
     }
-    return { sent, failures };
+    return { sent: handed.length, handed, failures };
   }
 
   async listOffers(
@@ -2689,6 +2867,9 @@ export class P2pService {
     const offer = await this.loadOfferRaw(offerId);
     // P-ads-merchant-07: a private ad reaches only its maker, or whoever holds a live share link to it.
     await this.assertOfferAccess(this.sql, offer, viewerId ?? null, shareToken);
+    if (viewerId && viewerId !== offer.makerId && (await eitherBlocked(this.sql, offer.makerId, viewerId))) {
+      throw new P2pError('p2p.blocked', 'p2p.blocked');
+    }
     const [projected] = await this.projectBoardMethods([offer]);
     // The maker still reads their own ad when no method on it is payable (P-ads-merchant-18: an ad paused because its last
     // method was removed stays visible to its maker, with the reason, so it can be resumed). Projected otherwise, so the
@@ -2838,6 +3019,8 @@ export class P2pService {
         ? {}
         : { releaseWindowSeconds: Math.min(closed.releaseWindowSeconds, this.deadlines.releaseSeconds) }),
       relistedFrom: closed.id,
+      ...(closed.takerRequirements === null ? {} : { takerRequirements: closed.takerRequirements }),
+      ...(closed.autoReply === '' ? {} : { autoReply: closed.autoReply }),
       // A private ad relisted stays private: relisting never puts on the board what its maker kept off it.
       visibility: closed.visibility,
     });
@@ -3168,6 +3351,7 @@ export class P2pService {
     ) {
       throw noReference(preview.asset, preview.fiatCurrency, 'resumed');
     }
+    if (preview.status === 'paused' && (await this.outsidePriceBand(preview))) throw outOfBand(this.priceMaxDeviationBps);
     // P-ads-merchant-19: nor while it lists a method the operator made cash in person during the pause (a locked price).
     if (preview.status === 'paused') await this.assertFloatingAllowed({ priceType: preview.priceType, methods: preview.methods });
     // P-ads-merchant-18: a paused sell ad comes back only while one of its methods still has a live destination, read under
@@ -3272,7 +3456,7 @@ export class P2pService {
       if (methods.length === 0 || !methodAllowed(methods, instrument.method_id)) continue;
       const pauses = !sellOfferBoardable(methods, after);
       if (row.status === 'active') ads.push({ offerId: row.id, asset: row.asset, fiatCurrency: row.fiat_currency, pauses });
-      else if (pauses && row.pause_reason == null) stranded.push(row.id);
+      else if (pauses && (row.pause_reason == null || row.pause_reason === 'price_out_of_range')) stranded.push(row.id);
     }
     return { impact: { instrumentId, methodId: instrument.method_id, fiatCurrency: instrument.fiat_currency, ads }, stranded };
   }
@@ -3299,6 +3483,7 @@ export class P2pService {
             await tx`
               UPDATE p2p.offers SET pause_reason = 'method_removed', updated_at = now()
                WHERE id = ANY(${stranded}::uuid[]) AND maker_id = ${input.ownerId} AND status = 'paused'
+                 AND (pause_reason IS NULL OR pause_reason = 'price_out_of_range')
             `;
           }
           if (pausing.length === 0) return { header, notice: null };
@@ -3464,6 +3649,7 @@ export class P2pService {
     contract?: { chainId: number; token: string; decimals: number; buyerWallet: string; disputeWindowSeconds: number };
   }): Promise<TradeRecord> {
     this.assertTradingEnabled();
+    if (!input.contract) this.assertLedgerEscrowOffered();
 
     const tradeId = input.tradeId.trim();
     if (!tradeId) {
@@ -3520,6 +3706,7 @@ export class P2pService {
     const preview = await this.loadOfferRaw(input.offerId);
     // Before anything is reserved, and outside the transaction (a network call must not hold the offer lock).
     await this.assertCounterpartyMayTrade(preview.makerId, input.takerId);
+    if (preview.makerId !== input.takerId) await this.assertTakerMeetsRequirements(preview.takerRequirements, input.takerId, input.tier);
     const referencePrice =
       preview.priceType === 'float' ? ((await this.referencePrices?.price(preview.asset, preview.fiatCurrency)) ?? null) : null;
 
@@ -3591,6 +3778,10 @@ export class P2pService {
                 'A contract escrow is chosen by the buyer when taking a sell ad; on a buy ad the escrow is the ledger',
                 'p2p.contract_escrow_unavailable',
               );
+            }
+
+            if ((await tx`SELECT 1 FROM p2p.p2p_trades WHERE id = ${input.tradeId}`).length > 0) {
+              throw new P2pError(`Trade ${input.tradeId} already exists`, 'p2p.trade_exists');
             }
 
             if (!methodAllowed(offer.methods, input.method)) {
@@ -3793,15 +3984,16 @@ export class P2pService {
         await this.requireOriginalTermsClaim(trade.id, tx);
 
         try {
-          await this.ledger.post(
-            recipes.escrowLock({
+          await this.ledger.postRecipe({
+            recipe: 'escrowLock',
+            input: {
               tradeId: trade.id,
               sellerId: trade.sellerId,
               buyerId: trade.buyerId,
               assetId: trade.asset,
-              amount: trade.amount,
-            }),
-          );
+              amount: formatAmount(trade.amount),
+            },
+          });
         } catch (err) {
           if (!(err instanceof InsufficientFundsError)) {
             // An ambiguous outcome rolls back the status write. The original
@@ -4137,7 +4329,12 @@ export class P2pService {
    * first. A trade that has moved on (released, disputed) is no longer owed one: "check the payment before you
    * release" would be wrong by then.
    */
-  async sweepFiatSentNotices(limit?: number): Promise<{ sent: number; failures: SweepFailure[] }> {
+  async sweepFiatSentNotices(limit?: number): Promise<{
+    sent: number;
+    /** The trades whose buyer-paid notice this pass handed to the bus. */
+    handed: string[];
+    failures: SweepFailure[];
+  }> {
     const lim = assertSweepSettlementsLimit(limit);
     // Close what is no longer owed first, so the owed index only ever holds live notices.
     await this.sql`
@@ -4157,7 +4354,7 @@ export class P2pService {
        LIMIT ${lim}
     `,
       );
-    let sent = 0;
+    const handed: string[] = [];
     const failures: SweepFailure[] = [];
     for (const row of owed) {
       try {
@@ -4167,12 +4364,12 @@ export class P2pService {
           sellerId: row.seller_id,
           markedAt: row.marked_at,
         });
-        sent++;
+        handed.push(row.trade_id);
       } catch (err) {
         failures.push(describeFailure(row.trade_id, 'fiat_sent', err));
       }
     }
-    return { sent, failures };
+    return { sent: handed.length, handed, failures };
   }
 
   // ── Seller reminders (P-trade-orders-15) ─────────────────────────────────────
@@ -4546,7 +4743,9 @@ export class P2pService {
    */
   paymentValidationBlocker(trade: Pick<TradeRecord, 'method'>): 'rail.bank' | 'p2p.method_not_rail_validated' | null {
     if (!this.paymentRail) return 'rail.bank';
-    return this.paymentRail.methods.has(trade.method) ? null : 'p2p.method_not_rail_validated';
+    const wanted = methodIdKey(trade.method);
+    for (const m of this.paymentRail.methods) if (methodIdKey(m) === wanted) return null;
+    return 'p2p.method_not_rail_validated';
   }
 
   /**
@@ -4586,7 +4785,7 @@ export class P2pService {
     const confirmation = await this.paymentRail!.confirmation({
       tradeId,
       sellerId: trade.sellerId,
-      method: trade.method,
+      method: methodIdKey(trade.method),
       reference: tradeId,
     });
     if (!confirmation) return { outcome: 'pending', trade };
@@ -5337,7 +5536,7 @@ export class P2pService {
     if (resolution === 'released') {
       const releaseSecs = trade.escrowedAt ? Math.max(0, Math.round((now.getTime() - trade.escrowedAt.getTime()) / 1000)) : 0;
       await this.bumpReputation(tx, trade.sellerId, 'completed', releaseSecs);
-      await this.bumpReputation(tx, trade.buyerId, 'completed', releaseSecs);
+      await this.bumpReputation(tx, trade.buyerId, 'completed');
     } else if (resolution === 'refunded') {
       await this.bumpReputation(tx, trade.sellerId, 'cancelled');
       await this.bumpReputation(tx, trade.buyerId, 'cancelled');
@@ -5394,29 +5593,31 @@ export class P2pService {
 
     if (trade.resolution === 'released') {
       fee = mulBps(trade.amount, trade.feeBps);
-      await this.ledger.post(
-        recipes.escrowRelease({
+      await this.ledger.postRecipe({
+        recipe: 'escrowRelease',
+        input: {
           tradeId: trade.id,
           sellerId: trade.sellerId,
           buyerId: trade.buyerId,
           assetId: trade.asset,
-          amount: trade.amount,
+          amount: formatAmount(trade.amount),
           feeBps: trade.feeBps,
-        }),
-      );
+        },
+      });
       await this.notifyP2pAffiliateAccrue(trade, fee);
       await this.notifyP2pAffiliatePayout(trade, fee);
     } else if (trade.resolution === 'refunded') {
-      await this.ledger.post(
-        recipes.escrowRefund({
+      await this.ledger.postRecipe({
+        recipe: 'escrowRefund',
+        input: {
           tradeId: trade.id,
           sellerId: trade.sellerId,
           buyerId: trade.buyerId,
           assetId: trade.asset,
-          amount: trade.amount,
+          amount: formatAmount(trade.amount),
           resolution: trade.resolutionReason ?? 'cancelled',
-        }),
-      );
+        },
+      });
     }
     // `voided` posts nothing: the lock never happened, so there is nothing to
     // move. The row still terminates, which is what stops it being swept again.
@@ -6122,6 +6323,9 @@ export class P2pService {
    *
    * A trade that is decided but not yet settled still holds escrow — the post
    * has not happened — so it counts on this side too.
+   *
+   * A contract-escrow order holds nothing in the ledger (its coins sit in the
+   * contract), so its pot must read zero: any ledger money there is drift.
    */
   async escrowIntegrity(): Promise<
     | { ok: true }
@@ -6131,11 +6335,17 @@ export class P2pService {
       }
   > {
     const rows = z
-      .object({ id: z.string(), seller_id: z.string(), asset: z.string(), amount: z.string() })
+      .object({
+        id: z.string(),
+        seller_id: z.string(),
+        asset: z.string(),
+        amount: z.string(),
+        escrow_kind: z.enum(['ledger', 'contract']),
+      })
       .array()
       .parse(
         await this.sql`
-      SELECT id, seller_id, asset, amount
+      SELECT id, seller_id, asset, amount, escrow_kind
         FROM p2p.p2p_trades
        WHERE status IN ('escrowed', 'fiat_sent', 'disputed')
           OR (resolution IN ('released', 'refunded') AND settled_at IS NULL)
@@ -6144,7 +6354,7 @@ export class P2pService {
 
     const drift: Array<{ tradeId: string; sellerId: string; asset: string; expected: string; actual: string }> = [];
     for (const row of rows) {
-      const expected = parseAmount(row.amount);
+      const expected = row.escrow_kind === 'contract' ? 0n : parseAmount(row.amount);
       const actual = (await this.ledger.balance(tradeEscrowAccount(row.seller_id, row.asset, row.id))).amount;
       if (expected !== actual) {
         drift.push({
@@ -6370,6 +6580,7 @@ export class P2pService {
     if (await eitherBlocked(this.sql, offer.makerId, input.takerId)) {
       throw new P2pError('p2p.blocked', 'p2p.blocked');
     }
+    await this.assertTakerMeetsRequirements(offer.takerRequirements, input.takerId, input.tier);
     if (!methodAllowed(offer.methods, input.method)) {
       throw new InstrumentError(resolveP2pCopy(P2P_COPY.takeRefused), 'p2p.take_refused');
     }
@@ -6524,6 +6735,75 @@ export class P2pService {
   /** The reference at post or resume: a feed that fails reads as no price, as on the board, so the refusal stays typed. */
   private referenceOrNull(asset: string, fiatCurrency: string): Promise<Amount | null> {
     return this.referencePrice(asset, fiatCurrency).catch(() => null);
+  }
+
+  /** P-ads-merchant-03: whether the ad's price sits outside the owner's band around its pair's reference now. */
+  private async outsidePriceBand(ad: { asset: string; fiatCurrency: string; priceType: PriceType; price: Amount }): Promise<boolean> {
+    if (this.priceMaxDeviationBps === null) return false;
+    return adOutsideBand(ad, await this.referenceOrNull(ad.asset, ad.fiatCurrency), this.priceMaxDeviationBps);
+  }
+
+  /**
+   * P-ads-merchant-03 (J-p2p-03 #3): the price guard sweep. A listed ad whose price now sits outside the owner's band
+   * around its pair's reference (the reference moved, or the maker edited the price) is hidden with the reason
+   * `price_out_of_range`; an ad hidden for that reason that is back inside comes back on the board. One reference read
+   * per pair. Every listed or price-hidden ad is judged on each pass, a page at a time by id. A pair whose reference is
+   * withdrawn hides nothing more, and lists again the ads it hid: nothing says their price is out of range any longer.
+   * No band published hides nothing. Each write re-checks the status it read, so a maker's own pause,
+   * close or edit at the same moment wins, and a rerun changes nothing.
+   */
+  async sweepPriceGuard(pageSize = 500): Promise<{ hidden: number; restored: number }> {
+    const maxBps = this.priceMaxDeviationBps;
+    if (maxBps === null) return { hidden: 0, restored: 0 };
+    const size = Math.max(1, Math.min(pageSize, 5000));
+    const references = new Map<string, Promise<Amount | null>>();
+    let hidden = 0;
+    let restored = 0;
+    let after: string | null = null;
+    for (;;) {
+      const rows = OfferRow.array().parse(
+        await this.sql`
+        SELECT * FROM p2p.offers
+         WHERE (status = 'active' OR (status = 'paused' AND pause_reason = 'price_out_of_range'))
+           ${after === null ? this.sql`` : this.sql`AND id > ${after}`}
+         ORDER BY id
+         LIMIT ${size}
+      `,
+      );
+      const hide: string[] = [];
+      const restore: string[] = [];
+      for (const row of rows) {
+        const offer = toOffer(row);
+        const pair = `${offer.asset}/${offer.fiatCurrency}`;
+        const read = references.get(pair) ?? this.referenceOrNull(offer.asset, offer.fiatCurrency);
+        references.set(pair, read);
+        const reference = await read;
+        const outside = reference !== null && adOutsideBand(offer, reference, maxBps);
+        if (reference === null && offer.status === 'active') continue;
+        if (offer.status === 'active' && outside) hide.push(offer.id);
+        else if (offer.status === 'paused' && !outside) restore.push(offer.id);
+      }
+      if (hide.length > 0) {
+        hidden += (
+          await this.sql`
+          UPDATE p2p.offers SET status = 'paused', pause_reason = 'price_out_of_range', updated_at = now()
+           WHERE id = ANY(${hide}::uuid[]) AND status = 'active'
+          RETURNING id`
+        ).length;
+      }
+      if (restore.length > 0) {
+        restored += (
+          await this.sql`
+          UPDATE p2p.offers SET status = 'active', pause_reason = NULL, updated_at = now()
+           WHERE id = ANY(${restore}::uuid[]) AND status = 'paused' AND pause_reason = 'price_out_of_range'
+          RETURNING id`
+        ).length;
+      }
+      const last = rows.at(-1);
+      if (rows.length < size || last === undefined) break;
+      after = last.id;
+    }
+    return { hidden, restored };
   }
 
   async releasedTradeCounts(offerIds: readonly string[]): Promise<Map<string, number>> {
@@ -7046,6 +7326,15 @@ export class P2pService {
 
   // ── internals ──────────────────────────────────────────────────────────────
 
+  /** With the custody switch off the ledger escrow is offered nowhere: refused by name, before anything is locked. */
+  assertLedgerEscrowOffered(): void {
+    if (!this.ledgerEscrowOffered)
+      throw new P2pError(
+        'The ledger escrow is off: INTAFACED holds no customer coins in this build, so a contract holds the seller’s. Choose the contract escrow',
+        'p2p.ledger_escrow_off',
+      );
+  }
+
   private assertTradingEnabled(): void {
     if (!this.tradingEnabled) {
       throw new P2pError('P2P trading is disabled by the operator kill-switch', 'p2p.trading_disabled');
@@ -7146,6 +7435,8 @@ function toOffer(row: OfferRow): OfferRecord {
     makerTier: row.maker_tier ?? null,
     acceptsNonInstant: row.accepts_non_instant === true,
     releaseWindowSeconds: row.release_window_seconds ?? null,
+    takerRequirements: takerRequirementsOf(row.taker_requirements),
+    autoReply: row.auto_reply ?? '',
     status: row.status,
     pauseReason: row.pause_reason ?? null,
     closeReason: row.close_reason ?? null,
@@ -7406,6 +7697,8 @@ function sameCreate(
     terms?: string;
     acceptsNonInstant?: boolean;
     releaseWindowSeconds?: number | null;
+    takerRequirements: TakerRequirements | null;
+    autoReply: string;
   },
   fiatCurrency: string,
   totalAmt: Amount,
@@ -7425,7 +7718,9 @@ function sameCreate(
     JSON.stringify(offer.methods) === JSON.stringify(input.methods ?? []) &&
     (offer.makerTier ?? null) === makerTier &&
     offer.acceptsNonInstant === (input.acceptsNonInstant === true) &&
-    (offer.releaseWindowSeconds ?? null) === (input.releaseWindowSeconds ?? null)
+    (offer.releaseWindowSeconds ?? null) === (input.releaseWindowSeconds ?? null) &&
+    JSON.stringify(offer.takerRequirements) === JSON.stringify(input.takerRequirements) &&
+    offer.autoReply === input.autoReply
   );
 }
 
@@ -7492,3 +7787,18 @@ function toPgTextArray(values: readonly string[]): string {
 }
 
 export { TradeStateError, PricingError };
+
+/** P-ads-merchant-12: the refusal for one unmet posting check, naming it with both numbers as the checklist shows them. */
+function postingThresholdNotMet(fiatCurrency: string, missing: PostingCheck): P2pError {
+  return new P2pError(
+    `Posting an ad in ${fiatCurrency} needs ${missing.id.replaceAll('_', ' ')} ${missing.required}; nothing was posted`,
+    'p2p.posting_threshold_not_met',
+    {
+      until: null,
+      currency: fiatCurrency,
+      check: missing.id,
+      ...(missing.current === null ? {} : { current: missing.current }),
+      ...(missing.required === null ? {} : { required: missing.required }),
+    },
+  );
+}

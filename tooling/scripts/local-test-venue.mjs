@@ -29,6 +29,18 @@ import { STACK_PORTS } from './local-test-facts.mjs';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 /** The built simulator. The stack builds it with svc-trade (a dev dependency there); a bare run says how to build it. */
 export const VENUE_SIM_DIST = path.join(REPO, 'packages', 'venue-sim', 'dist', 'index.js');
+/**
+ * The TEST venue's perpetuals, in its own listing order: one file per instrument in packages/venue-sim/src/instruments/,
+ * named `<order>-<symbol>.ts`. svc-trade's LOCAL TEST listing seed reads this, so adding an instrument adds only its file.
+ */
+export function testVenuePerpetuals() {
+  return fs
+    .readdirSync(path.join(REPO, 'packages', 'venue-sim', 'src', 'instruments'))
+    .filter((name) => /^\d{4}-[A-Z0-9-]+-PERP\.ts$/.test(name))
+    .sort()
+    .map((name) => name.slice(5, -'.ts'.length));
+}
+
 /** The built Hyperliquid test network adapter, built with svc-trade too (a dev dependency there). */
 const VENUE_HL_DIST = path.join(REPO, 'packages', 'venue-hyperliquid', 'dist', 'index.js');
 
@@ -205,6 +217,22 @@ export async function serveTestVenue({
  * and the daily live run (.github/workflows/hl-venue-daily.yml) set it. A stack without it replays a recording instead.
  */
 export const LIVE_TEST_NETWORK_SWITCH = 'LOCAL_STACK_LIVE_TEST_NETWORK';
+
+/**
+ * The public node of the network the Hyperliquid test network's wallets sign and bridge on (Arbitrum Sepolia, 421614;
+ * packages/venue-hyperliquid HL_TESTNET_WALLET_CHAIN_ID). On the live test network the person's TEST embedded wallet
+ * reads its holdings there after Switch network (#11353); tooling/beta/beta-host.mjs HOSTED_TEST_NETWORK_HOSTS lists it.
+ */
+export const HL_TESTNET_WALLET_NODE = Object.freeze({ chainId: 421614, url: 'https://sepolia-rollup.arbitrum.io/rpc' });
+
+/**
+ * The other chains' nodes the TEST embedded-wallet provider reads, as `TEST_WALLET_PROVIDER_RPC_URLS` JSON: the venue's
+ * network's on the live test network (the hosted beta), none elsewhere, so a builder's stack reaches no outside node.
+ */
+export function walletProviderNodes(kind, env) {
+  if (kind !== 'hl-testnet' || liveTestNetworkRefusal(kind, env)) return '';
+  return JSON.stringify({ [HL_TESTNET_WALLET_NODE.chainId]: HL_TESTNET_WALLET_NODE.url });
+}
 
 /** Why this venue kind may not start with this environment, or null: `hl-testnet` needs the switch exactly `on`. */
 export function liveTestNetworkRefusal(kind, env) {

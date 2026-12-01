@@ -926,6 +926,77 @@ fn bulk_issue_a_file_with_one_bad_row_lists_it_and_issues_nothing_the_good_rows_
     assert_eq!(batch, digest);
 }
 
+/// #11800: the same file issued by several calls at once. Each row's card id comes from the file and the row, so two
+/// calls reach the batch's row insert for the same `(batch_id, row_no)` and the same `card_id`; the one that loses
+/// does nothing, never a 23505 on `card_bulk_cards_card_id_key`.
+#[test]
+fn bulk_issue_the_same_file_issued_by_several_calls_at_once_makes_each_card_once_and_no_call_fails()
+{
+    // Sized so the unfixed insert failed in every run on a local Postgres 16 (first failure by round 12 to 57).
+    const ROUNDS: usize = 250;
+    const CALLS: usize = 6;
+    const ROWS: usize = 8;
+    let Some(b) = bank() else { return };
+    let holders: Vec<String> = (0..ROWS)
+        .map(|i| {
+            let (_, email) = b.person("full");
+            s(
+                &b.individual(&format!("bulk-race-{i}"), "A", &email)
+                    .unwrap(),
+                "id",
+            )
+            .unwrap()
+        })
+        .collect();
+    for round in 1..=ROUNDS {
+        let file = holders
+            .iter()
+            .map(|h| format!("{h},USDT,{round}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let start = std::sync::Barrier::new(CALLS);
+        let answers: Vec<Result<Json, Refusal>> = std::thread::scope(|scope| {
+            let calls: Vec<_> = (0..CALLS)
+                .map(|_| {
+                    scope.spawn(|| {
+                        start.wait();
+                        b.ops(|d| holders::issue_bulk(d, OPERATOR, &file))
+                    })
+                })
+                .collect();
+            calls.into_iter().map(|c| c.join().unwrap()).collect()
+        });
+        let failed: Vec<String> = answers
+            .iter()
+            .filter_map(|a| a.as_ref().err().map(|e| format!("{e:?}")))
+            .collect();
+        assert!(
+            failed.is_empty(),
+            "round {round}: {} of {CALLS} calls failed: {failed:?}",
+            failed.len()
+        );
+        let batch = s(answers[0].as_ref().unwrap(), "batchId").unwrap();
+        for a in &answers {
+            let a = a.as_ref().unwrap();
+            let ids: Vec<String> = field_list(a, "cards")
+                .iter()
+                .map(|c| s(c, "cardId").unwrap())
+                .collect();
+            let want: Vec<String> = (1..=holders.len())
+                .map(|row| uuid_from_key(&format!("card-bulk:{batch}:{row}")))
+                .collect();
+            assert_eq!(ids, want, "round {round}");
+            assert_eq!(n(a, "cardsInBatch"), ROWS as f64, "round {round}");
+        }
+    }
+    let made = i64::try_from(ROUNDS * ROWS).unwrap();
+    assert_eq!(b.count("SELECT count(*)::int8 FROM bank.cards"), made);
+    assert_eq!(
+        b.count("SELECT count(*)::int8 FROM bank.card_bulk_cards"),
+        made
+    );
+}
+
 #[test]
 fn reassign_moves_a_card_with_no_open_hold_to_a_verified_cardholder_and_refuses_one_with_an_open_hold_nothing_posts()
  {
@@ -1425,4 +1496,46 @@ fn refuses_before_using_the_approval_a_kind_the_partner_does_not_offer_a_silent_
         b.count("SELECT count(*)::int8 FROM bank.card_programme_funding_requests"),
         0
     );
+}
+
+/// #10326: a partial capture whose reversal leg failed leaves its remainder in the first holder's hold, though its
+/// capture row reads settled; the card stays with that holder until the remainder is given back.
+#[test]
+fn reassign_refuses_a_card_whose_partial_capture_still_holds_the_remainder() {
+    use crate::card_ops_kit::Fail;
+
+    let Some(b) = bank() else { return };
+    let (alice, _) = b.person("full");
+    let (_, bmail) = b.person("full");
+    let hb = s(
+        &b.individual("reassign-partial", "B", &bmail).unwrap(),
+        "id",
+    )
+    .unwrap();
+    let (card, _) = b.card_for(&alice);
+    let auth = authorize(&b, &card, "partial-remainder", "5", |_| {});
+    b.ledger.fail_on("withdraw.reverse:", Fail::Unknown);
+    let captured = b.ops(|d| {
+        settle::capture(
+            d.moves,
+            &card,
+            "partial-remainder",
+            parse_amount("2").unwrap(),
+        )
+    });
+    b.ledger.heal();
+    assert!(captured.is_err(), "the reversal leg was made to fail");
+    assert_eq!(b.ledger.held(&auth.id, &alice, "USDT"), "3");
+
+    assert_eq!(
+        refused(b.ops(|d| holders::reassign(d, OPERATOR, &card, &hb))),
+        "bank.card_reassign_open_hold"
+    );
+
+    // Once the remainder is given back, the hold reads zero and the card moves.
+    b.ops(|d| settle::resume_settlements(d.moves, &card, "partial-remainder"))
+        .unwrap();
+    assert_eq!(b.ledger.held(&auth.id, &alice, "USDT"), "0");
+    b.ops(|d| holders::reassign(d, OPERATOR, &card, &hb))
+        .unwrap();
 }

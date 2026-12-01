@@ -25,6 +25,7 @@ import { createStakeSource, type SlotEntitlementSource, type VendorEntitlement }
 import { createLedgerClient } from './ledger-client.js';
 import { MARKET_OPS_SCOPE, VendorService } from './vendor-service.js';
 import { MARKET_LISTING_PIN_ENV } from './live-markets.js';
+import { marketLedgerOver } from './ledger-client.js';
 
 /**
  * The wire replay for svc-market: every call's current answers, recorded before anyone moves them.
@@ -152,7 +153,7 @@ async function set(sql: TestDatabase['sql']): Promise<Built> {
   vi.stubEnv(MARKET_LISTING_PIN_ENV, 'BTC-USD');
   const vendors = new VendorService(sql, new FixedEntitlement());
   const ledger = new MemoryLedger();
-  const commerce = new CommerceService(sql, vendors, ledger, {
+  const commerce = new CommerceService(sql, vendors, marketLedgerOver(ledger), {
     commissionBps: 500,
     hold: { on: true, refundWindowSeconds: 3_600, releaseSweepSeconds: 60, refundPolicy: 'seller_full' },
   });

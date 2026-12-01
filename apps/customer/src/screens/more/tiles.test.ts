@@ -10,6 +10,7 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
   it('draws the sections in IA-SPEC order, with the spec tiles', () => {
     const groups = visibleSections(allLive);
     expect(groups.map((group) => group.section)).toEqual([
+      'Your trading',
       'Learn and build',
       'Markets and assets',
       'Money and pay',
@@ -19,6 +20,7 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
       'Account',
     ]);
     expect(groups.map((group) => group.tiles.map((tile) => tile.id))).toEqual([
+      ['activity', 'pnl', 'orders', 'positions', 'journal', 'risk', 'downloads'],
       ['academy', 'agents', 'quant', 'blueprint'],
       ['market', 'launch', 'token', 'mining'],
       ['bank', 'merchant', 'p2p'],

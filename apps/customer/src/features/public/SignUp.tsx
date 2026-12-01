@@ -29,7 +29,9 @@ import {
   IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING,
   IDENTITY_AUTH_SIGN_UP_START,
   IDENTITY_AUTH_SIGN_UP_RESEND,
+  IDENTITY_AUTH_SIGN_UP_CONFIRM,
 } from '@intafaced/contracts/identity-auth-procedures';
+import { callAs } from '../../shared/api';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -150,7 +152,7 @@ export function SignUp() {
     await flight.run(async () => {
       setBusy(true);
       setRefusal(null);
-      const answer = await api.mutate('identity', 'auth.signUpConfirm', { flowId: pending.flowId, code }, signUpConfirmedSchema);
+      const answer = await callAs(api, IDENTITY_AUTH_SIGN_UP_CONFIRM, { flowId: pending.flowId, code }, signUpConfirmedSchema);
       if (!mounted.current) return;
       setBusy(false);
       if (!answer.ok) {

@@ -16,20 +16,14 @@
  * commission.ts, which is exactly how an invented bps became platform default.
  *
  * §0.6 — NO VALUE MOVES OUTSIDE packages/ledger-client. This file assembles no
- * entries. It calls two existing recipes (`sweepFeesToRewards`, `rewardPay`)
- * and posts them. It adds no recipe and edits none: a new recipe is a
+ * entries. It names two existing recipes (`sweepFeesToRewards`, `rewardPay`)
+ * and their inputs on the ledger's `postRecipe` door, and the ledger builds
+ * each post. It adds no recipe and edits none: a new recipe is a
  * DIRECTION §3 owner carve-out.
  */
 
-import {
-  formatAmount,
-  parseAmount,
-  recipes,
-  type Amount,
-  type LedgerClient,
-  type LedgerTx,
-  type PostRequest,
-} from '@intafaced/ledger-client';
+import { LedgerError, formatAmount, parseAmount, type Amount, type LedgerTx, type PostRequest } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
 
 import { AffiliatePayoutRefuseError, AFFILIATE_PAYOUT_RESIDUAL } from './admin-tree-read.js';
 import type { AccrualTierLaw } from './commission-rate-law.js';
@@ -69,10 +63,10 @@ export type AffiliatePayoutLeg = {
   /** Decimal string — the wire shape. Never a number. */
   readonly commissionAmount: string;
   readonly asset: string;
-  /** Fee pool → rewards engine, for exactly this row's amount. */
-  readonly sweep: PostRequest;
+  /** Fee pool → rewards engine, for exactly this row's amount: the recipe and inputs the ledger builds it from. */
+  readonly sweep: PostRecipeCall;
   /** Rewards engine → beneficiary, for exactly this row's amount. */
-  readonly payout: PostRequest;
+  readonly payout: PostRecipeCall;
 };
 
 export type AffiliatePayoutPlan = {
@@ -350,13 +344,19 @@ export function planAffiliatePayout(input: {
       hop: row.hop,
       commissionAmount: formatAmount(amount),
       asset: row.asset,
-      sweep: recipes.sweepFeesToRewards({ windowId: key, sourceModule, assetId: row.asset, amount }),
-      payout: recipes.rewardPay({
-        rewardId: key,
-        userId: row.beneficiaryId,
-        assetId: row.asset,
-        amount,
-        reason: AFFILIATE_PAYOUT_REASON,
+      sweep: doorCall({
+        recipe: 'sweepFeesToRewards',
+        input: { windowId: key, sourceModule, assetId: row.asset, amount: formatAmount(amount) },
+      }),
+      payout: doorCall({
+        recipe: 'rewardPay',
+        input: {
+          rewardId: key,
+          userId: row.beneficiaryId,
+          assetId: row.asset,
+          amount: formatAmount(amount),
+          reason: AFFILIATE_PAYOUT_REASON,
+        },
       }),
     });
   }
@@ -372,6 +372,30 @@ export function planAffiliatePayout(input: {
 
   assertPayoutPlanBalanced(plan);
   return plan;
+}
+
+/**
+ * A call the ledger's `postRecipe` door would refuse is refused here, while planning, before any leg of the fan-out
+ * posts: a door refusal mid-fan-out would leave the tree partly paid. The door builds with this same function.
+ */
+function doorCall(call: PostRecipeCall): PostRecipeCall {
+  doorPost(call);
+  return call;
+}
+
+/** The post the ledger builds for a call (`postRecipeRequest`, the door's own builder). */
+function doorPost(call: PostRecipeCall): PostRequest {
+  try {
+    return postRecipeRequest(call).request;
+  } catch (err) {
+    if (err instanceof LedgerError) refuse(`Affiliate payout leg the ledger would refuse: ${err.message}`, 'affiliate.payout.invalid');
+    throw err;
+  }
+}
+
+/** A leg's two keys, sweep then payout, as the ledger builds them: what a dry run shows will be posted. */
+export function affiliatePayoutLegKeys(leg: AffiliatePayoutLeg): readonly [string, string] {
+  return [doorPost(leg.sweep).idempotencyKey, doorPost(leg.payout).idempotencyKey];
 }
 
 /**
@@ -398,8 +422,8 @@ export function assertPayoutPlanBalanced(plan: AffiliatePayoutPlan): void {
     if (leg.asset !== plan.asset) {
       refuse(`Leg for ${leg.beneficiaryId} is in ${leg.asset}, plan is in ${plan.asset}`, 'affiliate.payout.mixed_asset');
     }
-    const sweepAmount = creditAmountOf(leg.sweep);
-    const payoutAmount = creditAmountOf(leg.payout);
+    const sweepAmount = creditAmountOf(doorPost(leg.sweep));
+    const payoutAmount = creditAmountOf(doorPost(leg.payout));
     if (sweepAmount !== amount || payoutAmount !== amount) {
       refuse(
         `Payout leg for ${leg.beneficiaryId} at hop ${leg.hop} wires sweep=${formatAmount(sweepAmount)} payout=${formatAmount(payoutAmount)} but the leg claims ${leg.commissionAmount} — refusing an unbalanced fan-out`,
@@ -434,17 +458,17 @@ export type AffiliatePayoutReceipt = {
  * beneficiary leg draws on it, or the rewards engine would go negative (house
  * accounts are hard non-negative) and the leg would fail rather than borrow.
  */
-export async function postAffiliatePayout(ledger: Pick<LedgerClient, 'post'>, plan: AffiliatePayoutPlan): Promise<AffiliatePayoutReceipt> {
+export async function postAffiliatePayout(ledger: RecipePoster, plan: AffiliatePayoutPlan): Promise<AffiliatePayoutReceipt> {
   const idempotencyKeys: string[] = [];
   const txIds: string[] = [];
 
   for (const leg of plan.legs) {
-    const sweepTx: LedgerTx = await ledger.post(leg.sweep);
-    idempotencyKeys.push(leg.sweep.idempotencyKey);
+    const sweepTx: LedgerTx = await ledger.postRecipe(leg.sweep);
+    idempotencyKeys.push(sweepTx.idempotencyKey);
     txIds.push(sweepTx.id);
 
-    const payoutTx: LedgerTx = await ledger.post(leg.payout);
-    idempotencyKeys.push(leg.payout.idempotencyKey);
+    const payoutTx: LedgerTx = await ledger.postRecipe(leg.payout);
+    idempotencyKeys.push(payoutTx.idempotencyKey);
     txIds.push(payoutTx.id);
   }
 

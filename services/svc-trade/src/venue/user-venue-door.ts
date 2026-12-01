@@ -1,3 +1,4 @@
+import type { PaidSignatureGate } from './paid-signatures.js';
 import { venueGatedList, type VenueGatedBlocker, type VenueGatedContract } from './venue-gated-list.js';
 import {
   VENUE_ELIGIBILITY_LEVEL_UNSET,
@@ -59,18 +60,18 @@ import { VenueRouteRefusal, type ListedVenueMarket, type VenueRouteRefusalCode, 
 import { BuilderFeeVersionError, builderFeeOf, type BuilderFeeBook } from './builder-fee-versions.js';
 import { requireCloseSlippageBps } from './close-slippage.js';
 import {
-  AMEND_KEY_PREFIX,
   VENUE_ORDER_LABEL_RE,
-  amendTrail,
   historyPage,
   parseHistoryQuery,
   VenueHistoryQueryError,
-  type VenueAmendment,
   type VenueHistoryPage,
-} from './venue-order-history.js';
+} from '@intafaced/venue-contracts';
+import { AMEND_KEY_PREFIX, amendTrail, type VenueAmendment } from './venue-order-history.js';
 import type { FeeSaverSource } from './fee-saver-client.js';
 import type { VenueWalletReads } from './http-user-venue.js';
 import type { DailyLossGuard, DailyLossWarning } from './daily-loss-limit.js';
+import { TradingRestrictionUnavailable, addsExposure, type TradingRestrictionRead } from './trading-restriction.js';
+import type { EmailProofSource } from '../spot/email-proof.js';
 
 /**
  * THE USER-VENUE DOOR (B1; project-state #1789 item 2): the signed-in customer's own account on a user-signed venue,
@@ -101,12 +102,17 @@ import type { DailyLossGuard, DailyLossWarning } from './daily-loss-limit.js';
  */
 export function assertInteractive(principal: Principal, kind: VenueIntent['kind']): void {
   if (!OWNER_ONLY_INTENTS.has(kind)) return;
-  if (isApiKeyPrincipal(principal) || principal.sub_account) {
+  if (!isInteractive(principal)) {
     throw new AuthError(
       `a venue ${kind} needs the person's own signed-in session and cannot be made from an API key or a sub-account`,
       'scope.interactive_only',
     );
   }
+}
+
+/** The person's own signed-in session: neither an API key nor a sub-account token, so it may grant authority. */
+export function isInteractive(principal: Principal): boolean {
+  return !isApiKeyPrincipal(principal) && !principal.sub_account;
 }
 
 /**
@@ -115,7 +121,7 @@ export function assertInteractive(principal: Principal, kind: VenueIntent['kind'
  * grants stay open below it: they only reduce what is on the venue, so a held account never strands its own funds there.
  */
 export function assertTradingLevel(principal: Principal, kind: VenueIntent['kind']): void {
-  if (kind === 'place_order' || kind === 'place_orders' || kind === 'amend_order' || kind === 'replace_order')
+  if (kind === 'place_order' || kind === 'place_orders' || kind === 'amend_order' || kind === 'replace_order' || kind === 'move_trigger')
     requireTradeTier(principal, 'basic');
 }
 
@@ -264,6 +270,10 @@ const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 
 export type UserVenueDoorCode =
   | 'trade.user_venue_off'
+  | 'trade.paid_signatures_spent'
+  | 'trade.paid_signature_ceiling_unset'
+  | 'trade.paid_signatures_unavailable'
+  | 'trade.demo_unavailable'
   | 'trade.request_expired'
   | 'trade.cancel_all_after_rejected'
   | 'trade.cancel_all_after_unset'
@@ -274,6 +284,7 @@ export type UserVenueDoorCode =
   | 'trade.venue_order_amount_raise'
   // J-derivatives-04 #6: a whole-position take profit and stop loss rest, and another whole close was asked for.
   | 'trade.venue_whole_close_taken'
+  | 'trade.equity_licence_unset'
   | 'trade.venue_account_mode_unknown'
   | 'trade.venue_action_key_invalid'
   | 'idempotency.conflict'
@@ -338,7 +349,13 @@ export type UserVenueDoorCode =
   | 'trade.analytics_window_invalid'
   // The person's own daily loss limit (daily-loss-limit.ts): reached with blocking on, or unreadable while blocking.
   | 'trade.daily_loss_limit_reached'
-  | 'trade.daily_loss_unreadable';
+  | 'trade.daily_loss_unreadable'
+  // Identity's trading restriction (trading-restriction.ts, J-support-public-20 #7): held, or unreadable.
+  | 'trade.account_restricted'
+  | 'trade.account_restriction_unavailable'
+  // The person's email proof (spot/email-proof.ts, J-identity-01 #8): never proved, or unreadable.
+  | 'trade.email_proof_required'
+  | 'trade.identity_unavailable';
 
 /**
  * The trading session's keys (J-wallet-22 #8, D-venue-09; src/venue/session-key.ts): the owner's `approve_agent` for a
@@ -371,11 +388,15 @@ export class UserVenueDoorError extends Error {
   }
 }
 
-/** A sent approval the venue definitely refused: nothing was approved, and its key only ever replays that refusal. */
+/** A sent action the venue definitely refused: it did nothing, and its key only ever replays that refusal. */
 function refusedApproval(row: StoredVenueAction): boolean {
   const o = row.lastOutcome;
   return row.signature !== null && o?.definite === true && !o.accepted;
 }
+/** The same test for a sent order: the venue placed nothing under its client order id. */
+const refusedOrder = refusedApproval;
+/** A retried order's later tries are stored under `<its key>:retry:<n>` (`retryOrderKey`). */
+const ORDER_RETRY_INFIX = ':retry:';
 
 /** The key a fixed agent's approval was first prepared under: a retry's `:<n>` taken off (`fixedAgentApprovalKey`). */
 const approvalBase = (key: string) => key.replace(/:\d+$/, '');
@@ -592,6 +613,21 @@ export interface UserVenueDoorDeps {
    * warns (advisory) or is refused (blocking); a reduce-only order is never held. Absent: no limit is checked.
    */
   readonly dailyLoss?: DailyLossGuard;
+  /**
+   * Identity's trading restriction (J-support-public-20 #7), read per new order that adds exposure, before the venue is
+   * asked to prepare it and again before an order never sent is sent. wire.ts always passes it.
+   */
+  readonly tradingRestriction?: TradingRestrictionRead;
+  /**
+   * Identity's email proof (RC-identity-01, J-identity-01 #8): a new order that adds exposure waits until the person has
+   * proved they own the account's email, read per order the same way as the trading restriction. wire.ts always passes it.
+   */
+  readonly emailProof?: EmailProofSource;
+  /**
+   * The monthly ceiling on signatures at the owner's paid wallet provider (paid-signatures.ts): asked before anything the
+   * owner's wallet signs is prepared. Absent, nothing is counted.
+   */
+  readonly paidSignatures?: PaidSignatureGate;
 }
 
 /**
@@ -682,6 +718,13 @@ export interface PrepareRequest {
    * replay of an already-stored action.
    */
   readonly requestDeadline?: string | null;
+  /**
+   * An order whose signed send the venue definitely refused is prepared afresh, under a try key of its own
+   * (`<key>:retry:<n>`) and the same client order key, so the same client order id goes to the venue once more under a
+   * new nonce (J-derivatives-33 #5: a failed close retried alone). An order the venue took, or one whose answer is not
+   * known, answers its stored action, as without it: it is never sent again by this.
+   */
+  readonly retryRefused?: boolean;
 }
 
 export interface PreparedAnswer {
@@ -807,6 +850,16 @@ function assertChangeIntent(intent: AmendUserOrderIntent | ReplaceUserOrderInten
   if (order.symbol !== intent.symbol) invalid('the replacement is on the market of the order it replaces');
 }
 
+/** A resting stop or take profit moved in place (J-derivatives-32): named by the venue's client id, both prices positive. */
+function assertMoveTriggerIntent(intent: VenueIntent): void {
+  const i: Record<string, unknown> = { ...intent };
+  if (typeof i.symbol !== 'string' || !/^\S{1,64}$/.test(i.symbol)) invalid('symbol must be a venue market symbol');
+  if (typeof i.venueClientOrderId !== 'string' || !CLIENT_ID_RE.test(i.venueClientOrderId))
+    invalid("venueClientOrderId must be the venue's client id of the stop or take profit to move");
+  if (!positive(i.triggerPrice)) invalid('triggerPrice must be a positive decimal string');
+  if (!positive(i.price)) invalid('price must be a positive decimal string');
+}
+
 /** Several orders cancelled in one signed action (J-cex-spot-05 #5, #6), each named by the venue's client id, once. */
 function assertCancelsIntent(intent: CancelUserOrdersIntent): void {
   const orders = (intent as { orders?: unknown }).orders;
@@ -871,10 +924,29 @@ async function assertSignatureRecovers(prepared: PreparedVenueAction, signature:
   }
 }
 
+/** An order in one of these states is finished at the venue: nothing it does changes its record again. */
+const FINISHED_ORDER: ReadonlySet<UserVenueOrder['status']> = new Set(['filled', 'canceled', 'rejected', 'expired']);
+/** How many finished orders' answers one door keeps, the oldest dropped first. */
+const FINISHED_ORDERS_KEPT = 20_000;
+
 export class UserVenueDoor {
   private venuePromise: Promise<ConnectedUserVenue> | null = null;
   /** The id of the venue this door last connected to; `null` before the first connect. */
   connectedVenueId: string | null = null;
+
+  /**
+   * The venue's answer about an order sent through this door once it is finished (`FINISHED_ORDER`), by venue, account
+   * and client id: a finished order's record never changes, so it is never asked about again. Open desks list every
+   * order they sent every 2 s (protections, orders by key), and each open order is still read each time.
+   */
+  private readonly finishedOrders = new Map<string, { readonly value: UserVenueOrder; readonly asOf: Date }>();
+
+  private keepFinished(key: string, answer: { readonly value: UserVenueOrder; readonly asOf: Date }): void {
+    this.finishedOrders.delete(key);
+    this.finishedOrders.set(key, answer);
+    const oldest = this.finishedOrders.keys().next().value;
+    if (this.finishedOrders.size > FINISHED_ORDERS_KEPT && oldest !== undefined) this.finishedOrders.delete(oldest);
+  }
 
   constructor(private readonly deps: UserVenueDoorDeps) {}
 
@@ -916,6 +988,8 @@ export class UserVenueDoor {
       // How the venue changes and cancels resting orders (J-cex-spot-05): in place or by cancel-and-replace signed once,
       // and how many it cancels in one signed action (0: one cancel per signature).
       amendsInPlace: venue.venue.amendsInPlace === true,
+      // Whether a resting stop or target moves in place (J-derivatives-32): dragged on the chart only where it does.
+      movesTriggersInPlace: venue.venue.movesTriggersInPlace === true,
       cancelsPerAction: cancelsTakenTogether(venue.venue),
       // Who signs the venue's orders, cancels and changes: the owner's wallet, or a trading session's key it approved once.
       tradesSignedBy: tradesSignedByOf(venue.venue),
@@ -1036,9 +1110,11 @@ export class UserVenueDoor {
     const fresh = this.marketList && now - this.marketList.at < MARKET_KINDS_TTL_MS ? this.marketList : null;
     let market = fresh?.markets.get(symbol);
     // A miss re-reads the list, so a market listed since the last read is found within seconds, but not more often than
-    // once per MARKET_MISS_REREAD_MS: inside that, an unlisted symbol is refused from the list just read.
+    // once per MARKET_MISS_REREAD_MS: inside that, an unlisted symbol is refused from the list just read. A symbol with
+    // our approved listing re-reads inside that window too (once per symbol per window), so a market listed on the venue
+    // and approved by us just after another order's read is found at once, never refused unknown_market.
     const justRead = fresh !== null && now - fresh.at < MARKET_MISS_REREAD_MS;
-    if (!market && !justRead) {
+    if (!market && (!justRead || (await this.listedMissMayReread(venue, symbol, now)))) {
       const markets = new Map((await venue.markets(null)).value.map((m) => [m.symbol, m] as const));
       this.marketList = { at: now, markets };
       market = markets.get(symbol);
@@ -1047,6 +1123,18 @@ export class UserVenueDoor {
       throw new VenueRefusalError({ venueId: venue.venue.id, code: 'unknown_market', detail: `${symbol} is not listed on this venue` });
     }
     return market;
+  }
+
+  /** When each approved-listing symbol last re-read the list inside the miss window; bounded by our listings. */
+  private listedMissReread = new Map<string, number>();
+
+  /** True when `symbol` has our approved listing and has not re-read the list in the last MARKET_MISS_REREAD_MS. */
+  private async listedMissMayReread(venue: UserVenue, symbol: string, now: number): Promise<boolean> {
+    const last = this.listedMissReread.get(symbol);
+    if (last !== undefined && now - last < MARKET_MISS_REREAD_MS) return false;
+    if (!(await this.deps.listings.shown(venue.venue.id, new Date(now))).has(symbol)) return false;
+    this.listedMissReread.set(symbol, now);
+    return true;
   }
 
   private async marketKind(venue: UserVenue, symbol: string): Promise<'spot' | 'perpetual'> {
@@ -1314,6 +1402,7 @@ export class UserVenueDoor {
           openingWindowEndsAt: m.openingWindowEndsAt ?? null,
           zone: m.zone ?? null,
           zoneOrderCap: m.zoneOrderCap ?? null,
+          assetClass: m.assetClass ?? null,
           ...(m.upcomingMaintenance ? { upcomingMaintenance: m.upcomingMaintenance } : {}),
         })),
         test,
@@ -1756,6 +1845,14 @@ export class UserVenueDoor {
 
   /** A new order our listing, routing state, dates or largest order refuse, as this door's typed refusal. */
   private async admitPlace(venueId: string, intent: PlaceUserOrderIntent): Promise<void> {
+    const venue = await this.venue();
+    if (venue.venue.id === venueId && (await this.market(venue, intent.symbol)).assetClass === 'equity') {
+      throw new UserVenueDoorError(
+        `${intent.symbol} is a tokenized equity: not available, licence not named; nothing was prepared, signed or held`,
+        'trade.equity_licence_unset',
+        422,
+      );
+    }
     try {
       await this.deps.listings.admitPlace(venueId, intent, this.deps.now());
     } catch (err) {
@@ -1965,6 +2062,62 @@ export class UserVenueDoor {
     return k;
   }
 
+  /**
+   * A new order that adds exposure is refused while identity holds a trading restriction on the person (a support
+   * agent's account freeze, J-support-public-20 #7), and while the restriction can't be read. Nothing is prepared, stored
+   * or sent; the person's own funds on the venue are untouched.
+   */
+  private async assertNotRestricted(userId: string, intent: VenueIntent): Promise<void> {
+    const read = this.deps.tradingRestriction;
+    if (!read || !addsExposure(intent)) return;
+    let restricted: boolean;
+    try {
+      restricted = await read.restricted(userId);
+    } catch (err) {
+      if (!(err instanceof TradingRestrictionUnavailable)) throw err;
+      throw new UserVenueDoorError(
+        'your account restriction could not be read just now, so no new order is placed; nothing was signed or sent',
+        'trade.account_restriction_unavailable',
+        503,
+      );
+    }
+    if (restricted) {
+      throw new UserVenueDoorError(
+        'your account is restricted from trading, so no new order is placed; your funds stay in your own wallet and venue account',
+        'trade.account_restricted',
+        403,
+      );
+    }
+  }
+
+  /**
+   * A new order that adds exposure waits until the person has proved the account's email (J-identity-01 #8: "a plain gate
+   * saying the email must be proved first"), and while the proof can't be read. Nothing is prepared, stored or sent; a
+   * cancel and a reduce-only order still go, so nobody is trapped in a position.
+   */
+  private async assertEmailProved(userId: string, intent: VenueIntent): Promise<void> {
+    const source = this.deps.emailProof;
+    if (!source || !addsExposure(intent)) return;
+    let proof: Awaited<ReturnType<EmailProofSource['get']>>;
+    try {
+      proof = await source.get(userId);
+    } catch (err) {
+      if (!(err instanceof TradeError)) throw err;
+      throw new UserVenueDoorError(
+        'your email proof could not be read just now, so no new order is placed; nothing was signed or sent',
+        'trade.identity_unavailable',
+        503,
+      );
+    }
+    if (proof !== 'accepted') {
+      throw new UserVenueDoorError(
+        'prove your email before placing an order; nothing was signed or sent',
+        'trade.email_proof_required',
+        403,
+      );
+    }
+  }
+
   async prepare(principal: Principal, req: PrepareRequest, opts: PrepareOptions = {}): Promise<PreparedAnswer> {
     let intent = req.intent;
     if (!intent || typeof intent !== 'object' || typeof intent.kind !== 'string') invalid('intent is required');
@@ -1992,7 +2145,11 @@ export class UserVenueDoor {
     if (intent.kind === 'place_orders') assertTogetherIntent(intent, req.signer);
     if (intent.kind === 'amend_order' || intent.kind === 'replace_order') assertChangeIntent(intent);
     if (intent.kind === 'cancel_orders') assertCancelsIntent(intent);
-    const key = this.businessKey(intent, req.actionKey);
+    if (intent.kind === 'move_trigger') assertMoveTriggerIntent(intent);
+    const key =
+      req.retryRefused === true && intent.kind === 'place_order'
+        ? await this.retryOrderKey(principal, this.businessKey(intent, req.actionKey))
+        : this.businessKey(intent, req.actionKey);
     const deadlineAt = parseRequestDeadline(req.requestDeadline);
     // J-cex-spot-04 #7: a fresh action whose request deadline has passed is refused before any step-up, venue call or
     // hold. A replay of an already-stored key is waived so retries still see their stored action.
@@ -2135,6 +2292,8 @@ export class UserVenueDoor {
     if (finalIntent.kind === 'move_position') await this.assertOwnSubAccount(principal, venue, account, finalIntent.subAccount);
     if (finalIntent.kind === 'amend_order' || finalIntent.kind === 'replace_order') await this.assertNoRaise(venue, account, finalIntent);
     await this.assertOneWholeClose(venue, account, finalIntent);
+    await this.assertNotRestricted(principal.userId, finalIntent);
+    await this.assertEmailProved(principal.userId, finalIntent);
     finalIntent = await eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order));
     // The person's own daily loss limit, on a fresh opening order of theirs. An agent account's orders keep its own
     // daily-loss cap on its own sub-account (agent-orders.ts #18). Refused here, before the venue prepares anything.
@@ -2160,6 +2319,7 @@ export class UserVenueDoor {
       async (order) => (await this.withFeeDiscount(principal, order, order.clientOrderKey, 'take')).intent,
     );
 
+    if (signer.role === 'owner') await this.deps.paidSignatures?.spend(principal, signer.address, key);
     const prepared = await venue.prepare(account, signer, finalIntent);
     const stored = await this.deps.store.insertOnce(principal.userId, key, prepared, this.deps.now());
     // A concurrent prepare of the same key may have won the insert: the stored action is the one.
@@ -2268,6 +2428,25 @@ export class UserVenueDoor {
     const latest = tries.reduce<StoredVenueAction | null>((a, r) => (a === null || n(r.businessKey) > n(a.businessKey) ? r : a), null);
     if (latest === null) return base;
     return refusedApproval(latest) ? `${base}:${n(latest.businessKey) + 1}` : latest.businessKey;
+  }
+
+  /**
+   * The key an order asked to be retried (`retryRefused`) is stored under now, as `fixedAgentApprovalKey` does for an
+   * approval: its own key the first time; the latest try's key while that try is unsent, unanswered or taken, so an order
+   * the venue took or may have taken is never sent again; and `<key>:retry:<n>` once the venue definitely refused the
+   * latest try, which placed nothing. Every try keeps the order's client order key, so the venue sees the same client
+   * order id each time (J-derivatives-33 #5), and each try's own row answers its own stored outcome.
+   */
+  private async retryOrderKey(principal: Principal, base: string): Promise<string> {
+    const prefix = `${base}${ORDER_RETRY_INFIX}`;
+    const first = await this.deps.store.find(principal.userId, base);
+    if (first === null) return base;
+    const n = (key: string) => (key === base ? 1 : Number(key.slice(prefix.length)));
+    const tries = [first, ...(await this.deps.store.listByPrefix(principal.userId, prefix))].filter((r) =>
+      Number.isInteger(n(r.businessKey)),
+    );
+    const latest = tries.reduce((a, r) => (n(r.businessKey) > n(a.businessKey) ? r : a));
+    return refusedOrder(latest) ? `${prefix}${n(latest.businessKey) + 1}` : latest.businessKey;
   }
 
   /** Every stored action of this person under keys starting `prefix`: what a revoke reads the assistant's orders by (#12). */
@@ -2389,7 +2568,10 @@ export class UserVenueDoor {
     signature: VenueSignature,
   ): Promise<Omit<SubmitAnswer, 'replayed'>> {
     let signed = row;
-    // An order never sent yet is checked again: a stop or limit approved since it was prepared applies to it.
+    // An order never sent yet is checked again: a restriction identity set since it was prepared refuses it, and a stop
+    // or limit approved since then applies to it.
+    if (!row.signature) await this.assertNotRestricted(principal.userId, row.prepared.intent);
+    if (!row.signature) await this.assertEmailProved(principal.userId, row.prepared.intent);
     if (!row.signature) await eachOrder(row.prepared.intent, (order) => this.admitPlace(row.prepared.venueId, order));
     if (!row.signature) {
       assertSignatureMatches(row.prepared, signature);
@@ -2487,6 +2669,16 @@ export class UserVenueDoor {
       throw new UserVenueDoorError(`no order under ${JSON.stringify(key)}`, 'trade.venue_action_unknown', 404);
     }
     return this.orderState(principal.userId, row);
+  }
+
+  /**
+   * One person's own order sent through this door, by its key, as `orderByKey` reads it: `null` for a key that holds no
+   * order of theirs. For svc-support's link read (support/venue-reads.ts), which acts for the ticket's customer, not as them.
+   */
+  async ownOrderState(userId: string, actionKey: string): Promise<VenueOrderByKey | null> {
+    const row = await this.deps.store.find(userId, actionKey);
+    if (!row || row.prepared.intent.kind !== 'place_order') return null;
+    return this.orderState(userId, row);
   }
 
   /**
@@ -2646,6 +2838,9 @@ export class UserVenueDoor {
         ? { ...base, state: 'accepted', order: accepted.order, asOf: accepted.asOf }
         : { ...base, state: 'unknown', reason: 'not_on_venue_yet', order: null, asOf: null };
     }
+    const doneKey = `${p.venueId}|${p.account.owner.toLowerCase()}|${p.account.subAccount ?? ''}|${p.venueClientOrderId.toLowerCase()}`;
+    const done = this.finishedOrders.get(doneKey);
+    if (done) return { ...base, state: 'accepted', order: done.value, asOf: done.asOf };
     let read: Awaited<ReturnType<UserVenue['orderByClientId']>>;
     try {
       read = await (await this.venue()).orderByClientId(p.account, p.venueClientOrderId);
@@ -2665,6 +2860,7 @@ export class UserVenueDoor {
           this.deps.now(),
         );
       }
+      if (FINISHED_ORDER.has(read.value.status)) this.keepFinished(doneKey, { value: read.value, asOf: read.asOf });
       return { ...base, state: 'accepted', order: read.value, asOf: read.asOf };
     }
     if (accepted) return { ...base, state: 'accepted', order: accepted.order, asOf: accepted.asOf };

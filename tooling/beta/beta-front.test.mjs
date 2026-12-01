@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PUBLIC_ORIGIN, VIEWER_HEADER, appRequestHeaders, publicLocation, viewerFromAccess, viewerToken } from './beta-front.mjs';
 import { viewerRows } from './beta-host.mjs';
+import { TOKEN_RE, agentsInvite } from './beta-invited.mjs';
 
 test('the public origin becomes the stack loopback origin; any other origin passes unchanged, so Edge still refuses it', () => {
   assert.equal(appRequestHeaders({ origin: PUBLIC_ORIGIN, host: 'beta.intafaced.com' }).origin, 'http://localhost:6210');
@@ -63,6 +64,130 @@ test("each viewer sees only the mail of the TEST addresses they created; no toke
   );
   assert.deepEqual(viewerRows(rows, ''), []);
   assert.deepEqual(viewerRows(rows, null), []);
+});
+
+// #11637: the public-link walk gets in with an Access service token minted for its one run, whose token names no email,
+// only the token's Client ID. It is the agents' one walker viewer: it reads its own TEST addresses' codes and no one else's.
+test("an Access service token is the walk's one viewer, which sees only its own TEST addresses' mail; no token is still no viewer", () => {
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const service = (clientId) => ({ 'cf-access-jwt-assertion': jwt({ common_name: clientId, sub: '', type: 'app' }) });
+  const walker = viewerFromAccess(service('e11ea159be0e5834de06e78022aa59f1.access'));
+  assert.ok(walker, 'a service token names a viewer');
+  assert.match(walker, TOKEN_RE, "a viewer token's shape, so the mailbox records it");
+  assert.ok(agentsInvite(walker), "the agents' own walk: its wallets stay at the TEST provider");
+  assert.equal(
+    viewerFromAccess(service('0123456789abcdef0123456789abcdef.access')),
+    walker,
+    "a later run's service token reads the same mail",
+  );
+  assert.equal(viewerFromAccess({ cookie: `CF_Authorization=${jwt({ common_name: 'x.access' })}` }), walker);
+  const people = ['alice@gmail.com', 'zenyoda@gmail.com', 'zenyoda-service-walk@x.io'];
+  for (const p of people) assert.notEqual(viewerToken(p), walker, p);
+  const alice = viewerToken('alice@gmail.com');
+  const rows = [
+    { email: `${walker}.pubmx23rgr9@local-test.invalid`, code: 'walk' },
+    { email: `${alice}.1@local-test.invalid`, code: 'alice' },
+    { email: 'pubmx23rgr9@local-test.invalid', code: 'box' },
+    { email: `${walker}x.1@local-test.invalid`, code: 'lookalike' },
+  ];
+  assert.deepEqual(
+    viewerRows(rows, walker).map((r) => r.code),
+    ['walk'],
+  );
+  assert.deepEqual(
+    viewerRows(rows, alice).map((r) => r.code),
+    ['alice'],
+  );
+  assert.equal(viewerFromAccess({}), null, 'no Access token, no viewer');
+  assert.equal(
+    viewerFromAccess({ 'cf-access-jwt-assertion': jwt({ sub: '', type: 'app' }) }),
+    null,
+    'a token naming neither email nor client',
+  );
+  assert.equal(viewerFromAccess({ 'cf-access-jwt-assertion': jwt({ common_name: '  ' }) }), null);
+});
+
+// #11637: through the real front and the real mailbox: the walk's service token reads its own codes and no one else's, a
+// person still reads only theirs, a request with no Access token is refused, and the walk signs up only under its own token.
+test("through the front, a service token's mailbox holds only the walk's mail, and the walk signs up only under its token", async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const http = await import('node:http');
+  const { frontApp, frontMail } = await import('./beta-front.mjs');
+  const { betaPaths, serveMailbox } = await import('./beta-host.mjs');
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const listening = (server) =>
+    new Promise((r) => (server.listening ? r(server.address().port) : server.on('listening', () => r(server.address().port))));
+  const paths = betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-walk-')));
+  fs.mkdirSync(paths.state, { recursive: true });
+  const walkJwt = jwt({ common_name: 'e11ea159be0e5834de06e78022aa59f1.access', sub: '', type: 'app' });
+  const walker = viewerFromAccess({ 'cf-access-jwt-assertion': walkJwt });
+  const alice = viewerToken('alice@gmail.com');
+  const expires = new Date(Date.now() + 600_000).toISOString();
+  const line = (email, code) => `LOCAL-TEST purpose=signup-code email=${email} code=${code} expires=${expires}`;
+  fs.writeFileSync(
+    path.join(paths.state, 'email-outbox.log'),
+    `${[line(`${walker}.pubx@local-test.invalid`, '111111'), line(`${alice}.1@local-test.invalid`, '222222'), line('pubx@local-test.invalid', '333333')].join('\n')}\n`,
+  );
+  const mailbox = serveMailbox(paths, 0, { walletProvider: 'turnkey' });
+  const mailPort = await listening(mailbox);
+  const front = frontMail({ upstream: mailPort }).listen(0, '127.0.0.1');
+  const port = await listening(front);
+  const ask = (p, { method = 'GET', path: at = '/', headers = {}, body } = {}) =>
+    new Promise((resolve, reject) => {
+      const r = http.request({ host: '127.0.0.1', port: p, method, path: at, headers }, (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') }));
+      });
+      r.on('error', reject);
+      r.end(body);
+    });
+  const view = (headers) => ask(port, { headers: { host: 'beta-mail.intafaced.com', ...headers } });
+  const seen = [];
+  const stack = http.createServer((req, res) => {
+    seen.push(req.url);
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end('{"result":{"data":{"accepted":true}}}');
+  });
+  stack.listen(0, '127.0.0.1');
+  const app = frontApp({ upstream: await listening(stack), statusFile: '/nonexistent/status.json' }).listen(0, '127.0.0.1');
+  const appPort = await listening(app);
+  const signUp = (email) => {
+    const body = JSON.stringify({ channel: 'email', handle: 'pubx', email, password: 'x', country: 'DE', dateOfBirth: '1990-01-01' });
+    return ask(appPort, {
+      method: 'POST',
+      body,
+      path: '/api/identity/trpc/auth.signUpStart',
+      headers: {
+        host: 'beta.intafaced.com',
+        'content-type': 'application/json',
+        'content-length': Buffer.byteLength(body),
+        'cf-access-jwt-assertion': walkJwt,
+      },
+    });
+  };
+  try {
+    const walk = await view({ 'cf-access-jwt-assertion': walkJwt });
+    assert.equal(walk.status, 200);
+    assert.ok(walk.text.includes('111111'), "the walk's own code");
+    assert.ok(!walk.text.includes('222222') && !walk.text.includes('333333'), "no one else's");
+    assert.ok(walk.text.includes(`<code id="signup-address">${walker}.1@local-test.invalid</code>`), 'names the address to sign up with');
+    const person = await view({ cookie: `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}` });
+    assert.ok(person.text.includes('222222') && !person.text.includes('111111') && !person.text.includes('333333'));
+    const none = await view({});
+    assert.equal(none.status, 403);
+    assert.match(none.text, /sign in through the beta login first/);
+    const other = await signUp('pubx@local-test.invalid');
+    assert.equal(other.status, 400, 'an address outside its token is refused, so its code never goes where it cannot read');
+    assert.match(JSON.parse(other.text).error.message, new RegExp(`${walker}\\.1@local-test\\.invalid`));
+    assert.equal(seen.length, 0);
+    assert.equal((await signUp(`${walker}.pubx@local-test.invalid`)).status, 200);
+    assert.equal(seen.length, 1);
+  } finally {
+    for (const s of [front, mailbox, app, stack]) s.close();
+  }
 });
 
 // #11027: the address each caller reaches the stack with. Cloudflare's Cf-Connecting-Ip, else the front's own peer; every
@@ -166,5 +291,339 @@ test("two callers through the front get two of Edge's rate-limit buckets; a spoo
     front.close();
     customer.close();
     await edge.close();
+  }
+});
+
+// #11217: on the beta, a sign-up only works with the viewer's own TEST address, the only one whose code the mailbox
+// shows them; any other address is refused before it reaches the stack, with the address to use and the mailbox.
+test("a sign-up with any address but the viewer's TEST address is refused at the front, naming the address and the mailbox", async () => {
+  const http = await import('node:http');
+  const { frontApp, MAILBOX_URL } = await import('./beta-front.mjs');
+  const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const seen = [];
+  const upstream = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      seen.push({ url: req.url, body: Buffer.concat(chunks).toString('utf8') });
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{"result":{"data":{"accepted":true}}}');
+    });
+  });
+  const upPort = await listen(upstream);
+  const front = frontApp({ upstream: upPort, statusFile: '/nonexistent/status.json' });
+  const frontPort = await listen(front);
+  const token = viewerToken('alice@gmail.com');
+  const signUp = (input, headers = {}) =>
+    new Promise((resolve, reject) => {
+      const body = JSON.stringify(input);
+      const r = http.request(
+        {
+          host: '127.0.0.1',
+          port: frontPort,
+          method: 'POST',
+          path: '/api/identity/trpc/auth.signUpStart',
+          headers: {
+            host: 'beta.intafaced.com',
+            'content-type': 'application/json',
+            'content-length': Buffer.byteLength(body),
+            ...headers,
+          },
+        },
+        (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') }));
+        },
+      );
+      r.on('error', reject);
+      r.end(body);
+    });
+  const alice = { cookie: `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}` };
+  const form = { channel: 'email', handle: 'alice1', password: 'x', country: 'DE', dateOfBirth: '1990-01-01', accountType: 'individual' };
+  try {
+    for (const email of [
+      'alice@gmail.com',
+      `${viewerToken('bob@x.io')}.1@local-test.invalid`,
+      `${token}.1@example.com`,
+      `${token}x@local-test.invalid`,
+    ]) {
+      const answer = await signUp({ ...form, email }, alice);
+      assert.equal(answer.status, 400, email);
+      const error = JSON.parse(answer.text).error;
+      assert.equal(error.data.code, 'beta.signup_address_not_yours', email);
+      assert.ok(error.message.includes(`${token}.1@local-test.invalid`), `names the address to use: ${error.message}`);
+      assert.ok(error.message.includes(MAILBOX_URL), `names the mailbox: ${error.message}`);
+    }
+    assert.equal(seen.length, 0, 'a refused sign-up never reaches the stack');
+    for (const email of [`${token}.1@local-test.invalid`, `${token}@local-test.invalid`, `${token.toUpperCase()}.Two@Local-Test.Invalid`]) {
+      const answer = await signUp({ ...form, email }, alice);
+      assert.equal(answer.status, 200, email);
+      assert.equal(JSON.parse(seen.at(-1).body).email, email, 'the body reaches the stack unchanged');
+    }
+    // No Access token (the box's own loopback): the front names no viewer and leaves the stack to answer.
+    assert.equal((await signUp({ ...form, email: 'alice@gmail.com' })).status, 200);
+    assert.equal(seen.length, 4);
+  } finally {
+    front.close();
+    upstream.close();
+  }
+});
+
+// #11217: an approved tester's open app picks up the approval and the grant with no sign-out: the front names when the
+// viewer's own account last changed, and the watch script reloads the tab once when that moves.
+test("the front names when the viewer's account changed, and an open tab reloads once when it moves", async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const http = await import('node:http');
+  const vm = await import('node:vm');
+  const { frontApp, WATCH_SCRIPT } = await import('./beta-front.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-changed-'));
+  const changedFile = path.join(dir, 'changed.json');
+  const alice = viewerToken('alice@gmail.com');
+  fs.writeFileSync(changedFile, JSON.stringify({ tokens: { [alice]: '2026-11-28T01:00:00.000Z' } }));
+  const front = frontApp({ upstream: 1, statusFile: path.join(dir, 'status.json'), changedFile, cacheMs: 0 });
+  const port = await new Promise((resolve) => front.listen(0, '127.0.0.1', () => resolve(front.address().port)));
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const state = (headers = {}) =>
+    new Promise((resolve, reject) => {
+      http
+        .get({ host: '127.0.0.1', port, path: '/__beta/state', headers: { host: 'beta.intafaced.com', ...headers } }, (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))));
+        })
+        .on('error', reject);
+    });
+  try {
+    assert.deepEqual(await state({ cookie: `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}` }), {
+      hold: null,
+      changed: '2026-11-28T01:00:00.000Z',
+    });
+    assert.deepEqual(await state({ cookie: `CF_Authorization=${jwt({ email: 'bob@x.io' })}` }), { hold: null, changed: null });
+    assert.deepEqual(await state(), { hold: null, changed: null });
+  } finally {
+    front.close();
+  }
+
+  // The watch script, run as the page runs it: a tick answers each next state; it reloads only when `changed` moves.
+  const run = (answers) => {
+    let reloads = 0;
+    let tick = null;
+    let i = 0;
+    const sandbox = {
+      fetch: async () => ({ json: async () => answers[Math.min(i++, answers.length - 1)] }),
+      setInterval: (fn) => ((tick = fn), 1),
+      clearInterval: () => (tick = null),
+      location: { reload: () => reloads++ },
+    };
+    vm.runInNewContext(WATCH_SCRIPT, sandbox);
+    return { tick: async () => tick?.(), reloads: () => reloads, settle: () => new Promise((r) => setImmediate(r)) };
+  };
+  const quiet = run([{ hold: null, changed: null }]);
+  for (let n = 0; n < 3; n++) await quiet.tick();
+  await quiet.settle();
+  assert.equal(quiet.reloads(), 0, 'nothing changed: no reload');
+  const approved = run([
+    { hold: null, changed: null },
+    { hold: null, changed: null },
+    { hold: null, changed: '2026-11-28T01:00:00.000Z' },
+  ]);
+  await approved.settle();
+  await approved.tick();
+  await approved.settle();
+  assert.equal(approved.reloads(), 0);
+  await approved.tick();
+  await approved.settle();
+  assert.equal(approved.reloads(), 1, 'approved or funded: one reload');
+  await approved.tick();
+  await approved.settle();
+  assert.equal(approved.reloads(), 1, 'and only one');
+  const loadedAfter = run([{ hold: null, changed: '2026-11-28T01:00:00.000Z' }]);
+  await loadedAfter.settle();
+  await loadedAfter.tick();
+  await loadedAfter.settle();
+  assert.equal(loadedAfter.reloads(), 0, 'a page loaded after the change is already current');
+  const updating = run([
+    { hold: null, changed: null },
+    { hold: 'updating', changed: null },
+  ]);
+  await updating.settle();
+  await updating.tick();
+  await updating.settle();
+  assert.equal(updating.reloads(), 1, 'the beta updating still reloads onto its page');
+});
+
+// #11578: every identity call a viewer makes for their own account that names an address (sign-up, code and password
+// sign-in, the password reset, an email change, ...) takes only one of that viewer's TEST addresses: the only addresses
+// whose codes their mailbox shows. The list is read from svc-identity's router, so a new address-taking call fails here
+// until the front checks it.
+const ADDRESS_FIELD = /(^|[a-z])(email|Email)$|^identifier$/;
+/** Callers that name someone else, not the viewer's own account: a scoped search, a service. */
+const NOT_OWN = new Set(['scope', 'service']);
+
+/** The router's own list: every svc-identity call a viewer makes for their own account, and the address fields it takes. */
+async function routerAddressCalls() {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const root = path.join(import.meta.dirname, '..', '..');
+  const calls = new Map();
+  const add = (p, caller, fields) => {
+    if (NOT_OWN.has(caller) || fields.length === 0) return;
+    calls.set(p, new Set([...(calls.get(p) ?? []), ...fields]));
+  };
+  const keys = (o) => (o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => [k, ...keys(v)]) : []);
+  const schemaFields = (o) =>
+    o && typeof o === 'object'
+      ? Object.entries(o).flatMap(([k, v]) => [...(k === 'properties' ? Object.keys(v) : []), ...schemaFields(v)])
+      : [];
+  // The records (packages/contracts, written from each defineProcedure): every field, optional ones and union branches too.
+  const records = JSON.parse(fs.readFileSync(path.join(root, 'packages/contracts/procedures/svc-identity.schema.json'), 'utf8'));
+  for (const r of Object.values(records.procedures))
+    if (r.transport === 'trpc')
+      add(
+        r.path,
+        r.access.caller,
+        [...new Set(schemaFields(r.input))].filter((k) => ADDRESS_FIELD.test(k)),
+      );
+  // The whole mounted router (wire-replay.golden, written from the router itself): every call, records or not.
+  const dir = path.join(root, 'services/svc-identity/src');
+  const golden = JSON.parse(fs.readFileSync(path.join(dir, 'wire-replay.golden.json'), 'utf8'));
+  const callerOf = new Map(golden.callers.map((c) => [c.path, c.caller]));
+  for (const shard of golden.shards ?? fs.readdirSync(path.join(dir, 'wire-replay.golden'))) {
+    const { inputs } = JSON.parse(
+      fs.readFileSync(path.join(dir, 'wire-replay.golden', shard.endsWith('.json') ? shard : `${shard}.json`), 'utf8'),
+    );
+    for (const [p, samples] of Object.entries(inputs)) {
+      if (!callerOf.has(p)) continue;
+      const fields = Object.values(samples).flatMap((s) => keys(JSON.parse(s)));
+      add(
+        p,
+        callerOf.get(p),
+        [...new Set(fields)].filter((k) => ADDRESS_FIELD.test(k)),
+      );
+    }
+  }
+  return calls;
+}
+
+test("the front checks every address-taking identity call svc-identity's router has, and every field it names", async () => {
+  const { ADDRESS_CALLS, ADDRESS_FIELDS } = await import('./beta-front.mjs');
+  const calls = await routerAddressCalls();
+  for (const must of ['auth.signUpStart', 'auth.loginCodeRequest', 'auth.login', 'auth.requestPasswordReset', 'account.email.begin'])
+    assert.ok(calls.has(must), `the router list reads ${must}`);
+  const missing = [...calls.keys()].filter((p) => !Object.hasOwn(ADDRESS_CALLS, p));
+  assert.deepEqual(missing, [], 'beta-front.mjs ADDRESS_CALLS is missing these address-taking calls');
+  const fields = [...new Set([...calls.values()].flatMap((f) => [...f]))].filter((f) => !ADDRESS_FIELDS.includes(f));
+  assert.deepEqual(fields, [], 'beta-front.mjs ADDRESS_FIELDS is missing these address fields');
+});
+
+test("every address-taking identity call is refused at the front for any address but the viewer's TEST address", async () => {
+  const http = await import('node:http');
+  const { frontApp, MAILBOX_URL } = await import('./beta-front.mjs');
+  const calls = await routerAddressCalls();
+  const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const seen = [];
+  const upstream = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      seen.push({ url: req.url, body: Buffer.concat(chunks).toString('utf8') });
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{"result":{"data":{"accepted":true}}}');
+    });
+  });
+  const upPort = await listen(upstream);
+  const front = frontApp({ upstream: upPort, statusFile: '/nonexistent/status.json' });
+  const frontPort = await listen(front);
+  const token = viewerToken('alice@gmail.com');
+  const alice = { cookie: `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}` };
+  const post = (procedure, body, headers = alice) =>
+    new Promise((resolve, reject) => {
+      const text = typeof body === 'string' ? body : JSON.stringify(body);
+      const r = http.request(
+        {
+          host: '127.0.0.1',
+          port: frontPort,
+          method: 'POST',
+          path: `/api/identity/trpc/${procedure}`,
+          headers: {
+            host: 'beta.intafaced.com',
+            'content-type': 'application/json',
+            'content-length': Buffer.byteLength(text),
+            ...headers,
+          },
+        },
+        (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') }));
+        },
+      );
+      r.on('error', reject);
+      r.end(text);
+    });
+  const refused = (answer, what) => {
+    assert.equal(answer.status, 400, what);
+    const error = JSON.parse(answer.text).error;
+    assert.match(error.data.code, /^beta\.(signup_)?address_not_yours$/, what);
+    assert.ok(error.message.includes(`${token}.1@local-test.invalid`), `${what} names the address to use: ${error.message}`);
+    assert.ok(error.message.includes(MAILBOX_URL), `${what} names the mailbox: ${error.message}`);
+    return error;
+  };
+  const notYours = [
+    'alice@gmail.com',
+    `${viewerToken('bob@x.io')}.1@local-test.invalid`,
+    `${token}.1@example.com`,
+    `${token}x@local-test.invalid`,
+  ];
+  try {
+    for (const [procedure, fields] of calls)
+      for (const field of fields) {
+        const before = seen.length;
+        for (const email of notYours) refused(await post(procedure, { [field]: email }), `${procedure} ${field} ${email}`);
+        assert.equal(seen.length, before, `a refused ${procedure} never reaches the stack`);
+        for (const email of [`${token}.1@local-test.invalid`, `${token.toUpperCase()}.Two@Local-Test.Invalid`]) {
+          const answer = await post(procedure, { [field]: email });
+          assert.equal(answer.status, 200, `${procedure} ${field} ${email}`);
+          assert.equal(JSON.parse(seen.at(-1).body)[field], email, 'the body reaches the stack unchanged');
+        }
+      }
+    const passed = seen.length;
+
+    // Code sign-in says where its code goes; the sign-up refusal is the one #11217 shipped.
+    const code = refused(await post('auth.loginCodeRequest', { identifier: 'alice@gmail.com' }), 'code sign-in');
+    assert.ok(code.message.includes('its code arrives only in your TEST mailbox'), code.message);
+    const signUp = refused(await post('auth.signUpStart', { channel: 'email', email: 'alice@gmail.com' }), 'sign-up');
+    assert.equal(signUp.data.code, 'beta.signup_address_not_yours');
+    assert.ok(signUp.message.startsWith(`On the beta, sign up with ${token}.1@local-test.invalid`), signUp.message);
+    refused(await post('auth.signUpStart', { channel: 'email' }), 'a sign-up by email with no address');
+
+    // The same call by another route: a batch, an escaped name, a nested field, a body the front cannot read.
+    refused(await post('auth.signUpStart,auth.loginCodeRequest?batch=1', { 1: { identifier: 'alice@gmail.com' } }), 'a batch');
+    refused(await post('auth.loginCode%52equest', { identifier: 'alice@gmail.com' }), 'an escaped name');
+    refused(
+      await post('auth.signUpStart%2Cauth.login?batch=1', {
+        0: { email: `${token}.1@local-test.invalid` },
+        1: { identifier: 'alice@gmail.com' },
+      }),
+      'an escaped batch',
+    );
+    refused(await post('account.email.begin', { change: { newEmail: 'alice@gmail.com' } }), 'a nested field');
+    refused(await post('auth.login', `﻿${JSON.stringify({ identifier: 'alice@gmail.com' })}`), 'a body with a byte-order mark');
+    refused(await post('auth.login', `${JSON.stringify({ identifier: 'alice@gmail.com' })}x`), 'a body the front cannot read');
+    assert.equal(seen.length, passed, 'none of them reaches the stack');
+
+    // A handle is not an address; the box's own loopback (no Access token) names no viewer; other calls pass.
+    assert.equal((await post('auth.loginCodeRequest', { identifier: 'alice1' })).status, 200);
+    assert.equal((await post('auth.loginCodeRequest', { identifier: 'alice@gmail.com' }, {})).status, 200);
+    assert.equal((await post('users.searchPayees', { email: 'bob@x.io' })).status, 200);
+    assert.equal(seen.length, passed + 3);
+  } finally {
+    front.close();
+    upstream.close();
   }
 });

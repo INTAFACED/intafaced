@@ -65,6 +65,7 @@ export function AcademyModerationDesk({ initial }: { initial: ModerationView | n
         <div className="adm-field">
           <label htmlFor="moderation-course">Course</label>
           <select
+            className="adm-select"
             id="moderation-course"
             value={courseId ?? ''}
             onChange={(e) => router.push(`/academy-ops/catalogue/moderation${e.target.value ? `?courseId=${e.target.value}` : ''}`)}
@@ -120,6 +121,7 @@ export function AcademyModerationDesk({ initial }: { initial: ModerationView | n
                         <div className="adm-field">
                           <label htmlFor={`why-${r.postId}`}>Why delete it</label>
                           <input
+                            className="adm-input"
                             id={`why-${r.postId}`}
                             value={reasonOf(r.postId)}
                             maxLength={500}

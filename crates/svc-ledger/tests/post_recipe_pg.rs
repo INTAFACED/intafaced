@@ -995,3 +995,756 @@ fn bank_earn_a_service_other_than_svc_bank_may_not_post_the_earn_recipes_403_not
     assert_eq!(k.bal(&bank_fees()), "10");
     assert_eq!(k.bal(&available(PAYER)), "100");
 }
+
+// ── svc-campaigns' rewards on the door ───────────────────────────────────────────────────────────────────────────
+
+const CAMPAIGN: &str = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+
+/// The door with svc-campaigns' own key, the custody layer off (as at launch), and the rewards engine holding `100` USDC.
+fn campaigns_door() -> Option<(TestDb, Kit)> {
+    let db = migrated()?;
+    let k = Kit::new(
+        &db,
+        &Setup {
+            mode: Some(Mode::Keypair),
+            services: &["svc-campaigns", "svc-academy"],
+            custody_on: false,
+        },
+    );
+    k.engine(&Json::obj([
+        ("idempotencyKey", Json::str("deposit:test:rewards-engine")),
+        ("module", Json::str("ledger")),
+        ("reason", Json::str("deposit")),
+        (
+            "entries",
+            Json::Array(vec![
+                Json::obj([
+                    ("account", usdc("treasury", "rail:crypto-native")),
+                    ("direction", Json::str("credit")),
+                    ("amount", Json::str("100")),
+                ]),
+                Json::obj([
+                    ("account", usdc("house", "rewards-engine")),
+                    ("direction", Json::str("debit")),
+                    ("amount", Json::str("100")),
+                ]),
+            ]),
+        ),
+    ]));
+    Some((db, k))
+}
+
+fn campaigns(k: &Kit, body: &Json) -> (u16, Json) {
+    k.keyed("svc-campaigns", "/trpc/postRecipe", body)
+}
+
+fn reward_id() -> String {
+    format!("campaign:{CAMPAIGN}:task-{CAMPAIGN}-{USER}-once")
+}
+
+fn owe(ceiling: Json) -> Json {
+    call(
+        "rewardOwe",
+        Json::obj([
+            ("campaignId", Json::str(CAMPAIGN)),
+            ("rewardId", Json::str(reward_id())),
+            ("userId", Json::str(USER)),
+            ("kind", Json::str("reward")),
+            ("assetId", Json::str("USDC")),
+            ("amount", Json::str("5")),
+            ("ceiling", ceiling),
+            (
+                "owedSoFar",
+                Json::obj([("campaign", Json::str("0")), ("total", Json::str("0"))]),
+            ),
+        ]),
+    )
+}
+
+fn lock(recipe: &str, reward_key: &str) -> Json {
+    call(
+        recipe,
+        Json::obj([
+            ("rewardKey", Json::str(reward_key)),
+            ("userId", Json::str(USER)),
+            ("assetId", Json::str("USDC")),
+            ("amount", Json::str("3")),
+        ]),
+    )
+}
+
+#[test]
+fn campaigns_funds_owes_and_reclaims_a_reward_and_locks_and_forfeits_another_each_once_with_the_custody_layer_off()
+ {
+    let Some((_db, k)) = campaigns_door() else {
+        return;
+    };
+    let engine = usdc("house", "rewards-engine");
+    let budget = usdc("module", &format!("campaigns:budget:{CAMPAIGN}"));
+    let owed = usdc(
+        "module",
+        &format!("campaigns:owed:{}", reward_id().replace(':', ".")),
+    );
+    let fund = call(
+        "campaignBudgetFund",
+        Json::obj([
+            ("campaignId", Json::str(CAMPAIGN)),
+            ("decisionId", Json::str("claim-task-1")),
+            ("assetId", Json::str("USDC")),
+            ("amount", Json::str("5")),
+        ]),
+    );
+    let ceiling = Json::obj([
+        ("perCampaign", Json::str("100")),
+        ("total", Json::str("1000")),
+    ]);
+    booked(campaigns(&k, &fund));
+    let first = booked(campaigns(&k, &owe(ceiling.clone())));
+    // A retry of the same call is the same transaction.
+    let again = booked(campaigns(&k, &owe(ceiling)));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&format!("campaigns:owe:{}", reward_id())), 1);
+    assert_eq!(
+        (k.bal(&budget), k.bal(&owed)),
+        ("0".to_owned(), "5".to_owned())
+    );
+    let reclaim = call(
+        "rewardReclaim",
+        Json::obj([
+            ("campaignId", Json::str(CAMPAIGN)),
+            ("rewardId", Json::str(reward_id())),
+            ("caseId", Json::str(format!("risk-{USER}"))),
+            ("assetId", Json::str("USDC")),
+            ("amount", Json::str("5")),
+        ]),
+    );
+    booked(campaigns(&k, &reclaim));
+    assert_eq!(
+        (k.bal(&owed), k.bal(&engine)),
+        ("0".to_owned(), "100".to_owned())
+    );
+
+    let key = format!("task:{CAMPAIGN}:{USER}:once");
+    booked(campaigns(&k, &lock("campaignRewardLock", &key)));
+    let pot = usdc(
+        "module",
+        &format!("campaigns:lock:{}", key.replace(':', ".")),
+    );
+    assert_eq!(k.bal(&pot), "3");
+    booked(campaigns(&k, &lock("campaignRewardForfeit", &key)));
+    assert_eq!(
+        (k.bal(&pot), k.bal(&engine)),
+        ("0".to_owned(), "100".to_owned())
+    );
+}
+
+#[test]
+fn campaigns_an_unlock_with_no_posted_lock_the_unset_ceiling_and_another_service_are_refused_before_the_book()
+ {
+    let Some((_db, k)) = campaigns_door() else {
+        return;
+    };
+    // The lock binding reads the book on this door too: an outcome with no lock behind it books nothing.
+    let unbound = format!("task:{CAMPAIGN}:{USER}:never-locked");
+    let (status, body) = campaigns(&k, &lock("campaignRewardUnlock", &unbound));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some("ledger.campaign_lock_unbound")),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("campaigns:unlock:{unbound}")), 0);
+    // An unset ceiling refuses with its own code, and nothing is owed.
+    let unset = Json::obj([("perCampaign", Json::Null), ("total", Json::str("1000"))]);
+    let (status, body) = campaigns(&k, &owe(unset));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some("ledger.reward_ceiling_unset")),
+        "{}",
+        body.compact()
+    );
+    let past = Json::obj([
+        ("perCampaign", Json::str("4.99")),
+        ("total", Json::str("1000")),
+    ]);
+    let (status, body) = campaigns(&k, &owe(past));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some("ledger.reward_ceiling_exceeded")),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("campaigns:owe:{}", reward_id())), 0);
+    // svc-academy holds no grant for svc-campaigns' recipes.
+    let (status, body) = k.keyed(
+        "svc-academy",
+        "/trpc/postRecipe",
+        &lock("campaignRewardLock", &unbound),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("campaigns:lock:{unbound}")), 0);
+}
+
+// ── svc-p2p's escrow ─────────────────────────────────────────────────────────────────────────────────────────────
+
+const TRADE: &str = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const P2P_SELLER: &str = "11111111-1111-4111-8111-111111111111";
+const P2P_BUYER: &str = "33333333-3333-4333-8333-333333333333";
+
+/// The door with svc-p2p's own key; with the custody layer on, the seller holds `40` USDT.
+fn p2p_door(custody_on: bool) -> Option<(TestDb, Kit)> {
+    let db = migrated()?;
+    let k = Kit::new(
+        &db,
+        &Setup {
+            mode: Some(Mode::Keypair),
+            services: &["svc-p2p", "svc-academy"],
+            custody_on,
+        },
+    );
+    if custody_on {
+        k.engine(&Json::obj([
+            ("idempotencyKey", Json::str("deposit:test:post-recipe-p2p")),
+            ("module", Json::str("ledger")),
+            ("reason", Json::str("deposit")),
+            (
+                "entries",
+                Json::Array(vec![
+                    Json::obj([
+                        ("account", usdt("treasury", "rail:crypto-native", "")),
+                        ("direction", Json::str("credit")),
+                        ("amount", Json::str("40")),
+                    ]),
+                    Json::obj([
+                        ("account", usdt("user", P2P_SELLER, "")),
+                        ("direction", Json::str("debit")),
+                        ("amount", Json::str("40")),
+                    ]),
+                ]),
+            ),
+        ]));
+    }
+    Some((db, k))
+}
+
+/// A USDT account: `available`, or the trade's own `escrow` pot when `purpose` names it.
+fn usdt(owner_type: &str, owner_id: &str, purpose: &str) -> Json {
+    let mut fields = vec![
+        ("ownerType", Json::str(owner_type)),
+        ("ownerId", Json::str(owner_id)),
+        ("assetId", Json::str("USDT")),
+        (
+            "kind",
+            Json::str(if purpose.is_empty() {
+                "available"
+            } else {
+                "escrow"
+            }),
+        ),
+    ];
+    if !purpose.is_empty() {
+        fields.push(("purpose", Json::str(purpose)));
+    }
+    Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
+}
+
+fn escrow(recipe: &str, amount: &str, extra: Option<(&str, Json)>) -> Json {
+    let mut input = vec![
+        ("tradeId", Json::str(TRADE)),
+        ("sellerId", Json::str(P2P_SELLER)),
+        ("buyerId", Json::str(P2P_BUYER)),
+        ("assetId", Json::str("USDT")),
+        ("amount", Json::str(amount)),
+    ];
+    input.extend(extra);
+    call(
+        recipe,
+        Json::Object(input.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()),
+    )
+}
+
+fn p2p(k: &Kit, body: &Json) -> (u16, Json) {
+    k.keyed("svc-p2p", "/trpc/postRecipe", body)
+}
+
+#[test]
+fn p2p_locks_and_releases_a_trade_once_with_the_fee_and_refuses_a_lock_short_of_funds_with_the_body_svc_p2p_reads()
+ {
+    let Some((_db, k)) = p2p_door(true) else {
+        return;
+    };
+    let pot = usdt("user", P2P_SELLER, &format!("trade:{TRADE}"));
+    // A lock above what the seller holds: a definite funds refusal, with every field svc-p2p's client checks before it
+    // voids the trade (`definitiveFundsRefusal`), and nothing booked.
+    let (status, body) = p2p(&k, &escrow("escrowLock", "100", None));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    for field in [
+        "message",
+        "accountId",
+        "assetId",
+        "requested",
+        "availableBalance",
+    ] {
+        assert!(
+            matches!(body.get(field), Some(Json::String(_))),
+            "{field} in {}",
+            body.compact()
+        );
+    }
+    assert_eq!(
+        (s(&body, "requested"), s(&body, "availableBalance")),
+        ("100".to_owned(), "40".to_owned())
+    );
+    assert_eq!(k.rows(&format!("p2p.escrow.lock:{TRADE}")), 0);
+    // The lock the seller can cover books once; a retry is the same transaction.
+    let lock = escrow("escrowLock", "40", None);
+    let first = booked(p2p(&k, &lock));
+    let again = booked(p2p(&k, &lock));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&format!("p2p.escrow.lock:{TRADE}")), 1);
+    assert_eq!(k.bal(&pot), "40");
+    // The release pays the buyer the pot less 30 bps, rounded up for the house.
+    let release = escrow("escrowRelease", "40", Some(("feeBps", Json::int(30))));
+    booked(p2p(&k, &release));
+    booked(p2p(&k, &release));
+    assert_eq!(k.rows(&format!("p2p.escrow.release:{TRADE}")), 1);
+    assert_eq!(
+        (
+            k.bal(&pot),
+            k.bal(&usdt("user", P2P_BUYER, "")),
+            k.bal(&usdt("house", "fees:p2p", "")),
+            k.bal(&usdt("user", P2P_SELLER, "")),
+        ),
+        (
+            "0".to_owned(),
+            "39.88".to_owned(),
+            "0.12".to_owned(),
+            "0".to_owned()
+        )
+    );
+    // A machine refund reason is refused before the book.
+    let (status, body) = p2p(
+        &k,
+        &escrow(
+            "escrowRefund",
+            "40",
+            Some(("resolution", Json::str("system:p2p-backstop"))),
+        ),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(POST_RECIPE_INPUT_INVALID)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("p2p.escrow.refund:{TRADE}")), 0);
+    // svc-academy holds no grant for svc-p2p's escrow.
+    let (status, body) = k.keyed(
+        "svc-academy",
+        "/trpc/postRecipe",
+        &escrow("escrowRefund", "40", Some(("resolution", Json::str("x")))),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}
+
+#[test]
+fn p2p_escrow_moves_a_customer_balance_so_the_custody_layer_off_refuses_it_and_nothing_is_booked() {
+    let Some((_db, k)) = p2p_door(false) else {
+        return;
+    };
+    let (status, body) = p2p(&k, &escrow("escrowLock", "40", None));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (412, Some(CUSTODY_LAYER_OFF)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("p2p.escrow.lock:{TRADE}")), 0);
+}
+
+// ── svc-market's purchases ───────────────────────────────────────────────────────────────────────────────────────
+
+const PURCHASE: &str = "12121212-1212-4212-8212-121212121212";
+const HELD_PURCHASE: &str = "56565656-5656-4656-8656-565656565656";
+const LISTING: &str = "34343434-3434-4434-8434-343434343434";
+const MARKET_BUYER: &str = "11111111-1111-4111-8111-111111111111";
+const MARKET_SELLER: &str = "33333333-3333-4333-8333-333333333333";
+
+/// The door with svc-market's own key; with the custody layer on, the buyer holds `40` USDT.
+fn market_door(custody_on: bool) -> Option<(TestDb, Kit)> {
+    let db = migrated()?;
+    let k = Kit::new(
+        &db,
+        &Setup {
+            mode: Some(Mode::Keypair),
+            services: &["svc-market", "svc-p2p"],
+            custody_on,
+        },
+    );
+    if custody_on {
+        k.engine(&Json::obj([
+            (
+                "idempotencyKey",
+                Json::str("deposit:test:post-recipe-market"),
+            ),
+            ("module", Json::str("ledger")),
+            ("reason", Json::str("deposit")),
+            (
+                "entries",
+                Json::Array(vec![
+                    Json::obj([
+                        ("account", usdt("treasury", "rail:crypto-native", "")),
+                        ("direction", Json::str("credit")),
+                        ("amount", Json::str("40")),
+                    ]),
+                    Json::obj([
+                        ("account", usdt("user", MARKET_BUYER, "")),
+                        ("direction", Json::str("debit")),
+                        ("amount", Json::str("40")),
+                    ]),
+                ]),
+            ),
+        ]));
+    }
+    Some((db, k))
+}
+
+/// A market recipe's call for one purchase of the listing by the buyer, in USDT, with the recipe's own fields.
+fn market_call(recipe: &str, purchase: &str, fields: &[(&str, Json)]) -> Json {
+    let mut input = vec![
+        ("purchaseId", Json::str(purchase)),
+        ("listingId", Json::str(LISTING)),
+        ("buyerId", Json::str(MARKET_BUYER)),
+        ("assetId", Json::str("USDT")),
+    ];
+    input.extend(fields.iter().cloned());
+    call(
+        recipe,
+        Json::Object(input.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()),
+    )
+}
+
+fn market(k: &Kit, body: &Json) -> (u16, Json) {
+    k.keyed("svc-market", "/trpc/postRecipe", body)
+}
+
+#[test]
+fn market_a_sale_and_a_held_purchase_book_once_with_the_commission_rounded_down_and_a_release_leaving_a_remainder_is_refused()
+ {
+    let Some((_db, k)) = market_door(true) else {
+        return;
+    };
+    let buyer = usdt("user", MARKET_BUYER, "");
+    let seller = usdt("user", MARKET_SELLER, "");
+    let house = usdt("house", "fees:market", "");
+    // A sale above what the buyer holds is refused for funds, and nothing is booked.
+    let sale = |price: &str| {
+        market_call(
+            "marketPurchase",
+            PURCHASE,
+            &[
+                ("vendorUserId", Json::str(MARKET_SELLER)),
+                ("price", Json::str(price)),
+                ("commissionBps", Json::int(333)),
+            ],
+        )
+    };
+    let (status, body) = market(&k, &sale("100"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("market.purchase:{PURCHASE}")), 0);
+    // 15 at 333 bps: the commission 0.4995 goes to the house, 14.5005 to the seller; a retry is the same transaction.
+    let first = booked(market(&k, &sale("15")));
+    let again = booked(market(&k, &sale("15")));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&format!("market.purchase:{PURCHASE}")), 1);
+    assert_eq!(
+        (k.bal(&buyer), k.bal(&seller), k.bal(&house)),
+        ("25".to_owned(), "14.5005".to_owned(), "0.4995".to_owned())
+    );
+    // A held purchase: 25 into its own pot, once.
+    let pot = usdt(
+        "user",
+        MARKET_BUYER,
+        &format!("market:purchase:{HELD_PURCHASE}"),
+    );
+    let hold = market_call(
+        "marketPurchaseHold",
+        HELD_PURCHASE,
+        &[("amount", Json::str("25"))],
+    );
+    booked(market(&k, &hold));
+    booked(market(&k, &hold));
+    assert_eq!(k.rows(&format!("market:hold:{HELD_PURCHASE}")), 1);
+    assert_eq!(
+        (k.bal(&buyer), k.bal(&pot)),
+        ("0".to_owned(), "25".to_owned())
+    );
+    // A release that would leave part of the pot behind is refused before the book.
+    let release = |amount: &str| {
+        market_call(
+            "marketPurchaseRelease",
+            HELD_PURCHASE,
+            &[
+                ("amount", Json::str(amount)),
+                ("heldAmount", Json::str("25")),
+                ("refundedAmount", Json::str("0")),
+                ("vendorUserId", Json::str(MARKET_SELLER)),
+                ("commissionBps", Json::int(500)),
+            ],
+        )
+    };
+    let (status, body) = market(&k, &release("24"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(POST_RECIPE_INPUT_INVALID)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("market:release:{HELD_PURCHASE}")), 0);
+    // The whole pot: 1.25 to the house at 500 bps, 23.75 to the seller, once.
+    booked(market(&k, &release("25")));
+    booked(market(&k, &release("25")));
+    assert_eq!(k.rows(&format!("market:release:{HELD_PURCHASE}")), 1);
+    assert_eq!(
+        (k.bal(&pot), k.bal(&seller), k.bal(&house)),
+        ("0".to_owned(), "38.2505".to_owned(), "1.7495".to_owned())
+    );
+    // A refund of an emptied pot is refused by the book; svc-p2p holds no grant for svc-market's purchases.
+    let refund = market_call(
+        "marketPurchaseRefund",
+        HELD_PURCHASE,
+        &[("amount", Json::str("25")), ("refundNo", Json::int(1))],
+    );
+    let (status, body) = market(&k, &refund);
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("market:refund:{HELD_PURCHASE}:1")), 0);
+    let (status, body) = k.keyed("svc-p2p", "/trpc/postRecipe", &refund);
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}
+
+#[test]
+fn market_a_held_purchase_refunded_inside_its_window_goes_back_to_the_buyer_once() {
+    let Some((_db, k)) = market_door(true) else {
+        return;
+    };
+    let pot = usdt(
+        "user",
+        MARKET_BUYER,
+        &format!("market:purchase:{HELD_PURCHASE}"),
+    );
+    booked(market(
+        &k,
+        &market_call(
+            "marketPurchaseHold",
+            HELD_PURCHASE,
+            &[("amount", Json::str("25"))],
+        ),
+    ));
+    let refund = market_call(
+        "marketPurchaseRefund",
+        HELD_PURCHASE,
+        &[("amount", Json::str("25")), ("refundNo", Json::int(1))],
+    );
+    let first = booked(market(&k, &refund));
+    let again = booked(market(&k, &refund));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&format!("market:refund:{HELD_PURCHASE}:1")), 1);
+    assert_eq!(
+        (k.bal(&pot), k.bal(&usdt("user", MARKET_BUYER, ""))),
+        ("0".to_owned(), "40".to_owned())
+    );
+}
+
+#[test]
+fn market_a_purchase_moves_a_customer_balance_so_the_custody_layer_off_refuses_it_and_nothing_is_booked()
+ {
+    let Some((_db, k)) = market_door(false) else {
+        return;
+    };
+    let (status, body) = market(
+        &k,
+        &market_call(
+            "marketPurchaseHold",
+            HELD_PURCHASE,
+            &[("amount", Json::str("25"))],
+        ),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (412, Some(CUSTODY_LAYER_OFF)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("market:hold:{HELD_PURCHASE}")), 0);
+}
+
+// ── svc-trade's builder fees and own-funds sweep ─────────────────────────────────────────────────────────────────────
+
+const TRADE_USER: &str = "11111111-1111-4111-8111-111111111111";
+const SWEEP_TX: &str = "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd";
+
+/// The door with svc-trade's own key, the custody layer off: these recipes move only our own money.
+fn trade_door() -> Option<(TestDb, Kit)> {
+    let db = migrated()?;
+    let k = Kit::new(
+        &db,
+        &Setup {
+            mode: Some(Mode::Keypair),
+            services: &["svc-trade", "svc-market"],
+            custody_on: false,
+        },
+    );
+    Some((db, k))
+}
+
+fn trade(k: &Kit, body: &Json) -> (u16, Json) {
+    k.keyed("svc-trade", "/trpc/postRecipe", body)
+}
+
+/// One `ownFundsMove` from our builder account at the venue to our wallet, of `arrived`, with the venue's fee `fee`.
+fn sweep(arrived: &str, fee: &str) -> Json {
+    call(
+        "ownFundsMove",
+        Json::obj([
+            (
+                "from",
+                Json::obj([
+                    ("kind", Json::str("venue-builder-account")),
+                    ("venueId", Json::str("test-venue-sim")),
+                ]),
+            ),
+            (
+                "to",
+                Json::obj([
+                    ("kind", Json::str("treasury-wallet")),
+                    ("walletId", Json::str("arbitrum:ops")),
+                ]),
+            ),
+            ("assetId", Json::str("USDT")),
+            ("amount", Json::str(arrived)),
+            ("reference", Json::str(SWEEP_TX)),
+            (
+                "costs",
+                Json::Array(vec![Json::obj([
+                    ("kind", Json::str("venue-withdrawal-fee")),
+                    ("paidTo", Json::str("test-venue-sim")),
+                    ("amount", Json::str(fee)),
+                ])]),
+            ),
+        ]),
+    )
+}
+
+#[test]
+fn trade_a_builder_fee_earned_collected_and_swept_books_once_each_with_the_custody_layer_off() {
+    let Some((_db, k)) = trade_door() else {
+        return;
+    };
+    let house = usdt("house", "fees:builder", "");
+    let owed = usdt("treasury", "venue-builder-fee:test-venue-sim", "");
+    let builder = usdt("treasury", "venue-builder-account:test-venue-sim", "");
+    let wallet = usdt("treasury", "treasury-wallet:arbitrum:ops", "");
+    let fee_paid = usdt(
+        "treasury",
+        "own-funds-cost:venue-withdrawal-fee:test-venue-sim",
+        "",
+    );
+    // Earned on one venue fill: house builder-fee revenue up, what the venue owes us down; a retry is the same transaction.
+    let earn = call(
+        "builderFeeEarn",
+        Json::obj([
+            ("venueId", Json::str("test-venue-sim")),
+            (
+                "venueAccount",
+                Json::str("0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+            ),
+            ("fillId", Json::str("9001")),
+            ("assetId", Json::str("USDT")),
+            ("amount", Json::str("10.25")),
+            ("userId", Json::str(TRADE_USER)),
+        ]),
+    );
+    let first = booked(trade(&k, &earn));
+    let again = booked(trade(&k, &earn));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    let earn_key = "builder-fee:test-venue-sim:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:9001";
+    assert_eq!(k.rows(earn_key), 1);
+    assert_eq!(
+        (k.bal(&house), k.bal(&owed)),
+        ("10.25".to_owned(), "-10.25".to_owned())
+    );
+    // Collected: one claim the venue paid us; the receivable is back to zero and our builder account holds it.
+    let claim = call(
+        "builderFeeReceive",
+        Json::obj([
+            ("venueId", Json::str("test-venue-sim")),
+            ("claimId", Json::str("claim-1")),
+            ("assetId", Json::str("USDT")),
+            ("amount", Json::str("10.25")),
+        ]),
+    );
+    booked(trade(&k, &claim));
+    booked(trade(&k, &claim));
+    assert_eq!(k.rows("builder-fee-payout:test-venue-sim:claim-1"), 1);
+    assert_eq!(
+        (k.bal(&owed), k.bal(&builder)),
+        ("0".to_owned(), "-10.25".to_owned())
+    );
+    // A sweep of more than the builder account holds is refused by the book, and nothing is booked.
+    let key = format!("own-funds-move:venue-builder-account:test-venue-sim:USDT:{SWEEP_TX}");
+    let (status, body) = trade(&k, &sweep("10", "1"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&key), 0);
+    // The sweep as the venue paid it: 10 arrived and 0.25 was the venue's fee; the builder account is empty, once.
+    let first = booked(trade(&k, &sweep("10", "0.25")));
+    let again = booked(trade(&k, &sweep("10", "0.25")));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&key), 1);
+    assert_eq!(
+        (k.bal(&builder), k.bal(&wallet), k.bal(&fee_paid)),
+        ("0".to_owned(), "-10".to_owned(), "-0.25".to_owned())
+    );
+    // svc-market holds no grant for svc-trade's builder fees.
+    let (status, body) = k.keyed("svc-market", "/trpc/postRecipe", &claim);
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}

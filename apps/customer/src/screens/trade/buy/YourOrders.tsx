@@ -13,6 +13,7 @@ import { plainRefusal } from './quote-flow';
 import { recheckCancel } from './cancel-recheck';
 import { usePendingNote } from './order-flow';
 import { clearPending, runGuarded, type Pending } from './write-lock';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** The orders read is polled every 10 s; older than this it reads Stale. */
 const ORDERS_STALE_AFTER_MS = 30_000;
@@ -148,10 +149,7 @@ function OrdersPanel() {
     }
   }
 
-  const timeFormat = useMemo(
-    () => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }),
-    [],
-  );
+  const timeFormat = useMemo(() => dateTimeFormatter({ month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), []);
   const words: Record<OrderStatusWord, string> = {
     open: t('Status open'),
     partly: t('Status partly'),

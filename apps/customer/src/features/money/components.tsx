@@ -4,7 +4,7 @@ import { z, type ZodType } from 'zod';
 import { currentPreferences } from '../../shared/preferences';
 import { amount, date } from './money-format';
 import { useSession } from '../session';
-import { useResource, type Resource } from '../../shared/resource';
+import { held, useResource, type Resource } from '../../shared/resource';
 import { authoredRefusal, callAs, type ApiResult, type AppProcedure } from '../../shared/api';
 import type { ProcedureInput, ProcedureOutput } from '@intafaced/contracts/procedure';
 import { Button, Dialog, EmptyState, Failure, Field, Loading } from '../../shared/ui';
@@ -27,6 +27,11 @@ export { amount, date };
 export const funds = (value: string | null | undefined, asset: string) =>
   currentPreferences().hideBalances && value != null ? `•••• ${asset}` : amount(value, asset);
 export const bps = (value: number) => `${value / 100}%`;
+/** True while `input` carries the profile and the stored choice is not proved yet: the read holds, never asking as Personal. */
+function useProfileWait(input: unknown): boolean {
+  const { profiles } = useSession();
+  return profiles?.unproved === true && typeof input === 'object' && input !== null && 'profile' in input;
+}
 /**
  * One bank read through its record: the path and input type come from the record, and the answer is parsed by
  * `record.output` and the record's `accept` checks.
@@ -37,13 +42,15 @@ export function useBankRecord<R extends AppProcedure & { readonly module: 'bank'
   enabled = true,
 ) {
   const { api, userId } = useSession();
+  const waits = useProfileWait(input);
   return useResource<ProcedureOutput<R>>(
     async (signal) => {
       if (!enabled) return { ok: false, reason: 'not_supported', message: copyText('components.select.a.record.to.load.its.details') };
       if (!userId) return { ok: false, reason: 'unauthorized', message: copyText('components.sign.in.to.read.your.bank.information') };
+      if (waits) return held();
       return api.call(record, input, { signal });
     },
-    `${userId}:${record.path}:${JSON.stringify(input)}:${enabled}`,
+    `${userId}:${record.path}:${JSON.stringify(input)}:${enabled}:${waits}`,
   );
 }
 /**
@@ -57,13 +64,15 @@ export function useBankRecordAs<R extends AppProcedure & { readonly module: 'ban
   enabled = true,
 ) {
   const { api, userId } = useSession();
+  const waits = useProfileWait(input);
   return useResource<T>(
     async (signal) => {
       if (!enabled) return { ok: false, reason: 'not_supported', message: copyText('components.select.a.record.to.load.its.details') };
       if (!userId) return { ok: false, reason: 'unauthorized', message: copyText('components.sign.in.to.read.your.bank.information') };
+      if (waits) return held();
       return callAs(api, record, input, schema, { signal });
     },
-    `${userId}:${record.path}:${JSON.stringify(input)}:${enabled}`,
+    `${userId}:${record.path}:${JSON.stringify(input)}:${enabled}:${waits}`,
   );
 }
 /** The person's spaces, by the `spaces.list` record and Money's row check (`readSpaces`). */

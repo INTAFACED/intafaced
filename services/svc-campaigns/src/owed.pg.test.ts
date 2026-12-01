@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -132,7 +133,7 @@ let saga: PayoutSaga;
 let clock: Date | null = null;
 
 function wireUp(ceiling: RewardCeiling | undefined) {
-  saga = new PayoutSaga({ sql: db!.sql, ledger: wire.ledger, reconcileAfterSeconds: 1, rewardCeiling: ceiling });
+  saga = new PayoutSaga({ sql: db!.sql, ledger: campaignsLedgerOver(wire.ledger), reconcileAfterSeconds: 1, rewardCeiling: ceiling });
   tasks = new TaskService({
     sql: db!.sql,
     participants,

@@ -15,6 +15,8 @@
  *      exception (#11076): one group per pull request and head, so a push never cancels the run before it by itself;
  *      its `stop` job (the default branch's script alone) stops the pull request's runs still going on a commit shown to
  *      differ in journey code, never one whose runs count for the head (journey-carry.mjs supersededRuns, journey-carry.test.mjs), so a superseded head still holds no runner.
+ *      CI (ci.yml) is the other (project-state#4147): one group per pull request and head, so a push never cancels
+ *      the run on the head before it, and a check pushed red before its fix keeps the run that shows it red.
  *   4. (Retired with Journey seal re-check, 9 Nov 2026.)
  *   5. CI merge seal (INTAFACED/project-state#1574 item 2): a push's or an open's first attempt cancels the older head's
  *      seal (rule 1), and nothing else is ever cancelled or cancels: an edit's, an arming's or a reopen's seal runs on the head being
@@ -34,6 +36,12 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { BUILD_JOB, DEFER_MARK, DISPATCH_MARK, PLAN_JOB, RELEASE_JOB } from './main-first.mjs';
 import { DISPATCH_GROUP_MAX, dispatchBatches, dispatchGroup } from './journey-touch.mjs';
+// A namespace import, so this file loads on code before #9283's fix and its test fails there by its own assert.
+import * as revert from './journeys-revert.mjs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
 
 const DIR = join(process.cwd(), '.github', 'workflows');
 const read = (f) => readFileSync(join(DIR, f), 'utf8');
@@ -227,6 +235,9 @@ export const PR_EXCEPTIONS = new Set([
   // One group per pull request and head (rule 3): its `stop` job stops the superseded runs shown to count for nothing,
   // and keeps the one before a push that changes no code a journeys run executes, which the seal reads (#11076).
   'real-app-journeys.yml',
+  // One group per pull request and head (project-state#4147; ciProblems): a bug's check pushed alone, red, keeps its run
+  // when the fix is pushed after it, so a run shows the check failing on the old code.
+  'ci.yml',
 ]);
 
 /** Problems with rule 1 in one workflow's text, or []. */
@@ -663,12 +674,17 @@ export function ciProblems(text) {
   if (rerun.cancel) problems.push('a re-run of a main run could cancel another main run');
   if (first.some((r) => r.group === rerun.group)) problems.push('a re-run of a red main run waits in the group the next main run joins');
   if (rerun.group === resolve(text, ciRun('push', MAIN, '2')).group) problems.push('two main re-runs share one group');
-  const pr = (n, attempt) => {
-    const ctx = prEvent('pull_request', n, 'x', { attempt });
+  const pr = (n, attempt, sha = 'x') => {
+    const ctx = prEvent('pull_request', n, sha, { attempt });
     return resolve(text, { ...ctx, github: { ...ctx.github, workflow: 'CI' } });
   };
-  if (pr(7, '1').group !== 'CI-refs/pull/7/merge' || pr(7, '2').group !== 'CI-refs/pull/7/merge')
-    problems.push("a pull request's CI left its group CI-refs/pull/<n>/merge, which journey-seal.mjs relies on");
+  if (pr(7, '1').group !== 'CI-refs/pull/7/merge:x' || pr(7, '2').group !== 'CI-refs/pull/7/merge:x')
+    problems.push(
+      "a pull request's CI left its group CI-refs/pull/<n>/merge:<head>, which journey-seal.mjs relies on (a re-run joins its head's run)",
+    );
+  // project-state#4147: a bug's check pushed alone, red, then its fix: the fix's push must not cancel the check's run.
+  if (pr(7, '1', 'test-only').group === pr(7, '1', 'fix').group)
+    problems.push('a push to a pull request cancels CI on the head before it, so a check pushed red first never shows it');
   return problems;
 }
 
@@ -681,6 +697,13 @@ test("planted: yesterday's CI group (one per ref, re-runs included) fails", () =
   const old = t.replace(concurrency(t).group, '${{ github.workflow }}-${{ github.ref }}');
   assert.notEqual(old, t);
   assert.ok(ciProblems(old).some((p) => /waits in the group the next main run joins/.test(p)));
+  // project-state#4147, the old group on pull requests (one per ref): the fix's push cancelled the red-first run.
+  const perRef = t.replace(
+    concurrency(t).group,
+    "${{ (github.ref != 'refs/heads/main' || github.run_attempt == '1') && format('{0}-{1}', github.workflow, github.ref) || format('{0}-rerun-{1}', github.workflow, github.run_id) }}",
+  );
+  assert.notEqual(perRef, t);
+  assert.ok(ciProblems(perRef).some((p) => /cancels CI on the head before it/.test(p)));
   const always = t.replace(`cancel-in-progress: ${concurrency(t).cancel}`, 'cancel-in-progress: true');
   assert.notEqual(always, t);
   assert.ok(ciProblems(always).some((p) => /could be cancelled/.test(p)));
@@ -928,6 +951,118 @@ test("planted: yesterday's main bisect group (one per red commit, steps only on 
     "two breaks on one commit share a group (confirm ''): main-bisect-journeys-main-" + 'b'.repeat(40),
     "two breaks on one commit share a group (confirm 'true'): main-bisect-journeys-confirm-main-" + 'b'.repeat(40),
   ]);
+});
+
+// #9283: GitHub starts no run whose group passes 400 characters, and main-bisect.yml's journeys group holds its steps.
+// 30 steps of real journey ids, as one wide red on main would name them.
+const WIDE_JOURNEYS = `J-ops-console-01 J-ops-console-22 J-ops-console-27 J-charts-desk-09 J-derivatives-02 J-portfolio-03
+  J-merchant-02 J-support-public-19 J-more-catalogue-15 J-dex-protocol-20`
+  .trim()
+  .split(/\s+/);
+const WIDE_STEPS = WIDE_JOURNEYS.flatMap((j) => [`${j}#2`, `${j}#11`, `${j}#14`]);
+
+/** The main-bisect.yml dispatches `journeys-revert.mjs settle` makes for `steps`, run as its job runs it, with GitHub
+ *  answered by a stub (main's head, and 204 to every dispatch). */
+function settleDispatches(steps, { failAfter = Infinity } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'bisect-groups-'));
+  const stub = join(dir, 'stub.mjs');
+  writeFileSync(
+    stub,
+    `globalThis.fetch = async (url, init = {}) => {
+      const u = String(url);
+      if (u.endsWith('/commits/main')) return new Response(JSON.stringify({ sha: '${'c'.repeat(40)}' }), { status: 200 });
+      if (u.includes('/main-bisect.yml/dispatches')) {
+        globalThis.sent = (globalThis.sent ?? 0) + 1;
+        if (globalThis.sent > ${failAfter}) return new Response('{}', { status: 500 });
+        process.stderr.write('DISPATCH ' + init.body + '\\n');
+        return new Response(null, { status: 204 });
+      }
+      if (u.includes('/search/issues')) return new Response(JSON.stringify({ items: [] }), { status: 200 });
+      if (u.endsWith('/issues') && init.method === 'POST') {
+        process.stderr.write('ISSUE ' + JSON.parse(init.body).title + '\\n');
+        return new Response(JSON.stringify({ number: 1 }), { status: 201 });
+      }
+      return new Response(JSON.stringify({}), { status: 404 });
+    };`,
+  );
+  const run = spawnSync(process.execPath, ['--import', pathToFileURL(stub).href, join('tooling', 'ci', 'journeys-revert.mjs'), 'settle'], {
+    // GH_TOKEN is a placeholder: every call goes to the stub above.
+    env: {
+      PATH: process.env.PATH,
+      GH_TOKEN: 'TEST',
+      GITHUB_REPOSITORY: REPO,
+      STEPS: steps.join(','),
+      RED_RUN: '46268415359',
+      REASON: 'TEST',
+    },
+    encoding: 'utf8',
+  });
+  const err = String(run.stderr ?? '');
+  settleDispatches.last = run;
+  return err
+    .split('\n')
+    .filter((l) => l.startsWith('DISPATCH '))
+    .map((l) => JSON.parse(l.slice('DISPATCH '.length)).inputs);
+}
+
+test("Main bisect: a wide red's settle starts runs that each fit GitHub's group limit, every step once", () => {
+  const t = read('main-bisect.yml');
+  const group = (inputs) => resolve(t, bisectRun(inputs)).group;
+  const runs = settleDispatches(WIDE_STEPS);
+  assert.ok(runs.length >= 1, 'settle dispatched nothing');
+  // Planted: the whole list in one run is past the limit (it would end with no jobs).
+  assert.ok(group({ ...runs[0], journeys: WIDE_STEPS.join(',') }).length > DISPATCH_GROUP_MAX);
+  for (const r of runs) assert.ok(group(r).length <= DISPATCH_GROUP_MAX, `a run's group is ${group(r).length} characters`);
+  assert.deepEqual(runs.flatMap((r) => r.journeys.split(',')).sort(), [...WIDE_STEPS].sort(), 'every step once');
+});
+
+test('Main bisect: a settle whose second run fails to start names the steps that did start and fails its job', () => {
+  const runs = settleDispatches(WIDE_STEPS, { failAfter: 1 });
+  const { status, stdout, stderr } = settleDispatches.last;
+  assert.equal(runs.length, 1);
+  assert.ok(runs[0].journeys.split(',').length < WIDE_STEPS.length, 'the wide list is one run: nothing was left to fail');
+  assert.match(stdout, new RegExp(`Started the settle run: ${runs[0].journeys.split(',').join(', ').replace(/[#]/g, '\\$&')} run alone`));
+  assert.equal(status, 1, 'a step whose run did not start fails the job');
+  assert.doesNotMatch(stderr, /✖ journeys-revert/, 'the job ends by its own return, not a throw');
+  // Each journey whose run did not start gets its break issue; none whose run started does.
+  const started = new Set(runs[0].journeys.split(',').map((x) => x.split('#')[0]));
+  const issues = stderr.split('\n').filter((l) => l.startsWith('ISSUE '));
+  for (const j of WIDE_JOURNEYS)
+    assert.equal(
+      issues.some((l) => new RegExp(`\\b${j}\\b`).test(l)),
+      !started.has(j),
+      `${j}: ${started.has(j) ? 'started, yet got a break issue' : 'did not start, and got no break issue'}`,
+    );
+});
+
+test("Main bisect: every run a journeys red starts fits GitHub's group limit, a journey's steps together, as few as fit", () => {
+  const t = read('main-bisect.yml');
+  const bad = 'b'.repeat(40);
+  const group = (inputs) => resolve(t, bisectRun(inputs)).group;
+  assert.equal(revert.BISECT_GROUP_MAX, DISPATCH_GROUP_MAX);
+  for (const mode of [{}, { confirm: true, revertPr: 11599 }, { settle: true }]) {
+    const runs = revert.bisectDispatches({ good: 'a'.repeat(40), bad, steps: WIDE_STEPS, redRun: 46268415359, ...mode });
+    const label = JSON.stringify(mode);
+    assert.ok(group({ ...runs[0], journeys: WIDE_STEPS.join(',') }).length > DISPATCH_GROUP_MAX, label);
+    assert.deepEqual(
+      runs.flatMap((r) => r.journeys.split(',')),
+      WIDE_STEPS,
+      `${label}: every step once, in order`,
+    );
+    for (const r of runs) {
+      assert.equal(revert.bisectGroup(r), group(r), `${label}: bisectGroup is not the workflow's group`);
+      assert.ok(group(r).length <= DISPATCH_GROUP_MAX, `${label}: ${group(r).length}`);
+      assert.deepEqual({ ...r, journeys: '' }, { ...runs[0], journeys: '' }, `${label}: every run keeps the other inputs`);
+    }
+    // A journey's steps stay in one run, so a settle opens one regression issue per journey.
+    for (const j of WIDE_JOURNEYS)
+      assert.equal(runs.filter((r) => r.journeys.split(',').some((x) => x.startsWith(`${j}#`))).length, 1, `${label}: ${j}`);
+    // As few runs as fit: no two neighbouring runs would fit as one.
+    for (let i = 1; i < runs.length; i++)
+      assert.ok(group({ ...runs[i], journeys: `${runs[i - 1].journeys},${runs[i].journeys}` }).length > DISPATCH_GROUP_MAX, label);
+  }
+  // A short list stays one run, as before.
+  assert.equal(revert.bisectDispatches({ good: 'a'.repeat(40), bad, steps: WIDE_STEPS.slice(0, 3), redRun: 1 }).length, 1);
 });
 
 test("planted: a pull request's journeys run in its branch's group (cancelled by the next push), or no stop step, fails rule 3", () => {

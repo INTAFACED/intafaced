@@ -2895,7 +2895,7 @@ export class AuthService {
   async confirmWebauthnAuthentication(
     identifier: string,
     response: AuthenticationResponseJSON,
-    options: { device?: string; ip?: string } = {},
+    options: { device?: string; ip?: string; deviceKey?: string | null } = {},
   ): Promise<SessionTokens> {
     const rows = PasskeyUserRow.array().parse(
       await this.sql`SELECT id, status, webauthn_creds FROM users WHERE handle = ${identifier} OR email = ${identifier}`,
@@ -2911,7 +2911,14 @@ export class AuthService {
     const held = await this.challenges.take(clientChallenge, 'authentication');
     if (!held || held.userId !== user.id) return refuse();
     await this.verifyAssertionAndAdvanceCounter(user.id, held.challenge, response, refuse, 'signin');
-    return this.issueSession(user.id, { device: options.device, ip: options.ip, mfa: true });
+    const device = await this.gateDevice(user.id, true, options.deviceKey);
+    const session = await this.issueSession(user.id, {
+      device: options.device,
+      ip: options.ip,
+      mfa: true,
+      trustedDeviceId: device.trustedDeviceId,
+    });
+    return device.deviceKey ? { ...session, deviceKey: device.deviceKey } : session;
   }
 
   /**
@@ -3515,7 +3522,17 @@ export class AuthService {
       const heldTier = levels
         .filter((r) => r.status === 'approved')
         .reduce<KycTier>((best, r) => (TIER_ORDER[r.tier] > TIER_ORDER[best] ? r.tier : best), 'none');
-      await markRequested(tx, this.kycCapabilities, { userId: record.userId, tier: record.tier, heldTier, caseId, at: record.createdAt });
+      // A live trading clear keeps its trading capabilities active while the bank's request is reviewed.
+      const tradingCleared = existing.some((r) => r.status === 'approved' && r.reviewed_by === TRADING_CHECKS_REVIEWER);
+      const alsoHeld = tradingCleared ? TRADING_CAPABILITIES : [];
+      await markRequested(tx, this.kycCapabilities, {
+        userId: record.userId,
+        tier: record.tier,
+        heldTier,
+        caseId,
+        at: record.createdAt,
+        alsoHeld,
+      });
       return record;
     });
   }

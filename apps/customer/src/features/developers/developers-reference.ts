@@ -924,6 +924,15 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     summary: 'Whether the venue your own wallet trades on is switched on here, which venue it is, and whether it is TEST',
   },
   {
+    name: 'venueDemo',
+    method: 'GET',
+    path: '/api/v1/venue/demo',
+    product: 'accounts',
+
+    summary:
+      'The demo environment: the TEST venue a bot trades in with the same doors and its venueId, TEST assets only, nothing in our ledger; refused where there is none',
+  },
+  {
     name: 'venueMarkets',
     method: 'GET',
     path: '/api/v1/venue/markets',
@@ -1730,6 +1739,15 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
       'Move your stop to breakeven: the price at which closing the whole perp position nets zero after the venue’s fees and ours, and the unsigned actions, in order, that leave exactly one reduce-only stop resting there on the venue',
   },
   {
+    name: 'venueProtectionMove',
+    method: 'POST',
+    path: '/api/v1/venue/protections/move',
+    product: 'accounts',
+
+    summary:
+      'Move a resting stop or take profit to a new trigger in place, on a venue that moves trigger orders in place: the one unsigned action for your wallet, the same order and client id, never a second one',
+  },
+  {
     name: 'venueProtectionCancel',
     method: 'DELETE',
     path: '/api/v1/venue/protections/:id',
@@ -2144,6 +2162,64 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
 
     summary:
       'Refused for every key (403 trade.api_withdraw_not_allowed): no API key or bot can withdraw; you withdraw from the venue with your own wallet, and nothing moves',
+  },
+  {
+    name: 'fetchRecurringBuys',
+    method: 'GET',
+    path: '/api/v1/recurring',
+    product: 'spot',
+
+    summary: 'This account’s recurring buys, newest first',
+  },
+  {
+    name: 'fetchRecurringBuy',
+    method: 'GET',
+    path: '/api/v1/recurring/:id',
+    product: 'spot',
+
+    summary: 'One recurring buy, with its basket, runs and result',
+  },
+  {
+    name: 'fetchRecurringBuyRuns',
+    method: 'GET',
+    path: '/api/v1/recurring/:id/runs',
+    product: 'spot',
+
+    summary: 'A recurring buy’s runs in order, each with its status and venue orders',
+  },
+  {
+    name: 'createRecurringBuy',
+    method: 'POST',
+    path: '/api/v1/recurring',
+    product: 'spot',
+
+    summary:
+      'Save a recurring buy of a basket on your own venue account; the same clientId returns the same rule. It buys once you approve its agent permission in your own signed-in session',
+  },
+  {
+    name: 'amendRecurringBuy',
+    method: 'PATCH',
+    path: '/api/v1/recurring/:id',
+    product: 'spot',
+
+    summary: 'Change what the next runs spend and the most to invest; runs already made keep their amount',
+  },
+  {
+    name: 'topUpRecurringBuy',
+    method: 'POST',
+    path: '/api/v1/recurring/:id/top-up',
+    product: 'spot',
+
+    summary:
+      'Raise what a recurring buy may invest in all, once per clientId; past the cap refused (trade.recurring_topup_cap), and nothing moves',
+  },
+  {
+    name: 'stopRecurringBuy',
+    method: 'POST',
+    path: '/api/v1/recurring/:id/stop',
+    product: 'spot',
+
+    summary: 'End a recurring buy; what it bought is sold back to the quote once',
   },
   {
     name: 'fetchAlgoOrders',

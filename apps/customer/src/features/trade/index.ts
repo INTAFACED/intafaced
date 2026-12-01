@@ -1,17 +1,5 @@
 export { useVenueMode, type VenueMode } from './use-venue-mode';
-export {
-  preparedAnswerSchema,
-  venueApi,
-  venueBalanceSchema,
-  venueFillSchema,
-  venueOrderSchema,
-  venuePositionSchema,
-  walletTypedData,
-  type VenueFeeRates,
-  type VenueFeeTier,
-  type VenueFeeTiers,
-  type VenuePublicFees,
-} from './venue-api';
+export { venueApi, walletTypedData, type VenueFeeRates, type VenueFeeTier, type VenueFeeTiers, type VenuePublicFees } from './venue-api';
 export { bpsToPercent, rateShown } from './venue/fee-rates';
 export { useAsOfText, useOwner, useVenueApi, VenueFrame } from './venue/VenueKit';
 export { WalletBar } from './venue/WalletBar';

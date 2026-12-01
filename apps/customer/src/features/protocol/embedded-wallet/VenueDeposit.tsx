@@ -20,11 +20,12 @@ import {
   type Read,
 } from './venue-deposit';
 import { venueDepositCopy } from './venue-deposit-copy';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /** How often the wallet and, after a send, the chain and the venue are read again. */
 const READ_EVERY_MS = 3_000;
 
-const time = (iso: string) => new Date(iso).toLocaleString();
+const time = (iso: string) => localeDateTime(new Date(iso));
 
 /**
  * J-wallet-24 in the wallet room: Deposit to the venue from the person's own embedded wallet. Before anything is signed
@@ -51,7 +52,8 @@ export function VenueDeposit(props: {
   const door = status.resource.status === 'ready' ? status.resource.data : null;
   const open = door && door.enabled && door.available ? door : null;
   const route: VenueDepositRoute | null = open?.deposit ?? null;
-  const read: ChainRead = (method, params) => (client ? client.read(method, params) : Promise.resolve(null));
+  // The bridge's own chain, read through that chain's node; with no route nothing is read.
+  const read: ChainRead = (method, params) => (client && route ? client.read(method, params, route.chainId) : Promise.resolve(null));
 
   const funds = usePolled(
     async () => (route && client ? { ok: true as const, data: await readWalletFunds(read, route, owner) } : null),

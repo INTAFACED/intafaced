@@ -191,7 +191,7 @@
 </div>
 </div>
 <div data-slot="table" data-density="comfortable" data-status="error" class="relative w-full">
-<div data-slot="table-scroll" role="region" aria-label="My bots" class="w-full overflow-x-auto">
+<div data-slot="table-scroll" role="region" aria-label="My bots" tabindex="0" style="container-type: inline-size;" class="w-full overflow-x-auto outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
 <table role="grid" style="min-width: 940px;" class="w-full table-fixed border-separate border-spacing-0 text-fg">
 <caption class="sr-only">My bots</caption>
 <colgroup>
@@ -217,10 +217,12 @@
 <tbody>
 <tr data-slot="table-error-row">
 <td colspan="7" class="p-0">
+<div data-slot="table-state-pin" class="sticky start-0 w-[100cqi]">
 <div class="lt-refusal" role="alert" data-refusal="refused" data-tone="warn">
 <p class="lt-refusal-title">Can’t reach the service</p>
 <p class="lt-refusal-body">Nothing was changed. Check your connection and try again.</p>
 <button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+</div>
 </div>
 </td>
 </tr>
@@ -263,7 +265,7 @@
 <h2 id="_r_10_" data-slot="page-section-title" class="m-0 min-w-0 font-semibold text-fg text-md">Bot catalogue</h2>
 </div>
 <div data-slot="table" data-density="comfortable" data-status="ready" class="relative w-full">
-<div data-slot="table-scroll" role="region" aria-label="Bot catalogue" tabindex="0" class="w-full overflow-x-auto outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+<div data-slot="table-scroll" role="region" aria-label="Bot catalogue" tabindex="0" style="container-type: inline-size;" class="w-full overflow-x-auto outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
 <table style="min-width: 1000px;" class="w-full table-fixed border-separate border-spacing-0 text-fg">
 <caption class="sr-only">Bot catalogue</caption>
 <colgroup>

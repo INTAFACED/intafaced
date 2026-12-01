@@ -1,8 +1,8 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowLeftRight, ArrowUp, Eye, EyeOff, Info, TrendingUp } from 'lucide-react';
-import { AssetIcon, Button, ButtonLink, Fold, PanelHead, Tag } from '@intafaced/ui/lit';
+import { AssetIcon, Button, ButtonLink, Fold, PanelHead, RefusalBox, Tag } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
-import { PartnerHolds } from '../../features/money';
+import { PartnerHolds, PartnerSend, usePartnerWithdrawable } from '../../features/money';
 import { displayAmount, formatAmount, parseAmount } from '../../shared/money';
 import { mul } from '@intafaced/money-math';
 import { useSession } from '../../features/session';
@@ -30,13 +30,14 @@ import { Movers, spokenOf } from './Movers';
 import { clockTime } from './time';
 import { WhereAllocation } from './WhereAllocation';
 import { WhereHoldingsChange } from './WhereHoldingsChange';
-import { isHiddenPath, navigate } from './deps';
+import { isHiddenPath, navigate, refusalCopy } from './deps';
 import { AssetsPage, MoneyRoomLinks } from './MoneyRoom';
 import { buyHref } from './links';
 import { balanceEntriesHref } from './balance-entries-model';
 import { SourceActivity } from './SourceActivity';
 import { NO_FILTERS } from './activity-filter';
 import { WhereSide, type DepositsRead } from './WhereSide';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /** How many lines of activity Assets shows; the rest are on /money/activity. */
 const RECENT_LINES = 5;
@@ -86,7 +87,24 @@ function Sources({ status, chainId }: { status: VenueUp; chainId: number }) {
         testId="partner-withdraw-sheet"
       >
         <PartnerHolds />
+        <PartnerSend />
       </Sheet>
+    </div>
+  );
+}
+
+/** The code Assets names when the published prices can't be read (refusals.ts pricesDown, its reference PRC-1). */
+const PRICES_DOWN = 'bank.prices_unavailable';
+
+/**
+ * J-portfolio-01 #8: the published prices couldn't be read, so nothing is valued and there is no total. The refusal in
+ * plain words with its short reference, on the face of the room, never a balance-times-ticker guess.
+ */
+function PricesRefused() {
+  const words = refusalCopy(PRICES_DOWN);
+  return (
+    <div data-testid="assets-prices-refused" data-code={PRICES_DOWN}>
+      <RefusalBox refusal={{ variant: 'refused', title: words.title, body: words.body, reference: words.reference }} />
     </div>
   );
 }
@@ -107,6 +125,7 @@ function BeforeWallet({ t, onWithdraw }: { t: T; onWithdraw: () => void }) {
       roomAction={<MoneyRoomLinks />}
       hero={
         <div className="lt-stack">
+          {pricesFailed ? <PricesRefused /> : null}
           {held ? (
             <section className="lt-stack" aria-labelledby="assets-total-title">
               <h2 id="assets-total-title">{t('Total title')}</h2>
@@ -162,6 +181,8 @@ function Read({
   const { api } = useSession();
   const account = useMemo(() => createVenueAccountApi(api), [api]);
   const { resource: deposits } = useResource((signal) => account.deposits(owner, signal), `where-moving:${owner}`);
+  // What the partner says can be withdrawn now: the tile shows the one figure its Withdraw shows.
+  const partnerWithdrawable = usePartnerWithdrawable();
   const part = (id: ValuedPart['id']) => standing.parts.find((p) => p.id === id);
   const valuation = standing.prices && standing.valuation && standing.valuation.rows.length > 0 ? standing.valuation : null;
   const sinceLabel =
@@ -229,7 +250,16 @@ function Read({
             )}
             <QuickActions t={t} />
           </div>
-          <WhereTiles standing={standing} venue={venue} wallet={wallet} deposits={deposits} hidden={hideBalances} t={t} />
+          {pricesFailed ? <PricesRefused /> : null}
+          <WhereTiles
+            standing={standing}
+            venue={venue}
+            wallet={wallet}
+            partner={partnerWithdrawable}
+            deposits={deposits}
+            hidden={hideBalances}
+            t={t}
+          />
           {standing.totalUsd !== null ? (
             <Fold title={t('Allocation fold')} data-testid="assets-allocation-fold">
               <WhereAllocation standing={standing} venueRows={venue.data?.rows ?? []} />
@@ -883,7 +913,7 @@ function VenueSource({
                   {displayAmount(p.equity)}
                 </td>
                 <td data-cell="ends" data-label={t('Lock-up ends')} data-value={p.lockUpEndsAt}>
-                  {new Date(p.lockUpEndsAt).toLocaleString()}
+                  {localeDateTime(new Date(p.lockUpEndsAt))}
                 </td>
                 <ValueCells
                   valued={valued}

@@ -245,30 +245,18 @@ export async function earlierFailures({ repo, headRepo = repo, branch, headSha }
   return out;
 }
 
-/** How long the reader waits before each retry of a GitHub server error (5xx): two more tries, then it throws. */
-export const SERVER_ERROR_WAITS_MS = [2_000, 6_000];
-
 /**
- * A REST reader on GITHUB_TOKEN. A refusal or a limit (any 4xx, 403 and 429 included) throws with the exact status, never
- * retried. A server error (5xx: GitHub's own 502 Bad Gateway on a long PR's earlier runs) is tried again after each wait in
- * `waits`, then throws with its status, so one passing outage on one of dozens of reads does not fail the guard.
+ * A REST reader on GITHUB_TOKEN. Any answer that is not ok throws with its exact status. githubFetch has already asked a
+ * server error (5xx) again (github-fetch.mjs SERVER_ERROR_WAITS_MS), so one passing outage on one of dozens of reads
+ * does not fail the guard; a refusal or a limit (any 4xx, 403 and 429 included) is never asked again.
  */
-export function restReader(
-  token,
-  { fetchImpl = githubFetch, waits = SERVER_ERROR_WAITS_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {},
-) {
+export function restReader(token, { fetchImpl = githubFetch } = {}) {
   const get = async (path) => {
-    for (let attempt = 0; ; attempt++) {
-      const res = await fetchImpl(`https://api.github.com${path}`, {
-        headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
-      });
-      if (res.ok) return res;
-      if (res.status >= 500 && attempt < waits.length) {
-        await sleep(waits[attempt]);
-        continue;
-      }
-      throw new Error(`GitHub ${res.status} ${res.statusText} on ${path}`);
-    }
+    const res = await fetchImpl(`https://api.github.com${path}`, {
+      headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
+    });
+    if (res.ok) return res;
+    throw new Error(`GitHub ${res.status} ${res.statusText} on ${path}`);
   };
   return { api: async (p) => (await get(p)).json(), text: async (p) => (await get(p)).text() };
 }

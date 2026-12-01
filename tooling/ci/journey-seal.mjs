@@ -761,12 +761,15 @@ export function betaOfArtifact(zip, exec = execFileSync) {
 
 export function makeIo(repo, token) {
   const file = JOURNEYS_WORKFLOW.split('/').pop();
-  // One report artifact, downloaded and read: { states, files, ran, artifact }.
+  // One report artifact, downloaded and read: { states, files, ran, artifact }, or { none } when the zip reads whole but
+  // holds no report.json (a merge step that stopped before it, then kept set-aside.json alone: #11927).
   const readArtifactReport = async (art) => {
     const dir = mkdtempSync(join(tmpdir(), 'journey-seal-'));
     try {
       const zip = join(dir, 'a.zip');
       writeFileSync(zip, await api(`/repos/${repo}/actions/artifacts/${art.id}/zip`, token, { raw: true }));
+      const names = execFileSync('unzip', ['-Z1', zip], { maxBuffer: 16 * 2 ** 20, encoding: 'utf8' }).split('\n');
+      if (!names.includes('report.json')) return { none: `artifact ${art.id} holds no report.json` };
       const text = execFileSync('unzip', ['-p', zip, 'report.json'], { maxBuffer: 256 * 2 ** 20, encoding: 'utf8' });
       const { states, files, ran } = readReport(JSON.parse(text));
       return { states, files, ran, artifact: art.id, beta: betaOfArtifact(zip) };
@@ -822,11 +825,13 @@ export function makeIo(repo, token) {
       );
       const art = currentReportArtifact(run, arts);
       if (!art) return { error: `no ${JOURNEYS_ARTIFACT} artifact from its current attempt` };
-      return readArtifactReport(art);
+      const rep = await readArtifactReport(art);
+      return rep.none ? { error: rep.none } : rep;
     },
     // Each earlier attempt's report of a re-run run on a pull request's head (earlierReportArtifacts), for the steps it
     // failed (flakyWay): one GET per earlier attempt for its start, one artifact list, one download each. A read that
-    // fails is that attempt's { error }, so the seal fails closed.
+    // fails is that attempt's { error }, so the seal fails closed; an artifact that reads whole but holds no report.json
+    // is left out, as an attempt that kept none is: it reported no step (#11927).
     async earlierReports(run) {
       const current = Number(run?.run_attempt ?? 1);
       if (!(current > 1)) return [];
@@ -845,7 +850,8 @@ export function makeIo(repo, token) {
           if (e.error) out.push(e);
           else
             try {
-              out.push({ attempt: e.attempt, ...(await readArtifactReport(e.artifact)) });
+              const rep = await readArtifactReport(e.artifact);
+              if (!rep.none) out.push({ attempt: e.attempt, ...rep });
             } catch (err) {
               out.push({ attempt: e.attempt, error: err.message });
             }
@@ -1751,7 +1757,30 @@ async function splitOrAll(inherited, red, run) {
   }
 }
 /** The lines that name each red passed over as inherited, and the main run it was read against. */
-const inheritedLines = (split) => [...split.notes, ...split.passed.map((x) => `${x.step} is red on this head and inherited: ${x.why}`)];
+export const inheritedLines = (split) => [
+  ...split.notes,
+  ...split.passed.map((x) => `${x.step} is red on this head and inherited: ${x.why}`),
+];
+
+/**
+ * One notice annotation per red step this seal passed over as main's (inheritedLines), so `why-red.mjs` can tell a builder
+ * the red is not theirs from the seal's own verdict, never a second definition of main's (project-state#4141: main's
+ * recording break was in 18 of 22 red journeys runs on open PRs on 27-28 Nov, and builders debugged them). Its title is
+ * MAINS_TITLE and the step; at most MAINS_NOTICES (GitHub keeps 10 notices a step), so a step past them is read as the
+ * pull request's own. A money step is never among them: neither splitInherited nor mainsOwn passes one over.
+ */
+export const MAINS_TITLE = "main's: ";
+export const MAINS_NOTICES = 10;
+const INHERITED_LINE = /(J-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+#\d+) is red on this head and inherited: (.*)$/;
+const escapeData = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+export function mainsNotices(lines) {
+  const seen = new Map();
+  for (const l of lines ?? []) {
+    const m = INHERITED_LINE.exec(String(l));
+    if (m && !seen.has(m[1])) seen.set(m[1], m[2]);
+  }
+  return [...seen].slice(0, MAINS_NOTICES).map(([step, why]) => `::notice title=${MAINS_TITLE}${step}::${escapeData(why)}`.slice(0, 1000));
+}
 
 /**
  * The paths each commit from `from` (exclusive) to `to` on main changed, unioned, renames by both names: what the
@@ -2413,7 +2442,7 @@ export function recheckStep(runs, jobsByRun = new Map(), event = 'pull_request')
 
 /**
  * Whether a re-run of the seal on `sha` may be posted now. A job re-run is a new attempt of its CI run, and a new
- * attempt joins ci.yml's concurrency group (`CI-refs/pull/<n>/merge`, cancel-in-progress off main), so it cancels
+ * attempt joins ci.yml's concurrency group (`CI-refs/pull/<n>/merge:<head>`, cancel-in-progress off main), so it cancels
  * whatever CI run of that pull request is still in flight. On 7 Nov 2026 a re-check that had waited out the run on
  * 26f9c60d re-ran its seal after the pull request's head had moved to 7ce4bf86f: the old run's attempt 2 started at
  * 14:35:27 UTC and the new head's jobs were cancelled from 14:35:28. Read just before the re-run, never earlier:
@@ -2893,6 +2922,7 @@ async function recheck({ repo, token, sha = process.env.SHA, carriedFrom = null 
 
 function report({ ok, lines, stepsOk = ok, fullOk = true, stepsKinds = [], fullKinds = [] }, how) {
   for (const l of lines) console.log(l);
+  for (const n of mainsNotices(lines)) console.log(n);
   if (ok) return console.log(`journey steps: ${how}`);
   if (!fullOk)
     console.error(

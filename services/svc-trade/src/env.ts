@@ -103,6 +103,12 @@ const schema = serviceEnvSchema
        */
       TRADE_BUILDER_FEE_RECON_INTERVAL_MS: z.coerce.number().int().min(10_000).max(86_400_000).default(300_000),
       /**
+       * How many accounts' fills the scheduled builder-fee recon reads a minute (src/venue/account-pace.ts). Blank: every
+       * account at once. A whole number: one read every 60 s / that many, so a run over more accounts takes longer; a run
+       * still going when the next is due runs on and the next is skipped.
+       */
+      TRADE_BUILDER_FEE_RECON_ACCOUNTS_PER_MINUTE: z.string().default(''),
+      /**
        * J-ops-console-28: how often svc-trade reads our builder address's account mode at each venue, with the door on and
        * our builder address set; the founder console's view checks again on every read.
        */
@@ -190,6 +196,12 @@ const schema = serviceEnvSchema
        * person. Blank: no cash leg is offered, and Convert says so for every cash currency.
        */
       BANK_URL: z.string().default(''),
+      /**
+       * svc-protocol's address, for the monthly ceiling on signatures at the owner's paid wallet provider
+       * (src/venue/paid-signatures.ts), asked as the person before anything their own wallet signs is prepared. Blank:
+       * nothing is counted here.
+       */
+      PROTOCOL_URL: z.string().default(''),
       /**
        * svc-agents' address, for its gate on a person's own agent's order (J-agents-08 #4 #6: the person's rules and the
        * sub-accounts they gave the agent access to). Blank: every grant and agent order refuses agents.policy_unavailable.

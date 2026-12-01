@@ -71,6 +71,10 @@ import {
   venueSubAccountSchema,
   venueStatementFileSchema,
   protectionListSchema,
+  breakevenAnswerSchema,
+  triggerMoveAnswerSchema,
+  type BreakevenRequest,
+  type TriggerMoveRequest,
   spotConditionalListSchema,
   spotFeeReviewSchema,
 } from '@intafaced/contracts/trade-venue-door';
@@ -392,6 +396,12 @@ function walletReaderOf(api: ApiClient): Promise<WalletReader | null> {
   return entry.reader;
 }
 
+/** An order-history read's filters and page marker, without the account it names (the reader reads that by address). */
+function historyArgs(query: Record<string, string | undefined>): Record<string, string | undefined> {
+  const { owner: _owner, subAccount: _subAccount, venueId: _venueId, ...filters } = query;
+  return filters;
+}
+
 // ── The door ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export function venueApi(api: ApiClient) {
@@ -400,7 +410,7 @@ export function venueApi(api: ApiClient) {
   const write = <T>(path: string, schema: z.ZodType<T>, body: unknown): Promise<ApiResult<T>> =>
     api.rest(`/venue${path}`, schema, { method: 'POST', body });
   /**
-   * A main account's fills, balances, positions, account mode, open orders or order by client id on the door's own venue:
+   * A main account's fills, balances, positions, account mode, open orders, order by client id or order history on the door's own venue:
    * from this browser where the door names the venue's read endpoint, else through the door. A sub-account, or another venue, always reads through the door,
    * which checks the sub-account is listed under the owner.
    */
@@ -415,7 +425,12 @@ export function venueApi(api: ApiClient) {
       const reader = await walletReaderOf(api);
       if (signal?.aborted) return authoredRefusal('aborted', { key: 'beforeDispatch' });
       if (reader && (query.venueId === undefined || query.venueId === reader.venueId))
-        return reader.read(which, query.owner, schema, which === 'orderByClientId' ? query.clientOrderId : query.since);
+        return reader.read(
+          which,
+          query.owner,
+          schema,
+          which === 'orderByClientId' ? query.clientOrderId : which === 'orderHistory' ? historyArgs(query) : query.since,
+        );
     }
     return read(path, schema, query, signal);
   };
@@ -440,7 +455,7 @@ export function venueApi(api: ApiClient) {
     agentAccounts: (signal?: AbortSignal) => read('/agent-accounts', agentAccountsReadSchema, {}, signal),
     /** The account's orders in every state as the venue keeps them, filtered and a page at a time (J-cex-spot-06 #1). */
     orderHistory: (owner: string, query: VenueHistoryQuery, signal?: AbortSignal) =>
-      read('/orders/history', venueHistoryPageSchema, { owner, ...query }, signal),
+      ownRead('orderHistory', '/orders/history', venueHistoryPageSchema, { ...query, owner }, signal),
     /** Our record of one order: amendments the venue accepted, and our builder fee on it (J-cex-spot-06 #5 #10). */
     orderRecord: (owner: string, clientOrderId: string, signal?: AbortSignal) =>
       read('/orders/record', venueOrderRecordSchema, { owner, clientOrderId }, signal),
@@ -563,6 +578,8 @@ export function venueApi(api: ApiClient) {
       venueId?: string;
       /** Who signs it: the owner's wallet (the default), or a trading session's agent key (session-signer.ts). */
       signer?: { role: 'owner' | 'agent'; address: string };
+      /** An order the venue definitely refused, sent again under the same client order id (J-derivatives-33 #5). */
+      retryRefused?: boolean;
     }) =>
       write('/prepare', preparedAnswerSchema, {
         ...(input.venueId ? { venueId: input.venueId } : {}),
@@ -572,6 +589,7 @@ export function venueApi(api: ApiClient) {
         intent: input.intent,
         actionKey: input.actionKey ?? null,
         stepUpApprovalId: input.stepUpApprovalId ?? null,
+        ...(input.retryRefused ? { retryRefused: true } : {}),
       }),
     submit: async (actionKey: string, signature: { digest: string; signature: string; signedBy: string }) => {
       const answer = await write('/submit', submitAnswerSchema, { actionKey, signature });
@@ -585,6 +603,10 @@ export function venueApi(api: ApiClient) {
     cancelProtection: (id: string) => api.rest(`/venue/protections/${encodeURIComponent(id)}`, protectionViewSchema, { method: 'DELETE' }),
     protectionAgent: (owner: string, signal?: AbortSignal) => read('/protection-agent', protectionAgentSchema, { owner }, signal),
     prepareProtectionAgent: (owner: string) => write('/protection-agent/prepare', preparedAnswerSchema, { owner }),
+    /** The stop moved to the position's fee-adjusted breakeven: the actions to sign, in order (J-derivatives-32 #5 #6). */
+    breakeven: (input: BreakevenRequest) => write('/protections/breakeven', breakevenAnswerSchema, input),
+    /** A dragged stop or target line: the one action that moves that venue order in place (J-derivatives-32 #3 #4). */
+    moveTrigger: (input: TriggerMoveRequest) => write('/protections/move', triggerMoveAnswerSchema, input),
     /** The person's conditional spot orders: stops, OCOs, brackets and linked closes (J-cex-spot-08). */
     spotOrders: (owner: string, signal?: AbortSignal) => read('/spot-orders', spotConditionalListSchema, { owner }, signal),
     createSpotOrder: (input: SpotConditionalRequest) => write('/spot-orders', spotConditionalCreatedSchema, input),

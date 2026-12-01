@@ -25,6 +25,7 @@ import { ianaZone, partialWindowStart, sinceLabel } from './window';
 import { usePreferences } from '../../../shared/preferences';
 import type { Density } from './view-state';
 import type { FavoriteControl } from './MarketRow';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /** Rows drawn at first, and added by each "Show more"; sparklines are read for the rows drawn only. */
 const PAGE_SIZE = 50;
@@ -74,15 +75,19 @@ function MaintenanceFlag({ window }: { window: MaintenanceWindowSoon }) {
 
 /** "16 Nov 2026" in the person's zone: the day a delisting market leaves the board. */
 function delistingDate(iso: string, zone: Parameters<typeof ianaZone>[0]): string {
-  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: ianaZone(zone) }).format(
-    Date.parse(iso),
-  );
+  return dateTimeFormatter({ day: 'numeric', month: 'short', year: 'numeric', timeZone: ianaZone(zone) }, 'en-GB').format(Date.parse(iso));
 }
 
 /** An upcoming or delisting listing's state on its row, with the delisting's date (J-cex-spot-14 #1). */
 function ListingState({ market }: { market: MarketData }) {
   const { t } = marketsCopy.useCopy();
   const { timeZone } = usePreferences();
+  if (market.assetClass === 'equity')
+    return (
+      <span data-testid="mkt-listing" data-listing="not-offered" className="lt-hint">
+        {t('Not available: licence not named')}
+      </span>
+    );
   if (market.listing === 'upcoming')
     return (
       <span data-testid="mkt-listing" data-listing="upcoming" className="lt-lines">
@@ -254,6 +259,11 @@ export function MarketsList({
               <Tag tone="neutral" data-testid="mkt-kind">
                 {perp ? (leverageText(entry.perp) ?? t('Perp')) : t('Spot')}
               </Tag>
+              {market.assetClass === 'equity' ? (
+                <Tag tone="neutral" data-testid="mkt-class" data-class="equity">
+                  {t('Equity')}
+                </Tag>
+              ) : null}
             </span>
             {full && !dense ? (
               <span data-testid="mkt-name__full" className="lt-hint">
@@ -413,7 +423,13 @@ export function MarketsList({
           );
         if (isAnnounced(market))
           // An upcoming or delisting listing is never a tradeable row, and nothing links to a desk.
-          return refused(market.listing === 'upcoming' ? t('This market has not opened for trading') : t('This market is being delisted'));
+          return refused(
+            market.assetClass === 'equity'
+              ? t('Not available: licence not named')
+              : market.listing === 'upcoming'
+                ? t('This market has not opened for trading')
+                : t('This market is being delisted'),
+          );
         if (isSessionShut(statuses, market.symbol))
           // A shut session is never a tradeable row: an order now is refused and not queued (J-cex-spot-14 #6).
           return refused(t('This market is closed. Orders are not queued while it is closed'));
@@ -462,6 +478,7 @@ export function MarketsList({
   const shown = useMemo(() => sorted.slice(0, limit), [sorted, limit]);
   const sparklines = useSparklines(useMemo(() => shown.map((entry) => entry.market.symbol), [shown]));
   const more = Math.min(PAGE_SIZE, sorted.length - shown.length);
+  const anyPausedShown = shown.some((entry) => isPaused(entry) && !isAnnounced(entry.market));
 
   return (
     <SparkContext.Provider value={sparklines.status === 'ready' ? sparklines.data : EMPTY}>
@@ -485,9 +502,11 @@ export function MarketsList({
         rowMarks={(entry) => ({ 'data-testid': 'mkt-row', 'data-symbol': entry.market.symbol })}
         headMarks={{ 'data-testid': 'mkt-header' }}
       />
-      <span id={pausedNote} className="lt-sr">
-        {t('Orders are paused on this market')}
-      </span>
+      {anyPausedShown ? (
+        <span id={pausedNote} className="lt-sr">
+          {t('Orders are paused on this market')}
+        </span>
+      ) : null}
       {more > 0 ? (
         <div className="lt-toolbar">
           <span className="lt-hint">{t('Showing {shown} of {total} markets', { shown: shown.length, total: sorted.length })}</span>

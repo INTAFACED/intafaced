@@ -16,8 +16,8 @@ const alert = (over: Partial<PriceAlert>): PriceAlert => ({
   ...over,
 });
 const markets = [
-  { id: 'btc-usdt', label: 'BTC/USDT', quote: 'USDT' },
-  { id: 'eth-usdt', label: 'ETH/USDT', quote: 'USDT' },
+  { id: 'btc-usdt', symbol: 'BTC/USDT', label: 'BTC/USDT', quote: 'USDT', tickSize: '0.01' },
+  { id: 'eth-usdt', symbol: 'ETH/USDT', label: 'ETH/USDT', quote: 'USDT', tickSize: '0.01' },
 ];
 
 describe('alertsOnMarket', () => {

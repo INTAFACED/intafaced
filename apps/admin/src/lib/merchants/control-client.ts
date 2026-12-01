@@ -16,8 +16,8 @@ export type ControlReply =
 
 const UNREACHABLE: RefusalView = {
   title: 'Could not reach the console',
-  body: 'The request did not get through, so nothing was changed.',
-  next: 'Check your connection and try again. Submitting again is safe: the same request reference is used.',
+  body: 'This may or may not have been saved.',
+  next: 'Check before sending it again. Submitting again is safe: the same request reference is used.',
   code: null,
   requestId: null,
 };

@@ -43,7 +43,7 @@
       "calledBy": []
     },
     "svc-execution": { "calls": ["svc-identity", "svc-matching", "svc-trade"], "calledBy": ["svc-edge"] },
-    "svc-fix": { "calls": ["svc-matching"], "calledBy": ["svc-edge"] },
+    "svc-fix": { "calls": ["svc-matching", "svc-trade"], "calledBy": ["svc-edge"] },
     "svc-identity": {
       "calls": ["svc-bank", "svc-ledger", "svc-p2p", "svc-pay", "svc-trade"],
       "calledBy": [
@@ -107,7 +107,10 @@
       "calls": ["svc-bank", "svc-identity", "svc-ledger"],
       "calledBy": ["svc-agents", "svc-bank", "svc-edge", "svc-identity", "svc-ops", "svc-support"]
     },
-    "svc-protocol": { "calls": ["svc-dex", "svc-identity", "svc-indexer"], "calledBy": ["svc-campaigns", "svc-edge", "svc-p2p"] },
+    "svc-protocol": {
+      "calls": ["svc-dex", "svc-identity", "svc-indexer"],
+      "calledBy": ["svc-campaigns", "svc-edge", "svc-p2p", "svc-trade"]
+    },
     "svc-quant": { "calls": ["svc-trade"], "calledBy": ["svc-edge", "svc-trade"] },
     "svc-support": {
       "calls": ["svc-bank", "svc-identity", "svc-notify", "svc-pay", "svc-trade"],
@@ -127,6 +130,7 @@
         "svc-ledger",
         "svc-matching",
         "svc-notify",
+        "svc-protocol",
         "svc-quant",
         "svc-token"
       ],
@@ -137,6 +141,7 @@
         "svc-campaigns",
         "svc-edge",
         "svc-execution",
+        "svc-fix",
         "svc-identity",
         "svc-market",
         "svc-notify",

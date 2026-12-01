@@ -1631,3 +1631,175 @@ fn carries_no_prompt_no_answer_and_no_vendor_model_id_on_the_wire() {
     assert!(serialised.contains("plan"));
     assert!(!serialised.contains("reasoning-lg"));
 }
+
+/// #10290: a funded hold reads the person's funds without a second pool connection, so a one-connection pool answers.
+#[test]
+fn reserve_with_person_funds_does_not_deadlock_on_a_one_connection_pool() {
+    use std::sync::mpsc;
+    use svc_agents::db;
+    use svc_agents::metering::ports::LedgerOnly;
+    use svc_agents::runtime::funds::{Balances, FUNDS_READ_DEADLINE_MS, PersonFunds};
+
+    struct FixedBalances(Amount);
+    impl Balances for FixedBalances {
+        fn available(&self, _: &str, _: &str) -> Result<Amount, String> {
+            Ok(self.0)
+        }
+    }
+
+    let Some(w) = World::new() else {
+        return;
+    };
+    w.cap(USER_A, "100", "cap:pool-deadlock");
+    let session = w.open();
+    let tiny = Arc::new(db::open(&w.db.url, "svc-agents", 1, false).unwrap());
+    let funds = PersonFunds {
+        payment: Box::new(LedgerOnly),
+        balances: Box::new(FixedBalances(amt("100"))),
+        wallets: None,
+        chain: None,
+        deadline_ms: FUNDS_READ_DEADLINE_MS,
+    };
+    let (tx, rx) = mpsc::channel();
+    let pool_holder = Arc::clone(&tiny);
+    let session_id = session.id.clone();
+    let worker = std::thread::spawn(move || {
+        let r = holds::reserve(
+            pool_holder.pool().unwrap(),
+            &ReserveInput {
+                user_id: USER_A,
+                session_id: &session_id,
+                reservation_key: "hold:pool-deadlock",
+                asset_id: FEE,
+                amount: amt("1"),
+                now: system_now(),
+                agent_cap: None,
+                funds: Some((&funds, "probe")),
+                overage_grace: None,
+                team_run: false,
+            },
+        );
+        let _ = tx.send(r);
+    });
+    match rx.recv_timeout(Duration::from_secs(2)) {
+        Ok(res) => {
+            worker.join().unwrap();
+            assert!(res.is_ok(), "expected hold to succeed, got {res:?}");
+        }
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            tiny.end();
+            worker.join().unwrap();
+            panic!("holds::reserve with PersonFunds deadlocked on a 1-connection pool");
+        }
+        Err(mpsc::RecvTimeoutError::Disconnected) => {
+            worker.join().unwrap();
+            panic!("worker disconnected before answering");
+        }
+    }
+}
+
+/// #10290: the funds are read after what is owed, under the person's lock. A settle that lands while the balance is
+/// read (the window leaves what is owed; the balance read is the one from before the charge) is counted twice, never
+/// nowhere: a hold the stale balance would cover only if the window were dropped is refused.
+#[test]
+fn a_settle_landing_during_the_funds_read_never_lets_an_uncovered_hold_through() {
+    use svc_agents::metering::ports::LedgerOnly;
+    use svc_agents::runtime::funds::{Balances, FUNDS_READ_DEADLINE_MS, PersonFunds};
+
+    /// Answers the balance from before the charge, and marks the window charged on another connection while reading.
+    struct SettleDuringRead {
+        url: String,
+        session: String,
+        before: Amount,
+    }
+    impl Balances for SettleDuringRead {
+        fn available(&self, _: &str, _: &str) -> Result<Amount, String> {
+            let mut c =
+                postgres::Client::connect(&self.url, postgres::NoTls).map_err(|e| e.to_string())?;
+            c.execute(
+                "UPDATE agents.usage_windows SET sealed_at = now(), charged_amount = 1, charge_key = 'usage:test-settle',
+                        charge_tx_id = 'tx:test-settle'
+                  WHERE session_id = $1::text::uuid AND charge_tx_id IS NULL",
+                &[&self.session],
+            )
+            .map_err(|e| e.to_string())?;
+            Ok(self.before)
+        }
+    }
+
+    let w = world_or_skip!();
+    w.cap(USER_A, "100", "cap:settle-race");
+    let session = w.open();
+    think(&w.x(), &session.id, "r-owed", "plan").unwrap();
+    let owed_windows = w.count(
+        "SELECT count(*)::bigint FROM agents.usage_windows WHERE session_id = $1::text::uuid AND charge_tx_id IS NULL",
+        &session.id,
+    );
+    assert_eq!(owed_windows, 1, "the run leaves one window owed");
+    let funds = PersonFunds {
+        payment: Box::new(LedgerOnly),
+        balances: Box::new(SettleDuringRead {
+            url: w.db.url.clone(),
+            session: session.id.clone(),
+            before: amt("1"),
+        }),
+        wallets: None,
+        chain: None,
+        deadline_ms: FUNDS_READ_DEADLINE_MS,
+    };
+    let res = holds::reserve(
+        w.pool(),
+        &ReserveInput {
+            user_id: USER_A,
+            session_id: &session.id,
+            reservation_key: "hold:settle-race",
+            asset_id: FEE,
+            amount: amt("1"),
+            now: system_now(),
+            agent_cap: None,
+            funds: Some((&funds, "probe")),
+            overage_grace: None,
+            team_run: false,
+        },
+    );
+    match res {
+        Err(holds::HoldError::Denied(d)) => assert_eq!(d.error.code, "agents.funds_insufficient"),
+        Err(other) => panic!("expected agents.funds_insufficient, got {other:?}"),
+        Ok(r) => panic!(
+            "a hold the balance covers only without the settled window went through: {}",
+            r.status
+        ),
+    }
+    assert!(
+        w.holds_of(USER_A).iter().all(|h| h.0 != "hold:settle-race"),
+        "nothing is held"
+    );
+}
+
+/// #10081: a close that lands while a metered completion is at the provider leaves no usage window open on the
+/// closed session: either the close waits for the completion's window and settles it, or the completion is refused.
+#[test]
+fn closing_during_a_completion_leaves_no_window_open() {
+    let w = world_or_skip!();
+    let session = w.open();
+    let gate = Gated::new(&w.provider, Mode::First);
+    let gateway = Gateway::new(vec![gate.clone() as Arc<dyn Provider>], table());
+    let x = w.rt(&w.plain, &gateway, &w.m);
+
+    let closed = std::thread::scope(|scope| {
+        let run = scope.spawn(|| think(&x, &session.id, "closing", "plan"));
+        gate.wait_ready();
+        let closed = runtime::close_settled(&x, &session.id);
+        gate.release();
+        let _ = run.join().unwrap();
+        closed
+    });
+
+    let closed = closed.unwrap_or_else(|_| runtime::close_settled(&x, &session.id).unwrap());
+    assert_eq!(closed.status, "closed");
+    assert!(
+        meter::open_windows(w.pool(), &session.id)
+            .unwrap()
+            .is_empty()
+    );
+}

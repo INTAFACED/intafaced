@@ -233,6 +233,22 @@ export interface ReplaceUserOrderIntent {
 }
 
 /**
+ * A resting stop or take profit moved in place (J-derivatives-32 #3, #4, #7): the same trigger order, named by the venue's
+ * own client id, now waiting at `triggerPrice`, its worst price (a market exit) or limit price now `price`. The venue
+ * changes nothing else: its side, size, reduce-only, role, source and builder fee stay as they rest. A refused move
+ * leaves the order exactly as it rested, so a position is never left with two of one role or none. Offered only on a
+ * venue whose descriptor declares `movesTriggersInPlace`. Stored under the caller's business key
+ * (`trigger-move:<owner>:<client id>:<trigger price>`), so the same move sent again is the same action.
+ */
+export interface MoveTriggerIntent {
+  readonly kind: 'move_trigger';
+  readonly symbol: string;
+  readonly venueClientOrderId: string;
+  readonly triggerPrice: Amount;
+  readonly price: Amount;
+}
+
+/**
  * Several resting orders cancelled in one signed action (J-cex-spot-05 #5, #6), each named by the venue's client id. The
  * venue answers each (`legs`, in the order sent): one unknown or already final is reported and the rest are cancelled.
  * Offered only on a venue whose descriptor declares `cancelsPerAction`; at most that many ids.
@@ -512,6 +528,7 @@ export type VenueIntent =
   | UpdateLeverageIntent
   | AmendUserOrderIntent
   | ReplaceUserOrderIntent
+  | MoveTriggerIntent
   | CancelUserOrderIntent
   | CancelUserOrdersIntent
   | ScheduleCancelIntent
@@ -998,10 +1015,43 @@ export interface UserVenueAccountSummary {
   readonly maintenanceMargin: Amount;
   readonly marginRatio: MaybeKnown<Amount>;
   /**
+   * The most a withdrawal of `asset` may ask for now, as the venue reports it (J-derivatives-25 #10 #11): the amount a
+   * `withdraw` action of exactly this figure is accepted at, the venue's own fee and any loss its cross positions hold
+   * already counted. Absent where the venue reports none: the app then refuses a move out before anything is signed.
+   */
+  readonly withdrawable?: Amount;
+  /**
    * The account's cross margin as the venue judges it (J-derivatives-26), or `null` with no cross position open (and on a
    * venue that reads none). Absent where the venue reports no cross figure at all.
    */
   readonly cross?: UserVenueCrossMargin | null;
+  /** The account's margin mode as the venue reports it (J-derivatives-25 #5). Absent where the venue reports none. */
+  readonly marginMode?: VenueMarginMode;
+  /**
+   * The venue's cross maintenance tiers, lowest notional first (J-derivatives-25 #5 #6), or `known: false` where it
+   * publishes none: a switch to cross is then refused before anything is signed. Absent: the venue reports none.
+   */
+  readonly crossTiers?: MaybeKnown<readonly UserVenueMarginTier[]>;
+  /**
+   * What the venue counts as the account's cross collateral (J-derivatives-25 #7): each asset it takes, with its haircut
+   * and credit value, or `known: false` where it publishes none. Absent: the venue reports none.
+   */
+  readonly collateral?: MaybeKnown<readonly UserVenueCollateralHolding[]>;
+  /** The account's buying power as the venue reports it: the sum of its collateral's credit values (J-derivatives-25 #7). */
+  readonly buyingPower?: Amount;
+}
+
+/**
+ * One asset the venue counts as the account's cross collateral (J-derivatives-25 #7), every figure the venue's own:
+ * `amount` held, `value` in the summary's asset at the venue's price, its `haircut` (a scaled fraction) and its
+ * `creditValue`, `value` times (1 minus `haircut`).
+ */
+export interface UserVenueCollateralHolding {
+  readonly asset: string;
+  readonly amount: Amount;
+  readonly value: Amount;
+  readonly haircut: Amount;
+  readonly creditValue: Amount;
 }
 
 /**
@@ -1032,6 +1082,26 @@ export interface UserVenueAccountMode {
   readonly spot: readonly UserVenueBalance[] | null;
   readonly perps: readonly UserVenueBalance[] | null;
   readonly actions: { readonly usedToday: number; readonly dailyLimit: number | null } | null;
+  /**
+   * The venue's portfolio-margin rule and how this account stands against it (J-derivatives-25 #13 #14), each figure the
+   * venue's own; absent or `null` where the venue reports none, and the app hard-codes no rule of its own.
+   */
+  readonly portfolioMargin?: UserVenuePortfolioMarginRule | null;
+}
+
+/** The venue's portfolio-margin rule as it states it, and this account against it (J-derivatives-25 #13 #14). */
+export interface UserVenuePortfolioMarginRule {
+  /** The rule in the venue's own words. */
+  readonly rule: string;
+  /** The account value the rule asks for: more than `minAccountValue` of `asset`; `null` where the venue names none. */
+  readonly minAccountValue: Amount | null;
+  readonly asset: string;
+  /** The account's value as the venue counts it for the rule; `null` where it reports none. */
+  readonly accountValue: Amount | null;
+  /** What the venue says holds this account back now, each in its own words; empty when it may switch. */
+  readonly blocking: readonly string[];
+  /** The venue's own verdict: the account may switch to portfolio margin now. */
+  readonly eligible: boolean;
 }
 
 // ── Liquidation and its aftermath, as the venue reports them (J-derivatives-07) ─────────────────────────────────────
@@ -1701,6 +1771,12 @@ export interface UserVenueMarket {
    */
   readonly maxOpenOrders: number | null;
   /**
+   * Whether this venue links a trigger order to an entry order (`PlaceUserOrderIntent.parentClientOrderKey`), arming it
+   * on what the entry fills. Absent or `false`: an intent with a parent is refused `not_offered`, and an exit for a
+   * filled entry is sent as a plain reduce-only trigger on the position (svc-trade protections.ts `create`).
+   */
+  readonly attachedExits?: boolean;
+  /**
    * The most builder fee the venue lets any builder attach to an order on this market, in bps of notional (scaled, as
    * `maxFeeBps`), as the venue publishes it; `known: false` when it publishes none. An order carrying more is refused
    * `builder_fee_above_cap`, and our builder-fee versions are never written above it (J-cex-spot-17 #3).
@@ -1775,6 +1851,11 @@ export interface UserVenueMarket {
   /** Higher-risk zone flag (`'higher_risk'`) and its per-order quote cap (J-cex-spot-14 #7). Optional on the wire. */
   readonly zone?: 'higher_risk' | null;
   readonly zoneOrderCap?: Amount | null;
+  /**
+   * The asset class the venue publishes for the market (J-cex-spot-14 #10): `'equity'` for a tokenized equity, `'crypto'`
+   * for a token, or `null` (absent: an older venue) where it publishes none. Never our guess from the symbol.
+   */
+  readonly assetClass?: 'crypto' | 'equity' | null;
 }
 
 /** One settled funding interval as the venue published it: when it settled and its signed rate per interval. */
@@ -2000,6 +2081,12 @@ export interface VenueOrderPreview {
    * say. Like the rest of a preview, it is not a quote: the book can move.
    */
   readonly fill: MaybeKnown<VenuePreviewFill>;
+  /**
+   * The refusal `submit` would give this order on the book as it stands (a post-only order that would take), in the
+   * venue's own words; then nothing would fill or rest, so both fee lines are known zero. The preview still answers, so
+   * the order can be reviewed and sent and the venue refuses it there. `null` or absent: the venue names none now.
+   */
+  readonly refusal?: VenueRefusal | null;
   /** Perpetuals only; `null` on spot. */
   readonly perpetual: {
     readonly leverageBps: number;
@@ -2065,6 +2152,11 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    * venue that declares none is changed by a cancel-and-replace signed once (`replace_order`).
    */
   readonly amendsInPlace?: boolean;
+  /**
+   * True when this venue moves a resting trigger order's price in place (`move_trigger`, J-derivatives-32), the order
+   * unchanged if it refuses. A venue that declares none has its stops and targets moved from the position's exit orders.
+   */
+  readonly movesTriggersInPlace?: boolean;
   /** The most orders this venue cancels in one signed action (`cancel_orders`). None declared: one cancel per signature. */
   readonly cancelsPerAction?: number;
   /**

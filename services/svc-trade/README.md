@@ -264,6 +264,11 @@ reaches the caller as its own code (`TradingControlError`, 403 `PermissionDenied
 
 ### Our builder fee in the ledger (D-venue-07, J-derivatives-17)
 
+The poster, Collect and the own-funds sweep name their recipe on svc-ledger's `postRecipe` door (`builderFeeEarn`,
+`builderFeeReceive`, `ownFundsMove`) and the ledger builds the post; their deps take a `RecipePoster`, so a raw post does
+not compile in `src/builder-fee/`. A fill or claim whose inputs the recipe refuses is refused `ledger.recipe_input_invalid`
+and listed, as an unknown fee asset is.
+
 The one money the door's orders move for us. With the door on, the builder-fee poster (`src/builder-fee/builder-fee-poster.ts`,
 job `venue.builder_fees`, every `TRADE_BUILDER_FEE_POSTER_INTERVAL_MS`; `TRADE_BUILDER_FEE_POSTER=off` stops it) reads the
 venue's fills for our users' accounts (those that sent an order carrying our builder fee) and posts `builderFeeEarn` for
@@ -285,7 +290,9 @@ venue's own unclaimed figure (`UserVenue.builderTotals`). The verdict is `matche
 and at least one fill was compared; no fill reads `nothing_to_compare`, and totals the venue can't give (a blank builder
 address, an adapter that reads none, the venue not knowing) read `totals_unknown`, never matched. Each result carries the
 fills compared and the time read through. Job `venue.builder_fee_recon` runs it over the last day every
-`TRADE_BUILDER_FEE_RECON_INTERVAL_MS` and logs the alert `trade.builder_fee_recon_break`. Read only: it never posts to make
+`TRADE_BUILDER_FEE_RECON_INTERVAL_MS` and logs the alert `trade.builder_fee_recon_break`; with
+`TRADE_BUILDER_FEE_RECON_ACCOUNTS_PER_MINUTE` set, it reads that many accounts' fills a minute, evenly spaced, so a run
+over more accounts takes longer rather than weighing more at the venue. Read only: it never posts to make
 the two agree. Collect (`src/builder-fee/builder-fee-collect.ts`) posts one `builderFeeReceive` per claim the venue
 records for our builder address, keyed `builder-fee-payout:<venueId>:<claimId>`; a claim to any other address is never
 posted. It waits, posting nothing, until the venue adapter reads the builder's claim record (no `UserVenue` read does
@@ -950,7 +957,7 @@ Every other outgoing call signs with svc-trade's own key too when `S2S_AUTH_MODE
 
 ## Service keys: inbound doors
 
-The internal doors (market lifecycle publication and read, funding-rate publish, copy-leader fixtures, outcomes settle, closure check) and `/trpc` name the caller from its own service key when `S2S_AUTH_MODE`, `S2S_KEYRING` and the signing pair are set: `dual` accepts the key and the shared secret, `keypair` the key only. Unset, the shared secret works exactly as before. A key-signed call that fails is refused and never retried against the shared secret. Setup and rotation: `crates/svc-ledger/CALLER-BINDING.md`.
+The internal doors (market lifecycle publication and read, the lifecycle admission proof svc-fix asks for before each FIX order (`TRADE_LIFECYCLE_ADMISSION_PROOF`, svc-fix only), funding-rate publish, copy-leader fixtures, outcomes settle, closure check) and `/trpc` name the caller from its own service key when `S2S_AUTH_MODE`, `S2S_KEYRING` and the signing pair are set: `dual` accepts the key and the shared secret, `keypair` the key only. Unset, the shared secret works exactly as before. A key-signed call that fails is refused and never retried against the shared secret. Setup and rotation: `crates/svc-ledger/CALLER-BINDING.md`.
 
 ## LOCAL TEST tape history
 

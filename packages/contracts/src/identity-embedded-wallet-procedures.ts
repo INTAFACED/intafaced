@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { defineProcedure } from './procedure.js';
+import { defineProcedure, NO_INPUT } from './procedure.js';
 import { embeddedWalletPasskeySchema } from './protocol-embedded-wallet.js';
 
 /**
@@ -40,4 +40,26 @@ export const IDENTITY_EMBEDDED_WALLET_PROVISION = defineProcedure({
     { verdict: 'refuse', input: { passkey: { credentialId: 'TEST-credential', publicKey: 'TEST-key', algorithm: -8 } } },
     { verdict: 'refuse', input: {} },
   ],
+});
+
+/** Where a new wallet for the signed-in person is made: the owner's paid provider, or the labelled TEST provider. */
+export const IDENTITY_EMBEDDED_WALLET_ROUTES = ['owner', 'test'] as const;
+export type IdentityEmbeddedWalletRoute = (typeof IDENTITY_EMBEDDED_WALLET_ROUTES)[number];
+
+/**
+ * svc-identity `embeddedWallet.route`: where the signed-in person's new wallet is made, read from their account. On a
+ * beta that runs the owner's paid provider, an account an automated walker made gets its wallet at the TEST provider,
+ * so our own checks spend nothing there; svc-protocol asks this, with the person's forwarded principal, before it
+ * makes the wallet.
+ */
+export const IDENTITY_EMBEDDED_WALLET_ROUTE = defineProcedure({
+  ...base,
+  name: 'identity.embeddedWallet.route',
+  kind: 'query',
+  path: 'embeddedWallet.route',
+  access: { caller: 'scope', scope: 'identity:read', person: true },
+  refusals: {},
+  input: NO_INPUT,
+  output: z.object({ at: z.enum(IDENTITY_EMBEDDED_WALLET_ROUTES) }),
+  samples: [{ verdict: 'accept' }],
 });

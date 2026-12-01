@@ -12,6 +12,7 @@ import { type FillRow } from '../rows.js';
 import { fireAffiliateAccrue, affiliateLegsAfterFill } from '../affiliate-accrue.js';
 import { fireAffiliatePayout } from '../affiliate-payout.js';
 import { dropCopySourceForBookOrder, fireDropCopyFill, type DropCopyFillWire, type DropCopyHitchSource } from '../drop-copy-ingest.js';
+import { loadOrderFillTotals, type OrderFillTotals } from '../order-fill-totals.js';
 import { type EngineCancellation, type EngineFill, type EngineSubmitResult, type MatchingClient } from '../matching-client.js';
 import { isHouseMmAccount } from '../../mm/seed-market.js';
 import { HOUSE_MM_USER_UUID } from '../ids.js';
@@ -993,33 +994,43 @@ export async function notifyCopyMirrorFill(
   }
 }
 
+/** A drop-copy fill as a caller hands it over: the order's totals are given (a convert) or read from the book. */
+export type DropCopyFillNotice = Omit<DropCopyFillWire, 'source' | 'cumQty' | 'leavesQty' | 'avgPx'> & {
+  readonly source?: DropCopyHitchSource;
+  readonly order?: { readonly apiKeyId?: string | null };
+  readonly totals?: OrderFillTotals;
+};
+
 /**
  * After ledger settle. Drop-copy is evidence — ingest failure must not unwind money.
  * Source is explicit (rfq) or proveable from the order (rest). Session-only omits.
+ * CumQty, LeavesQty and AvgPx are the order's own, from the book after this fill; an order whose totals the book
+ * cannot give is not sent, since svc-fix refuses a report without them.
  */
-export async function notifyDropCopyFill(
-  svc: TradeServiceInternal,
-  input: Omit<DropCopyFillWire, 'source'> & {
-    readonly source?: DropCopyHitchSource;
-    readonly order?: { readonly apiKeyId?: string | null };
-  },
-): Promise<void> {
+export async function notifyDropCopyFill(svc: TradeServiceInternal, input: DropCopyFillNotice): Promise<void> {
   const source = input.source ?? (input.order !== undefined ? dropCopySourceForBookOrder(input.order) : null);
   if (source === null) return;
-  await fireDropCopyFill(svc.dropCopyIngest, {
-    fillId: input.fillId,
-    orderId: input.orderId,
-    userId: input.userId,
-    marketId: input.marketId,
-    side: input.side,
-    price: input.price,
-    qty: input.qty,
-    quoteAmount: input.quoteAmount,
-    feeAsset: input.feeAsset,
-    feeAmount: input.feeAmount,
-    sequence: input.sequence,
-    ts: input.ts,
-    source,
+  await fireDropCopyFill(svc.dropCopyIngest, input.fillId, async () => {
+    const totals = input.totals ?? (await loadOrderFillTotals(svc.sql, input.orderId));
+    if (totals === null) throw new Error(`the book has no totals for order ${input.orderId}`);
+    return {
+      fillId: input.fillId,
+      orderId: input.orderId,
+      userId: input.userId,
+      marketId: input.marketId,
+      side: input.side,
+      price: input.price,
+      qty: input.qty,
+      quoteAmount: input.quoteAmount,
+      feeAsset: input.feeAsset,
+      feeAmount: input.feeAmount,
+      cumQty: totals.cumQty,
+      leavesQty: totals.leavesQty,
+      avgPx: totals.avgPx,
+      sequence: input.sequence,
+      ts: input.ts,
+      source,
+    };
   });
 }
 

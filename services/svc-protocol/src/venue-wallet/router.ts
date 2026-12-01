@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import {
   PROTOCOL_VENUE_WALLET_AUTHORIZE,
@@ -7,6 +8,7 @@ import {
   PROTOCOL_VENUE_WALLET_STATUS,
 } from '@intafaced/contracts/protocol-wallet-procedures';
 import { mountProtocolRecord } from '../record-mount.js';
+import { embeddedWalletTrpcError } from '../embedded-wallet/router.js';
 import { getAddress as toChecksum, type Address } from 'viem';
 import { WALLET_SESSION_UNSET, WALLET_SIGNATURE_NOT_OWNER } from '../address-book/session.js';
 import {
@@ -36,6 +38,11 @@ import {
  */
 export interface VenueWalletRouterDeps extends VenueConnectionDeps {
   now?: () => Date;
+  /**
+   * Spends one paid signature for the Connect message the person's wallet is about to sign (embedded-wallet
+   * paid-signatures.ts); a refusal means no message is written. Absent, nothing is counted.
+   */
+  spend?: (input: { userId: string; address: string; key: string; now: Date }) => Promise<unknown>;
 }
 
 /** How each refusal reaches the wire. Unlisted codes (an invalid challenge, an unlisted origin) are BAD_REQUEST. */
@@ -80,8 +87,13 @@ export function createVenueWalletRouter(deps: VenueWalletRouterDeps) {
   };
   return router({
     challenge: mountProtocolRecord(PROTOCOL_VENUE_WALLET_CHALLENGE, ({ ctx, input }) =>
-      guarded(() => {
-        const issued = issueVenueChallenge(deps, { userId: ctx.principal.userId, ...input }, now());
+      guarded(async () => {
+        const at = now();
+        const issued = issueVenueChallenge(deps, { userId: ctx.principal.userId, ...input }, at);
+        const key = `venue-connect:${createHash('sha256').update(issued.challenge).digest('hex').slice(0, 32)}`;
+        await deps.spend?.({ userId: ctx.principal.userId, address: input.address, key, now: at }).catch((err: unknown) => {
+          throw embeddedWalletTrpcError(err);
+        });
         return { message: issued.message, challenge: issued.challenge, expiresAt: issued.expiresAt.toISOString() };
       }),
     ),

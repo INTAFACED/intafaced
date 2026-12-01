@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { startedPasskeysSchema } from '@intafaced/contracts/started-checklist-reads';
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
+import { IDENTITY_WEBAUTHN_LIST } from '@intafaced/contracts/identity-webauthn-procedures';
 import type { ZodType } from 'zod';
 import { NOTIFY_ALERTS } from '@intafaced/contracts/notify-notify-procedures';
 import type { ProcedureInput, ProcedureOutput } from '@intafaced/contracts/procedure';
-import { PROTOCOL_VENUE_WALLET_STATUS } from '@intafaced/contracts/protocol-wallet-procedures';
 import { useSession } from '../../features/session/session';
 import { venueApi } from '../../features/trade';
-import { authoredRefusal, isVerifyFirst, type ApiResult, type AppProcedure } from '../../shared/api';
+import { authoredRefusal, callAs, isVerifyFirst, type ApiResult, type AppProcedure } from '../../shared/api';
 import type { UiMessage } from '../../shared/ui-copy';
 import { useResource, type Resource } from '../../shared/resource';
 import {
@@ -26,7 +26,9 @@ import {
   type Step,
   type StepStatus,
   type VenueAccounts,
+  type VenueTrades,
 } from './started';
+import { tradingAccounts } from './trading-accounts';
 import { BANK_ACTIVITY_LIST, type ACTIVITY_KINDS } from '@intafaced/contracts/bank-activity-procedures';
 
 type ActivityKind = (typeof ACTIVITY_KINDS)[number];
@@ -47,13 +49,19 @@ const notVerified = (failure: { code?: string; status?: number; message?: string
  */
 const EVER_PAGES = 10;
 
-/** One read of a service answer, only while the list is on screen. */
-function useProbe<T>(enabled: boolean, name: string, module: string, procedure: string, input: unknown, schema: ZodType<T>): Resource<T> {
+/** One read of a service answer through its record, only while the list is on screen, parsed with this list's own schema. */
+function useProbe<R extends AppProcedure, T>(
+  enabled: boolean,
+  name: string,
+  record: R,
+  input: ProcedureInput<R>,
+  schema: ZodType<T>,
+): Resource<T> {
   const { api, userId } = useSession();
   return useResource(
     (signal) =>
       enabled && userId
-        ? api.query(module, procedure, input, schema, { signal })
+        ? callAs(api, record, input, schema, { signal })
         : Promise.resolve(authoredRefusal('aborted', { key: 'beforeDispatch' })),
     `started-${name}:${userId}:${enabled}`,
   ).resource;
@@ -98,37 +106,52 @@ function useEver(enabled: boolean, name: string, filter: { kind: readonly Activi
 }
 
 /**
- * The venue's balances for each trading account the person has: the venue account every wallet they connected owns
- * (row d115). The wallets are svc-protocol's record of the person (`venueWallet.status`), so the answer is the same on
- * any device and after the browser is cleared; a blocked wallet is not read. Each account is then read from the venue
- * through svc-trade's user-venue door, the read Home's total and Assets make. An account the venue gives no answer for
- * is null, never an empty one. INTAFACED's ledger is not read here: a deposit into it is no deposit at the venue.
+ * The venue's balances and fills for each trading account the person has: the venue account every wallet they connected
+ * owns (row d115), and the one their own INTAFACED wallet owns (`tradingAccounts`), so the answer is the same on any
+ * device and after the browser is cleared; a blocked wallet is not read. Each account is then read from the venue
+ * through svc-trade's user-venue door, the reads Home's total, Assets and Orders make. An account the venue gives no
+ * answer for is null, never an empty one. INTAFACED's ledger is not read here: a deposit into it is no deposit at the
+ * venue.
  */
-function useVenueAccounts(enabled: boolean): VenueAccounts {
+function useVenueAccounts(enabled: boolean): { accounts: VenueAccounts; trades: VenueTrades } {
   const { api, userId } = useSession();
-  const { resource } = useResource(async (signal): Promise<ApiResult<VenueAccounts>> => {
+  const { resource } = useResource(async (signal): Promise<ApiResult<{ accounts: VenueAccounts; trades: VenueTrades }>> => {
     if (!enabled || !userId) return authoredRefusal('aborted', { key: 'beforeDispatch' });
-    const wallets = await api.call(PROTOCOL_VENUE_WALLET_STATUS, undefined, { signal });
-    if (!wallets.ok) return wallets;
-    const owners = new Set(
-      wallets.data.connections
-        .filter((connection) => connection.status !== 'blocked')
-        .map((connection) => connection.address.toLowerCase()),
-    );
+    const accounts = await tradingAccounts(api, signal);
+    if (!accounts.ok) return accounts;
     const venue = venueApi(api);
-    const accounts = await Promise.all(
-      [...owners].map(async (owner) => {
-        const read = await venue.balances(owner, signal);
-        return read.ok ? { balances: read.data.value } : null;
+    const read = await Promise.all(
+      accounts.data.owners.map(async (owner) => {
+        // Every fill since the account began: one is enough for a first trade.
+        const [balances, fills] = await Promise.all([venue.balances(owner, signal), venue.fills(owner, EPOCH, signal)]);
+        return {
+          balances: balances.ok ? { balances: balances.data.value } : null,
+          traded: fills.ok ? fills.data.value.length > 0 : null,
+        };
       }),
     );
-    return { ok: true, data: { state: 'read', accounts } };
+    return {
+      ok: true,
+      data: {
+        // The INTAFACED wallet's record unread: an account that may hold a deposit or a fill, so one with no answer.
+        accounts: { state: 'read', accounts: [...read.map((account) => account.balances), ...(accounts.data.ownUnread ? [null] : [])] },
+        trades: { state: 'read', accounts: [...read.map((account) => account.traded), ...(accounts.data.ownUnread ? [null] : [])] },
+      },
+    };
   }, `started-venue:${userId}:${enabled}`);
   return useMemo(
-    () => (resource.status === 'loading' ? { state: 'loading' } : resource.status === 'failed' ? { state: 'unread' } : resource.data),
+    () =>
+      resource.status === 'loading'
+        ? { accounts: { state: 'loading' }, trades: { state: 'loading' } }
+        : resource.status === 'failed'
+          ? { accounts: { state: 'unread' }, trades: { state: 'unread' } }
+          : resource.data,
     [resource],
   );
 }
+
+/** The start of every venue account's fills. */
+const EPOCH = new Date(0).toISOString();
 
 const fromProbe = <T>(resource: Resource<T>, read: (data: T) => StepStatus): StepStatus =>
   resource.status === 'loading' ? 'checking' : resource.status === 'failed' ? 'unknown' : read(resource.data);
@@ -146,14 +169,14 @@ function ever(resource: Resource<{ found: boolean }>, verify: StepStatus): EverR
 
 /**
  * The six Get started steps, each from a real record: the session (register), verification, passkeys, the venue's
- * balances for the person's trading account (add money), the money history (first trade) and price alerts. Nothing is
+ * balances for the person's trading account (add money), the money history and the venue's fills (first trade) and price alerts. Nothing is
  * stored on this device, so clearing the browser changes no step. A read that fails is `unknown`, never `done`.
  */
 export function useGetStarted(enabled: boolean): Step[] {
   const kyc = useRecordProbe(enabled, 'kyc', IDENTITY_KYC_STATUS, { limit: 10 });
-  const passkeys = useProbe(enabled, 'passkeys', 'identity', 'webauthn.list', { limit: 10 }, startedPasskeysSchema);
+  const passkeys = useProbe(enabled, 'passkeys', IDENTITY_WEBAUTHN_LIST, { limit: 10 }, startedPasskeysSchema);
   const alerts = useRecordProbe(enabled, 'alerts', NOTIFY_ALERTS, { limit: 100 });
-  const venueAccounts = useVenueAccounts(enabled);
+  const venue = useVenueAccounts(enabled);
   // A conversion is a first trade too; Activity only names it apart (svc-bank `convert`).
   const trades = useEver(enabled, 'trade', { kind: ['trade', 'convert'] });
 
@@ -164,11 +187,11 @@ export function useGetStarted(enabled: boolean): Step[] {
       register: 'done',
       verify,
       secure: fromProbe(passkeys, (data) => securityStatus(data.length)),
-      deposit: depositStatus(venueAccounts),
-      trade: tradeStatus(ever(trades, verify)),
+      deposit: depositStatus(venue.accounts),
+      trade: tradeStatus(ever(trades, verify), venue.trades),
       alert: fromProbe(alerts, (data) => alertStatus(data.items)),
     });
-  }, [kyc, passkeys, alerts, venueAccounts, trades]);
+  }, [kyc, passkeys, alerts, venue, trades]);
 }
 
 /**

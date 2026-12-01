@@ -195,10 +195,39 @@
 </div>
 </div>
 <label class="lt-field">
-<span>Terms (optional)</span>
+<span>Notes and terms (optional)</span>
 <textarea maxlength="4100" aria-invalid="false">
 </textarea>
 </label>
+<label class="lt-field">
+<span>Auto-reply (optional)</span>
+<textarea maxlength="600" aria-invalid="false" aria-describedby="_r_9_-hint">
+</textarea>
+<small id="_r_9_-hint">Sent to the person who takes your ad. The same content rules as your terms apply.</small>
+</label>
+<fieldset class="lt-stack-tight" data-testid="offer-requirements">
+<legend class="lt-label">Counterparty requirements (optional)</legend>
+<small class="lt-muted">A taker below any of these is refused and told what they would need.</small>
+<label class="lt-field">
+<span id="_r_10_-label">Lowest verification level</span>
+<select aria-labelledby="_r_10_-label">
+<option value="">Any level</option>
+<option value="basic">Basic</option>
+<option value="full">Full</option>
+<option value="institutional">Institutional</option>
+</select>
+</label>
+<div class="lt-field-row">
+<div class="lit-field-control">
+<label for="_r_11_">Fewest finished orders</label>
+<input inputmode="numeric" autocomplete="off" maxlength="9" aria-invalid="false" id="_r_11_" value="">
+</div>
+<div class="lit-field-control">
+<label for="_r_12_">Lowest completion rate (%)</label>
+<input inputmode="decimal" autocomplete="off" maxlength="6" aria-invalid="false" id="_r_12_" value="">
+</div>
+</div>
+</fieldset>
 </fieldset>
 <button disabled="" data-testid="offer-submit" type="submit" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="md">Finish the form to review</button>
 </form>

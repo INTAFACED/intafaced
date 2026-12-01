@@ -8,6 +8,13 @@ mkdirSync(shots, { recursive: true });
 const forbidden = /unavailable|not connected|restricted|fixture|lifecycle|\broom\b|\bledger\b|\btier\b/i;
 
 const tiles = [
+  ['activity', '/money/activity', 'Activity', 'Trades, orders and transfers'],
+  ['pnl', '/money/pnl', 'Profit and loss', 'What your trades have made or lost'],
+  ['orders', '/trade/orders', 'Order history', 'Past orders with their fills and fees'],
+  ['positions', '/trade/positions', 'Positions', 'Your open futures positions'],
+  ['journal', '/trade/journal', 'Journal', 'Your closed futures trades'],
+  ['risk', '/trade/risk/rules', 'Risk rules', 'A daily loss limit on your venue account'],
+  ['downloads', '/trade/markets/downloads', 'Data downloads', 'Historical tick, book and trade files'],
   ['academy', '/academy', 'Academy', 'Learning paths and certificates'],
   ['agents', '/agents', 'Agents', 'Your agent fleet'],
   ['quant', '/quant', 'Algo dev', 'Build, backtest and paper-run strategies'],
@@ -40,6 +47,7 @@ test('More at 1440x900 and 1280x800: sections, tile sizes, words, no dead links'
   await page.goto('/more');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('More');
   expect(await page.getByTestId('more-h2').allTextContents()).toEqual([
+    'Your trading',
     'Learn and build',
     'Markets and assets',
     'Money and pay',

@@ -1068,6 +1068,9 @@ fn settle(
                 Err(f) => return Err(ledger_fail(&f)),
             }
         }
+        Err(f) if f.code() == Some(super::NO_PARTNER_BANK) => {
+            return mark_rejected(tx, exec, super::NO_PARTNER_BANK);
+        }
         Err(f) => return Err(ledger_fail(&f)),
     };
     mark_settled(tx, exec, &Made::Ledger(posted.id))

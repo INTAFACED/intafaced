@@ -27,6 +27,7 @@ import { roomCopy } from './copy';
 import type { Follow } from './FollowDetail';
 import type { WriteGuard } from './guard';
 import { InfoNote, RefusalNote } from './parts';
+import { localeDateTime, localeTime } from '@intafaced/i18n/display';
 
 const POSITION_STATE: Record<CopiedPosition['status'], string> = {
   buying: 'Buying',
@@ -175,7 +176,7 @@ export function CopiedPositions({ follow, api, guard }: { follow: Follow; api: R
           <span data-testid="copied-positions-source">
             {t(reportedBy.test ? 'TEST · As {venue} reports them, at {time}.' : 'As {venue} reports them, at {time}.', {
               venue: reportedBy.venue,
-              time: new Date(reportedBy.asOf).toLocaleTimeString(),
+              time: localeTime(new Date(reportedBy.asOf)),
             })}
           </span>
         </InfoNote>
@@ -288,7 +289,7 @@ export function SkippedCopies({ follow, api }: { follow: Follow; api: RoomApi })
   const { t } = roomCopy.useCopy();
   const { resource, reload } = useResource((signal) => api.skipLog(follow.followId, signal), `skips:${follow.followId}`);
   const columns: TableColumn<CopySkip>[] = [
-    { id: 'at', header: t('When'), value: (r) => new Date(r.at).toLocaleString(), width: 200, pin: 'start' },
+    { id: 'at', header: t('When'), value: (r) => localeDateTime(new Date(r.at)), width: 200, pin: 'start' },
     { id: 'reason', header: t('Why it was not copied'), value: (r) => t(skipWords(r.reason) as 'Open') },
   ];
   if (resource.status === 'failed') return <RefusalNote failure={resource.failure} retry={reload} />;

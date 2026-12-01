@@ -642,10 +642,28 @@ describe('TwapEngine — tickAll isolation (W4 C2)', () => {
       }),
       LOT,
     );
-    await engine.tickAll();
+    const reports = await engine.tickAll();
     // Bad parent threw; good parent still placed one child.
     expect(engine.get(good.id)!.children).toHaveLength(1);
     expect(ports.placed.length).toBe(1);
+    // The pass answers each parent's tick: the bad one failed, the good one placed (the bot pass door's answer).
+    expect(reports.map((r) => r.result.kind)).toEqual(['failed', 'placed']);
+    expect(reports[1]!.id).toBe(good.id);
+  });
+
+  it("a halted symbol's parent answers paused_by_platform in the pass and places nothing, even when its slice is due", async () => {
+    const ports = makePorts({ platformHalted: async (parent) => parent.symbol === 'ETH/USDT' });
+    const engine = new TwapEngine(ports);
+    const parent = engine.create(
+      USER,
+      baseInput({ totalQty: parseAmount('0.004'), durationMs: 8_000, sliceIntervalMs: 2_000, symbol: 'ETH/USDT' }),
+      LOT,
+    );
+    ports.advance(10_000);
+    const reports = await engine.tickAll();
+    expect(reports).toEqual([{ id: parent.id, result: { kind: 'idle', reason: 'paused_by_platform' } }]);
+    expect(ports.placed).toEqual([]);
+    expect(engine.get(parent.id)!.status).toBe('active');
   });
 });
 

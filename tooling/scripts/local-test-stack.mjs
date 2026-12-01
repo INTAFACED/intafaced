@@ -108,8 +108,10 @@ import {
   stackRecords,
   stackRecordsFile,
   writeStackRecords,
+  LOCAL_TEST_DEVICE_KEY,
 } from './local-test-facts.mjs';
 import { reduceMaps } from './journey-reach.mjs';
+import { agentStart, memoryShort, QUEUE_MINUTES, queueTurn, SHARED_SLOTS, startGate } from './stack-rule.mjs';
 import { codeReachDir, nodeServiceReach } from './service-reach.mjs';
 import { runMvnSync } from './mvn-run.mjs';
 import { marketStatus } from './local-test-market.mjs';
@@ -126,8 +128,9 @@ import {
   liveTestNetworkRefusal,
   LIVE_TEST_NETWORK_SWITCH,
   userVenueSwitchOn,
+  walletProviderNodes,
 } from './local-test-venue.mjs';
-import { serveTestWalletProvider, TEST_WALLET_PROVIDER_CLIENT_PATH } from './local-test-wallet-provider.mjs';
+import { serveTestWalletProvider, TEST_WALLET_PROVIDER_CLIENT_PATH, walletNodeUrls } from './local-test-wallet-provider.mjs';
 import { ensureTestCert, httpsGetTrusting, serveTeamTls } from './local-test-team-tls.mjs';
 import { serveVideoStore } from './local-video-store.mjs';
 import academy from './local-stack-services/academy.mjs';
@@ -138,6 +141,7 @@ import edge from './local-stack-services/edge.mjs';
 import execution from './local-stack-services/execution.mjs';
 import fix from './local-stack-services/fix.mjs';
 import identity, { confirmLocalFounderEmails } from './local-stack-services/identity.mjs';
+import { RETRUST_DONE_FILE, retrustDecision, retrustOldTestAccountsSql } from './local-test-retrust.mjs';
 import indexer from './local-stack-services/indexer.mjs';
 import ledger from './local-stack-services/ledger.mjs';
 import market from './local-stack-services/market.mjs';
@@ -179,6 +183,9 @@ import {
   readKernelStart,
   readProcessIdentity,
   postgresProcessMatches,
+  postgresMarkFor,
+  readPostgresMark,
+  writePostgresMark,
   localPgOsUser,
   stackCustodyLayer,
   stackCustodyOff,
@@ -304,6 +311,8 @@ const PNPM_PATH = [path.dirname(process.execPath), '/opt/homebrew/bin', '/usr/lo
 // ── Small helpers ───────────────────────────────────────────────────────────
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** How long a new TEST chain may take to answer (waitForChain). */
+export const CHAIN_START_BUDGET_MS = 120_000;
 const say = (line = '') => process.stdout.write(`${line}\n`);
 const fail = (msg, code = 1) => {
   process.stderr.write(`\nlocal-test-stack: ${msg}\n`);
@@ -391,6 +400,7 @@ const SECRET_NAMES = [
   'notifyStatusLink', // notify's key for the signed links in status subscription mail
   'notifyVerifyCode', // notify's TEST key for address-confirmation codes, set only with the TEST email or push stand-in (LOCAL_STACK_NOTIFY_EMAIL=on, LOCAL_STACK_NOTIFY_PUSH=on)
   'notifySupportService', // svc-support's own secret for svc-notify's guest verification door (NOTIFY_SUPPORT_SERVICE_SECRET on both)
+  'notifyTelegramWebhook', // the TEST bot's webhook header for svc-notify (NOTIFY_TELEGRAM_WEBHOOK_SECRET); a journey sends the TEST chat's messages with it
   'supportGuestAddress', // svc-support's key that seals a guest's email address (SUPPORT_GUEST_ADDRESS_KEY, 32 bytes as hex)
   'academyVideoStore', // the TEST video store's signing key, shared with academy (local-video-store.mjs)
   'payKybDocKey', // pay's key for business verification documents (PAY_KYB_DOC_KEY, 32 bytes as hex)
@@ -652,7 +662,21 @@ function pgRunning() {
   const pidFile = path.join(P.pgdata, 'postmaster.pid');
   if (!fs.existsSync(pidFile)) return false;
   const [pid, directory, started] = fs.readFileSync(pidFile, 'utf8').split('\n');
-  return directory === P.pgdata && postgresProcessMatches(P.pgdata, Number(started) * 1000, readProcessIdentity(Number(pid)));
+  const mark = postgresMarkFor(readPostgresMark(STATE), Number(pid));
+  return directory === P.pgdata && postgresProcessMatches(P.pgdata, Number(started) * 1000, readProcessIdentity(Number(pid)), mark);
+}
+
+/**
+ * Keeps the running Postgres's kernel birth mark once it is certainly this stack's own (#6418), so ps skew never
+ * refuses it: right after this state folder's own `pg_ctl start -w` succeeded (its postmaster.pid's process, run on
+ * this -D, is the one pg_ctl started), or when pgRunning has just found it this stack's own.
+ */
+function markPostgres() {
+  const pid = Number(fs.readFileSync(path.join(P.pgdata, 'postmaster.pid'), 'utf8').split('\n')[0]);
+  const actual = readProcessIdentity(pid);
+  if (!actual?.kernelStart || !postgresProcessMatches(P.pgdata, NaN, actual, actual.kernelStart)) return;
+  if (postgresMarkFor(readPostgresMark(STATE), pid) !== actual.kernelStart)
+    writePostgresMark(STATE, { pid, kernelStart: actual.kernelStart });
 }
 
 /** A command as the caller or, when the caller is root, as PG_OS_USER (initdb and postgres refuse root). */
@@ -748,6 +772,7 @@ function ensurePostgres(secrets) {
     );
     if (r.status !== 0) fail(`pg_ctl start failed (port ${PORTS.postgres} busy?): ${(r.stderr || r.stdout).slice(0, 500)}`);
   }
+  markPostgres();
   const exists = psql(secrets, `SELECT 1 FROM pg_database WHERE datname = '${DB_NAME}'`, { tuples: true }).trim();
   if (!exists) psql(secrets, `CREATE DATABASE ${DB_NAME}`);
   const roleSql = SCHEMAS.map(
@@ -910,13 +935,36 @@ const SOURCE_PATHS = ['services', 'packages', 'apps/customer', 'pnpm-lock.yaml']
 /** What the running Node services are built from: a Customer-only change rebuilds no service process. */
 const BACKEND_SOURCE_PATHS = ['services', 'packages', 'pnpm-lock.yaml'];
 
+/**
+ * Each service's start settings (its env: paces, switches, test values). They are no build input, but a running service
+ * keeps the env it started with, so a move here restarts the services as a new build does (#11041: #11230 paced the
+ * beta's own-funds sweep there, and the long-lived beta kept svc-trade on the old 3 s for as long as no service source moved).
+ */
+const SERVICE_SETTINGS_PATHS = ['tooling/scripts/local-stack-services'];
+
 /** True when no service, package or Customer source changed between two commits (tooling and docs do not count). */
-function sourceUnchangedSince(oldHead, head, paths = SOURCE_PATHS) {
+function sourceUnchangedSince(oldHead, head, paths = SOURCE_PATHS, repo = REPO) {
   if (!oldHead) return false;
   if (oldHead === head) return true;
-  const r = spawnSync('git', ['diff', '--quiet', oldHead, head, '--', ...paths], { cwd: REPO });
+  const r = spawnSync('git', ['diff', '--quiet', oldHead, head, '--', ...paths], { cwd: repo });
   return r.status === 0;
 }
+
+/**
+ * Whether the services' start settings moved since the stamp's head (a commit, or other uncommitted edits there): then
+ * the services get a new build id, and each restarts onto the settings (stopForNewBuild). A stamp from before settings
+ * counted vouches for nothing, so it restarts them once.
+ */
+export function serviceSettingsMoved(stamp, { repo, head, edits }) {
+  return !buildStillFresh(
+    { stampRepo: stamp.repo, stampHead: stamp.head, stampEdits: stamp.settingsEdits },
+    { repo, head, edits },
+    (a, b) => sourceUnchangedSince(a, b, SERVICE_SETTINGS_PATHS, repo),
+  );
+}
+
+/** The uncommitted edits to the services' start settings, '' when there are none (worktreeEdits). */
+const settingsEditsNow = () => worktreeEdits(SERVICE_SETTINGS_PATHS);
 
 /**
  * A fingerprint of the uncommitted edits under `paths` in this checkout (changed, added and untracked files and their
@@ -982,6 +1030,38 @@ export function backendDecision({ rebuild = false, stamp, repo, head, edits, cus
   return fresh && customerOk ? (missing.length === 0 ? 'none' : 'missing') : 'full';
 }
 
+/**
+ * A fingerprint of the settings a service is started with. A running process keeps the settings it started with, so a
+ * new launch setting with no new build (a tooling-only commit) never reached it: the beta's svc-trade kept the TEST venue's
+ * 3 s own-funds sweep after #11230 set a minute on the test network (#11041). Kept in the service's record, never shown.
+ */
+export function settingsMark(env) {
+  const entries = Object.entries(env ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return crypto.createHash('sha256').update(JSON.stringify(entries)).digest('hex');
+}
+
+/** Whether a running process was started with `settings`; one recorded before settings were kept counts as other settings. */
+export function onCurrentSettings(rec, settings) {
+  return rec?.settings === settings;
+}
+
+/**
+ * Whether a start restarts a running service onto changed settings: only with `LOCAL_STACK_RESTART_ON_SETTINGS=on`, which
+ * the beta sets (tooling/beta/beta-host.mjs stackEnv). A journey's stack keeps a service on the one-off settings a
+ * `restart <service>` gave it (the venue door, a switch turned off) through every later start, as journeys expect.
+ */
+export const restartsOnSettings = (env = process.env) => env.LOCAL_STACK_RESTART_ON_SETTINGS === 'on';
+
+/**
+ * Why a running process restarts, or null when it keeps running: another build, or (for a part that passes the settings it
+ * starts with) other settings.
+ */
+export function restartReason(rec, build, settings) {
+  if (!onCurrentBuild(rec, build)) return 'the new build';
+  if (settings !== undefined && !onCurrentSettings(rec, settings)) return 'new settings';
+  return null;
+}
+
 export function onCurrentBuild(rec, wanted) {
   return !wanted || rec?.build === wanted;
 }
@@ -995,9 +1075,11 @@ function currentBuild(part) {
  * Stops `name` when it runs on another build than `build`: a running process keeps serving what it loaded, so it would
  * hide the new build. Waits for its port to close, so the start that follows does not mistake it for a stranger.
  */
-async function stopForNewBuild(name, rec, build, port) {
-  if (!ownedAlive(rec) || onCurrentBuild(rec, build)) return;
-  say(`  ${name}: restarting onto the new build`);
+async function stopForNewBuild(name, rec, build, port, settings) {
+  if (!ownedAlive(rec)) return;
+  const why = restartReason(rec, build, settings);
+  if (!why) return;
+  say(`  ${name}: restarting onto ${why}`);
   await stopProc(name, rec);
   for (let i = 0; i < 50 && (await portOpen(port)); i++) await sleep(200);
 }
@@ -1362,9 +1444,14 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
   ensureRustBinaries(rebuild);
   const { head, edits, stamp, override, missing, backend } = buildPlan(rebuild, act);
   if (override) say(`  build: customer app is ${act.dir} (override); not building it`);
+  // Read against the stamp before any branch below rewrites it.
+  const settingsEdits = settingsEditsNow();
+  const settingsMoved = serviceSettingsMoved(stamp, { repo: REPO, head, edits: settingsEdits });
+  const settingsStamp = settingsMoved ? { settingsEdits, backendBuild: newBuildId() } : {};
+  if (settingsMoved && backend !== 'full') say("  build: the services' start settings moved: they restart onto them");
   if (backend === 'none') {
     say('  build: up to date (use --rebuild to force)');
-    if (stamp.head !== head) writePrivate(P.buildStamp, JSON.stringify({ ...stamp, head }, null, 2));
+    if (stamp.head !== head || settingsMoved) writePrivate(P.buildStamp, JSON.stringify({ ...stamp, head, ...settingsStamp }, null, 2));
     if (admin) ensureAdminBuilt(rebuild);
     return;
   }
@@ -1376,7 +1463,7 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
     // Only services that were never built: nothing running was built from them, so the running build id stands.
     writePrivate(
       P.buildStamp,
-      JSON.stringify({ ...stamp, head, repo: REPO, edits, builtAt: stamp.builtAt ?? new Date().toISOString() }, null, 2),
+      JSON.stringify({ ...stamp, head, repo: REPO, edits, builtAt: stamp.builtAt ?? new Date().toISOString(), ...settingsStamp }, null, 2),
     );
     if (admin) ensureAdminBuilt(rebuild);
     return;
@@ -1417,7 +1504,8 @@ function ensureBuilt(rebuild, { admin = true } = {}) {
         builtAt: new Date().toISOString(),
         customerBuilt: !override,
         backendEdits,
-        backendBuild: backendChanged ? newBuildId() : stamp.backendBuild,
+        settingsEdits,
+        backendBuild: backendChanged || settingsMoved ? newBuildId() : stamp.backendBuild,
         customerBuild: override ? stamp.customerBuild : newBuildId(),
         customerTeamUrl: override ? stamp.customerTeamUrl : TEAM_TLS_ORIGIN,
         customerPositions: override ? stamp.customerPositions : true,
@@ -1936,13 +2024,7 @@ async function startTestChain(secrets) {
     return [];
   }
   renewed = await startNewAnvil(procs, bin);
-  const want = `0x${TEST_CHAIN_ID.toString(16)}`;
-  for (let i = 0; i < 60; i++) {
-    const answer = await rpcChainId();
-    if (answer === want) break;
-    if (i === 59) fail(`the TEST chain never answered chain id ${want} on ${GATE_URL} (see ${path.join(P.logs, 'chain.log')})`);
-    await sleep(500);
-  }
+  await waitForChain();
   if ((await chainStatus()).gate !== 'open') fail('the TEST chain gate is closed; a journey left it shut (local-test-chain.mjs gate open)');
   // The TEST bridge token on both TEST chains (D-bridge-chain-03): only its code, so it costs no block.
   await installTestBridge().catch((err) => fail(`installing the TEST bridge failed: ${err.message}`));
@@ -1971,6 +2053,7 @@ export async function startNewAnvil(
         {
           ...baseEnv(),
           LOCAL_STACK_ANVIL_BIN: bin,
+          ...(process.env.LOCAL_STACK_CHAIN_HISTORY ? { LOCAL_STACK_CHAIN_HISTORY: process.env.LOCAL_STACK_CHAIN_HISTORY } : {}),
         },
         REPO,
       ),
@@ -1981,6 +2064,33 @@ export async function startNewAnvil(
   dropRecord();
   start();
   return true;
+}
+
+/**
+ * Waits until the TEST chain answers its chain id through the gate. On a runner with a slow disk the anvil image takes a
+ * minute or more to pull and its containers as long to start, so a fixed 30 s wait failed shards whose chain was only
+ * slow (#9873: every failure pulled the image in 56 s or more, against 5 to 13 s on the shards that passed). The wait
+ * runs to a deadline instead, and stops at once when the chain's process has exited, since then no answer will come.
+ * The collaborators are the script's own (a test passes its own).
+ */
+export async function waitForChain({
+  ask = rpcChainId,
+  alive = () => ownedAlive(readProcs().chain),
+  pause = sleep,
+  now = Date.now,
+  budgetMs = CHAIN_START_BUDGET_MS,
+  stop = fail,
+} = {}) {
+  const want = `0x${TEST_CHAIN_ID.toString(16)}`;
+  const log = path.join(P.logs, 'chain.log');
+  const deadline = now() + budgetMs;
+  for (;;) {
+    if ((await ask()) === want) return;
+    if (!alive()) return stop(`the TEST chain stopped before it answered chain id ${want} on ${GATE_URL} (see ${log})`);
+    if (now() >= deadline)
+      return stop(`the TEST chain never answered chain id ${want} on ${GATE_URL} in ${budgetMs / 1000} s (see ${log})`);
+    await pause(500);
+  }
 }
 
 /** A failed seed stops the start; only a new chain that answers and is seeded forgets the old one's rows, so a start that
@@ -2073,7 +2183,8 @@ export async function startNodeService(def, { stop = stopForNewBuild } = {}) {
   const procs = readProcs();
   const url = `http://${HOST}:${port}/health`;
   const build = currentBuild('backendBuild');
-  await stop(def.name, procs[def.name], build, port);
+  const settings = settingsMark(env);
+  await stop(def.name, procs[def.name], build, port, restartsOnSettings() ? settings : undefined);
   const rec = readProcs()[def.name];
   const owned = ownedAlive(rec);
   const healthy = owned && (await httpGet(url, 2000)).status === 200;
@@ -2102,7 +2213,7 @@ export async function startNodeService(def, { stop = stopForNewBuild } = {}) {
       ? [rustBin(def.name)]
       : [process.execPath, ...node.flags, entry];
   const cwd = def.rust ? rustCrate(def.name) : path.join(REPO, 'services', `svc-${def.name}`);
-  const pid = startProc(def.name, argv, node ? node.env : env, cwd, { build });
+  const pid = startProc(def.name, argv, node ? node.env : env, cwd, { build, settings });
   if (def.name === 'ops') {
     // Which founder pair svc-ops read at start, so a later start can tell when the pair changed.
     const procs = readProcs();
@@ -2171,6 +2282,34 @@ function retireLostAccountFiles() {
 }
 
 /**
+ * LOCAL TEST ONLY. An account made before identity's new-device check never had a trusted device, so on a state folder
+ * from before it every sign-in from the stack's TEST browser was refused (#6419). Trust that browser once for exactly
+ * those accounts, as production's check being off trusts the browsers people already use (local-test-retrust.mjs). Once
+ * per state folder, and never on the hosted beta, where the TEST browser key is public.
+ */
+function retrustOldTestAccounts() {
+  const doneFile = path.join(STATE, RETRUST_DONE_FILE);
+  const decision = retrustDecision({
+    publicOrigin: publicOrigin(),
+    durable: process.env.LOCAL_STACK_PG_DURABLE === '1',
+    done: fs.existsSync(doneFile),
+  });
+  if (decision !== 'run') return;
+  const secrets = readJson(P.secrets);
+  const trusted = psql(secrets, retrustOldTestAccountsSql(LOCAL_TEST_DEVICE_KEY), {
+    db: DB_NAME,
+    user: 'svc_identity',
+    password: secrets.pgService,
+    tuples: true,
+  })
+    .split('\n')
+    .filter((line) => /^[0-9a-f-]{36}$/.test(line.trim()));
+  writePrivate(doneFile, `${JSON.stringify({ at: new Date().toISOString(), trusted: trusted.length })}\n`);
+  if (trusted.length > 0)
+    say(`  accounts: ${trusted.length} account(s) from before the new-device check now trust this stack's TEST browser (LOCAL TEST)`);
+}
+
+/**
  * Seed local_test_founder_a and local_test_founder_b on this stack's identity and
  * pin IDENTITY_FOUNDER_* to those two ids. No-op when identity or edge is not up.
  */
@@ -2181,6 +2320,7 @@ async function ensureLocalTestFounders() {
     say('  founders: identity or edge is not up, so the local test founder pair was not enrolled on this run');
     return;
   }
+  retrustOldTestAccounts();
   retireLostAccountFiles();
   const marker = readJson(P.marker);
   const edgeUrl = urlOf('edge');
@@ -2293,7 +2433,13 @@ async function startTestWalletProvider() {
   const pid = startProc(
     'test-wallet-provider',
     [process.execPath, SCRIPT, '__serve-test-wallet-provider'],
-    { ...baseEnv(), APP_ENV: 'dev', ...(publicOrigin() ? { LOCAL_STACK_PUBLIC_ORIGIN: publicOrigin() } : {}) },
+    {
+      ...baseEnv(),
+      APP_ENV: 'dev',
+      ...(publicOrigin() ? { LOCAL_STACK_PUBLIC_ORIGIN: publicOrigin() } : {}),
+      // The venue's network's node on the live test network, so the wallet reads its holdings there (#11353); else none.
+      TEST_WALLET_PROVIDER_RPC_URLS: walletProviderNodes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE) ?? '', process.env),
+    },
     REPO,
     { build },
   );
@@ -3016,19 +3162,104 @@ function processParents() {
 
 /**
  * The slot this start runs on, taken before anything is built or written, so a second start sees it at once.
- * LOCAL_STACK_SLOT set (a person's choice, or the run again below): that slot is claimed or the start refuses. Unset:
- * this checkout keeps its slot, or claims the first free one (no live claim and none of its ports held) and runs itself
- * again on it.
+ * An agent's start is asked first whether it may run a stack at all (stack-rule.mjs startGate: a visible change, on the
+ * box, in a shared slot; owner decision A, project-state#4160); a refusal exits 3, "no local stack", and names CI.
+ * LOCAL_STACK_SLOT set (a person's choice, the beta's slot, or the run again below): that slot is claimed or the start
+ * refuses. Unset: this checkout keeps its slot, or claims the first free shared slot (no live claim and none of its
+ * ports held) and runs itself again on it; with every shared slot held it waits its turn in the queue, first come first
+ * served, up to QUEUE_MINUTES. The beta's slot and slot 2 are never handed to a new start.
  */
 async function takeSlot() {
   const holder = ({ slot, claim, live }) =>
     `${slot}: ${claim && live ? `${claim.repo} (pid ${claim.pid})` : 'a process with no claim on its ports'}`;
   const claims = slotClaims();
+  const holds = claims.some((c) => c.claim?.repo === REPO && c.live);
+  const why = startGate({
+    env: process.env,
+    platform: process.platform,
+    files: agentStart(process.env) && !holds ? changedFiles() : [],
+    holdsClaim: holds,
+  });
+  if (why) fail(why, 3);
   if (process.env.LOCAL_STACK_SLOT !== undefined || claims.some((c) => c.claim?.repo === REPO)) {
     if (claimSlot(SLOT, { state: STATE, owner: agentOwner() })) return;
     fail(`refusing: slot ${holder(claims[SLOT])} holds it; leave LOCAL_STACK_SLOT unset and the start takes a free slot`);
   }
-  for (const c of claims) {
+  const ticket = { pid: process.pid, at: Date.now() };
+  const ticketFile = path.join(os.homedir(), '.intafaced', 'slots', 'queue', `${ticket.at}-${ticket.pid}.json`);
+  const leave = () => fs.rmSync(ticketFile, { force: true });
+  process.once('exit', leave); // a refusal exits from inside the wait
+  const deadline = ticket.at + QUEUE_MINUTES * 60_000;
+  let said = false;
+  try {
+    for (;;) {
+      fs.mkdirSync(path.dirname(ticketFile), { recursive: true, mode: 0o700 });
+      if (!fs.existsSync(ticketFile)) fs.writeFileSync(ticketFile, JSON.stringify({ ...ticket, repo: REPO }), { mode: 0o600 });
+      const { ahead, dead } = queueTurn(queueTickets(path.dirname(ticketFile)), ticket, pidAlive);
+      for (const t of dead) fs.rmSync(t.file, { force: true });
+      // CI's runner holds one stack and nothing else: only a machine others share waits for memory.
+      const shared = process.platform === 'linux' && process.env.CI !== 'true';
+      const short = ahead === 0 && shared ? memoryShort(readText('/proc/meminfo') ?? '') : null;
+      if (ahead === 0 && !short && (await claimShared(leave))) return;
+      const held = slotClaims()
+        .filter((c) => SHARED_SLOTS.includes(c.slot))
+        .map(holder)
+        .join('; ');
+      if (Date.now() >= deadline)
+        fail(
+          `refusing: ${short ? `the machine's memory is short (${short})` : `every slot is held (${held})`} after ${QUEUE_MINUTES} min in the queue; prove it on CI (Real-app journeys)`,
+        );
+      if (!said || (short && said !== 'memory'))
+        say(
+          `  queued for a shared slot: ${short ? `next, waiting for memory: ${short}` : `${ahead} ahead; held: ${held}`}; it waits up to ${QUEUE_MINUTES} min`,
+        );
+      said = short ? 'memory' : true;
+      await sleep(5000);
+    }
+  } finally {
+    leave();
+  }
+}
+
+/** The waiting starts' tickets in the queue folder: { pid, at, file }. */
+function queueTickets(dir) {
+  return fs
+    .readdirSync(dir)
+    .map((f) => ({ f, m: f.match(/^(\d+)-(\d+)\.json$/) }))
+    .filter(({ m }) => m)
+    .map(({ f, m }) => ({ at: Number(m[1]), pid: Number(m[2]), file: path.join(dir, f) }));
+}
+const pidAlive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err.code === 'EPERM';
+  }
+};
+
+/** What this checkout changes against origin/main, committed or not (tracked and untracked files); null when git can't say. */
+function changedFiles() {
+  const git = (...args) => spawnSync('git', args, { cwd: REPO, encoding: 'utf8' });
+  const base = git('merge-base', 'origin/main', 'HEAD');
+  if (base.status !== 0) return null;
+  const diff = git('diff', '--name-only', base.stdout.trim());
+  const untracked = git('ls-files', '--others', '--exclude-standard');
+  if (diff.status !== 0 || untracked.status !== 0) return null;
+  return `${diff.stdout}\n${untracked.stdout}`.split('\n').filter(Boolean);
+}
+
+/**
+ * Claims a free shared slot, or one whose owner is gone (its stack stopped by this script's own stop for that slot): true
+ * when it is this start's slot; another slot runs this command again on it and exits. A live owner's slot is never touched.
+ */
+async function claimShared(leave) {
+  const take = (c, state) => {
+    leave();
+    if (c.slot === SLOT) return true;
+    runOnSlot(c.slot, state);
+  };
+  for (const c of slotClaims().filter((x) => SHARED_SLOTS.includes(x.slot))) {
     if (c.claim && c.live) continue;
     const state = localStackState(os.homedir(), { ...process.env, LOCAL_STACK_SLOT: String(c.slot) });
     const marker = path.join(state, 'LOCAL-TEST-STACK.json');
@@ -3036,22 +3267,16 @@ async function takeSlot() {
     const { postgres, nats, edge, customer } = slotPorts(c.slot).stack;
     if (!oursRunning && (await Promise.all([postgres, nats, edge, customer].map(portOpen))).some(Boolean)) continue;
     if (!claimSlot(c.slot, { state, owner: agentOwner() })) continue;
-    if (c.slot === SLOT) return;
-    runOnSlot(c.slot, state);
+    return take(c, state);
   }
-  // Every slot is held. One whose owner is gone is taken back: its stack is stopped by this script's own stop for
-  // that slot, and the slot claimed. A live owner's slot is never touched.
-  for (const c of slotClaims()) {
+  for (const c of slotClaims().filter((x) => SHARED_SLOTS.includes(x.slot))) {
     if (!c.claim || !c.live || c.claim.repo === REPO || !ownerGone(c.claim)) continue;
     stopGoneOwner(c);
     const state = localStackState(os.homedir(), { ...process.env, LOCAL_STACK_SLOT: String(c.slot) });
     if (slotClaims()[c.slot].live || !claimSlot(c.slot, { state, owner: agentOwner() })) continue;
-    if (c.slot === SLOT) return;
-    runOnSlot(c.slot, state);
+    return take(c, state);
   }
-  fail(
-    `refusing: every slot is held (${slotClaims().map(holder).join('; ')}); stop one with \`local-test-stack.mjs stop\` in its checkout`,
-  );
+  return false;
 }
 
 async function cmdStart(flags) {
@@ -3289,6 +3514,7 @@ async function cmdStop(names = []) {
     const r = pgServerTool('pg_ctl', ['-D', P.pgdata, '-m', 'fast', '-w', 'stop'], { encoding: 'utf8', env: baseEnv() });
     say(`  postgres: ${r.status === 0 ? 'stopped' : `stop failed: ${r.stderr.trim()}`}`);
     if (r.status !== 0) bad = true;
+    else writePostgresMark(STATE, null);
   } else {
     say('  postgres: not running');
   }
@@ -5251,6 +5477,7 @@ async function runCli() {
       stateFile: path.join(STATE, 'test-wallet-provider.json'),
       // The TEST chain, for the page's reads and the person's own signed transactions (J-wallet-24); down: none.
       rpcUrl: `http://${HOST}:${CHAIN_PORTS.anvil}`,
+      rpcUrls: walletNodeUrls(process.env.TEST_WALLET_PROVIDER_RPC_URLS),
     });
   else if (cmd === '__serve-test-venue')
     await serveTestVenue({

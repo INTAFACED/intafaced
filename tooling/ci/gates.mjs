@@ -130,7 +130,7 @@ export const GATES = [
     why:
       'an INSERT … ON CONFLICT (<columns>) absorbs a clash only on the key those columns name; when its table has another ' +
       'unique key, two inserts at once make the loser raise 23505 (svc-academy #8378, svc-pay #8526). Reads every ' +
-      "service's unique keys from its migrations and fails a new insert that leaves one unabsorbed; the inserts on main " +
+      "service's and Rust crate's unique keys from its migrations and fails a new insert that leaves one unabsorbed; the inserts on main " +
       'when it landed are listed with their verdicts in tooling/ci/conflict-keys-baseline.json, which only shrinks. Under a second, no network.',
   },
   {
@@ -342,6 +342,10 @@ export const NOT_GATES = {
     "not a gate: the paths that draw a Customer room or kit part (reachesLook), read by ci-affected.mjs, review-marker.mjs and journey-touch.mjs. It changes no pass or fail by itself. Its tests are ci-affected.test.mjs's reachesLook cases.",
   'ci-affected.mjs':
     'path classifier for named CI test shards and the merge-seal aggregator. Invoked from ci.yml `changes` / `merge-seal` jobs. Not a doctrine gate: a laptop verify has no GitHub event payload, and reddening verify over missing GITHUB_OUTPUT is how a classifier gets deleted. Its tests are ci-affected.test.mjs.',
+  'bug-test-base.mjs':
+    "runs from ci.yml's `Bug test on the base` job on a pull request that closes a `bug` issue: puts the change's non-test files back to main and runs its changed tests there (#11267). Not a doctrine gate: it needs the pull request's merge commit, its issue and the test databases, so a laptop verify has no input. bug-test-base.test.mjs runs it on a throwaway repository.",
+  'bug-test-base-reporter.mjs':
+    'the node:test reporter bug-test-base.mjs runs a test file with. It asserts nothing by itself; bug-test-base.test.mjs runs through it.',
   'bisect-main.mjs':
     'runs from main-bisect.yml, started by Main trust when a main run has failed twice: walks the commits since the last green and comments the first one where the failing test files fail. Needs a token, a red run and the test infrastructure, so a laptop verify has no input. bisect-main.test.mjs runs the search on fixtures.',
   'test-shards.mjs':
@@ -378,6 +382,8 @@ export const NOT_GATES = {
     "runs only inside ci-review.yml, when the reviewer CLI exits non-zero in the Review or Proof read step: prints that call's exit code and its answer's own error fields (U4, project-state#1574), so an outage names itself, and classes it `down` (no answer, a refused or used-up key, a limit, an overload, a network error: the judge is down, the job ends without a verdict and without a red) or `error` (red, as before), with the one action a down judge needs (OWNER 289 point 11). It needs a failed call's answer file, so a laptop verify has no input; `tooling/ci/reviewer-error.test.mjs` tests it.",
   'judge-down.mjs':
     'runs only inside ci-review.yml, in steps that can\'t fail their job: when the judge is down (reviewer-error.mjs `down`), the pending `judge` commit status with its one action and one project-state issue "Judge down: CI review"; when a reviewer call succeeds, the status cleared, the issue closed and the CI review re-run on the oldest 10 open PR heads with no verdict (OWNER 289 point 11). Nothing that seals reads its status. Needs the event, GitHub tokens and the App\'s issues token, so a laptop verify has no input; `tooling/ci/judge-down.test.mjs` tests it.',
+  'baseline-sheets.mjs':
+    "a library, not a scan: runs only inside ci-review.yml's diff step (ci-review.mjs collectBaselineImages): draws each changed look baseline's before and after pictures side by side as sheets within the reviewer API's image limits, so a pull request of tens of re-recorded baselines is shown to the CI review whole (#11396). Its input is a pull request's pictures, so a laptop verify has none; baseline-sheets.test.mjs tests its sizes, its rows and its scaling.",
   'look-pictures.mjs':
     "a library, not a scan: runs only inside ci-review.yml's diff step (ci-review.mjs cmdDiff), for a change CI's look job runs for: waits for that job on the pull request's head, unpacks its `look-pr-<k>` artifacts and gives the CI review one screen-high band of each reached room's before and after picture (#9325). Needs a GitHub token and a head, so a laptop verify has no input; look-pictures.test.mjs tests its wait, its path checks, its bands and its picks.",
   'step-pictures.mjs':

@@ -124,6 +124,7 @@ fn journal_does_not_grow_a_fake_collar_record() {
     let kinds: Vec<String> = engine
         .journal()
         .read()
+        .unwrap()
         .iter()
         .map(|r| r.kind().unwrap_or("").to_owned())
         .collect();
@@ -131,7 +132,7 @@ fn journal_does_not_grow_a_fake_collar_record() {
 
     // A cold start on the same journal: the one ask, nothing traded (`replay(...)` and `recovered`).
     let mut journal = MemoryJournal::new();
-    for r in engine.journal().read() {
+    for r in engine.journal().read().unwrap() {
         journal.append(&JournalCommand(r.0.clone())).unwrap();
     }
     let mut recovered = engine_on(journal);

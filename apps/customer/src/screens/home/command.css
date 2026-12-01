@@ -199,6 +199,14 @@
 .hm-step-labels > [data-done='true'] {
   color: var(--lit-text-2);
 }
+.hm-step-labels a {
+  color: inherit;
+  text-decoration: none;
+}
+.hm-step-labels a:hover {
+  color: var(--lit-text-1);
+  text-decoration: underline;
+}
 .hm-rail-sec > section {
   margin: 0;
 }

@@ -233,6 +233,44 @@ describe('UserVenueRouter', () => {
     expect(back.venues.map((v) => v.health.state)).toEqual(['up', 'up']);
   });
 
+  it('#2 and #4: a venue whose preview names the refusal submit would give is left out with its words, never chosen (#11753)', async () => {
+    const { router: r } = router();
+    fund(A, owner, 'USDC', '1000000', 'r11753:a');
+    fund(B, owner, 'USDC', '1000000', 'r11753:b');
+    fund(A, owner, 'BTC', '1', 'r11753:a:btc');
+    fund(B, owner, 'BTC', '1', 'r11753:b:btc');
+    // Another trader rests a TEST bid at 59995 on A, inside the seeded 59990 / 60010 spread; B has none there.
+    const other = privateKeyToAccount(keccak256(toHex('router #11753 other trader')));
+    const otherAddr = other.address.toLowerCase();
+    fund(A, otherAddr, 'USDC', '100000', 'r11753:other');
+    const bid: PlaceUserOrderIntent = { ...buy('0.1', 'p11753-bid'), type: 'limit', price: parseAmount('59995'), timeInForce: 'GTC' };
+    const placed = await (await r.door(A)).prepare(USER, { owner: otherAddr, signer: { role: 'owner', address: otherAddr }, intent: bid });
+    const t = placed.prepared.typedData as TestVenueTypedData;
+    const sig = await other.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
+    expect(
+      (await r.submit(USER, placed.actionKey, { digest: placed.prepared.digest, signature: sig, signedBy: otherAddr })).outcome,
+    ).toMatchObject({
+      definite: true,
+      accepted: true,
+    });
+    // A post-only sell at 59995: A's preview names submit's refusal (it would take that bid); B's would rest.
+    const postOnly: PlaceUserOrderIntent = {
+      ...buy('0.1', 'p11753'),
+      side: 'sell',
+      type: 'limit',
+      price: parseAmount('59995'),
+      timeInForce: 'ALO',
+    };
+    const p = await r.routePreview(USER, owner, postOnly);
+    expect(p.chosen?.venueId).toBe(B);
+    expect(p.chosen!.preview.value.refusal ?? null).toBeNull();
+    expect(p.others).toEqual([]);
+    expect(p.reason).toBe('only_venue');
+    expect(p.excluded).toEqual([
+      { venueId: A, displayName: 'TEST venue A', code: 'refused:venue_rejected', detail: 'post-only order would take liquidity' },
+    ]);
+  });
+
   it("J-derivatives-30 #2 #3: a revoke is the owner wallet's signed approval of zero, never an agent's, and it holds while the fee is blank", async () => {
     const { router: r } = router();
     const d = await r.door(A);

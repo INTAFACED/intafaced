@@ -1,4 +1,5 @@
-import { LedgerError, formatAmount, recipes, venueBuilderAccount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import { LedgerError, formatAmount, venueBuilderAccount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import type { PostRecipeCall, RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { compare, min, sub, ZERO } from '@intafaced/ledger-client/money';
 import type {
   PreparedVenueAction,
@@ -72,7 +73,8 @@ export interface OwnFundsSweepDeps {
   readonly float: Amount | null;
   readonly wallet: OwnFundsWallet | null;
   readonly store: OwnFundsSweepStore;
-  readonly ledger: Pick<LedgerClient, 'post' | 'balance'>;
+  /** The ledger's `postRecipe` door (the sweep names `ownFundsMove`; the ledger builds the post) and its balance read. */
+  readonly ledger: RecipePoster & Pick<LedgerClient, 'balance'>;
 }
 
 export type OwnFundsSweepRun =
@@ -160,7 +162,7 @@ async function settleOpen(
     return { status: 'held', key: row.key, reason: move.held };
   }
   try {
-    const tx = await deps.ledger.post(move.post);
+    const tx = await deps.ledger.postRecipe(move.call);
     await deps.store.update(row.key, { state: 'posted', reason: null, txHash: move.txHash, ledgerTxId: tx.id });
     return { status: 'posted', key: row.key, ledgerTxId: tx.id, moved: formatAmount(read.amount) };
   } catch (error) {
@@ -178,7 +180,7 @@ function moveOf(
   venueId: string,
   wallet: OwnFundsWallet,
   read: UserVenueWithdrawal,
-): { readonly post: ReturnType<typeof recipes.ownFundsMove>; readonly txHash: string } | { readonly held: string } {
+): { readonly call: PostRecipeCall; readonly txHash: string } | { readonly held: string } {
   if (!read.txHash) return { held: 'trade.own_funds_sweep_tx_unreported' };
   if (!read.fee.known || !read.networkFee.known) return { held: 'trade.own_funds_sweep_fee_unknown' };
   if (read.destination !== null && read.destination !== wallet.address.toLowerCase()) {
@@ -188,19 +190,26 @@ function moveOf(
   const arrived = sub(read.amount, read.networkFee.value);
   if (compare(arrived, ZERO) <= 0) return { held: 'trade.own_funds_sweep_nothing_arrived' };
   const costs = [
-    ...(compare(read.fee.value, ZERO) > 0 ? [{ kind: 'venue-withdrawal-fee' as const, paidTo: venueId, amount: read.fee.value }] : []),
-    ...(compare(read.networkFee.value, ZERO) > 0 ? [{ kind: 'network-fee' as const, paidTo: network, amount: read.networkFee.value }] : []),
+    ...(compare(read.fee.value, ZERO) > 0
+      ? [{ kind: 'venue-withdrawal-fee' as const, paidTo: venueId, amount: formatAmount(read.fee.value) }]
+      : []),
+    ...(compare(read.networkFee.value, ZERO) > 0
+      ? [{ kind: 'network-fee' as const, paidTo: network, amount: formatAmount(read.networkFee.value) }]
+      : []),
   ];
   // What left the venue account is the amount and its fee; the book takes the same, as what arrived plus the costs.
   return {
     txHash: read.txHash,
-    post: recipes.ownFundsMove({
-      from: { kind: 'venue-builder-account', venueId },
-      to: { kind: 'treasury-wallet', walletId: wallet.walletId },
-      assetId: OWN_FUNDS_ASSET,
-      amount: arrived,
-      reference: read.txHash,
-      costs,
-    }),
+    call: {
+      recipe: 'ownFundsMove',
+      input: {
+        from: { kind: 'venue-builder-account', venueId },
+        to: { kind: 'treasury-wallet', walletId: wallet.walletId },
+        assetId: OWN_FUNDS_ASSET,
+        amount: formatAmount(arrived),
+        reference: read.txHash,
+        costs,
+      },
+    },
   };
 }

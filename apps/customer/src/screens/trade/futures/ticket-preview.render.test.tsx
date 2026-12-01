@@ -17,6 +17,11 @@ const world = vi.hoisted(() => ({
   connect: vi.fn(),
 }));
 
+// The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
+vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/risk/daily-loss-source')>()),
+  useDailyLoss: () => ({ status: 'empty' }),
+}));
 vi.mock('../../../features/protocol/wallet/use-polled', () => ({
   usePolled: (_fn: unknown, key: string) => {
     if (key === 'venue-markets') return { data: { asOf: '2026-11-27T00:00:00Z', value: world.markets }, failure: null, reload: vi.fn() };
@@ -57,7 +62,9 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
 });
 
 vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
-vi.mock('../../../features/session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: 'u1' }) }));
+// The venue header's email notice asks identity once; never answered here, so it stays hidden and nothing else is asked.
+const quietApi = { call: () => new Promise(() => {}) };
+vi.mock('../../../features/session', () => ({ useApi: () => ({}), useSession: () => ({ api: quietApi, userId: 'u1' }) }));
 vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));

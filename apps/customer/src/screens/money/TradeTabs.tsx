@@ -28,6 +28,8 @@ import { useResource } from '../../shared/resource';
 import type { Order } from '../../features/trade/trade-api';
 import { FILLS_PAGE, symbolHasAsset, tradesEmpty } from './activity-view';
 import { moneyCopy } from './copy';
+import { CsvExport } from './CsvExport';
+import { tradesCsv } from './activity-csv';
 
 /**
  * Activity's Trades and Orders tabs (UI-SPEC 5.4). They read the same trade-service lists as the desk's bottom strip and
@@ -130,7 +132,11 @@ const EVERY_FILL = new Date(0).toISOString();
 
 function VenueFills({ test, asset }: { test: boolean; asset: string | null }) {
   const owner = useOwner();
-  return owner ? <OwnerVenueFills owner={owner} test={test} asset={asset} /> : null;
+  return owner ? (
+    <OwnerVenueFills owner={owner} test={test} asset={asset} />
+  ) : (
+    <CsvExport kind="trades" count={0} make={() => tradesCsv([])} />
+  );
 }
 
 function OwnerVenueFills({ owner, test, asset }: { owner: string; test: boolean; asset: string | null }) {
@@ -159,7 +165,13 @@ function OwnerVenueFills({ owner, test, asset }: { owner: string; test: boolean;
   const shown = fills && asset ? { ...fills, value: fills.value.filter((f) => f.symbol.split('-').includes(asset)) } : fills;
   // Newest first, as the rest of Activity reads.
   const sorted = shown ? { ...shown, value: [...shown.value].sort((a, b) => b.filledAt.localeCompare(a.filledAt)) } : null;
-  return <VenueFillsTable fills={sorted} test={test} withTotal orders={orderMap} groupByOrder />;
+  const rows = sorted?.value ?? [];
+  return (
+    <>
+      <CsvExport kind="trades" count={rows.length} make={() => tradesCsv(rows)} />
+      <VenueFillsTable fills={sorted} test={test} withTotal orders={orderMap} groupByOrder />
+    </>
+  );
 }
 
 export function OrdersPanel() {

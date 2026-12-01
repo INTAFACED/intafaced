@@ -111,7 +111,7 @@ fn order(id: &str, account: &str, side: Side, qty: &str, price: &str) -> EngineO
 
 fn copy_journal(engine: &MatchingEngine) -> MemoryJournal {
     let mut journal = MemoryJournal::new();
-    for r in engine.journal().read() {
+    for r in engine.journal().read().unwrap() {
         journal.append(&JournalCommand(r.0.clone())).unwrap();
     }
     journal
@@ -188,6 +188,7 @@ fn journal_kinds(engine: &MatchingEngine, kind: &str) -> Vec<Json> {
     engine
         .journal()
         .read()
+        .unwrap()
         .iter()
         .filter(|r| r.kind() == Some(kind))
         .map(|r| r.0.clone())
@@ -678,7 +679,7 @@ fn opens_an_unchanged_book_when_every_resting_hold_covers_the_remaining_size() {
 
 fn copy_journal_of(journal: &MemoryJournal) -> MemoryJournal {
     let mut copy = MemoryJournal::new();
-    for r in journal.read() {
+    for r in journal.read().unwrap() {
         copy.append(&JournalCommand(r.0.clone())).unwrap();
     }
     copy

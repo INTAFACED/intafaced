@@ -967,15 +967,28 @@ pub fn list_runs(store: &Store, input: &Json) -> Result<Json, ControlError> {
 
 // ── the book a run reads ──────────────────────────────────────────────────────────────────────────────────────────
 
+/// `committedBy(readAt)`: the transaction `t` is in the sequence prefix committed by the instant bound as `$<param>`
+/// (ISO text): every `seq` before the first one posted after it. `posted_at` is the posting process's clock, which may
+/// run backwards between two posts; `seq` is the commit order, so a snapshot is a prefix, never a set of rows picked by
+/// their own clocks (#11657; the chain walk in `reconcile.rs` and the restore watermark in `ops_reads.rs` take the same
+/// cut). The cut is uncorrelated, so Postgres reads it once per statement.
+pub fn committed_by(param: usize) -> String {
+    format!(
+        "t.seq < COALESCE((SELECT MIN(seq) FROM ledger_tx WHERE posted_at > ${param}::text::timestamptz),
+                          9223372036854775807)"
+    )
+}
+
 /// `existedAt(sql, readAt)`: in the set at the instant bound as `$<param>` (ISO text): created by then on the database
-/// clock, or holding an entry posted by then on the posting clock. The posted side is one uncorrelated `IN`, which
-/// Postgres hashes once, never a per-account `EXISTS` (issue #8044).
+/// clock, or holding an entry in the sequence prefix committed by then ([`committed_by`]). The posted side is one
+/// uncorrelated `IN`, which Postgres hashes once, never a per-account `EXISTS` (issue #8044).
 pub fn existed_at(param: usize) -> String {
     format!(
         "(created_at <= ${param}::text::timestamptz OR id IN (
            SELECT e.account_id FROM ledger_entries e JOIN ledger_tx t ON t.id = e.tx_id
-            WHERE t.posted_at <= ${param}::text::timestamptz
-         ))"
+            WHERE {}
+         ))",
+        committed_by(param)
     )
 }
 
@@ -1142,11 +1155,14 @@ fn balances_at(
     }
     let rows = c
         .query(
-            "SELECT DISTINCT ON (e.account_id) e.account_id::text, e.balance_after::text
-               FROM ledger_entries e
-               JOIN ledger_tx t ON t.id = e.tx_id
-              WHERE e.account_id = ANY($1::text[]::uuid[]) AND t.posted_at <= $2::text::timestamptz
-              ORDER BY e.account_id, e.id DESC",
+            &format!(
+                "SELECT DISTINCT ON (e.account_id) e.account_id::text, e.balance_after::text
+                   FROM ledger_entries e
+                   JOIN ledger_tx t ON t.id = e.tx_id
+                  WHERE e.account_id = ANY($1::text[]::uuid[]) AND {}
+                  ORDER BY e.account_id, e.id DESC",
+                committed_by(2)
+            ),
             &[&ids, &read_at],
         )
         .map_err(|e| e.to_string())?;
@@ -1178,13 +1194,16 @@ fn replayed_at(
     }
     let rows = c
         .query(
-            "SELECT e.account_id::text,
-                    COALESCE(SUM(CASE WHEN e.direction = 'debit' THEN e.amount ELSE -e.amount END), 0)::text
-               FROM ledger_entries e
-               JOIN ledger_tx t ON t.id = e.tx_id
-              WHERE e.account_id = ANY($1::text[]::uuid[])
-                AND ($2::text IS NULL OR t.posted_at <= $2::text::timestamptz)
-              GROUP BY e.account_id",
+            &format!(
+                "SELECT e.account_id::text,
+                        COALESCE(SUM(CASE WHEN e.direction = 'debit' THEN e.amount ELSE -e.amount END), 0)::text
+                   FROM ledger_entries e
+                   JOIN ledger_tx t ON t.id = e.tx_id
+                  WHERE e.account_id = ANY($1::text[]::uuid[])
+                    AND ($2::text IS NULL OR {})
+                  GROUP BY e.account_id",
+                committed_by(2)
+            ),
             &[&ids, &read_at],
         )
         .map_err(|e| e.to_string())?;
@@ -2434,11 +2453,7 @@ fn run_scheduled_period(
         iso(bounds.start)
     );
     if let Some((existing, _)) = existing_run(store, &operation_id)? {
-        // A terminal row is done; a started one is a crash between open and finish: resume it.
-        if existing.status == "started" {
-            resume_scheduled(store, row, &existing, sources)?;
-        }
-        return Ok(());
+        return adopt_scheduled(store, row, &existing, sources);
     }
     let actor = Actor {
         actor_id: SCHEDULED_ACTOR.to_owned(),
@@ -2450,20 +2465,19 @@ fn run_scheduled_period(
         .filter(|m| !schema::js_trim(m).is_empty());
     let Some(margin) = margin else {
         let fp = fingerprint(&row.id, &iso(due), "unset", SCHEDULED_REASON);
-        let opened = open_run(
-            store,
-            row,
-            &Opening {
-                actor: &actor,
-                reason: SCHEDULED_REASON,
-                operation_id: &operation_id,
-                fingerprint: &fp,
-                as_of: due,
-                read_at: due,
-                margin: "unset",
-                period: bounds,
-            },
-        )?;
+        let opening = Opening {
+            actor: &actor,
+            reason: SCHEDULED_REASON,
+            operation_id: &operation_id,
+            fingerprint: &fp,
+            as_of: due,
+            read_at: due,
+            margin: "unset",
+            period: bounds,
+        };
+        let Some(opened) = open_scheduled(store, row, &opening, sources)? else {
+            return Ok(());
+        };
         finish_run(store, &opened.id, &margin_error(&iso(due)), &[])?;
         return Ok(());
     };
@@ -2477,21 +2491,54 @@ fn run_scheduled_period(
         schedule::read_instant(due, margin)?
     };
     let fp = fingerprint(&row.id, &iso(due), margin, SCHEDULED_REASON);
-    let opened = open_run(
-        store,
-        row,
-        &Opening {
-            actor: &actor,
-            reason: SCHEDULED_REASON,
-            operation_id: &operation_id,
-            fingerprint: &fp,
-            as_of: due,
-            read_at,
-            margin,
-            period: bounds,
-        },
-    )?;
+    let opening = Opening {
+        actor: &actor,
+        reason: SCHEDULED_REASON,
+        operation_id: &operation_id,
+        fingerprint: &fp,
+        as_of: due,
+        read_at,
+        margin,
+        period: bounds,
+    };
+    let Some(opened) = open_scheduled(store, row, &opening, sources)? else {
+        return Ok(());
+    };
     resume_run(store, row, &opened, sources, items_rail.is_none())?;
+    Ok(())
+}
+
+/// A scheduled period's row, opened by this tick; `None` when another replica's tick opened it first (the unique
+/// operation id refused this insert) and its row was adopted, as the operator path `run` adopts a raced run.
+fn open_scheduled(
+    store: &Store,
+    row: &ControlRow,
+    opening: &Opening<'_>,
+    sources: &dyn Sources,
+) -> Result<Option<RunRow>, ControlError> {
+    match open_run(store, row, opening) {
+        Ok(opened) => Ok(Some(opened)),
+        Err(ControlError::Store(e)) if e.code.as_deref() == Some("23505") => {
+            match existing_run(store, opening.operation_id)? {
+                Some((raced, _)) => adopt_scheduled(store, row, &raced, sources).map(|()| None),
+                None => Err(ControlError::Store(e)),
+            }
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// A period's stored row: a terminal row is done; a started one is a crash between open and finish, or a peer
+/// replica's run in flight: finishing it is guarded on `started`, so whichever finish lands first stands.
+fn adopt_scheduled(
+    store: &Store,
+    row: &ControlRow,
+    existing: &RunRow,
+    sources: &dyn Sources,
+) -> Result<(), ControlError> {
+    if existing.status == "started" {
+        resume_scheduled(store, row, existing, sources)?;
+    }
     Ok(())
 }
 

@@ -1334,3 +1334,58 @@ fn a_rail_whose_answer_is_lost_keeps_the_post_and_the_retry_submits_the_same_pay
     assert_eq!((b.ledger.transfers(), rail.submits()), (1, 2));
     assert_eq!(b.ledger.main(USER), amt("90"));
 }
+
+/// #10267: a page's cursor holds its last bill's time to the millisecond, so an older bill in that same millisecond is
+/// the next page's first row, never skipped.
+#[test]
+fn the_bills_cursor_keeps_older_bills_in_the_same_millisecond() {
+    let Some(b) = mount(Mount::default()) else {
+        return;
+    };
+    let space = b.funded(USER);
+    for key in ["bill-ms-01", "bill-ms-02"] {
+        assert_eq!(
+            b.call(USER, WRITE, "bills.pay", &pay_input(key, "10", &space))
+                .cause(),
+            "bank.bills_psp_unset"
+        );
+    }
+    let mut sql = b._db.client();
+    for (key, stamp) in [
+        ("bill-ms-01", "2026-11-20T12:00:00.123100Z"),
+        ("bill-ms-02", "2026-11-20T12:00:00.123900Z"),
+    ] {
+        let n = sql
+            .execute(
+                "UPDATE bank.bill_payments SET created_at = $2::text::timestamptz
+                  WHERE user_id = $1 AND idempotency_key = $3",
+                &[&USER, &stamp, &key],
+            )
+            .unwrap();
+        assert_eq!(n, 1);
+    }
+    let ids = |page: &Json| match page.get("items") {
+        Some(Json::Array(rows)) => rows.iter().map(|r| s(r, "id")).collect::<Vec<_>>(),
+        _ => panic!("{}", page.compact()),
+    };
+    let first = b.call(USER, WRITE, "bills.list", r#"{"limit":1}"#).data();
+    let cursor = s(&first, "nextCursor");
+    let second = b
+        .call(
+            USER,
+            WRITE,
+            "bills.list",
+            &format!(r#"{{"limit":1,"cursor":"{cursor}"}}"#),
+        )
+        .data();
+    let mut both = ids(&first);
+    both.extend(ids(&second));
+    assert_eq!(
+        both.len(),
+        2,
+        "{} then {}",
+        first.compact(),
+        second.compact()
+    );
+    assert_ne!(both[0], both[1]);
+}

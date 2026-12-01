@@ -43,6 +43,10 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, vendorKeys }) => ({
     ...(process.env.LOCAL_STACK_PAY_WEBHOOK_OVERLAP_MAX === 'off' ? {} : { PAY_WEBHOOK_SECRET_OVERLAP_MAX_SECONDS: '600' }),
     // The retry policy: retries 5, 10 and 20 seconds apart, short enough for a journey to watch (#7, #10). Blank sends nothing.
     ...(process.env.LOCAL_STACK_PAY_WEBHOOK_RETRY_POLICY === 'off' ? {} : { PAY_WEBHOOK_RETRY_SCHEDULE_SECONDS: '5,10,20' }),
+    // The TEST age door (packages/service-kit test-age.ts): a journey runs a waiting webhook delivery's claim lease down to
+    // its last seconds instead of waiting it out (J-developer-10 #8). svc-pay refuses to start with it outside APP_ENV dev or
+    // test or under NODE_ENV=production.
+    TEST_AGE_DOOR: 'on',
     // Resend and recover reach back 7 days; `LOCAL_STACK_PAY_WEBHOOK_RESEND_WINDOW=<seconds>` shortens it for a restart (#10).
     PAY_WEBHOOK_RESEND_WINDOW_SECONDS: /^[1-9][0-9]*$/.test(process.env.LOCAL_STACK_PAY_WEBHOOK_RESEND_WINDOW ?? '')
       ? process.env.LOCAL_STACK_PAY_WEBHOOK_RESEND_WINDOW

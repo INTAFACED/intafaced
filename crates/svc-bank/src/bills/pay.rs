@@ -986,6 +986,7 @@ fn page(
     cursor: Option<&str>,
 ) -> Result<(Vec<Bill>, Option<String>), Refusal> {
     let cursor = cursor.map(decode_cursor).transpose()?;
+    // The cursor holds its row's time to the millisecond, so the page is keyed on that millisecond (#10267).
     let rows = with(d.store(), |c| {
         let after = cursor.as_ref().map(|(t, _)| t.0);
         let after_id = cursor.as_ref().map(|(_, id)| id.as_str());
@@ -993,8 +994,8 @@ fn page(
             &format!(
                 "SELECT {} FROM bank.bill_payments \
                   WHERE {filter} \
-                    AND ($3::int8 IS NULL OR (created_at, id) < ({}, $4::text::uuid)) \
-                  ORDER BY created_at DESC, id DESC LIMIT $5",
+                    AND ($3::int8 IS NULL OR (date_trunc('milliseconds', created_at), id) < ({}, $4::text::uuid)) \
+                  ORDER BY date_trunc('milliseconds', created_at) DESC, id DESC LIMIT $5",
                 bill_cols(),
                 at("$3")
             ),

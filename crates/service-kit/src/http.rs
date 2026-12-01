@@ -45,6 +45,9 @@ pub trait Fetch: Send + Sync {
     fn fetch(&self, req: &HttpRequest) -> Result<HttpResponse, FetchError>;
 }
 
+/// The Fetch standard's redirect statuses: the ones `redirect: 'error'` turns into a network error.
+const REDIRECT_STATUSES: [u16; 5] = [301, 302, 303, 307, 308];
+
 /// undici's own limits when no signal is set: five minutes for the headers and five for the body.
 const UNDICI_DEFAULT: Duration = Duration::from_secs(300);
 
@@ -97,10 +100,17 @@ impl Fetch for UreqFetch {
                 .timeout_recv_body(Some(UNDICI_DEFAULT)),
         };
         if req.refuse_redirect {
-            config = config.max_redirects(0).max_redirects_will_error(true);
+            // ureq 3 hands back the redirect itself with `max_redirects(0)`, error flag or not (#10069), so the status
+            // is checked here: `fetch` with `redirect: 'error'` throws on every redirect status the standard names.
+            config = config.max_redirects(0);
         }
         let mut response = self.agent.run(config.build()).map_err(failed)?;
         let status = response.status().as_u16();
+        if req.refuse_redirect && REDIRECT_STATUSES.contains(&status) {
+            return Err(FetchError {
+                message: FETCH_FAILED.to_owned(),
+            });
+        }
         let bytes = response
             .body_mut()
             .with_config()

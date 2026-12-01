@@ -20,6 +20,7 @@ import {
   IDENTITY_ACCOUNT_SAFETY_SET_LOCATION_CONSENT,
 } from '@intafaced/contracts/identity-account-procedures';
 import { callAs, type AppProcedure } from '../../../shared/api';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * Lost phone or compromised account (BK-safe-01, J-bank-18 #4), on the flow template. From the bank: the ordered steps
@@ -298,7 +299,7 @@ export function LostPhoneRoom() {
               <div data-testid="lost-phone__signals">
                 {location.changedAt ? (
                   <p>
-                    {t('locationSince')} <time dateTime={location.changedAt}>{new Date(location.changedAt).toLocaleString()}</time>
+                    {t('locationSince')} <time dateTime={location.changedAt}>{localeDateTime(new Date(location.changedAt))}</time>
                   </p>
                 ) : null}
                 <h3>{t('locationSignals')}</h3>
@@ -308,7 +309,7 @@ export function LostPhoneRoom() {
                   <ul>
                     {location.signals.map((s) => (
                       <li key={s.at} data-testid="lost-phone__signal" data-region={s.region}>
-                        {s.region} · <time dateTime={s.at}>{new Date(s.at).toLocaleString()}</time>
+                        {s.region} · <time dateTime={s.at}>{localeDateTime(new Date(s.at))}</time>
                       </li>
                     ))}
                   </ul>

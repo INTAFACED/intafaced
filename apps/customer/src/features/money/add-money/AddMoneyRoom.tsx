@@ -636,14 +636,11 @@ export function AddMoneyRoom() {
       title={t('title')}
       description={t('description')}
       state={READY}
+      section={<BankTabs />}
       step={
-        <div className="lt-stack">
-          <BankTabs />
-          {/* The browser wallet's connection, so a purchase can be delivered straight to it (J-dex-protocol-05 #4). */}
-          <WalletProvider>
-            <AddMoney />
-          </WalletProvider>
-        </div>
+        <WalletProvider>
+          <AddMoney />
+        </WalletProvider>
       }
     />
   );

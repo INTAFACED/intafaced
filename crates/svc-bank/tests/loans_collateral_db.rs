@@ -1113,3 +1113,156 @@ fn open_with_a_mark_posts_lock_then_draw_no_invented_rate() {
     assert_eq!(k.ledger.available(BORROWER, "USDT"), "5000");
     assert_eq!(k.ledger.available(BORROWER, "BTC"), "0");
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// #11801: a named release and a closing release on the same loan at once.
+
+/// Run `closing` on its own thread while a named release's claim of 0.1 is in flight under the loan row lock (its row
+/// written at MAX+1, not yet committed). The claim commits only once `closing` is seen waiting on a lock, so the race is
+/// exercised every time. Returns the named release's id, its sequence and what `closing` answered.
+fn beside_a_named_release_in_flight<T: Send>(
+    k: &Kit,
+    l: &model::Loan,
+    closing: impl FnOnce() -> T + Send,
+) -> (String, i32, T) {
+    let named = uuid();
+    let mut c = k.db.client();
+    let mut tx = c.transaction().unwrap();
+    tx.execute(
+        "SELECT id FROM bank.loans WHERE id = $1::text::uuid FOR UPDATE",
+        &[&l.id],
+    )
+    .unwrap();
+    let seq: i32 = tx
+        .query_one(
+            "SELECT COALESCE(MAX(sequence) + 1, 0) FROM bank.loan_collateral_events WHERE loan_id = $1::text::uuid",
+            &[&l.id],
+        )
+        .unwrap()
+        .get(0);
+    tx.execute(
+        "INSERT INTO bank.loan_collateral_events (id, loan_id, sequence, direction, amount)
+         VALUES ($1::text::uuid, $2::text::uuid, $3, 'release', 0.1)",
+        &[&named, &l.id, &seq],
+    )
+    .unwrap();
+    let answer = std::thread::scope(|sc| {
+        let h = sc.spawn(closing);
+        let waiting = (0..200).any(|_| {
+            std::thread::sleep(Duration::from_millis(25));
+            k.count(
+                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+            ) > 0
+        });
+        assert!(waiting, "the closing release never waited on the loan lock");
+        tx.commit().unwrap();
+        h.join().unwrap()
+    });
+    (named, seq, answer)
+}
+
+/// The release rows of a loan: id, sequence, amount, status, ledger tx.
+fn release_rows(k: &Kit, loan_id: &str) -> Vec<Vec<Option<String>>> {
+    k.rows(&format!(
+        "SELECT id::text, sequence::text, amount::text, status::text, ledger_tx_id
+           FROM bank.loan_collateral_events WHERE loan_id = '{loan_id}' AND direction = 'release' ORDER BY sequence"
+    ))
+}
+
+/// A closing release of what is free beside the in-flight named release waits for the lock and takes the next
+/// sequence: it never lands on the named release's sequence, never adopts its row, and never raises 23505.
+#[test]
+fn a_closing_release_beside_a_named_release_in_flight_takes_the_next_sequence_and_its_own_row() {
+    let Some(k) = kit() else { return };
+    let l = seed_open(&k, k.now, "3", "1").loan;
+    let free = k.d(|d| service::collateral_of(d, &l)).unwrap() - amt("0.1");
+    let store = wide_store(&k);
+    let (named, seq, closing) = beside_a_named_release_in_flight(&k, &l, || {
+        deps_on(&k, &store, &k.ledger, k.now, |d| {
+            service::release_collateral_closing(d, &l, free)
+        })
+    });
+    let closing_tx = closing.unwrap();
+    let rows = release_rows(&k, &l.id);
+    let seq_text = seq.to_string();
+    let next_text = (seq + 1).to_string();
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    // The named release's row is untouched: still its own, pending, with no tx.
+    assert_eq!(rows[0][0].as_deref(), Some(named.as_str()));
+    assert_eq!(rows[0][1].as_deref(), Some(seq_text.as_str()));
+    assert_eq!(amt(rows[0][2].as_deref().unwrap()), amt("0.1"));
+    assert_eq!(rows[0][3].as_deref(), Some("pending"));
+    assert_eq!(rows[0][4], None);
+    // The closing release has its own row at the next sequence, for what was free, settled with its tx.
+    assert_eq!(rows[1][1].as_deref(), Some(next_text.as_str()));
+    assert_eq!(amt(rows[1][2].as_deref().unwrap()), free);
+    assert_eq!(rows[1][3].as_deref(), Some("settled"));
+    assert_eq!(rows[1][4].as_deref(), Some(closing_tx.as_str()));
+    let posts = k.ledger.posts("loanCollateralRelease");
+    assert_eq!(posts.len(), 1);
+    assert!(
+        posts[0].key.ends_with(&format!(":{next_text}")),
+        "{}",
+        posts[0].key
+    );
+}
+
+/// A closing release of everything the ledger held, beside the in-flight named release that reserved 0.1 of it,
+/// refuses `bank.loan_collateral_short` once it has the lock: it writes no row and posts nothing.
+#[test]
+fn a_closing_release_of_all_held_beside_a_named_release_in_flight_refuses_collateral_short_and_posts_nothing()
+ {
+    let Some(k) = kit() else { return };
+    let l = seed_open(&k, k.now, "3", "1").loan;
+    let held = k.d(|d| service::collateral_of(d, &l)).unwrap();
+    let store = wide_store(&k);
+    let (named, _, closing) = beside_a_named_release_in_flight(&k, &l, || {
+        deps_on(&k, &store, &k.ledger, k.now, |d| {
+            service::release_collateral_closing(d, &l, held)
+        })
+    });
+    assert_eq!(code(&closing.err().unwrap()), "bank.loan_collateral_short");
+    let rows = release_rows(&k, &l.id);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0][0].as_deref(), Some(named.as_str()));
+    assert_eq!(rows[0][3].as_deref(), Some("pending"));
+    assert!(k.ledger.posts("loanCollateralRelease").is_empty());
+    assert_eq!(k.d(|d| service::collateral_of(d, &l)).unwrap(), held);
+}
+
+/// Two closing releases of everything held, at once on the same loan: one posts, the other refuses
+/// `bank.loan_collateral_short`; one release row, one `loanCollateralRelease`, and the pot is empty, not overdrawn.
+#[test]
+fn two_closing_releases_at_once_one_posts_the_other_refuses_collateral_short() {
+    let Some(k) = kit() else { return };
+    let l = seed_open(&k, k.now, "3", "1").loan;
+    let held = k.d(|d| service::collateral_of(d, &l)).unwrap();
+    let store = wide_store(&k);
+    let answers: Vec<Result<String, Refusal>> = std::thread::scope(|sc| {
+        let hs: Vec<_> = (0..2)
+            .map(|_| {
+                sc.spawn(|| {
+                    deps_on(&k, &store, &k.ledger, k.now, |d| {
+                        service::release_collateral_closing(d, &l, held)
+                    })
+                })
+            })
+            .collect();
+        hs.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    let posted = answers.iter().filter(|a| a.is_ok()).count();
+    assert_eq!(posted, 1, "{answers:?}");
+    let refused: Vec<String> = answers
+        .iter()
+        .filter_map(|a| a.as_ref().err().map(code))
+        .collect();
+    assert_eq!(refused, vec!["bank.loan_collateral_short".to_owned()]);
+    let rows = release_rows(&k, &l.id);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(rows[0][3].as_deref(), Some("settled"));
+    assert_eq!(k.ledger.posts("loanCollateralRelease").len(), 1);
+    assert_eq!(
+        k.d(|d| service::collateral_of(d, &l)).unwrap(),
+        Amount::ZERO
+    );
+}

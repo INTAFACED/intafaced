@@ -339,6 +339,30 @@ describe.runIf(Boolean(url))('durable identity operation decisions', () => {
     expect(await decisions.decide(cancel(bound), 'svc-trade')).toEqual(admitted);
   });
 
+  it('refuses fresh admission on a frozen sub-account as currentAuthority does, keeps an earlier grant, and grants again once unfrozen (#10101)', async () => {
+    const subId = randomUUID();
+    const userId = target.principal!.userId;
+    await db.sql`INSERT INTO sub_accounts(id,parent_user_id,label) VALUES (${subId},${userId},'Paused partition')`;
+    const onSub = (): IdentityOperationIntent => ({
+      ...intent(),
+      authority: {
+        kind: 'credential',
+        subject: { userId, credential: { kind: 'session', sessionId: target.principal!.sid }, subAccountId: subId },
+      },
+    });
+    const earlier = onSub();
+    const admitted = await decisions.decide(grant(earlier), 'svc-trade');
+    expect(admitted).toMatchObject({ status: 'granted' });
+    await db.sql`UPDATE sub_accounts SET frozen=1 WHERE id=${subId}`;
+    const during = onSub();
+    const subject = during.authority.kind === 'credential' ? during.authority.subject : null;
+    expect(await controls.currentAuthority(subject!)).toMatchObject({ status: 'denied', code: 'auth.sub_account_denied' });
+    expect(await decisions.decide(grant(during), 'svc-trade')).toMatchObject({ status: 'cancelled', code: 'auth.sub_account_denied' });
+    expect(await decisions.decide(cancel(earlier), 'svc-trade')).toEqual(admitted);
+    await db.sql`UPDATE sub_accounts SET frozen=0 WHERE id=${subId}`;
+    expect(await decisions.decide(grant(onSub()), 'svc-trade')).toMatchObject({ status: 'granted' });
+  });
+
   it('hosted merchant policy still requires the real active identity', async () => {
     const input: IdentityOperationIntent = {
       businessId: randomUUID(),

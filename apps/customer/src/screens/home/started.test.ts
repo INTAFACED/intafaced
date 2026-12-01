@@ -67,11 +67,28 @@ describe('Get started: each step reads real answers', () => {
     expect(depositStatus({ state: 'read', accounts: [null, account('25')] })).toBe('done');
   });
 
+  const noAccount = { state: 'read', accounts: [] } as const;
   it('first trade: one trade line anywhere in the history is done; none is not yet; unread is never done', () => {
-    expect(tradeStatus('found')).toBe('done');
-    expect(tradeStatus('none')).toBe('todo');
-    expect(tradeStatus('loading')).toBe('checking');
-    expect(tradeStatus('failed')).toBe('unknown');
+    expect(tradeStatus('found', noAccount)).toBe('done');
+    expect(tradeStatus('none', noAccount)).toBe('todo');
+    expect(tradeStatus('loading', noAccount)).toBe('checking');
+    expect(tradeStatus('failed', noAccount)).toBe('unknown');
+  });
+
+  it('first trade: a fill the venue reports on a trading account is done, though the history holds no trade line', () => {
+    expect(tradeStatus('none', { state: 'read', accounts: [false, true] })).toBe('done');
+    // A fill the venue reports counts even while the history can't be read, or another account went unanswered.
+    expect(tradeStatus('failed', { state: 'read', accounts: [true] })).toBe('done');
+    expect(tradeStatus('loading', { state: 'read', accounts: [null, true] })).toBe('done');
+    expect(tradeStatus('found', { state: 'unread' })).toBe('done');
+    // Every account read with no fill, and no trade line, is to do.
+    expect(tradeStatus('none', { state: 'read', accounts: [false, false] })).toBe('todo');
+  });
+
+  it('first trade: a venue that gave no answer is unknown, never done and never to do; waiting is "checking"', () => {
+    expect(tradeStatus('none', { state: 'loading' })).toBe('checking');
+    expect(tradeStatus('none', { state: 'unread' })).toBe('unknown');
+    expect(tradeStatus('none', { state: 'read', accounts: [false, null] })).toBe('unknown');
   });
 });
 

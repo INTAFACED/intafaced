@@ -372,11 +372,17 @@ struct Bank {
     owner: Owner,
 }
 
+/// The custodial layer, kept and switched on: this suite proves its posts (AGENTS.md floor 1).
 fn partner_wiring() -> PartnerWiring {
+    partner_wiring_at("on")
+}
+
+/// The wiring with `LEDGER_CUSTODY_LAYER` as given.
+fn partner_wiring_at(custody_layer: &str) -> PartnerWiring {
     PartnerWiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(Open),
-        custody_layer: "off".to_owned(),
+        custody_layer: custody_layer.to_owned(),
         cash_legs: None,
         pay_in: None,
     }
@@ -661,7 +667,18 @@ fn run_at(b: &Bank, now: &str, limit: i64) -> Json {
 
 /// `runDueTransfers({ now, limit, maxCatchUp })`: the bound the door does not take.
 fn run_bounded(b: &Bank, now: &str, limit: f64, max_catch_up: i64) -> schedules::RunReport {
-    let partner = partner_wiring();
+    run_bounded_at(b, now, limit, max_catch_up, "on")
+}
+
+/// [`run_bounded`] with `LEDGER_CUSTODY_LAYER` as given.
+fn run_bounded_at(
+    b: &Bank,
+    now: &str,
+    limit: f64,
+    max_catch_up: i64,
+    custody_layer: &str,
+) -> schedules::RunReport {
+    let partner = partner_wiring_at(custody_layer);
     let spaces = spaces_wiring(&b.ledger);
     let w = transfers_wiring(&b.identity, &b.owner);
     let store = b.store();
@@ -2748,4 +2765,27 @@ fn ops_run_due_transfers_refuses_a_blank_limit_and_the_switched_off_flag_before_
         (list.0, list.code()),
         (400, "bank.schedules_list_limit_unset".to_owned())
     );
+}
+
+#[test]
+fn with_the_custody_layer_off_an_occurrence_is_rejected_no_partner_bank_before_svc_ledger_and_never_retried()
+ {
+    let Some(b) = bank() else { return };
+    let (_, rent, id) = standing_order(&b, "100", "monthly", "2026-01-01T09:00:00Z");
+    b.ledger.fund(USER_A, "USDT", "500");
+    let posts = b.ledger.posts();
+    let report = run_bounded_at(&b, "2026-01-01T10:00:00Z", 200.0, 12, "off");
+    assert_eq!((report.rejected, report.settled), (1, 0));
+    assert_eq!(b.ledger.posts(), posts, "nothing may reach svc-ledger");
+    assert_eq!(b.ledger.pot(&rent), "0");
+    assert_eq!(b.ledger.available(USER_A), "500");
+    let ex = executions(&b, USER_A, &id);
+    assert_eq!(
+        (text(&ex[0], "status"), text(&ex[0], "rejectionCode")),
+        ("rejected".to_owned(), "bank.no_partner_bank".to_owned())
+    );
+    // A rejected occurrence is final: a later pass with the layer on never makes it up.
+    let again = run_bounded_at(&b, "2026-01-01T11:00:00Z", 200.0, 12, "on");
+    assert_eq!((again.rejected, again.settled), (0, 0));
+    assert_eq!(b.ledger.posts(), posts);
 }

@@ -182,6 +182,13 @@ const schema = serviceEnvSchema
       TURNKEY_API_PUBLIC_KEY: z.string().max(200).optional(),
       TURNKEY_API_PRIVATE_KEY: z.string().max(200).optional(),
       /**
+       * Which accounts get their new wallet at the labelled TEST provider while the beta runs the owner's paid one
+       * (src/embedded-wallet/route.ts): `TEST:<email prefix>` the automated walkers sign up under, and `TEST:<email>` the
+       * one walker account opted in to the owner's provider. Blank: every account goes to the owner's provider.
+       */
+      IDENTITY_EMBEDDED_WALLET_WALKERS: z.string().max(80).optional(),
+      IDENTITY_EMBEDDED_WALLET_OWNER_WALK: z.string().max(420).optional(),
+      /**
        * Access-token signing keys for rotation: `id:secret,id2:secret2` (each secret at least 32 characters;
        * the id `legacy` is JWT_ACCESS_SECRET). Blank = no rotation possible; `authKeys.rotate` refuses.
        */
