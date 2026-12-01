@@ -10,6 +10,7 @@ import { watchlistsPreferenceSchema, savedScreensPreferenceSchema } from './watc
 import { tokenWatchlistPreferenceSchema, addressWatchesPreferenceSchema } from './protocol-watch-preferences.js';
 import { deskLayoutsPreferenceSchema } from './desk-layouts-preferences.js';
 import { chartTemplatesPreferenceSchema } from './chart-templates-preferences.js';
+import { deskSettingsPreferenceSchema } from './desk-settings-preferences.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
 /** The schemas svc-identity's records share, moved from the service so the records and every caller read one copy. */
@@ -461,6 +462,7 @@ export const preference = z.union([
   addressWatchesPreferenceSchema,
   deskLayoutsPreferenceSchema,
   chartTemplatesPreferenceSchema,
+  deskSettingsPreferenceSchema,
 ]);
 
 export const stored = z.literal('stored');
@@ -477,4 +479,5 @@ export const storedPreference = z.union([
   addressWatchesPreferenceSchema.extend({ outcome: stored }).strict(),
   deskLayoutsPreferenceSchema.extend({ outcome: stored }).strict(),
   chartTemplatesPreferenceSchema.extend({ outcome: stored }).strict(),
+  deskSettingsPreferenceSchema.extend({ outcome: stored }).strict(),
 ]);
