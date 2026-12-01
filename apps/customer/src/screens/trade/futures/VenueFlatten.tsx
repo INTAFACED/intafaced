@@ -5,7 +5,16 @@ import { draftId, keys, type VenueMarket, type VenueOrder, type VenuePosition } 
 import { outcomeText, useDeskSigning, useVenueApi, type RunAction } from '../../../features/trade/venue/VenueKit';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
-import { laterOf, legAnswer, planLegs, verdictOf, type FlattenLeg, type FlattenVerdict } from './flatten-logic';
+import {
+  cancelsGoneAreDone,
+  exitDoorKeysOf,
+  laterOf,
+  legAnswer,
+  planLegs,
+  verdictOf,
+  type FlattenLeg,
+  type FlattenVerdict,
+} from './flatten-logic';
 
 /** How long Flatten is held before it sends: long enough that a stray click never closes anything, and no longer. */
 const FLATTEN_HOLD_MS = 650;
@@ -65,6 +74,7 @@ export function FlattenHold({
   // same id instead of sending a new close (J-derivatives-33 Money: never resent blind).
   const unanswered = useRef(new Map<string, string>());
   const closeId = (p: VenuePosition) => `${p.symbol}:${p.side}:${p.size}`;
+  const exitDoorKeys = useRef(new Map<string, string>());
 
   const anything = positions.length > 0 || orders.length > 0;
   if (!anything && legs.length === 0) return null;
@@ -95,7 +105,7 @@ export function FlattenHold({
     };
     if (leg.kind === 'cancel') {
       const id = leg.order.venueClientOrderId!;
-      const key = heldKey(id);
+      const key = heldKey(id) ?? exitDoorKeys.current.get(id.toLowerCase());
       const tries = leg.tries + 1;
       const answer = key
         ? await run(
@@ -153,9 +163,10 @@ export function FlattenHold({
     });
   }
 
-  /** The venue's read once every leg is answered: the verdict, and the rooms read again. */
   async function settle() {
-    setVerdict(verdictOf(await readAccount()));
+    const read = await readAccount();
+    if (!('failed' in read)) show(cancelsGoneAreDone(live.current, read.orders));
+    setVerdict(verdictOf(read));
     onSettled();
   }
 
@@ -176,7 +187,8 @@ export function FlattenHold({
   const flatten = () =>
     guarded(async () => {
       // What to flatten, as the venue reads the account at the end of the hold; the desk's last read if that read fails.
-      const read = await readAccount();
+      const [read, exits] = await Promise.all([readAccount(), venue.protections(owner).catch(() => null)]);
+      if (exits?.ok) exitDoorKeys.current = exitDoorKeysOf(exits.data.protections);
       const nowOrders = 'failed' in read ? orders : read.orders;
       const nowPositions = 'failed' in read ? positions : read.positions;
       const draft = draftId();
