@@ -1,4 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
+import { useLeave } from '../../../shared/leave';
+import { useKept } from '../../../shared/kept';
+import { useResource } from '../../../shared/resource';
+import { keyOf } from '../../../shared/resource-key';
 import {
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_CHALLENGE,
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_POLICY,
@@ -23,8 +27,12 @@ type Outcome = { kind: 'sent' } | { kind: 'pending' } | { kind: 'failed' } | { k
 export function StatusSubscribe({ components }: { components: StatusPage['components'] }) {
   const { t } = statusSubscribeCopy.useCopy();
   const { api } = useDataEnv();
-  const [policy, setPolicy] = useState<Policy | null>(null);
-  const [policyFailed, setPolicyFailed] = useState(false);
+  const policyRead = useResource(
+    (): Promise<ApiResult<Policy>> => api.call(NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_POLICY, undefined),
+    `status-subscribe-policy:${keyOf(api)}`,
+  );
+  const policy = useKept(policyRead.resource.status === 'ready' ? policyRead.resource.data : null);
+  const policyFailed = policyRead.resource.status === 'failed';
   const [email, setEmail] = useState('');
   const [all, setAll] = useState(true);
   const [picked, setPicked] = useState<string[]>([]);
@@ -32,18 +40,7 @@ export function StatusSubscribe({ components }: { components: StatusPage['compon
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const abort = useRef<AbortController | null>(null);
 
-  async function loadPolicy() {
-    setPolicyFailed(false);
-    const answer = await api.call(NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_POLICY, undefined);
-    if (answer.ok) setPolicy(answer.data);
-    else setPolicyFailed(true);
-  }
-
-  useEffect(() => {
-    void loadPolicy();
-    return () => abort.current?.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api]);
+  useLeave(() => abort.current?.abort());
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -85,7 +82,7 @@ export function StatusSubscribe({ components }: { components: StatusPage['compon
       {policyFailed ? (
         <p role="alert">
           {t('policyFailed')}{' '}
-          <Button tone="quiet" onClick={() => void loadPolicy()}>
+          <Button tone="quiet" onClick={policyRead.reload}>
             {t('retry')}
           </Button>
         </p>

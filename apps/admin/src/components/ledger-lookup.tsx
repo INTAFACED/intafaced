@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import { formatWhen } from '@/lib/as-of';
 import { LedgerReversal } from '@/components/ledger-reversal';
 import { lookupQuery, lookupRefusal, type LedgerLookupAnswer, type LedgerLookupQuery, type LedgerTransaction } from '@/lib/ledger-lookup';
@@ -49,12 +50,11 @@ export function LedgerLookup({ initial = null, userId = null }: { initial?: Ledg
     }
   };
 
-  useEffect(() => {
+  useResource(async () => {
     if (opened.current || !initial) return;
     opened.current = true;
     void run('txId' in initial ? 'txId' : 'businessKey', 'txId' in initial ? initial.txId : initial.businessKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on opening
-  }, []);
+  }, 'ledger-lookup:opening');
 
   const follow = (nextMode: Mode, value: string) => {
     setMode(nextMode);

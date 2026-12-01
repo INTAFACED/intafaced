@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { recipes, type LedgerTx, type PostRequest } from '@intafaced/ledger-client';
 import { planCopyFeeShareSettle, copyFeeShareLedgerKeys } from './fee-share.js';
+import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 import {
   judgeSettlement,
   listSettlements,
@@ -68,7 +69,7 @@ function posted(s: StoredShareRow, amount = s.owed) {
     cappedLeaderShare: amount,
     skippedReason: null,
   });
-  return { sweep: tx(plan.sweep), payout: tx(plan.payout) };
+  return { sweep: tx(postRecipeRequest(plan.sweep).request), payout: tx(postRecipeRequest(plan.payout).request) };
 }
 
 const venueFee = (amount: bigint, assetId = 'USDT'): VenueBuilderFeeReport => ({

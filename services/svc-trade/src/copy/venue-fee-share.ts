@@ -38,12 +38,13 @@
 import {
   builderFeePayoutKey,
   earnedBuilderFeeKey,
+  formatAmount,
   mul,
-  recipes,
   type Amount,
   type LedgerClient,
   type LedgerTx,
 } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import type { UserVenueAccount, UserVenueFill } from '@intafaced/venue-contracts';
 import type { BuilderFeeClaimReader } from '../builder-fee/builder-fee-collect.js';
 import { attributeCopyFeeShare, type FeeShareAttribution } from './fee-share.js';
@@ -153,7 +154,8 @@ export interface VenueFeeShareStore {
 
 export interface VenueFeeShareDeps {
   readonly law: CopyFeeShareLaw;
-  readonly ledger: Pick<LedgerClient, 'post' | 'getTxByKey'>;
+  /** The ledger's `postRecipe` door (`feeShareBudgetFund`, `feeShareOwe`; the ledger builds each post) and the key read. */
+  readonly ledger: Pick<LedgerClient, 'getTxByKey'> & RecipePoster;
   readonly store: VenueFeeShareStore;
   /** Every fill of our venue copies, as the venue reports them. */
   readonly copyFills: () => Promise<readonly VenueCopyFill[]>;
@@ -276,15 +278,16 @@ export async function runVenueFeeShares(deps: VenueFeeShareDeps): Promise<VenueF
         );
         if (plan.status === 'posted') continue;
       }
-      const tx = await deps.ledger.post(
-        recipes.feeShareBudgetFund({
+      const tx = await deps.ledger.postRecipe({
+        recipe: 'feeShareBudgetFund',
+        input: {
           venueId,
           claimId: plan.claimId,
           assetId: plan.assetId,
-          claimAmount: plan.claimAmount,
-          amount: plan.amount,
-        }),
-      );
+          claimAmount: formatAmount(plan.claimAmount),
+          amount: formatAmount(plan.amount),
+        },
+      });
       await deps.store.markFundPosted(venueId, plan.claimId, tx.id);
       funded += 1;
     }
@@ -296,20 +299,21 @@ export async function runVenueFeeShares(deps: VenueFeeShareDeps): Promise<VenueF
   for (const row of await deps.store.owing()) {
     let tx: LedgerTx;
     try {
-      tx = await deps.ledger.post(
-        recipes.feeShareOwe({
+      tx = await deps.ledger.postRecipe({
+        recipe: 'feeShareOwe',
+        input: {
           venueId: row.venueId,
           venueAccount: row.venueAccount,
           fillId: row.venueFillId,
           recipient: { kind: LEAD_RECIPIENT_KIND, userId: row.leaderId },
           assetId: row.assetId,
-          feeEarned: row.feeEarned,
+          feeEarned: formatAmount(row.feeEarned),
           rate: { bps: row.appliedShareBps },
-          amount: row.amount,
+          amount: formatAmount(row.amount),
           // The lead is the only one a copied fill's fee is shared with (one row per fill), so nothing is shared before.
-          sharedSoFarOnFill: 0n,
-        }),
-      );
+          sharedSoFarOnFill: '0',
+        },
+      });
     } catch (err) {
       if (ledgerCode(err) === 'ledger.insufficient_funds') {
         budgetShort += 1;

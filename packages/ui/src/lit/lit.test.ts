@@ -87,17 +87,7 @@ describe('lit tokens: lit.ts and lit.css cannot drift', () => {
   });
 
   it('colour roles hold one value type in every skin (image roles are named in contracts)', () => {
-    const imageRoles = new Set([
-      'field',
-      'sheen',
-      'glass-bg',
-      'primary-bg',
-      'secondary-bg',
-      'key-bg',
-      'key-lit-bg',
-      'object-bg',
-      'object-spark-bg',
-    ]);
+    const imageRoles = new Set(['field', 'sheen', 'glass-bg', 'primary-bg', 'secondary-bg', 'object-bg', 'object-spark-bg']);
     const isImage = (x: string) => /gradient\(/.test(x);
     for (const r of roleNames) {
       if (imageRoles.has(r)) continue;
@@ -204,7 +194,7 @@ describe('lit tokens: contrast at the worst point (text sits on opaque surfaces)
 
   it('the focus ring is not a lit or selected colour, and is visible, in either scheme', () => {
     for (const m of [lit, { ...lit, ...litLight }]) {
-      for (const r of ['accent', 'accent-text', 'control-rim-active', 'key-lit-bg'] as const) expect(m.focus, r).not.toBe(m[r]);
+      for (const r of ['accent', 'accent-text', 'control-rim-active'] as const) expect(m.focus, r).not.toBe(m[r]);
       expect(contrast(m.focus, m['solid-bg'])).toBeGreaterThanOrEqual(3);
       expect(contrast(m.focus, m.page)).toBeGreaterThanOrEqual(3);
     }

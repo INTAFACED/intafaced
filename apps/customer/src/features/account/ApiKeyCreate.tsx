@@ -1,5 +1,5 @@
 // volt-room: /uc/safe/api-keys/new
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import type { ApiKeyCreateOutput, ApiKeyList, ApiKeyScopeEntry } from '@intafaced/contracts/api-keys';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -24,6 +24,8 @@ import {
   type Preset,
 } from './developer-keys-api';
 import { leaveTo } from '../../app/location';
+import { useMounted } from '../../shared/outside';
+import { useObjectUrls } from '../../shared/media-element';
 
 const PRESETS: readonly Preset[] = ['read', 'trade', 'lead', 'copy', 'custom'];
 const PRESET_LABEL: Record<Preset, ApiKeysPlainKey> = {
@@ -56,17 +58,15 @@ async function readForm(api: ReturnType<typeof useSession>['api'], signal: Abort
   return { ok: true, data: { keys: keys.data.keys, scopes: scopes.data.scopes, subaccounts: subaccounts.ok ? subaccounts.data : null } };
 }
 
+const plainText = (text: string) => new Blob([text], { type: 'text/plain' });
+
 /** The key, once: copy, download as an environment file, and a box to tick before the panel can close. */
 export function ShownOnce({ made, onDone }: { made: ApiKeyCreateOutput & { key: string }; onDone: () => void }) {
   const { t } = copy.useCopy();
   const [stored, setStored] = useState(false);
   const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
-  const [href, setHref] = useState<string | null>(null);
-  useEffect(() => {
-    const url = URL.createObjectURL(new Blob([environmentFile(made.key, made.signingSecret)], { type: 'text/plain' }));
-    setHref(url);
-    return () => URL.revokeObjectURL(url);
-  }, [made.key, made.signingSecret]);
+  const file = useMemo(() => [environmentFile(made.key, made.signingSecret)], [made.key, made.signingSecret]);
+  const [href] = useObjectUrls(file, plainText);
   return (
     <section className="lt-stack" data-testid="security__card" aria-labelledby="api-key-secret">
       <h2 id="api-key-secret">{t('createdTitle')}</h2>
@@ -140,13 +140,7 @@ export function ApiKeyCreate() {
   const [refusal, setRefusal] = useState<ApiKeysPlainKey | null>(null);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [made, setMade] = useState<(ApiKeyCreateOutput & { key: string }) | null>(null);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
 
   const back = (
     <a className="lt-link lt-link-alone" href="/uc/safe/api-keys">

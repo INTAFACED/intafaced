@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Tag } from '@intafaced/ui/lit';
 import type { ProtocolEmbeddedWalletRecord } from '@intafaced/contracts/protocol-embedded-wallet';
 import { tradingMarketsSchema } from '@intafaced/contracts/protocol-trading-session';
 import type { ApiClient, ApiResult } from '../../../shared/api';
+import { useWhenSet } from '../../../shared/outside';
 import { useResource } from '../../../shared/resource';
 import type { embeddedWalletCopy } from './embedded-wallet-copy';
 import type { ClientFailure, EmbeddedWalletClient } from './provider-client';
@@ -107,12 +108,12 @@ export function TradingSession(props: {
   const current: SessionView | null = read?.current ?? null;
   // Judged only against a real read of this sign-in's session: never while the door or the read is still loading.
   const use = read ? keyFor(current, held) : 'none';
-  useEffect(() => {
+  useWhenSet(JSON.stringify([use, userId, held?.address ?? null, current]), () => {
     if (starting.current && current?.agentAddress.toLowerCase() === starting.current) starting.current = null;
     if (use !== 'drop' || (held && held.address === starting.current)) return;
     dropKey(userId);
     setHeld(null);
-  }, [use, userId, held, current]);
+  });
 
   const venueName = doorReady?.venue.displayName ?? '';
   const spot =

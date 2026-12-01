@@ -746,6 +746,11 @@ The service checks these; the database enforces them regardless.
 - after `unfollow` is acknowledged, a new mirror or settlement cannot use the deleted envelope;
 - production SQL pins the advisory lock and guarded queries to one database connection, so the guarantee holds across service processes without exhausting the connection pool.
 
+Every fee-share post names its recipe on svc-ledger's `postRecipe` door and the ledger builds it: a settlement names
+`sweepFeesToRewards` then `rewardPay` (`copy/fee-share.ts`; `CopyService` takes the door as `feeSharePoster`, and without
+it every settlement refuses before anything is reserved), and the venue copy's run names `feeShareBudgetFund` then
+`feeShareOwe` (`copy/venue-fee-share.ts`). Neither holds a raw post.
+
 The public tRPC proof is `src/copy/router-mount.test.ts`. It blocks an in-flight ledger post/mirror claim, races the public kill/unfollow mutations against it, and proves the control waits before closing every later attempt. No §8 rate is supplied by production defaults; blank rates still refuse closed.
 
 ---

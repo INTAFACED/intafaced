@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import type { ProtocolSessionKey, ProtocolSessionsList } from '@intafaced/contracts/protocol-sessions';
 import { Button } from '@intafaced/ui/lit';
 import { DataTable, Dialog, EmptyState, Failure, Field, Panel } from '../volt/parts';
+import type { ApiResult } from '../../../shared/api';
 import { usePreferences } from '../../../shared/preferences';
-import { useResource } from '../../../shared/resource';
+import { useKept } from '../../../shared/kept';
+import { useTimeout, useWhenSet } from '../../../shared/outside';
+import { held, useResource } from '../../../shared/resource';
 import { useReveal } from '../../../shared/reveal';
 import { useApi } from '../../session';
 import { createProtocolApi, type RepresentationStatus } from '../api';
@@ -14,7 +17,7 @@ import { RepresentationPanel } from './RepresentationPanel';
 import { isFactoryUnset, toWei, utcTime } from './wallet-text';
 import { sessionCopy } from './session-copy';
 import { shortContract } from './transfer';
-import { useWallet, waitMined } from './WalletProvider';
+import { useWallet, waitMined, type MinedOutcome } from './WalletProvider';
 
 type Api = ReturnType<typeof createProtocolApi>;
 type T = ReturnType<typeof sessionCopy.forLocale>['t'];
@@ -143,11 +146,7 @@ function AccountSessions({ owner, account, api }: { owner: string; account: stri
   const [creating, setCreating] = useState(false);
   const [representation, setRepresentation] = useState<{ action: Action; status: RepresentationStatus } | null>(null);
   // A reload keeps showing the last list it had, so a key reads "Revoking" until the new read lands, never an empty table.
-  const [last, setLast] = useState<ProtocolSessionsList | null>(null);
-  useEffect(() => {
-    if (resource.status === 'ready') setLast(resource.data);
-  }, [resource]);
-  const data: ProtocolSessionsList | null = resource.status === 'ready' ? resource.data : last;
+  const data: ProtocolSessionsList | null = useKept(resource.status === 'ready' ? resource.data : null);
 
   /**
    * The call is built first, so a scope the service refuses is refused before anything is signed; then the representation
@@ -230,62 +229,65 @@ function AccountSessions({ owner, account, api }: { owner: string; account: stri
 
   // A sent call is followed until it is mined; then the list is read again until its block reaches the call's (the
   // service's node can be a block behind the wallet's). Until then the key reads "Revoking", never revoked (SAGA-2).
-  useEffect(() => {
-    const hash = pending?.hash;
-    if (!hash || pending.minedAt !== undefined) return;
-    let stopped = false;
-    void (async () => {
-      const mined = await waitMined(
+  const following = pending?.hash && pending.minedAt === undefined ? pending.hash : null;
+  const mined = useResource(
+    async (signal): Promise<ApiResult<{ hash: string; mined: MinedOutcome; minedAt: bigint | null }>> => {
+      if (!following) return held();
+      const outcome = await waitMined(
         (receipt) => wallet.read('eth_getTransactionReceipt', [receipt]),
-        hash,
+        following,
         FOLLOW_MS,
-        () => stopped,
+        () => signal.aborted,
       );
-      if (stopped) return;
-      if (mined.status === 'timeout') {
-        setPending(null);
-        return setProblem(t('notMined'));
-      }
-      if (mined.status === 'reverted') {
-        setPending(null);
-        return setProblem(t('reverted'));
-      }
       // A receipt without its block number is placed at the wallet's own head, never at block 0.
-      const minedAt = mined.blockNumber ?? BigInt(String(await wallet.read('eth_blockNumber', [])));
-      if (stopped) return;
-      setPending((now) => (now?.hash === hash ? { ...now, minedAt } : now));
-      reload();
-    })();
-    return () => {
-      stopped = true;
-    };
-    // Follows one call by its hash.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending?.hash]);
+      const minedAt =
+        outcome.status === 'success' ? (outcome.blockNumber ?? BigInt(String(await wallet.read('eth_blockNumber', [])))) : null;
+      return { ok: true, data: { hash: following, mined: outcome, minedAt } };
+    },
+    `wallet:sessions:mined:${following ?? ''}`,
+  );
+  useWhenSet(mined.resource.status === 'ready' ? mined.resource.data : null, ({ hash, mined: outcome, minedAt }) => {
+    if (outcome.status === 'timeout') {
+      setPending(null);
+      return setProblem(t('notMined'));
+    }
+    if (outcome.status === 'reverted' || minedAt === null) {
+      setPending(null);
+      return setProblem(t('reverted'));
+    }
+    setPending((now) => (now?.hash === hash ? { ...now, minedAt } : now));
+    reload();
+  });
 
-  useEffect(() => {
-    if (pending?.minedAt === undefined) return;
-    // A read that fails while catching up ends the wait with its own words, so no button stays disabled.
-    if (resource.status === 'failed') {
-      setPending(null);
-      return setProblem(t('notRead'));
-    }
-    if (resource.status !== 'ready' || !data) return;
-    if (BigInt(data.blockNumber) >= pending.minedAt) {
-      if (pending.target === 'grant') setNotice(t('granted'));
-      return setPending(null);
-    }
-    if (catchUp >= CATCH_UP_READS) {
-      setPending(null);
-      return setProblem(t('notRead'));
-    }
-    const timer = setTimeout(() => {
+  // A read that fails while catching up ends the wait with its own words, so no button stays disabled.
+  const catching =
+    pending?.minedAt === undefined
+      ? null
+      : resource.status === 'failed'
+        ? 'unread'
+        : resource.status !== 'ready' || !data
+          ? null
+          : BigInt(data.blockNumber) >= pending.minedAt
+            ? 'read'
+            : catchUp >= CATCH_UP_READS
+              ? 'late'
+              : 'waiting';
+  if (catching === 'read') {
+    if (pending?.target === 'grant') setNotice(t('granted'));
+    setPending(null);
+  }
+  if (catching === 'unread' || catching === 'late') {
+    setPending(null);
+    setProblem(t('notRead'));
+  }
+  useTimeout(
+    () => {
       setCatchUp((count) => count + 1);
       reload();
-    }, CATCH_UP_EVERY_MS);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending?.minedAt, resource.status, data?.blockNumber, catchUp]);
+    },
+    catching === 'waiting' ? CATCH_UP_EVERY_MS : null,
+    `${pending?.minedAt}:${resource.status}:${data?.blockNumber}:${catchUp}`,
+  );
 
   // The panic button works on the account itself, so it is offered whenever the account exists, whatever the list shows.
   const canRevokeAll = data?.deployed === true;

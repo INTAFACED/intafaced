@@ -39,7 +39,7 @@ export const modes = ['simple', 'pro'] as const;
 export type Mode = (typeof modes)[number];
 
 /**
- * Image roles (`field`, `glass-bg`, `primary-bg`, `secondary-bg`, `key-bg`, `key-lit-bg`, `object-bg`, `object-spark-bg`) hold a colour in the
+ * Image roles (`field`, `glass-bg`, `primary-bg`, `secondary-bg`, `object-bg`, `object-spark-bg`) hold a colour in the
  * flat skin and a gradient in the lit skin, so they are only ever used with the `background` shorthand. Every
  * other colour role is a plain colour in every skin. Shadow roles are `box-shadow` values.
  *
@@ -107,10 +107,6 @@ export const roles = {
   'secondary-bg': 'Secondary button (dark pill)',
   'secondary-fg': 'Text on the secondary button',
   'secondary-shadow': 'Shadow stack of the secondary button',
-  'key-bg': 'Action key (Add, Send, Buy...) at rest',
-  'key-shadow': 'Shadow stack of an action key',
-  'key-lit-bg': 'The one key that is the light',
-  'key-lit-shadow': 'Glow and wall of the lit key',
 
   // The money object (a card, a stack, a coin): the account drawn as a thing you hold, in both schemes.
   'object-bg': 'The money object face. Image role: use with the `background` shorthand only',
