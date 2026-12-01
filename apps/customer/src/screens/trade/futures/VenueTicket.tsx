@@ -1,5 +1,5 @@
 /** The futures desk's venue ticket: direction, type, size (typed or from risk), leverage, exits, the pre-trade checklist and Review. */
-import { useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { limitTimeInForce, useBalance, useDeskView } from './desk-view';
 import { DecimalInput, KeyValue, TextField } from '@intafaced/ui/lit/templates';
 import { Button, Checkbox, Field, Segmented, Select, Switch } from '@intafaced/ui/lit';
@@ -78,6 +78,13 @@ export interface TicketFill {
 }
 export interface TicketHandle {
   fill(side: 'buy' | 'sell', fill: TicketFill): void;
+  /**
+   * A trading key: the side and type on the ticket, a limit at the best price it meets (the ask to buy, the bid
+   * to sell), and the ticket's own review opened on the size it holds. It never sends: only the review's confirm does.
+   */
+  key(side: 'buy' | 'sell', type: 'market' | 'limit'): void;
+  /** Puts focus on the size field. */
+  focusSize(): void;
 }
 
 export function Ticket({
@@ -196,19 +203,21 @@ export function Ticket({
   // worst price (the bound it may fill at), so the loss at the stop is never more than the person typed. The fees are the
   // venue's published rates and our builder fee, on the way in and on the way out.
   const entry = type === 'limit' ? price.trim() || null : price.trim() || marketBound(side);
-  const sized = fromRisk
-    ? sizeFromRisk({
-        risk,
-        entry,
-        stop: stopLoss,
-        mark: market.mark.known ? market.mark.value : null,
-        lot: market.lotSize,
-        side,
-        fees: riskFees(market, status.builder?.feeBps ?? null),
-        minNotional: market.minOrderNotional ?? null,
-      })
-    : null;
-  const size = sized ? (sized.ok ? sized.size : '') : typedSize;
+  const riskSized = (on: 'buy' | 'sell', at: string | null) =>
+    sizeFromRisk({
+      risk,
+      entry: at,
+      stop: stopLoss,
+      mark: market.mark.known ? market.mark.value : null,
+      lot: market.lotSize,
+      side: on,
+      fees: riskFees(market, status.builder?.feeBps ?? null),
+      minNotional: market.minOrderNotional ?? null,
+    });
+  const sized = fromRisk ? riskSized(side, entry) : null;
+  const sizeOf = (from: typeof sized) => (from ? (from.ok ? from.size : '') : typedSize);
+  const size = sizeOf(sized);
+  const sizeId = useId();
   // Desk A's ticket summary: what this order would be, before the venue's own review; an unknown figure waits for it.
   const summary = ticketSummary({
     market,
@@ -267,6 +276,32 @@ export function Ticket({
       setPrice(at);
       setPriceTyped(true);
       if (!disabled) void openReview({ side: on, type: 'limit', price: at, size: given, sized: null });
+    },
+    key(on, kind) {
+      setSide(on);
+      clearChecks();
+      if (!offered.includes(kind)) {
+        setProblemCode('trade.venue.not_offered');
+        return setProblem(t('Key not offered', { venue: status.venue.displayName, type: word(v, 'type', kind), symbol: market.symbol }));
+      }
+      setType(kind);
+      if (kind === 'market') {
+        const bound = marketBound(on) ?? '';
+        resetPrice(bound);
+        const from = fromRisk ? riskSized(on, bound || null) : null;
+        if (!disabled) void openReview({ side: on, type: 'market', price: bound, size: sizeOf(from), sized: from });
+        return;
+      }
+      const book = best.data?.value ?? null;
+      const at = (on === 'buy' ? book?.ask : book?.bid) ?? null;
+      setPrice(at ?? '');
+      setPriceTyped(at !== null);
+      if (at === null) return setProblem(t(on === 'buy' ? 'Key no ask' : 'Key no bid'));
+      const from = fromRisk ? riskSized(on, at) : null;
+      if (!disabled) void openReview({ side: on, type: 'limit', price: at, size: sizeOf(from), sized: from });
+    },
+    focusSize() {
+      document.getElementById(sizeId)?.focus();
     },
   }));
 
@@ -702,6 +737,7 @@ export function Ticket({
       ) : null}
       {deskTicket ? (
         <DecimalInput
+          id={sizeId}
           label={t('Size', { asset: market.baseAsset })}
           value={size}
           readOnly={fromRisk}
@@ -717,6 +753,7 @@ export function Ticket({
         />
       ) : (
         <TextField
+          id={sizeId}
           label={t('Size', { asset: market.baseAsset })}
           inputMode="decimal"
           aria-label={t('Size', { asset: market.baseAsset })}

@@ -20,6 +20,7 @@ import { AccountChip, HotkeysEntry } from './DeskAccount';
 import { DeskMarkets } from './DeskMarkets';
 import { Panel, type PanelHead } from './Panel';
 import { PerpsChart, useChartView } from './PerpsChart';
+import { useTradingKeys } from './trading-keys';
 import {
   activeLayout,
   chooseIn,
@@ -104,6 +105,7 @@ export function PerpsFrame(parts: DeskParts) {
     });
   };
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => layoutKey(e, setState, setAdding));
+  useTradingKeys(parts.keys);
   const tree = treeOf(desk);
   const panelProps = {
     parts,
