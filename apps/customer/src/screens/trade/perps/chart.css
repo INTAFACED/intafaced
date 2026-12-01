@@ -42,7 +42,16 @@
   font-size: 1rem;
 }
 .pdc-change {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.3rem;
+  min-inline-size: 0;
   font-size: 0.857rem;
+}
+.pdc-since {
+  color: var(--lit-text-2);
+  overflow-wrap: anywhere;
 }
 [data-type='chart'] .pdc-tools {
   flex: 0 1 auto;

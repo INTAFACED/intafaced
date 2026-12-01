@@ -6,6 +6,7 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'No print': 'No trades on the venue',
   Change: '{diff} ({pct}%)',
   'Change no pct': '{diff}',
+  Since: 'since {time}',
   'Change name': 'Change over the chart, from its first open to its last close',
   'Drawing tools': 'Drawing tools, in the full chart',
   Indicators: 'Indicators, in the full chart',
