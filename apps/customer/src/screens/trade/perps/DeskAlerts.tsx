@@ -105,14 +105,12 @@ function SignedIn({
 }) {
   const list = useResource((signal) => listAlerts(api, signal), `desk-alerts:${userId}`);
   const [notice, setNotice] = useState<string | null>(null);
-  // The editor opens beside the hub; closing it hands the keyboard back to the hub, so the next Escape closes the hub
-  // rather than falling to the page (#12088).
   const hub = useRef<HTMLElement | null>(null);
   const hubRef = useCallback((el: HTMLElement | null) => {
     hub.current = el;
     focusOnOpen(el);
   }, []);
-  const closeDialog = () => {
+  const closeDialogBackToHub = () => {
     setDialog(null);
     hub.current?.focus({ preventScroll: true });
   };
@@ -126,9 +124,9 @@ function SignedIn({
           market={market}
           state={dialog}
           beside={panel}
-          onClose={closeDialog}
+          onClose={closeDialogBackToHub}
           onSaved={(words) => {
-            closeDialog();
+            closeDialogBackToHub();
             setNotice(words);
             list.reload();
           }}
