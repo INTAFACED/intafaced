@@ -9,7 +9,6 @@ import { chooseLayout, pageRow, search, searchGroup, settledSearch } from './hea
 import { findRoom, rooms, searchRooms } from '../../src/app/navigation.ts';
 import { isHiddenPath } from '../../src/app/feature-registry.ts';
 import { betaHides, betaRoomList, setBetaAccess } from '../../src/app/beta-volt.ts';
-import { tabSpecs } from '../../src/app/menus.ts';
 
 // J-home-ia-02, in the running app (docs/roadmap/journeys.json): I find any room I need. Tests titled "J-home-ia-02 #<n>"
 // prove a whole step. One TEST person, signed up once; the signed-out step uses a fresh browser; #7 has a verified TEST
@@ -147,21 +146,61 @@ async function withOpsValueBlank(key, fn) {
 
 const DOORS = ['Home', 'Money', 'Trade', 'Pay', 'More'];
 
+/**
+ * The full app's top bar for `who` in `mode` (the stack's build, no beta list): each door's own address and its dropdown's
+ * rows, read from a browser of its own, so what the beta keeps of it is judged against the menu as built, not a copy.
+ */
+async function fullMenu(browser, mode) {
+  const context = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1440, height: 900 } });
+  try {
+    const page = await context.newPage();
+    await signIn(page, who);
+    await chooseLayout(page, mode);
+    await expect(mainNav(page).getByTestId('tb-tab')).toHaveText(DOORS);
+    const doors = [];
+    for (const door of DOORS) {
+      const tab = doorItem(page, door).getByTestId('tb-tab');
+      const href = await tab.getAttribute('href');
+      const rows = (await tab.getAttribute('aria-expanded')) === null ? [] : await dropdown(page, door);
+      doors.push({ door, href, rows: rows.map((row) => row.href) });
+    }
+    return doors;
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * What the hosted beta keeps of the full menu, by the beta's own rule (feature-registry.ts isHiddenPath with the beta's
+ * list, for this account): each row whose room it shows; a door's own address, or its first kept row when the beta hides
+ * the door's own room; a door left with neither is dropped.
+ */
+function betaMenu(full, access) {
+  const hidden = (href) => inBeta(access, () => isHiddenPath(href.split(/[?#]/)[0]));
+  return full.flatMap(({ door, href, rows }) => {
+    const kept = rows.filter((row) => !hidden(row));
+    if (!hidden(href)) return [{ door, href, own: href, rows: kept }];
+    return kept.length ? [{ door, href: kept[0], own: href, rows: kept }] : [];
+  });
+}
+
 test(`${J} #1 the top bar has five doors, the same five on the phone bar; every door and row opens a room the hosted beta shows, a door whose room it hides opens its first shown row, and Simple and Pro list the same rooms`, async ({
+  browser,
   page,
   stepPicture,
 }) => {
   test.setTimeout(600_000);
   const access = await accessOf(who);
+  const expected = {};
+  for (const mode of ['Pro', 'Simple']) expected[mode] = betaMenu(await fullMenu(browser, mode), access);
   await asBeta(page.context());
   await signIn(page, who);
 
   const seen = {};
   for (const mode of ['Pro', 'Simple']) {
     await chooseLayout(page, mode);
-    // The beta's doors and rows for this account in this mode, as the beta's own menu table answers (menus.ts tabSpecs).
-    const tabs = inBeta(access, () => tabSpecs(mode.toLowerCase(), true));
-    // Five doors (owner decision 2026-10-26, "One Money door"), each one the beta keeps.
+    const tabs = expected[mode];
+    // Five doors (one Money door), each one the beta keeps.
     expect(
       tabs.map((tab) => tab.door),
       `the beta's doors in ${mode}`,
@@ -172,18 +211,13 @@ test(`${J} #1 the top bar has five doors, the same five on the phone bar; every 
       const tabLink = doorItem(page, tab.door).getByTestId('tb-tab');
       // Every door opens a room the beta shows. A door whose own room the beta hides (Pay's /pay) opens its first row
       // the beta shows instead.
-      await expect(tabLink, `${tab.door}'s door in ${mode}`).toHaveAttribute('href', tab.href);
+      await expect(tabLink, `${tab.door}'s door in ${mode} (its own room ${tab.own})`).toHaveAttribute('href', tab.href);
       expect(betaShows(tab.href), `${tab.door}'s door ${tab.href} opens a room the beta shows`).toBe(true);
-      const own = tabSpecs(mode.toLowerCase(), true).find((full) => full.door === tab.door).href;
-      const ownHidden = betaHides(own.split('?')[0], BETA);
-      expect(tab.href, `${tab.door}'s door: its own room ${own}, or its first shown row when the beta hides that`).toBe(
-        ownHidden ? tab.items[0].href : own,
-      );
-      if (!tab.items.length) continue;
+      if (!tab.rows.length) continue;
       // Its dropdown lists exactly the rows the beta keeps, in order, each a room the beta shows.
       await expect
         .poll(async () => (await dropdown(page, tab.door)).map((row) => row.href), { message: `${tab.door}'s rows in ${mode}` })
-        .toEqual(tab.items.map((item) => item.href));
+        .toEqual(tab.rows);
       seen[mode][tab.door] = await dropdown(page, tab.door);
       for (const row of seen[mode][tab.door]) expect(betaShows(row.href), `${row.href} in ${tab.door} is a room the beta shows`).toBe(true);
     }
@@ -200,7 +234,7 @@ test(`${J} #1 the top bar has five doors, the same five on the phone bar; every 
   }
 
   // Every door and every row, pressed in the top bar, opens its room: never "Not in this beta".
-  const tabs = inBeta(access, () => tabSpecs('simple', true));
+  const tabs = expected.Simple;
   for (const tab of tabs) {
     await page.goto('/home');
     await doorItem(page, tab.door).getByTestId('tb-tab').click();
