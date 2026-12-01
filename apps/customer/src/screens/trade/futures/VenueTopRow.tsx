@@ -41,7 +41,7 @@ export function VenueTopRow(props: VenueTopRowProps) {
 }
 
 /** The contracts to pick from, each with its mark, and one TEST mark for the list. */
-export function VenueContractList({ status, perps, market, onChoose }: VenueTopRowProps) {
+function VenueContractList({ status, perps, market, onChoose }: VenueTopRowProps) {
   const { t } = futuresVenueCopy.useCopy();
   return (
     <ul className="xd-contracts" aria-label={t('Contracts')} data-testid="venue-contract-list">

@@ -6,7 +6,7 @@
  */
 
 /* The chart fills its panel: no padding round the plot, the book column flush at its end. */
-[data-testid='perps-chart'] > .pd-panel-body {
+[data-type='chart'] > .pd-panel-body {
   padding: 0;
   overflow: hidden;
 }
@@ -22,11 +22,11 @@
 
 /* The head: the last price and the change beside the market, the tools pushed to its end. */
 /* The head wraps rather than run past a narrow panel: large text on a phone puts the tools on a second row. */
-[data-testid='perps-chart'] > .pd-panel-head {
+[data-type='chart'] > .pd-panel-head {
   flex-wrap: wrap;
   padding-block: 0.15rem;
 }
-[data-testid='perps-chart'] .pdc-figures {
+[data-type='chart'] .pdc-figures {
   flex: 0 1 auto;
   max-inline-size: 100%;
 }
@@ -53,7 +53,7 @@
   color: var(--lit-text-2);
   overflow-wrap: anywhere;
 }
-[data-testid='perps-chart'] .pdc-tools {
+[data-type='chart'] .pdc-tools {
   flex: 0 1 auto;
   max-inline-size: 100%;
 }

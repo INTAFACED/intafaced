@@ -21,6 +21,7 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Drawings not read': 'Your drawings could not be read from your account.',
   'Try again': 'Try again',
   'Show book': 'Show the book and trades',
+  'Full chart': 'Open this market in the full chart',
   'Hide book': 'Hide the book and trades',
   Ranges: 'Chart range',
   'Range 1D': 'One day',

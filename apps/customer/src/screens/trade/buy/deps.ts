@@ -1,5 +1,7 @@
 // The only file in the Buy and Convert screens that knows where the shared pieces come from: the data layer in
 // ../../../data and the trade clients in ../../../features/trade.
+export { Amount, DialogDescription, Money, Price } from '@intafaced/ui';
+export type { KeyValueItem, TableColumn } from '@intafaced/ui';
 
 export { classifyRefusal, fmtUsd, refusalCopy } from '../../../data';
 export type { Decimal, Loadable, MarketRow, PortfolioSummary, RefusalContext, TickerRow } from '../../../data';

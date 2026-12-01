@@ -13,6 +13,7 @@ import { VenueFuturesDesk } from '../futures/VenueFuturesDesk';
 import { savePreferences } from '../../../shared/preferences';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import PerpsScreen from '.';
+import { LAYOUTS_KEY } from './PerpsFrame';
 import { betaHides, betaRoomList } from '../../../app/beta-volt';
 import { findRoom, rooms } from '../../../app/navigation';
 import { tabSpecs } from '../../../app/menus';
@@ -28,8 +29,11 @@ const mockState: {
   mode: unknown;
   positions: VenuePosition[];
   orders: VenueOrder[];
+  /** Every venue read the desk asked for, by key (the ticket's best prices are `best:<symbol>`). */
+  reads: string[];
   balances: VenueBalance[];
 } = {
+  reads: [],
   markets: [],
   gated: [],
   positions: [],
@@ -45,6 +49,7 @@ vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
 }));
 vi.mock('../../../features/trade/venue/shared-read', () => ({
   useVenueRead: (_fn: unknown, key: string) => {
+    mockState.reads.push(key);
     if (key === 'venue-markets')
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.markets }, failure: null, reload: vi.fn() };
     if (key === 'venue-gated-list')
@@ -109,10 +114,14 @@ vi.mock('../../charts/owner-values', async (original) => ({
 }));
 vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
 vi.mock('../../../features/trade/use-venue-mode', () => ({ useVenueMode: () => mockState.mode }));
+// One session for every render, as the app's is: a new api object per render would re-run every store's first read.
 // A read the desk's chart parts start (a study's venue funding) is asked and never answered.
-const { UNANSWERED_API } = vi.hoisted(() => ({ UNANSWERED_API: { rest: () => new Promise(() => undefined) } }));
-vi.mock('../../../features/session', () => ({ useApi: () => ({}), useSession: () => ({ api: UNANSWERED_API, userId: null }) }));
-vi.mock('../../../features/session/session', () => ({ useSession: () => ({ api: UNANSWERED_API, userId: null }) }));
+const { session, plainApi } = vi.hoisted(() => ({
+  session: { api: { rest: () => new Promise(() => undefined) }, userId: null },
+  plainApi: {},
+}));
+vi.mock('../../../features/session', () => ({ useApi: () => plainApi, useSession: () => session }));
+vi.mock('../../../features/session/session', () => ({ useSession: () => session }));
 // The account's desk settings as the desk reads them: ready, with what each test sets.
 const deskState: { value: import('./desk-settings').DeskSettingsValue } = { value: {} };
 vi.mock('./desk-settings', async (original) => ({
@@ -163,10 +172,13 @@ let root: Root | null = null;
 beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
-  mockState.markets = [makePerp('BTC-PERP'), makePerp('ETH-PERP')];
+  localStorage.clear();
+  mockState.reads = [];
+  mockState.markets = [makePerp('BTC-PERP'), makePerp('ETH-PERP'), makePerp('SOL-PERP')];
   mockState.gated = [
     { symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] },
     { symbol: 'ETH-PERP', open: true, code: null, message: null, blockers: [] },
+    { symbol: 'SOL-PERP', open: true, code: null, message: null, blockers: [] },
   ];
   mockState.owner = '0x1111111111111111111111111111111111111111';
   mockState.mode = { mode: 'on', status: STATUS, reload: vi.fn() };
@@ -552,6 +564,169 @@ describe('/trade/perps, the new perp desk', () => {
       [true, false].flatMap((signedIn) => tabSpecs(mode, signedIn).flatMap((tab) => [tab.href, ...tab.items.map((item) => item.href)])),
     );
     expect(links.filter((href) => href.startsWith('/trade/perps'))).toEqual([]);
+  });
+});
+
+// ---- The layouts: presets as tabs, the person's own layouts kept on the device, and panel link groups --------
+
+const tabs = () => [...host.querySelectorAll<HTMLElement>('[data-testid="perps-layouts"] .pd-tab-main')].map((b) => b.textContent);
+const shownTab = () => host.querySelector('[data-testid="perps-layouts"] [aria-current="true"]')?.textContent;
+const panelMarket = (testId: string) => host.querySelector<HTMLInputElement>(`[data-testid="${testId}"] .pd-panel-search input`)?.value;
+const press = (el: Element | null | undefined) => {
+  if (!el) throw new Error('nothing to press');
+  act(() => (el as HTMLElement).click());
+};
+const key = (init: KeyboardEventInit) => act(() => window.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init })));
+/** Opens a menu by its trigger and picks the item with this test id. */
+function pick(trigger: Element | null | undefined, item: string) {
+  press(trigger);
+  press(document.querySelector(`[data-testid="${item}"]`));
+}
+function typeInto(input: HTMLInputElement, value: string) {
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+const kept = () => JSON.parse(localStorage.getItem(LAYOUTS_KEY) ?? 'null') as { layouts: { id: string; name: string }[]; active: string };
+
+describe("/trade/perps's layouts", () => {
+  it('shows the three presets as layout tabs, each drawing its own panels; Alt with the arrows or a number switches', () => {
+    render(perps());
+    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts']);
+    expect(shownTab()).toBe('Trade');
+    const panels = () =>
+      [...host.querySelectorAll('[data-testid="perps-frame"] section.pd-panel')].map((el) => el.getAttribute('data-testid'));
+    expect(panels()).toEqual(['perps-markets', 'perps-chart', 'perps-blotter', 'perps-ticket']);
+    press(host.querySelector('[data-testid="perps-layout-chart-focus"] .pd-tab-main'));
+    expect(shownTab()).toBe('Chart focus');
+    expect(panels()).toEqual(['perps-chart', 'perps-blotter', 'perps-ticket']);
+    key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
+    expect(shownTab()).toBe('Two charts');
+    expect(panels()).toEqual(['perps-chart', 'perps-chart-2', 'perps-blotter', 'perps-ticket']);
+    // The second chart is in its own group, on another market; the first is on the desk's.
+    expect(panelMarket('perps-chart')).toBe('BTC-PERP');
+    expect(panelMarket('perps-chart-2')).toBe('ETH-PERP');
+    expect(host.querySelector('[data-testid="perps-chart-2"] .pd-link')?.getAttribute('aria-label')).toBe('Link group 2, on ETH-PERP');
+    expect(host.querySelector('[data-testid="perps-ticket"] .pd-link')?.getAttribute('aria-label')).toBe('Link group 1, on BTC-PERP');
+    key({ key: 'ArrowRight', code: 'ArrowRight', altKey: true });
+    expect(shownTab()).toBe('Trade');
+    key({ key: '¡', code: 'Digit3', altKey: true });
+    expect(shownTab()).toBe('Two charts');
+    key({ key: 'ArrowLeft', code: 'ArrowLeft', altKey: true });
+    expect(shownTab()).toBe('Chart focus');
+    // Not while typing in a field.
+    const field = host.querySelector<HTMLInputElement>('[data-testid="perps-chart"] .pd-panel-search input')!;
+    act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', altKey: true, bubbles: true })));
+    expect(shownTab()).toBe('Chart focus');
+  });
+
+  it('+ opens the new-layout popover: from scratch or one of the three presets; a layout is renamed and deleted; all of it kept on the device', () => {
+    render(perps());
+    press(host.querySelector('[data-testid="perps-layout-add"]'));
+    const popover = host.querySelector('[data-testid="perps-presets"]')!;
+    expect(popover.getAttribute('role')).toBe('dialog');
+    expect(popover.closest('[data-palette="lime-a"]')).not.toBeNull();
+    expect([...popover.querySelectorAll('.pd-preset-title')].map((el) => el.textContent)).toEqual([
+      'Start from scratch',
+      'Trade',
+      'Chart focus',
+      'Two charts',
+    ]);
+    // Each card draws its layout's own panels from its grid.
+    expect(popover.querySelectorAll('[data-testid="perps-preset-two-charts"] .pd-preset-art > span[data-type="chart"]')).toHaveLength(2);
+    press(popover.querySelector('[data-testid="perps-preset-two-charts"]'));
+    expect(host.querySelector('[data-testid="perps-presets"]')).toBeNull();
+    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Two charts 2']);
+    expect(shownTab()).toBe('Two charts 2');
+    expect(host.querySelector('[data-testid="perps-chart-2"]')).not.toBeNull();
+    // Alt+N opens it too; from scratch: a chart and the order.
+    key({ key: 'ñ', code: 'KeyN', altKey: true });
+    press(host.querySelector('[data-testid="perps-preset-scratch"]'));
+    expect(shownTab()).toBe('New layout');
+    expect([...host.querySelectorAll('[data-testid="perps-frame"] section.pd-panel')].map((el) => el.getAttribute('data-testid'))).toEqual([
+      'perps-chart',
+      'perps-ticket',
+    ]);
+    // Rename: another layout's name is refused and nothing changes; a free one is taken.
+    pick(host.querySelector('[data-testid="perps-layout-layout-5"] button[aria-haspopup="menu"]'), 'perps-rename-layout-5');
+    const dialog = host.querySelector<HTMLElement>('[data-testid="perps-rename"]')!;
+    expect(dialog.closest('[data-palette="lime-a"]')).not.toBeNull();
+    const input = dialog.querySelector<HTMLInputElement>('input')!;
+    typeInto(input, 'two CHARTS');
+    act(() => dialog.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(dialog.textContent).toContain('Another layout has this name.');
+    expect(tabs()).toContain('New layout');
+    typeInto(input, '  Scalp ');
+    act(() => dialog.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(host.querySelector('[data-testid="perps-rename"]')).toBeNull();
+    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Two charts 2', 'Scalp']);
+    // Delete, after saying so: the layout goes and the one before it is shown.
+    pick(host.querySelector('[data-testid="perps-layout-layout-5"] button[aria-haspopup="menu"]'), 'perps-delete-layout-5');
+    expect(host.querySelector('[role="alertdialog"]')?.textContent).toContain('Delete Scalp?');
+    press(host.querySelector('[data-testid="perps-delete-confirm"]'));
+    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Two charts 2']);
+    expect(shownTab()).toBe('Two charts 2');
+    // Kept on the device: a reload opens the same layouts on the same one.
+    expect(kept().layouts.map((one) => one.name)).toEqual(['Trade', 'Chart focus', 'Two charts', 'Two charts 2']);
+    expect(kept().active).toBe('layout-4');
+    act(() => root!.unmount());
+    root = null;
+    render(perps());
+    expect(tabs()).toEqual(['Trade', 'Chart focus', 'Two charts', 'Two charts 2']);
+    expect(shownTab()).toBe('Two charts 2');
+  });
+
+  it('a border moves a grid step and is kept; a double click puts it back where the preset has it', () => {
+    render(perps());
+    const frame = () => host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
+    expect(frame().style.gridTemplateColumns).toMatch(/^19fr .* 5fr$/);
+    const ticketBorder = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
+    act(() => ticketBorder.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
+    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
+    act(() => root!.unmount());
+    root = null;
+    render(perps());
+    expect(frame().style.gridTemplateColumns).toMatch(/^18fr .* 6fr$/);
+    act(() => host.querySelector('[aria-label="Resize the order column"]')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    expect(frame().style.gridTemplateColumns).toMatch(/^19fr .* 5fr$/);
+  });
+
+  it("a symbol change reaches only its link group; one that reaches the order's group moves the ticket, which drops what it prepared and prepares again", () => {
+    history.replaceState(null, '', '/trade/perps?symbol=BTC-PERP');
+    render(perps());
+    key({ key: '¡', code: 'Digit3', altKey: true });
+    const ticketNode = () => host.querySelector('[data-testid="perps-ticket"] [data-testid="venue-ticket"]');
+    const before = ticketNode();
+    expect(before).not.toBeNull();
+    // The second chart, in group 2: SOL there changes nothing else.
+    const second = host.querySelector<HTMLInputElement>('[data-testid="perps-chart-2"] .pd-panel-search input')!;
+    act(() => second.dispatchEvent(new FocusEvent('focus')));
+    typeInto(second, 'sol');
+    act(() => second.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(panelMarket('perps-chart-2')).toBe('SOL-PERP');
+    expect(panelMarket('perps-chart')).toBe('BTC-PERP');
+    expect(panelMarket('perps-ticket')).toBe('BTC-PERP');
+    expect(new URLSearchParams(location.search).get('symbol')).toBe('BTC-PERP');
+    expect(ticketNode()).toBe(before);
+    // The ticket's panels join group 2: the order follows SOL; the ticket is drawn afresh and reads SOL's best prices.
+    mockState.reads = [];
+    pick(host.querySelector('[data-testid="perps-ticket"] button[aria-label="Panel menu"]'), 'perps-ticket-link-blue');
+    expect(panelMarket('perps-ticket')).toBe('SOL-PERP');
+    expect(panelMarket('perps-blotter')).toBe('SOL-PERP');
+    expect(panelMarket('perps-chart')).toBe('BTC-PERP');
+    expect(new URLSearchParams(location.search).get('symbol')).toBe('SOL-PERP');
+    expect(ticketNode()).not.toBe(before);
+    expect(ticketNode()).not.toBeNull();
+    expect(mockState.reads).toContain('best:SOL-PERP');
+    expect(host.querySelector('[data-testid="perps-ticket"] .pd-link')?.getAttribute('aria-label')).toBe('Link group 2, on SOL-PERP');
+    // A chart in group 1, now alone, changes only itself.
+    const first = host.querySelector<HTMLInputElement>('[data-testid="perps-chart"] .pd-panel-search input')!;
+    act(() => first.dispatchEvent(new FocusEvent('focus')));
+    typeInto(first, 'eth');
+    act(() => first.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    expect(panelMarket('perps-chart')).toBe('ETH-PERP');
+    expect(panelMarket('perps-ticket')).toBe('SOL-PERP');
   });
 });
 

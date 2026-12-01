@@ -31,9 +31,9 @@ describe('planClose', () => {
     expect(formatAmount(plan.realizedPnl)).toBe('10');
     expect(formatAmount(plan.profit)).toBe('10');
     expect(formatAmount(plan.residualRelease)).toBe('20');
-    expect(plan.recipes).toHaveLength(2);
-    expect(plan.recipes[0]!.reason).toBe('futures.profit.realized');
-    expect(plan.recipes[1]!.reason).toBe('futures.margin.release');
+    expect(plan.calls).toHaveLength(2);
+    expect(plan.calls[0]!.recipe).toBe('futuresRealizeProfit');
+    expect(plan.calls[1]!.recipe).toBe('futuresMarginRelease');
     expect(summarizeClose(plan)).toContain('profit');
   });
 
@@ -47,7 +47,7 @@ describe('planClose', () => {
     expect(formatAmount(plan.fromMargin)).toBe('10');
     expect(formatAmount(plan.fromInsurance)).toBe('0');
     expect(formatAmount(plan.residualRelease)).toBe('10');
-    expect(plan.recipes.map((r) => r.reason)).toEqual(['futures.loss.realized', 'futures.margin.release']);
+    expect(plan.calls.map((c) => c.recipe)).toEqual(['futuresRealizeLoss', 'futuresMarginRelease']);
   });
 
   it('loss exceeds margin: insurance shortfall + no residual', () => {
@@ -58,8 +58,8 @@ describe('planClose', () => {
     expect(formatAmount(plan.fromMargin)).toBe('20');
     expect(formatAmount(plan.fromInsurance)).toBe('10');
     expect(formatAmount(plan.residualRelease)).toBe('0');
-    expect(plan.recipes).toHaveLength(1);
-    expect(plan.recipes[0]!.reason).toBe('futures.loss.realized');
+    expect(plan.calls).toHaveLength(1);
+    expect(plan.calls[0]!.recipe).toBe('futuresRealizeLoss');
   });
 
   it('flat close: margin release only', () => {
@@ -68,8 +68,8 @@ describe('planClose', () => {
     if (!plan.close) return;
     expect(plan.reason).toBe('flat');
     expect(formatAmount(plan.realizedPnl)).toBe('0');
-    expect(plan.recipes).toHaveLength(1);
-    expect(plan.recipes[0]!.reason).toBe('futures.margin.release');
+    expect(plan.calls).toHaveLength(1);
+    expect(plan.calls[0]!.recipe).toBe('futuresMarginRelease');
   });
 
   it('short profit when price drops', () => {

@@ -12,7 +12,7 @@ import * as React from 'react';
 import { clsx } from 'clsx';
 import { AssetIcon } from './asset-icon.js';
 import { Sparkline } from './b2-charts.js';
-import { Table, type Column, type DataMarks } from './b2-table.js';
+import { Table, type Column, type DataMarks, type SortState } from './b2-table.js';
 import { Pct, Price } from './b2-values.js';
 import type { DecimalString } from '../templates/types.js';
 
@@ -40,7 +40,8 @@ export interface MarketTableLabels {
   caption: string;
   market: string;
   price: string;
-  change: string;
+  /** With no label the change column is left out (a market whose venue publishes no 24h change). */
+  change?: string;
   /** The 7-day line's header; with no `trend` on any row the column is left out. */
   trend?: string;
   /** With no `volume` on any row the column is left out. */
@@ -49,19 +50,41 @@ export interface MarketTableLabels {
   trendLabel?: (row: MarketRow) => string;
 }
 
-export interface MarketTableProps {
+export interface MarketTableProps<R extends MarketRow = MarketRow> {
   labels: MarketTableLabels;
-  rows: readonly MarketRow[];
+  rows: readonly R[];
   /** A control at the end of each row (a Trade link); shown on hover on a computer, always on a phone. */
-  action?: (row: MarketRow) => React.ReactNode;
+  action?: (row: R) => React.ReactNode;
   /** The action column's header, said to assistive tech only. */
   actionLabel?: string;
   /** Loading: this many placeholder rows hold the table's shape. */
   loadingRows?: number;
   /** Shown in the body when there are no rows. */
   empty?: React.ReactNode;
-  rowMarks?: (row: MarketRow) => DataMarks;
+  rowMarks?: (row: R) => DataMarks;
   mode?: 'simple' | 'pro';
+  /** Rows numbered from 1 in the order shown, under this header (a watchlist's rank column). */
+  numbered?: string;
+  /** More figure columns after the change (a perpetual's funding, its open interest). */
+  columns?: readonly Column<R>[];
+  /**
+   * The sort in force: the market, price and change headers (and every extra column with a `sortType`) become sort
+   * buttons that ask `onSort` for the next one. The room sorts its rows (`sortRows`).
+   */
+  sort?: SortState | null;
+  onSort?: (next: SortState) => void;
+  /** Pickable rows: the table is a grid named by its caption, the picked row marked; a click, Enter or Space picks. */
+  selected?: string;
+  onSelect?: (id: string) => void;
+  /**
+   * With `onSelect`: each market's name is also a pressed-or-not key with this name (`BTC-PERP · the venue`), so a list
+   * of contracts keeps one named key per contract.
+   */
+  pickLabel?: (row: R) => string;
+  /** Desk rows: the dense row height and type. */
+  dense?: boolean;
+  /** A narrow column: the table scrolls sideways in a labelled region of its own rather than widening the page. */
+  scroll?: boolean;
 }
 
 const PLACEHOLDER = (i: number): MarketRow => ({ id: `placeholder-${i}`, symbol: '', price: null, change: null });
@@ -80,16 +103,92 @@ export function MarketName({ symbol, name }: { symbol: string; name?: string }) 
   );
 }
 
-export function MarketTable({ labels, rows, action, actionLabel, loadingRows, empty, rowMarks, mode }: MarketTableProps) {
-  const loading = loadingRows !== undefined && loadingRows > 0 && rows.length === 0;
-  const shown = loading ? Array.from({ length: loadingRows }, (_, i) => PLACEHOLDER(i)) : rows;
+export function MarketTable<R extends MarketRow = MarketRow>(props: MarketTableProps<R>) {
+  const { rows, loadingRows, columns: extra = [] } = props;
+  if (loadingRows !== undefined && loadingRows > 0 && rows.length === 0) {
+    const placeholders = Array.from({ length: loadingRows }, (_, i) => PLACEHOLDER(i));
+    const blank: Column<MarketRow>[] = extra.map((c) => ({ key: c.key, label: c.label, align: c.align, cell: () => null }));
+    return (
+      <MarketGrid<MarketRow>
+        {...props}
+        rows={placeholders}
+        extra={blank}
+        loading
+        action={props.action ? () => null : undefined}
+        rowMarks={undefined}
+        pickLabel={undefined}
+      />
+    );
+  }
+  return <MarketGrid<R> {...props} extra={extra} loading={false} />;
+}
+
+function MarketGrid<R extends MarketRow>({
+  labels,
+  rows,
+  action,
+  actionLabel,
+  empty,
+  rowMarks,
+  mode,
+  numbered,
+  extra,
+  loading,
+  sort,
+  onSort,
+  selected,
+  onSelect,
+  pickLabel,
+  dense,
+  scroll,
+}: Omit<MarketTableProps<R>, 'columns' | 'pickLabel' | 'action' | 'rowMarks'> & {
+  extra: readonly Column<R>[];
+  loading: boolean;
+  pickLabel?: (row: R) => string;
+  action?: (row: R) => React.ReactNode;
+  rowMarks?: (row: R) => DataMarks;
+}) {
   const hasTrend = labels.trend !== undefined && (loading || rows.some((r) => (r.trend?.length ?? 0) > 1));
   const hasVolume = labels.volume !== undefined && (loading || rows.some((r) => r.volume != null));
-  const columns: Column<MarketRow>[] = [
-    { key: 'market', label: labels.market, cell: (r) => <MarketName symbol={r.symbol} name={r.name} /> },
-    { key: 'price', label: labels.price, align: 'end', cell: (r) => (loading ? null : <Price value={r.price} />) },
-    { key: 'change', label: labels.change, align: 'end', cell: (r) => (loading ? null : <Pct value={r.change} />) },
-  ];
+  const rank = new Map(rows.map((r, i) => [r.id, i + 1]));
+  const columns: Column<R>[] = [];
+  if (numbered !== undefined)
+    columns.push({
+      key: 'rank',
+      label: numbered,
+      cell: (r) => (loading ? null : <span className="lt-market-rank">{rank.get(r.id)}</span>),
+    });
+  columns.push(
+    {
+      key: 'market',
+      label: labels.market,
+      sortType: 'text',
+      cell: (r) =>
+        pickLabel && onSelect && !loading ? (
+          <button
+            type="button"
+            className="lt-market-pick"
+            aria-pressed={selected === r.id}
+            aria-label={pickLabel(r)}
+            onClick={() => onSelect(r.id)}
+          >
+            <MarketName symbol={r.symbol} name={r.name} />
+          </button>
+        ) : (
+          <MarketName symbol={r.symbol} name={r.name} />
+        ),
+    },
+    { key: 'price', label: labels.price, align: 'end', sortType: 'decimal', cell: (r) => (loading ? null : <Price value={r.price} />) },
+  );
+  if (labels.change !== undefined)
+    columns.push({
+      key: 'change',
+      label: labels.change,
+      align: 'end',
+      sortType: 'decimal',
+      cell: (r) => (loading ? null : <Pct value={r.change} />),
+    });
+  columns.push(...extra);
   if (hasTrend)
     columns.push({
       key: 'trend',
@@ -116,17 +215,28 @@ export function MarketTable({ labels, rows, action, actionLabel, loadingRows, em
     });
   const anyHref = !loading && rows.some((r) => r.href !== undefined);
   return (
-    <div className="lt-market-table" data-loading={loading || undefined}>
-      <Table
+    <div
+      className="lt-market-table"
+      data-loading={loading || undefined}
+      data-numbered={numbered !== undefined || undefined}
+      data-change={(numbered !== undefined && labels.change !== undefined) || undefined}
+    >
+      <Table<R>
         caption={labels.caption}
         columns={columns}
-        rows={shown}
+        rows={rows}
         rowKey={(r) => r.id}
         rowHref={anyHref ? (r) => r.href ?? '#' : undefined}
         empty={empty}
         rowMarks={rowMarks}
         busy={loading}
         mode={mode}
+        sort={onSort ? (sort ?? null) : undefined}
+        onSort={onSort}
+        selected={selected}
+        onSelect={loading ? undefined : onSelect}
+        dense={dense}
+        scroll={scroll}
       />
     </div>
   );

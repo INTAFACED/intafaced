@@ -7,8 +7,8 @@
  * trade-service.ts, types.ts, or ccxt-errors.ts. JobHost wiring lives in
  * `futures-jobs.ts` (`futures.dated_settlement`).
  *
- * Given a dated market past expiry and an owner decimal fixing string, posts
- * balanced ledger-client recipes. Blank TRADE_FUTURES_SETTLEMENT_FIXING or
+ * Given a dated market past expiry and an owner decimal fixing string, names
+ * planClose's recipes on the ledger's `postRecipe` door; the ledger builds each post. Blank TRADE_FUTURES_SETTLEMENT_FIXING or
  * blank/invalid owner decimal → `trade.dated_futures_settlement_price_unset`
  * and zero posts. lastTrade / mark are accepted only so tests can prove they
  * are ignored. Never last trade as fixing. Never invent a default for
@@ -16,7 +16,8 @@
  *
  * Idempotent on settlement id (`dated-settle:${positionId}`).
  */
-import { InsufficientFundsError, type LedgerClient, type PostRequest } from '@intafaced/ledger-client';
+import { InsufficientFundsError } from '@intafaced/ledger-client';
+import type { PostRecipeCall, RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { planClose, type ClosePosition } from './close-planner.js';
 import {
   DATED_FUTURES_SETTLEMENT_PRICE_UNSET,
@@ -35,12 +36,12 @@ export function datedSettlementIdFor(positionId: string): string {
 export type DatedFuturesSettlementPosition = ClosePosition;
 
 export type DatedFuturesSettlementJobResult =
-  | (DatedFuturesSettlementResult & { readonly posts: readonly PostRequest[] })
+  | (DatedFuturesSettlementResult & { readonly calls: readonly PostRecipeCall[] })
   | {
       readonly status: 'settled';
       readonly settlementPrice: string;
       readonly source: 'owner_fixing';
-      readonly posts: readonly PostRequest[];
+      readonly calls: readonly PostRecipeCall[];
       readonly settlementIds: readonly string[];
       readonly settledPositionIds: readonly string[];
       /** Positions that could not be settled this run; they stay open and are replayed next run. */
@@ -81,7 +82,8 @@ export async function runDatedFuturesSettlementJob(input: {
   /** MUST NOT be used. Present so tests can prove mark is not settlement. */
   readonly markPrice?: string | null;
   readonly positions: readonly DatedFuturesSettlementPosition[];
-  readonly ledger: Pick<LedgerClient, 'post'>;
+  /** The ledger's `postRecipe` door: no `post`, so a settlement leg the caller assembled does not compile here. */
+  readonly ledger: RecipePoster;
   /** Called as soon as one position is settled, so a later failure never leaves it open. */
   readonly markClosed?: (positionId: string) => Promise<void>;
 }): Promise<DatedFuturesSettlementJobResult> {
@@ -96,10 +98,10 @@ export async function runDatedFuturesSettlementJob(input: {
     markPrice: input.markPrice,
   });
   if (resolved.status !== 'ready') {
-    return { ...resolved, posts: [] };
+    return { ...resolved, calls: [] };
   }
 
-  const posts: PostRequest[] = [];
+  const calls: PostRecipeCall[] = [];
   const settlementIds: string[] = [];
   const unsettled: DatedFuturesUnsettled[] = [];
   for (const position of input.positions) {
@@ -112,15 +114,15 @@ export async function runDatedFuturesSettlementJob(input: {
     if (!plan.close) continue;
     // One position per try: a winner the pot cannot pay stays open (keys are stable, so the
     // next run replays it) and must not strand the positions behind it.
-    const posted: PostRequest[] = [];
+    const posted: PostRecipeCall[] = [];
     try {
-      for (const req of plan.recipes) {
-        await input.ledger.post(req);
-        posted.push(req);
+      for (const call of plan.calls) {
+        await input.ledger.postRecipe(call);
+        posted.push(call);
       }
       await input.markClosed?.(position.positionId);
     } catch (err) {
-      posts.push(...posted);
+      calls.push(...posted);
       unsettled.push({
         positionId: position.positionId,
         code: err instanceof InsufficientFundsError ? DATED_FUTURES_SETTLEMENT_UNPAID : DATED_FUTURES_SETTLEMENT_FAILED,
@@ -128,7 +130,7 @@ export async function runDatedFuturesSettlementJob(input: {
       });
       continue;
     }
-    posts.push(...posted);
+    calls.push(...posted);
     settlementIds.push(settlementId);
   }
 
@@ -136,7 +138,7 @@ export async function runDatedFuturesSettlementJob(input: {
     status: 'settled',
     settlementPrice: resolved.settlementPrice,
     source: 'owner_fixing',
-    posts,
+    calls,
     settlementIds,
     settledPositionIds: settlementIds.map((id) => id.slice('dated-settle:'.length)),
     unsettled,
@@ -167,7 +169,8 @@ export async function runDatedFuturesSettlementScan(input: {
   readonly markPrice?: string | null;
   readonly markets: DatedSettlementMarkets;
   readonly positions: DatedSettlementPositions;
-  readonly ledger: Pick<LedgerClient, 'post'>;
+  /** The ledger's `postRecipe` door: no `post`, so a settlement leg the caller assembled does not compile here. */
+  readonly ledger: RecipePoster;
   readonly markClosed?: (positionId: string) => Promise<void>;
 }): Promise<readonly DatedFuturesSettlementJobResult[]> {
   void input.lastTradePrice;
