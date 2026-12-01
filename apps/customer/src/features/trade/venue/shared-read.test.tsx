@@ -1,0 +1,158 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ApiResult } from '../../../shared/api';
+import { VENUE_POLL_MS } from './poll';
+import { useVenueRead, type SharedRead } from './shared-read';
+
+/**
+ * Unit card — one read per market across the desk's panels
+ *
+ * 1. Promise: every panel showing one market's read (the ticket and its preview on best prices, the book and the ladder,
+ *    the positions and the ticket on an account) shares one loop, so the venue is asked once per interval however many
+ *    panels the desk mounts; the venue weight the beta spends stays what one panel costs.
+ * 2. Break: each panel ran its own `usePolled`, so two panels on one market made two requests every interval.
+ * 3. Done bar: two panels on one key make one request at mount and one per interval; a third panel mounted later adds
+ *    none and shows the answer at once; the last to leave stops the reads; a refusal keeps the last answer; `reload`
+ *    reads once for everyone; a different key is its own read.
+ */
+let root: Root;
+let host: HTMLDivElement;
+const seen = new Map<string, SharedRead<number>>();
+
+function Panel({ name, load, readKey }: { name: string; load: (signal: AbortSignal) => Promise<ApiResult<number>>; readKey: string }) {
+  seen.set(name, useVenueRead(load, readKey, VENUE_POLL_MS));
+  return null;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  seen.clear();
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.useRealTimers();
+});
+
+const flush = () => act(async () => void (await Promise.resolve()));
+const tick = () => act(async () => void (await vi.advanceTimersByTimeAsync(VENUE_POLL_MS)));
+
+describe('useVenueRead', () => {
+  it('two panels on one market make one request per interval', async () => {
+    let value = 1;
+    const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> => ({ ok: true, data: value }));
+    await act(async () =>
+      root.render(
+        <>
+          <Panel name="ticket" load={load} readKey="best:BTC" />
+          <Panel name="preview" load={load} readKey="best:BTC" />
+        </>,
+      ),
+    );
+    await flush();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(seen.get('ticket')?.data).toBe(1);
+    expect(seen.get('preview')?.data).toBe(1);
+
+    value = 2;
+    await tick();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(seen.get('preview')?.data).toBe(2);
+    await tick();
+    await tick();
+    expect(load).toHaveBeenCalledTimes(4);
+  });
+
+  it('a panel mounted later adds no request and shows the answer at once', async () => {
+    const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> => ({ ok: true, data: 7 }));
+    await act(async () => root.render(<Panel name="chart" load={load} readKey="book:ETH" />));
+    await flush();
+    await act(async () =>
+      root.render(
+        <>
+          <Panel name="chart" load={load} readKey="book:ETH" />
+          <Panel name="ladder" load={load} readKey="book:ETH" />
+        </>,
+      ),
+    );
+    expect(seen.get('ladder')?.data).toBe(7);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('a different market is its own read, and the last panel to leave stops the reads', async () => {
+    const load = vi.fn(async (_signal: AbortSignal): Promise<ApiResult<number>> => ({ ok: true, data: 1 }));
+    await act(async () =>
+      root.render(
+        <>
+          <Panel name="a" load={load} readKey="best:BTC" />
+          <Panel name="b" load={load} readKey="best:ETH" />
+        </>,
+      ),
+    );
+    await flush();
+    expect(load).toHaveBeenCalledTimes(2);
+    await act(async () => root.render(<Panel name="a" load={load} readKey="best:BTC" />));
+    await tick();
+    expect(load).toHaveBeenCalledTimes(3);
+    await act(async () => root.render(null));
+    await tick();
+    await tick();
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+
+  it('a refusal keeps the last answer on screen, and reload reads once for every panel', async () => {
+    const answers: ApiResult<number>[] = [
+      { ok: true, data: 5 },
+      { ok: false, reason: 'not_supported', message: 'down' } as ApiResult<number>,
+      { ok: true, data: 6 },
+    ];
+    const load = vi.fn(async (_signal: AbortSignal) => answers.shift() ?? { ok: true as const, data: 9 });
+    await act(async () =>
+      root.render(
+        <>
+          <Panel name="positions" load={load} readKey="b:0xabc" />
+          <Panel name="ticket" load={load} readKey="b:0xabc" />
+        </>,
+      ),
+    );
+    await flush();
+    await tick();
+    expect(seen.get('ticket')?.data).toBe(5);
+    expect(seen.get('ticket')?.failure).not.toBeNull();
+
+    await act(async () => seen.get('positions')?.reload());
+    await flush();
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(seen.get('ticket')?.data).toBe(6);
+    expect(seen.get('ticket')?.failure).toBeNull();
+  });
+});
+
+/** Every widget of the venue desks (futures, perps and spot) reads through the shared store, never its own poll. */
+describe('the venue desks', () => {
+  const sources = import.meta.glob(
+    [
+      '../../../screens/trade/futures/*.{ts,tsx}',
+      '../../../screens/trade/perps/*.{ts,tsx}',
+      '../../../screens/trade/desk/Venue*.{ts,tsx}',
+      '../../../screens/trade/desk/venue-*.{ts,tsx}',
+      '../../../screens/trade/desk/use-ticket-rates.ts',
+      './*.{ts,tsx}',
+      '!**/*.test.{ts,tsx}',
+    ],
+    { query: '?raw', import: 'default', eager: true },
+  ) as Record<string, string>;
+
+  it('import no per-widget poll', () => {
+    expect(Object.keys(sources).length).toBeGreaterThan(20);
+    const polling = Object.entries(sources)
+      .filter(([, text]) => /\busePolled\s*[<(]/.test(text))
+      .map(([file]) => file);
+    expect(polling).toEqual([]);
+  });
+});

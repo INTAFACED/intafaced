@@ -5,7 +5,7 @@ import { uiCopy } from '../../../shared/ui-copy';
 import { parseAmount } from '../../../shared/money';
 import { useReveal } from '../../../shared/reveal';
 import { useWallet } from '../../../features/protocol/wallet/WalletProvider';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
   PROTECTION_KINDS,
   PROTECTION_SOURCES,
@@ -171,7 +171,7 @@ export function ProtectDialog({
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const busy = useRef(false);
   const counter = useRef(0);
-  const list = usePolled((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
+  const list = useVenueRead((signal) => venue.protections(owner, signal), `protections:${owner}`, VENUE_POLL_MS);
   const where = whereItRests(kind, source, market.triggerSources);
   const takes = PROTECTION_FIELDS[kind];
   const size = position?.size ?? null;
@@ -465,7 +465,7 @@ function AgentPermission({ owner }: { owner: string }) {
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const sign = useSignPrepared(owner);
-  const agent = usePolled((signal) => venue.protectionAgent(owner, signal), `protection-agent:${owner}`, VENUE_POLL_MS);
+  const agent = useVenueRead((signal) => venue.protectionAgent(owner, signal), `protection-agent:${owner}`, VENUE_POLL_MS);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [accepted, setAccepted] = useState(false);
   const busy = useRef(false);

@@ -1,0 +1,121 @@
+import { useCallback, useRef, useSyncExternalStore } from 'react';
+import type { ApiResult } from '../../../shared/api';
+
+/**
+ * One read of the venue per key, however many panels show it. Every panel on the desk that shows a market's best prices,
+ * book, leverage or an account's balances subscribes here by the read's key; the first subscriber starts one loop that
+ * reads it now and then every `everyMs` (the shortest any subscriber asks for), each read waiting for the last to end,
+ * and the last one to leave stops the loop, aborts the read in flight and forgets the answer. So two panels on one
+ * market make one request per interval, and mounting another panel on a market already shown adds no request and shows
+ * the answer at once.
+ *
+ * The reply keeps `usePolled`'s contract: the last good answer stays on screen between reads, `failure` is the last
+ * read's refusal (cleared by a good one), a load that answers null clears the data, and `reload` reads again now (for
+ * every panel on that key). A key names one read: two call sites that pass the same key must load the same thing.
+ */
+export type SharedRead<T> = {
+  data: T | null;
+  failure: Extract<ApiResult<T>, { ok: false }> | null;
+  reload: () => void;
+};
+
+type Load<T> = (signal: AbortSignal) => Promise<ApiResult<T> | null>;
+type Subscriber = { current: { load: Load<unknown>; everyMs: number } };
+type Entry = {
+  subscribers: Set<Subscriber>;
+  listeners: Set<() => void>;
+  snapshot: SharedRead<unknown>;
+  controller: AbortController | null;
+  timer: ReturnType<typeof setTimeout> | undefined;
+};
+
+const entries = new Map<string, Entry>();
+const NOTHING_YET: SharedRead<never> = { data: null, failure: null, reload: () => undefined };
+
+/** Reads `load` under `key` once per `everyMs` for every panel that passes the same key. */
+export function useVenueRead<T>(load: Load<T>, key: string, everyMs: number): SharedRead<T> {
+  const latest = useRef({ load: load as Load<unknown>, everyMs });
+  latest.current = { load: load as Load<unknown>, everyMs };
+  const subscribe = useCallback((listener: () => void) => attach(key, latest, listener), [key]);
+  const snapshot = useCallback(() => (entries.get(key)?.snapshot ?? NOTHING_YET) as SharedRead<T>, [key]);
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
+}
+
+function attach(key: string, subscriber: Subscriber, listener: () => void): () => void {
+  let entry = entries.get(key);
+  if (!entry) {
+    const created: Entry = {
+      subscribers: new Set(),
+      listeners: new Set(),
+      snapshot: NOTHING_YET,
+      controller: null,
+      timer: undefined,
+    };
+    created.snapshot = { data: null, failure: null, reload: () => restart(created) };
+    entries.set(key, created);
+    entry = created;
+  }
+  const own = entry;
+  own.subscribers.add(subscriber);
+  own.listeners.add(listener);
+  if (own.controller === null) start(own);
+  return () => {
+    own.subscribers.delete(subscriber);
+    own.listeners.delete(listener);
+    if (own.subscribers.size > 0) return;
+    stop(own);
+    if (entries.get(key) === own) entries.delete(key);
+  };
+}
+
+function start(entry: Entry) {
+  const controller = new AbortController();
+  entry.controller = controller;
+  const loop = async () => {
+    await read(entry, controller.signal);
+    if (controller.signal.aborted) return;
+    entry.timer = setTimeout(() => void loop(), every(entry));
+  };
+  void loop();
+}
+
+function stop(entry: Entry) {
+  entry.controller?.abort();
+  entry.controller = null;
+  clearTimeout(entry.timer);
+  entry.timer = undefined;
+}
+
+function restart(entry: Entry) {
+  if (entry.controller === null) return;
+  stop(entry);
+  start(entry);
+}
+
+/** The shortest interval any subscriber asked for. */
+function every(entry: Entry): number {
+  let shortest = Infinity;
+  for (const subscriber of entry.subscribers) shortest = Math.min(shortest, subscriber.current.everyMs);
+  return Number.isFinite(shortest) ? shortest : 0;
+}
+
+async function read(entry: Entry, signal: AbortSignal) {
+  let newest: Subscriber | undefined;
+  for (const subscriber of entry.subscribers) newest = subscriber;
+  if (!newest) return;
+  try {
+    const result = await newest.current.load(signal);
+    if (signal.aborted) return;
+    if (result === null) publish(entry, null, null);
+    else if (result.ok) publish(entry, result.data, null);
+    else publish(entry, entry.snapshot.data, result);
+  } catch {
+    /* a read that threw is tried again on the next tick */
+  }
+}
+
+function publish(entry: Entry, data: unknown, failure: SharedRead<unknown>['failure']) {
+  if (entry.snapshot.data === data && entry.snapshot.failure === failure) return;
+  entry.snapshot = { data, failure, reload: entry.snapshot.reload };
+  for (const listener of entry.listeners) listener();
+}

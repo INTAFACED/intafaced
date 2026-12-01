@@ -11,7 +11,7 @@ import type { OrderBook } from '@intafaced/exchange-contract/schemas';
 import type { Loadable } from '../../../data/types';
 import type { ApiResult } from '../../../shared/api';
 import type { Preferences } from '../../../shared/preferences';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueMarket, VenueOrder } from '../../../features/trade/venue-api';
 import { TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { ownerValue, useChartOwnerCounts } from '../../charts/owner-values';
@@ -82,12 +82,12 @@ export function VenueOrderFlow({
 }: Props) {
   const venue = useVenueApi();
   const flow = useMemo(() => flowMarketOf(market), [market]);
-  const bookRead = usePolled(
+  const bookRead = useVenueRead(
     (signal) => venue.book(market.symbol, DOM_BOOK_DEPTH, signal),
     `venue-dom-book:${market.symbol}`,
     VENUE_POLL_MS,
   );
-  const tapeRead = usePolled(
+  const tapeRead = useVenueRead(
     (signal) => venue.trades(market.symbol, DOM_TAPE_LIMIT, signal),
     `venue-dom-tape:${market.symbol}`,
     VENUE_POLL_MS,
