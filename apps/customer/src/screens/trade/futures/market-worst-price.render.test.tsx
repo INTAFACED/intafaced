@@ -64,7 +64,7 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
     useOwner: () => '0x1111111111111111111111111111111111111111',
     useVenueAccount: () => ({ balances: empty, positions: empty, openOrders: empty, fills: empty, reload: vi.fn() }),
     useVenueActions: () => ({ run: vi.fn(), resend: vi.fn() }),
-    useVenueApi: () => ({ preview, bestPrices }),
+    useVenueApi: () => ({ preview, bestPrices, markets: async () => ({ ok: true, data: { asOf: ASOF, value: mockState.markets } }) }),
   };
 });
 vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
@@ -375,6 +375,18 @@ describe('the ticket refuses an exit on the wrong side of the mark before it sen
       'Refused: a short’s stop loss must sit above the mark, 90,000 USDC, or it could never arm. Nothing was sent.',
     );
     expect(preview).not.toHaveBeenCalled();
+  });
+
+  it('judges the exits on the venue’s mark when Review is pressed, not on the desk’s last poll', async () => {
+    mockState.markets = [{ ...EXITS, mark: { known: true, value: '88000' } }];
+    render();
+    mockState.markets = [EXITS];
+    await press(button(typesGroup(), 'Market'));
+    type(field('Size (BTC)'), '0.001');
+    type(field('Stop loss (optional)'), '89000');
+    await press(button(ticket(), 'Review long'));
+    expect(ticket().querySelector('[data-code="trade.protection_wrong_side"]')).toBeNull();
+    expect(preview).toHaveBeenCalledTimes(1);
   });
 
   it('reviews a long whose stop sits below the mark and take profit above it', async () => {

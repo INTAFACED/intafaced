@@ -238,12 +238,17 @@ export function Ticket({
       setProblemCode('trade.trigger_source_unset');
       return setProblem(r('Exits not rested', { venue: status.venue.displayName, symbol: market.symbol }));
     }
-    const exitMark = !reduceOnly && exitSource(market.triggerSources) === 'mark' && market.mark.known ? market.mark.value : null;
-    for (const [leg, value] of [
-      ['stop_loss', stopLoss],
-      ['take_profit', takeProfit],
-    ] as const) {
-      if (exitMark === null || value.trim() === '') continue;
+    const exits = (
+      [
+        ['stop_loss', stopLoss],
+        ['take_profit', takeProfit],
+      ] as const
+    ).filter(([, value]) => value.trim() !== '');
+    const markRead = !reduceOnly && exits.length > 0 && exitSource(market.triggerSources) === 'mark' ? await venue.markets() : null;
+    const markNow = markRead?.ok ? markRead.data.value.find((m) => m.symbol === market.symbol)?.mark : undefined;
+    const exitMark = markNow?.known ? markNow.value : null;
+    for (const [leg, value] of exits) {
+      if (exitMark === null) break;
       const wrong = exitWrongSide(side, leg, value.trim(), exitMark);
       if (wrong) {
         setProblemCode('trade.protection_wrong_side');
