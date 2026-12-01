@@ -18,7 +18,7 @@ test('the unit tests run a year ahead on the same shards as the Tests job, and t
   assert.match(ahead, /bash tooling\/ci\/clock-ahead\.sh pnpm test /);
   assert.doesNotMatch(ahead, /continue-on-error/, 'no failure a year ahead is excused');
   assert.match(ahead, /a year ahead passed the planted test dated a week ahead/, 'the first shard proves the check fails');
-  assert.match(job('rust-ahead'), /bash tooling\/ci\/clock-ahead\.sh cargo test --workspace --locked/);
+  assert.match(job('rust-ahead'), /bash tooling\/ci\/clock-ahead\.sh cargo test --workspace --locked --no-fail-fast/);
   assert.match(job('seal-start'), /needs: \[[^\]]*\bahead\b[^\]]*\brust-ahead\b[^\]]*\]/);
 });
 

@@ -6,8 +6,9 @@
 #
 # libfaketime, preloaded, moves every clock read of the command and its children (node, cargo's test binaries) by
 # CLOCK_AHEAD (default +365d); the monotonic clock is left alone, so timers and timeouts run at their real pace.
-# Databases and other containers keep the real clock. Before running the command it proves the shift took: node must read
-# a date at least 360 days after the real one, or this fails, so a broken preload can never pass as a green run.
+# Containers keep the real clock (postgres-ahead.sh starts the test Postgres ahead). Before running the command it
+# proves the shift took: node must read a date at least 360 days after the real one, or this fails, so a broken
+# preload can never pass as a green run.
 set -euo pipefail
 
 lib=${CLOCK_AHEAD_LIB:-/usr/lib/x86_64-linux-gnu/faketime/libfaketimeMT.so.1}
@@ -21,6 +22,7 @@ real=$(date -u +%s)
 export LD_PRELOAD="$lib${LD_PRELOAD:+:$LD_PRELOAD}"
 export FAKETIME="${CLOCK_AHEAD:-+365d}"
 export FAKETIME_DONT_FAKE_MONOTONIC=1
+export FAKETIME_DISABLE_SHM=1
 
 seen=$(node -e 'process.stdout.write(String(Math.floor(Date.now() / 1000)))')
 if [ $((seen - real)) -lt $((360 * 86400)) ]; then
