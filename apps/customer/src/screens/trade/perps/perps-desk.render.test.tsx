@@ -683,6 +683,32 @@ describe("/trade/perps's layouts", () => {
     expect(shownTab()).toBe('Chart focus');
   });
 
+  it('Escape closes the new-layout popover wherever focus is: on + after a click, or nowhere after Alt+N (#12293)', () => {
+    render(perps());
+    const add = host.querySelector<HTMLButtonElement>('[data-testid="perps-layout-add"]')!;
+    // Opened by a click, focus stays on +: Escape there closes it and + keeps focus.
+    act(() => add.focus());
+    press(add);
+    expect(host.querySelector('[data-testid="perps-presets"]')).not.toBeNull();
+    act(() => add.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })));
+    expect(host.querySelector('[data-testid="perps-presets"]')).toBeNull();
+    expect(add.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(add);
+    // Opened by Alt+N with focus on the page: Escape closes it.
+    act(() => add.blur());
+    key({ key: 'ñ', code: 'KeyN', altKey: true });
+    expect(host.querySelector('[data-testid="perps-presets"]')).not.toBeNull();
+    act(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })));
+    expect(host.querySelector('[data-testid="perps-presets"]')).toBeNull();
+    // Focus inside the popover: Escape closes it and puts focus back on +.
+    press(add);
+    const scratch = host.querySelector<HTMLButtonElement>('[data-testid="perps-preset-scratch"]')!;
+    act(() => scratch.focus());
+    act(() => scratch.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true })));
+    expect(host.querySelector('[data-testid="perps-presets"]')).toBeNull();
+    expect(document.activeElement).toBe(add);
+  });
+
   it('+ opens the new-layout popover: from scratch or one of the three presets; a layout is renamed and deleted; all of it kept on the device', () => {
     render(perps());
     press(host.querySelector('[data-testid="perps-layout-add"]'));
