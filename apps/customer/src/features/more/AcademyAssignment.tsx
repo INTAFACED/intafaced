@@ -251,7 +251,6 @@ export function AcademyAssignment({ slug, itemId }: { slug: string; itemId: stri
   // After a lost reply the next press resends the same version, so a hand-in that did land is answered, not repeated.
   const [retryVersion, setRetryVersion] = useState<number | null>(null);
   // A re-read after a hand-in keeps the page (and what is typed in it) on screen until the new read lands.
-  // Marking feedback read answers with the page as Academy now holds it: shown until the re-read lands.
   const [marked, setMarked] = useState<AcademyAssignmentView | null>(null);
   const [marking, setMarking] = useState(false);
   const [readRefused, setReadRefused] = useState<Failure | null>(null);

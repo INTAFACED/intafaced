@@ -224,7 +224,6 @@ export function MinerSecretView({
 /** Copying one value to the clipboard: done or failed for two seconds, then idle again. Nothing to copy does nothing. */
 export function useCopyValue(value: string | null) {
   const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle');
-  // Each copy shows its outcome for two seconds from that copy.
   const [copies, setCopies] = useState(0);
   useTimeout(() => setState('idle'), state === 'idle' ? null : 2000, copies);
   async function copy() {

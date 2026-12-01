@@ -70,7 +70,6 @@ export function BlueprintCrew() {
     viewRef.current = next;
     setView(next);
   }
-  // A new lease (account, session or address) retires a read made under the old one.
   if (view.status !== 'idle' && view.request.lease !== lease) show({ status: 'idle' });
 
   async function read() {

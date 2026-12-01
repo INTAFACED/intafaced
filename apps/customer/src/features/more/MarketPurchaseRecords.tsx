@@ -72,7 +72,6 @@ function OwnerRecords({ userId, resource, reload, limit, renderCancel, titleOf, 
     new Set(read.map((row) => row.id)).size === read.length;
   const rows = valid ? read : null;
   const current = rows?.find((row) => row.id === selected);
-  // The chosen receipt is brought into view: a ref callback, called again only when the choice changes.
   const revealReceipt = useCallback((receipt: HTMLElement | null) => receipt?.scrollIntoView?.({ block: 'nearest' }), [selected]);
   return (
     <section className="lt-stack" aria-label={t('title')} lang={languageFor('title')}>

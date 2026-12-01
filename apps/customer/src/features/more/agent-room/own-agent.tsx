@@ -949,7 +949,6 @@ function Sessions({
   const [refusedTask, setRefusedTask] = useState('');
   const [refusedParams, setRefusedParams] = useState<RefusalParams>({});
   const [busy, setBusy] = useState(false);
-  // Each settled press reads the run list again, and tells the panel beside it.
   const [runsVersion, setRunsVersion] = useState(0);
   // Each press is its own request: a business key from this visit, the session and a count, so a retried request
   // (the same key) is one run and one charge, and a new press is a new run.

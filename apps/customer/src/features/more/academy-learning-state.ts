@@ -168,8 +168,6 @@ export function useLearningState({
       ),
     `academy-learning-library:${userId}:${path}:${kind}:${limit}`,
   );
-  // One reader on screen is one visit: the key is this reader's mount, so the same lesson read again for this account
-  // (in another language, after a session refresh) is one opening, and opening the lesson again later is another.
   const visit = useRef(`${Date.now().toString(36)}`);
   const opened = useRef('');
   function lessonOpened(openedLesson: string) {

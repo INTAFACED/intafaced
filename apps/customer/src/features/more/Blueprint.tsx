@@ -36,7 +36,7 @@ export function Blueprint({ path = '/blueprint' }: { path?: string }) {
   const { me, mentors, share, reload } = useBlueprintReads(size);
   const currentMentors = useRef(mentors.resource);
   currentMentors.current = mentors.resource;
-  // /blueprint/crew opens on the crew section: a ref callback, called again only when the path changes.
+  // /blueprint/crew opens on the crew section.
   const openOnCrew = useCallback(
     (columns: HTMLDivElement | null) => {
       if (columns && /^\/blueprint\/crew\/?$/.test(path.split(/[?#]/)[0] ?? ''))

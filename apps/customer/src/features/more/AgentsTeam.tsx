@@ -256,7 +256,6 @@ function TeamOf({ businessId, picker }: { businessId: string; picker: ReactNode 
   const { t } = agentsTeamCopy.useCopy();
   const team = useResource((signal) => api.call(AGENTS_TEAM_VIEW, { businessId }, { signal }), `agents-team:${userId}:${businessId}`);
   // The last team read stays on screen while it is read again, so a form keeps what was typed.
-  // A refused read clears it, so a read after a refusal starts from loading.
   const [shown, setShown] = useState<Team | null>(null);
   const answer = team.resource.status === 'ready' ? team.resource.data : null;
   if (answer && answer !== shown) setShown(answer);

@@ -120,7 +120,6 @@ export function useActionState(
     admitted.current = null;
     original.current = null;
   }
-  // Leaving the page by the address (back, forward, a hash) retires what was staged on it.
   const departed = () => {
     if (owner.current.href === location.href) return;
     owner.current = { ...owner.current, href: location.href, epoch: owner.current.epoch + 1 };
@@ -130,14 +129,12 @@ export function useActionState(
   };
   useEventListener(pageWindow(), 'popstate', departed);
   useEventListener(pageWindow(), 'hashchange', departed);
-  // A new owner, session or page starts the room's staging afresh.
   const [seenContext, setSeenContext] = useState(context);
   if (seenContext !== context) {
     setSeenContext(context);
     retire();
     operation.current = null;
   }
-  // Another tab changing this room's pending journal retires what this one shows.
   useEventListener<StorageEvent>(pageWindow(), 'storage', (event) => {
     if (event.key === key || event.key === null) {
       retire();

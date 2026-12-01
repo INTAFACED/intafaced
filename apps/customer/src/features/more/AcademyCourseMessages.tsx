@@ -189,12 +189,11 @@ export function AcademyCourseConversation({ conversationId }: { conversationId: 
   const { t } = copy.useCopy();
   const { language } = usePreferences();
   const { userId } = useSession();
-  // Opening is a write (it marks the conversation read), so it runs once per open or re-read, never cancelled.
+  // Opening is a write (it marks the conversation read), so it is a mutation, run once per open or re-read.
   const opened = useOpenWrite(
     () => api.call(ACADEMY_OPEN_COURSE_CONVERSATION, { conversationId, limit: ACADEMY_COURSE_MESSAGES_LIST_MAX }),
     `academy-course-conversation:${userId}:${conversationId}`,
   );
-  // A re-read keeps what was on screen until it answers; a refused re-read keeps a conversation already shown.
   const answered = useKept(opened.resource.status === 'loading' ? null : opened.resource);
   const shown = useKept(opened.resource.status === 'ready' ? opened.resource.data : null);
   const state: { kind: 'loading' } | { kind: 'ready'; data: Conversation } | { kind: 'failed'; failure: Failure } =

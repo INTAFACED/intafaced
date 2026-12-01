@@ -1,9 +1,10 @@
 import { t as copyText, Text } from './copy';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { z } from 'zod';
 import { orderBookSchema, tradeSchema } from '@intafaced/exchange-contract/schemas';
 import { useApi, useSession } from '../session';
 import { useResource } from '../../shared/resource';
+import { useInterval } from '../../shared/outside';
 import { DataTable, Panel, Tabs } from '../../shared/ui';
 import { Details, Read } from './common';
 import { predictionCatalogueSchema } from './prediction-catalogue';
@@ -79,16 +80,15 @@ export function usePredictionRoom() {
           : Promise.resolve({ ok: true as const, data: [] }),
       `outcome-fills:${userId}:${instrument?.symbol}`,
     );
-  useEffect(() => {
-    if (!instrument) return;
-    const timer = setInterval(() => {
+  useInterval(
+    () => {
       if (document.visibilityState === 'visible') {
         book.reload();
         tape.reload();
       }
-    }, 5000);
-    return () => clearInterval(timer);
-  }, [instrument?.symbol, terms]);
+    },
+    instrument ? 5000 : null,
+  );
   const select = (id: string) => {
     setSelected(id);
     setOutcome('Yes');

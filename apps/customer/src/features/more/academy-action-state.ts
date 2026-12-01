@@ -72,7 +72,6 @@ export function useAcademyActionState() {
     setMissing(null);
     redraw();
   }
-  // Leaving the page by the address (back, forward, a hash) retires what was staged on it.
   const departed = () => {
     if (owner.current.href === location.href) return;
     owner.current = { ...owner.current, href: location.href, epoch: owner.current.epoch + 1 };
@@ -84,7 +83,6 @@ export function useAcademyActionState() {
   };
   useEventListener(pageWindow(), 'popstate', departed);
   useEventListener(pageWindow(), 'hashchange', departed);
-  // A new owner or page starts the room's staging afresh.
   const [seenContext, setSeenContext] = useState(context);
   if (seenContext !== context) {
     setSeenContext(context);
@@ -93,7 +91,6 @@ export function useAcademyActionState() {
     original.current = null;
     operation.current = null;
   }
-  // Another tab changing Academy's pending journal retires what this one shows.
   useEventListener<StorageEvent>(pageWindow(), 'storage', (event) => {
     if (event.key === `intafaced:more:pending:${userId}:academy` || event.key === null) {
       retire();

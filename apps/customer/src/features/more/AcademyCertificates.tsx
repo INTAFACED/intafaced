@@ -508,7 +508,7 @@ export function VerifyPanel({ reference, onReference }: { reference: string; onR
     if (mine.signal.aborted) return;
     setLookup({ status: 'done', code, result });
   }
-  // A link such as /academy/certificates?verify=<code> checks the code it carries, until a check of the panel's own replaces it.
+  // A link such as /academy/certificates?verify=<code> checks the code it carries.
   const [arrival] = useState(() => parseVerifyCode(param('verify')));
   const arrivalRead = useResource(
     (signal) => (arrival.kind === 'code' ? verifyCertificate(api, arrival.code, signal) : held<never>()),

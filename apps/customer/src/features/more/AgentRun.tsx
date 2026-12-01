@@ -59,7 +59,6 @@ export function AgentRunPage({ runId }: { runId: string }) {
   const [busy, setBusy] = useState(false);
 
   const live = run === null || !ENDED.includes(run.state);
-  // The run is read now and again a moment after each answer while it can still change; a run that ended is read no more.
   const shown = useStillShown();
   const polling = useRef(runId);
   polling.current = runId;

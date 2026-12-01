@@ -59,7 +59,6 @@ function SignedInCertificates() {
   const action = useKitAcademyAction();
   const [selection, setSelection] = useState({ owner: userId, id: selectedCertificate(userId) });
   const selected = selection.owner === userId ? selection.id : selectedCertificate(userId);
-  // The certificate this account arrived on (the address's ?cert=, or the one it chose before) is the one it keeps.
   const [remembered, setRemembered] = useState<string | null>(null);
   if (remembered !== `${userId}:${selected}`) {
     setRemembered(`${userId}:${selected}`);
@@ -129,8 +128,6 @@ function Certificates({
         .refine((r) => replyAccepted(ACADEMY_GRANT_CERT, r) && grantIsMine(userId, selected)(r))
         .safeParse(action.result.data)
     : null;
-  // A review staged before the chosen certificate's definition arrived is retired when it does: what it needs may differ.
-  // (Choosing another certificate retires in its handler; a new account starts the action afresh.)
   const definitions = useResource(
     (signal) =>
       api.call(ACADEMY_CERT_DEFINITIONS, undefined, { signal, accept: definitionsHold }).then((result) => {

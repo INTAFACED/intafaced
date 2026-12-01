@@ -5,7 +5,6 @@ import { Button } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { Details } from './catalogue-parts';
 import type { AcademyAction } from './academy-action';
-import type { GrantRecord } from './academy-grant-api';
 import { academyGrantCopy as copy } from './academy-grant-copy';
 import { EmptyNote, FailureNote, Waiting } from './volt-parts';
 
@@ -15,7 +14,6 @@ export function AcademyGrantRecords({ action, titles }: { action: AcademyAction;
   const context = action.readContext;
   const alive = useStillShown();
   const current = () => alive.current && action.isCurrent();
-  // Each new read context (another account or page) reads the records afresh, from the first fifty.
   const [seen, setSeen] = useState({ context, reads: 0, limit: 50 });
   const fresh = seen.context !== context;
   const reads = fresh ? seen.reads + 1 : seen.reads;

@@ -146,7 +146,6 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
   const navigatorTrading = useNavigatorTrading(ordersRevision);
   const trading = navigatorTrading.resource.status === 'ready' ? navigatorTrading.resource.data : null;
   const [selectNotKept, setSelectNotKept] = useState(false);
-  // Another account reads its own inspection from this device, and its session filter starts empty.
   const [inspectionFor, setInspectionFor] = useState(userId);
   if (inspectionFor !== userId) {
     setInspectionFor(userId);
@@ -271,13 +270,11 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
       `agent-inspect-detail:${userId}:${selectedSession?.id}`,
     ),
     coach = useResource((signal) => api.call(AGENTS_COACH_SESSION, { ask: coachQuery }, { signal }), `coach:${userId}:${coachQuery}`);
-  // The session the person selected, as the service keeps it: its answer selects it (see `stored`).
   const storedSelection = stored.resource.status === 'ready' ? stored.resource.data : undefined;
   // With none selected anywhere yet, history opens on the newest session.
   const newestSession = log.resource.status === 'ready' ? log.resource.data[0] : undefined;
   if (!selectedSession && stored.resource.status !== 'loading' && !storedSelection && newestSession)
     inspect(newestSession, { remember: false });
-  // Another account or another agent starts the run panel afresh.
   const [runFor, setRunFor] = useState(`${userId}:${agent}`);
   if (runFor !== `${userId}:${agent}`) {
     setRunFor(`${userId}:${agent}`);

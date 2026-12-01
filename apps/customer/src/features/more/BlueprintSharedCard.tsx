@@ -157,8 +157,6 @@ export function BlueprintSharedCard({ path }: { path: string }) {
     artifactRef.current = artifact;
     setView({ status: 'ready', artifact });
   }
-  // A new lease (account, session or address) takes its draft from the address; an observed URL A→B→A retires its old
-  // intent without replaying it, and an address that names a card reads it.
   const [arrival, setArrival] = useState<{ selection: SharedCardSelection; lease: Lease } | null>(null);
   if (admits() && draftLease.current !== lease) {
     const departed = appliedHref.current !== lease.route.href;
@@ -172,6 +170,7 @@ export function BlueprintSharedCard({ path }: { path: string }) {
     setFull(null);
     setView({ status: 'idle' });
     setInvalid(route.invalid);
+    // An observed URL A→B→A retires its old intent without replaying it.
     if (departed && route.selection) setArrival({ selection: route.selection, lease });
   }
   useWhenSet(arrival, (asked) => {

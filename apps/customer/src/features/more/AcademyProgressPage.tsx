@@ -374,7 +374,6 @@ export function AcademyPlanner() {
   const last = useRef<AcademyPlanner | null>(null);
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
   if (planner.resource.status === 'ready') last.current = planner.resource.data;
-  // Academy's copy of the planner, once it arrives, replaces the ticks shown while it was read.
   const arrived = planner.resource.status === 'ready' ? planner.resource.data : null;
   const [seenArrived, setSeenArrived] = useState(arrived);
   if (arrived && arrived !== seenArrived) {

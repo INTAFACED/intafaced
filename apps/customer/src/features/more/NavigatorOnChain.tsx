@@ -203,7 +203,7 @@ function OnChainControls({
 }) {
   const { t } = navigatorOnchainCopy.useCopy();
   const wallet = useWallet();
-  // A reload keeps the last reads, so the key never blinks out while the chain is read again: each answer is kept as it lands.
+  // A reload keeps the last reads, so the key never blinks out while the chain is read again.
   const [binding, setBinding] = useState<NavigatorOnchainBinding | null | undefined>(undefined);
   const [chain, setChain] = useState<ProtocolSessionsList | null>(null);
   const bindingRead = useResource(
@@ -246,7 +246,6 @@ function OnChainControls({
   const status = binding ? keyStatus(binding, key) : null;
 
   // A revoke asked but not signed (after a reload, say) offers its unsigned call again.
-  // Builds once each time the key's status turns to revoking.
   useWhenSet(status === 'revoking' ? status : null, () => {
     if (call || pending || busy) return;
     void (async () => {
@@ -371,8 +370,7 @@ function OnChainControls({
     }
   }
 
-  // A sent call is followed until it is mined; then the chain is read again until its block reaches the call's. The
-  // follow stops when the room goes or the call it follows is no longer the pending one.
+  // A sent call is followed until it is mined; then the chain is read again until its block reaches the call's.
   const shown = useStillShown();
   const followed = useRef<string | undefined>(undefined);
   followed.current = pending?.hash;
@@ -390,7 +388,6 @@ function OnChainControls({
     chainRead.reload();
   }
 
-  // Once mined, each read of the chain is checked against the call's block, read again a few times while it lags.
   const minedAt = pending?.minedAt;
   if (pending && minedAt !== undefined) {
     if (chainRead.resource.status === 'failed') {

@@ -355,7 +355,6 @@ function TimedQuiz({ quiz, onFinished }: { quiz: AcademyQuiz; onFinished?: () =>
       onFinished?.();
     });
 
-  // The clock ticks while an open attempt has a deadline; at zero it finishes that attempt once.
   const clockStopped = useRef<AcademyQuizAttempt | null>(null);
   useInterval(
     () => {

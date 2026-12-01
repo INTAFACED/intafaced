@@ -40,8 +40,7 @@ export function AcademyCourseOutline({ itemSlug, refresh, progress = 0 }: { item
   const api = useApi();
   const { userId } = useSession();
   const { t } = copy.useCopy();
-  // A completion recorded in the reader beside it can unlock items, and a finished quiz can meet a rule: each new one the
-  // outline is told about reads it again.
+  // A completion recorded in the reader beside it can unlock items, and a finished quiz can meet a rule: read the outline again.
   const [told, setTold] = useState({ refresh, progress, reads: 0 });
   let reads = told.reads;
   if (told.refresh !== refresh || told.progress !== progress) {
