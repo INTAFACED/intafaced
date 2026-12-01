@@ -30,7 +30,7 @@ vi.mock('../../features/session/session', () => ({
     api: {
       query: () => new Promise(() => {}),
       mutate: () => new Promise(() => {}),
-      // The watchlist beside the chart reads the venue's markets (intafaced#12318); these tests draw none.
+      // The watchlist beside the chart reads the venue's markets (intafaced issue 12318); these tests draw none.
       rest: () => new Promise(() => {}),
       call(
         this: { query: (...args: never[]) => unknown; mutate: (...args: never[]) => unknown },

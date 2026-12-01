@@ -302,7 +302,7 @@ describe('header search: where a page lives and the Help group', () => {
   });
 });
 
-describe('header search: the venue markets (intafaced#12318)', () => {
+describe('header search: the venue markets (intafaced issue 12318)', () => {
   const venueMarket = (symbol: string, kind: 'spot' | 'perpetual') => ({
     symbol,
     kind,

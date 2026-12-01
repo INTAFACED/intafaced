@@ -1,6 +1,6 @@
 /**
  * Favourite markets: kept on the account (`trade.favorites`, the identity preferences door), so every device a person signs
- * in on shows the same stars (J-charts-desk-11, intafaced#12318). Until then a star lived only in the browser that set it.
+ * in on shows the same stars (J-charts-desk-11, intafaced issue 12318). Until then a star lived only in the browser that set it.
  *
  * This browser keeps a copy under the old key (`trade-favorites:<userId>`, `guest` when signed out), shown until the
  * account answers and kept when it cannot be read. A signed-in person's first read carries a copy the account does not
@@ -176,7 +176,6 @@ export function syncAccount(api: Api, userId: string): AccountState {
   state.chain = (async () => {
     const read = await readAccount(api);
     if (!read) {
-      // Unread: this browser's copy stands, and the next screen that asks reads again.
       accounts.delete(userId);
       return;
     }
@@ -215,7 +214,6 @@ export interface FavoritesApi {
 /** Favourites for a user (pass the session's userId, or null when signed out): the account's when signed in. */
 export function useFavorites(userId: string | null | undefined): FavoritesApi {
   const { api } = useSession();
-  // Subscribing reads the account's list, once per person; every screen showing stars then reads it from the shared store.
   const subscribeAs = useCallback(
     (listener: () => void) => {
       if (userId) syncAccount(api, userId);

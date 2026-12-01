@@ -99,7 +99,7 @@ function fakeAccount(start: { version: number; value: string[] | null }, refuse:
   return { account, api: api as never };
 }
 
-describe('favourites kept on the account (intafaced#12318)', () => {
+describe('favourites kept on the account (intafaced issue 12318)', () => {
   it('a star set on one device is read on another, whose browser held none', async () => {
     const { account, api } = fakeAccount({ version: 0, value: null });
     await syncAccount(api, 'u1').chain;

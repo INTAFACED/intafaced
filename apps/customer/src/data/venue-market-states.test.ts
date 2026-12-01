@@ -309,7 +309,7 @@ describe('one count and one list of what can be bought', () => {
   });
 });
 
-describe('everyMarket (intafaced#12318)', () => {
+describe('everyMarket (intafaced issue 12318)', () => {
   const ready = (rows: MarketRow[]): Loadable<MarketRow[]> => ({ status: 'ready', data: rows, asOf: 1 });
   const spot = venueMarketRow(market());
   const perp = venueMarketRow(market({ symbol: 'BTC-PERP', kind: 'perpetual', quoteAsset: 'USDC' }));

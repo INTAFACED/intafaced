@@ -183,8 +183,6 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
   const { t } = watchlistsCopy.useCopy();
   const { userId } = useSession();
   const store = useWatchlists();
-  // The one market catalogue, spot and perpetual, at the prices every other room shows (intafaced#12318): a perpetual the
-  // Markets room lists can be kept here, and a venue market reads the venue's own price, never "no data" for want of ours.
   const catalogue = useMarketCatalogue({ intervalMs: 5000 });
   const markets = useMemo(() => everyMarket(catalogue), [catalogue]);
   const tickers = catalogue.tickers;

@@ -99,7 +99,7 @@ export function venueSpotMarkets({ markets, source }: Pick<MarketCatalogue, 'mar
 
 /**
  * Every market the catalogue lists, spot then perpetual, as one read: what a room that finds or keeps any market reads (the
- * header search, a chart watchlist), so a perpetual the Markets room lists is found and kept there too (intafaced#12318).
+ * header search, a chart watchlist), so a perpetual the Markets room lists is found and kept there too (intafaced issue 12318).
  * Loading while either read is; a refusal or failure stands for itself when nothing else answered.
  */
 export function everyMarket({ markets, perpetuals }: Pick<MarketCatalogue, 'markets' | 'perpetuals'>): Markets {
