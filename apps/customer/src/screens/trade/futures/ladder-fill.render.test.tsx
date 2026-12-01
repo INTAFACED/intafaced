@@ -222,6 +222,20 @@ describe('a price picked on the perp desk’s book ladder', () => {
     expect(review()).toBeNull();
     expect(run).not.toHaveBeenCalled();
   });
+  it('on a contract whose venue takes no limit order, says the picked price was not used: side and size fill, no review, nothing sent', async () => {
+    mockState.markets = [{ ...BTC, orderTypes: ['market'] }];
+    render();
+    await toTicket('buy', { price: '90010', size: '0.002' });
+    const said = ticket().querySelector<HTMLElement>('[role="alert"][data-code="trade.venue.not_offered"]');
+    expect(said?.textContent).toBe(
+      'TEST Venue takes no limit order on BTC-PERP, so the price 90010 picked on the book was not used. Nothing was sent.',
+    );
+    expect(field('Size (BTC)').value).toBe('0.002');
+    expect(button(ticket(), 'Review long')).toBeTruthy();
+    expect(preview).not.toHaveBeenCalled();
+    expect(review()).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
 });
 
 // A second chart in its own link group shows another market; its book's Long and Short prepare that market's

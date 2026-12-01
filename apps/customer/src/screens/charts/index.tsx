@@ -33,6 +33,8 @@ import {
   type WorkbenchSetting,
 } from './workbench';
 import { isChartStyle, type ColourScheme } from './chart-style';
+import { ChartLookContext, chartLookOf } from './chart-look';
+import { useDeskSettings } from '../trade/perps/desk-settings';
 import { WatchlistPanel } from '../../features/watchlists/WatchlistPanel';
 import { chartHrefFor, WATCHLIST_DRAG_TYPE } from '../../features/watchlists/links';
 import { TemplatesMenu } from './TemplatesMenu';
@@ -300,6 +302,9 @@ export default function ChartsScreen({ params, search, openSocket }: ScreenProps
   const { t } = chartsCopy.useCopy();
   const venueMarkets = useVenueChartMarkets();
   const engineMarkets = useDeskMarkets(venueMarkets.status === 'off');
+  const deskSettings = useDeskSettings();
+  const kept = deskSettings.record.status === 'ready' ? deskSettings.record.value : null;
+  const look = useMemo(() => chartLookOf(kept ?? {}), [kept]);
   if (venueMarkets.status === 'loading')
     return (
       <div className="cw-page" role="status" aria-busy="true">
@@ -329,9 +334,11 @@ export default function ChartsScreen({ params, search, openSocket }: ScreenProps
         </div>
       );
     return (
-      <ChartSourceContext.Provider value={venueMarkets.data}>
-        <Page key={market.symbol} market={market} markets={list} search={search} openSocket={openSocket} />
-      </ChartSourceContext.Provider>
+      <ChartLookContext.Provider value={look}>
+        <ChartSourceContext.Provider value={venueMarkets.data}>
+          <Page key={market.symbol} market={market} markets={list} search={search} openSocket={openSocket} />
+        </ChartSourceContext.Provider>
+      </ChartLookContext.Provider>
     );
   }
   const pair = normalizePair(params.symbol ?? defaultDeskPair);
@@ -368,8 +375,10 @@ export default function ChartsScreen({ params, search, openSocket }: ScreenProps
       </div>
     );
   return (
-    <ChartSourceContext.Provider value={ENGINE_CHART_SOURCE}>
-      <Page key={market.symbol} market={market} markets={engineMarkets.data} search={search} openSocket={openSocket} />
-    </ChartSourceContext.Provider>
+    <ChartLookContext.Provider value={look}>
+      <ChartSourceContext.Provider value={ENGINE_CHART_SOURCE}>
+        <Page key={market.symbol} market={market} markets={engineMarkets.data} search={search} openSocket={openSocket} />
+      </ChartSourceContext.Provider>
+    </ChartLookContext.Provider>
   );
 }

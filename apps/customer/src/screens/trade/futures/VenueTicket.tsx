@@ -51,8 +51,9 @@ import { DailyLossConfirm, DeskDailyLoss, DailyLossRefused } from '../../../feat
 import { advisoryReached, counted, useDailyLoss } from '../../../features/trade/risk/daily-loss-source';
 import { venueRiskCopy } from './venue-risk-copy';
 import { bpsToPercent, clampToBand, planSplitOrders, projectedVenueTier, roomLeft, takenAssets } from './venue-risk-logic';
-import { canonical, exitSource, exitWrongSide, protectionClientId } from './venue-protect-logic';
+import { canonical, exitSource, exitWrongSide, exitsDue, protectionClientId } from './venue-protect-logic';
 import type { RoutePreview } from '../../../features/trade/venue-api';
+import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 
 const OFF_STEP_STILL_REFUSED_PRECISION = 18;
 /** Resting order types the futures desk names; any the venue does not list is shown with its refusal and sends nothing. */
@@ -106,7 +107,9 @@ export function Ticket({
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const view = useDeskView();
-  const limitTif = limitTimeInForce(view.orders, market.timeInForce);
+  const [chosenTif, setChosenTif] = useState<VenueTimeInForce | null>(null);
+  const limitTif =
+    chosenTif !== null && market.timeInForce.includes(chosenTif) ? chosenTif : limitTimeInForce(view.orders, market.timeInForce);
   const [routed, setRouted] = useState<{ intent: OrderIntent; route: RoutePreview } | null>(null);
   const [type, setType] = useState<'limit' | 'market'>(market.orderTypes.includes('market') ? 'market' : 'limit');
   const [typedSize, setSize] = useState('');
@@ -121,7 +124,7 @@ export function Ticket({
   const [reduceOnly, setReduceOnly] = useState(false);
   const [label, setLabel] = useState('');
   const [attached, setAttached] = useState<Attached | null>(null);
-  const [awaiting, setAwaiting] = useState<{ entry: OrderIntent; legs: ExitLeg[]; entryCloid: string } | null>(null);
+  const [awaiting, setAwaiting] = useState<{ entry: OrderIntent; legs: ExitLeg[]; entryCloid: string; covered: string } | null>(null);
   const p = venueProtectCopy.useCopy().t;
   const r = venueRiskCopy.useCopy().t;
   const signPrepared = useSignPrepared(owner);
@@ -255,7 +258,11 @@ export function Ticket({
       setFromRisk(false);
       setSize(given);
       clearChecks();
-      if (at === undefined || !offered.includes('limit')) return;
+      if (at === undefined) return;
+      if (!offered.includes('limit')) {
+        setProblemCode('trade.venue.not_offered');
+        return setProblem(t('Ladder price no limit', { venue: status.venue.displayName, symbol: market.symbol, price: at }));
+      }
       setType('limit');
       setPrice(at);
       setPriceTyped(true);
@@ -527,20 +534,27 @@ export function Ticket({
    * trigger order the person signs. An entry that filled is protected on the size it filled. One that rests unfilled is
    * sent its exits at once on its whole size, linked to it, where the venue links exits to an entry and arms them on what
    * it fills; where the venue links none (svc-trade refuses `trade.attached_entry_unfilled` before anything is signed),
-   * the desk waits on the entry, even with the review closed, and sets them on what it filled once it stops resting
-   * (`awaiting`), or none when it filled nothing.
+   * the desk reads the entry while it rests, even with the review closed, and sets them on each part as it fills
+   * (`awaiting`), or none when it filled nothing. `total` is what the entry has filled in all, when `filledRaw` is only
+   * the part filled since the last read. Answers whether every leg was set or linked.
    */
-  async function attach(entry: OrderIntent, legs: ExitLeg[], filledRaw: string, entryCloid: string | null) {
-    if (entry.reduceOnly || legs.length === 0) return;
+  async function attach(entry: OrderIntent, legs: ExitLeg[], filledRaw: string, entryCloid: string | null, total?: string) {
+    if (entry.reduceOnly || legs.length === 0) return true;
     const filled = canonical(filledRaw);
     const resting = parseAmount(filled) <= 0n;
-    if (resting && entryCloid === null) return setAttached({ state: 'nothing' });
+    if (resting && entryCloid === null) {
+      setAttached({ state: 'nothing' });
+      return true;
+    }
     const quantity = resting ? canonical(entry.amount) : filled;
     setAttached({ state: 'working' });
     const set: Array<'take_profit' | 'stop_loss'> = [];
     for (const [kind, price] of legs) {
       const chosen = exitSigner();
-      if ('refusal' in chosen) return setAttached({ state: 'failed', kind, filled: quantity, set, refusal: chosen.refusal });
+      if ('refusal' in chosen) {
+        setAttached({ state: 'failed', kind, filled: quantity, set, refusal: chosen.refusal });
+        return false;
+      }
       const created = await venue.createProtection({
         owner,
         symbol: entry.symbol,
@@ -554,18 +568,23 @@ export function Ticket({
         signer: chosen.signer,
       });
       if (resting && set.length === 0 && entryCloid !== null && !created.ok && created.code === 'trade.attached_entry_unfilled') {
-        setAwaiting({ entry, legs, entryCloid });
-        return setAttached({ state: 'waiting' });
+        setAwaiting({ entry, legs, entryCloid, covered: '0' });
+        setAttached({ state: 'waiting' });
+        return true;
       }
       const refused = !created.ok
         ? { message: created.message, code: created.code ?? null }
         : created.data.restsOn === 'venue'
           ? refusalOf(await signPrepared(created.data), (r) => outcomeText(v, r))
           : null;
-      if (refused) return setAttached({ state: 'failed', kind, filled: quantity, set, refusal: refused });
+      if (refused) {
+        setAttached({ state: 'failed', kind, filled: quantity, set, refusal: refused });
+        return false;
+      }
       set.push(kind);
     }
-    setAttached(resting ? { state: 'linked', set } : { state: 'done', filled, set });
+    setAttached(resting ? { state: 'linked', set } : { state: 'done', filled: total ?? filled, set });
+    return true;
   }
 
   useBackoffPoll(
@@ -574,10 +593,19 @@ export function Ticket({
       if (!awaiting) return;
       const read = await venue.orderByClientId(owner, awaiting.entryCloid, signal);
       const order = read.ok ? read.data.value : null;
-      if (signal.aborted || !order || order.status === 'open' || order.status === 'partially_filled') return;
+      if (signal.aborted || !order) return;
+      const due = exitsDue(order, awaiting.covered);
+      if (due.size === null) {
+        if (due.resting) return;
+        setAwaiting(null);
+        if (parseAmount(awaiting.covered) <= 0n) setAttached({ state: 'nothing' });
+        return;
+      }
+      const total = canonical(order.filled);
+      setAwaiting(due.resting ? { ...awaiting, covered: total } : null);
+      if (await attach(awaiting.entry, awaiting.legs, due.size, null, total)) return;
       setAwaiting(null);
-      if (parseAmount(canonical(order.filled)) <= 0n) return setAttached({ state: 'nothing' });
-      await attach(awaiting.entry, awaiting.legs, order.filled, null);
+      if (due.resting) setAttached(sayLaterFillsUnprotected);
     },
     () => VENUE_POLL_MS,
   );
@@ -747,9 +775,19 @@ export function Ticket({
         />
       )}
       {type === 'limit' && view.orders ? (
-        <p className="lt-note" data-testid="venue-ticket-tif" data-value={limitTif}>
-          {t('Ticket time in force', { tif: t(`tif_${limitTif}`) })}
-        </p>
+        <div className="lt-stack-tight" data-testid="venue-ticket-tif" data-value={limitTif}>
+          <Select
+            label={t('Time in force')}
+            aria-label={t('Time in force')}
+            value={limitTif}
+            options={market.timeInForce.map((x) => ({ value: x, label: t(`tif_${x}`) }))}
+            onChange={(next) => {
+              setChosenTif(next as VenueTimeInForce);
+              clearChecks();
+            }}
+          />
+          <p className="lt-note">{t('Ticket time in force default')}</p>
+        </div>
       ) : null}
       {type === 'limit' ? (
         <div className="lt-stack-tight" data-testid="venue-price-band">
@@ -1193,7 +1231,14 @@ type Attached =
       filled: string;
       set: Array<'take_profit' | 'stop_loss'>;
       refusal: { message: string; code: string | null };
+      /** The entry still rests and the desk stopped setting exits on its parts: later fills get none. */
+      laterUnprotected?: true;
     };
+
+/** A part refused ends the reading of a resting entry: any later fill gets no exits, and the failed line says so. */
+function sayLaterFillsUnprotected(now: Attached | null): Attached | null {
+  return now?.state === 'failed' ? { ...now, laterUnprotected: true } : now;
+}
 
 /** What became of the take profit and stop loss attached to an entry order. */
 function AttachedLine({ attached }: { attached: Attached }) {
@@ -1222,6 +1267,7 @@ function AttachedLine({ attached }: { attached: Attached }) {
         {attached.set.length > 0 ? <p>{setWords(attached.set, attached.filled)}</p> : null}
         <p>{t('Attach failed', { kind: t(`kind_${attached.kind}`).toLowerCase(), detail: attached.refusal.message })}</p>
         {attached.refusal.code ? <p className="lt-quiet">{t('Code', { code: attached.refusal.code })}</p> : null}
+        {attached.laterUnprotected ? <p data-testid="venue-attached-stopped">{t('Attach stopped')}</p> : null}
       </div>
     );
   }

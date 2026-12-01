@@ -161,10 +161,13 @@ const { session, plainApi } = vi.hoisted(() => ({
 vi.mock('../../../features/session', () => ({ useApi: () => plainApi, useSession: () => session }));
 vi.mock('../../../features/session/session', () => ({ useSession: () => session }));
 // The account's desk settings as the desk reads them: ready, with what each test sets.
-const deskState: { value: import('./desk-settings').DeskSettingsValue } = { value: {} };
+const deskState: { value: import('./desk-settings').DeskSettingsValue; changes: unknown[] } = { value: {}, changes: [] };
 vi.mock('./desk-settings', async (original) => ({
   ...(await original<typeof import('./desk-settings')>()),
-  useDeskSettings: () => ({ record: { status: 'ready', value: deskState.value }, change: vi.fn(async () => ({ ok: true })) }),
+  useDeskSettings: () => ({
+    record: { status: 'ready', value: deskState.value },
+    change: vi.fn(async (next: unknown) => (deskState.changes.push(next), { ok: true })),
+  }),
 }));
 vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 
@@ -223,6 +226,7 @@ beforeEach(() => {
   mockState.owner = '0x1111111111111111111111111111111111111111';
   mockState.mode = { mode: 'on', status: STATUS, reload: vi.fn() };
   deskState.value = {};
+  deskState.changes = [];
   mockState.balances = [];
   mockState.best = null;
   mockState.recent = [];
@@ -843,7 +847,7 @@ describe('/trade/perps, its settings on the desk', () => {
     limit();
     const tif = host.querySelector('[data-testid="venue-ticket-tif"]');
     expect(tif?.getAttribute('data-value')).toBe('IOC');
-    expect(tif?.textContent).toBe('Time in force: Immediate or cancel. Your default is set in the desk’s settings, under Orders.');
+    expect(tif?.querySelector('select')?.value).toBe('IOC');
     act(() => root!.unmount());
     // Post only is not offered on this market (GTC, IOC): the market's own first stands.
     deskState.value = { orders: { perpetual: { timeInForce: 'ALO' } } };
@@ -854,6 +858,29 @@ describe('/trade/perps, its settings on the desk', () => {
     render(today());
     limit();
     expect(host.querySelector('[data-testid="venue-ticket-tif"]')).toBeNull();
+  });
+
+  // The ticket's time-in-force row is a choice for this order, of only what the venue offers; the default stays.
+  it('a limit order’s time in force is chosen in the ticket, from only what the market offers, without changing the default', () => {
+    deskState.value = { orders: { perpetual: { timeInForce: 'GTC' } } };
+    render(perps());
+    limit();
+    const row = () => host.querySelector('[data-testid="venue-ticket-tif"]');
+    const box = () => row()!.querySelector('select')!;
+    expect(box().getAttribute('aria-label')).toBe('Time in force');
+    expect([...box().options].map((o) => [o.value, o.textContent])).toEqual([
+      ['GTC', 'Good til cancelled'],
+      ['IOC', 'Immediate or cancel'],
+    ]);
+    act(() => {
+      box().value = 'IOC';
+      box().dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(row()?.getAttribute('data-value')).toBe('IOC');
+    expect(box().value).toBe('IOC');
+    expect(row()?.textContent).toContain('For this order only. Your default is set in the desk’s settings, under Orders.');
+    // The account default is not touched: the choice is this order's alone.
+    expect(deskState.changes).toEqual([]);
   });
 
   it('accessible colours mark the desk root, where the loss colour is re-valued', () => {
@@ -916,6 +943,30 @@ describe('/trade/perps, the chart', () => {
     render(perps());
     const lines = mockState.chartLines.at(-1);
     expect(lines).toEqual([{ price: '55000', side: 'buy', title: 'Buy 0.1' }]);
+  });
+
+  it("draws the account's chart look: no limit line with limit orders off, a trigger order by its kind, and the high and low", () => {
+    mockState.positions = [];
+    mockState.candles = { 'BTC-PERP': [candle(1, '58000', '58500'), candle(2, '58500', '59000'), candle(3, '59000', '60030')] };
+    const stop: VenueOrder = {
+      ...mockState.orders[0]!,
+      venueOrderId: '10',
+      venueClientOrderId: '0x456',
+      type: 'market',
+      price: '0',
+      trigger: { price: '61000', source: 'mark', role: 'stop', state: 'waiting', triggeredAt: null, failure: null },
+    };
+    mockState.orders = [mockState.orders[0]!, stop];
+    deskState.value = { chart: { orderKinds: { limit: false }, highLow: true } };
+    render(perps());
+    const lines = mockState.chartLines.at(-1)!;
+    expect(lines.map((line) => [line.price, line.title])).toEqual([
+      ['61000', 'Stop market buy 0.1'],
+      ['60030', 'High'],
+      ['58000', 'Low'],
+    ]);
+    expect(lines.find((line) => line.price === '55000')).toBeUndefined();
+    deskState.value = {};
   });
 });
 
@@ -1132,6 +1183,21 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     type(box('perps-ticket-price'), '60000');
     expect(cost().getAttribute('data-value')).toBeNull();
     expect(cost().textContent).toBe('At review');
+  });
+
+  it('a size or price off the lot or tick step typed in a stepper box is still refused at Review, naming the step; nothing is asked of the venue', async () => {
+    render(perps());
+    press('Limit');
+    type(box('perps-ticket-size'), '0.015');
+    type(box('perps-ticket-price'), '60000');
+    await act(async () => button('Review long')!.click());
+    const refusal = () => ticket().querySelector('[role="alert"]')?.textContent;
+    expect(refusal()).toBe('Amount must be a multiple of 0.01.');
+    type(box('perps-ticket-size'), '0.01');
+    type(box('perps-ticket-price'), '60000.05');
+    await act(async () => button('Review long')!.click());
+    expect(refusal()).toBe('Price must be a multiple of 0.1.');
+    expect(ticket().querySelector('[role="dialog"]')).toBeNull();
   });
 
   it('Clear empties the size, the price, the exits and the label, and keeps the side and the order type; nothing is sent', () => {

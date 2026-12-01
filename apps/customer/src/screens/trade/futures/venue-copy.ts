@@ -89,6 +89,15 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Line liquidation': 'Liquidation, est.',
   'Line order buy': 'Buy {size}',
   'Line order sell': 'Sell {size}',
+  'Line entry percent': '{side} {size} · {result}%',
+  'Line order': '{kind} {side} {size}',
+  'Line buy': 'buy',
+  'Line sell': 'sell',
+  'Order kind market': 'Market',
+  'Order kind limit': 'Limit',
+  'Order kind stopMarket': 'Stop market',
+  'Order kind stopLimit': 'Stop limit',
+  'Order kind trailingStop': 'Trailing stop',
   Flatten: 'Flatten everything',
   Flattening: 'Flattening…',
   'Flatten how':
@@ -194,7 +203,8 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Market margin out': 'Sign a move back to your main account',
   'Market margin amount invalid': 'Enter an amount above 0.',
   Ticket: 'Order ticket',
-  'Ticket time in force': 'Time in force: {tif}. Your default is set in the desk’s settings, under Orders.',
+  'Time in force': 'Time in force',
+  'Ticket time in force default': 'For this order only. Your default is set in the desk’s settings, under Orders.',
   tif_GTC: 'Good til cancelled',
   tif_IOC: 'Immediate or cancel',
   tif_ALO: 'Post only',
@@ -255,4 +265,6 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Settlement time': 'When',
   side_long: 'Long',
   side_short: 'Short',
+  'Ladder price no limit':
+    '{venue} takes no limit order on {symbol}, so the price {price} picked on the book was not used. Nothing was sent.',
 });

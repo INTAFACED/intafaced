@@ -19,6 +19,7 @@ import { registerInternalFundingRate } from './internal-funding-rate.js';
 import type { FundingRateEntry } from './funding-rate-source.js';
 import { bootTrade } from '../__tests__/entry.js';
 import type { FuturesJobsDeps } from './futures-jobs.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const NOW = new Date('2026-08-06T12:00:00.000Z');
 const SECRET = 'test-internal-secret-for-trade-funding-rate';
@@ -76,14 +77,14 @@ describe('MKT-0057 unpublished liquidation max age', () => {
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger: {
+      ledger: tradeLedgerOver({
         async post() {
           throw new Error('unpublished limits must not post');
         },
         async balance() {
           throw new Error('unpublished limits must not read a balance');
         },
-      },
+      }),
       now: () => NOW,
       publishedLiquidationLimits: null,
     });
