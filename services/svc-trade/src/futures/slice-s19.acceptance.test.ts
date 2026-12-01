@@ -39,6 +39,7 @@ import { bootTrade } from '../__tests__/entry.js';
 import { withPositionModePlace } from './position-mode.js';
 import { withPreTradeCreditPlace } from './pretrade-credit.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
+import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 
 const SECRET = 's19-futures-slice-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -400,9 +401,9 @@ describe('TRD-0289 a sibling sub-account is not the loss pot', () => {
     const plan = workedLoss();
     expect(plan.liquidate).toBe(true);
     if (!plan.liquidate) return;
-    const gate = gateLiquidationRecipe({ userId: USER, subAccountId: LOSER_SUB }, plan.recipes[0]!);
+    const gate = gateLiquidationRecipe({ userId: USER, subAccountId: LOSER_SUB }, postRecipeRequest(plan.calls[0]!).request);
     expect(gate.ok).toBe(true);
-    await ledger.post(plan.recipes[0]!);
+    await ledger.post(postRecipeRequest(plan.calls[0]!).request);
     expect(await bal(ledger, subAccountAvailable(SIBLING, ASSET))).toBe('7');
     expect(await bal(ledger, subAccountHold(SIBLING, ASSET, 'strategy'))).toBe('2');
     expect(await bal(ledger, subAccountAvailable(LOSER_SUB, ASSET))).toBe('9');
@@ -457,9 +458,9 @@ describe('TRD-0295 maker loss is booked, house fees are not insurance', () => {
       balance: (ref) => ledger.balance(ref),
     });
     expect(bound.ok).toBe(true);
-    const gate = gateLiquidationRecipe({ userId: USER }, plan.recipes[0]!);
+    const gate = gateLiquidationRecipe({ userId: USER }, postRecipeRequest(plan.calls[0]!).request);
     expect(gate.ok).toBe(true);
-    await ledger.post(plan.recipes[0]!);
+    await ledger.post(postRecipeRequest(plan.calls[0]!).request);
     expect(await bal(ledger, positionCollateralAccount(USER, ASSET, POSITION))).toBe('0');
     expect(await bal(ledger, insuranceFund(ASSET))).toBe('0');
     expect(await bal(ledger, futuresLossSink(ASSET))).toBe('10000');

@@ -37,9 +37,11 @@ import {
   type ActionResult,
   type RunAction,
   type VenueAccount,
+  useAsOfText,
   useDeskSort,
   type DeskSortKeys,
 } from '../../../features/trade/venue/VenueKit';
+import type { VenueOrderHistoryEntry } from '../../../features/trade/venue/venue-fill-groups';
 import { closedPositionsOf, type ClosedPosition } from './venue-history-logic';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
@@ -132,7 +134,11 @@ export function Blotter({
   const empty = (kind: DeskEmptyKind, text: string) =>
     desk ? { empty: <DeskEmpty kind={kind} text={text} asset={market.baseAsset} onTrade={desk.onTrade} /> } : undefined;
   return (
-    <section className={desk ? 'lt-panel pd-blotter' : 'lt-panel'} data-testid="venue-blotter">
+    <section
+      className={desk ? 'lt-panel pd-blotter' : 'lt-panel'}
+      data-testid="venue-blotter"
+      data-lit-segmented={desk ? 'tabs' : undefined}
+    >
       <Segmented
         options={[
           { value: 'positions', label: t('Positions') },
@@ -240,6 +246,7 @@ export function Blotter({
       ) : tab === 'funding' || tab === 'calculator' ? null : (
         <>
           <Settlements owner={owner} test={status.test} />
+          {desk ? <RecentOrders owner={owner} test={status.test} /> : null}
           <History fills={account.fills.data} test={status.test} desk={empty('history', v('No fills'))} />
         </>
       )}
@@ -357,7 +364,7 @@ function PositionsTable({
     { key: 'actions', label: '', cell: actions, cellMarks: () => ({ 'data-cell': 'actions' }) },
   ];
   return (
-    <div data-testid="venue-positions">
+    <div data-testid="venue-positions" data-lit-keys="row">
       <TestMark test={test} />
       {rows.length === 0 ? (
         (desk?.empty ?? <p className="lt-quiet">{t('No positions')}</p>)
@@ -648,6 +655,82 @@ function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test:
         </div>
       ) : null}
       <FillsTable fills={fills} test={test} desk={desk} />
+    </div>
+  );
+}
+
+/** How many of the venue's newest orders the desk's History lists. */
+const RECENT_ORDERS = '20';
+
+/**
+ * The new perp desk's recent orders (S30): the account's newest orders as the venue records them, a cancelled one
+ * included, with its status (a cancelled order as an outlined chip). A record only: nothing here cancels or edits.
+ * Shown only once the venue answers with at least one order.
+ */
+function RecentOrders({ owner, test }: { owner: string; test: boolean }) {
+  const { t } = futuresVenueCopy.useCopy();
+  const v = venueCopy.useCopy().t;
+  const asOfText = useAsOfText();
+  const venue = useVenueApi();
+  const read = useVenueRead(
+    async (signal) => {
+      const page = await venue.orderHistory(owner, { limit: RECENT_ORDERS }, signal);
+      return page.ok ? { ok: true as const, data: { asOf: page.data.asOf, value: page.data.orders } } : page;
+    },
+    `venue-recent-orders:${owner}`,
+    VENUE_POLL_MS,
+  );
+  const rows: VenueOrderHistoryEntry[] = read.data?.value ?? [];
+  if (rows.length === 0) return null;
+  return (
+    <div data-testid="venue-recent-orders">
+      <TestMark test={test} />
+      <Table
+        caption={t('Recent orders')}
+        dense
+        scroll
+        columns={[
+          { key: 'time', label: v('Time'), cell: (r: VenueOrderHistoryEntry) => asOfText(r.placedAt) },
+          { key: 'market', label: v('Market'), cell: (r) => r.order.symbol },
+          {
+            key: 'side',
+            label: v('Side'),
+            cell: (r) => word(v, 'side', r.order.side),
+            cellMarks: (r) => ({ 'data-side': r.order.side }),
+          },
+          { key: 'type', label: v('Type'), cell: (r) => word(v, 'type', r.order.type) },
+          {
+            key: 'price',
+            label: v('Price'),
+            align: 'end',
+            cell: (r) => displayAmount(r.order.price),
+            cellMarks: () => ({ 'data-cell': 'price' }),
+          },
+          {
+            key: 'amount',
+            label: v('Amount'),
+            align: 'end',
+            cell: (r) => displayAmount(r.order.amount),
+            cellMarks: () => ({ 'data-cell': 'amount' }),
+          },
+          {
+            key: 'filled',
+            label: v('Filled'),
+            align: 'end',
+            cell: (r) => displayAmount(r.order.filled),
+            cellMarks: () => ({ 'data-cell': 'filled' }),
+          },
+          {
+            key: 'status',
+            label: v('Status'),
+            cell: (r) => word(v, 'status', r.order.status),
+            cellMarks: (r) => ({ 'data-cell': 'status', 'data-status': r.order.status }),
+          },
+        ]}
+        rows={rows}
+        rowKey={(r) => r.order.venueClientOrderId ?? r.order.venueOrderId ?? `${r.order.symbol}:${r.placedAt}`}
+        rowMarks={(r) => (r.order.venueClientOrderId ? { 'data-client-order-id': r.order.venueClientOrderId } : {})}
+      />
     </div>
   );
 }

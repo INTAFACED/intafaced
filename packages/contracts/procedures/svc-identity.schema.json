@@ -33228,7 +33228,7 @@
                                     },
                                     "preset": {
                                       "type": "string",
-                                      "enum": ["classic", "advanced"]
+                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts"]
                                     },
                                     "panels": {
                                       "minItems": 1,
@@ -33607,7 +33607,7 @@
                                     },
                                     "preset": {
                                       "type": "string",
-                                      "enum": ["classic", "advanced"]
+                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts"]
                                     },
                                     "panels": {
                                       "minItems": 1,
@@ -34130,6 +34130,100 @@
                             "type": "boolean"
                           },
                           "alertLevels": {
+                            "type": "boolean"
+                          },
+                          "zoom": {
+                            "type": "string",
+                            "enum": ["right", "cursor"]
+                          },
+                          "snap": {
+                            "type": "boolean"
+                          },
+                          "snapTo": {
+                            "type": "string",
+                            "enum": ["open", "close", "ohlc", "high", "low"]
+                          },
+                          "gridMode": {
+                            "type": "string",
+                            "enum": ["both", "vertical", "horizontal"]
+                          },
+                          "highLow": {
+                            "type": "boolean"
+                          },
+                          "mainMarkers": {
+                            "type": "boolean"
+                          },
+                          "mainPriceLine": {
+                            "type": "boolean"
+                          },
+                          "mainPriceLabel": {
+                            "type": "boolean"
+                          },
+                          "mainName": {
+                            "type": "boolean"
+                          },
+                          "compareMarkers": {
+                            "type": "boolean"
+                          },
+                          "comparePriceLine": {
+                            "type": "boolean"
+                          },
+                          "comparePriceLabel": {
+                            "type": "boolean"
+                          },
+                          "compareName": {
+                            "type": "boolean"
+                          },
+                          "studyMarkers": {
+                            "type": "boolean"
+                          },
+                          "studyLastLine": {
+                            "type": "boolean"
+                          },
+                          "studyLastLabel": {
+                            "type": "boolean"
+                          },
+                          "openOrders": {
+                            "type": "boolean"
+                          },
+                          "orderKinds": {
+                            "type": "object",
+                            "properties": {
+                              "market": {
+                                "type": "boolean"
+                              },
+                              "limit": {
+                                "type": "boolean"
+                              },
+                              "stopMarket": {
+                                "type": "boolean"
+                              },
+                              "stopLimit": {
+                                "type": "boolean"
+                              },
+                              "trailingStop": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "openPositions": {
+                            "type": "boolean"
+                          },
+                          "pnlUnit": {
+                            "type": "string",
+                            "enum": ["amount", "percent"]
+                          },
+                          "stackLabels": {
+                            "type": "boolean"
+                          },
+                          "candleBody": {
+                            "type": "boolean"
+                          },
+                          "candleBorder": {
+                            "type": "boolean"
+                          },
+                          "candleWick": {
                             "type": "boolean"
                           },
                           "interval": {
@@ -35315,7 +35409,7 @@
                                     },
                                     "preset": {
                                       "type": "string",
-                                      "enum": ["classic", "advanced"]
+                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts"]
                                     },
                                     "panels": {
                                       "minItems": 1,
@@ -35694,7 +35788,7 @@
                                     },
                                     "preset": {
                                       "type": "string",
-                                      "enum": ["classic", "advanced"]
+                                      "enum": ["classic", "advanced", "trade", "chart-focus", "two-charts"]
                                     },
                                     "panels": {
                                       "minItems": 1,
@@ -36225,6 +36319,100 @@
                             "type": "boolean"
                           },
                           "alertLevels": {
+                            "type": "boolean"
+                          },
+                          "zoom": {
+                            "type": "string",
+                            "enum": ["right", "cursor"]
+                          },
+                          "snap": {
+                            "type": "boolean"
+                          },
+                          "snapTo": {
+                            "type": "string",
+                            "enum": ["open", "close", "ohlc", "high", "low"]
+                          },
+                          "gridMode": {
+                            "type": "string",
+                            "enum": ["both", "vertical", "horizontal"]
+                          },
+                          "highLow": {
+                            "type": "boolean"
+                          },
+                          "mainMarkers": {
+                            "type": "boolean"
+                          },
+                          "mainPriceLine": {
+                            "type": "boolean"
+                          },
+                          "mainPriceLabel": {
+                            "type": "boolean"
+                          },
+                          "mainName": {
+                            "type": "boolean"
+                          },
+                          "compareMarkers": {
+                            "type": "boolean"
+                          },
+                          "comparePriceLine": {
+                            "type": "boolean"
+                          },
+                          "comparePriceLabel": {
+                            "type": "boolean"
+                          },
+                          "compareName": {
+                            "type": "boolean"
+                          },
+                          "studyMarkers": {
+                            "type": "boolean"
+                          },
+                          "studyLastLine": {
+                            "type": "boolean"
+                          },
+                          "studyLastLabel": {
+                            "type": "boolean"
+                          },
+                          "openOrders": {
+                            "type": "boolean"
+                          },
+                          "orderKinds": {
+                            "type": "object",
+                            "properties": {
+                              "market": {
+                                "type": "boolean"
+                              },
+                              "limit": {
+                                "type": "boolean"
+                              },
+                              "stopMarket": {
+                                "type": "boolean"
+                              },
+                              "stopLimit": {
+                                "type": "boolean"
+                              },
+                              "trailingStop": {
+                                "type": "boolean"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "openPositions": {
+                            "type": "boolean"
+                          },
+                          "pnlUnit": {
+                            "type": "string",
+                            "enum": ["amount", "percent"]
+                          },
+                          "stackLabels": {
+                            "type": "boolean"
+                          },
+                          "candleBody": {
+                            "type": "boolean"
+                          },
+                          "candleBorder": {
+                            "type": "boolean"
+                          },
+                          "candleWick": {
                             "type": "boolean"
                           },
                           "interval": {

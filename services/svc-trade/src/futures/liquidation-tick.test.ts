@@ -15,6 +15,7 @@ import { ADL_UNCONFIGURED } from './adl-last-resort.js';
 import { type FuturesLadderPolicy } from './maintenance-ladder.js';
 import { deepFullCloseLadder } from './ladder-policy.test-harness.js';
 import { loadsRefusing } from './testing/module-fence.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 
@@ -52,7 +53,7 @@ function recordingLedger(opts?: { insuranceAvailable?: Amount }) {
   const insuranceAvailable = opts?.insuranceAvailable ?? amt('1000000');
   return {
     posts,
-    ledger: {
+    ledger: tradeLedgerOver({
       async post(req: PostRequest) {
         posts.push(req);
         return { id: `tx-${posts.length}`, idempotencyKey: req.idempotencyKey } as never;
@@ -68,7 +69,7 @@ function recordingLedger(opts?: { insuranceAvailable?: Amount }) {
               : 0n;
         return { account: ref, accountId: `${ref.ownerType}:${ref.ownerId}`, amount };
       },
-    },
+    }),
   };
 }
 
@@ -115,7 +116,7 @@ describe('runLiquidationTick', () => {
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
     });
     expect(result.liquidated).toBe(0);
     expect(result.items[0]!.outcome).toBe('skipped_no_mark');
@@ -139,7 +140,7 @@ describe('runLiquidationTick', () => {
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       ladder: deepFullCloseLadder(),
     });
     expect(result.liquidated).toBe(0);
@@ -163,7 +164,7 @@ describe('runLiquidationTick', () => {
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
     });
     expect(result.liquidated).toBe(0);
     expect(result.items[0]!.outcome).toBe('skipped_d3_unset');
@@ -188,7 +189,7 @@ describe('runLiquidationTick', () => {
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => new Date('2026-07-31T12:00:00.000Z'),
       liquidationIdFor: (row) => `liq-test:${row.positionId}`,
       ladder: deepFullCloseLadder(),
@@ -249,7 +250,7 @@ describe('runLiquidationTick', () => {
       closer: { async markLiquidated() {} },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => fixed,
     });
     expect(quote).toHaveBeenCalledWith(
@@ -336,7 +337,7 @@ describe('runLiquidationTick', () => {
       },
       attempts,
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       liquidationIdFor: () => 'liq-empty-insurance',
       ladder: deepFullCloseLadder(),
     });
@@ -379,14 +380,14 @@ describe('runLiquidationTick — one position cannot stop the others', () => {
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger: {
+      ledger: tradeLedgerOver({
         ...ledger,
         async post(req: PostRequest) {
           if (req.idempotencyKey.includes('pos-a'))
             throw new LedgerError('refused: key reused with a different body', 'ledger.idempotency_conflict');
           return ledger.post(req);
         },
-      },
+      }),
       ladder: deepFullCloseLadder(),
     });
 
@@ -423,7 +424,7 @@ describe('runLiquidationTick — one position cannot stop the others', () => {
         },
       },
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       ladder: deepFullCloseLadder(),
     });
     expect(result.errored).toBe(1);
@@ -450,7 +451,7 @@ describe('runLiquidationTick — a parked rung is counted', () => {
       closer: { async markLiquidated() {} },
       attempts,
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       ladder: deepFullCloseLadder(),
     });
     expect(result.parked).toBe(1);
@@ -471,7 +472,7 @@ describe('runLiquidationTick — a parked rung is counted', () => {
       closer: { async markLiquidated() {} },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       ladder: deepFullCloseLadder(),
     });
     expect(result.parked).toBe(0);
@@ -521,7 +522,7 @@ describe('runLiquidationTick — mark gates', () => {
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => AT,
       ladder: deepFullCloseLadder(),
       ...extra,
@@ -680,7 +681,7 @@ describe('runLiquidationTick — C15 margin-call transport + grace non-start', (
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => AT,
       notifyMarginCall: notifier,
       ladder: {
@@ -727,7 +728,7 @@ describe('runLiquidationTick — C15 margin-call transport + grace non-start', (
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => AT,
       // explicit stub — same as default; documents the honest undelivered path
       notifyMarginCall: stubMarginCallNotifier,
@@ -776,7 +777,7 @@ describe('runLiquidationTick — C15 margin-call transport + grace non-start', (
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => AT,
       notifyMarginCall: notifier,
       ladder: {
@@ -820,7 +821,7 @@ describe('runLiquidationTick — C15 margin-call transport + grace non-start', (
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       ladder: {
         depth: { depthNotional: depth },
         reducer: {

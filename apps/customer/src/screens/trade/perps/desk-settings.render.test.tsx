@@ -8,6 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { currentPreferences, savePreferences } from '../../../shared/preferences';
 import { DeskSettingsKey } from './DeskSettings';
 import { DeskSettingsProvider, type DeskSettingsRecord, type DeskSettingsValue } from './desk-settings';
+import { chartSettingsKey } from '../../charts/chart-settings';
+
+vi.mock('../../../features/session/session', () => ({ useSession: () => ({ api: {}, userId: 'u-1' }) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -84,12 +87,47 @@ describe('the perp desk’s settings menu', () => {
     expect(items.map((el) => el.querySelector('.lt-menu-words')?.textContent ?? el.textContent)).toEqual([
       'Settings',
       'Privacy mode',
-      'Keyboard shortcutsOff: the desk has no list of its keys to show.',
+      'Keyboard shortcuts',
       'Help',
     ]);
     expect(testId('perps-menu-privacy')!.getAttribute('role')).toBe('menuitemcheckbox');
     expect(testId('perps-menu-privacy')!.getAttribute('aria-checked')).toBe('false');
-    expect(testId('perps-menu-shortcuts')!.hasAttribute('data-disabled')).toBe(true);
+    expect(testId('perps-menu-shortcuts')!.hasAttribute('data-disabled')).toBe(false);
+  });
+
+  it('Keyboard shortcuts opens the desk’s shortcuts in groups, and closes', () => {
+    draw();
+    openMenu();
+    act(() => testId('perps-menu-shortcuts')!.click());
+    const dialog = testId('perps-shortcuts')!;
+    expect(dialog.textContent).toContain('Keyboard shortcuts');
+    const titles = () => [...dialog.querySelectorAll('[data-testid="perps-shortcuts-group"] h3')].map((h) => h.textContent);
+    expect(titles()).toEqual(['Drawings', 'Full chart']);
+    expect([...dialog.querySelectorAll('dt')].map((d) => d.textContent)).toEqual([
+      'Remove the selected drawing',
+      'Undo',
+      'Redo',
+      'Stop placing a drawing, or let go of the selected one',
+      'Move the chart ten bars back or forward',
+      'Zoom in or out',
+      'Show the newest bars again',
+    ]);
+    act(() => testId('perps-shortcuts-tab-general')!.click());
+    expect(titles()).toEqual(['Layout', 'Menus and dialogs']);
+    // S08's layout keys (PerpsFrame's layoutKey), each with the keys pressed for it.
+    expect(
+      [...dialog.querySelectorAll('.pks-row')].map((row) => [
+        row.querySelector('dt')!.textContent,
+        [...row.querySelectorAll('kbd')].map((k) => k.textContent).join(' '),
+      ]),
+    ).toEqual([
+      ['Show the previous or next layout', 'Option or Alt ← Option or Alt →'],
+      ['Jump to layout 1 to 8', 'Option or Alt 1–8'],
+      ['Create a new layout', 'Option or Alt N'],
+      ['Close a menu or dialog', 'Esc'],
+    ]);
+    act(() => q<HTMLButtonElement>('[aria-label="Close keyboard shortcuts"]')!.click());
+    expect(testId('perps-shortcuts')).toBeNull();
   });
 
   it('Privacy mode turns on hiding balances, and shows it on', () => {
@@ -110,7 +148,7 @@ describe('the settings dialog', () => {
     expect(dialog.querySelector('h2')!.textContent).toBe('Settings');
     const nav = dialog.querySelector('nav')!;
     expect(nav.getAttribute('aria-label')).toBe('Settings pages');
-    expect(nav.textContent).toBe('AppDisplayOrders');
+    expect(nav.textContent).toBe('AppDisplayOrdersChartDisplayPriceDataTrading');
     expect(testId('perps-settings-tab-display')!.getAttribute('aria-current')).toBe('page');
     expect(testId('perps-settings-display')).not.toBeNull();
     act(() => testId('perps-settings-tab-orders')!.click());
@@ -176,5 +214,172 @@ describe('the settings dialog', () => {
     expect(held).toEqual({});
     draw('signed-out');
     expect(testId('perps-settings-orders-signed-out')!.textContent).toBe('Sign in to keep order defaults with your account.');
+  });
+});
+
+describe('the settings dialog’s Chart pages', () => {
+  function openChart(page: 'display' | 'price' | 'data' | 'trading') {
+    openSettings();
+    act(() => testId(`perps-settings-tab-chart-${page}`)!.click());
+  }
+  const sw = (key: string) => testId<HTMLButtonElement>(`perps-settings-chart-${key}`)!;
+
+  afterEach(() => localStorage.clear());
+
+  it('lists App and Chart, the chart’s four pages under it', () => {
+    draw();
+    openSettings();
+    const nav = q('nav')!;
+    expect([...nav.querySelectorAll('.pds-nav-head')].map((h) => h.textContent)).toEqual(['App', 'Chart']);
+    expect([...nav.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
+      'Display',
+      'Orders',
+      'Display',
+      'Price',
+      'Data',
+      'Trading',
+    ]);
+  });
+
+  it('each switch the chart draws is written to the account with the other eight as drawn', () => {
+    draw();
+    openChart('display');
+    expect(sw('gridLines').getAttribute('aria-checked')).toBe('true');
+    act(() => sw('gridLines').click());
+    expect(change).toHaveBeenCalledTimes(1);
+    expect(held.chart).toEqual({
+      showName: true,
+      showTime: true,
+      showChange: true,
+      priceScale: true,
+      timeScale: true,
+      logScale: false,
+      gridLines: false,
+      orderButton: true,
+      alertLevels: true,
+    });
+    draw();
+    expect(sw('gridLines').getAttribute('aria-checked')).toBe('false');
+    act(() => testId('perps-settings-tab-chart-price')!.click());
+    act(() => sw('logScale').click());
+    expect(held.chart?.logScale).toBe(true);
+    expect(held.chart?.gridLines).toBe(false);
+  });
+
+  it('carries this device’s chart settings over on the first read, and the account’s choice wins after', () => {
+    localStorage.setItem(chartSettingsKey('u-1'), JSON.stringify({ timeScale: false, showChange: false }));
+    held = { chart: { showChange: true } };
+    draw();
+    openChart('data');
+    expect(sw('timeScale').getAttribute('aria-checked')).toBe('false');
+    expect(sw('showChange').getAttribute('aria-checked')).toBe('true');
+    act(() => sw('showTime').click());
+    expect(held.chart).toMatchObject({ timeScale: false, showChange: true, showTime: false });
+  });
+
+  it('shows a switch the desk’s chart does not draw off, with why, and writes nothing from it', () => {
+    held = { chart: { alertLevels: true, showName: true, orderButton: true } };
+    draw();
+    openChart('display');
+    expect(sw('alertLevels').disabled).toBe(true);
+    expect(sw('alertLevels').getAttribute('aria-checked')).toBe('false');
+    expect(testId('perps-settings-chart-display')!.textContent).toContain('draws no alert levels;');
+    act(() => testId('perps-settings-tab-chart-price')!.click());
+    expect(sw('showName').disabled).toBe(true);
+    act(() => testId('perps-settings-tab-chart-trading')!.click());
+    expect(sw('orderButton').disabled).toBe(true);
+    expect(sw('orderButton').getAttribute('aria-checked')).toBe('false');
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it('Reset puts the page’s switches back to the chart’s defaults and keeps the other pages’', () => {
+    held = { chart: { gridLines: false, logScale: true } };
+    draw();
+    openChart('price');
+    act(() => testId('perps-settings-chart-price-reset')!.click());
+    expect(held.chart?.logScale).toBe(false);
+    expect(held.chart?.gridLines).toBe(false);
+  });
+
+  it('a refused write names its code, and the switch keeps what the account holds', async () => {
+    change.mockImplementationOnce(async () => ({ ok: false, code: 'preferences.too_large' }));
+    draw();
+    openChart('display');
+    await act(async () => sw('gridLines').click());
+    expect(testId('perps-settings-chart-problem')!.textContent).toBe('Not saved: preferences.too_large. Your last saved choice stands.');
+    expect(sw('gridLines').getAttribute('aria-checked')).toBe('true');
+  });
+
+  const box = (id: string) =>
+    testId<HTMLInputElement>(`perps-settings-chart-${id}`)!.querySelector('input') ??
+    testId<HTMLInputElement>(`perps-settings-chart-${id}`)!;
+  const pick = (id: string) => act(() => box(id).click());
+
+  it('Display: the zoom anchor, the crosshair snap and its target, the gridlines drawn and the candle parts are written to the account', () => {
+    draw();
+    openChart('display');
+    pick('zoom-right');
+    expect(held.chart?.zoom).toBe('right');
+    expect(testId<HTMLFieldSetElement>('perps-settings-chart-snapTo')!.disabled).toBe(true);
+    act(() => sw('snap').click());
+    expect(held.chart?.snap).toBe(true);
+    draw();
+    expect(testId<HTMLFieldSetElement>('perps-settings-chart-snapTo')!.disabled).toBe(false);
+    pick('snapTo-high');
+    expect(held.chart?.snapTo).toBe('high');
+    pick('gridMode-vertical');
+    expect(held.chart?.gridMode).toBe('vertical');
+    pick('candleBody');
+    pick('candleBorder');
+    pick('candleWick');
+    expect(held.chart).toMatchObject({ candleBody: false, candleBorder: true, candleWick: false });
+    held = { chart: { ...held.chart, gridLines: false } };
+    draw();
+    expect(testId<HTMLFieldSetElement>('perps-settings-chart-gridMode')!.disabled).toBe(true);
+  });
+
+  it('Price: high and low, and the markers of the main market, compared markets and indicators', () => {
+    draw();
+    openChart('price');
+    pick('highLow-on');
+    expect(held.chart?.highLow).toBe(true);
+    pick('mainName');
+    pick('comparePriceLine');
+    expect(held.chart).toMatchObject({ mainName: true, comparePriceLine: true });
+    expect(box('studyLastLine').disabled).toBe(true);
+    act(() => sw('studyMarkers').click());
+    draw();
+    pick('studyLastLabel');
+    expect(held.chart).toMatchObject({ studyMarkers: true, studyLastLabel: true });
+    act(() => sw('mainMarkers').click());
+    draw();
+    expect(held.chart?.mainMarkers).toBe(false);
+    expect(box('mainPriceLine').disabled).toBe(true);
+  });
+
+  it('Trading: open orders by kind, open positions with the P&L unit, and stacked labels; Reset forgets them', () => {
+    held = { chart: { gridLines: false } };
+    draw();
+    openChart('trading');
+    pick('orderKinds-stopLimit');
+    pick('orderKinds-limit');
+    expect(held.chart?.orderKinds).toEqual({ stopLimit: false, limit: false });
+    pick('pnlUnit-percent');
+    expect(held.chart?.pnlUnit).toBe('percent');
+    act(() => sw('stackLabels').click());
+    act(() => sw('openPositions').click());
+    act(() => sw('openOrders').click());
+    expect(held.chart).toMatchObject({ stackLabels: false, openPositions: false, openOrders: false });
+    draw();
+    expect(box('orderKinds-market').disabled).toBe(true);
+    expect(testId<HTMLFieldSetElement>('perps-settings-chart-pnlUnit')!.disabled).toBe(true);
+    act(() => testId('perps-settings-chart-trading-reset')!.click());
+    expect(held.chart).toEqual({ gridLines: false });
+  });
+
+  it('asks a signed-out person to sign in', () => {
+    draw('signed-out');
+    openChart('display');
+    expect(testId('perps-settings-chart-signed-out')!.textContent).toBe('Sign in to keep chart settings with your account.');
   });
 });

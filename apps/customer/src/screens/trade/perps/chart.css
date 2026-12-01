@@ -6,7 +6,7 @@
  */
 
 /* The chart fills its panel: no padding round the plot, the book column flush at its end. */
-[data-testid='perps-chart'] > .pd-panel-body {
+[data-type='chart'] > .pd-panel-body {
   padding: 0;
   overflow: hidden;
 }
@@ -22,11 +22,11 @@
 
 /* The head: the last price and the change beside the market, the tools pushed to its end. */
 /* The head wraps rather than run past a narrow panel: large text on a phone puts the tools on a second row. */
-[data-testid='perps-chart'] > .pd-panel-head {
+[data-type='chart'] > .pd-panel-head {
   flex-wrap: wrap;
   padding-block: 0.15rem;
 }
-[data-testid='perps-chart'] .pdc-figures {
+[data-type='chart'] .pdc-figures {
   flex: 0 1 auto;
   max-inline-size: 100%;
 }
@@ -53,7 +53,7 @@
   color: var(--lit-text-2);
   overflow-wrap: anywhere;
 }
-[data-testid='perps-chart'] .pdc-tools {
+[data-type='chart'] .pdc-tools {
   flex: 0 1 auto;
   max-inline-size: 100%;
 }
@@ -117,12 +117,11 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem 1.25rem;
-  padding-block: 0.35rem;
+  /* Clear space under the ranges and the interval key, so they stay apart from the drag border below the chart (24 px
+     target spacing, WCAG 2.5.8). */
+  padding-block: 0.35rem 0.75rem;
   padding-inline: 0.75rem;
   border-block-start: 1px solid var(--lit-grid-line);
-}
-.pdc-foot .lit-segmented button {
-  flex: 0 0 auto;
 }
 .pdc-interval {
   display: inline-flex;
@@ -178,8 +177,23 @@
 }
 .pdc-sides {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 0.4rem;
+  align-items: center;
+}
+/* The ladder's order size in its own row under Long and Short, so the narrow column keeps both keys: minus, the size, plus. */
+.pdc-size {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.2rem;
+}
+.pdc-size input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  text-align: center;
 }
 /* Prices sit in the ladder's middle, on either side of the spread. */
 .pdc-book [data-testid='perps-book-price'] {

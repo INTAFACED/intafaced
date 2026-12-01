@@ -215,6 +215,8 @@ export interface PositionLine {
   readonly kind: 'entry' | 'stop' | 'target' | 'liquidation';
   readonly price: string;
   readonly result: string | null;
+  /** The resting order a stop or target line is drawn from. */
+  readonly order?: VenueOrder;
 }
 
 /**
@@ -225,10 +227,31 @@ export function positionLines(position: VenuePosition | undefined, orders: reado
   if (!position) return [];
   const lines: PositionLine[] = [{ kind: 'entry', price: position.entryPrice, result: position.unrealisedPnl }];
   const mine = orders.filter((o) => closes(o, position));
-  const stop = mine.find(isStop)?.trigger;
-  const target = mine.find(isTarget)?.trigger;
-  if (stop) lines.push({ kind: 'stop', price: stop.price, result: str(resultAt(position, num(stop.price))) });
-  if (target) lines.push({ kind: 'target', price: target.price, result: str(resultAt(position, num(target.price))) });
+  const stopOrder = mine.find(isStop);
+  const targetOrder = mine.find(isTarget);
+  const stop = stopOrder?.trigger;
+  const target = targetOrder?.trigger;
+  if (stop) lines.push({ kind: 'stop', price: stop.price, result: str(resultAt(position, num(stop.price))), order: stopOrder });
+  if (target) lines.push({ kind: 'target', price: target.price, result: str(resultAt(position, num(target.price))), order: targetOrder });
   if (position.liquidationPrice.known) lines.push({ kind: 'liquidation', price: position.liquidationPrice.value, result: null });
   return lines;
+}
+
+/** A resting order on the chart: where it rests, its side and what is left of it to fill. */
+export interface RestingLine {
+  readonly price: string;
+  readonly side: 'buy' | 'sell';
+  readonly size: string;
+}
+
+const RESTING = new Set(['open', 'partially_filled']);
+
+/**
+ * The person's resting limit orders on `symbol`, each a line at its price with what is left of it (J-charts-desk-15 #3).
+ * A trigger order is a stop or target, drawn as one; an order the venue no longer holds open draws nothing.
+ */
+export function restingLines(symbol: string, orders: readonly VenueOrder[]): RestingLine[] {
+  return orders
+    .filter((o) => o.symbol === symbol && !o.trigger && RESTING.has(o.status) && num(o.remaining) > 0n)
+    .map((o) => ({ price: o.price, side: o.side, size: o.remaining }));
 }

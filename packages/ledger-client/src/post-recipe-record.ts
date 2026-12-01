@@ -56,7 +56,8 @@ import { LedgerError, type PostRequest } from './types.js';
  * (`futuresRealizeProfit`), now or once the pot holds it, under the same key either way. And svc-trade's futures close
  * legs: a loss into the clearing pot (`futuresRealizeLoss`) and the margin pot's release (`futuresMarginRelease`). And
  * svc-trade's futures margin: a position's lock and top-ups (`futuresMarginLock`, `futuresMarginAdd`) and an order's hold,
- * fill and release (`futuresOrderMarginHold`, `futuresOrderMarginApply`, `futuresOrderMarginRelease`).
+ * fill and release (`futuresOrderMarginHold`, `futuresOrderMarginApply`, `futuresOrderMarginRelease`). And svc-trade's
+ * funding: one period's payment from a payer position's pot to a payee's available (`futuresFundingPay`).
  */
 
 /** A positive or zero decimal string, at most 18 places: the recipe refuses zero where it must. */
@@ -715,6 +716,23 @@ const futuresOrderMarginApplyWire = z
   .strict();
 
 /**
+ * `futuresFundingPay`: one funding period's payment from the payer position's pot to the payee's available, keyed
+ * `futures.funding:<fundingId>`. The funding id is `<periodId>:<payerPositionId>:<payeePositionId>`, at most 184 so the
+ * key fits the ledger's 200.
+ */
+const futuresFundingPayWire = z
+  .object({
+    fundingId: positionIdText(184),
+    payerUserId: UUID,
+    payerPositionId: positionIdText(128),
+    payeeUserId: UUID,
+    payeePositionId: positionIdText(128),
+    assetId: ACCOUNT_ASSET,
+    amount: AMOUNT,
+  })
+  .strict();
+
+/**
  * The recipes the door posts, one entry each, plus its line in `postRecipeInput` below. TypeScript checks each `build`
  * against the recipe's own input type, so a wire shape that drifts from its recipe does not compile.
  */
@@ -882,6 +900,7 @@ const RECIPE_DOORS = {
   futuresOrderMarginApply: door(futuresOrderMarginApplyWire, ({ fee, ...i }) =>
     recipes.futuresOrderMarginApply({ ...i, amount: parseAmount(i.amount), ...(fee === undefined ? {} : { fee: parseAmount(fee) }) }),
   ),
+  futuresFundingPay: door(futuresFundingPayWire, (i) => recipes.futuresFundingPay({ ...i, amount: parseAmount(i.amount) })),
 } as const satisfies Partial<Record<RecipeName, RecipeDoor>>;
 
 export type PostRecipeName = keyof typeof RECIPE_DOORS;
@@ -969,6 +988,7 @@ const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('futuresOrderMarginHold'),
   variant('futuresOrderMarginRelease'),
   variant('futuresOrderMarginApply'),
+  variant('futuresFundingPay'),
 ]);
 
 const postedEntry = z.object({

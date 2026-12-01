@@ -5,6 +5,8 @@ import { useVenueMode } from '../../../features/trade/use-venue-mode';
 import { VenueFuturesDesk } from '../futures/VenueFuturesDesk';
 import { DeskViewProvider } from '../futures/desk-view';
 import { usePreferences } from '../../../shared/preferences';
+import { useMemo } from 'react';
+import { ChartLookContext, chartLookOf } from '../../charts/chart-look';
 import { DeskSettingsProvider, useDeskSettings } from './desk-settings';
 import { PerpsFrame } from './PerpsFrame';
 import { perpsCopy } from './copy';
@@ -24,21 +26,32 @@ export default function PerpsScreen({ search }: ScreenProps) {
   const venue = useVenueMode();
   const { hideBalances, accessibleColours } = usePreferences();
   const settings = useDeskSettings();
-  const orders = settings.record.status === 'ready' ? (settings.record.value.orders?.perpetual ?? {}) : {};
+  const kept = settings.record.status === 'ready' ? settings.record.value : null;
+  const orders = kept?.orders?.perpetual ?? {};
+  const look = useMemo(() => chartLookOf(kept ?? {}), [kept]);
   return (
-    <div data-screen="perps" data-palette="lime-a" className="pd" data-accessible-colours={accessibleColours ? 'on' : undefined}>
+    <div
+      data-screen="perps"
+      data-palette="lime-a"
+      data-lit-segmented="fold"
+      data-lit-down="dark"
+      className="pd"
+      data-accessible-colours={accessibleColours ? 'on' : undefined}
+    >
       <DeskSettingsProvider value={settings}>
-        <DeskViewProvider value={{ hideBalances, orders }}>
-          {venue.mode === 'checking' ? (
-            <div role="status" aria-busy="true">
-              <Skeleton shape="chart" />
-            </div>
-          ) : venue.mode === 'on' ? (
-            <VenueFuturesDesk mode={venue} symbol={new URLSearchParams(search).get('symbol')} frame={PerpsFrame} />
-          ) : (
-            <Off />
-          )}
-        </DeskViewProvider>
+        <ChartLookContext.Provider value={look}>
+          <DeskViewProvider value={{ hideBalances, orders }}>
+            {venue.mode === 'checking' ? (
+              <div role="status" aria-busy="true">
+                <Skeleton shape="chart" />
+              </div>
+            ) : venue.mode === 'on' ? (
+              <VenueFuturesDesk mode={venue} symbol={new URLSearchParams(search).get('symbol')} frame={PerpsFrame} />
+            ) : (
+              <Off />
+            )}
+          </DeskViewProvider>
+        </ChartLookContext.Provider>
       </DeskSettingsProvider>
     </div>
   );

@@ -13,7 +13,7 @@
  * Apart from those, `rust` says whether CI's Rust job runs (format, clippy, tests: `pnpm rust:check`): a change to a
  * Rust file (isRustFile), to a TypeScript service a crate replaces (its code and the recorded answers the crate's tests
  * read: rustCrates), to what defines that job, and every run-everything run. A change to Rust files alone runs no
- * TypeScript tests.
+ * TypeScript tests. `rust_crates` (rustScope) says which crates that job builds and tests.
  *
  *   node tooling/ci/ci-affected.mjs --files services/svc-protocol/src/x.ts
  *   node tooling/ci/ci-affected.mjs --github-output
@@ -181,8 +181,6 @@ const RUST_READS = new Set([
   'packages/config/src/jurisdiction.ts',
   'tooling/profiles/test-owner-values/bank.json',
   'packages/contracts/procedures/svc-bank.schema.json',
-  // crates/svc-blueprint/src/card/compose.rs: the share card's colours and font stacks, the design system's own.
-  'packages/ui/src/tokens.ts',
 ]);
 /** Source the Rust ledger's recorded tables come from (crates/svc-ledger/scripts/record-posting.mjs, checked in the Rust job). */
 const RUST_READS_UNDER = ['packages/ledger-client/src/'];
@@ -200,6 +198,26 @@ const RUST_JOB_FILES = ['.github/workflows/ci.yml', 'package.json'];
  *  A change to one runs every shard of both, so it is proven on its own head; narrowed alone, a change to clock-ahead.sh
  *  ran only its tooling test and neither job (#12089). */
 export const AHEAD_JOB_FILES = ['tooling/ci/clock-ahead.sh', 'tooling/ci/clock-shift.c', 'tooling/ci/postgres-ahead.sh'];
+/**
+ * Which crates the Rust jobs build and test (#12185): `workspace`, or the crate folders the change touched
+ * (`crates/<crate>`, `crates/vendor/<crate>`), which tooling/ci/rust-scope.mjs widens to every crate that depends on
+ * them, read from `cargo metadata`. Only a file inside one crate's folder narrows: crates/service-kit (every crate
+ * depends on it), the lock file, the workspace's own config, a file the crates read from outside crates/, the job's own
+ * definition and every run-everything run test the whole workspace, as main always does.
+ */
+const CRATE_DIR = /^(crates\/(?:vendor\/)?[^/]+)\//;
+export function rustScope(files, { forceFull = false, crates = rustCrates() } = {}) {
+  const list = (files || []).map(posix).filter(Boolean);
+  if (forceFull || list.some((f) => AHEAD_JOB_FILES.includes(f))) return 'workspace';
+  const dirs = new Set();
+  for (const f of list) {
+    if (!reachesRust(f, crates) && !RUST_JOB_FILES.includes(f)) continue;
+    const dir = CRATE_DIR.exec(f)?.[1];
+    if (!dir || dir === 'crates/vendor' || dir === 'crates/service-kit') return 'workspace';
+    dirs.add(dir);
+  }
+  return [...dirs].sort().join(' ');
+}
 
 function posix(p) {
   return String(p || '')
@@ -473,9 +491,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
     process.exit(0);
   }
   const flags = classify(files, { forceFull });
+  // Written whether or not the Rust jobs run; they read it only when they do.
+  const rustCratesLine = `rust_crates=${flags.rust ? rustScope(files, { forceFull }) : ''}`;
+  if (args.includes('--github-output') && process.env.GITHUB_OUTPUT)
+    writeFileSync(process.env.GITHUB_OUTPUT, `${rustCratesLine}\n`, { flag: 'a' });
   // Only a pull request's run: main's look is the daily look gate, and a merge queue's commit was sealed on its pull requests.
   flags.look = process.env.GITHUB_EVENT_NAME === 'pull_request' && reachesLook(files);
-  if (args.includes('--github-output'))
+  if (args.includes('--github-output')) {
     githubOutput(flags, flags.affected && !flags.full ? testedPackages(affectedFilters(files, readEdges(files), diffBase())) : []);
-  else console.log(JSON.stringify({ files, flags }, null, 2));
+    console.log(rustCratesLine);
+  } else console.log(JSON.stringify({ files, flags, rust_crates: rustCratesLine.slice('rust_crates='.length) }, null, 2));
 }

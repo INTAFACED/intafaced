@@ -24,16 +24,9 @@
  * post, so a raw post does not compile here.
  */
 import type { Queryable } from '@intafaced/db';
-import {
-  InsufficientFundsError,
-  LedgerError,
-  formatAmount,
-  parseAmount,
-  type Amount,
-  type LedgerClient,
-  type PostRequest,
-} from '@intafaced/ledger-client';
-import type { PostRecipeCall, RecipePoster } from '@intafaced/ledger-client/post-recipe';
+import { InsufficientFundsError, LedgerError, formatAmount, parseAmount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
+import { futuresProfitCall } from './close-calls.js';
 import type { Sql } from 'postgres';
 
 export const CLEARING_POT_SHORT = 'trade.clearing_pot_short' as const;
@@ -64,29 +57,13 @@ interface PayoutRow {
   paid_at: Date | null;
 }
 
-/** The profit leg of a close plan, if it has one. */
-export function profitLegOf(posts: readonly PostRequest[]): PostRequest | undefined {
-  return posts.find((p) => p.reason === 'futures.profit.realized');
-}
-
 /** True when the ledger refused a post because an account would go below zero. */
 export function isInsufficientFunds(err: unknown): boolean {
   return err instanceof InsufficientFundsError || (err instanceof LedgerError && err.code === 'ledger.insufficient_funds');
 }
 
 /** `futuresRealizeProfit` on the door exactly as the payout row describes it, so a retry names the identical call. */
-function payoutCall(row: { profitId: string; positionId: string; userId: string; assetId: string; amount: Amount }): PostRecipeCall {
-  return {
-    recipe: 'futuresRealizeProfit',
-    input: {
-      profitId: row.profitId,
-      positionId: row.positionId,
-      userId: row.userId,
-      assetId: row.assetId,
-      amount: formatAmount(row.amount),
-    },
-  };
-}
+const payoutCall = futuresProfitCall;
 
 /** The door plus the balance read: no `post`, so a profit the caller assembled does not compile here. */
 export type PayoutLedger = Pick<LedgerClient, 'balance'> & RecipePoster;

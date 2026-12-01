@@ -90,7 +90,7 @@
 </header>
 <main id="main" tabindex="-1">
 <div class="legacy-room">
-<div lang="en" style="display: contents;">
+<div lang="en" class="more-density">
 <div class="more-feature">
 <div data-testid="page" class="page">
 <header data-testid="page-heading" class="page-heading">
@@ -120,11 +120,10 @@
 <p class="badge" role="note">
 <strong>Preview · sample data</strong>
 </p>
-<section class="if-panel" data-live="false" aria-label="Sample replay (TEST)">
-<header class="if-panel__header">
-<h2 class="if-panel__title">Sample replay (TEST)</h2>
-</header>
-<div class="if-panel__body">
+<section aria-label="Sample replay (TEST)" class="lt-panel" data-live="false">
+<div class="lt-panel-head" data-part="panel-head">
+<h2 class="lt-panel-title">Sample replay (TEST)</h2>
+</div>
 <div data-testid="tester-replay" data-frame="0" data-speed="1" class="preview-replay">
 <div data-testid="preview-engine" data-blurred="true" aria-label="Sample replay (TEST): sample data, not a result" class="preview-engine" style="filter: blur(0.125rem);">
 <p lang="zxx">TEST BTC/USDT Tick 1 of 240</p>
@@ -140,7 +139,6 @@
 <button type="button" class="button button--secondary ">Pause</button>
 <button type="button" class="button button--secondary ">Start</button>
 <a class="lt-link" href="/quant/backtest">Run a real backtest</a>
-</div>
 </div>
 </section>
 </div>
