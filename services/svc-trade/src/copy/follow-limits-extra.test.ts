@@ -16,7 +16,7 @@ const FOLLOWER = '00000000-0000-4000-8000-0000000000a1';
 const LEADER = '00000000-0000-4000-8000-0000000000a2';
 const LEADER_B = '00000000-0000-4000-8000-0000000000a3';
 const principal = { userId: FOLLOWER } as import('@intafaced/auth').Principal;
-const futureExpiry = '2026-12-01T00:00:00.000Z';
+const futureExpiry = '2099-12-01T00:00:00.000Z';
 
 const publishedFee: CopyFeeShareLaw = {
   published: true,
