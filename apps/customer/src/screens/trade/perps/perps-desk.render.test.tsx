@@ -477,6 +477,32 @@ describe('/trade/perps, the new perp desk', () => {
     expect(ticketMarket()).toBe('BTC-PERP');
   });
 
+  // Back to the bare address is the default market, as a reload of that address draws it.
+  it('Back to the bare /trade/perps address moves the chart and ticket back to the default market', () => {
+    history.replaceState(null, '', '/trade/perps');
+    const atAddress = () => <PerpsScreen path={location.pathname} search={location.search} params={{}} />;
+    const ticketMarket = () => host.querySelector<HTMLInputElement>('[data-testid="perps-ticket"] .pd-panel-search input')?.value;
+    const chartMarket = () => host.querySelector<HTMLInputElement>('[data-testid="perps-chart"] .pd-panel-search input')?.value;
+    render(atAddress());
+    expect(ticketMarket()).toBe('BTC-PERP');
+    const tile = host.querySelector<HTMLButtonElement>('[data-testid="venue-contract-list"] button[aria-label^="ETH-PERP "]')!;
+    act(() => tile.click());
+    expect(location.pathname + location.search).toBe('/trade/perps?symbol=ETH-PERP');
+    act(() => root!.render(atAddress()));
+    expect(ticketMarket()).toBe('ETH-PERP');
+    // Back: the router draws the same desk at the earlier, bare address.
+    history.replaceState(null, '', '/trade/perps');
+    act(() => root!.render(atAddress()));
+    expect(ticketMarket()).toBe('BTC-PERP');
+    expect(chartMarket()).toBe('BTC-PERP');
+    // A reload of that address draws the same market.
+    act(() => root!.unmount());
+    root = null;
+    render(atAddress());
+    expect(ticketMarket()).toBe('BTC-PERP');
+    expect(chartMarket()).toBe('BTC-PERP');
+  });
+
   it('is hidden from the beta build and from every menu', () => {
     expect(findRoom('/trade/perps')?.screen).toBe('trade/perps');
     expect(betaHides('/trade/perps', betaRoomList(betaScreens.rooms, rooms))).toBe(true);

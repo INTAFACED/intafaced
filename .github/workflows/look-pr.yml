@@ -13,7 +13,8 @@
 #    On main-bisect's automatic revert of X (a `revert/auto-` branch), X^ is built too (`parent`), and once main's
 #    exact-revert.mjs autoRevertOf proves the revert, a new finding X^ already had is restored, not added, and blocks
 #    nobody (policy.mjs restoredFindings, revert.mjs; project-state#3697). Any other pull request is judged as before.
-# 3. The reached rooms' before, after and diff pictures stay in the `look-pr-<k>` artifacts (7 days), named in
+# 3. `desk`: the perp desk's speed, base against head (tooling/ci/desk-perf/desk-perf.mjs, #12065).
+# 4. The reached rooms' before, after and diff pictures stay in the `look-pr-<k>` artifacts (7 days), named in
 #    `pictures-<k>-of-3.json`, for the CI review.
 #
 # The rules come from main, as in look-gate.yml: main's copy of the gate runs once it has `--pr`, so a pull request can't
@@ -178,5 +179,70 @@ jobs:
         with:
           name: look-pr-${{ matrix.shard }}
           path: look-pr-out
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The perp desk's speed, base against head (#12065; tooling/ci/desk-perf/desk-perf.mjs): first data, and long tasks and
+  # the 95th-percentile frame under a busy feed, both sides in this one job on this one machine, from the builds above.
+  # Red when head is more than 1.5 times base on any of them, or when the measure no longer catches its planted fault
+  # (--prove); head's desk loading the same built files as base has nothing to measure and passes.
+  desk:
+    name: Perp desk speed
+    needs: [build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20 # healthy run: about 3 min of measuring
+    container:
+      # mcr.microsoft.com/playwright:v1.65.0-noble, the version in the lockfile (as the look job).
+      image: mcr.microsoft.com/playwright@sha256:6e3fb709361521eb27161606e6da6d2674e5e89fa16516cb37d6fdd91372273d
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.after || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - name: Install
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: look-dist-before
+          path: ${{ runner.temp }}/before
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: look-dist-after
+          path: ${{ runner.temp }}/after
+
+      # Main's rules, as the look job takes the gate. While main has none, the copy in the commit this run is for: the pull
+      # request's merge commit, or by hand the branch it was started on (its `after` may be main, which has none yet).
+      - name: Take the measure from main
+        run: |
+          git fetch --no-tags origin main
+          from=origin/main
+          if ! git cat-file -e origin/main:tooling/ci/desk-perf/desk-perf.mjs 2>/dev/null; then
+            from="$GITHUB_SHA"
+            echo "::notice::main has no perp desk measure yet; running the copy at $from"
+          fi
+          mkdir -p tooling/ci/.desk-perf-main
+          git archive "$from" tooling/ci/desk-perf | tar -x --strip-components=3 -C tooling/ci/.desk-perf-main
+          echo "MEASURE=tooling/ci/.desk-perf-main/desk-perf.mjs" >> "$GITHUB_ENV"
+
+      # By hand (`before`, `after`) it always measures, so main can be replayed against itself.
+      - name: Perp desk speed, base against head
+        env:
+          ALWAYS: ${{ github.event_name == 'workflow_dispatch' && '--always' || '' }}
+        run: node "$MEASURE" --before "$RUNNER_TEMP/before" --after "$RUNNER_TEMP/after" --prove $ALWAYS --out desk-perf-out
+
+      - name: Keep the numbers
+        if: success() || failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desk-perf
+          path: desk-perf-out
           retention-days: 7
           if-no-files-found: ignore
