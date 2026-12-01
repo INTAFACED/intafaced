@@ -5,7 +5,7 @@
  * density and emphasis change. The layouts the owner does not pick are deleted with this sheet's rules for them.
  *
  * b and c take the redesign's desk grammar, set through the kit's own tokens on the page's wrapper (never a kit part
- * restyled): square-cornered panels, 2.25rem controls, the desk's type scale and tighter gaps, and the form's title
+ * restyled): the control's corner on panels and tiles, 2.25rem controls, the desk's type scale and tighter gaps, and the form's title
  * row drawn as a panel head over a hairline.
  *
  * b, "one column": form and stage in one centred column at the form's reading width, the form first; the stage's
@@ -52,10 +52,25 @@
   gap: var(--if-space-2);
 }
 
+/* The code sign-in is its own section of the form: a hairline head across the panel, as a desk panel's section has. */
+.lt-page-grid[data-stage][data-look='b'] .lt-auth-panel section[aria-labelledby],
+.lt-page-grid[data-stage][data-look='c'] .lt-auth-panel section[aria-labelledby] {
+  margin-inline: calc(-1 * var(--lit-pad-panel));
+  padding-inline: var(--lit-pad-panel);
+  padding-block-start: var(--lit-gap-item);
+  border-block-start: 1px solid var(--lit-line);
+}
+/* A native select draws its own inner padding; at the desk's control height it keeps the inputs' height. */
+.lt-page-grid[data-stage][data-look='b'] .lt-auth-panel select,
+.lt-page-grid[data-stage][data-look='c'] .lt-auth-panel select {
+  block-size: var(--lit-control-h);
+  padding-block: 0;
+}
+
 /* ---- b: one column ---- */
 @container lt-page (min-width: 64rem) {
   .lt-page-grid[data-stage][data-look='b'] {
-    grid-template-columns: minmax(0, 36rem);
+    grid-template-columns: minmax(0, 40rem);
     justify-content: center;
     align-items: start;
   }
