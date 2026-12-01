@@ -1046,7 +1046,17 @@ describe("postRecipeRequest: svc-trade's house-maker quotes are the registry's, 
     makerFeeBps: 0,
     takerFeeBps: 0,
   } as const;
-  const asFill = (f: typeof FILL) => ({ ...f, qty: parseAmount(f.qty), quoteAmount: parseAmount(f.quoteAmount) });
+  const asFill = (
+    f: Omit<typeof FILL, 'takerSide' | 'makerFeeBps' | 'takerFeeBps'> & {
+      takerSide: 'buy' | 'sell';
+      makerFeeBps: number;
+      takerFeeBps: number;
+    },
+  ) => ({
+    ...f,
+    qty: parseAmount(f.qty),
+    quoteAmount: parseAmount(f.quoteAmount),
+  });
 
   it('a customer hold, a house hold, its release and the house-maker fill are exactly the registry recipes, under their keys', () => {
     const hold = postRecipeRequest({ recipe: 'orderHold', input: HOLD }).request;
