@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -27,6 +27,7 @@ import {
 } from '@intafaced/contracts/identity-totp-manage-procedures';
 import { callAs } from '../../shared/api';
 import { IDENTITY_STEP_UP_BEGIN, IDENTITY_STEP_UP_COMPLETE } from '@intafaced/contracts/identity-step-up-procedures';
+import { useMounted } from '../../shared/outside';
 
 type Mode =
   | { kind: 'idle' }
@@ -56,17 +57,9 @@ export function Authenticator({ onChanged }: { onChanged?: (change?: { sessionsE
   const [help, setHelp] = useState(false);
   const [codesKept, setCodesKept] = useState(false);
   // The help panel belongs to the idle card: leaving idle by any route closes it, so it never reopens on its own.
-  useEffect(() => {
-    if (mode.kind !== 'idle') setHelp(false);
-  }, [mode.kind]);
-  const mounted = useRef(true);
+  if (mode.kind !== 'idle' && help) setHelp(false);
+  const mounted = useMounted();
   const form = useRef<HTMLFormElement | null>(null);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   const { resource, reload } = useResource(
     (signal) =>
       userId ? api.call(IDENTITY_TOTP_MANAGE_STATUS, undefined, { signal }) : Promise.resolve({ ok: true as const, data: null }),

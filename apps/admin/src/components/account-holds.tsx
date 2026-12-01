@@ -1,11 +1,12 @@
 'use client';
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useId, useMemo, useState } from 'react';
 import type { StaffHold, StaffHoldList } from '@intafaced/contracts/ops-staff-holds';
 import { STAFF_HOLD_AMOUNT_PATTERN, STAFF_HOLD_ASSET_PATTERN, STAFF_HOLD_REASON_MAX } from '@intafaced/contracts/ops-staff-holds';
 import { ControlDesk } from '@/components/control-desk';
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import { HOLD_STATE_LABEL, holdActionable, movementLine, placeKey } from '@/lib/accounts/holds';
 import type { RefusalView } from '@/lib/refusal-copy';
+import { useResource } from '@/lib/hooks/use-resource';
 
 type Loaded = { readonly list: StaffHoldList; readonly writes: RefusalView | null };
 type PlaceReply = { ok: true; detail: string } | { ok: false; refusal: RefusalView | null };
@@ -95,9 +96,7 @@ export function AccountHolds({
     setLoaded({ list: body.list, writes: body.writes });
   }, [id]);
 
-  useEffect(() => {
-    void load().catch(() => setError('svc-ops did not answer for this account’s holds.'));
-  }, [load]);
+  useResource(() => load().catch(() => setError('svc-ops did not answer for this account’s holds.')), `account-holds:${id}`);
 
   const holds = loaded?.list.holds ?? [];
   const settings = loaded?.list.settings;

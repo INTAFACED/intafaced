@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -14,6 +14,7 @@ import {
   IDENTITY_SECURITY_LOCK_SET,
   IDENTITY_SECURITY_LOCK_REQUEST_UNLOCK,
 } from '@intafaced/contracts/identity-security-lock-procedures';
+import { useMounted } from '../../shared/outside';
 
 type Mode = 'view' | 'lock' | 'unlock';
 
@@ -31,14 +32,8 @@ export function SecurityLock() {
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [problem, setProblem] = useState<'invalidOtp' | SecurityLockRefusal | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const form = useRef<HTMLFormElement | null>(null);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   const { resource, reload } = useResource(
     (signal) =>
       userId ? api.call(IDENTITY_SECURITY_LOCK_READ, undefined, { signal }) : Promise.resolve({ ok: true as const, data: null }),

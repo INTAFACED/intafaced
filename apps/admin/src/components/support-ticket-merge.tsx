@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { SupportMergePreview, SupportTicket } from '@intafaced/contracts';
 import { fetchMergePreview, postSupportAction, type ActionReply, type MergePreviewReply } from '@/lib/support/browser';
 import {
@@ -184,12 +184,14 @@ export function TicketMerge({ ticket, onDone }: { ticket: SupportTicket; onDone?
   const lock = useRef(false);
   const seq = useRef(0);
 
-  useEffect(() => {
+  const [seenTicket, setSeenTicket] = useState(ticket.id);
+  if (ticket.id !== seenTicket) {
+    setSeenTicket(ticket.id);
     setForm(emptyMergeForm);
     setPreview(null);
     setArmed(false);
     setOutcome(null);
-  }, [ticket.id]);
+  }
 
   async function read() {
     const survivorId = form.survivorId.trim();

@@ -1,6 +1,6 @@
 // volt-room: /view
 import { copy, t as copyText, Text } from './copy';
-import { useLayoutEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button, Checkbox, Segmented } from '@intafaced/ui/lit';
 import { SettingsTemplate } from '@intafaced/ui/lit/templates';
 import { UI_DISPLAY_CURRENCIES, type UiDisplayCurrency } from '@intafaced/contracts/ui-view-preferences';
@@ -18,19 +18,20 @@ import { TradingSettings } from './TradingSettings';
 import { useAccountViewStatus } from './ViewSync';
 import { customerCopyCoverage, renderedUiLanguage, useCopyRevision } from '../../shared/i18n';
 import { canonicalUiLocale, uiLocales, uiLocaleDescriptor, uiDirection } from '../../shared/locale';
+import { useRootView } from '../../shared/root-view';
 
 export function ApplyView() {
   const preferences = usePreferences();
   const theme = useResolvedTheme(preferences.theme);
-  const copyRevision = useCopyRevision();
-  useLayoutEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    document.documentElement.dataset.upColor = preferences.upColor;
-    document.documentElement.dataset.phoneChart = preferences.phoneChart;
-    const rendered = renderedUiLanguage(preferences.language);
-    document.documentElement.lang = rendered;
-    document.documentElement.dir = uiDirection(rendered);
-  }, [preferences, theme, copyRevision]);
+  useCopyRevision();
+  const rendered = renderedUiLanguage(preferences.language);
+  useRootView({
+    theme,
+    upColor: preferences.upColor,
+    phoneChart: preferences.phoneChart,
+    lang: rendered,
+    dir: uiDirection(rendered),
+  });
   return null;
 }
 export function View() {

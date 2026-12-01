@@ -1,9 +1,10 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { AccountClosureResult, AccountClosureState } from '@intafaced/contracts';
 import { ControlDesk } from '@/components/control-desk';
 import { CLOSE_REASON_CODES, type AccountCloseReasonCode } from '@/lib/desk/approval-packet';
 import { describeBlockers } from '@/lib/accounts/closure-blockers';
+import { useResource } from '@/lib/hooks/use-resource';
 
 const REASON_LABEL: Record<AccountCloseReasonCode, string> = {
   fraud: 'Fraud',
@@ -63,12 +64,14 @@ export function AccountClosure({
     setHistory((await historyResponse.json()) as AccountClosureResult[]);
   }, [userId, onState]);
 
-  useEffect(() => {
-    void load().catch(() => {
-      onState?.(undefined);
-      setError('Identity (svc-identity) did not answer for this account’s closure state.');
-    });
-  }, [load, onState]);
+  useResource(
+    () =>
+      load().catch(() => {
+        onState?.(undefined);
+        setError('Identity (svc-identity) did not answer for this account’s closure state.');
+      }),
+    `account-closure:${userId}`,
+  );
 
   const refresh = () => {
     void load().catch(() => setError('The closure state could not be read again. Inspect the account again.'));

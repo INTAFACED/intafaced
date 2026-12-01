@@ -5,12 +5,13 @@
  * ever read.
  */
 import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { ZodType } from 'zod';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { CONFLICT, rebaseAndWrite, type RecordIo } from '../watchlists';
 import { callAs } from '../../shared/api';
+import { useResource } from '../../shared/resource';
 import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
@@ -36,7 +37,6 @@ export function useAccountRecord<T extends JsonValue>(options: {
   const { namespace, schema, stored, empty, requestId } = options;
   const { api, userId } = useSession();
   const [record, setRecord] = useState<AccountRecord<T>>(userId ? { status: 'loading' } : { status: 'signed-out' });
-  const [revision, setRevision] = useState(0);
   const held = useRef<{ version: number; value: T } | null>(null);
 
   // The client is read through a ref: a session that hands out a new client object on a render must not read the record
@@ -56,21 +56,21 @@ export function useAccountRecord<T extends JsonValue>(options: {
     [empty],
   );
 
-  useEffect(() => {
-    held.current = null;
-    if (!userId) {
-      setRecord({ status: 'signed-out' });
-      return;
-    }
-    const controller = new AbortController();
-    setRecord({ status: 'loading' });
-    void read(controller.signal).then((result) => {
-      if (controller.signal.aborted) return;
-      if (result.ok) adopt(result.data.version, result.data.value);
-      else setRecord({ status: 'failed', reload: () => setRevision((count) => count + 1) });
-    });
-    return () => controller.abort();
-  }, [userId, read, adopt, revision]);
+  const { resource, reload } = useResource(
+    (signal) => (userId ? read(signal) : Promise.resolve({ ok: true as const, data: null })),
+    `account-record:${namespace}:${userId}`,
+  );
+  const phase = resource.status === 'loading' ? 'loading' : resource;
+  const [seen, setSeen] = useState<typeof phase | null>(null);
+  if (phase !== seen) {
+    setSeen(phase);
+    if (phase === 'loading') {
+      held.current = null;
+      setRecord(userId ? { status: 'loading' } : { status: 'signed-out' });
+    } else if (phase.status === 'failed') setRecord({ status: 'failed', reload });
+    else if (phase.data) adopt(phase.data.version, phase.data.value);
+    else setRecord({ status: 'signed-out' });
+  }
 
   const change = useCallback(
     async (update: (value: T) => T): Promise<RecordWrite> => {

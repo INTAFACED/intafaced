@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useMemo, useRef, useState } from 'react';
 import { currentReturnLocation } from '../../app/location';
-import { authoredRefusal, callAs, type ApiClient, type ApiResult } from '../../shared/api';
+import { callAs, type ApiClient, type ApiResult } from '../../shared/api';
 import { IDENTITY_RANK_GET, IDENTITY_RANK_PERKS } from '@intafaced/contracts/identity-rank-procedures';
-import type { Resource } from '../../shared/resource';
+import { held, useResource, type Resource } from '../../shared/resource';
 import { Button } from '@intafaced/ui/lit';
 import { Loading } from './kit-parts';
 import { uiCopy, uiMessage } from '../../shared/ui-copy';
@@ -11,6 +11,7 @@ import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { accountPerks, formatXp, rankForOwner, type AccountPerks, type AccountRank } from './rank-perks-api';
 import { rankPerksCopy as copy } from './rank-perks-copy';
+import { useEventListener } from '../../shared/outside';
 
 type ReadContext = { api: ApiClient; owner: string | null; session: Session | null; href: string; departure: number };
 
@@ -18,35 +19,26 @@ type AccountRead<T> = (api: ApiClient, signal: AbortSignal) => Promise<ApiResult
 
 const readPerks: AccountRead<AccountPerks> = (api, signal) => callAs(api, IDENTITY_RANK_PERKS, undefined, accountPerks, { signal });
 
-function useAccountRead<T>(context: ReadContext, read: AccountRead<T>, isCurrent: (context: ReadContext) => boolean) {
-  const [revision, setRevision] = useState(0);
-  const [answer, setAnswer] = useState<{ context: ReadContext; revision: number; resource: Resource<T> } | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    if (isCurrent(context)) {
-      void read(context.api, controller.signal).then(
-        (result) => {
-          if (!controller.signal.aborted && isCurrent(context))
-            setAnswer({
-              context,
-              revision,
-              resource: result.ok ? { status: 'ready', data: result.data } : { status: 'failed', failure: result },
-            });
-        },
-        () => {
-          if (!controller.signal.aborted && isCurrent(context))
-            setAnswer({ context, revision, resource: { status: 'failed', failure: authoredRefusal('error', { key: 'loadFailed' }) } });
-        },
-      );
-    }
-    return () => controller.abort();
-  }, [context, revision, read, isCurrent]);
-  const resource: Resource<T> =
-    answer?.context === context && answer.revision === revision && isCurrent(context) ? answer.resource : { status: 'loading' };
+const contextIds = new WeakMap<ReadContext, number>();
+let nextContextId = 0;
+function contextKey(context: ReadContext): number {
+  let id = contextIds.get(context);
+  if (id === undefined) {
+    id = ++nextContextId;
+    contextIds.set(context, id);
+  }
+  return id;
+}
+
+function useAccountRead<T>(name: string, context: ReadContext, read: AccountRead<T>, isCurrent: (context: ReadContext) => boolean) {
+  const { resource, reload } = useResource(
+    (signal) => (isCurrent(context) ? read(context.api, signal) : held<T>()),
+    `rank-perks:${name}:${contextKey(context)}`,
+  );
   return {
-    resource,
+    resource: isCurrent(context) ? resource : ({ status: 'loading' } as Resource<T>),
     reload: () => {
-      if (isCurrent(context)) setRevision((value) => value + 1);
+      if (isCurrent(context)) reload();
     },
   };
 }
@@ -61,22 +53,15 @@ export function RankPerks() {
   const current = useRef({ api, owner, session });
   current.current = { api, owner, session };
   // Observed departures invalidate even an A→B→A sequence batched into one render.
-  useEffect(() => {
-    function observe() {
-      const href = currentReturnLocation();
-      if (href !== observed.current.href) {
-        observed.current = { href, departure: observed.current.departure + 1 };
-        setLocation(observed.current);
-      }
+  function observe() {
+    const href = currentReturnLocation();
+    if (href !== observed.current.href) {
+      observed.current = { href, departure: observed.current.departure + 1 };
+      setLocation(observed.current);
     }
-    window.addEventListener('popstate', observe);
-    window.addEventListener('hashchange', observe);
-    observe();
-    return () => {
-      window.removeEventListener('popstate', observe);
-      window.removeEventListener('hashchange', observe);
-    };
-  }, []);
+  }
+  useEventListener(window, 'popstate', observe);
+  useEventListener(window, 'hashchange', observe);
   const context = useMemo(() => ({ api, owner, session, ...location }), [api, owner, session, location]);
   const isCurrent = useCallback(
     (original: ReadContext) =>
@@ -95,8 +80,8 @@ export function RankPerks() {
     () => (api, signal) => callAs(api, IDENTITY_RANK_GET, undefined, rankForOwner(owner ?? ''), { signal }),
     [owner],
   );
-  const rank = useAccountRead(context, readRank, isCurrent);
-  const perks = useAccountRead(context, readPerks, isCurrent);
+  const rank = useAccountRead('rank', context, readRank, isCurrent);
+  const perks = useAccountRead('perks', context, readPerks, isCurrent);
   if (!owner || !session) return null;
 
   function failed<T>(resource: Resource<T>, half: 'rank' | 'perks', retry: () => void) {

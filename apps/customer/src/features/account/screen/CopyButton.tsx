@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import { useTimeout } from '../../../shared/outside';
 import { Button } from '@intafaced/ui';
 import { accountScreenCopy } from './copy';
 
@@ -6,8 +7,8 @@ import { accountScreenCopy } from './copy';
 export function CopyButton({ value, label }: { value: string; label?: string }) {
   const { t } = accountScreenCopy.useCopy();
   const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle');
-  const timer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const [copies, setCopies] = useState(0);
+  useTimeout(() => setState('idle'), copies > 0 ? 2000 : null, copies);
   async function copy() {
     try {
       await navigator.clipboard.writeText(value);
@@ -15,8 +16,7 @@ export function CopyButton({ value, label }: { value: string; label?: string }) 
     } catch {
       setState('failed');
     }
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setState('idle'), 2000);
+    setCopies((count) => count + 1);
   }
   return (
     <>
