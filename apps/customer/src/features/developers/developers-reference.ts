@@ -1164,6 +1164,14 @@ export const ROUTE_WORDS: readonly RouteWords[] = [
     summary: 'Your equity, free collateral, used margin, maintenance and margin ratio as the venue reports them',
   },
   {
+    name: 'venueAccountHistory',
+    method: 'GET',
+    path: '/api/v1/venue/account-history',
+    product: 'accounts',
+
+    summary: 'Your venue account’s value and P&L over a day, week, month or all time, as the venue reports them',
+  },
+  {
     name: 'venueAccountMode',
     method: 'GET',
     path: '/api/v1/venue/account-mode',
