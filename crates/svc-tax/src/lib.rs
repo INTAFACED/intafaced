@@ -1,3 +1,4 @@
+// Timing proof for #12185 (a one-crate change); this branch is never merged.
 //! svc-tax: the per-jurisdiction lot export and the profit and loss indicator over the caller's own ledger reads. It
 //! holds no balance and posts nothing. The binary (`main.rs`) serves tRPC over HTTP (`server.rs`, `wire.rs`) and applies
 //! the `tax` schema's migrations (`svc-tax migrate`); `service.rs` builds every port once at start-up. The generic server
