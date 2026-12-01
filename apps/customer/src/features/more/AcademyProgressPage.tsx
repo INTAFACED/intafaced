@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { type AcademyPlanner, type AcademyProgressPage } from '@intafaced/contracts/academy-catalogue';
 import {
   ACADEMY_MY_PROGRESS,
@@ -374,9 +374,13 @@ export function AcademyPlanner() {
   const last = useRef<AcademyPlanner | null>(null);
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
   if (planner.resource.status === 'ready') last.current = planner.resource.data;
-  useEffect(() => {
-    if (planner.resource.status === 'ready') setTicked({});
-  }, [planner.resource]);
+  // Academy's copy of the planner, once it arrives, replaces the ticks shown while it was read.
+  const arrived = planner.resource.status === 'ready' ? planner.resource.data : null;
+  const [seenArrived, setSeenArrived] = useState(arrived);
+  if (arrived && arrived !== seenArrived) {
+    setSeenArrived(arrived);
+    setTicked({});
+  }
 
   // An add whose reply was lost: sending the same text again reuses its key, so Academy returns the stored item.
   const unsent = useRef<{ text: string; key: string } | null>(null);

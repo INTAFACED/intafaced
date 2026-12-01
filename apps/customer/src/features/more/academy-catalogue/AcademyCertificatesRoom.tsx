@@ -1,10 +1,11 @@
 // volt-room: /academy/certificates
 import { copy as moreCopy, t as copyText, Text } from '../copy';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { CatalogueTemplate, SelectField } from '@intafaced/ui/lit/templates';
 import { useApi, useSession } from '../../session';
 import { useResource } from '../../../shared/resource';
+import { useStillShown } from '../../../shared/still-shown';
 import { presentActionFailure } from '../common';
 import { KitDetails } from '../volt-action';
 import { KitRead, Section } from '../volt-parts';
@@ -58,9 +59,12 @@ function SignedInCertificates() {
   const action = useKitAcademyAction();
   const [selection, setSelection] = useState({ owner: userId, id: selectedCertificate(userId) });
   const selected = selection.owner === userId ? selection.id : selectedCertificate(userId);
-  useEffect(() => {
+  // The certificate this account arrived on (the address's ?cert=, or the one it chose before) is the one it keeps.
+  const [remembered, setRemembered] = useState<string | null>(null);
+  if (remembered !== `${userId}:${selected}`) {
+    setRemembered(`${userId}:${selected}`);
     rememberCertificate(userId, selected);
-  }, [userId, selected]);
+  }
   function chooseCertificate(id: string) {
     action.retire();
     rememberCertificate(userId, id);
@@ -99,13 +103,7 @@ function Certificates({
   const api = useApi(),
     { userId } = useSession();
   const [enrolPath, setEnrolPath] = useState('foundations');
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useStillShown();
   const context = useRef({ userId, selected, enrolPath });
   context.current = { userId, selected, enrolPath };
   const unchanged = (expected: typeof context.current) =>
@@ -131,16 +129,19 @@ function Certificates({
         .refine((r) => replyAccepted(ACADEMY_GRANT_CERT, r) && grantIsMine(userId, selected)(r))
         .safeParse(action.result.data)
     : null;
+  // A review staged before the chosen certificate's definition arrived is retired when it does: what it needs may differ.
+  // (Choosing another certificate retires in its handler; a new account starts the action afresh.)
   const definitions = useResource(
-    (signal) => api.call(ACADEMY_CERT_DEFINITIONS, undefined, { signal, accept: definitionsHold }),
+    (signal) =>
+      api.call(ACADEMY_CERT_DEFINITIONS, undefined, { signal, accept: definitionsHold }).then((result) => {
+        if (result.ok && !signal.aborted && result.data.some((c) => c.id === selected)) action.retire();
+        return result;
+      }),
     `cert-defs:${userId}`,
   );
   const selectedDefinition = definitions.resource.status === 'ready' ? definitions.resource.data.find((c) => c.id === selected) : undefined;
   const currentDefinition = useRef<string | null>(null);
   currentDefinition.current = selectedDefinition ? JSON.stringify(selectedDefinition.requiredItemSlugs) : null;
-  useLayoutEffect(() => {
-    action.retire();
-  }, [selected, currentDefinition.current]);
   const detail = useResource(
     (signal) =>
       selectedDefinition

@@ -3,15 +3,20 @@
  * outcome checked again, and what the room shows. `useAcademyAction` (academy-action.tsx) draws it with the old parts;
  * `useKitAcademyAction` (academy-reader/academy-action-kit.tsx) draws the same states with the kit's. The logic is one.
  */
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { ApiResult } from '../../shared/api';
+import { useEventListener } from '../../shared/outside';
 import { usePreferences } from '../../shared/preferences';
+import { useStillShown } from '../../shared/still-shown';
 import { useSession } from '../session';
 import { actionFailurePresentation } from './action-state';
 import type { useAction } from './common';
 import { createAcademyGrantApi, type AcademyKnown, type GrantOperation, type GrantRecord } from './academy-grant-api';
 import { academyGrantCopy as copy } from './academy-grant-copy';
+
+/** The page's window, absent when the room is drawn on a server (a static render). */
+const pageWindow = () => (typeof window === 'undefined' ? null : window);
 
 export type Stage = Parameters<ReturnType<typeof useAction>['stage']>[0] & { grant?: GrantOperation };
 export type Review = Stage & { epoch: number; journalTitle: string };
@@ -24,7 +29,8 @@ export function useAcademyActionState() {
   if (owner.current.userId !== userId || owner.current.api !== api || owner.current.href !== location.href)
     owner.current = { userId, api, href: location.href, epoch: owner.current.epoch + 1 };
   const context = owner.current;
-  const lifetime = useRef({ context, mounted: true });
+  const shownNow = useStillShown();
+  const lifetime = useRef({ context });
   lifetime.current.context = context;
   const model = useRef({ api, userId, value: createAcademyGrantApi(api, userId ?? 'anonymous') });
   if (model.current.api !== api || model.current.userId !== userId)
@@ -33,7 +39,7 @@ export function useAcademyActionState() {
   const live = () =>
     Boolean(
       userId &&
-      lifetime.current.mounted &&
+      shownNow.current &&
       lifetime.current.context === context &&
       owner.current === context &&
       location.href === context.href &&
@@ -68,43 +74,34 @@ export function useAcademyActionState() {
     setMissing(null);
     redraw();
   }
-  useLayoutEffect(() => {
-    lifetime.current.mounted = true;
-    const departed = () => {
-      if (owner.current.href === location.href) return;
-      owner.current = { ...owner.current, href: location.href, epoch: owner.current.epoch + 1 };
-      lifetime.current.context = owner.current;
-      flushSync(() => {
-        retire();
-        setState({ context: owner.current, result: null, success: '', recorded: null });
-      });
-    };
-    window.addEventListener('popstate', departed);
-    window.addEventListener('hashchange', departed);
-    return () => {
-      lifetime.current.mounted = false;
-      interaction.current++;
-      admitted.current = null;
-      original.current = null;
-      window.removeEventListener('popstate', departed);
-      window.removeEventListener('hashchange', departed);
-    };
-  }, []);
-  useLayoutEffect(() => {
+  // Leaving the page by the address (back, forward, a hash) retires what was staged on it.
+  const departed = () => {
+    if (owner.current.href === location.href) return;
+    owner.current = { ...owner.current, href: location.href, epoch: owner.current.epoch + 1 };
+    lifetime.current.context = owner.current;
+    flushSync(() => {
+      retire();
+      setState({ context: owner.current, result: null, success: '', recorded: null });
+    });
+  };
+  useEventListener(pageWindow(), 'popstate', departed);
+  useEventListener(pageWindow(), 'hashchange', departed);
+  // A new owner or page starts the room's staging afresh.
+  const [seenContext, setSeenContext] = useState(context);
+  if (seenContext !== context) {
+    setSeenContext(context);
     interaction.current++;
     admitted.current = null;
     original.current = null;
     operation.current = null;
-    const changed = (event: StorageEvent) => {
-      if (event.key === `intafaced:more:pending:${userId}:academy` || event.key === null) {
-        retire();
-        update({ result: null, success: '', recorded: null });
-      }
-    };
-    window.addEventListener('storage', changed);
-    redraw();
-    return () => window.removeEventListener('storage', changed);
-  }, [context]);
+  }
+  // Another tab changing Academy's pending journal retires what this one shows.
+  useEventListener<StorageEvent>(pageWindow(), 'storage', (event) => {
+    if (event.key === `intafaced:more:pending:${userId}:academy` || event.key === null) {
+      retire();
+      update({ result: null, success: '', recorded: null });
+    }
+  });
   const changed = () => ({ ok: false as const, reason: 'aborted' as const, code: 'academy.original_changed', message: copy.t('changed') });
   function stage(input: Stage) {
     const saved = grantApi.inspect(live);

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { type AcademyCourseLearnerView, type AcademyOutlineItemKind } from '@intafaced/contracts/academy-courses';
 import { useApi } from '../session';
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
+import { useKept } from '../../shared/kept';
 import { t as copyText } from './copy';
 import { academyLmsCopy as copy } from './academy-lms-copy';
 import { academyAssignmentHref, academyCourseHref, academyCourseSignInHref } from './academy-lms';
@@ -168,7 +169,6 @@ export function AcademyAuthoredCourse({ slug, signedIn }: { slug: string; signed
     `authored-course:${signedIn ? 'in' : 'out'}:${slug}`,
   );
   // A re-read after an enrolment keeps the page (and its enrol block) on screen until the new read lands.
-  const [last, setLast] = useState<AcademyCourseLearnerView | null>(null);
   // A purchase that settles (granted or refunded) changes what Enrol allows: the enrol block reads its terms again.
   const [purchases, setPurchases] = useState(0);
   const settlePurchase = () => {
@@ -176,9 +176,7 @@ export function AcademyAuthoredCourse({ slug, signedIn }: { slug: string; signed
     course.reload();
   };
   const ready = course.resource.status === 'ready' ? course.resource.data : null;
-  useEffect(() => {
-    if (ready) setLast(ready);
-  }, [ready]);
+  const last = useKept(ready);
   if (course.resource.status === 'failed') return <Failed failure={course.resource.failure} retry={course.reload} />;
   const data = ready ?? last;
   if (!data) return <Waiting />;
