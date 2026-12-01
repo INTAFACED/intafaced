@@ -271,9 +271,11 @@ describe('drawings on the workbench chart', () => {
     expect(api?.hiddenAll).toBe(true);
     await press('Show all');
     await press('Clear all');
-    // Nothing is cleared until the in-app dialog is confirmed; its buttons sit outside the host, in the document.
+    // Nothing is cleared until the in-app dialog is confirmed: the kit's alert sheet, asking before the drawings go.
     expect(api?.drawings).toHaveLength(1);
-    const confirm = [...document.querySelectorAll('button')].find((node) => node.textContent === 'Clear all' && !host.contains(node));
+    const dialog = document.querySelector('[role="alertdialog"]');
+    expect(dialog?.getAttribute('aria-label')).toBe('Clear all drawings?');
+    const confirm = [...(dialog?.querySelectorAll('button') ?? [])].find((node) => node.textContent === 'Clear all');
     expect(confirm).toBeDefined();
     await act(async () => {
       confirm?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
