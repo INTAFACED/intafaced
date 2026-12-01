@@ -1025,3 +1025,81 @@ describe("postRecipeRequest: svc-trade's copy fee share is the registry's, key a
     for (const name of ['feeShareBudgetFund', 'feeShareOwe', 'sweepFeesToRewards', 'rewardPay']) expect(grants[name]).toBeDefined();
   });
 });
+
+describe("postRecipeRequest: svc-trade's house-maker quotes are the registry's, key and body", () => {
+  const TAKER = 'abcdef22-2222-4222-8222-222222222222';
+  const ORDER = '0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
+  const MM_ORDER = '1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
+  const FILL_ID = '2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
+  const HOLD = { orderId: ORDER, userId: TAKER, assetId: 'USDT', amount: '100' };
+  const MM_HOLD = { orderId: MM_ORDER, assetId: 'BTC', amount: '0.001' };
+  const FILL = {
+    fillId: FILL_ID,
+    takerId: TAKER,
+    makerOrderId: MM_ORDER,
+    takerOrderId: ORDER,
+    baseAsset: 'BTC',
+    quoteAsset: 'USDT',
+    qty: '0.001',
+    quoteAmount: '100',
+    takerSide: 'buy',
+    makerFeeBps: 0,
+    takerFeeBps: 0,
+  } as const;
+  const asFill = (f: typeof FILL) => ({ ...f, qty: parseAmount(f.qty), quoteAmount: parseAmount(f.quoteAmount) });
+
+  it('a customer hold, a house hold, its release and the house-maker fill are exactly the registry recipes, under their keys', () => {
+    const hold = postRecipeRequest({ recipe: 'orderHold', input: HOLD }).request;
+    expect(hold).toEqual(recipes.orderHold({ ...HOLD, amount: parseAmount('100') }));
+    expect(hold.idempotencyKey).toBe(`order.hold:${ORDER}`);
+    const mmHold = postRecipeRequest({ recipe: 'marketMakerOrderHold', input: MM_HOLD }).request;
+    expect(mmHold).toEqual(recipes.marketMakerOrderHold({ ...MM_HOLD, amount: parseAmount('0.001') }));
+    expect(mmHold.idempotencyKey).toBe(`order.hold.mm:${MM_ORDER}`);
+    const release = postRecipeRequest({ recipe: 'marketMakerOrderHoldRelease', input: { ...MM_HOLD, sequence: 0 } }).request;
+    expect(release).toEqual(recipes.marketMakerOrderHoldRelease({ ...MM_HOLD, amount: parseAmount('0.001') }));
+    expect(release.idempotencyKey).toBe(`order.release.mm:${MM_ORDER}:0`);
+    expect(postRecipeRequest({ recipe: 'marketMakerOrderHoldRelease', input: { ...MM_HOLD, sequence: 3 } }).request.idempotencyKey).toBe(
+      `order.release.mm:${MM_ORDER}:3`,
+    );
+    const fill = postRecipeRequest({ recipe: 'marketMakerMakerFill', input: FILL }).request;
+    expect(fill).toEqual(recipes.marketMakerMakerFill(asFill(FILL)));
+    expect(fill.idempotencyKey).toBe(`trade.fill.mm-maker:${FILL_ID}`);
+    const convert = postRecipeRequest({ recipe: 'marketMakerMakerFill', input: { ...FILL, product: 'convert' } }).request;
+    expect(convert).toEqual(recipes.marketMakerMakerFill({ ...asFill(FILL), product: 'convert' }));
+    expect(convert.meta).toMatchObject({ product: 'convert' });
+  });
+
+  it('a fill books its fees to trade, rounded up, and none at zero bps', () => {
+    const sell = { ...FILL, takerSide: 'sell', makerFeeBps: 10, takerFeeBps: 25 } as const;
+    const fill = postRecipeRequest({ recipe: 'marketMakerMakerFill', input: sell }).request;
+    expect(fill).toEqual(recipes.marketMakerMakerFill(asFill(sell)));
+    expect(fill.entries).toHaveLength(6);
+    expect(postRecipeRequest({ recipe: 'marketMakerMakerFill', input: FILL }).request.entries).toHaveLength(4);
+    // A fee that would take the whole side is refused, never booked as a zero leg.
+    refusesInput({ recipe: 'marketMakerMakerFill', input: { ...FILL, qty: '0.000000000000000001', takerFeeBps: 9_999 } });
+  });
+
+  it("refuses what the recipes refuse as the caller's inputs", () => {
+    refusesInput({ recipe: 'orderHold', input: { ...HOLD, amount: '0' } });
+    refusesInput({ recipe: 'orderHold', input: { ...HOLD, orderId: 'order-1' } });
+    refusesInput({ recipe: 'orderHold', input: { ...HOLD, userId: TAKER.toUpperCase() } });
+    refusesInput({ recipe: 'marketMakerOrderHold', input: { ...MM_HOLD, amount: '0' } });
+    refusesInput({ recipe: 'marketMakerOrderHold', input: { ...MM_HOLD, assetId: 'B TC' } });
+    refusesInput({ recipe: 'marketMakerOrderHoldRelease', input: MM_HOLD });
+    refusesInput({ recipe: 'marketMakerOrderHoldRelease', input: { ...MM_HOLD, sequence: -1 } });
+    refusesInput({ recipe: 'marketMakerOrderHoldRelease', input: { ...MM_HOLD, amount: '0', sequence: 0 } });
+    refusesInput({ recipe: 'marketMakerMakerFill', input: { ...FILL, qty: '0' } });
+    refusesInput({ recipe: 'marketMakerMakerFill', input: { ...FILL, quoteAmount: '0' } });
+    refusesInput({ recipe: 'marketMakerMakerFill', input: { ...FILL, takerFeeBps: 10_000 } });
+    refusesInput({ recipe: 'marketMakerMakerFill', input: { ...FILL, makerFeeBps: 1.5 } });
+    refusesInput({ recipe: 'marketMakerMakerFill', input: { ...FILL, takerSide: 'long' } });
+    refusesInput({ recipe: 'marketMakerMakerFill', input: { ...FILL, product: 'otc' } });
+  });
+
+  it('svc-trade holds a grant for each house-maker recipe it names on the door', () => {
+    const grants = LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>;
+    for (const name of ['orderHold', 'marketMakerOrderHold', 'marketMakerOrderHoldRelease', 'marketMakerMakerFill']) {
+      expect(grants[name]).toBeDefined();
+    }
+  });
+});
