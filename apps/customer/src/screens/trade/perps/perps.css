@@ -127,6 +127,20 @@
   padding-inline: 0;
 }
 
+/* Lime A's down key reads its words in the dark text on a key: light words on its red fall under 4.5:1. */
+.pd .lit-button[data-tone='down']:not(:disabled) {
+  color: var(--lit-primary-fg);
+}
+
+/* A row of choices too long for its panel folds onto a second row, and a long word breaks inside its own key. */
+.pd .lit-segmented {
+  flex-wrap: wrap;
+}
+.pd .lit-segmented button {
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+
 /* The totals strip keeps its figures and the flatten hold on one centred line. */
 .pd-totals .xd-risk-row {
   align-items: center;
@@ -157,10 +171,18 @@
   .pd-frame .lt-split-border {
     display: none;
   }
-  .pd-frame .lt-split-cell {
+  /* Stacked, each panel shows all it holds and the page scrolls: a wide table scrolls in its own box, as on today's desk. */
+  .pd-frame .lt-split-cell,
+  .pd-panel-body {
+    display: block;
     overflow: visible;
   }
-  .pd-panel-body {
-    overflow: visible;
+  .pd-panel-body > * + * {
+    margin-block-start: 0.5rem;
+  }
+  .pd-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
   }
 }
