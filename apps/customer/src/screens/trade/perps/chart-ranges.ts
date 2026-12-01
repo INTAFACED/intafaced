@@ -22,7 +22,7 @@ export const RANGE_READ: Record<ChartRange, { interval: ChartInterval; limit: nu
 export interface Change {
   /** The signed difference, a decimal string. */
   diff: string;
-  /** The difference over the start, in percent to two places, signed ("-4.07"); null when the start is zero. */
+  /** The difference over the start, in percent to two places, signed ("-4.07"), truncated toward zero (never rounded up); null when the start is zero. */
   pct: string | null;
   direction: 'up' | 'down' | 'flat';
 }
@@ -33,7 +33,6 @@ export function changeBetween(from: string, to: string): Change {
   const diff = parseAmount(to) - start;
   const direction = diff > 0n ? 'up' : diff < 0n ? 'down' : 'flat';
   if (start === 0n) return { diff: formatAmount(diff), pct: null, direction };
-  // Hundredths of a percent, truncated toward zero: a figure is never rounded up.
   const bp = (diff * 10_000n) / start;
   const abs = bp < 0n ? -bp : bp;
   const pct = `${bp < 0n ? '-' : ''}${abs / 100n}.${(abs % 100n).toString().padStart(2, '0')}`;
