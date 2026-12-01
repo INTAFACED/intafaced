@@ -236,7 +236,11 @@ export function Ticket({
       setFromRisk(false);
       setSize(given);
       clearChecks();
-      if (at === undefined || !offered.includes('limit')) return;
+      if (at === undefined) return;
+      if (!offered.includes('limit')) {
+        setProblemCode('trade.venue.not_offered');
+        return setProblem(t('Ladder price no limit', { venue: status.venue.displayName, symbol: market.symbol, price: at }));
+      }
       setType('limit');
       setPrice(at);
       setPriceTyped(true);
