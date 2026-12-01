@@ -66,7 +66,12 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
     useOwner: () => '0x1111111111111111111111111111111111111111',
     useVenueAccount: () => ({ balances: empty, positions: empty, openOrders: empty, fills: empty, reload: vi.fn() }),
     useVenueActions: () => ({ run, resend: vi.fn() }),
-    useVenueApi: () => ({ preview, bestPrices, createProtection }),
+    useVenueApi: () => ({
+      preview,
+      bestPrices,
+      createProtection,
+      markets: async () => ({ ok: true, data: { asOf: ASOF, value: mockState.markets } }),
+    }),
   };
 });
 vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
