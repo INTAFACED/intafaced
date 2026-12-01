@@ -8,6 +8,7 @@
  * house-MM / seedMarket limb Nitro's mm-bot residual shares.
  */
 import { describe, expect, it } from 'vitest';
+import { tradeLedgerOver } from '../ledger-client.js';
 import { formatAmount, marketMakerOrderHoldAccount, MemoryLedger, parseAmount as amt, recipes } from '@intafaced/ledger-client';
 import type { EngineSubmitRequest, EngineSubmitResult, MatchingClient } from '../spot/matching-client.js';
 import {
@@ -85,7 +86,7 @@ async function fundBoth(ledger: MemoryLedger) {
 describe('D26-P1-T10 seed/mm honesty contract', () => {
   it('SD-2: seed placements are always flagged seeded', async () => {
     expect(MM_SEED_ORDER_SEEDED).toBe(true);
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await fundBoth(ledger);
     const matching = new HonestyStubMatching();
     const recorded: SeededOrderRecord[] = [];
@@ -132,7 +133,7 @@ describe('D26-P1-T10 seed/mm honesty contract', () => {
     expect(mmSeedJobsArmed(true, 2)).toBe(true);
 
     const dead = startMmSeedJobs({
-      ledger: new MemoryLedger(),
+      ledger: tradeLedgerOver(new MemoryLedger()),
       matching: new HonestyStubMatching(),
       midSource: () => AcceptedMmMid.configured('100'),
       marketFor: () => ACTIVE_SPOT,
@@ -165,7 +166,7 @@ describe('D26-P1-T10 seed/mm honesty contract', () => {
   });
 
   it('SD-5: synchronous fills on seed submit are manufactured crosses — hold released', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await fundBoth(ledger);
     const matching = new HonestyStubMatching();
     // Both sides of a 1-level seed would submit; script fills on every submit.

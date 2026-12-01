@@ -23,7 +23,9 @@
 //! `escrowRelease` and `escrowRefund` (svc-p2p's escrow, with no dispute ruling), and `market.ts`'s `marketPurchase` and
 //! `market-escrow.ts`'s `marketPurchaseHold`, `marketPurchaseRefund` and `marketPurchaseRelease` (svc-market's purchases),
 //! and `builder-fee.ts`'s `builderFeeEarn` and `builderFeeReceive` and `own-funds.ts`'s `ownFundsMove` (svc-trade's
-//! builder fees and own-funds sweep),
+//! builder fees and own-funds sweep), and `fee-share-owed.ts`'s `feeShareBudgetFund` and `feeShareOwe` (svc-trade's copy
+//! fee share on a venue copy), and `recipes/index.ts`'s `orderHold`, `marketMakerOrderHold`,
+//! `marketMakerOrderHoldRelease` and `marketMakerMakerFill` (svc-trade's house-maker quotes: OTC and the seed book),
 //! held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
 //! caller).
 
@@ -39,7 +41,7 @@ use crate::posting::Posting;
 use crate::posting::gate::{Caller, grant_for};
 
 /// `POST_RECIPE_NAMES`: the recipes the door posts, in the record's order.
-pub const NAMES: [&str; 54] = [
+pub const NAMES: [&str; 60] = [
     "academyPurchase",
     "academyPurchaseRefund",
     "feeCharge",
@@ -94,6 +96,12 @@ pub const NAMES: [&str; 54] = [
     "builderFeeEarn",
     "builderFeeReceive",
     "ownFundsMove",
+    "feeShareBudgetFund",
+    "feeShareOwe",
+    "orderHold",
+    "marketMakerOrderHold",
+    "marketMakerOrderHoldRelease",
+    "marketMakerMakerFill",
 ];
 
 /// `ACADEMY_PURCHASE_MODULE`.
@@ -172,11 +180,12 @@ pub fn prepare(caller: Option<&Caller>, body: Option<&Json>) -> Result<Prepared,
         Err(_) => return Err(Failure::Fault),
     };
     let fields = input.get("input").cloned().unwrap_or(Json::Null);
-    // `rewardOwe` refuses with the ceiling's own codes as well as the caller's inputs.
-    let request = if named == "rewardOwe" {
-        reward_owe(&fields)?
-    } else {
-        build(named, &fields).map_err(|why| input_invalid(named, &why))?
+    // `rewardOwe`, `feeShareBudgetFund` and `feeShareOwe` refuse with their own codes as well as the caller's inputs.
+    let request = match named {
+        "rewardOwe" => reward_owe(&fields)?,
+        "feeShareBudgetFund" => fee_share_budget_fund(&fields)?,
+        "feeShareOwe" => fee_share_owe(&fields)?,
+        _ => build(named, &fields).map_err(|why| input_invalid(named, &why))?,
     };
     if let (Some(Caller::Bound(service)), Some(module)) = (caller, grant)
         && module != request.module
@@ -349,6 +358,11 @@ fn build(named: &str, input: &Json) -> Result<Request, String> {
         }
         "builderFeeEarn" | "builderFeeReceive" => return builder_fee(named, input),
         "ownFundsMove" => return own_funds_move(input),
+        "orderHold" => return order_hold(input),
+        "marketMakerOrderHold" | "marketMakerOrderHoldRelease" => {
+            return market_maker_order_hold(named, input);
+        }
+        "marketMakerMakerFill" => return market_maker_maker_fill(input),
         _ => {}
     }
     // `parseAmount(i.amount)` runs before the recipe, so a figure the book cannot hold is refused first.
@@ -2766,6 +2780,356 @@ fn own_funds_move(input: &Json) -> Result<Request, String> {
         idempotency_key: format!("own-funds-move:{from}:{asset_id}:{reference}"),
         module: "treasury".to_owned(),
         reason: "treasury.own_funds.moved".to_owned(),
+        meta,
+        entries,
+    })
+}
+
+// ── svc-trade's copy fee share on a venue copy (`fee-share-owed.ts`) ─────────────────────────────────────────────────
+
+/// `trade:fee-share-budget:<venueId>`: collected builder-fee revenue set aside for one venue's fee shares.
+fn fee_share_budget(venue_id: &str, asset_id: &str) -> Json {
+    available(
+        "module",
+        &format!("trade:fee-share-budget:{venue_id}"),
+        asset_id,
+    )
+}
+
+/// `fee-share-owed.ts` `requirePositive`.
+fn fee_share_positive(name: &str, value: Amount) -> Result<(), String> {
+    if value <= Amount::ZERO {
+        return Err(format!("{name} must be above zero"));
+    }
+    Ok(())
+}
+
+/// `feeShareBudgetFund`: house builder-fee revenue into one venue's fee-share budget, keyed by the venue's claim that
+/// brought it in, never more than that claim (`FeeShareOverClaimError`, its own code). The record took the venue and
+/// claim ids by the recipe's own patterns, so only the asset and the amounts remain for the recipe to refuse.
+fn fee_share_budget_fund(input: &Json) -> Result<Request, Failure> {
+    let invalid = |why: String| input_invalid("feeShareBudgetFund", &why);
+    let claim_amount = parse_amount(field(input, "claimAmount")).map_err(invalid)?;
+    let amount = parse_amount(field(input, "amount")).map_err(invalid)?;
+    let venue_id = field(input, "venueId");
+    let claim_id = field(input, "claimId");
+    let asset_id = field(input, "assetId");
+    require_asset(asset_id).map_err(invalid)?;
+    fee_share_positive("claimAmount", claim_amount).map_err(invalid)?;
+    fee_share_positive("fee share budget amount", amount).map_err(invalid)?;
+    if amount > claim_amount {
+        return Err(Failure::ledger(
+            "ledger.fee_share_over_claim",
+            format!(
+                "Setting aside {} for fee shares is more than the {} this claim collected.",
+                format_amount(amount),
+                format_amount(claim_amount)
+            ),
+        ));
+    }
+    Ok(Request {
+        idempotency_key: require_key(format!("fee-share:budget-fund:{venue_id}:{claim_id}"))
+            .map_err(invalid)?,
+        module: "trade".to_owned(),
+        reason: "trade.fee_share.budget_funded".to_owned(),
+        meta: vec![
+            ("venueId".to_owned(), Json::str(venue_id)),
+            ("claimId".to_owned(), Json::str(claim_id)),
+            (
+                "claimKey".to_owned(),
+                Json::str(format!("builder-fee-payout:{venue_id}:{claim_id}")),
+            ),
+            (
+                "claimAmount".to_owned(),
+                Json::str(format_amount(claim_amount)),
+            ),
+        ],
+        entries: vec![
+            house_fees("builder", asset_id, "credit", amount),
+            leg(fee_share_budget(venue_id, asset_id), "debit", amount),
+        ],
+    })
+}
+
+/// `feeShareOwe`: one venue's fee-share budget into what we owe one lead trader or affiliate for one fill, keyed by the
+/// fill's Earn key and the recipient. Refused while the owner's rate is unset (`FeeShareRateUnsetError`), above the rate
+/// on the fill's fee, and when the shares on the fill would pass the fee (`FeeShareExceededError`), each with its own
+/// code. The record took the venue, account and fill ids, the recipient and the rate's bounds, so the asset and the
+/// amounts remain for the recipe to refuse.
+fn fee_share_owe(input: &Json) -> Result<Request, Failure> {
+    let invalid = |why: String| input_invalid("feeShareOwe", &why);
+    let amount = parse_amount(field(input, "amount")).map_err(invalid)?;
+    let shared_so_far = parse_amount(field(input, "sharedSoFarOnFill")).map_err(invalid)?;
+    // What would be shared on the fill must fit the book, as every amount the door takes does.
+    let would_share = fits_sum(shared_so_far, amount).map_err(invalid)?;
+    let fee_earned = parse_amount(field(input, "feeEarned")).map_err(invalid)?;
+    let venue_id = field(input, "venueId");
+    let venue_account = field(input, "venueAccount");
+    let fill_id = field(input, "fillId");
+    let recipient = input.get("recipient").unwrap_or(&Json::Null);
+    let kind = field(recipient, "kind");
+    let user_id = field(recipient, "userId");
+    let asset_id = field(input, "assetId");
+    require_asset(asset_id).map_err(invalid)?;
+    fee_share_positive("feeEarned", fee_earned).map_err(invalid)?;
+    fee_share_positive("fee share amount", amount).map_err(invalid)?;
+    let rate = input
+        .get("rate")
+        .and_then(|r| r.get("bps"))
+        .cloned()
+        .unwrap_or(Json::Null);
+    // The record took a whole number in 0..=10000 or null; null is the owner's rate unset.
+    let bps = match &rate {
+        Json::Number(n) if n.fract() == 0.0 && (0.0..=10_000.0).contains(n) => {
+            (0..=10_000_i128).find(|b| (*b as f64) == *n)
+        }
+        _ => None,
+    };
+    let Some(bps) = bps else {
+        if matches!(rate, Json::Null) {
+            return Err(Failure::ledger(
+                "ledger.fee_share_rate_unset",
+                "A fee share cannot be owed while its rate is unset. The rate is the owner's number; it has no default, so every fee share is refused until it is set.".to_owned(),
+            ));
+        }
+        return Err(invalid(
+            "the share rate must be whole basis points from 0 to 10000".to_owned(),
+        ));
+    };
+    let exceeded = |which: &str, limit: Amount, would: Amount| {
+        Failure::ledger(
+            "ledger.fee_share_exceeded",
+            format!(
+                "This fee share would owe {}, past the {which} of {}.",
+                format_amount(would),
+                format_amount(limit)
+            ),
+        )
+    };
+    let at_rate = mul_ratio(fee_earned, bps, 10_000, Rounding::Floor);
+    if amount > at_rate {
+        return Err(exceeded("rate's share of the fill's fee", at_rate, amount));
+    }
+    if would_share > fee_earned {
+        return Err(exceeded("fill's fee", fee_earned, would_share));
+    }
+    let earn_key = format!("builder-fee:{venue_id}:{venue_account}:{fill_id}");
+    Ok(Request {
+        idempotency_key: require_key(format!("fee-share:{earn_key}:{kind}:{user_id}"))
+            .map_err(invalid)?,
+        module: "trade".to_owned(),
+        reason: "trade.fee_share.owed".to_owned(),
+        meta: vec![
+            ("venueId".to_owned(), Json::str(venue_id)),
+            ("earnKey".to_owned(), Json::str(earn_key)),
+            ("recipientKind".to_owned(), Json::str(kind)),
+            ("userId".to_owned(), Json::str(user_id)),
+            ("rateBps".to_owned(), rate.clone()),
+            ("feeEarned".to_owned(), Json::str(format_amount(fee_earned))),
+        ],
+        entries: vec![
+            leg(fee_share_budget(venue_id, asset_id), "credit", amount),
+            leg(
+                available(
+                    "module",
+                    &format!("trade:fee-share-owed:{kind}.{user_id}"),
+                    asset_id,
+                ),
+                "debit",
+                amount,
+            ),
+        ],
+    })
+}
+
+// ── svc-trade's house-maker quotes (`recipes/index.ts`: OTC and the market maker's seed book) ─────────────────────────
+
+/// `orderHoldAccount(userId, assetId, orderId)`: the customer's `hold`, purpose `order:<orderId>`.
+fn order_hold_account(user_id: &str, asset_id: &str, order_id: &str) -> Json {
+    purposed(
+        "user",
+        user_id,
+        asset_id,
+        "hold",
+        &format!("order:{order_id}"),
+    )
+}
+
+/// `marketMaker(assetId)`: the house maker's available inventory.
+fn market_maker(asset_id: &str) -> Json {
+    available("house", "market-maker", asset_id)
+}
+
+/// `marketMakerOrderHoldAccount(assetId, orderId)`: the house maker's `hold`, purpose `order:<orderId>`.
+fn market_maker_order_hold_account(asset_id: &str, order_id: &str) -> Json {
+    purposed(
+        "house",
+        "market-maker",
+        asset_id,
+        "hold",
+        &format!("order:{order_id}"),
+    )
+}
+
+/// `orderHold`: the customer's available into the hold for one order, keyed `order.hold:<orderId>`. The record took the
+/// order and user ids as lowercase UUIDs, so only the amount remains for the recipe to refuse.
+fn order_hold(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    require_positive("order hold amount", amount)?;
+    let order_id = field(input, "orderId");
+    let user_id = field(input, "userId");
+    let asset_id = field(input, "assetId");
+    Ok(Request {
+        idempotency_key: format!("order.hold:{order_id}"),
+        module: "trade".to_owned(),
+        reason: "order.hold".to_owned(),
+        meta: vec![("orderId".to_owned(), Json::str(order_id))],
+        entries: vec![
+            leg(available("user", user_id, asset_id), "credit", amount),
+            leg(
+                order_hold_account(user_id, asset_id, order_id),
+                "debit",
+                amount,
+            ),
+        ],
+    })
+}
+
+/// `marketMakerOrderHold` (the house maker's available into the hold for one of its orders, keyed
+/// `order.hold.mm:<orderId>`) and `marketMakerOrderHoldRelease` (back out, keyed `order.release.mm:<orderId>:<sequence>`).
+fn market_maker_order_hold(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let release = named == "marketMakerOrderHoldRelease";
+    require_positive(
+        if release {
+            "mm order release amount"
+        } else {
+            "mm order hold amount"
+        },
+        amount,
+    )?;
+    let order_id = field(input, "orderId");
+    let asset_id = field(input, "assetId");
+    let meta = vec![
+        ("orderId".to_owned(), Json::str(order_id)),
+        ("house".to_owned(), Json::str("market-maker")),
+    ];
+    let inventory = market_maker(asset_id);
+    let hold = market_maker_order_hold_account(asset_id, order_id);
+    if release {
+        return Ok(Request {
+            idempotency_key: format!(
+                "order.release.mm:{order_id}:{}",
+                count(input, "sequence").compact()
+            ),
+            module: "trade".to_owned(),
+            reason: "order.hold.mm.released".to_owned(),
+            meta,
+            entries: vec![leg(hold, "credit", amount), leg(inventory, "debit", amount)],
+        });
+    }
+    Ok(Request {
+        idempotency_key: format!("order.hold.mm:{order_id}"),
+        module: "trade".to_owned(),
+        reason: "order.hold.mm".to_owned(),
+        meta,
+        entries: vec![leg(inventory, "credit", amount), leg(hold, "debit", amount)],
+    })
+}
+
+/// A fill fee in basis points the record took (a whole number in 0..=9999), and the number as it was sent.
+fn fill_fee_bps(input: &Json, name: &str) -> Result<(i128, Json), String> {
+    let given = count(input, name);
+    match &given {
+        Json::Number(n) if n.fract() == 0.0 && (0.0..=9_999.0).contains(n) => {
+            (0..=9_999_i128).find(|b| (*b as f64) == *n)
+        }
+        _ => None,
+    }
+    .map(|bps| (bps, given.clone()))
+    .ok_or_else(|| {
+        format!(
+            "bps must be a non-negative integer, got {}",
+            given.compact()
+        )
+    })
+}
+
+/// `marketMakerMakerFill`: a customer takes the house maker's quote. What the taker pays leaves its order hold to the
+/// house maker's inventory, less the maker's fee; what the house pays leaves its order hold to the customer, less the
+/// taker's fee; each fee rounded up to `trade`'s fee pot, and no fee leg at zero. A fee that leaves a side nothing is
+/// refused. Keyed `trade.fill.mm-maker:<fillId>`.
+fn market_maker_maker_fill(input: &Json) -> Result<Request, String> {
+    let qty = parse_amount(field(input, "qty"))?;
+    let quote_amount = parse_amount(field(input, "quoteAmount"))?;
+    require_positive("fill qty", qty)?;
+    require_positive("fill quote amount", quote_amount)?;
+    let taker_buys = field(input, "takerSide") == "buy";
+    let base = field(input, "baseAsset");
+    let quote = field(input, "quoteAsset");
+    let (taker_pays_asset, taker_pays) = if taker_buys {
+        (quote, quote_amount)
+    } else {
+        (base, qty)
+    };
+    let (maker_pays_asset, maker_pays) = if taker_buys {
+        (base, qty)
+    } else {
+        (quote, quote_amount)
+    };
+    let (taker_bps, taker_bps_sent) = fill_fee_bps(input, "takerFeeBps")?;
+    let (maker_bps, maker_bps_sent) = fill_fee_bps(input, "makerFeeBps")?;
+    let taker_fee = mul_ratio(maker_pays, taker_bps, 10_000, Rounding::Ceil);
+    let maker_fee = mul_ratio(taker_pays, maker_bps, 10_000, Rounding::Ceil);
+    let taker_receives = maker_pays - taker_fee;
+    let maker_receives = taker_pays - maker_fee;
+    if taker_receives <= Amount::ZERO || maker_receives <= Amount::ZERO {
+        return Err("Fee exceeds fill value — check fee bps configuration".to_owned());
+    }
+    let fill_id = field(input, "fillId");
+    let taker_id = field(input, "takerId");
+    let maker_order_id = field(input, "makerOrderId");
+    let taker_order_id = field(input, "takerOrderId");
+    let mut entries = vec![
+        leg(
+            order_hold_account(taker_id, taker_pays_asset, taker_order_id),
+            "credit",
+            taker_pays,
+        ),
+        leg(market_maker(taker_pays_asset), "debit", maker_receives),
+    ];
+    if maker_fee > Amount::ZERO {
+        entries.push(house_fees("trade", taker_pays_asset, "debit", maker_fee));
+    }
+    entries.push(leg(
+        market_maker_order_hold_account(maker_pays_asset, maker_order_id),
+        "credit",
+        maker_pays,
+    ));
+    entries.push(leg(
+        available("user", taker_id, maker_pays_asset),
+        "debit",
+        taker_receives,
+    ));
+    if taker_fee > Amount::ZERO {
+        entries.push(house_fees("trade", maker_pays_asset, "debit", taker_fee));
+    }
+    let mut meta = vec![
+        ("fillId".to_owned(), Json::str(fill_id)),
+        ("takerSide".to_owned(), Json::str(field(input, "takerSide"))),
+        ("makerFeeBps".to_owned(), maker_bps_sent),
+        ("takerFeeBps".to_owned(), taker_bps_sent),
+        ("makerOrderId".to_owned(), Json::str(maker_order_id)),
+        ("takerOrderId".to_owned(), Json::str(taker_order_id)),
+        ("house".to_owned(), Json::str("market-maker")),
+    ];
+    if let Some(product @ Json::String(_)) = input.get("product") {
+        meta.push(("product".to_owned(), product.clone()));
+    }
+    Ok(Request {
+        idempotency_key: format!("trade.fill.mm-maker:{fill_id}"),
+        module: "trade".to_owned(),
+        reason: "trade.fill.mm_maker".to_owned(),
         meta,
         entries,
     })

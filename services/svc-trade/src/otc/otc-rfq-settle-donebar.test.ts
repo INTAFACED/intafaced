@@ -1,4 +1,5 @@
 import { OtcDeskService } from '../controls/test-admission.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 /**
  * D26-P1-T2 done bar — RFQ → stake gate → fail-closed quote → ledger settle.
  *
@@ -32,7 +33,7 @@ const law: OtcDeskLaw = {
 
 describe('D26-P1-T2 OTC RFQ stake fail-closed settle', () => {
   it('happy path: RFQ → stake ok → fresh mid quote → accept → ledger settle', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await ledger.post(recipes.marketMakerSeedFund({ assetId: 'BTC', amount: parseAmount('5'), seedId: 'd26-otc-btc' }));
     await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('5000'), rail: 'test', railRef: 'd26-otc-u' }));
 
@@ -60,7 +61,7 @@ describe('D26-P1-T2 OTC RFQ stake fail-closed settle', () => {
 
   it('stake gate refuses before any quote is priced', async () => {
     let now = new Date('2026-08-12T05:00:00.000Z');
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('1')), {
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('1')), {
       // The house desk is the one provider these requests ask (CB-otc-01).
       makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
       law,
@@ -77,7 +78,7 @@ describe('D26-P1-T2 OTC RFQ stake fail-closed settle', () => {
   it('fail-closed quote when mid is stale vs owner maxMidAgeSeconds', async () => {
     const observedAt = new Date('2026-08-12T05:00:00.000Z');
     const now = new Date('2026-08-12T05:01:00.000Z'); // 60s > 30s
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('1000')), {
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('1000')), {
       // The house desk is the one provider these requests ask (CB-otc-01).
       makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
       law,

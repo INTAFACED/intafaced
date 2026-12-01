@@ -1,5 +1,10 @@
 // volt-room: /register
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useMounted, useTimeout } from '../../shared/outside';
+import { useFocusStep } from '../../shared/focus-step';
+import { useKept } from '../../shared/kept';
+import { useResource } from '../../shared/resource';
+import { keyOf } from '../../shared/resource-key';
 import {
   Button,
   ChoiceTile,
@@ -65,38 +70,23 @@ export function SignUp() {
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [resent, setResent] = useState(false);
-  const [screening, setScreening] = useState<'on' | 'unset' | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const flight = useRef(singleFlight()).current;
   const form = useRef<HTMLFormElement | null>(null);
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const problemId = useId();
   const countries = useMemo(() => countryOptions(requestedLocale), [requestedLocale]);
   const provinces = useMemo(() => subdivisionOptions(country), [country]);
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  useEffect(() => {
-    form.current?.querySelector<HTMLInputElement>('input:not([type=radio])')?.focus();
-  }, [pending?.flowId]);
+  useFocusStep([pending?.flowId], () => form.current?.querySelector<HTMLInputElement>('input:not([type=radio])'));
   // Whether the owner's breached-password list is set: when it is not, the page says so beside the password rule.
-  useEffect(() => {
-    const controller = new AbortController();
-    void api.call(IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING, undefined, { signal: controller.signal }).then((answer) => {
-      if (!controller.signal.aborted && answer.ok) setScreening(answer.data.breachedList);
-    });
-    return () => controller.abort();
-  }, [api]);
+  const screeningRead = useResource(
+    (signal) => api.call(IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING, undefined, { signal }),
+    `sign-up-screening:${keyOf(api)}`,
+  ).resource;
+  const screening = useKept(screeningRead.status === 'ready' ? screeningRead.data.breachedList : null);
   // The resend clock: one tick a second while a code step is open and the wait is not over.
-  useEffect(() => {
-    if (!pending || secondsLeft(pending.resendAt, now) === 0) return;
-    const timer = setTimeout(() => setNow(Date.now()), 1000);
-    return () => clearTimeout(timer);
-  }, [pending, now]);
+  useTimeout(() => setNow(Date.now()), pending && secondsLeft(pending.resendAt, now) !== 0 ? 1000 : null, now);
 
   async function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

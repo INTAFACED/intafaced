@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { ADDRESS_BOOK_LABEL_MAX, WALLET_GROUP_NAME_MAX } from '@intafaced/contracts/protocol-address-book';
 import { Button } from '@intafaced/ui/lit';
 import { Checkbox } from '@intafaced/ui/lit/templates';
 import { DataTable, Dialog, EmptyState, Field, Panel } from '../volt/parts';
+import { useWhenSet } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import { walletGroupPath } from '../routes';
 import type { AddressBook } from './address-book-api';
@@ -49,14 +50,16 @@ export function AddressBookPanel() {
     [run],
   );
 
-  useEffect(() => {
-    // The book is this wallet's: a new or changed wallet reads its own, and no wallet shows none.
-    if (address) void load();
-    else {
+  // The book is this wallet's: a new or changed wallet reads its own, and no wallet shows none.
+  useWhenSet(address, () => void load());
+  const [bookFor, setBookFor] = useState(address);
+  if (bookFor !== address) {
+    setBookFor(address);
+    if (!address) {
       turn.current++;
       setBook({ kind: 'idle' });
     }
-  }, [address, load]);
+  }
 
   const save = async (event: FormEvent) => {
     event.preventDefault();

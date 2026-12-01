@@ -7,7 +7,7 @@ import {
 } from '@intafaced/contracts/notify-status-page-procedures';
 import { Button } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
-import { useLinkToken } from './status-link-token';
+import { useLinkToken } from '../../shared/link-token';
 import { useDataEnv } from '../../data/hooks';
 import type { ApiResult } from '../../shared/api';
 import { DEAD, ManageSubscription, StatusManageRoom, type View } from './StatusManage';

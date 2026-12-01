@@ -26,7 +26,9 @@ export const LEDGER_CALL_DEADLINE_MS = 25_000;
 /**
  * svc-trade's ledger: the shared client, and the ledger's `postRecipe` door on the same signed transport and budget.
  * The builder fees and the own-funds sweep name their recipe there (`builderFeeEarn`, `builderFeeReceive`,
- * `ownFundsMove`) and the ledger builds the post; their deps take a `RecipePoster`, so a raw post does not compile in them.
+ * `ownFundsMove`), and so does the copy fee share (`sweepFeesToRewards`, `rewardPay`, `feeShareBudgetFund`, `feeShareOwe`),
+ * and so do OTC settle and the seed book (`orderHold`, `marketMakerOrderHold`, `marketMakerOrderHoldRelease`,
+ * `marketMakerMakerFill`); the ledger builds the post. Their deps take a `RecipePoster`, so a raw post does not compile in them.
  */
 export type TradeLedger = LedgerClient & RecipePoster;
 

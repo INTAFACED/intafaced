@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { displayAmount } from '../../shared/money';
 import { Field, PayFailure } from './volt/parts';
@@ -21,7 +21,11 @@ export function ReportMismatch({ trade, pay, onReported }: { trade: Trade; pay: 
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [answered, setAnswered] = useState<TradeMismatch | null>(null);
-  useEffect(() => setAnswered(null), [trade.id, trade.mismatch]);
+  const [order, setOrder] = useState({ id: trade.id, mismatch: trade.mismatch });
+  if (order.id !== trade.id || order.mismatch !== trade.mismatch) {
+    setOrder({ id: trade.id, mismatch: trade.mismatch });
+    setAnswered(null);
+  }
   const report = answered ?? trade.mismatch ?? null;
   if (report) return <MismatchResult report={report} currency={trade.fiatCurrency} />;
   // A decimal comma reads as the point svc-p2p takes; anything else that is not a plain decimal is refused here.

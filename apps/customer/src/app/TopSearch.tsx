@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { useApi, useSession } from '../features/session/session';
 import { CoinIcon } from '@intafaced/ui';
 import { fmtPrice, useMarkets, useTickers, type Loadable, type MarketRow, type TickerRow } from '../data';
@@ -10,6 +10,8 @@ import { paymentHref, usePaymentSearch, type PaymentState } from './search-payme
 import { ShellIcon } from './icons';
 import { shellCopy } from './shell-copy';
 import { usePreferences } from '../shared/preferences';
+import { useEventListener, useTimeout } from '../shared/outside';
+import { useCommittedRef } from '../shared/committed-ref';
 import { isUsdQuote, listings } from '../screens/home/select';
 import { NOTIFY_NAV_METRICS_SEARCH_MISS } from '@intafaced/contracts/notify-nav-metrics-procedures';
 
@@ -56,34 +58,21 @@ export function TopSearch({ compact, helpCap }: { compact?: boolean; helpCap?: n
   const [active, setActive] = useState(0);
   const listId = useId();
 
-  useEffect(() => {
-    const handler = (event: globalThis.KeyboardEvent) => {
-      const slash =
-        event.key === '/' && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.altKey && !typingTarget(event.target);
-      if (slash || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k')) {
-        event.preventDefault();
-        inputRef.current?.focus();
-        inputRef.current?.select();
-        setUsed(true);
-        setOpen(true);
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, []);
-  useEffect(() => {
-    if (!open) return;
-    const outside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !boxRef.current?.contains(event.target)) setOpen(false);
-    };
-    const departed = () => setOpen(false);
-    document.addEventListener('pointerdown', outside);
-    window.addEventListener('popstate', departed);
-    return () => {
-      document.removeEventListener('pointerdown', outside);
-      window.removeEventListener('popstate', departed);
-    };
-  }, [open]);
+  useEventListener<globalThis.KeyboardEvent>(window, 'keydown', (event) => {
+    const slash =
+      event.key === '/' && !event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.altKey && !typingTarget(event.target);
+    if (slash || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k')) {
+      event.preventDefault();
+      inputRef.current?.focus();
+      inputRef.current?.select();
+      setUsed(true);
+      setOpen(true);
+    }
+  });
+  useEventListener<PointerEvent>(open ? document : null, 'pointerdown', (event) => {
+    if (event.target instanceof Node && !boxRef.current?.contains(event.target)) setOpen(false);
+  });
+  useEventListener(open ? window : null, 'popstate', () => setOpen(false));
 
   const pages = useMemo(
     () =>
@@ -319,13 +308,7 @@ function SearchPanel({
     counted.current = missKey;
     void api.call(NOTIFY_NAV_METRICS_SEARCH_MISS, { kind: 'search_miss' }, { bearer: '' }).catch(() => undefined);
   }
-  useEffect(() => {
-    if (!missed) return;
-    const timer = setTimeout(countMiss, MISS_SETTLE_MS);
-    return () => clearTimeout(timer);
-    // countMiss reads only missKey and refs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [missed, missKey]);
+  useTimeout(countMiss, missed ? MISS_SETTLE_MS : null, missKey);
 
   function choose(row: Row | undefined) {
     if (!row) return;
@@ -348,12 +331,7 @@ function SearchPanel({
     }
   }
   // The input owns focus, so it forwards arrow keys and Enter to the open panel.
-  useEffect(() => {
-    keysRef.current = onKeyDown;
-    return () => {
-      keysRef.current = null;
-    };
-  });
+  useCommittedRef(keysRef, onKeyDown);
 
   const groups: Group[] = ['Payments', 'Coins', 'Markets', 'Pages', 'Help'];
   let index = -1;

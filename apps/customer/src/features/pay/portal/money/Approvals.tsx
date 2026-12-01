@@ -59,7 +59,7 @@ function Approvals({ portal, merchantId }: { portal: PortalApi; merchantId: stri
   const { t } = mc.useCopy();
   const locale = uiCopy.useCopy().requestedLocale;
   const test = useTestMode();
-  const now = useNow();
+  const now = useNow(30_000);
   const names = useMemberNames(portal);
   const me = portal.userId;
   const filters = useListFilters();

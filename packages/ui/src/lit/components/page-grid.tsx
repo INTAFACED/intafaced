@@ -48,10 +48,12 @@ export function PageColumn({ span, className, ...rest }: Div & { span?: 'all' })
 /**
  * A row of equal tiles that wraps by width: what's moving, the trust strip, the stat row. `min` is the narrowest a
  * tile may get before the row wraps: `narrow` 11rem (a stat), `card` 14rem (a market tile; on a phone the row swipes
- * sideways instead), `wide` 18rem (a note).
+ * sideways instead), `wide` 18rem (a note). A `card` row given a `label` is a named region a keyboard can reach, so on
+ * a phone it is announced and can be scrolled, its next tile cut at the edge as the sign there is more.
  */
-export function TileRow({ min = 'card', className, ...rest }: Div & { min?: 'narrow' | 'card' | 'wide' }) {
-  return <div {...rest} className={clsx('lt-tile-row', className)} data-min={min} />;
+export function TileRow({ min = 'card', label, className, ...rest }: Div & { min?: 'narrow' | 'card' | 'wide'; label?: string }) {
+  const region = min === 'card' && label ? { role: 'region', 'aria-label': label, tabIndex: 0 } : {};
+  return <div {...rest} {...region} className={clsx('lt-tile-row', className)} data-min={min} />;
 }
 
 /**

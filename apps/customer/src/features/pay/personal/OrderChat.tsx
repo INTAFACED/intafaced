@@ -1,6 +1,8 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
+import { useCallback, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
 import { Button, StateBlock } from '@intafaced/ui/lit';
 import { uiCopy } from '../../../shared/ui-copy';
+import { useInView } from '../../../shared/in-view';
+import { useEventListener, useNow } from '../../../shared/outside';
 import { PaySection } from '../volt/parts';
 import type { PersonalPayApi } from '../pay-api';
 import type { Trade } from '../schemas';
@@ -109,19 +111,19 @@ export function ChatView({
   const ui = uiCopy.useCopy();
   const hintId = useId();
   const box = useRef<HTMLTextAreaElement>(null);
-  const thread = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
   const count = state.messages.length + state.pending.length;
   const own = state.pending.length;
-  useLayoutEffect(() => {
-    const node = thread.current;
-    if (node && stuck.current) node.scrollTop = node.scrollHeight;
-  }, [count]);
-  // A message the person just sent always brings the thread to the bottom.
-  useLayoutEffect(() => {
-    const node = thread.current;
-    if (node && own > 0) node.scrollTop = node.scrollHeight;
-  }, [own]);
+  const placed = useRef<{ count: number; own: number } | null>(null);
+  const thread = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node) return;
+      const before = placed.current;
+      placed.current = { count, own };
+      if ((before?.count !== count && stuck.current) || (before?.own !== own && own > 0)) node.scrollTop = node.scrollHeight;
+    },
+    [count, own],
+  );
   const ready = state.phase === 'ready';
   const empty = draft.trim().length === 0;
   const me = viewer === trade.buyerId ? 'buyer' : viewer === trade.sellerId ? 'seller' : null;
@@ -336,38 +338,32 @@ export function OrderChat({ pay, trade, userId }: { pay: PersonalPayApi; trade: 
       }),
     [pay, trade.id, userId],
   );
-  useEffect(() => {
-    const onVisibility = () => store.visibilityChanged();
-    document.addEventListener('visibilitychange', onVisibility);
-    let observer: IntersectionObserver | undefined;
-    if (typeof IntersectionObserver !== 'undefined' && frame.current) {
-      observer = new IntersectionObserver(
-        (entries) => {
-          const seen = entries.some((entry) => entry.isIntersecting);
-          if (seen === inView.current) return;
-          inView.current = seen;
-          store.visibilityChanged();
-        },
-        { threshold: 0.1 },
-      );
-      observer.observe(frame.current);
-    }
-    store.start();
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibility);
-      observer?.disconnect();
-      store.stop();
-    };
-  }, [store]);
-  const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
+  useEventListener(typeof document === 'undefined' ? null : document, 'visibilitychange', () => store.visibilityChanged());
+  useInView(
+    frame,
+    (seen) => {
+      if (seen === inView.current) return;
+      inView.current = seen;
+      store.visibilityChanged();
+    },
+    0.1,
+  );
+  const reading = useCallback(
+    (listener: () => void) => {
+      const stop = store.subscribe(listener);
+      store.start();
+      return () => {
+        stop();
+        store.stop();
+      };
+    },
+    [store],
+  );
+  const state = useSyncExternalStore(reading, store.getState, store.getState);
   const [draft, setDraft] = useState('');
   // The draft is also kept in a ref so a second press of Send in the same instant sees it already taken.
   const taken = useRef('');
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
+  const now = useNow(60_000);
   const otherId = trade.buyerId === userId ? trade.sellerId : trade.buyerId;
   const party = userId === trade.buyerId || userId === trade.sellerId;
   const traders = useTraders(pay, party ? [otherId] : []);

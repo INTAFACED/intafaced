@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useMemo } from 'react';
+import { useKept } from '../../shared/kept';
+import { useResource } from '../../shared/resource';
+import { keyOf } from '../../shared/resource-key';
 import { OPS_OUTREACH_PUBLIC_SETTINGS } from '@intafaced/contracts/ops-public-procedures';
 import { useApi } from '../session';
 import { partnerEnquiryHref } from './public-pages';
@@ -27,23 +30,23 @@ export function mergePartnerSettings(
   return { status: 'ready', formHref, terms: read.partnerTerms };
 }
 
+const LOADING: PartnerSettings = { status: 'loading', formHref: null, terms: null };
+
 /** Reads `outreach.publicSettings` (public: a signed-out visitor reads it too) and merges it with the build address. */
 export function usePartnerSettings(): PartnerSettings {
   const api = useApi();
   const build = import.meta.env.VITE_JOIN_URL as string | undefined;
   // Nothing is linked until the desk answers: the build address may be one the founders have since withdrawn.
-  const [state, setState] = useState<PartnerSettings>({ status: 'loading', formHref: null, terms: null });
-  useEffect(() => {
-    const controller = new AbortController();
-    void api
-      .call(OPS_OUTREACH_PUBLIC_SETTINGS, undefined, { signal: controller.signal })
-      .then((answer) => {
-        if (!controller.signal.aborted) setState(mergePartnerSettings(answer.ok ? { ok: true, ...answer.data } : { ok: false }, build));
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setState(mergePartnerSettings({ ok: false }, build));
-      });
-    return () => controller.abort();
-  }, [api, build]);
-  return state;
+  const { resource } = useResource(
+    (signal) => api.call(OPS_OUTREACH_PUBLIC_SETTINGS, undefined, { signal }),
+    `partner-settings:${keyOf(api, build)}`,
+  );
+  const answered = useMemo(
+    () =>
+      resource.status === 'loading'
+        ? null
+        : mergePartnerSettings(resource.status === 'ready' ? { ok: true, ...resource.data } : { ok: false }, build),
+    [resource, build],
+  );
+  return useKept(answered) ?? LOADING;
 }

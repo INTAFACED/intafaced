@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { Button as KitButton } from '@intafaced/ui/lit';
 import { FlowTemplate, type RoomState } from '@intafaced/ui/lit/templates';
 import { Button, Field, Loading } from '../../shared/ui';
 import { isVerifyFirst, type ApiResult } from '../../shared/api';
@@ -75,9 +76,9 @@ export function CardOrderRoom() {
     return room(
       <div className="lt-stack">
         <Refusal failure={catalogue.resource.failure} />
-        <Button variant="ghost" onClick={catalogue.reload}>
+        <KitButton tone="secondary" onClick={catalogue.reload}>
           {t('retry')}
-        </Button>
+        </KitButton>
       </div>,
     );
   }

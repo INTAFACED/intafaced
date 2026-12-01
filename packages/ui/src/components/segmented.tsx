@@ -54,9 +54,9 @@ export function SegmentedControl({ items, value, onValueChange, size = 28, fullW
     >
       <span
         aria-hidden="true"
-        style={{ width: `calc((100% - 4px) / ${items.length})`, transform: `translateX(${index * 100}%)` }}
+        style={{ width: `calc((100% - 4px) / ${items.length})`, transform: `translateX(calc(${index * 100}% * var(--seg-dir, 1)))` }}
         className={cn(
-          'pointer-events-none absolute inset-y-0.5 left-0.5 rounded-pill',
+          'pointer-events-none absolute inset-y-0.5 start-0.5 rounded-pill rtl:[--seg-dir:-1]',
           'transition-[transform,background-color] duration-(--if-t-tab) ease-if',
           thumbTone[active?.tone ?? 'default'],
         )}

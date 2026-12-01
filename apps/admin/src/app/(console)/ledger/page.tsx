@@ -3,6 +3,7 @@ import { requireFounderPage } from '@/lib/founder-page';
 import { requireModulePage } from '@/lib/module-page-guard';
 import { LedgerOps } from '@/components/ledger-ops';
 import { LedgerLookup } from '@/components/ledger-lookup';
+import '@/components/desk.css';
 import { LedgerDesk } from '@/components/ledger-desk';
 import { ReconciliationControls } from '@/components/reconciliation-controls';
 import { PayHaltsDesk } from '@/components/pay-halts-desk';

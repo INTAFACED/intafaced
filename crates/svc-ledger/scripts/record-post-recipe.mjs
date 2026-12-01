@@ -25,8 +25,8 @@
 //   for callers with no grant for them.
 // - `tests/fixtures/post-recipe-market.golden.jsonl`: the same for svc-market's purchases (`MARKET_RECIPES`), recorded for
 //   svc-market and for callers with no grant for them.
-// - `tests/fixtures/post-recipe-trade.golden.jsonl`: the same for svc-trade's builder fees and own-funds sweep
-//   (`TRADE_RECIPES`), recorded for svc-trade and for callers with no grant for them.
+// - `tests/fixtures/post-recipe-trade.golden.jsonl`: the same for svc-trade's builder fees, own-funds sweep, copy fee
+//   share and house-maker quotes (`TRADE_RECIPES`), recorded for svc-trade and for callers with no grant for them.
 //
 // The door is `handleS2sPostRecipe` as the deleted service ran it up to `ledger.post` (read it in git history:
 // `git show 653924e16^:services/svc-ledger/src/s2s-http.ts`), over this package's own record, gate and recipes. Before
@@ -119,6 +119,9 @@ const STATUS = {
   'ledger.owner_identity_space': 400,
   'ledger.reward_ceiling_unset': 400,
   'ledger.reward_ceiling_exceeded': 400,
+  'ledger.fee_share_over_claim': 400,
+  'ledger.fee_share_rate_unset': 400,
+  'ledger.fee_share_exceeded': 400,
   [CALLER_UNBOUND]: 401,
   [CALLER_FORBIDDEN]: 403,
 };
@@ -181,8 +184,18 @@ const CAMPAIGNS_RECIPES = [
 const P2P_RECIPES = ['escrowLock', 'escrowRelease', 'escrowRefund'];
 // svc-market's purchases, recorded below.
 const MARKET_RECIPES = ['marketPurchase', 'marketPurchaseHold', 'marketPurchaseRefund', 'marketPurchaseRelease'];
-// svc-trade's builder fees and own-funds sweep, recorded below.
-const TRADE_RECIPES = ['builderFeeEarn', 'builderFeeReceive', 'ownFundsMove'];
+// svc-trade's builder fees, own-funds sweep, copy fee share and house-maker quotes, recorded below.
+const TRADE_RECIPES = [
+  'builderFeeEarn',
+  'builderFeeReceive',
+  'ownFundsMove',
+  'feeShareBudgetFund',
+  'feeShareOwe',
+  'orderHold',
+  'marketMakerOrderHold',
+  'marketMakerOrderHoldRelease',
+  'marketMakerMakerFill',
+];
 // A frozen body that names one of svc-bank's recipes (the deleted service did not post `deposit`) is held by svc-bank's
 // recording instead: the frozen answer was the door before it took the recipe.
 const SUPERSEDED = [];
@@ -1227,10 +1240,176 @@ const TRADE_BODIES = [
   { recipe: 'ownFundsMove', input: CLAIM },
   { recipe: 'rewardPayOut', input: MOVE },
 ];
+// svc-trade's copy fee share on a venue copy (`services/svc-trade/src/copy/venue-fee-share.ts`): a claim's set-aside for
+// the lead's shares, and one lead's share on one copied fill, at the owner's rate; and the protocol-fee share on a
+// follower fill (`copy/fee-share.ts`), a sweep from `trade`'s fee pot and the lead's pay.
+const LEAD = 'abcdef12-3456-4789-8abc-def012345678';
+const SHARE_FUND = { venueId: 'test-venue-sim', claimId: 'claim-1', assetId: 'USDC', claimAmount: '0.65', amount: '0.13' };
+const OWE_SHARE = {
+  venueId: 'test-venue-sim',
+  venueAccount: `${OWNER}/0x${'bb'.repeat(20)}`,
+  fillId: '9001',
+  recipient: { kind: 'lead-trader', userId: LEAD },
+  assetId: 'USDC',
+  feeEarned: '0.25',
+  rate: { bps: 2000 },
+  amount: '0.05',
+  sharedSoFarOnFill: '0',
+};
+FIELDS.feeShareBudgetFund = { venueId: VENUE_IDS, claimId: VENUE_REFS, assetId: ASSETS, claimAmount: SOME_AMOUNTS, amount: SOME_AMOUNTS };
+FIELDS.feeShareOwe = {
+  venueId: VENUE_IDS,
+  venueAccount: VENUE_REFS,
+  fillId: VENUE_REFS,
+  recipient: [
+    { kind: 'affiliate', userId: LEAD },
+    { kind: 'follower', userId: LEAD },
+    { kind: 'lead-trader', userId: LEAD.toUpperCase() },
+    { kind: 'lead-trader', userId: 'lead-1' },
+    { kind: 'lead-trader' },
+    { kind: 'lead-trader', userId: LEAD, extra: 1 },
+    LEAD,
+    null,
+  ],
+  assetId: ASSETS,
+  feeEarned: SOME_AMOUNTS,
+  rate: [
+    { bps: null },
+    { bps: 0 },
+    { bps: 10_000 },
+    { bps: 10_001 },
+    { bps: -1 },
+    { bps: 1.5 },
+    { bps: '2000' },
+    {},
+    { bps: 2000, x: 1 },
+    2000,
+    null,
+  ],
+  amount: SOME_AMOUNTS,
+  sharedSoFarOnFill: SOME_AMOUNTS,
+};
+TRADE_BODIES.push(
+  // A set-aside of the whole claim, one unit past it, and the smallest.
+  { recipe: 'feeShareBudgetFund', input: { ...SHARE_FUND, amount: '0.65' } },
+  { recipe: 'feeShareBudgetFund', input: { ...SHARE_FUND, amount: '0.650000000000000001' } },
+  { recipe: 'feeShareBudgetFund', input: { ...SHARE_FUND, amount: '0.000000000000000001', claimAmount: MAX } },
+  { recipe: 'feeShareBudgetFund', input: { ...SHARE_FUND, venueId: 'v'.repeat(32), claimId: 'c'.repeat(128) } },
+  // A share at the rate exactly, one unit past it, at a rate of nothing, and at the whole fee.
+  { recipe: 'feeShareOwe', input: { ...OWE_SHARE, amount: '0.05' } },
+  { recipe: 'feeShareOwe', input: { ...OWE_SHARE, amount: '0.050000000000000001' } },
+  { recipe: 'feeShareOwe', input: { ...OWE_SHARE, rate: { bps: 0 }, amount: '0.000000000000000001' } },
+  { recipe: 'feeShareOwe', input: { ...OWE_SHARE, rate: { bps: 10_000 }, amount: '0.25' } },
+  // The rate rounds down: 1 bps of the smallest fee is nothing.
+  { recipe: 'feeShareOwe', input: { ...OWE_SHARE, feeEarned: '0.000000000000000001', rate: { bps: 1 }, amount: '0.000000000000000001' } },
+  // Shares on one fill up to the fee, and one unit past it.
+  { recipe: 'feeShareOwe', input: { ...OWE_SHARE, sharedSoFarOnFill: '0.2' } },
+  { recipe: 'feeShareOwe', input: { ...OWE_SHARE, sharedSoFarOnFill: '0.200000000000000001' } },
+  // What would be shared does not fit the book.
+  {
+    recipe: 'feeShareOwe',
+    input: { ...OWE_SHARE, feeEarned: MAX, rate: { bps: 10_000 }, amount: MAX, sharedSoFarOnFill: '0.000000000000000001' },
+  },
+  // The rate unset with an amount past the fee: unset is answered first.
+  { recipe: 'feeShareOwe', input: { ...OWE_SHARE, rate: { bps: null }, amount: '1' } },
+  // The longest key the book takes, and one past it.
+  { recipe: 'feeShareOwe', input: { ...OWE_SHARE, venueId: 'v'.repeat(32), venueAccount: 'a'.repeat(85), fillId: 'f'.repeat(10) } },
+  { recipe: 'feeShareOwe', input: { ...OWE_SHARE, venueId: 'v'.repeat(32), venueAccount: 'a'.repeat(85), fillId: 'f'.repeat(11) } },
+  {
+    recipe: 'feeShareOwe',
+    input: {
+      ...OWE_SHARE,
+      recipient: { kind: 'affiliate', userId: LEAD },
+      venueId: 'v'.repeat(32),
+      venueAccount: 'a'.repeat(87),
+      fillId: 'f'.repeat(10),
+    },
+  },
+  // One recipe's inputs under another's name.
+  { recipe: 'feeShareBudgetFund', input: OWE_SHARE },
+  { recipe: 'feeShareOwe', input: SHARE_FUND },
+  { recipe: 'feeShareOwe', input: CLAIM },
+  // The protocol-fee share as svc-trade sends it: a sweep from `trade`'s fee pot, then the lead's pay.
+  { recipe: 'sweepFeesToRewards', input: { windowId: 'copy-fee:fill-1', sourceModule: 'trade', assetId: 'USDT', amount: '0.5' } },
+  {
+    recipe: 'rewardPay',
+    input: { rewardId: `copy-leader-share:fill-1:${LEAD}`, userId: LEAD, assetId: 'USDT', amount: '0.5', reason: 'trade.copy.fee_share' },
+  },
+);
+// svc-trade's house-maker quotes (`services/svc-trade/src/otc/settle.ts`, `mm/seed-market.ts`), as it sends them: the
+// customer's order hold, the house maker's inventory hold and its release, and the fill where the house is the maker,
+// all on ids `spot/ids.ts` derives (lowercase UUIDs).
+const TAKER_ORDER = '0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
+const MM_ORDER = '1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
+const ORDER_HOLD = { orderId: TAKER_ORDER, userId: USER, assetId: 'USDT', amount: '100' };
+const MM_HOLD = { orderId: MM_ORDER, assetId: 'BTC', amount: '0.001' };
+const MM_RELEASE = { ...MM_HOLD, sequence: 0 };
+const MM_FILL = {
+  fillId: '2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d',
+  takerId: USER,
+  makerOrderId: MM_ORDER,
+  takerOrderId: TAKER_ORDER,
+  baseAsset: 'BTC',
+  quoteAsset: 'USDT',
+  qty: '0.001',
+  quoteAmount: '100',
+  takerSide: 'buy',
+  makerFeeBps: 0,
+  takerFeeBps: 0,
+};
+const ORDER_IDS = [TAKER_ORDER.toUpperCase(), USER.replaceAll('-', ''), 'order-1', 'a:b', '', 7, null];
+const FILL_BPS = [0, 1, 9_999, 10_000, -1, 1.5, '10', null];
+FIELDS.orderHold = { orderId: ORDER_IDS, userId: ORDER_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
+FIELDS.marketMakerOrderHold = { orderId: ORDER_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
+FIELDS.marketMakerOrderHoldRelease = { ...FIELDS.marketMakerOrderHold, sequence: SEQUENCES };
+FIELDS.marketMakerMakerFill = {
+  fillId: ORDER_IDS,
+  takerId: ORDER_IDS,
+  makerOrderId: ORDER_IDS,
+  takerOrderId: ORDER_IDS,
+  baseAsset: ASSETS,
+  quoteAsset: ASSETS,
+  qty: SOME_AMOUNTS,
+  quoteAmount: SOME_AMOUNTS,
+  takerSide: ['sell', 'long', 'BUY', '', null],
+  makerFeeBps: FILL_BPS,
+  takerFeeBps: FILL_BPS,
+  product: ['convert', 'otc', '', null],
+};
+TRADE_BODIES.push(
+  // A release under a later sequence, and the largest.
+  { recipe: 'marketMakerOrderHoldRelease', input: { ...MM_RELEASE, sequence: 7 } },
+  { recipe: 'marketMakerOrderHoldRelease', input: { ...MM_RELEASE, sequence: 2_147_483_647 } },
+  // The holds at the largest and smallest amounts the book takes.
+  { recipe: 'orderHold', input: { ...ORDER_HOLD, amount: MAX } },
+  { recipe: 'marketMakerOrderHold', input: { ...MM_HOLD, amount: '0.000000000000000001' } },
+  // A sell, a Convert quote, and fees on each side (rounded up; no leg at zero).
+  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, takerSide: 'sell' } },
+  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, product: 'convert' } },
+  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, makerFeeBps: 10, takerFeeBps: 25 } },
+  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, takerSide: 'sell', makerFeeBps: 1, takerFeeBps: 0 } },
+  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, qty: '0.000000000000000003', makerFeeBps: 1, takerFeeBps: 1 } },
+  // A fee that would leave a side nothing, on each side.
+  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, qty: '0.000000000000000001', takerFeeBps: 9_999 } },
+  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, quoteAmount: '0.000000000000000001', makerFeeBps: 9_999 } },
+  // The largest fill the book takes, with fees.
+  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, qty: MAX, quoteAmount: MAX, makerFeeBps: 9_999, takerFeeBps: 9_999 } },
+  // One recipe's inputs under another's name.
+  { recipe: 'orderHold', input: MM_HOLD },
+  { recipe: 'marketMakerOrderHold', input: ORDER_HOLD },
+  { recipe: 'marketMakerOrderHoldRelease', input: MM_HOLD },
+  { recipe: 'marketMakerMakerFill', input: MM_RELEASE },
+);
 for (const [recipe, base] of [
+  ['orderHold', ORDER_HOLD],
+  ['marketMakerOrderHold', MM_HOLD],
+  ['marketMakerOrderHoldRelease', MM_RELEASE],
+  ['marketMakerMakerFill', MM_FILL],
   ['builderFeeEarn', EARN],
   ['builderFeeReceive', CLAIM],
   ['ownFundsMove', MOVE],
+  ['feeShareBudgetFund', SHARE_FUND],
+  ['feeShareOwe', OWE_SHARE],
 ]) {
   fuzz(TRADE_BODIES, recipe, base);
 }

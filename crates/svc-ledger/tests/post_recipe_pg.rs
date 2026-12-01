@@ -1748,3 +1748,399 @@ fn trade_a_builder_fee_earned_collected_and_swept_books_once_each_with_the_custo
         body.compact()
     );
 }
+
+/// `feeShareOwe` of `amount` on venue fill `fill` for the lead, at `bps` (`None`: the owner's rate unset), of a builder fee of
+/// `fee`.
+fn owe_share(fill: &str, fee: &str, bps: Option<f64>, amount: &str) -> Json {
+    call(
+        "feeShareOwe",
+        Json::obj([
+            ("venueId", Json::str("test-venue-sim")),
+            (
+                "venueAccount",
+                Json::str("0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+            ),
+            ("fillId", Json::str(fill)),
+            (
+                "recipient",
+                Json::obj([
+                    ("kind", Json::str("lead-trader")),
+                    ("userId", Json::str(TRADE_USER)),
+                ]),
+            ),
+            ("assetId", Json::str("USDT")),
+            ("feeEarned", Json::str(fee)),
+            (
+                "rate",
+                Json::obj([("bps", bps.map_or(Json::Null, Json::Number))]),
+            ),
+            ("amount", Json::str(amount)),
+            ("sharedSoFarOnFill", Json::str("0")),
+        ]),
+    )
+}
+
+#[test]
+fn trade_a_copy_fee_share_set_aside_and_owed_books_once_each_and_refuses_with_its_own_codes() {
+    let Some((_db, k)) = trade_door() else {
+        return;
+    };
+    let house = usdt("house", "fees:builder", "");
+    let budget = usdt("module", "trade:fee-share-budget:test-venue-sim", "");
+    let owed = usdt(
+        "module",
+        &format!("trade:fee-share-owed:lead-trader.{TRADE_USER}"),
+        "",
+    );
+    // Our builder fee of 10.25 on a copied fill, earned and collected (as `trade_a_builder_fee_...` books it).
+    booked(trade(
+        &k,
+        &call(
+            "builderFeeEarn",
+            Json::obj([
+                ("venueId", Json::str("test-venue-sim")),
+                (
+                    "venueAccount",
+                    Json::str("0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+                ),
+                ("fillId", Json::str("9001")),
+                ("assetId", Json::str("USDT")),
+                ("amount", Json::str("10.25")),
+                ("userId", Json::str(TRADE_USER)),
+            ]),
+        ),
+    ));
+    let fund = |amount: &str| {
+        call(
+            "feeShareBudgetFund",
+            Json::obj([
+                ("venueId", Json::str("test-venue-sim")),
+                ("claimId", Json::str("claim-1")),
+                ("assetId", Json::str("USDT")),
+                ("claimAmount", Json::str("10.25")),
+                ("amount", Json::str(amount)),
+            ]),
+        )
+    };
+    let fund_key = "fee-share:budget-fund:test-venue-sim:claim-1";
+    // More than the claim collected is refused with the fee share's own code, and nothing is booked.
+    let (status, body) = trade(&k, &fund("10.250000000000000001"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some("ledger.fee_share_over_claim")),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(fund_key), 0);
+    // The claim's set-aside for the lead's share books once: revenue down, the venue's budget up; a retry is the same transaction.
+    let first = booked(trade(&k, &fund("2.05")));
+    let again = booked(trade(&k, &fund("2.05")));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(fund_key), 1);
+    assert_eq!(
+        (k.bal(&house), k.bal(&budget)),
+        ("8.2".to_owned(), "2.05".to_owned())
+    );
+    // While the owner's rate is unset nothing is owed, with its own code.
+    let owe_key = format!(
+        "fee-share:builder-fee:test-venue-sim:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:9001:lead-trader:{TRADE_USER}"
+    );
+    let (status, body) = trade(&k, &owe_share("9001", "10.25", None, "2.05"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some("ledger.fee_share_rate_unset")),
+        "{}",
+        body.compact()
+    );
+    // One unit past the rate's share of the fee is refused with its own code.
+    let (status, body) = trade(
+        &k,
+        &owe_share("9001", "10.25", Some(2000.0), "2.050000000000000001"),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some("ledger.fee_share_exceeded")),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&owe_key), 0);
+    // The share at the rate exactly books once: the budget back to zero, what we owe the lead up.
+    let first = booked(trade(&k, &owe_share("9001", "10.25", Some(2000.0), "2.05")));
+    let again = booked(trade(&k, &owe_share("9001", "10.25", Some(2000.0), "2.05")));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&owe_key), 1);
+    assert_eq!(
+        (k.bal(&budget), k.bal(&owed)),
+        ("0".to_owned(), "2.05".to_owned())
+    );
+    // A share the budget cannot cover is refused by the book, and nothing is booked.
+    let (status, body) = trade(&k, &owe_share("9002", "10.25", Some(2000.0), "1"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(
+        k.rows(&format!(
+            "fee-share:builder-fee:test-venue-sim:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:9002:lead-trader:{TRADE_USER}"
+        )),
+        0
+    );
+    // svc-market holds no grant for svc-trade's fee shares.
+    let (status, body) = k.keyed("svc-market", "/trpc/postRecipe", &fund("2.05"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}
+
+// ── svc-trade's house-maker quotes (OTC and the market maker's seed book) ───────────────────────────────────────────
+
+const QUOTE_TAKER: &str = "22222222-2222-4222-8222-222222222222";
+const TAKER_ORDER: &str = "0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
+const MM_ORDER: &str = "1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
+const MM_ORDER_2: &str = "3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
+const QUOTE_FILL: &str = "2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
+
+/// An account in any asset: `available`, or a `hold` for one order when `order` names it.
+fn quote_account(owner_type: &str, owner_id: &str, asset_id: &str, order: &str) -> Json {
+    let mut fields = vec![
+        ("ownerType", Json::str(owner_type)),
+        ("ownerId", Json::str(owner_id)),
+        ("assetId", Json::str(asset_id)),
+        (
+            "kind",
+            Json::str(if order.is_empty() {
+                "available"
+            } else {
+                "hold"
+            }),
+        ),
+    ];
+    if !order.is_empty() {
+        fields.push(("purpose", Json::str(format!("order:{order}"))));
+    }
+    Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
+}
+
+/// Money into `to` from a rail, booked on the engine as the test's own setup.
+fn seed_quote(k: &Kit, key: &str, to: Json, asset_id: &str, amount: &str) {
+    k.engine(&Json::obj([
+        ("idempotencyKey", Json::str(key)),
+        ("module", Json::str("ledger")),
+        ("reason", Json::str("deposit")),
+        (
+            "entries",
+            Json::Array(vec![
+                Json::obj([
+                    (
+                        "account",
+                        quote_account("treasury", "rail:crypto-native", asset_id, ""),
+                    ),
+                    ("direction", Json::str("credit")),
+                    ("amount", Json::str(amount)),
+                ]),
+                Json::obj([
+                    ("account", to),
+                    ("direction", Json::str("debit")),
+                    ("amount", Json::str(amount)),
+                ]),
+            ]),
+        ),
+    ]));
+}
+
+/// The door with svc-trade's own key and the custody layer as given.
+fn quote_door(custody_on: bool) -> Option<(TestDb, Kit)> {
+    let db = migrated()?;
+    let k = Kit::new(
+        &db,
+        &Setup {
+            mode: Some(Mode::Keypair),
+            services: &["svc-trade", "svc-market"],
+            custody_on,
+        },
+    );
+    Some((db, k))
+}
+
+fn mm_hold(order: &str, amount: &str) -> Json {
+    call(
+        "marketMakerOrderHold",
+        Json::obj([
+            ("orderId", Json::str(order)),
+            ("assetId", Json::str("BTC")),
+            ("amount", Json::str(amount)),
+        ]),
+    )
+}
+
+fn customer_hold(amount: &str) -> Json {
+    call(
+        "orderHold",
+        Json::obj([
+            ("orderId", Json::str(TAKER_ORDER)),
+            ("userId", Json::str(QUOTE_TAKER)),
+            ("assetId", Json::str("USDT")),
+            ("amount", Json::str(amount)),
+        ]),
+    )
+}
+
+#[test]
+fn trade_a_house_maker_quote_holds_both_sides_fills_once_and_a_seed_hold_is_released_once() {
+    let Some((_db, k)) = quote_door(true) else {
+        return;
+    };
+    let taker_usdt = quote_account("user", QUOTE_TAKER, "USDT", "");
+    let taker_btc = quote_account("user", QUOTE_TAKER, "BTC", "");
+    let taker_hold = quote_account("user", QUOTE_TAKER, "USDT", TAKER_ORDER);
+    let mm_btc = quote_account("house", "market-maker", "BTC", "");
+    let mm_usdt = quote_account("house", "market-maker", "USDT", "");
+    let mm_hold_1 = quote_account("house", "market-maker", "BTC", MM_ORDER);
+    let mm_hold_2 = quote_account("house", "market-maker", "BTC", MM_ORDER_2);
+    seed_quote(
+        &k,
+        "deposit:test:quote-taker",
+        taker_usdt.clone(),
+        "USDT",
+        "100",
+    );
+    seed_quote(
+        &k,
+        "deposit:test:quote-house",
+        mm_btc.clone(),
+        "BTC",
+        "0.002",
+    );
+    // The house holds its side first (OTC's order): once, a retry the same transaction.
+    let first = booked(trade(&k, &mm_hold(MM_ORDER, "0.001")));
+    let again = booked(trade(&k, &mm_hold(MM_ORDER, "0.001")));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&format!("order.hold.mm:{MM_ORDER}")), 1);
+    assert_eq!(
+        (k.bal(&mm_btc), k.bal(&mm_hold_1)),
+        ("0.001".to_owned(), "0.001".to_owned())
+    );
+    // A customer hold past what they hold is refused by the book, and nothing is booked.
+    let (status, body) = trade(&k, &customer_hold("100.000000000000000001"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("order.hold:{TAKER_ORDER}")), 0);
+    // The customer's side books once.
+    booked(trade(&k, &customer_hold("100")));
+    assert_eq!(
+        (k.bal(&taker_usdt), k.bal(&taker_hold)),
+        ("0".to_owned(), "100".to_owned())
+    );
+    // The fill: both holds emptied, the customer's BTC and the house's USDT up, no fee legs at zero bps; a retry books
+    // nothing twice.
+    let fill = call(
+        "marketMakerMakerFill",
+        Json::obj([
+            ("fillId", Json::str(QUOTE_FILL)),
+            ("takerId", Json::str(QUOTE_TAKER)),
+            ("makerOrderId", Json::str(MM_ORDER)),
+            ("takerOrderId", Json::str(TAKER_ORDER)),
+            ("baseAsset", Json::str("BTC")),
+            ("quoteAsset", Json::str("USDT")),
+            ("qty", Json::str("0.001")),
+            ("quoteAmount", Json::str("100")),
+            ("takerSide", Json::str("buy")),
+            ("makerFeeBps", Json::Number(0.0)),
+            ("takerFeeBps", Json::Number(0.0)),
+        ]),
+    );
+    let first = booked(trade(&k, &fill));
+    let again = booked(trade(&k, &fill));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(legs(&first).len(), 4);
+    assert_eq!(k.rows(&format!("trade.fill.mm-maker:{QUOTE_FILL}")), 1);
+    assert_eq!(
+        (
+            k.bal(&taker_hold),
+            k.bal(&mm_hold_1),
+            k.bal(&taker_btc),
+            k.bal(&mm_usdt)
+        ),
+        (
+            "0".to_owned(),
+            "0".to_owned(),
+            "0.001".to_owned(),
+            "100".to_owned()
+        )
+    );
+    // A seed hold past the house's inventory is refused, and nothing is booked.
+    let (status, body) = trade(&k, &mm_hold(MM_ORDER_2, "0.002"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("order.hold.mm:{MM_ORDER_2}")), 0);
+    // A seed hold the engine rejected is released once, under its sequence.
+    booked(trade(&k, &mm_hold(MM_ORDER_2, "0.001")));
+    let release = call(
+        "marketMakerOrderHoldRelease",
+        Json::obj([
+            ("orderId", Json::str(MM_ORDER_2)),
+            ("assetId", Json::str("BTC")),
+            ("amount", Json::str("0.001")),
+            ("sequence", Json::Number(0.0)),
+        ]),
+    );
+    let first = booked(trade(&k, &release));
+    let again = booked(trade(&k, &release));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&format!("order.release.mm:{MM_ORDER_2}:0")), 1);
+    assert_eq!(
+        (k.bal(&mm_btc), k.bal(&mm_hold_2)),
+        ("0.001".to_owned(), "0".to_owned())
+    );
+    // svc-market holds no grant for svc-trade's quotes.
+    let (status, body) = k.keyed(
+        "svc-market",
+        "/trpc/postRecipe",
+        &mm_hold(MM_ORDER_2, "0.001"),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}
+
+#[test]
+fn trade_a_house_maker_quote_with_the_custody_layer_off_holds_the_house_side_and_refuses_the_customer_side()
+ {
+    let Some((_db, k)) = quote_door(false) else {
+        return;
+    };
+    seed_quote(
+        &k,
+        "deposit:test:quote-house",
+        quote_account("house", "market-maker", "BTC", ""),
+        "BTC",
+        "0.001",
+    );
+    // The house's own inventory moves with the layer off.
+    booked(trade(&k, &mm_hold(MM_ORDER, "0.001")));
+    // The customer's hold moves a customer balance: refused 412, nothing booked.
+    let (status, body) = trade(&k, &customer_hold("100"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (412, Some(CUSTODY_LAYER_OFF)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("order.hold:{TAKER_ORDER}")), 0);
+}
