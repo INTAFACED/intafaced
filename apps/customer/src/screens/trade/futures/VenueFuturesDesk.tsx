@@ -1,13 +1,14 @@
 import { ActionLimitWarning } from '../../../features/trade';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { DeskTemplate } from '@intafaced/ui/lit/templates';
+import { navigate } from '../../../app/location';
 import { VenueMarketPanel } from '../desk/VenueMarketData';
 import { WorkbenchLink } from '../desk/ChartPanel';
 import '../desk/exchange-desk.css';
 import { Button } from '@intafaced/ui/lit';
 import { displayAmount, parseAmount } from '../../../shared/money';
 import type { VenueMode } from '../../../features/trade/use-venue-mode';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
   canonicalDecimal,
   draftId,
@@ -122,7 +123,7 @@ function Desk({
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
-  const markets = usePolled((signal) => venue.markets(signal), 'venue-markets', 5_000);
+  const markets = useVenueRead((signal) => venue.markets(signal), 'venue-markets', 5_000);
   if (!status.available) {
     return (
       <div data-testid="if-futures" className="lt-stack" data-venue="on">
@@ -182,7 +183,7 @@ function GatedList({ status }: { status: VenueUp }) {
   const { t } = futuresVenueCopy.useCopy();
   const venue = useVenueApi();
   const asOfText = useAsOfText();
-  const gated = usePolled((signal) => venue.gatedList(signal), 'venue-gated-list', 5_000);
+  const gated = useVenueRead((signal) => venue.gatedList(signal), 'venue-gated-list', 5_000);
   const rows: VenueGatedContract[] = gated.data?.value ?? [];
   return (
     <section className="lt-panel" aria-label={t('Gated list')} data-testid="venue-gated-list">
@@ -241,7 +242,20 @@ function Contracts({
   frame?: DeskFrame;
 }) {
   const { t } = futuresVenueCopy.useCopy();
-  const [chosen, setChosen] = useState<string>(perps.find((m) => m.symbol === requested)?.symbol ?? perps[0]!.symbol);
+  const listed = (symbol: string | null) => perps.find((m) => m.symbol === symbol)?.symbol;
+  const [chosen, setChosen] = useState<string>(listed(requested) ?? perps[0]!.symbol);
+  const [addressed, setAddressed] = useState(requested);
+  if (addressed !== requested) {
+    setAddressed(requested);
+    const named = listed(requested);
+    if (named) setChosen(named);
+  }
+  const choose = (symbol: string) => {
+    setChosen(symbol);
+    const search = new URLSearchParams(location.search);
+    search.set('symbol', symbol);
+    navigate(`${location.pathname}?${search.toString()}${location.hash}`);
+  };
   const market = perps.find((m) => m.symbol === chosen) ?? perps[0]!;
   const owner = useOwner();
   const account = useVenueAccount(owner, { positions: true });
@@ -286,7 +300,7 @@ function Contracts({
     status,
     perps,
     market,
-    onChoose: setChosen,
+    onChoose: choose,
     owner,
     positions: positionsNow,
     orders: ordersNow,
@@ -420,7 +434,7 @@ function Contracts({
           status,
           market,
           perps,
-          choose: setChosen,
+          choose,
           header,
           alerts,
           markets: <VenueContractList {...topRow} />,
@@ -462,7 +476,7 @@ function Contracts({
 /** The venues strip, with the leverage the person set on the primary venue for "set here" on the others (J-derivatives-28). */
 function PrimaryLeverageRoutes({ symbol, owner, side, run }: { symbol: string; owner: string; side: 'buy' | 'sell'; run: RunAction }) {
   const venue = useVenueApi();
-  const lev = usePolled((signal) => venue.leverage(owner, symbol, signal), `lev:${owner}:${symbol}`, VENUE_POLL_MS);
+  const lev = useVenueRead((signal) => venue.leverage(owner, symbol, signal), `lev:${owner}:${symbol}`, VENUE_POLL_MS);
   return <VenueRoutes symbol={symbol} owner={owner} side={side} run={run} leverage={lev.data?.value ?? null} />;
 }
 
@@ -474,7 +488,7 @@ function PrimaryLeverageRoutes({ symbol, owner, side, run }: { symbol: string; o
 function MarketMarginStep({ market, owner, run, test }: { market: VenueMarket; owner: string; run: RunAction; test: boolean }) {
   const { t } = futuresVenueCopy.useCopy();
   const venue = useVenueApi();
-  const read = usePolled((signal) => venue.marketMargin(owner, market.symbol, signal), `mm:${owner}:${market.symbol}`, VENUE_POLL_MS);
+  const read = useVenueRead((signal) => venue.marketMargin(owner, market.symbol, signal), `mm:${owner}:${market.symbol}`, VENUE_POLL_MS);
   const rule = market.marginAccount?.known ? market.marginAccount.value : null;
   const [amount, setAmount] = useState('');
   const [result, setResult] = useState<ActionResult | null>(null);
@@ -589,7 +603,7 @@ function MarginStep({
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
-  const current = usePolled((signal) => venue.leverage(owner, market.symbol, signal), `lev:${owner}:${market.symbol}`, VENUE_POLL_MS);
+  const current = useVenueRead((signal) => venue.leverage(owner, market.symbol, signal), `lev:${owner}:${market.symbol}`, VENUE_POLL_MS);
   const [mode, setMode] = useState<VenueMarginMode>(market.marginModes[0] ?? 'isolated');
   const [times, setTimes] = useState('10');
   const [result, setResult] = useState<ActionResult | null>(null);

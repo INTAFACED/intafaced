@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Segmented } from '@intafaced/ui/lit';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueFeeRates, VenueMarket, VenueOtherFee, VenuePublicFees, VenueUp } from '../../../features/trade/venue-api';
 import { ReadProblem, TestMark, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { bpsToPercent, rateShown } from '../../../features/trade/venue/fee-rates';
@@ -88,8 +88,8 @@ function Rate({ bps, t }: { bps: VenueFeeRates['makerFeeBps']; t: T }) {
 function FeesPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
   const { t } = venueAccountCopy.useCopy();
   const api = useVenueApi();
-  const fees = usePolled((signal) => api.publicFees(signal, venue.id), `acct-fees:${venue.id}`, ACCOUNT_POLL_MS);
-  const tier = usePolled((signal) => api.feeTier(owner, signal, venue.id), `acct-tier:${venue.id}:${owner}`, ACCOUNT_POLL_MS);
+  const fees = useVenueRead((signal) => api.publicFees(signal, venue.id), `acct-fees:${venue.id}`, ACCOUNT_POLL_MS);
+  const tier = useVenueRead((signal) => api.feeTier(owner, signal, venue.id), `acct-tier:${venue.id}:${owner}`, ACCOUNT_POLL_MS);
   const markets = fees.data?.value.markets ?? null;
   const own = tier.data?.value.account ?? null;
   return (
@@ -171,7 +171,7 @@ function FeeRow({ m, t }: { m: VenuePublicFees['value']['markets'][number]; t: T
 function VipPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
   const { t } = venueAccountCopy.useCopy();
   const api = useVenueApi();
-  const tier = usePolled((signal) => api.feeTier(owner, signal, venue.id), `acct-tier:${venue.id}:${owner}`, ACCOUNT_POLL_MS);
+  const tier = useVenueRead((signal) => api.feeTier(owner, signal, venue.id), `acct-tier:${venue.id}:${owner}`, ACCOUNT_POLL_MS);
   const other = tier.data?.value.otherFees ?? null;
   return (
     <div className="lt-stack" data-testid="venue-vip">
@@ -227,13 +227,13 @@ function OtherFeeRow({ f, t }: { f: VenueOtherFee; t: T }) {
 function AccountPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
   const { t } = venueAccountCopy.useCopy();
   const api = useVenueApi();
-  const balances = usePolled(
+  const balances = useVenueRead(
     (signal) => api.balances(owner, signal, undefined, venue.id),
     `acct-bal:${venue.id}:${owner}`,
     ACCOUNT_POLL_MS,
   );
-  const summary = usePolled((signal) => api.accountSummary(owner, signal, venue.id), `acct-sum:${venue.id}:${owner}`, ACCOUNT_POLL_MS);
-  const markets = usePolled((signal) => api.markets(signal, venue.id), `acct-mkts:${venue.id}`, ACCOUNT_POLL_MS * 6);
+  const summary = useVenueRead((signal) => api.accountSummary(owner, signal, venue.id), `acct-sum:${venue.id}:${owner}`, ACCOUNT_POLL_MS);
+  const markets = useVenueRead((signal) => api.markets(signal, venue.id), `acct-mkts:${venue.id}`, ACCOUNT_POLL_MS * 6);
   const rows = balances.data?.value ?? null;
   const s = summary.data?.value ?? null;
   const perps = (markets.data?.value ?? []).filter((m) => m.kind === 'perpetual');
@@ -322,7 +322,7 @@ function SummaryLine({ name, label, value }: { name: string; label: string; valu
 function ConfigRow({ market, venue, owner }: { market: VenueMarket; venue: VenueRef; owner: string }) {
   const { t } = venueAccountCopy.useCopy();
   const api = useVenueApi();
-  const lev = usePolled(
+  const lev = useVenueRead(
     (signal) => api.leverage(owner, market.symbol, signal, venue.id),
     `acct-lev:${venue.id}:${owner}:${market.symbol}`,
     ACCOUNT_POLL_MS * 2,
@@ -358,10 +358,10 @@ function BillsPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
   const api = useVenueApi();
   const since = useMemo(() => new Date(Date.now() - BILLS_WINDOW_MS).toISOString(), []);
   const key = `${venue.id}:${owner}`;
-  const funding = usePolled((signal) => api.fundingPayments(owner, since, signal, venue.id), `bills-fund:${key}`, ACCOUNT_POLL_MS);
-  const fills = usePolled((signal) => api.fills(owner, since, signal, { venueId: venue.id }), `bills-fills:${key}`, ACCOUNT_POLL_MS);
-  const liquidations = usePolled((signal) => api.liquidations(owner, signal, venue.id), `bills-liq:${key}`, ACCOUNT_POLL_MS);
-  const ours = usePolled((signal) => api.builderFees(owner, since, signal, venue.id), `bills-ours:${key}`, ACCOUNT_POLL_MS);
+  const funding = useVenueRead((signal) => api.fundingPayments(owner, since, signal, venue.id), `bills-fund:${key}`, ACCOUNT_POLL_MS);
+  const fills = useVenueRead((signal) => api.fills(owner, since, signal, { venueId: venue.id }), `bills-fills:${key}`, ACCOUNT_POLL_MS);
+  const liquidations = useVenueRead((signal) => api.liquidations(owner, signal, venue.id), `bills-liq:${key}`, ACCOUNT_POLL_MS);
+  const ours = useVenueRead((signal) => api.builderFees(owner, since, signal, venue.id), `bills-ours:${key}`, ACCOUNT_POLL_MS);
   const ready = funding.data && fills.data && liquidations.data && ours.data;
   const bills = ready
     ? billsOf({
@@ -440,7 +440,7 @@ function BillRow({ b, t }: { b: VenueBill; t: T }) {
 function EligiblePanel({ venue }: { venue: VenueRef }) {
   const { t } = venueAccountCopy.useCopy();
   const api = useVenueApi();
-  const read = usePolled((signal) => api.eligibleInstruments(signal, venue.id), `acct-eligible:${venue.id}`, ACCOUNT_POLL_MS);
+  const read = useVenueRead((signal) => api.eligibleInstruments(signal, venue.id), `acct-eligible:${venue.id}`, ACCOUNT_POLL_MS);
   const e = read.data?.value ?? null;
   const settle = e ? [...new Set(e.instruments.map((i) => i.settleAsset))] : [];
   return (

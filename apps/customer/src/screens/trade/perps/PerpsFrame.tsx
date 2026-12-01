@@ -119,12 +119,18 @@ const CENTRE: Shares = [3.4, 1];
 const UNDER: Shares = [3, 2];
 
 /**
- * Sets the room's own height to the window below the point it starts at, so the frame fills the screen and the page
- * doesn't scroll; on a phone the stylesheet lets it grow with its panels instead.
+ * Sets the room's own height to the window below the point it starts at, less the space the page keeps under the room
+ * (the desk template's gutter, inside the app's main), so the frame fills the screen and the page doesn't scroll; on a
+ * phone the stylesheet lets it grow with its panels instead.
  */
 function fitToWindow(el: HTMLDivElement | null) {
   if (!el || typeof window === 'undefined') return;
-  const fit = () => el.style.setProperty('--pd-top', `${Math.max(0, el.getBoundingClientRect().top + window.scrollY)}px`);
+  const fit = () => {
+    const box = el.getBoundingClientRect();
+    const end = el.closest('main')?.getBoundingClientRect().bottom ?? box.bottom;
+    el.style.setProperty('--pd-top', `${Math.max(0, box.top + window.scrollY)}px`);
+    el.style.setProperty('--pd-below', `${Math.max(0, end - box.bottom)}px`);
+  };
   fit();
   if (typeof ResizeObserver === 'undefined') return;
   const watch = new ResizeObserver(fit);

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { formatAmount, parseAmount } from '../../../shared/money';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueFundingPayment, VenueMarket } from '../../../features/trade/venue-api';
 import { TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { countdown } from './ContractStrip';
@@ -21,7 +21,7 @@ export function VenueFunding({ market, owner, venueName, test }: { market: Venue
   const { t } = venueFundingCopy.useCopy();
   const venue = useVenueApi();
   const since = useMemo(() => new Date(Date.now() - FUNDING_WINDOW_MS).toISOString(), []);
-  const read = usePolled((signal) => venue.fundingPayments(owner, since, signal), `funding:${owner}`, VENUE_POLL_MS);
+  const read = useVenueRead((signal) => venue.fundingPayments(owner, since, signal), `funding:${owner}`, VENUE_POLL_MS);
   const payments = read.data?.value ?? null;
   return (
     <div className="lt-stack" data-testid="venue-funding-tab">
