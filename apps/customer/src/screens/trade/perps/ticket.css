@@ -147,6 +147,8 @@
 /* Size and price with their steppers (S13): the box and its up and down keys sit together in the control's place. */
 .pd [data-testid='perps-ticket'] .lt-field > .lt-field-row {
   grid-column: 2;
+  flex-wrap: nowrap;
+  align-items: center;
   gap: 0.25rem;
 }
 .pd [data-testid='perps-ticket'] .lt-field > .lt-field-row > .lt-field-steps {
