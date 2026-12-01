@@ -53,7 +53,7 @@ function findings(files) {
 }
 
 function checkout() {
-  const paths = execFileSync('git', ['ls-files', '-z', 'tooling', '.github/workflows'], { encoding: 'utf8' })
+  const paths = execFileSync('git', ['ls-files', '-z', 'tooling', '.github/workflows'], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
     .split('\0')
     .filter((p) => SCRIPT.test(p) || WORKFLOW.test(p));
   return new Map(paths.map((p) => [p, readFileSync(p, 'utf8')]));

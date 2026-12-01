@@ -684,7 +684,9 @@ function asPgUser(cmd, args, options) {
   // runuser lives in /usr/sbin or /sbin, which baseEnv()'s PATH leaves out on purpose.
   const runuser = PG_OS_USER && ['/usr/sbin/runuser', '/sbin/runuser'].find((f) => fs.existsSync(f));
   if (PG_OS_USER && !runuser) fail(`running as root needs runuser to start Postgres as ${PG_OS_USER}`);
-  const r = PG_OS_USER ? spawnSync(runuser, ['-u', PG_OS_USER, '--', cmd, ...args], options) : spawnSync(cmd, args, options);
+  const r = PG_OS_USER
+    ? spawnSync(runuser, ['-u', PG_OS_USER, '--', cmd, ...args], { maxBuffer: 256 * 1024 * 1024, ...options })
+    : spawnSync(cmd, args, { maxBuffer: 256 * 1024 * 1024, ...options });
   if (r.error) fail(`${path.basename(cmd)} could not start: ${r.error.message}`);
   return r;
 }
@@ -3240,7 +3242,7 @@ const pidAlive = (pid) => {
 
 /** What this checkout changes against origin/main, committed or not (tracked and untracked files); null when git can't say. */
 function changedFiles() {
-  const git = (...args) => spawnSync('git', args, { cwd: REPO, encoding: 'utf8' });
+  const git = (...args) => spawnSync('git', args, { cwd: REPO, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   const base = git('merge-base', 'origin/main', 'HEAD');
   if (base.status !== 0) return null;
   const diff = git('diff', '--name-only', base.stdout.trim());

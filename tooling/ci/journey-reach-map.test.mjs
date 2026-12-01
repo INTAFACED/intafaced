@@ -1330,6 +1330,7 @@ test('planted: verify reads the workspace inputs from the checkout it is given, 
     const files = execFileSync('git', ['ls-tree', '--name-only', `${head}:apps/customer/tests/real-app`], {
       cwd: ROOT_DIR,
       encoding: 'utf8',
+      maxBuffer: 256 * 1024 * 1024,
     })
       .split('\n')
       .filter((f) => /^J-.*\.pw\.mjs$/.test(f));
