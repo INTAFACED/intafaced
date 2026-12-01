@@ -44,9 +44,9 @@ import {
   SCALE as LEDGER_SCALE,
   userAvailable,
   type Amount,
-  type PostRequest,
 } from '@intafaced/ledger-client';
 import type { TradeLedger } from '../trade-ledger.js';
+import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import type { Position } from '@intafaced/exchange-contract';
 import type { EventBus } from '@intafaced/events';
 import { checkLeverage, initialMargin, LEVERAGE_CAP_UNSET } from './initial-margin.js';
@@ -77,7 +77,7 @@ import {
 import { PROFIT_SOURCE_UNCONFIGURED, type ProfitSource } from './profit-source.js';
 import { futuresReleaseCall } from './close-calls.js';
 import { futuresAddCall, futuresLockCall } from './margin-recipe-calls.js';
-import { payOrOweProfit, profitLegOf } from './futures-payouts.js';
+import { payOrOweProfit } from './futures-payouts.js';
 import { INSURANCE_UNDERFUNDED, checkInsuranceBound } from './insurance-bound.js';
 import { breakerBasis, readAcceptedMark, type PreviousMark } from './accepted-mark.js';
 import { TradeError } from '../spot/types.js';
@@ -2779,7 +2779,7 @@ export class PositionService {
           }
         }
 
-        await this.postClosePlan(tx, { userId, positionId: row.id, assetId: row.margin_asset, posts: plan.recipes });
+        await this.postClosePlan(tx, { userId, positionId: row.id, assetId: row.margin_asset, plan });
 
         /**
          * `accepted_mark` moves here and nowhere else on this path — INSIDE the
@@ -2857,26 +2857,32 @@ export class PositionService {
   /**
    * Post a close plan: the profit leg first through `payOrOweProfit` (paid from
    * the clearing pot, or owed until it holds it), then every other leg in plan
-   * order. Runs under the position row lock, inside the close transaction.
+   * order, each named on the ledger's `postRecipe` door. Runs under the position
+   * row lock, inside the close transaction.
    */
   private async postClosePlan(
     tx: TransactionSql,
-    input: { userId: string; positionId: string; assetId: string; posts: readonly PostRequest[] },
+    input: {
+      userId: string;
+      positionId: string;
+      assetId: string;
+      plan: { readonly calls: readonly PostRecipeCall[]; readonly profitId: string | null; readonly profit: Amount };
+    },
   ): Promise<void> {
-    const profitLeg = profitLegOf(input.posts);
-    if (profitLeg) {
+    const { plan } = input;
+    if (plan.profitId !== null) {
       await payOrOweProfit({
         tx,
         ledger: this.ledger,
-        profitId: profitLeg.idempotencyKey.slice('futures.profit:'.length),
+        profitId: plan.profitId,
         positionId: input.positionId,
         userId: input.userId,
         assetId: input.assetId,
-        amount: profitLeg.entries[0]!.amount,
+        amount: plan.profit,
       });
     }
-    for (const recipe of input.posts) {
-      if (recipe !== profitLeg) await this.ledger.post(recipe);
+    for (const call of plan.calls) {
+      if (call.recipe !== 'futuresRealizeProfit') await this.ledger.postRecipe(call);
     }
   }
 
@@ -3155,7 +3161,7 @@ export class PositionService {
             throw new FuturesError(`Cannot close through insurance shortfall — ${insurance.reason}`, INSURANCE_UNDERFUNDED, 409);
           }
         }
-        await this.postClosePlan(tx, { userId, positionId: row.id, assetId: row.margin_asset, posts: plan.recipes });
+        await this.postClosePlan(tx, { userId, positionId: row.id, assetId: row.margin_asset, plan });
 
         const closedFull = plan.full;
         const [updated] = closedFull

@@ -45,7 +45,11 @@ export function AccountChip({ status, owner }: { status: VenueUp; owner: string 
         data-testid="perps-account-chip"
       >
         <UserRound aria-hidden="true" />
-        {equity ? <span className="lt-num">{displayAmount(equity.equity, 2)}</span> : null}
+        {equity ? (
+          <>
+            <span className="lt-num">{displayAmount(equity.equity, 2)}</span> <span>{equity.asset}</span>
+          </>
+        ) : null}
       </Button>
       {open ? (
         <section

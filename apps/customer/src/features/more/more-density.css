@@ -1,0 +1,33 @@
+/*
+ * The More rooms in the new look (issue 12077, slice 2): the redesign's density, set once on the wrapper every More
+ * room is drawn in, through the kit's own tokens, so no kit part is restyled here. Panels are tighter at the corner
+ * (12 px), rows are 48 px, body text is 14 px and a region's section heading is a 16 px panel title in place of the
+ * older rooms' 20 px heading. Each value is a theme token in px, like the kit's own, so the rooms scale with the
+ * reader's text size exactly as the kit does. The wrapper itself lays nothing out.
+ */
+.more-density {
+  display: contents;
+  --lit-radius-panel: var(--if-r-md);
+  --lit-radius-tile: var(--if-r-md);
+  --lit-type-heading-size: var(--if-text-md);
+  --lit-type-heading-line: var(--if-leading-md);
+  --lit-type-heading-tracking: 0;
+  --lit-type-body-size: var(--if-text-base);
+  --lit-type-body-line: var(--if-leading-base);
+  --lit-row-h: var(--if-space-12);
+  --lit-gap-section: var(--if-space-5);
+}
+
+/* A section's heading inside a panel is the panel's title, on the kit's heading role. */
+.more-density .lt-region h2 {
+  font-size: var(--lit-type-heading-size);
+  line-height: var(--lit-type-heading-line);
+  font-weight: var(--lit-type-heading-weight);
+  letter-spacing: var(--lit-type-heading-tracking);
+}
+
+/* What follows a key in a panel (a section, its title) stands an item gap below it, so the tighter type never meets
+   the key above (/launch/requirements: "What this room needs" under Contact Support). */
+.more-density .lt-region .lt-button + * {
+  margin-block-start: var(--lit-gap-item);
+}

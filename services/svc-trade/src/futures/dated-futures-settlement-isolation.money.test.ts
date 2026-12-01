@@ -18,6 +18,7 @@ import {
   type LedgerClient,
 } from '@intafaced/ledger-client';
 import { reportDatedSettlement } from './futures-jobs.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 import { describe, expect, it } from 'vitest';
 import {
   runDatedFuturesSettlementJob,
@@ -74,7 +75,7 @@ const positions = [position(POS_WIN, ALICE, 'long'), position(POS_LOSS, CAROL, '
 
 describe('dated futures settlement isolates an unpayable winner', () => {
   it('settles the later position and reports the unpayable winner, which stays open', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await seed(ledger);
     const closed: string[] = [];
     const result = await runDatedFuturesSettlementJob({
@@ -99,7 +100,7 @@ describe('dated futures settlement isolates an unpayable winner', () => {
   });
 
   it('scan marks each settled position closed even when an earlier one cannot be paid, and moves to the next market', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await seed(ledger);
     const closed: string[] = [];
     const results = await runDatedFuturesSettlementScan({
@@ -123,7 +124,7 @@ describe('dated futures settlement isolates an unpayable winner', () => {
   });
 
   it('a retry settles the winner once the pot covers it, without paying twice', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await seed(ledger);
     const run = () =>
       runDatedFuturesSettlementJob({ style: 'dated', expiryAt: EXPIRY, now: AFTER, ownerSettlementPrice: '110', positions, ledger });
@@ -137,7 +138,7 @@ describe('dated futures settlement isolates an unpayable winner', () => {
   });
 
   it('the job reports every unsettled position so a stuck winner is not silent', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await seed(ledger);
     const results = await runDatedFuturesSettlementScan({
       now: AFTER,

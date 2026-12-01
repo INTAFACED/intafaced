@@ -159,7 +159,7 @@ export const LEDGER_POST_ALLOWLIST = {
     futuresOrderMarginHold: g('trade', 'services/svc-trade/src/futures/margin-recipe-calls.ts'),
     futuresOrderMarginRelease: g('trade', 'services/svc-trade/src/futures/margin-recipe-calls.ts'),
     futuresRealizeLoss: g('trade', 'services/svc-trade/src/futures/liquidation-planner.ts'),
-    futuresRealizeProfit: g('trade', 'services/svc-trade/src/futures/close-planner.ts'),
+    futuresRealizeProfit: g('trade', 'services/svc-trade/src/futures/close-calls.ts'),
     marketMakerMakerFill: g('trade', 'services/svc-trade/src/otc/settle.ts'),
     marketMakerOrderHold: g('trade', 'services/svc-trade/src/otc/settle.ts'),
     marketMakerOrderHoldRelease: g('trade', 'services/svc-trade/src/mm/seed-market.ts'),
