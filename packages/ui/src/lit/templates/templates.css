@@ -1917,9 +1917,12 @@ button.lt-tab:focus-visible {
   font-size: var(--lit-type-micro-size);
 }
 
+/* An empty table's message wraps within its row, even in a dense table whose figures keep to one line: stacked on a
+   phone, one long line would run past its box. */
 .lt-table tr[data-empty] td {
   block-size: auto;
   padding-block: var(--lit-gap-item);
+  white-space: normal;
 }
 
 /* A long table's undrawn rows: one spacer above and one below hold their height (the cell carries its size). */
@@ -3266,9 +3269,12 @@ button.lt-tab:focus-visible {
   font-size: var(--lit-type-micro-size);
 }
 
+/* An empty table's message wraps within its row, even in a dense table whose figures keep to one line: stacked on a
+   phone, one long line would run past its box. */
 .lt-table tr[data-empty] td {
   block-size: auto;
   padding-block: var(--lit-gap-item);
+  white-space: normal;
 }
 
 /* A chart's zero line, dashed and quiet, and the axis words at its two ends. */
