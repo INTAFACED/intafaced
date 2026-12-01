@@ -7,7 +7,7 @@
  */
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 
-export function useLifetime(onLeave?: () => void, key?: string): RefObject<boolean> {
+export function useLifetime(onLeave?: () => void, key?: unknown): RefObject<boolean> {
   const alive = useRef(true);
   const leave = useRef(onLeave);
   useLayoutEffect(() => {
