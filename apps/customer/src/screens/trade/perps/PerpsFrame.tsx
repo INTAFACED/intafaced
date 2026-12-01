@@ -222,7 +222,8 @@ function fitToWindow(el: HTMLDivElement | null) {
 
 /**
  * The layout tabs at the start of the top bar (S10): one per layout, the shown one lit, each with its own menu (rename,
- * delete); then + opens the new-layout popover: start from scratch, or from one of the three presets.
+ * delete); then + opens the new-layout popover: start from scratch, or from one of the three presets. + sits after the
+ * tabs, outside their scrolling strip, so the popover it opens is drawn whole over the desk instead of clipped by it.
  */
 function LayoutTabs({
   state,
@@ -248,42 +249,44 @@ function LayoutTabs({
   const [deleting, setDeleting] = useState<PerpLayout | null>(null);
   const popover = useId();
   return (
-    <nav className="pd-tabs" aria-label={t('Layouts')} data-testid="perps-layouts">
-      {state.layouts.map((one, i) => {
-        const shown = one.id === state.active;
-        return (
-          <div key={one.id} className="pd-tab" data-active={shown || undefined} data-testid={`perps-layout-${one.id}`}>
-            <Button
-              tone="quiet"
-              size="sm"
-              className="pd-tab-main"
-              aria-current={shown ? 'true' : undefined}
-              title={i < 8 ? t('Layout key', { n: i + 1 }) : undefined}
-              onClick={() => setState((held) => switchTo(held, one.id))}
-            >
-              {one.name}
-            </Button>
-            <Menu
-              tone="quiet"
-              size="sm"
-              align="start"
-              triggerLabel={t('Layout menu', { name: one.name })}
-              label={<LayoutTemplate aria-hidden="true" />}
-              container={layer}
-              items={[
-                { key: 'rename', label: t('Rename layout'), onSelect: () => setRenaming(one), testId: `perps-rename-${one.id}` },
-                {
-                  key: 'delete',
-                  label: state.layouts.length > 1 ? t('Delete layout') : t('Delete layout last'),
-                  disabled: state.layouts.length === 1,
-                  onSelect: () => setDeleting(one),
-                  testId: `perps-delete-${one.id}`,
-                },
-              ]}
-            />
-          </div>
-        );
-      })}
+    <div className="pd-layouts">
+      <nav className="pd-tabs" aria-label={t('Layouts')} data-testid="perps-layouts">
+        {state.layouts.map((one, i) => {
+          const shown = one.id === state.active;
+          return (
+            <div key={one.id} className="pd-tab" data-active={shown || undefined} data-testid={`perps-layout-${one.id}`}>
+              <Button
+                tone="quiet"
+                size="sm"
+                className="pd-tab-main"
+                aria-current={shown ? 'true' : undefined}
+                title={i < 8 ? t('Layout key', { n: i + 1 }) : undefined}
+                onClick={() => setState((held) => switchTo(held, one.id))}
+              >
+                {one.name}
+              </Button>
+              <Menu
+                tone="quiet"
+                size="sm"
+                align="start"
+                triggerLabel={t('Layout menu', { name: one.name })}
+                label={<LayoutTemplate aria-hidden="true" />}
+                container={layer}
+                items={[
+                  { key: 'rename', label: t('Rename layout'), onSelect: () => setRenaming(one), testId: `perps-rename-${one.id}` },
+                  {
+                    key: 'delete',
+                    label: state.layouts.length > 1 ? t('Delete layout') : t('Delete layout last'),
+                    disabled: state.layouts.length === 1,
+                    onSelect: () => setDeleting(one),
+                    testId: `perps-delete-${one.id}`,
+                  },
+                ]}
+              />
+            </div>
+          );
+        })}
+      </nav>
       <div className="pd-add">
         <Button
           tone="quiet"
@@ -356,7 +359,7 @@ function LayoutTabs({
           </div>
         </Dialog>
       ) : null}
-    </nav>
+    </div>
   );
 }
 
