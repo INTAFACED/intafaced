@@ -19,7 +19,7 @@
  * Then it runs tooling/shape/feature-entry.mjs, which sends each import that now reaches inside another feature to that
  * feature's entry. A second run finds nothing to move and nothing to rewrite.
  *
- * WAITING: the screens that stay in `src/screens/` for now, each with what it waits for. The trading desk's wait for
+ * WAITING (tooling/shape/waiting-screens.json): the screens that stay in `src/screens/` for now, each with what it waits for. The trading desk's wait for
  * the desk's own rebuild, which moves them. Home, Coin and Pay import from several other features: inside a feature
  * each of those imports goes through the other feature's entry, and today's entries carry their whole feature (Home's
  * page would load the Money and Trade copy catalogs, src/data/core-imports.test.ts; Pay and Coin would load a fifth
@@ -33,14 +33,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCREENS = 'apps/customer/src/screens';
 const FEATURES = 'apps/customer/src/features';
-export const WAITING = {
-  trade: 'the desk rebuild',
-  charts: 'the desk rebuild',
-  notifications: 'the desk rebuild',
-  home: 'light entries for Money, Trade and Protocol',
-  coin: 'a light entry for Money',
-  pay: 'a light entry for Money',
-};
+/** The screens that stay in `src/screens/` for now, each with what it waits for (one list: the app's folder test reads it too). */
+export const WAITING = JSON.parse(readFileSync(join(ROOT, 'tooling/shape/waiting-screens.json'), 'utf8'));
 const CODE = /\.(?:[cm]?[jt]sx?|css|html)$/u;
 const TEXT = /\.(?:[cm]?[jt]sx?|css|html|json|md|ya?ml|sh)$/u;
 const EXT = ['.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs', '.cjs', '.css', '.json'];
