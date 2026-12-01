@@ -148,7 +148,11 @@ export async function betaVoltDefine(env: Record<string, string | undefined> = p
   return { __BETA_VOLT_ROOMS__: JSON.stringify(beta.betaRoomList(JSON.parse(readFileSync(BETA_SCREENS, 'utf8')).rooms, navigation.rooms)) };
 }
 
-/** A feature's entry, which only re-exports: the build treats it as free of side effects. */
+/**
+ * A feature's entry (src/features/<area>/index.ts) only re-exports (garden/entry-only-reexports), so the build treats it
+ * as free of side effects: a page that imports one name through an entry loads the file that name comes from, not every
+ * file the entry names. Every other module keeps the build's default (undefined).
+ */
 export const FEATURE_ENTRY = /\/src\/features\/[^/]+\/index\.ts$/;
 
 export default defineConfig(({ mode }) => {
@@ -166,9 +170,6 @@ export default defineConfig(({ mode }) => {
     // Hidden source maps (no sourceMappingURL in the scripts, so the scripts are byte for byte the same) only when the
     // local test stack asks: the journeys' reach recorder maps the functions a page ran back to source lines with them
     // (tooling/scripts/journey-reach.mjs). Every other build has none.
-    // A feature's entry (src/features/<area>/index.ts) only re-exports (src/feature-folders.test.ts holds it to that), so
-    // the build is told it has no side effects of its own: a page that imports one name through an entry loads the file
-    // that name comes from, not every file the entry names. Every other module keeps the default (undefined).
     build: {
       target: 'es2022',
       sourcemap: process.env.INTAFACED_SOURCEMAP === 'hidden' ? 'hidden' : false,

@@ -19,7 +19,7 @@ What fails the other way: `apps/customer/src/app/recorded-calls.test.ts` (a reco
 
 Every room goes in `apps/customer/src/features/<area>/`, with its screens, calls and words together; a screen whose id is in `apps/customer/src/app/screens.ts` is that feature's `screen/` folder (`apps/customer/src/features/<id>/screen/index.tsx`). The screens `tooling/shape/feature-folders.mjs` lists as waiting stay in `apps/customer/src/screens/` until what it names lands. Other code imports a feature only through its entry, `apps/customer/src/features/<area>/index.ts` (copy `apps/customer/src/features/pay/index.ts`), never a file inside it.
 
-What fails the other way: `garden/no-cross-feature-import` (an import that reaches a file inside another feature, in the customer app or the console), and `apps/customer/src/feature-folders.test.ts` (a customer file outside `features/`, `app/`, `data/` and `shared/`, the waiting screens aside, or an entry holding anything but re-exports: the build treats an entry as free of side effects).
+What fails the other way: `garden/no-cross-feature-import` (an import that reaches a file inside another feature, in the customer app or the console), `apps/customer/src/feature-folders.test.ts` (a customer file outside `features/`, `app/`, `data/` and `shared/`, the waiting screens aside), and `garden/entry-only-reexports` (an entry holding anything but re-exports, types and lazy loaders: the build treats an entry as free of side effects).
 
 ## 3. Each piece of state: one owner
 

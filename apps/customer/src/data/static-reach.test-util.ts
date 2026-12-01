@@ -2,12 +2,12 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// The app files a module pulls in through static imports, read from the source the way the build reads it: the speed
-// tests (src/data/core-imports.test.ts, src/app/entry-split.test.ts) check what a page's first download carries with it.
 const src = join(dirname(fileURLToPath(import.meta.url)), '..');
 const IMPORT = /^\s*(?:import|export)\s+(?!type\b)(?:([^'";]*?)\sfrom\s+)?['"]([^'"]+)['"]/gm;
-// A feature's entry (features/<area>/index.ts) only re-exports, and the build treats it as free of side effects
-// (vite.config.ts, FEATURE_ENTRY): an import through it brings in only the files its names come from, as here.
+/**
+ * A feature's entry (features/<area>/index.ts) only re-exports, and the build treats it as free of side effects
+ * (vite.config.ts, FEATURE_ENTRY): an import through it brings in only the files its names come from, as here.
+ */
 const FEATURE_ENTRY = /\/features\/[^/]+\/index\.ts$/;
 const REEXPORT = /^\s*export\s+(?!type\b)\{([^}]*)\}\s*from\s+['"]([^'"]+)['"]/gm;
 
@@ -53,7 +53,10 @@ function resolve(from: string, spec: string): string | null {
 /** Comments blanked out, so a quote or the word `from` inside one cannot hide an import. */
 const withoutComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"])\/\/.*$/gm, '$1');
 
-/** The app files a module (a path under src/) pulls in through static imports (dynamic `import()` excluded), under src/. */
+/**
+ * The app files a module (a path under src/) pulls in through static imports (dynamic `import()` excluded), read the
+ * way the build reads them: what a page's first download carries (src/data/core-imports.test.ts, src/app/entry-split.test.ts).
+ */
 export function reach(entry: string): string[] {
   const seen = new Set<string>();
   const queue = [join(src, entry)];
