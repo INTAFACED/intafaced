@@ -144,6 +144,65 @@ function type(label: string, value: string) {
   });
 }
 
+// The perp desk's frame: the ticket, and the ladder's keys (screens/trade/perps/PerpsChart) as two plain buttons.
+function renderFramed() {
+  root = createRoot(host);
+  const mounted = root;
+  act(() =>
+    mounted.render(
+      <VenueFuturesDesk
+        mode={{ mode: 'on', status: STATUS, reload: vi.fn() }}
+        symbol="BTC-PERP"
+        frame={(parts) => (
+          <>
+            {parts.ticket}
+            <button
+              type="button"
+              data-testid="ladder-ask"
+              onClick={() => parts.chartLayers.toTicket('buy', { size: '0.006', price: '60010' })}
+            />
+            <button type="button" data-testid="ladder-short" onClick={() => parts.chartLayers.toTicket('sell', { size: '0.006' })} />
+          </>
+        )}
+      />,
+    ),
+  );
+}
+
+const previewInput = (label: string) =>
+  host.querySelector<HTMLInputElement>(`[data-testid="venue-ticket-preview"] input[aria-label="${label}"]`);
+
+describe('the ladder feeds the order form before any wallet (#12311)', () => {
+  it('a price click carries its price and the ladder size into the form, as a limit there', () => {
+    renderFramed();
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="ladder-ask"]')!.click());
+    expect(previewInput('Size (BTC)')?.value).toBe('0.006');
+    expect(previewInput('Price')?.value).toBe('60010');
+    // 0.006 BTC at 60,010: 360.06 USDC; under the best ask of 62,620 it rests, so the 1.5 bps maker rate: 0.054009.
+    const summary = host.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent;
+    expect(summary).toContain('360.06');
+    expect(summary).toContain('0.054009');
+  });
+
+  it('Short carries the ladder size and the side, and no price', () => {
+    renderFramed();
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="ladder-short"]')!.click());
+    expect(previewInput('Size (BTC)')?.value).toBe('0.006');
+    expect(previewInput('Price')).toBeNull();
+    const pressed = [...host.querySelectorAll('[data-testid="venue-ticket-preview"] [aria-pressed="true"]')];
+    expect(pressed.map((x) => x.textContent)).toEqual(['Short']);
+  });
+
+  it('on a market the venue takes no limit on, the price click says why it was not carried', () => {
+    world.markets = [{ ...BTC, orderTypes: ['market'] }];
+    renderFramed();
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="ladder-ask"]')!.click());
+    expect(previewInput('Size (BTC)')?.value).toBe('0.006');
+    expect(previewInput('Price')).toBeNull();
+    expect(host.querySelector('[data-testid="venue-ticket-preview"] [role="alert"]')?.textContent).toContain('60010');
+  });
+});
+
 describe('the futures order form before any wallet or session', () => {
   it('shows size, leverage, the order value, margin and fee at the venue rates, and one action: make a wallet', () => {
     render();
