@@ -19,7 +19,7 @@ import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { AccountChip, HotkeysEntry } from './DeskAccount';
 import { DeskMarkets } from './DeskMarkets';
 import { Panel, type PanelHead } from './Panel';
-import { PerpsChart } from './PerpsChart';
+import { PerpsChart, useChartView } from './PerpsChart';
 import {
   activeLayout,
   chooseIn,
@@ -496,6 +496,7 @@ const COLOUR_NUMBER: Record<DeskLinkColour, 1 | 2 | 3 | 4> = { green: 1, blue: 2
  */
 function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openAlert, panel }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
+  const chartView = useChartView();
   const name = usePanelName(desk, panel);
   const shownContext = marketOf(desk, panel, deskMarket);
   const shown = parts.perps.find((m) => m.symbol === shownContext.symbol) ?? parts.market;
@@ -537,6 +538,7 @@ function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openA
     return (
       <PerpsChart
         key={shown.symbol}
+        view={chartView}
         market={shown}
         test={parts.status.test}
         venueName={parts.status.venue.displayName}
