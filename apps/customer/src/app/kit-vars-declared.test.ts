@@ -58,3 +58,55 @@ describe('kit token names the customer app reads', () => {
     expect(undeclaredKitReads(sources, declaredIn)).toEqual([]);
   });
 });
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+describe('Kit token usage validation', () => {
+  const forbiddenColorPatterns = [
+    /rgb\([^)]+\)/,
+    /oklab\([^)]+\)/,
+    /#([0-9a-fA-F]{3,6})/
+  ];
+
+  const customerAppFiles = [
+    'apps/customer/src/**/*.{css,scss,tsx}',
+    'apps/customer/src/**/*.{ts,js}'
+  ];
+
+  test('No raw color values in customer app', () => {
+    for (const pattern of forbiddenColorPatterns) {
+      const matches = customerAppFiles.flatMap(file => {
+        const content = readFileSync(join(__dirname, '..', '..', file), 'utf-8');
+        return content.match(pattern) || [];
+      });
+
+      expect(matches).toEqual([]);
+    }
+  });
+});
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+describe('Kit token usage validation', () => {
+  const forbiddenColorPatterns = [
+    /rgb\([^)]+\)/,
+    /oklab\([^)]+\)/,
+    /#([0-9a-fA-F]{3,6})/
+  ];
+
+  const customerAppFiles = [
+    'apps/customer/src/**/*.{css,scss,tsx}',
+    'apps/customer/src/**/*.{ts,js}'
+  ];
+
+  test('No raw color values in customer app', () => {
+    for (const pattern of forbiddenColorPatterns) {
+      const matches = customerAppFiles.flatMap(file => {
+        const content = readFileSync(join(__dirname, '..', '..', file), 'utf-8');
+        return content.match(pattern) || [];
+      });
+
+      expect(matches).toEqual([]);
+    }
+  });
+});

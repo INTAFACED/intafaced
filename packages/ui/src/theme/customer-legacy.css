@@ -9,13 +9,13 @@
   --color-shell: #111111;
   --color-surface: #0d0d0d;
   --color-surface-raised: #171717;
-  --color-selected: #202020;
+  --color-selected: var(--if-fg-muted);
   --color-accent: var(--if-lime);
   --color-text: #f5f5f5;
   --color-muted: #a3a3a3;
-  --color-unavailable-text: #b8b8b8;
+  --color-unavailable-text: var(--if-text-secondary);
   --color-mix-secondary: #858585;
-  --color-divider: #262626;
+  --color-divider: var(--if-bg-1);
   --color-border: #303030;
   --color-destination-border: #30352b;
   --font-sans: Inter;
