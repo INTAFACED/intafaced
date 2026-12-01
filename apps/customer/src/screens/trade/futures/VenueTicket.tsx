@@ -581,7 +581,10 @@ export function Ticket({
       }
       const total = canonical(order.filled);
       setAwaiting(due.resting ? { ...awaiting, covered: total } : null);
-      if (!(await attach(awaiting.entry, awaiting.legs, due.size, null, total))) setAwaiting(null);
+      if (await attach(awaiting.entry, awaiting.legs, due.size, null, total)) return;
+      setAwaiting(null);
+      const covered = canonical(awaiting.covered);
+      if (due.resting) setAttached((now) => (now?.state === 'failed' ? { ...now, unprotected: { covered, total } } : now));
     },
     () => VENUE_POLL_MS,
   );
@@ -1129,6 +1132,8 @@ type Attached =
       filled: string;
       set: Array<'take_profit' | 'stop_loss'>;
       refusal: { message: string; code: string | null };
+      /** Set when the refusal stopped the wait while the entry still rests: what both exits cover of what it filled. */
+      unprotected?: { covered: string; total: string };
     };
 
 /** What became of the take profit and stop loss attached to an entry order. */
@@ -1157,6 +1162,7 @@ function AttachedLine({ attached }: { attached: Attached }) {
       <div ref={reveal} role="alert" className="lt-callout lt-callout-bad" data-testid="venue-attached-failed">
         {attached.set.length > 0 ? <p>{setWords(attached.set, attached.filled)}</p> : null}
         <p>{t('Attach failed', { kind: t(`kind_${attached.kind}`).toLowerCase(), detail: attached.refusal.message })}</p>
+        {attached.unprotected ? <p>{t('Attach later unprotected', attached.unprotected)}</p> : null}
         {attached.refusal.code ? <p className="lt-quiet">{t('Code', { code: attached.refusal.code })}</p> : null}
       </div>
     );
