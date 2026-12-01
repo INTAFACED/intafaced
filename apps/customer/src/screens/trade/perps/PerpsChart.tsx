@@ -101,15 +101,13 @@ export function PerpsChart({
         {last ? displayAmount(last.price) : t('No print')}
       </span>
       {change ? (
-        <span
-          className="pdc-change lt-num lt-signed"
-          data-direction={change.direction}
-          title={t('Change name')}
-          data-testid="perps-chart-change"
-        >
-          {change.pct === null
-            ? t('Change no pct', { diff: signed(change.diff), since })
-            : t('Change', { diff: signed(change.diff), pct: signed(change.pct), since })}
+        <span className="pdc-change lt-signed" data-direction={change.direction} title={t('Change name')} data-testid="perps-chart-change">
+          <span className="lt-num">
+            {change.pct === null
+              ? t('Change no pct', { diff: signed(change.diff) })
+              : t('Change', { diff: signed(change.diff), pct: signed(change.pct) })}
+          </span>{' '}
+          <span className="pdc-since">{t('Since', { time: since })}</span>
         </span>
       ) : null}
       <TestMark test={test} />
