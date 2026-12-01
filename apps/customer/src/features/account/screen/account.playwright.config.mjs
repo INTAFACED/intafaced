@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.ACCOUNT_HARNESS_PORT ?? 4351);
 
-// Runs the Account screen in a bare harness page with a mocked API. No real service is contacted.
+// Runs the Account screen in a bare harness page with a mocked API, no real service; CI: customer-money-browser.yml.
 //   pnpm exec playwright test --config apps/customer/src/features/account/screen/account.playwright.config.mjs
 // Screenshots go to ACCOUNT_SHOTS (outside the repo; reference images are never committed).
 export default defineConfig({

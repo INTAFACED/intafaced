@@ -153,8 +153,9 @@ describe('trade price chart settings (the perp desk’s, held with the account)'
     createChart.mockImplementationOnce(() => chart);
     await mount([BAR], { ...ALL, priceScale: false, timeScale: false, logScale: true, gridLines: false });
     expect(applied).toHaveBeenLastCalledWith({
+      crosshair: { mode: 0 },
       rightPriceScale: { visible: false, mode: 1 },
-      timeScale: { visible: false },
+      timeScale: { visible: false, rightBarStaysOnScroll: false },
       grid: { vertLines: { visible: false }, horzLines: { visible: false } },
     });
   });

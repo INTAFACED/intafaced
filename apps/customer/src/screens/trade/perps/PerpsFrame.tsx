@@ -250,6 +250,15 @@ function LayoutTabs({
   const [renaming, setRenaming] = useState<PerpLayout | null>(null);
   const [deleting, setDeleting] = useState<PerpLayout | null>(null);
   const popover = useId();
+  const add = useRef<HTMLButtonElement | null>(null);
+  useEventListener<KeyboardEvent>(typeof window === 'undefined' || !adding ? null : window, 'keydown', (e) => {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    e.preventDefault();
+    const box = document.getElementById(popover);
+    const inside = box !== null && e.composedPath().includes(box);
+    setAdding(false);
+    if (inside) add.current?.focus();
+  });
   return (
     <div className="pd-layouts">
       <nav className="pd-tabs" aria-label={t('Layouts')} data-testid="perps-layouts">
@@ -291,6 +300,7 @@ function LayoutTabs({
       </nav>
       <div className="pd-add">
         <Button
+          ref={add}
           tone="quiet"
           size="sm"
           aria-label={t('New layout key')}
@@ -303,16 +313,7 @@ function LayoutTabs({
           <Plus aria-hidden="true" />
         </Button>
         {adding ? (
-          <div
-            id={popover}
-            className="pd-presets"
-            role="dialog"
-            aria-label={t('New layout')}
-            data-testid="perps-presets"
-            onKeyDown={(e) => {
-              if (e.key === 'Escape') setAdding(false);
-            }}
-          >
+          <div id={popover} className="pd-presets" role="dialog" aria-label={t('New layout')} data-testid="perps-presets">
             <Button tone="quiet" className="pd-preset" onClick={() => create('scratch')} data-testid="perps-preset-scratch">
               <span className="pd-preset-title">{t('Start from scratch')}</span>
               <PresetArt desk={startFrom('scratch', markets)} />
@@ -501,7 +502,7 @@ const COLOUR_NUMBER: Record<DeskLinkColour, 1 | 2 | 3 | 4> = { green: 1, blue: 2
  */
 function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openAlert, panel }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
-  const chartView = useChartView();
+  const chartView = useChartView(panel.id);
   const name = usePanelName(desk, panel);
   const shownContext = marketOf(desk, panel, deskMarket);
   const shown = parts.perps.find((m) => m.symbol === shownContext.symbol) ?? parts.market;

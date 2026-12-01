@@ -11,7 +11,7 @@ import { VenueFuturesDesk, type DeskParts } from './VenueFuturesDesk';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const { ASOF, mockState, preview, bestPrices, run } = vi.hoisted(() => ({
+const { ASOF, mockState, preview, bestPrices, run, holdInView } = vi.hoisted(() => ({
   ASOF: '2026-11-25T00:00:00Z',
   mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] } as {
     markets: VenueMarket[];
@@ -22,7 +22,11 @@ const { ASOF, mockState, preview, bestPrices, run } = vi.hoisted(() => ({
   preview: vi.fn(),
   bestPrices: vi.fn(),
   run: vi.fn(),
+  holdInView: vi.fn(() => () => {}),
 }));
+
+// Bringing the ticket into view holds it there while the desk above it loads: every path to the ticket uses it.
+vi.mock('../../../shared/hold-in-view', () => ({ holdInView }));
 
 // ETH-PERP's book sits far from BTC-PERP's, so a worst price carried over from the other contract shows.
 const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
@@ -121,6 +125,7 @@ beforeEach(() => {
   mockState.unpolled = [];
   preview.mockReset();
   run.mockReset();
+  holdInView.mockClear();
   // The review reads the best price fresh: here it answers as the poll does.
   bestPrices.mockReset();
   bestPrices.mockImplementation(async (symbol: string) => ({
@@ -257,6 +262,19 @@ describe('Long and Short on a second chart’s book, on another market', () => {
     expect(preview).not.toHaveBeenCalled();
     expect(review()).toBeNull();
     expect(run).not.toHaveBeenCalled();
+  });
+
+  // A single smooth scroll aims once; a panel that finishes loading above the ticket pushes it back below the screen.
+  it('Long on ETH-PERP’s book holds the ticket in view, as the desk’s own Long does', async () => {
+    mockState.markets = [BTC, ETH];
+    render();
+    await act(async () => {
+      layersOn(ETH).toTicket('buy', { size: '0.04' });
+    });
+    expect(holdInView).toHaveBeenCalledTimes(1);
+    const held = (holdInView.mock.calls[0] as unknown[])[0];
+    expect(held).toBeInstanceOf(HTMLElement);
+    expect((held as HTMLElement).contains(ticket())).toBe(true);
   });
 
   it('a price picked on ETH-PERP’s ladder reviews a limit order on ETH-PERP, not on the desk’s BTC-PERP', async () => {

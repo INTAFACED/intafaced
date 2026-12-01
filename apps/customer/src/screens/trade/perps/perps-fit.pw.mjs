@@ -339,55 +339,60 @@ test('desk at 1440x900: the market search popup shows its box, chips and results
 
 // S10: + beside the layout tabs opens the new-layout chooser, drawn whole over the desk: Start from scratch and
 // each template lie inside the window, the point at each one's centre hits that option (nothing clips it or lies on
-// it), and a real pointer click on a template adds and shows its layout.
-test('desk at 1440x900: + opens the new-layout chooser over the desk, every option seen and clickable', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await prepareDemoPage(page, {
-    signedIn: true,
-    node: node.url,
-    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
-  });
-  await page.goto('/trade/perps');
-  await connectDemoWallet(page, { signedIn: true });
-  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
-
-  const add = page.getByTestId('perps-layout-add');
-  await add.click();
-  await expect(add).toHaveAttribute('aria-expanded', 'true');
-  const chooser = page.getByRole('dialog', { name: 'New layout' });
-  await expect(chooser).toBeVisible();
-  const options = ['perps-preset-scratch', 'perps-preset-trade', 'perps-preset-chart-focus', 'perps-preset-two-charts'];
-  const seen = await page.evaluate((ids) => {
-    return ids.map((id) => {
-      const el = document.querySelector(`[data-testid="${id}"]`);
-      const r = el.getBoundingClientRect();
-      const x = r.left + r.width / 2;
-      const y = r.top + r.height / 2;
-      const hit = document.elementFromPoint(x, y);
-      return {
-        id,
-        top: r.top,
-        bottom: r.bottom,
-        left: r.left,
-        right: r.right,
-        hits: !!hit && el.contains(hit),
-        hit: hit?.outerHTML.slice(0, 120),
-      };
+// it), and a real pointer click on a template adds and shows its layout. On a 390x844 phone + sits at the bar's end
+// edge, so the chooser must still open whole inside the window.
+for (const { width, height } of [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+])
+  test(`desk at ${width}x${height}: + opens the new-layout chooser over the desk, every option seen and clickable`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await prepareDemoPage(page, {
+      signedIn: true,
+      node: node.url,
+      refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
     });
-  }, options);
-  for (const one of seen) {
-    expect(one.hits, `${one.id} is the element at its own centre: ${JSON.stringify(one)}`).toBe(true);
-    expect(one.top, one.id).toBeGreaterThanOrEqual(0);
-    expect(one.bottom, one.id).toBeLessThanOrEqual(900 + 0.5);
-    expect(one.left, one.id).toBeGreaterThanOrEqual(0);
-    expect(one.right, one.id).toBeLessThanOrEqual(1440 + 0.5);
-  }
-  await expect(chooser.getByRole('button', { name: /Start from scratch/ })).toBeVisible();
-  await page.getByTestId('perps-preset-two-charts').click({ timeout: 5_000 });
-  await expect(chooser).toHaveCount(0);
-  const layouts = page.getByRole('navigation', { name: 'Layouts' });
-  await expect(layouts.getByRole('button', { name: 'Two charts 2', exact: true })).toHaveAttribute('aria-current', 'true');
-});
+    await page.goto('/trade/perps');
+    await connectDemoWallet(page, { signedIn: true });
+    await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+    const add = page.getByTestId('perps-layout-add');
+    await add.click();
+    await expect(add).toHaveAttribute('aria-expanded', 'true');
+    const chooser = page.getByRole('dialog', { name: 'New layout' });
+    await expect(chooser).toBeVisible();
+    const options = ['perps-preset-scratch', 'perps-preset-trade', 'perps-preset-chart-focus', 'perps-preset-two-charts'];
+    const seen = await page.evaluate((ids) => {
+      return ids.map((id) => {
+        const el = document.querySelector(`[data-testid="${id}"]`);
+        const r = el.getBoundingClientRect();
+        const x = r.left + r.width / 2;
+        const y = r.top + r.height / 2;
+        const hit = document.elementFromPoint(x, y);
+        return {
+          id,
+          top: r.top,
+          bottom: r.bottom,
+          left: r.left,
+          right: r.right,
+          hits: !!hit && el.contains(hit),
+          hit: hit?.outerHTML.slice(0, 120),
+        };
+      });
+    }, options);
+    for (const one of seen) {
+      expect(one.hits, `${one.id} is the element at its own centre: ${JSON.stringify(one)}`).toBe(true);
+      expect(one.top, one.id).toBeGreaterThanOrEqual(0);
+      expect(one.bottom, one.id).toBeLessThanOrEqual(height + 0.5);
+      expect(one.left, one.id).toBeGreaterThanOrEqual(0);
+      expect(one.right, one.id).toBeLessThanOrEqual(width + 0.5);
+    }
+    await expect(chooser.getByRole('button', { name: /Start from scratch/ })).toBeVisible();
+    await page.getByTestId('perps-preset-two-charts').click({ timeout: 5_000 });
+    await expect(chooser).toHaveCount(0);
+    const layouts = page.getByRole('navigation', { name: 'Layouts' });
+    await expect(layouts.getByRole('button', { name: 'Two charts 2', exact: true })).toHaveAttribute('aria-current', 'true');
+  });
 
 // The positions panel at a 1440x900 computer, as the desk opens: the open position's close controls (its percentage
 // field and its Close key) lie wholly inside the positions table's visible box, with nothing scrolled sideways.
@@ -454,4 +459,154 @@ test('desk at 390x844: a position card keeps its percentage field and its Close 
   // Side by side: the key starts after the field ends, and the two overlap in height.
   expect(key.x, JSON.stringify({ field, key })).toBeGreaterThanOrEqual(field.x + field.width - 0.5);
   expect(Math.min(field.y + field.height, key.y + key.height) - Math.max(field.y, key.y)).toBeGreaterThan(0);
+});
+
+// The account panel (intafaced issue 12294): the account key in the desk's bar opens the whole panel inside the window,
+// its Venue account heading, its close key and what it says lying wholly on screen and being what a pointer hits there.
+// On a 390x844 phone the account key sits mid-bar, so a panel hung from its end edge ran 62px past the window's start;
+// before a wallet is connected the panel says to connect one, and with one it shows the equity. The docked computer
+// desk keeps its panel under the key.
+for (const { width, height, wallet } of [
+  { width: 390, height: 844, wallet: false },
+  { width: 390, height: 844, wallet: true },
+  { width: 1440, height: 900, wallet: true },
+])
+  test(`desk at ${width}x${height}${wallet ? '' : ' before a wallet is connected'}: the account key opens the whole account panel inside the window`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await prepareDemoPage(page, {
+      signedIn: true,
+      node: node.url,
+      refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+    });
+    await page.goto('/trade/perps');
+    if (wallet) await connectDemoWallet(page, { signedIn: true });
+    await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+    await page.getByTestId('perps-account-chip').click({ timeout: 5_000 });
+    const panel = page.getByRole('dialog', { name: 'Venue account' });
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole('heading', { name: /Venue account/ })).toBeVisible();
+    if (!wallet) await expect(panel).toContainText('Connect the wallet your venue account belongs to, and its equity shows here.');
+
+    const seen = await panel.evaluate((box) => {
+      const parts = [
+        box,
+        box.querySelector('.pdx-title'),
+        box.querySelector('.pdx-head button'),
+        box.querySelector('.pdx-note, .pdx-body'),
+      ];
+      return parts.map((el, i) => {
+        el.scrollIntoView({ block: 'nearest' });
+        const r = el.getBoundingClientRect();
+        const at = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 8));
+        return {
+          id: ['panel', 'heading', 'close', 'words'][i],
+          top: r.top,
+          bottom: r.bottom,
+          left: r.left,
+          right: r.right,
+          hits: el === at || el.contains(at),
+        };
+      });
+    });
+    for (const one of seen) {
+      expect(one.hits, `${one.id} is the element at its own centre: ${JSON.stringify(one)}`).toBe(true);
+      expect(one.left, `${one.id}: ${JSON.stringify(one)}`).toBeGreaterThanOrEqual(0);
+      expect(one.right, `${one.id}: ${JSON.stringify(one)}`).toBeLessThanOrEqual(width + 0.5);
+      expect(one.top, `${one.id}: ${JSON.stringify(one)}`).toBeGreaterThanOrEqual(0);
+      expect(one.bottom, `${one.id}: ${JSON.stringify(one)}`).toBeLessThanOrEqual(height + 0.5);
+    }
+    await panel.getByRole('button', { name: 'Close' }).click({ timeout: 5_000 });
+    await expect(panel).toHaveCount(0);
+  });
+
+/** The demo venue's own listing and market states, each perpetual's entry copied under TEST symbols to make `total`. */
+async function listMorePerps(page, total) {
+  const widen = (list) => {
+    const perps = list.filter((m) => m.kind === 'perpetual');
+    const extra = Array.from({ length: Math.max(0, total - perps.length) }, (_, i) => {
+      const base = `TST${String(i + 1).padStart(2, '0')}`;
+      return { ...perps[i % perps.length], symbol: `${base}-PERP`, baseAsset: base };
+    });
+    return [...list, ...extra];
+  };
+  for (const [path, at] of [
+    ['/api/v1/venue/markets', (json, f) => ({ ...json, value: f(json.value) })],
+    ['/api/v1/venue/market-states', (json, f) => ({ ...json, value: { ...json.value, markets: f(json.value.markets) } })],
+  ])
+    await page.route(
+      (url) => url.pathname === path,
+      (route) => {
+        const r = route.request();
+        const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+        return route.fulfill({ status: answer.status, contentType: 'application/json', body: JSON.stringify(at(answer.json, widen)) });
+      },
+    );
+}
+
+// The default desk's Markets panel at a computer, with more perpetuals listed than it shows at once: every perpetual a
+// distinct numbered row, "+ Add" below the list and the venue's information below that, no text drawn over other text.
+test('desk at 1440x900: the Markets rows, + Add and the venue information are drawn apart', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await listMorePerps(page, 16);
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const panel = page.getByTestId('perps-markets');
+  const grid = panel.getByRole('grid', { name: 'Markets' });
+  const rows = grid.getByRole('row').filter({ has: page.getByRole('gridcell') });
+  await expect(rows.first()).toBeVisible();
+  const count = await rows.count();
+  expect(count, 'every perpetual listed is a row').toBe(16);
+  for (let i = 0; i < count; i++) await expect(rows.nth(i).getByRole('gridcell').first()).toHaveText(String(i + 1));
+
+  const add = panel.getByTestId('perps-watchlist-add');
+  const list = await panel.getByTestId('venue-contract-list').boundingBox();
+  const addBox = await add.boundingBox();
+  expect(addBox.y, '+ Add starts below the list').toBeGreaterThanOrEqual(list.y + list.height - 0.5);
+  // Each row, as far as it is painted (cut to every box that scrolls or clips it), lies clear of "+ Add" and of
+  // everything after the markets column: the venue's information.
+  const crossings = await panel.evaluate((root) => {
+    const column = root.querySelector('[data-testid="perps-watchlist"]');
+    const painted = (el) => {
+      let r = el.getBoundingClientRect();
+      let box = { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        const c = getComputedStyle(a);
+        if (c.overflowX === 'visible' && c.overflowY === 'visible') continue;
+        r = a.getBoundingClientRect();
+        box = {
+          top: Math.max(box.top, r.top),
+          bottom: Math.min(box.bottom, r.bottom),
+          left: Math.max(box.left, r.left),
+          right: Math.min(box.right, r.right),
+        };
+      }
+      return box.bottom - box.top > 1 && box.right - box.left > 1 ? box : null;
+    };
+    const others = [column.querySelector('[data-testid="perps-watchlist-add"]')];
+    for (let next = column.nextElementSibling; next; next = next.nextElementSibling) others.push(next);
+    const found = [];
+    for (const row of column.querySelectorAll('tbody tr')) {
+      const a = painted(row);
+      if (!a) continue;
+      for (const other of others) {
+        const b = painted(other);
+        if (!b) continue;
+        const across = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (across > 1 && down > 1) found.push(`${row.textContent.trim().slice(0, 20)} × ${other.textContent.trim().slice(0, 30)}`);
+      }
+    }
+    return found;
+  });
+  expect(crossings, 'a Markets row drawn over + Add or the venue information').toEqual([]);
 });

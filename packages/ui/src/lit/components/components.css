@@ -972,14 +972,15 @@
   background: var(--lit-accent);
 }
 
-/* Buttons for a desk: Buy and Sell in the market's colours, and the dense size. */
+/* Buttons for a desk: Buy and Sell in the market's colours, each label in the page's ink so it holds 4.5:1 on its fill
+   (intafaced issue 12164), and the dense size. */
 .lit-button[data-tone='up'] {
   background: var(--lit-up);
   color: var(--lit-page);
 }
 .lit-button[data-tone='down'] {
   background: var(--lit-down);
-  color: var(--lit-text-1);
+  color: var(--lit-page);
 }
 .lit-button[data-tone='up']:hover:not(:disabled, [aria-disabled='true']) {
   background: color-mix(in srgb, var(--lit-up) 88%, var(--lit-text-1));
@@ -2049,9 +2050,20 @@ a.lt-mover:hover {
 /* On a phone a market stays one row, the way exchanges list them: its name at the start, the price over its 24h change
    at the end; the line, volume and row action step aside (the row itself opens the market). The name gives way (its
    words end in an ellipsis) and the figures keep their width, so even at 200% text nothing draws over anything. */
+/* The sort keys a sortable table keeps for a phone, where its header row (and its sort buttons) step aside. */
+.lt-market-sorts {
+  display: none;
+}
+.lt-market-sorts button {
+  gap: 0.25rem;
+}
 @container room (max-width: 599px) {
   .lt-market-table .lt-table thead {
     display: none;
+  }
+  .lt-market-sorts {
+    display: flex;
+    padding-block: 0.5rem;
   }
   .lt-market-table .lt-table tr {
     display: grid;

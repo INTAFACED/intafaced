@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { VenueFuturesDesk, type DeskParts } from '../futures/VenueFuturesDesk';
 import { useTradingKeys } from './trading-keys';
+import { DeskViewProvider } from '../futures/desk-view';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -200,11 +201,21 @@ function render() {
   const mounted = root;
   // The desk's frame as /trade/perps wires it (PerpsFrame): the trading keys on the window, the totals and the ticket.
   const frame = (p: DeskParts) => <Frame parts={p} />;
-  act(() => mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />));
+  // As /trade/perps draws it (perps/index.tsx): its own desk ticket.
+  act(() =>
+    mounted.render(
+      <DeskViewProvider value={{ hideBalances: false, orders: {}, perpDeskTicketBeforeCutover: true }}>
+        <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />
+      </DeskViewProvider>,
+    ),
+  );
 }
 
 const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
-const field = (label: string) => ticket().querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+const field = (label: string) => {
+  const named = [...ticket().querySelectorAll('label')].find((l) => l.textContent?.trim() === label)!;
+  return document.getElementById(named.htmlFor) as HTMLInputElement;
+};
 const size = () => field('Size (BTC)');
 const button = (scope: ParentNode, text: string) =>
   [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text);
@@ -304,6 +315,7 @@ describe('the perp desk’s trading keys fill the ticket and open its review, ne
     render();
     await key('KeyQ', { shift: true });
     expect(document.activeElement).toBe(size());
+    expect(size().dataset.testid).toBe('perps-ticket-size');
     expect(preview).not.toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
   });

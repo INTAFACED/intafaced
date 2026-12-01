@@ -2815,3 +2815,225 @@ fn trade_a_futures_funding_with_the_custody_layer_off_is_refused() {
     );
     assert_eq!(k.rows(&format!("futures.funding:{FUNDING_ID}")), 0);
 }
+
+// ── svc-trade's spot holds: a call's attribution, and the token buyback's hold ─────────────────────────────────────
+
+const SPOT_SESSION: &str = "6c6d6e6f-7071-4273-8475-767778797a7b";
+const BUYBACK_ORDER: &str = "5a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
+
+fn attributed(mut body: Json, session: Option<&str>, api_key: Option<&str>) -> Json {
+    let id = |v: Option<&str>| v.map_or(Json::Null, Json::str);
+    if let Json::Object(fields) = &mut body {
+        fields.push((
+            "attribution".to_owned(),
+            Json::obj([("sessionId", id(session)), ("apiKeyId", id(api_key))]),
+        ));
+    }
+    body
+}
+
+fn buyback_hold(amount: &str) -> Json {
+    call(
+        "buybackOrderHold",
+        Json::obj([
+            ("orderId", Json::str(BUYBACK_ORDER)),
+            ("quoteAsset", Json::str("USDT")),
+            ("amount", Json::str(amount)),
+        ]),
+    )
+}
+
+fn buyback_release(amount: &str, sequence: f64) -> Json {
+    call(
+        "buybackOrderHoldRelease",
+        Json::obj([
+            ("orderId", Json::str(BUYBACK_ORDER)),
+            ("quoteAsset", Json::str("USDT")),
+            ("amount", Json::str(amount)),
+            ("sequence", Json::Number(sequence)),
+        ]),
+    )
+}
+
+#[test]
+fn trade_a_spot_hold_names_who_placed_it_in_the_meta_and_a_hold_posted_raw_before_is_the_same_booking()
+ {
+    let Some((_db, k)) = quote_door(true) else {
+        return;
+    };
+    let taker_usdt = quote_account("user", QUOTE_TAKER, "USDT", "");
+    let taker_hold = quote_account("user", QUOTE_TAKER, "USDT", TAKER_ORDER);
+    seed_quote(
+        &k,
+        "deposit:test:spot-taker",
+        taker_usdt.clone(),
+        "USDT",
+        "100",
+    );
+    let key = format!("order.hold:{TAKER_ORDER}");
+    // The hold as svc-trade posted it raw before the door took it: the recipe's post with both ids stamped in its meta.
+    let raw = Json::obj([
+        ("idempotencyKey", Json::str(key.clone())),
+        ("module", Json::str("trade")),
+        ("reason", Json::str("order.hold")),
+        (
+            "meta",
+            Json::obj([
+                ("orderId", Json::str(TAKER_ORDER)),
+                ("sessionId", Json::str(SPOT_SESSION)),
+                ("apiKeyId", Json::Null),
+            ]),
+        ),
+        (
+            "entries",
+            Json::Array(vec![
+                Json::obj([
+                    ("account", taker_usdt.clone()),
+                    ("direction", Json::str("credit")),
+                    ("amount", Json::str("40")),
+                ]),
+                Json::obj([
+                    ("account", taker_hold.clone()),
+                    ("direction", Json::str("debit")),
+                    ("amount", Json::str("40")),
+                ]),
+            ]),
+        ),
+    ]);
+    let first = booked(k.keyed("svc-trade", "/trpc/post", &raw));
+    // The same hold through the door, named by the same session: the same transaction, nothing booked twice.
+    let door_call = attributed(customer_hold("40"), Some(SPOT_SESSION), None);
+    let again = booked(trade(&k, &door_call));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&key), 1);
+    let (_, meta) = k.tx(&key).unwrap();
+    assert_eq!(meta.get("sessionId"), Some(&Json::str(SPOT_SESSION)));
+    assert_eq!(meta.get("apiKeyId"), Some(&Json::Null));
+    assert_eq!(meta.get("orderId"), Some(&Json::str(TAKER_ORDER)));
+    assert_eq!(
+        (k.bal(&taker_usdt), k.bal(&taker_hold)),
+        ("60".to_owned(), "40".to_owned())
+    );
+    // The ledger judges a repeat by its legs, not its meta: another stamp under the same key answers the first
+    // transaction, and the book keeps the first stamp.
+    let other = booked(trade(
+        &k,
+        &attributed(customer_hold("40"), None, Some("api-key-1")),
+    ));
+    assert_eq!(s(&first, "txId"), s(&other, "txId"));
+    let (_, meta) = k.tx(&key).unwrap();
+    assert_eq!(meta.get("sessionId"), Some(&Json::str(SPOT_SESSION)));
+    // Other legs under the same key are refused 409; the first booking stands.
+    let (status, body) = trade(
+        &k,
+        &attributed(customer_hold("41"), Some(SPOT_SESSION), None),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (409, Some(IDEMPOTENCY_CONFLICT)),
+        "{}",
+        body.compact()
+    );
+    // An attribution that names neither id never reaches the book.
+    let (status, body) = trade(&k, &attributed(customer_hold("40"), None, None));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(POST_RECIPE_INPUT_INVALID)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&key), 1);
+    assert_eq!(k.bal(&taker_hold), "40");
+}
+
+#[test]
+fn trade_a_buyback_hold_and_release_book_once_with_the_custody_layer_off_and_a_short_engine_or_hold_is_refused()
+ {
+    let Some((_db, k)) = quote_door(false) else {
+        return;
+    };
+    let engine = quote_account("house", "rewards-engine", "USDT", "");
+    let hold = Json::obj([
+        ("ownerType", Json::str("house")),
+        ("ownerId", Json::str("rewards-engine")),
+        ("assetId", Json::str("USDT")),
+        ("kind", Json::str("hold")),
+        ("purpose", Json::str(format!("order:{BUYBACK_ORDER}"))),
+    ]);
+    seed_quote(
+        &k,
+        "deposit:test:buyback-engine",
+        engine.clone(),
+        "USDT",
+        "50",
+    );
+    let hold_key = format!("order.hold.buyback:{BUYBACK_ORDER}");
+    // More than the engine holds is refused, with nothing booked.
+    let (status, body) = trade(
+        &k,
+        &attributed(
+            buyback_hold("50.000000000000000001"),
+            None,
+            Some("house-buyback"),
+        ),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&hold_key), 0);
+    // It is our own money: it books with the custody layer off, once, its key and house key id on the book.
+    let held = attributed(buyback_hold("50"), None, Some("house-buyback"));
+    let first = booked(trade(&k, &held));
+    let again = booked(trade(&k, &held));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&hold_key), 1);
+    let (_, meta) = k.tx(&hold_key).unwrap();
+    assert_eq!(meta.get("house"), Some(&Json::str("buyback")));
+    assert_eq!(meta.get("apiKeyId"), Some(&Json::str("house-buyback")));
+    assert_eq!(meta.get("sessionId"), Some(&Json::Null));
+    // The unfilled remainder goes back once; a release past what the hold still holds is refused.
+    let release = attributed(buyback_release("12.5", 0.0), None, Some("house-buyback"));
+    booked(trade(&k, &release));
+    booked(trade(&k, &release));
+    assert_eq!(
+        k.rows(&format!("order.release.buyback:{BUYBACK_ORDER}:0")),
+        1
+    );
+    let (status, body) = trade(&k, &buyback_release("37.500000000000000001", 1.0));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(
+        k.rows(&format!("order.release.buyback:{BUYBACK_ORDER}:1")),
+        0
+    );
+    assert_eq!(
+        (k.bal(&engine), k.bal(&hold)),
+        ("12.5".to_owned(), "37.5".to_owned())
+    );
+    // A customer's spot hold moves a customer balance: refused 412 with the layer off.
+    let (status, body) = trade(
+        &k,
+        &attributed(customer_hold("1"), Some(SPOT_SESSION), None),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (412, Some(CUSTODY_LAYER_OFF)),
+        "{}",
+        body.compact()
+    );
+    // svc-market holds no grant for the buyback.
+    let (status, body) = market(&k, &buyback_hold("1"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}

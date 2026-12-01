@@ -109,6 +109,15 @@
   }
 }
 
+/* The positions' cells take a quarter-rem each side, the markets column's spacing (issue 12263), so with the chart and
+   positions at 12 of the desk's 24 columns a position's Close key still shows with nothing scrolled at 1440px (issue
+   12286). The table's width only: a phone's stacked card keeps its own spacing. */
+@container room (min-width: 600px) {
+  .pd-blotter [data-testid='venue-positions'] .lt-table :is(th, td) {
+    padding-inline: 0.25rem;
+  }
+}
+
 /* An empty list: one icon, one sentence and one small key, centred in the tab. */
 .pd-empty {
   display: flex;
