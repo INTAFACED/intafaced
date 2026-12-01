@@ -220,7 +220,7 @@ test('desk at 1440x900: the markets column shows Market, Mark, Funding and Open 
   await expect(table.getByRole('row').nth(1)).toBeVisible();
   // The live figures are drawn: the widths below are measured with them in the rows.
   await expect(table.getByRole('row').filter({ hasText: 'BTC-PERP' })).toContainText('59,990');
-  await expect(table.getByRole('row').filter({ hasText: 'ETH-PERP' })).toContainText('612345.8');
+  await expect(table.getByRole('row').filter({ hasText: 'ETH-PERP' })).toContainText('612,345.8');
   await expect(table.getByRole('row').filter({ hasText: 'XDEV-PERP' })).toContainText('11');
 
   const heads = await markets.evaluate((column) => {
