@@ -1,5 +1,5 @@
 // volt-room: /wallet/embedded
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Tag } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
@@ -11,6 +11,7 @@ import {
   type ProtocolEmbeddedWalletRecord,
 } from '@intafaced/contracts/protocol-embedded-wallet';
 import type { ApiResult } from '../../../shared/api';
+import { useTimeout } from '../../../shared/outside';
 import { useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { createVenueWalletApi, type VenueConnection } from '../venue-wallet/venue-wallet-api';
@@ -148,13 +149,8 @@ export function EmbeddedWalletRoom() {
   // the service refuses on its own either way.
   const [clock, setClock] = useState(() => Date.now());
   const expiresAt = connection ? Date.parse(connection.expiresAt) : null;
-  useEffect(() => {
-    if (expiresAt === null) return;
-    const left = expiresAt - clock;
-    if (left <= 0) return;
-    const timer = setTimeout(() => setClock(Date.now()), Math.min(left + 250, 2_000_000_000));
-    return () => clearTimeout(timer);
-  }, [expiresAt, clock]);
+  const left = expiresAt === null ? 0 : expiresAt - clock;
+  useTimeout(() => setClock(Date.now()), left > 0 ? Math.min(left + 250, 2_000_000_000) : null, `${expiresAt}:${clock}`);
   const live = connection !== null && connection.status === 'live' && expiresAt !== null && expiresAt > clock;
 
   /** One flight at a time: a second press while the first has no answer does nothing. */

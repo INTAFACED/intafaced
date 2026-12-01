@@ -1,4 +1,4 @@
-import { Component, Suspense, lazy, useEffect, type MouseEvent, type ReactNode } from 'react';
+import { Component, Suspense, lazy, type MouseEvent, type ReactNode } from 'react';
 import { Page, EmptyState, Button } from '../shared/ui';
 import { RoomLoading } from './RoomLoading';
 import { deskPairLabel, findRoom, resolveAlias, roomTitle, type Room } from './navigation';
@@ -10,7 +10,9 @@ import { ApplyView } from '../features/account/View';
 import { AccountViewSync } from '../features/account/ViewSync';
 import { appCopy } from './app-copy';
 import { useKeepKeyboardFocusVisible } from '../shared/keyboard-focus';
-import { useCustomerRoomArrival } from './room-arrival';
+import { useCustomerRoomArrival } from '../shared/room-arrival';
+import { useWhenSet } from '../shared/outside';
+import { useDocumentTitle } from '../shared/document-title';
 import { hiddenFeatureFor, isDevBuild, type Feature } from './feature-registry';
 import { betaHides } from './beta-volt';
 import { BetaNotInVolt } from './BetaNotInVolt';
@@ -113,31 +115,25 @@ export function App() {
   const redirectTo = room?.alias ? resolveAlias(room, path, search) : path === '/' && session ? '/home' : undefined;
   useCustomerRoomArrival(path, devFeatures || !room || !['public', 'team', 'web3'].includes(room.area), Boolean(redirectTo));
   const teamHref = room?.area === 'team' ? teamConsoleHref(current, import.meta.env.VITE_TEAM_URL, import.meta.env.DEV) : undefined;
-  useEffect(() => {
-    if (redirectTo) navigate(redirectTo + location.hash, true);
-  }, [redirectTo]);
+  useWhenSet(redirectTo ?? null, (to) => navigate(to + location.hash, true));
   // The Exchange | Web3 switch returns to the last route of each shell. Public pages and the team desk belong to neither.
-  useEffect(() => {
-    if (room && !redirectTo && !['public', 'team'].includes(room.area)) rememberShellRoute(path);
-  }, [path, room, redirectTo]);
-  useEffect(() => {
-    const pair = deskPairLabel(path);
-    // Each desk market gets its own tab title ("ETH/USDT · Spot"), so several desk tabs can be told apart.
-    // A coin page is named after its coin ("BTC price"), so several coin tabs can be told apart.
-    const coin = /^\/coin\/([A-Za-z0-9]+)\/?$/.exec(path)?.[1];
-    const page = devFeatures
-      ? 'Hidden features'
-      : voltKit
-        ? 'Volt kit'
-        : pair
-          ? `${pair} · Spot`
-          : coin
-            ? t('{name} price', { name: coin.toUpperCase() })
-            : room
-              ? roomTitle(room, requestedLocale)
-              : t('Page not found');
-    document.title = `${page} · INTAFACED`;
-  }, [path, room, requestedLocale, devFeatures, voltKit]);
+  useWhenSet(room && !redirectTo && !['public', 'team'].includes(room.area) ? path : null, rememberShellRoute);
+  const pair = deskPairLabel(path);
+  // Each desk market gets its own tab title ("ETH/USDT · Spot"), so several desk tabs can be told apart.
+  // A coin page is named after its coin ("BTC price"), so several coin tabs can be told apart.
+  const coin = /^\/coin\/([A-Za-z0-9]+)\/?$/.exec(path)?.[1];
+  const page = devFeatures
+    ? 'Hidden features'
+    : voltKit
+      ? 'Volt kit'
+      : pair
+        ? `${pair} · Spot`
+        : coin
+          ? t('{name} price', { name: coin.toUpperCase() })
+          : room
+            ? roomTitle(room, requestedLocale)
+            : t('Page not found');
+  useDocumentTitle(`${page} · INTAFACED`);
   function followLink(event: MouseEvent<HTMLDivElement>) {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const anchor = event.target instanceof Element ? event.target.closest('a') : null;
@@ -165,15 +161,15 @@ export function App() {
   // Web3 frame and its rooms are two chunks that would otherwise load one after the other. A signed-out visitor to
   // a private room only sees "Sign in", so nothing is fetched for it.
   const willRender = !needsSession || Boolean(session) || restoring;
-  useEffect(() => {
-    if (!room || !willRender) return;
+  useWhenSet(room && willRender ? path : null, () => {
+    if (!room) return;
     const quiet = (load: () => Promise<unknown>) => void load().catch(() => undefined);
     if (room.screen) preloadScreen(room.screen);
     else if (room.area === 'public') quiet(loadPublic);
     else if (room.area === 'web3') [loadWeb3Shell, loadProtocol].forEach(quiet);
     else if (room.area === 'person') quiet(preloadAccountRoutes);
     if (isMerchantArea(path)) quiet(preloadMerchantChrome);
-  }, [room, path, willRender]);
+  });
   const ribbon = dev && hidden && !devFeatures && !isMerchantArea(path) ? <DevRibbon feature={hidden} /> : null;
   const fallback = <RoomLoading label={t('Opening room')} />;
   // While a room's code loads, the bar is drawn already: no page opens on bare black. A Web3 room keeps the bare

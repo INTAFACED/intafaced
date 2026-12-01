@@ -1748,3 +1748,151 @@ fn trade_a_builder_fee_earned_collected_and_swept_books_once_each_with_the_custo
         body.compact()
     );
 }
+
+/// `feeShareOwe` of `amount` on venue fill `fill` for the lead, at `bps` (`None`: the owner's rate unset), of a builder fee of
+/// `fee`.
+fn owe_share(fill: &str, fee: &str, bps: Option<f64>, amount: &str) -> Json {
+    call(
+        "feeShareOwe",
+        Json::obj([
+            ("venueId", Json::str("test-venue-sim")),
+            (
+                "venueAccount",
+                Json::str("0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+            ),
+            ("fillId", Json::str(fill)),
+            (
+                "recipient",
+                Json::obj([
+                    ("kind", Json::str("lead-trader")),
+                    ("userId", Json::str(TRADE_USER)),
+                ]),
+            ),
+            ("assetId", Json::str("USDT")),
+            ("feeEarned", Json::str(fee)),
+            (
+                "rate",
+                Json::obj([("bps", bps.map_or(Json::Null, Json::Number))]),
+            ),
+            ("amount", Json::str(amount)),
+            ("sharedSoFarOnFill", Json::str("0")),
+        ]),
+    )
+}
+
+#[test]
+fn trade_a_copy_fee_share_set_aside_and_owed_books_once_each_and_refuses_with_its_own_codes() {
+    let Some((_db, k)) = trade_door() else {
+        return;
+    };
+    let house = usdt("house", "fees:builder", "");
+    let budget = usdt("module", "trade:fee-share-budget:test-venue-sim", "");
+    let owed = usdt(
+        "module",
+        &format!("trade:fee-share-owed:lead-trader.{TRADE_USER}"),
+        "",
+    );
+    // Our builder fee of 10.25 on a copied fill, earned and collected (as `trade_a_builder_fee_...` books it).
+    booked(trade(
+        &k,
+        &call(
+            "builderFeeEarn",
+            Json::obj([
+                ("venueId", Json::str("test-venue-sim")),
+                (
+                    "venueAccount",
+                    Json::str("0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+                ),
+                ("fillId", Json::str("9001")),
+                ("assetId", Json::str("USDT")),
+                ("amount", Json::str("10.25")),
+                ("userId", Json::str(TRADE_USER)),
+            ]),
+        ),
+    ));
+    let fund = |amount: &str| {
+        call(
+            "feeShareBudgetFund",
+            Json::obj([
+                ("venueId", Json::str("test-venue-sim")),
+                ("claimId", Json::str("claim-1")),
+                ("assetId", Json::str("USDT")),
+                ("claimAmount", Json::str("10.25")),
+                ("amount", Json::str(amount)),
+            ]),
+        )
+    };
+    let fund_key = "fee-share:budget-fund:test-venue-sim:claim-1";
+    // More than the claim collected is refused with the fee share's own code, and nothing is booked.
+    let (status, body) = trade(&k, &fund("10.250000000000000001"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some("ledger.fee_share_over_claim")),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(fund_key), 0);
+    // The claim's set-aside for the lead's share books once: revenue down, the venue's budget up; a retry is the same transaction.
+    let first = booked(trade(&k, &fund("2.05")));
+    let again = booked(trade(&k, &fund("2.05")));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(fund_key), 1);
+    assert_eq!(
+        (k.bal(&house), k.bal(&budget)),
+        ("8.2".to_owned(), "2.05".to_owned())
+    );
+    // While the owner's rate is unset nothing is owed, with its own code.
+    let owe_key = format!(
+        "fee-share:builder-fee:test-venue-sim:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:9001:lead-trader:{TRADE_USER}"
+    );
+    let (status, body) = trade(&k, &owe_share("9001", "10.25", None, "2.05"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some("ledger.fee_share_rate_unset")),
+        "{}",
+        body.compact()
+    );
+    // One unit past the rate's share of the fee is refused with its own code.
+    let (status, body) = trade(
+        &k,
+        &owe_share("9001", "10.25", Some(2000.0), "2.050000000000000001"),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some("ledger.fee_share_exceeded")),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&owe_key), 0);
+    // The share at the rate exactly books once: the budget back to zero, what we owe the lead up.
+    let first = booked(trade(&k, &owe_share("9001", "10.25", Some(2000.0), "2.05")));
+    let again = booked(trade(&k, &owe_share("9001", "10.25", Some(2000.0), "2.05")));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&owe_key), 1);
+    assert_eq!(
+        (k.bal(&budget), k.bal(&owed)),
+        ("0".to_owned(), "2.05".to_owned())
+    );
+    // A share the budget cannot cover is refused by the book, and nothing is booked.
+    let (status, body) = trade(&k, &owe_share("9002", "10.25", Some(2000.0), "1"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(
+        k.rows(&format!(
+            "fee-share:builder-fee:test-venue-sim:0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:9002:lead-trader:{TRADE_USER}"
+        )),
+        0
+    );
+    // svc-market holds no grant for svc-trade's fee shares.
+    let (status, body) = k.keyed("svc-market", "/trpc/postRecipe", &fund("2.05"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}

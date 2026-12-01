@@ -325,7 +325,7 @@ export function ScreenerRoom() {
   );
 
   const toolsSlot = (
-    <div>
+    <div className="lt-stack">
       <div className="lt-stack" role="group" aria-labelledby="screener-columns">
         <span id="screener-columns" className="lt-hint">
           {t('columns')}
@@ -431,7 +431,13 @@ export function ScreenerRoom() {
             ? t('notServed')
             : t('noHistory');
     return (
-      <td key="change" data-column="change" data-state={cell.state} data-label={t('col_change', { tf: t(`tfShort_${tf}`) })}>
+      <td
+        key="change"
+        data-column="change"
+        data-align="end"
+        data-state={cell.state}
+        data-label={t('col_change', { tf: t(`tfShort_${tf}`) })}
+      >
         {text}
       </td>
     );
@@ -442,7 +448,7 @@ export function ScreenerRoom() {
     const value = { last: ticker?.last, volume: ticker?.baseVolume24h, high: ticker?.high24h, low: ticker?.low24h }[column] ?? null;
     const text = value === null ? t('noHistory') : column === 'volume' ? fmtAmount(value) : fmtPrice(value, row.market.tickSize);
     return (
-      <td key={column} data-column={column} data-label={t(`col_${column}`)}>
+      <td key={column} data-column={column} data-align="end" data-label={t(`col_${column}`)}>
         {text}
       </td>
     );
@@ -454,7 +460,7 @@ export function ScreenerRoom() {
         <tr>
           <th scope="col">{t('col_symbol')}</th>
           {shown.map((column) => (
-            <th key={column} scope="col">
+            <th key={column} scope="col" data-align="end">
               {column === 'change' ? t('col_change', { tf: t(`tfShort_${tf}`) }) : t(`col_${column}`)}
             </th>
           ))}

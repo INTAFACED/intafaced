@@ -178,7 +178,7 @@ export function RecordStamp({ userId }: { userId: string }) {
           ? 'The watermark is up to 256 characters with no spaces, exactly as the service reported it.'
           : null;
   const action: ControlAction = {
-    heading: 'Record a stamp',
+    heading: `Record the ${SERVICE_LABEL[service] ?? service} stamp`,
     submitLabel: 'Ask a second founder to approve this stamp',
     needsReason: false,
     reasonLabel: '',

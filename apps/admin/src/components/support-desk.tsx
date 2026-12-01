@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { useEventListener } from '@/lib/hooks/use-outside';
+import { useResource } from '@/lib/hooks/use-resource';
 import { Chip } from '@/components/chip';
 import { shortId } from '@/lib/desk/desk-model';
 import { orderIdsIn, venueOrderIdsIn } from '@/lib/trade-ops/order-read';
@@ -532,20 +534,19 @@ export function SupportDesk({
     setArming(false);
   }, []);
 
-  useEffect(() => {
-    if (openTicketId) open(openTicketId);
-  }, [openTicketId, open]);
+  useResource(
+    async () => {
+      if (openTicketId) open(openTicketId);
+    },
+    `support-open:${openTicketId ?? ''}`,
+  );
 
   // Back and Forward move between requests: the open request is always the one the address names.
-  useEffect(() => {
-    const follow = () => {
-      const id = addressTicketId(window.location.pathname);
-      if (id) open(id);
-      else close();
-    };
-    window.addEventListener('popstate', follow);
-    return () => window.removeEventListener('popstate', follow);
-  }, [open, close]);
+  useEventListener(typeof window === 'undefined' ? null : window, 'popstate', () => {
+    const id = addressTicketId(window.location.pathname);
+    if (id) open(id);
+    else close();
+  });
 
   async function claimNext() {
     if (lock.current) return;

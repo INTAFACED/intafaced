@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { signWithBrowserWallet, useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -18,6 +18,7 @@ import { IDENTITY_WALLET_LINK_CHALLENGE } from '@intafaced/contracts/identity-wa
 import { IDENTITY_LINK_PROVIDER_START } from '@intafaced/contracts/identity-link-provider-start-procedures';
 import { IDENTITY_UNLINK_SIGNIN_METHOD } from '@intafaced/contracts/identity-unlink-signin-method-procedures';
 import { leaveTo } from '../../app/location';
+import { useMounted } from '../../shared/outside';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 /** One change on its way: sent once without a confirmation, so a refusal costs none, then again with one. */
@@ -50,14 +51,8 @@ export function SigninMethods({ revision = 0, onChanged }: { revision?: number; 
   const [off, setOff] = useState<Off | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const form = useRef<HTMLFormElement | null>(null);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   const { resource, reload } = useResource(
     (signal) => (userId ? api.call(IDENTITY_SIGNIN_METHODS, {}, { signal }) : Promise.resolve({ ok: true as const, data: null })),
     `signin-methods:${userId}:${revision}`,

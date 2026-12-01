@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import { fetchViews, postSupportAction, type ActionReply } from '@/lib/support/browser';
 import { VIEW_NAME_MAX } from '@/lib/support/model';
 import { FILTER_FIELDS, clauseOf, queueQueryString, type QueueQuery } from '@/lib/support/queue-query';
@@ -46,9 +47,7 @@ export function QueueFilters({ query, view, refused }: { query: QueueQuery; view
     if (mine === viewsSeq.current) setViews(next);
   }
 
-  useEffect(() => {
-    void reloadViews();
-  }, []);
+  useResource(() => reloadViews(), 'support-saved-views');
 
   function go(next: QueueQuery) {
     const search = queueQueryString(next);

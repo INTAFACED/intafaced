@@ -1,8 +1,8 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { navigate } from '../../../app/location';
 import { useApi } from '../../session';
 import { usePreferences } from '../../../shared/preferences';
-import { useResource } from '../../../shared/resource';
+import { held, useResource, type Resource } from '../../../shared/resource';
 import { useDebouncedValue } from '../../../shared/use-debounced';
 import type { ApiResult } from '../../../shared/api';
 import { Button, Tag } from '@intafaced/ui/lit';
@@ -168,40 +168,37 @@ function elsewhereAnswer(network: { chainId: number; name: string }, answer: Els
  * up on every network this explorer knows, and each network says Found, Not found or why it was not checked. Any other
  * text is a token symbol: every contract on the network that says it has that symbol is listed, one result each.
  */
+/** A read's answer once it is in (its data or its refusal), null while it loads. */
+function answerOf<T>(resource: Resource<T>): ApiResult<T> | null {
+  if (resource.status === 'ready') return { ok: true, data: resource.data };
+  return resource.status === 'failed' ? resource.failure : null;
+}
+
 function ExplorerSearch({ api, chain, t }: { api: ExplorerApi; chain: ChainRef; t: ExplorerTranslate }) {
   const chainId = chain.status === 'ready' ? chain.chainId : null;
   const [text, setText] = useState('');
   // Each search is its own attempt, so searching the same hash again asks the indexer again.
   const [searched, setSearched] = useState<{ hash: string; attempt: number } | null>(null);
-  const [lookup, setLookup] = useState<{ hash: string; attempt: number; chainId: number; result: ApiResult<ExplorerTx> } | null>(null);
-  const [elsewhere, setElsewhere] = useState<{ hash: string; attempt: number; result: ApiResult<ExplorerTxNetworks> } | null>(null);
   // Never reset, so an answer for an earlier search can never be read as the answer for a later one.
   const attempts = useRef(0);
   const listId = useId();
   const query = classifyQuery(text);
 
   // The configured network is asked once the room knows which one it is, so a search sent while it loads is still answered.
-  useEffect(() => {
-    if (searched === null || chainId === null) return;
-    const controller = new AbortController();
-    void api.tx(chainId, searched.hash, controller.signal).then((result) => {
-      if (!controller.signal.aborted) setLookup({ hash: searched.hash, attempt: searched.attempt, chainId, result });
-    });
-    return () => controller.abort();
-  }, [api, searched, chainId]);
+  const lookup = answerOf(
+    useResource(
+      (signal) => (searched !== null && chainId !== null ? api.tx(chainId, searched.hash, signal) : held<ExplorerTx>()),
+      `explorer:tx:${searched?.attempt ?? ''}:${searched?.hash ?? ''}:${chainId ?? ''}`,
+    ).resource,
+  );
 
   // The other networks the indexer searches do not wait for the configured one: each answers from its own node.
-  useEffect(() => {
-    if (searched === null) return;
-    const controller = new AbortController();
-    void api.txNetworks(searched.hash, controller.signal).then((result) => {
-      if (!controller.signal.aborted) setElsewhere({ hash: searched.hash, attempt: searched.attempt, result });
-    });
-    return () => controller.abort();
-  }, [api, searched]);
-
-  const current =
-    elsewhere && searched && elsewhere.hash === searched.hash && elsewhere.attempt === searched.attempt ? elsewhere.result : null;
+  const current = answerOf(
+    useResource(
+      (signal) => (searched !== null ? api.txNetworks(searched.hash, signal) : held<ExplorerTxNetworks>()),
+      `explorer:tx-networks:${searched?.attempt ?? ''}:${searched?.hash ?? ''}`,
+    ).resource,
+  );
   const elsewhereIds = current?.ok ? current.data.networks.map((answer) => answer.chainId) : [];
 
   const answers: NetworkAnswer[] | null =
@@ -217,9 +214,8 @@ function ExplorerSearch({ api, chain, t }: { api: ExplorerApi; chain: ChainRef; 
             if (chainId === null) return { ...network, state: 'not_checked', reason: t('reasonChainUnknown') };
             return { ...network, state: 'not_checked', reason: t('reasonOtherNetwork', { network: networkLabel(chainId).name }) };
           }
-          if (!lookup || lookup.hash !== searched.hash || lookup.attempt !== searched.attempt || lookup.chainId !== chainId)
-            return { ...network, state: 'checking' };
-          const { result } = lookup;
+          if (!lookup) return { ...network, state: 'checking' };
+          const result = lookup;
           if (result.ok) return { ...network, state: 'found', tx: result.data };
           if (isNotFound(result.code)) return { ...network, state: 'not_found' };
           return { ...network, state: 'not_checked', reason: refusalWords(result, t) };

@@ -23,7 +23,8 @@
 //! `escrowRelease` and `escrowRefund` (svc-p2p's escrow, with no dispute ruling), and `market.ts`'s `marketPurchase` and
 //! `market-escrow.ts`'s `marketPurchaseHold`, `marketPurchaseRefund` and `marketPurchaseRelease` (svc-market's purchases),
 //! and `builder-fee.ts`'s `builderFeeEarn` and `builderFeeReceive` and `own-funds.ts`'s `ownFundsMove` (svc-trade's
-//! builder fees and own-funds sweep),
+//! builder fees and own-funds sweep), and `fee-share-owed.ts`'s `feeShareBudgetFund` and `feeShareOwe` (svc-trade's copy
+//! fee share on a venue copy),
 //! held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
 //! caller).
 
@@ -39,7 +40,7 @@ use crate::posting::Posting;
 use crate::posting::gate::{Caller, grant_for};
 
 /// `POST_RECIPE_NAMES`: the recipes the door posts, in the record's order.
-pub const NAMES: [&str; 54] = [
+pub const NAMES: [&str; 56] = [
     "academyPurchase",
     "academyPurchaseRefund",
     "feeCharge",
@@ -94,6 +95,8 @@ pub const NAMES: [&str; 54] = [
     "builderFeeEarn",
     "builderFeeReceive",
     "ownFundsMove",
+    "feeShareBudgetFund",
+    "feeShareOwe",
 ];
 
 /// `ACADEMY_PURCHASE_MODULE`.
@@ -172,11 +175,12 @@ pub fn prepare(caller: Option<&Caller>, body: Option<&Json>) -> Result<Prepared,
         Err(_) => return Err(Failure::Fault),
     };
     let fields = input.get("input").cloned().unwrap_or(Json::Null);
-    // `rewardOwe` refuses with the ceiling's own codes as well as the caller's inputs.
-    let request = if named == "rewardOwe" {
-        reward_owe(&fields)?
-    } else {
-        build(named, &fields).map_err(|why| input_invalid(named, &why))?
+    // `rewardOwe`, `feeShareBudgetFund` and `feeShareOwe` refuse with their own codes as well as the caller's inputs.
+    let request = match named {
+        "rewardOwe" => reward_owe(&fields)?,
+        "feeShareBudgetFund" => fee_share_budget_fund(&fields)?,
+        "feeShareOwe" => fee_share_owe(&fields)?,
+        _ => build(named, &fields).map_err(|why| input_invalid(named, &why))?,
     };
     if let (Some(Caller::Bound(service)), Some(module)) = (caller, grant)
         && module != request.module
@@ -2768,5 +2772,162 @@ fn own_funds_move(input: &Json) -> Result<Request, String> {
         reason: "treasury.own_funds.moved".to_owned(),
         meta,
         entries,
+    })
+}
+
+// ── svc-trade's copy fee share on a venue copy (`fee-share-owed.ts`) ─────────────────────────────────────────────────
+
+/// `trade:fee-share-budget:<venueId>`: collected builder-fee revenue set aside for one venue's fee shares.
+fn fee_share_budget(venue_id: &str, asset_id: &str) -> Json {
+    available(
+        "module",
+        &format!("trade:fee-share-budget:{venue_id}"),
+        asset_id,
+    )
+}
+
+/// `fee-share-owed.ts` `requirePositive`.
+fn fee_share_positive(name: &str, value: Amount) -> Result<(), String> {
+    if value <= Amount::ZERO {
+        return Err(format!("{name} must be above zero"));
+    }
+    Ok(())
+}
+
+/// `feeShareBudgetFund`: house builder-fee revenue into one venue's fee-share budget, keyed by the venue's claim that
+/// brought it in, never more than that claim (`FeeShareOverClaimError`, its own code). The record took the venue and
+/// claim ids by the recipe's own patterns, so only the asset and the amounts remain for the recipe to refuse.
+fn fee_share_budget_fund(input: &Json) -> Result<Request, Failure> {
+    let invalid = |why: String| input_invalid("feeShareBudgetFund", &why);
+    let claim_amount = parse_amount(field(input, "claimAmount")).map_err(invalid)?;
+    let amount = parse_amount(field(input, "amount")).map_err(invalid)?;
+    let venue_id = field(input, "venueId");
+    let claim_id = field(input, "claimId");
+    let asset_id = field(input, "assetId");
+    require_asset(asset_id).map_err(invalid)?;
+    fee_share_positive("claimAmount", claim_amount).map_err(invalid)?;
+    fee_share_positive("fee share budget amount", amount).map_err(invalid)?;
+    if amount > claim_amount {
+        return Err(Failure::ledger(
+            "ledger.fee_share_over_claim",
+            format!(
+                "Setting aside {} for fee shares is more than the {} this claim collected.",
+                format_amount(amount),
+                format_amount(claim_amount)
+            ),
+        ));
+    }
+    Ok(Request {
+        idempotency_key: require_key(format!("fee-share:budget-fund:{venue_id}:{claim_id}"))
+            .map_err(invalid)?,
+        module: "trade".to_owned(),
+        reason: "trade.fee_share.budget_funded".to_owned(),
+        meta: vec![
+            ("venueId".to_owned(), Json::str(venue_id)),
+            ("claimId".to_owned(), Json::str(claim_id)),
+            (
+                "claimKey".to_owned(),
+                Json::str(format!("builder-fee-payout:{venue_id}:{claim_id}")),
+            ),
+            (
+                "claimAmount".to_owned(),
+                Json::str(format_amount(claim_amount)),
+            ),
+        ],
+        entries: vec![
+            house_fees("builder", asset_id, "credit", amount),
+            leg(fee_share_budget(venue_id, asset_id), "debit", amount),
+        ],
+    })
+}
+
+/// `feeShareOwe`: one venue's fee-share budget into what we owe one lead trader or affiliate for one fill, keyed by the
+/// fill's Earn key and the recipient. Refused while the owner's rate is unset (`FeeShareRateUnsetError`), above the rate
+/// on the fill's fee, and when the shares on the fill would pass the fee (`FeeShareExceededError`), each with its own
+/// code. The record took the venue, account and fill ids, the recipient and the rate's bounds, so the asset and the
+/// amounts remain for the recipe to refuse.
+fn fee_share_owe(input: &Json) -> Result<Request, Failure> {
+    let invalid = |why: String| input_invalid("feeShareOwe", &why);
+    let amount = parse_amount(field(input, "amount")).map_err(invalid)?;
+    let shared_so_far = parse_amount(field(input, "sharedSoFarOnFill")).map_err(invalid)?;
+    // What would be shared on the fill must fit the book, as every amount the door takes does.
+    let would_share = fits_sum(shared_so_far, amount).map_err(invalid)?;
+    let fee_earned = parse_amount(field(input, "feeEarned")).map_err(invalid)?;
+    let venue_id = field(input, "venueId");
+    let venue_account = field(input, "venueAccount");
+    let fill_id = field(input, "fillId");
+    let recipient = input.get("recipient").unwrap_or(&Json::Null);
+    let kind = field(recipient, "kind");
+    let user_id = field(recipient, "userId");
+    let asset_id = field(input, "assetId");
+    require_asset(asset_id).map_err(invalid)?;
+    fee_share_positive("feeEarned", fee_earned).map_err(invalid)?;
+    fee_share_positive("fee share amount", amount).map_err(invalid)?;
+    let rate = input
+        .get("rate")
+        .and_then(|r| r.get("bps"))
+        .cloned()
+        .unwrap_or(Json::Null);
+    // The record took a whole number in 0..=10000 or null; null is the owner's rate unset.
+    let bps = match &rate {
+        Json::Number(n) if n.fract() == 0.0 && (0.0..=10_000.0).contains(n) => {
+            (0..=10_000_i128).find(|b| (*b as f64) == *n)
+        }
+        _ => None,
+    };
+    let Some(bps) = bps else {
+        if matches!(rate, Json::Null) {
+            return Err(Failure::ledger(
+                "ledger.fee_share_rate_unset",
+                "A fee share cannot be owed while its rate is unset. The rate is the owner's number; it has no default, so every fee share is refused until it is set.".to_owned(),
+            ));
+        }
+        return Err(invalid(
+            "the share rate must be whole basis points from 0 to 10000".to_owned(),
+        ));
+    };
+    let exceeded = |which: &str, limit: Amount, would: Amount| {
+        Failure::ledger(
+            "ledger.fee_share_exceeded",
+            format!(
+                "This fee share would owe {}, past the {which} of {}.",
+                format_amount(would),
+                format_amount(limit)
+            ),
+        )
+    };
+    let at_rate = mul_ratio(fee_earned, bps, 10_000, Rounding::Floor);
+    if amount > at_rate {
+        return Err(exceeded("rate's share of the fill's fee", at_rate, amount));
+    }
+    if would_share > fee_earned {
+        return Err(exceeded("fill's fee", fee_earned, would_share));
+    }
+    let earn_key = format!("builder-fee:{venue_id}:{venue_account}:{fill_id}");
+    Ok(Request {
+        idempotency_key: require_key(format!("fee-share:{earn_key}:{kind}:{user_id}"))
+            .map_err(invalid)?,
+        module: "trade".to_owned(),
+        reason: "trade.fee_share.owed".to_owned(),
+        meta: vec![
+            ("venueId".to_owned(), Json::str(venue_id)),
+            ("earnKey".to_owned(), Json::str(earn_key)),
+            ("recipientKind".to_owned(), Json::str(kind)),
+            ("userId".to_owned(), Json::str(user_id)),
+            ("rateBps".to_owned(), rate.clone()),
+            ("feeEarned".to_owned(), Json::str(format_amount(fee_earned))),
+        ],
+        entries: vec![
+            leg(fee_share_budget(venue_id, asset_id), "credit", amount),
+            leg(
+                available(
+                    "module",
+                    &format!("trade:fee-share-owed:{kind}.{user_id}"),
+                    asset_id,
+                ),
+                "debit",
+                amount,
+            ),
+        ],
     })
 }

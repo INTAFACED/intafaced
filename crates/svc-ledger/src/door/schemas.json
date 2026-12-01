@@ -3030,13 +3030,69 @@
       ],
       "catchall": "strict"
     },
+    { "t": "literal", "values": ["feeShareBudgetFund"] },
+    {
+      "t": "object",
+      "shape": [
+        ["venueId", 678],
+        ["claimId", 301],
+        ["assetId", 425],
+        ["claimAmount", 277],
+        ["amount", 277]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 691],
+        ["input", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["feeShareOwe"] },
+    { "t": "enum", "values": ["lead-trader", "affiliate"] },
+    {
+      "t": "object",
+      "shape": [
+        ["kind", 695],
+        ["userId", 274]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "number", "checks": [{ "k": "int" }, { "k": "gt", "v": 0, "incl": true }, { "k": "lt", "v": 10000, "incl": true }] },
+    { "t": "nullable", "in": 697 },
+    { "t": "object", "shape": [["bps", 698]], "catchall": "strict" },
+    {
+      "t": "object",
+      "shape": [
+        ["venueId", 678],
+        ["venueAccount", 301],
+        ["fillId", 301],
+        ["recipient", 696],
+        ["assetId", 425],
+        ["feeEarned", 277],
+        ["rate", 699],
+        ["amount", 277],
+        ["sharedSoFarOnFill", 277]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 694],
+        ["input", 700]
+      ],
+      "catchall": "strict"
+    },
     {
       "t": "dunion",
       "disc": "recipe",
       "options": [
         270, 287, 290, 298, 304, 435, 439, 442, 445, 451, 453, 456, 462, 465, 467, 470, 473, 476, 483, 486, 489, 491, 494, 500, 504, 507,
         509, 511, 626, 596, 599, 608, 611, 615, 617, 620, 623, 630, 632, 634, 639, 647, 650, 653, 656, 660, 663, 666, 669, 673, 676, 680,
-        683, 690
+        683, 690, 693, 701
       ]
     }
   ],
@@ -3076,7 +3132,7 @@
     "transactionsExist": 259,
     "reconciliationEvaluations": 262,
     "restoreWatermark": 268,
-    "postRecipe": 691,
+    "postRecipe": 702,
     "controlRun": 520,
     "evaluationFeed": 544,
     "postRecipeReply": 448,

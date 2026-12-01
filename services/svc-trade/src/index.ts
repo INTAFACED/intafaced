@@ -827,6 +827,7 @@ const engineFlatten = createFollowerFlattenPort({
 });
 const engineCopiedPositions = sqlCopiedPositions(sql);
 const copy = new CopyService(ledger, {
+  feeSharePoster: ledger,
   ...(venueCopy ? { venueFollows: venueCopy } : {}),
   // A follower's copied venue fills and what each cost (J-copy-bots-otc-06 #1): read from the venue and our own rows.
   ...(venueCopy

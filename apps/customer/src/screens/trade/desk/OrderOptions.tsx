@@ -99,7 +99,7 @@ export function SelfTradeSelect() {
 export function TagField({ value, onChange }: { value: string; onChange: (next: string) => void }) {
   const { t } = deskCopy.useCopy();
   return (
-    <label className="lt-field" title={t('Order tag help')}>
+    <label className="lt-field lt-grow" title={t('Order tag help')}>
       <span className="lt-label">{t('Order tag')}</span>
       <input
         type="text"

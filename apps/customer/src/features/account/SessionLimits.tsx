@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -8,6 +8,7 @@ import { sessionLimitsCopy as copy } from './session-limits-copy';
 import { OUT_OF_RANGE, minutesFrom, spoken } from './session-limits-api';
 import { IDENTITY_SESSION_SETTINGS } from '@intafaced/contracts/identity-session-settings-procedures';
 import { IDENTITY_SET_IDLE_SIGNOUT } from '@intafaced/contracts/identity-set-idle-signout-procedures';
+import { useMounted } from '../../shared/outside';
 
 /**
  * Idle sign-out and the signed-in device limit in Security (slice I-signin-sessions-06, journey J-identity-06 #4): the
@@ -22,13 +23,7 @@ export function SessionLimits() {
   const [problem, setProblem] = useState<string | null>(null);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
   const { resource, reload } = useResource(
     (signal) => (userId ? api.call(IDENTITY_SESSION_SETTINGS, {}, { signal }) : Promise.resolve({ ok: true as const, data: null })),
     `session-limits:${userId}`,

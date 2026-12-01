@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Field, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@intafaced/ui';
 import { tradeOpsAction } from '@/lib/trade-ops/client';
 import { DECISIONS, LAW, checkAdjudication, type Decision } from '@/lib/trade-ops/surveillance-model';
@@ -14,7 +14,11 @@ export function SurveillanceAdjudicate({ caseId: selectedId }: { caseId: string 
   const [caseId, setCaseId] = useState(selectedId);
   const [decision, setDecision] = useState<Decision | ''>('');
   const [rationale, setRationale] = useState('');
-  useEffect(() => setCaseId(selectedId), [selectedId]);
+  const [seenSelected, setSeenSelected] = useState(selectedId);
+  if (selectedId !== seenSelected) {
+    setSeenSelected(selectedId);
+    setCaseId(selectedId);
+  }
   const check = checkAdjudication({ caseId, decision, rationale });
   const problem = check.ok ? null : check;
   return (

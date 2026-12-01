@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
+import { useMounted, useTimeout } from '../../shared/outside';
 import { Button, Field } from '@intafaced/ui/lit';
 import type { ApiResult, DeviceAuthorisation } from '../../shared/api';
 import { FailureNote } from '../../shared/failure-note';
@@ -40,20 +41,10 @@ export function CodeSignIn() {
   const [codesLeft, setCodesLeft] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const flight = useRef(singleFlight()).current;
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const problemId = useId();
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-  useEffect(() => {
-    if (!pending || secondsLeft(pending.resendAt, now) === 0) return;
-    const timer = setTimeout(() => setNow(Date.now()), 1000);
-    return () => clearTimeout(timer);
-  }, [pending, now]);
+  useTimeout(() => setNow(Date.now()), pending && secondsLeft(pending.resendAt, now) !== 0 ? 1000 : null, now);
 
   async function request(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import type { AccountRestriction } from '@intafaced/contracts/identity-account-status';
 import { APPEAL_TEXT_MAX, type Appeal } from '@intafaced/contracts/identity-appeals';
 import { useSession } from '../session';
@@ -9,6 +9,7 @@ import { usePreferences } from '../../shared/preferences';
 import { stamp } from '../../screens/money/time';
 import { appealsCopy as copy } from './appeals-copy';
 import { IDENTITY_ACCOUNT_APPEAL_MINE, IDENTITY_ACCOUNT_APPEAL_SUBMIT } from '@intafaced/contracts/identity-account-appeal-procedures';
+import { useMounted } from '../../shared/outside';
 
 const APPEALABLE = new Set<AccountRestriction['kind']>(['trading_restricted']);
 const OPEN = new Set<Appeal['status']>(['submitted', 'in_review']);
@@ -38,13 +39,7 @@ export function AccountAppeals({ restrictions }: { restrictions: readonly Accoun
   const [refusal, setRefusal] = useState<string | null>(null);
   // One key per appeal the person is writing: a retry after a lost answer is the same appeal, never a second.
   const requestKey = useRef<string>(crypto.randomUUID());
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
   const appealable = restrictions.find((r) => APPEALABLE.has(r.kind));
   const { resource, reload } = useResource(
     (signal) =>

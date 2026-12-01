@@ -1054,7 +1054,7 @@
   .dk-order-link {
     color: inherit;
     text-decoration: underline;
-    text-decoration-color: var(--if-text-secondary);
+    text-decoration-color: var(--if-fg-2);
     text-underline-offset: 2px;
   }
   .dk-order-link:focus-visible {
@@ -1065,7 +1065,7 @@
     border: 0;
     background: none;
     padding: 0 var(--if-space-1);
-    color: var(--if-text-secondary);
+    color: var(--if-fg-2);
     font: 400 var(--if-text-xs)/var(--if-leading-xs) var(--if-font-ui);
     text-decoration: underline;
     cursor: pointer;
@@ -1088,7 +1088,7 @@
     padding: 0;
     list-style: none;
     font: 400 var(--if-text-xs)/var(--if-leading-sm) var(--if-font-ui);
-    color: var(--if-text-secondary);
+    color: var(--if-fg-2);
   }
   .dk-hfilter-trigger {
     min-width: 112px;
