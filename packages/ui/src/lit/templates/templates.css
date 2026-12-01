@@ -1619,8 +1619,9 @@ button.lt-tab:focus-visible {
 
 /* A sheet taller than the window scrolls its body alone: its head (title and Close) and its footer stay in place, so a
    line brought into view lower down never carries the title out of sight (J-derivatives-03 #4, issue 12261). Only while
-   open: a closed dialog stays hidden. */
-.lt-sheet[open] {
+   open (a closed dialog stays hidden), and only on a sheet with its own body: one that draws its own inside (the
+   customer app's KitDialog) keeps the dialog's own scroll. */
+.lt-sheet[open]:has(> .lt-sheet-body) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
