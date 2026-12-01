@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react';
-import { PortalContainer } from '@intafaced/ui';
-import { Button } from '@intafaced/ui/lit';
+import { Button, PortalContainer } from '@intafaced/ui/lit';
 import { X } from 'lucide-react';
 import type { Candle } from '../../../data/types';
 import { useSession } from '../../../features/session/session';
