@@ -1198,8 +1198,17 @@ describe('/trade/perps, the ticket’s steppers, bid and ask, estimate block and
     // 0.1 at 60,000 is 6,000; at the position's 10x that is 600 of margin; a resting buy pays the maker 1 bp, 0.6.
     expect(cost().getAttribute('data-value')).toBe('600.6');
     expect(cost().textContent).toBe('600.6 USDC');
+    const marginRow = () =>
+      [...ticket().querySelectorAll('[data-testid="venue-ticket-summary"] .lt-kv-row, [data-testid="venue-ticket-summary"] div')].find(
+        (row) => row.textContent?.startsWith('Margin at 10x'),
+      );
+    expect(marginRow()?.textContent).toBe('Margin at 10x600 USDC');
     act(() => savePreferences({ hideBalances: true }));
     expect(available().textContent).toBe(`Margin available ${HIDDEN_MASK}`);
+    // Privacy mode masks the margin, and the cost made from it, are masked too; the order value is not a balance and stays.
+    expect(marginRow()?.textContent).toBe(`Margin at 10x${HIDDEN_MASK}`);
+    expect(cost().textContent).toBe(HIDDEN_MASK);
+    expect(ticket().querySelector('[data-testid="venue-ticket-summary"]')?.textContent).toContain('6,000 USDC');
     act(() => root!.unmount());
     // No leverage known on this market yet: the cost waits for the review, never guessed.
     mockState.positions = [];
