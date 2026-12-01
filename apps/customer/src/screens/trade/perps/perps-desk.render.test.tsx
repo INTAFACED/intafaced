@@ -419,7 +419,7 @@ describe('/trade/perps, the new perp desk', () => {
 
   // The sweep presses every button the desk holds, the chart's indicator, comparison and drawing menus' too: more than
   // five seconds' work on a shared box.
-  it('keeps Lime A on every dialog and popover opened from the desk', { timeout: 30_000 }, () => {
+  it('keeps Lime A on every dialog and popover opened from the desk', () => {
     // The comparisons menu's Print asks the browser to print, which this test page cannot.
     window.print = vi.fn();
     render(perps());
