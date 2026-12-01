@@ -77,7 +77,6 @@ pub const TAX_LOT_PICK_UNUSABLE: &str = "tax.lot_pick_unusable";
 pub const TAX_LOT_PICK_INVALID: &str = "tax.lot_pick_invalid";
 pub const TAX_CHOICES_UNAVAILABLE: &str = "tax.choices_unavailable";
 pub const TAX_OWN_SPACES_UNAVAILABLE: &str = "tax.own_spaces_unavailable";
-pub const TAX_OWN_SPACES_UNWIRED: &str = "tax.own_spaces_unwired";
 pub const TAX_DEPOSIT_BASIS_POLICY_UNSET: &str = "tax.deposit_basis_policy_unset";
 pub const TAX_PRICE_AT_TIME_UNAVAILABLE: &str = "tax.price_at_time_unavailable";
 pub const TAX_PNL_PRICES_UNAVAILABLE: &str = "tax.pnl_prices_unavailable";

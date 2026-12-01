@@ -45,9 +45,6 @@ pub const PERMISSIONS: [&str; 6] = [
     "team_spend",
 ];
 
-/// `BUSINESS_PAYMENT_TYPES`.
-pub const PAYMENT_TYPES: [&str; 3] = ["domestic", "international", "payroll"];
-
 /// `MAX_RULE_APPROVALS`: the most approvals a rule may ask for.
 pub const MAX_RULE_APPROVALS: i64 = 5;
 

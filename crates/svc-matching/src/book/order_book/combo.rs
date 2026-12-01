@@ -391,11 +391,6 @@ impl OrderBook {
         })
     }
 
-    /// Whether this book holds a resting combo (a rest or a parked stop) under this id.
-    pub fn combo_rest_seen(&self, order_id: &str) -> bool {
-        self.combo.identity_of(order_id).is_some()
-    }
-
     /// `comboRestOf`: the resting combo (a rest or a parked stop) under this id, if this book holds one.
     pub fn combo_rest_of(&self, order_id: &str) -> Option<&ComboRest> {
         self.combo.rest_of(order_id)

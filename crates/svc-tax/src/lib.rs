@@ -30,7 +30,7 @@ pub mod venue_book;
 pub mod wire;
 
 // The generic parts are the kit's (`crates/service-kit`); their paths here stay as they were.
-pub use service_kit::{access, edge, http, json, money, posture, s2s, telemetry, time, zod};
+pub use service_kit::{edge, http, json, money, posture, s2s, telemetry, time, zod};
 
 /// The service this crate becomes.
 pub const SERVICE: &str = "svc-tax";

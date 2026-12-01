@@ -18,8 +18,6 @@ use crate::ports::{
 use crate::tax::{Amount, Failure};
 use crate::time::{Instant, js_date};
 
-pub const TAX_VENUE_UNWIRED: &str = "tax.venue_unwired";
-pub const TAX_VENUE_OFF: &str = "tax.venue_off";
 pub const TAX_VENUE_UNAVAILABLE: &str = "tax.venue_unavailable";
 /// `VENUE_TRANSFER_IN`: the reason a venue transfer in carries into the lot book.
 pub const VENUE_TRANSFER_IN: &str = "venue.transfer_in";
@@ -248,15 +246,6 @@ fn venue_account_book(
         a.venue_account = Some(account.clone());
     }
     Ok((book, carried_out))
-}
-
-/// `buildVenueAccountBook`: one account's book on its own.
-pub fn build_venue_account_book(
-    activity: &VenueAccountActivity,
-    shared: &BookShared<'_>,
-    extras: &VenueExtras<'_>,
-) -> Result<LotBook, Failure> {
-    venue_account_book(activity, shared, &[], extras).map(|(b, _)| b)
 }
 
 /// `venueBooks`: every account's book in the order the accounts came; main accounts first, so their moves reach their
