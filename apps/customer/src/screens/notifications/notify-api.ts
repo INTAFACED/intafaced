@@ -220,7 +220,10 @@ export const listAlerts = (api: ApiClient, signal?: AbortSignal): Promise<ApiRes
   api.call(NOTIFY_ALERTS, { limit: 100 }, { signal });
 
 export interface AlertIntent {
+  /** One of our own markets by its id, or with `venue` set, the venue's own symbol (`BTC-PERP`). */
   marketId: string;
+  /** The market is one the venue door lists, named by its symbol; the service refuses `alert.venue_market_unlisted` otherwise. */
+  venue?: boolean;
   /** What the condition means as a side. A level (`greater_than`, `less_than`) is exactly this; `crossing` has none, and `above` is sent. */
   direction: AlertDirection;
   /** A positive decimal string, exactly as the person typed it (trimmed). */
@@ -264,7 +267,10 @@ const levelOfDirection = (direction: AlertDirection): AlertCondition => (directi
 export function isIntent(
   row: Pick<PriceAlert, 'kind' | 'marketId' | 'direction' | 'targetPrice'> &
     Partial<
-      Pick<PriceAlert, 'condition' | 'name' | 'message' | 'expiresAt' | 'extras' | 'frequency' | 'source' | 'channels' | 'webhookUrl'>
+      Pick<
+        PriceAlert,
+        'market' | 'condition' | 'name' | 'message' | 'expiresAt' | 'extras' | 'frequency' | 'source' | 'channels' | 'webhookUrl'
+      >
     >,
   intent: AlertIntent,
 ): boolean {
@@ -273,6 +279,7 @@ export function isIntent(
   return (
     row.kind === 'price' &&
     row.marketId === intent.marketId &&
+    (row.market?.kind ?? 'ours') === (intent.venue ? 'venue' : 'ours') &&
     stored === wanted &&
     canonicalPrice(row.targetPrice) === canonicalPrice(intent.targetPrice) &&
     (row.frequency ?? 'once') === (intent.frequency ?? 'once') &&
@@ -325,7 +332,7 @@ export function createPriceAlert(
     NOTIFY_CREATE_ALERT,
     {
       kind: 'price',
-      marketId: intent.marketId,
+      ...(intent.venue ? { market: { kind: 'venue', symbol: intent.marketId } } : { marketId: intent.marketId }),
       direction: intent.direction,
       targetPrice: intent.targetPrice,
       ...(intent.condition ? { condition: intent.condition } : {}),
