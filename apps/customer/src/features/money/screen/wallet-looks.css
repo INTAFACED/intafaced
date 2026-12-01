@@ -27,6 +27,8 @@
   border-block-start: 1px solid var(--lit-line);
 }
 :root .lt-page-grid[data-wallet-look='b'] .money-where__side {
+  display: grid;
+  align-items: stretch;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
   gap: var(--lit-gap-item);
 }
