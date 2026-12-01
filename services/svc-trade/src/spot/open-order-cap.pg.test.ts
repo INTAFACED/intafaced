@@ -17,6 +17,7 @@ import { toCcxtError } from '../ccxt-errors.js';
 import { TradeService } from '../controls/test-admission.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from './testing.js';
 import type { Market } from './types.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -83,7 +84,7 @@ describe('TRADE_MAX_OPEN_ORDERS (PG-hard)', () => {
     matching = new StubMatching();
     matching.asks = [['100', '5']];
     matching.bids = [['99', '5']];
-    trade = new TradeService(db.sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    trade = new TradeService(db.sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
@@ -382,7 +383,7 @@ describe('TRADE_MAX_OPEN_ORDERS (PG-hard)', () => {
   });
 
   it('the production default: a pair with no band or cap published refuses with the missing rule named, before any hold', async () => {
-    const strict = new TradeService(db.sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    const strict = new TradeService(db.sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,

@@ -50,7 +50,8 @@ import { LedgerError, type PostRequest } from './types.js';
  * `ledger.fee_share_rate_unset`, `ledger.fee_share_exceeded`).
  * And svc-trade's house-maker quotes (OTC and the market maker's seed book): the customer's order hold (`orderHold`), the
  * house maker's inventory hold and its release (`marketMakerOrderHold`, `marketMakerOrderHoldRelease`), and the fill
- * where the house maker is the maker (`marketMakerMakerFill`).
+ * where the house maker is the maker (`marketMakerMakerFill`). And Convert's release of the customer's hold when the house
+ * cannot cover its side (`orderHoldRelease`).
  */
 
 /** A positive or zero decimal string, at most 18 places: the recipe refuses zero where it must. */
@@ -545,6 +546,10 @@ const feeShareOweWire = z
 const ORDER_ID = UUID;
 /** `orderHold`: one customer's available into the hold for one order (`order:<orderId>`). */
 const orderHoldWire = z.object({ orderId: ORDER_ID, userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT }).strict();
+/** `orderHoldRelease`: back out of that hold to the customer's available; the sequence names which release it is. */
+const orderHoldReleaseWire = z
+  .object({ orderId: ORDER_ID, userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT, sequence: SEQUENCE })
+  .strict();
 /** `marketMakerOrderHold`: the house maker's available into the hold for one of its orders. */
 const marketMakerOrderHoldWire = z.object({ orderId: ORDER_ID, assetId: ACCOUNT_ASSET, amount: AMOUNT }).strict();
 /** `marketMakerOrderHoldRelease`: back out of that hold; the sequence names which release of the order it is. */
@@ -712,6 +717,7 @@ const RECIPE_DOORS = {
     return recipes.feeShareOwe({ ...i, feeEarned: parseAmount(i.feeEarned), amount, sharedSoFarOnFill });
   }),
   orderHold: door(orderHoldWire, (i) => recipes.orderHold({ ...i, amount: parseAmount(i.amount) })),
+  orderHoldRelease: door(orderHoldReleaseWire, (i) => recipes.orderHoldRelease({ ...i, amount: parseAmount(i.amount) })),
   marketMakerOrderHold: door(marketMakerOrderHoldWire, (i) => recipes.marketMakerOrderHold({ ...i, amount: parseAmount(i.amount) })),
   marketMakerOrderHoldRelease: door(marketMakerOrderHoldReleaseWire, (i) =>
     recipes.marketMakerOrderHoldRelease({ ...i, amount: parseAmount(i.amount) }),
@@ -798,6 +804,7 @@ const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('feeShareBudgetFund'),
   variant('feeShareOwe'),
   variant('orderHold'),
+  variant('orderHoldRelease'),
   variant('marketMakerOrderHold'),
   variant('marketMakerOrderHoldRelease'),
   variant('marketMakerMakerFill'),
@@ -1181,11 +1188,13 @@ export const LEDGER_POST_RECIPE = defineProcedure({
       input: { recipe: 'feeShareOwe', input: { ...sampleFeeShareOwe, recipient: { kind: 'follower', userId: SAMPLE_USER } } },
     },
     { verdict: 'accept', input: { recipe: 'orderHold', input: sampleOrderHold } },
+    { verdict: 'accept', input: { recipe: 'orderHoldRelease', input: { ...sampleOrderHold, sequence: 0 } } },
     { verdict: 'accept', input: { recipe: 'marketMakerOrderHold', input: sampleMmHold } },
     { verdict: 'accept', input: { recipe: 'marketMakerOrderHoldRelease', input: { ...sampleMmHold, sequence: 0 } } },
     { verdict: 'accept', input: { recipe: 'marketMakerMakerFill', input: sampleMmFill } },
     { verdict: 'accept', input: { recipe: 'marketMakerMakerFill', input: { ...sampleMmFill, takerSide: 'sell', product: 'convert' } } },
     { verdict: 'refuse', input: { recipe: 'orderHold', input: { ...sampleOrderHold, orderId: 'order-1' } } },
+    { verdict: 'refuse', input: { recipe: 'orderHoldRelease', input: sampleOrderHold } },
     { verdict: 'refuse', input: { recipe: 'marketMakerOrderHoldRelease', input: sampleMmHold } },
     { verdict: 'refuse', input: { recipe: 'marketMakerMakerFill', input: { ...sampleMmFill, takerFeeBps: 10_000 } } },
     { verdict: 'refuse', input: { recipe: 'marketMakerMakerFill', input: { ...sampleMmFill, product: 'otc' } } },

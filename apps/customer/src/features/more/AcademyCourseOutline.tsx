@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { type AcademyCourseOutline, type AcademyCourseOutlineItem } from '@intafaced/contracts/academy-catalogue';
 import { ACADEMY_MARK_CURRICULUM_COMPLETE } from '@intafaced/contracts/academy-learner-procedures';
 import type { ApiResult } from '../../shared/api';
@@ -40,18 +40,18 @@ export function AcademyCourseOutline({ itemSlug, refresh, progress = 0 }: { item
   const api = useApi();
   const { userId } = useSession();
   const { t } = copy.useCopy();
+  // A completion recorded in the reader beside it can unlock items, and a finished quiz can meet a rule: read the outline again.
+  const [told, setTold] = useState({ refresh, progress, reads: 0 });
+  let reads = told.reads;
+  if (told.refresh !== refresh || told.progress !== progress) {
+    if (refresh || progress) reads += 1;
+    setTold({ refresh, progress, reads });
+  }
   const outline = useResource(
     (signal) => api.call(ACADEMY_COURSE_OUTLINE, { itemSlug }, { signal }),
-    `course-outline:${userId}:${itemSlug}`,
+    `course-outline:${userId}:${itemSlug}:${reads}`,
   );
-  // A completion recorded in the reader beside it can unlock items, and a finished quiz can meet a rule: read the outline again.
-  // `reload` is a new function each render, so the effect follows only the completion it is told about.
-  const reload = useRef(outline.reload);
-  reload.current = outline.reload;
-  useEffect(() => {
-    if (refresh || progress) reload.current();
-  }, [refresh, progress]);
-  const completion = useItemCompletion(itemSlug, () => reload.current());
+  const completion = useItemCompletion(itemSlug, outline.reload);
   return (
     <Section title={t('outlineTitle')}>
       {outline.resource.status === 'loading' ? (

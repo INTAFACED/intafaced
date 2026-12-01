@@ -16,6 +16,8 @@ import { planConvertSettle } from './settle.js';
 import { convertSettleIdsFor } from './ids.js';
 import { SqlConvertQuoteStore } from './quote-store.js';
 import { tradeRouterPaths } from '../__tests__/entry.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
+import { postRecipeRequest, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
 
 /**
  * CARD B7 money proof — convert settle binds quoted in/out.
@@ -108,9 +110,10 @@ describe('convert settle B7 hitch (source)', () => {
     });
     const bound = acceptConvertQuote({ quote, now: new Date(now.getTime() + 1_000) });
     const plan = planConvertSettle({ bound, ...convertSettleIdsFor(quote.quoteId), now: new Date(now.getTime() + 2_000) });
-    expect(plan.fill.meta).toMatchObject({ makerFeeBps: 0, takerFeeBps: 0, product: 'convert' });
-    expect(plan.fill.entries.filter((entry) => entry.account.ownerId.startsWith('fees:'))).toEqual([]);
-    expect(plan.fill.entries.find((entry) => entry.account.ownerType === 'user' && entry.account.assetId === 'BTC')?.amount).toBe(amt('1'));
+    const fill = postRecipeRequest(plan.fill).request;
+    expect(fill.meta).toMatchObject({ makerFeeBps: 0, takerFeeBps: 0, product: 'convert' });
+    expect(fill.entries.filter((entry) => entry.account.ownerId.startsWith('fees:'))).toEqual([]);
+    expect(fill.entries.find((entry) => entry.account.ownerType === 'user' && entry.account.assetId === 'BTC')?.amount).toBe(amt('1'));
   });
 
   it('planConvertSettle with now past expiresAt refuses even if bound', () => {
@@ -177,7 +180,7 @@ describe('svc-trade convert-settle (H8a PG-hard)', () => {
   }, 30_000);
 
   describe('svc-trade convert settle B7 money', () => {
-    let ledger: MemoryLedger;
+    let ledger: MemoryLedger & RecipePoster;
     let bus: MemoryEventBus;
     let matching: StubMatching;
     let perks: StubPerks;
@@ -204,7 +207,7 @@ describe('svc-trade convert-settle (H8a PG-hard)', () => {
 
     beforeEach(async () => {
       await sql`TRUNCATE trade.convert_quotes, trade.order_replace_requests, trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
-      ledger = new MemoryLedger();
+      ledger = tradeLedgerOver(new MemoryLedger());
       bus = new MemoryEventBus('svc-trade');
       matching = new StubMatching();
       perks = new StubPerks();
@@ -365,7 +368,7 @@ describe('svc-trade convert-settle (H8a PG-hard)', () => {
       await new SqlConvertQuoteStore(sql).saveBound(quote, bound);
       // The customer hold is already booked (an earlier attempt got that far), so recovery stands.
       const ids = convertSettleIdsFor(quote.quoteId);
-      await ledger.post(planConvertSettle({ bound, ...ids, now: new Date(bound.acceptedAt) }).hold);
+      await ledger.postRecipe(planConvertSettle({ bound, ...ids, now: new Date(bound.acceptedAt) }).hold);
       const usdt = await avail('USDT');
       const btc = await avail('BTC');
 
@@ -446,7 +449,7 @@ describe('svc-trade convert-settle (H8a PG-hard)', () => {
         await new SqlConvertQuoteStore(sql).saveBound(quote, bound);
         const plan = planConvertSettle({ bound, ...convertSettleIdsFor(quote.quoteId), now: new Date(bound.acceptedAt) });
         const before = await houseBtc();
-        await ledger.post(plan.mmHold); // the old order: house first
+        await ledger.postRecipe(plan.mmHold); // the old order: house first
         expect(await houseBtc()).not.toBe(before);
         return { quote, before };
       }

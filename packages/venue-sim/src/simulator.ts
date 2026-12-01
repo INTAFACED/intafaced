@@ -55,6 +55,9 @@ import {
   type UserVenueLeverageChange,
   type UserVenueIsolatedMargin,
   type UserVenueAccountSummary,
+  type UserVenueAccountHistory,
+  type UserVenueHistoryPoint,
+  type UserVenueHistoryRange,
   type UserVenueAccountMode,
   type UserVenuePortfolioMarginRule,
   type UserVenueVault,
@@ -558,12 +561,21 @@ export interface SimOptions {
   readonly positionMoves?: boolean;
 }
 
+/** How far back each `accountHistory` range reaches on the TEST venue's clock (`all`: every fill). */
+const HISTORY_RANGE_MS: Readonly<Record<Exclude<UserVenueHistoryRange, 'all'>, number>> = {
+  day: 24 * 3_600_000,
+  week: 7 * 24 * 3_600_000,
+  month: 30 * 24 * 3_600_000,
+};
+
 interface AccountState {
   readonly key: string;
   readonly owner: string;
   readonly balances: Map<string, { free: Amount; locked: Amount }>;
   readonly orders: Map<string, OrderState>; // by venue client order id
   readonly fills: UserVenueFill[];
+  /** The account's perp value as the TEST venue counted it just after each of its fills, oldest first (`accountHistory`). */
+  readonly valueAtFills: UserVenueHistoryPoint[];
   readonly positions: Map<string, PositionState>;
   readonly withdrawals: Map<string, UserVenueWithdrawal>; // by nonce
   readonly builderApprovals: Map<string, Amount>;
@@ -3209,6 +3221,53 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     return this.asOf(this.summaryOf(account));
   }
 
+  /**
+   * The account's perp value and P&L over `range`, from its own fills, TEST rules: the value is what the
+   * venue counted just after each fill in the range, led by the last one before it and ended by the value now; the P&L is
+   * the realised result of its perp fills in the range less their fees, from zero at the range's start. Funding and
+   * unrealised moves between fills are not in it.
+   */
+  async accountHistory(account: UserVenueAccount, range: UserVenueHistoryRange): Promise<AsOf<UserVenueAccountHistory>> {
+    this.up();
+    const state = this.account(account);
+    const now = this.clock();
+    const from = range === 'all' ? null : new Date(now.getTime() - HISTORY_RANGE_MS[range]);
+    const inRange = (at: Date) => from === null || at.getTime() >= from.getTime();
+    const { asset, equity } = this.perpEquityOf(state);
+
+    const accountValue: UserVenueHistoryPoint[] = [];
+    const before = from === null ? undefined : state.valueAtFills.filter((p) => !inRange(p.at)).at(-1);
+    if (before && from) accountValue.push({ at: from, value: before.value });
+    accountValue.push(...state.valueAtFills.filter((p) => inRange(p.at)), { at: now, value: equity });
+
+    let total = ZERO;
+    const pnl: UserVenueHistoryPoint[] = from === null ? [] : [{ at: from, value: ZERO }];
+    for (const f of state.fills) {
+      if (!inRange(f.filledAt)) continue;
+      const market = this.market(f.symbol);
+      if (market.kind !== 'perpetual' || market.marginAccount || market.quoteAsset !== asset || f.feeAsset !== asset) continue;
+      total = sub(add(total, f.realisedPnl ?? ZERO), add(f.venueFee, f.builderFee));
+      pnl.push({ at: f.filledAt, value: total });
+    }
+    pnl.push({ at: now, value: total });
+    return this.asOf({ range, asset, accountValue: { known: true, value: accountValue }, pnl: { known: true, value: pnl } });
+  }
+
+  /** The account's perp collateral asset and its value now (balance and unrealised result at the mark), as `accountSummary` counts it. */
+  private perpEquityOf(state: AccountState): { asset: string; equity: Amount } {
+    const perps = [...this.marketsBySymbol.values()].filter((m) => m.kind === 'perpetual' && !m.marginAccount);
+    const asset = perps[0]?.quoteAsset ?? 'USDC';
+    const b = state.balances.get(asset) ?? { free: ZERO, locked: ZERO };
+    let unrealised = ZERO;
+    for (const [symbol, p] of state.positions) {
+      if (p.size === ZERO) continue;
+      const market = this.market(symbol);
+      if (market.marginAccount || market.quoteAsset !== asset) continue;
+      unrealised = add(unrealised, this.pnl(p, this.marks.get(symbol) ?? p.entryPrice, p.size));
+    }
+    return { asset, equity: add(add(b.free, b.locked), unrealised) };
+  }
+
   /** The account summary's figures now, as `accountSummary` reports them. */
   private summaryOf(account: UserVenueAccount): UserVenueAccountSummary {
     const state = this.account(account);
@@ -3777,6 +3836,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         balances: new Map(),
         orders: new Map(),
         fills: [],
+        valueAtFills: [],
         positions: new Map(),
         withdrawals: new Map(),
         builderApprovals: new Map(),
@@ -4920,6 +4980,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       this.marks.set(market.symbol, price);
       this.samplePrices(market.symbol);
     }
+    for (const state of new Set([maker.account, taker.account]))
+      state.valueAtFills.push({ at: now, value: this.perpEquityOf(state).equity });
     if (market.kind === 'perpetual') {
       this.lastTrades.set(market.symbol, price);
       // A position closed to nothing takes its reduce-only orders with it: a pair's other leg never fires on nothing.

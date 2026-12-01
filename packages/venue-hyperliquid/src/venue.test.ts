@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -1167,6 +1168,56 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       assetPositions: [],
     });
     expect((await venueWith(fake).accountSummary(account)).value.marginRatio).toEqual({ known: false });
+  });
+
+  it("accountHistory (#11991): a recorded testnet portfolio answer reads as the perp account's value and P&L, oldest first", async () => {
+    const recorded = JSON.parse(readFileSync(new URL('./fixtures/portfolio-account.json', import.meta.url), 'utf8')) as {
+      calls: {
+        request: { type: string };
+        answer: [string, { accountValueHistory: [number, string][]; pnlHistory: [number, string][] }][];
+      }[];
+    };
+    const answer = recorded.calls[0]!.answer;
+    const fake = fakeVenue();
+    fake.info.portfolio = (body) => {
+      expect(body.user).toBe(OWNER);
+      return answer;
+    };
+    const venue = venueWith(fake);
+    const all = (await venue.accountHistory(account, 'all')).value;
+    const perpAll = answer.find(([k]) => k === 'perpAllTime')![1];
+    expect(all.range).toBe('all');
+    expect(all.asset).toBe(PERP_COLLATERAL_ASSET);
+    if (!all.accountValue.known || !all.pnl.known) throw new Error('the recorded answer publishes both series');
+    expect(all.accountValue.value).toHaveLength(perpAll.accountValueHistory.length);
+    expect(all.pnl.value).toHaveLength(perpAll.pnlHistory.length);
+    // The recorded answer's own first and last points, exact: an account value of 1769.417 and a P&L of -13240.583 now.
+    expect(all.accountValue.value[0]).toEqual({ at: new Date(1761771600027), value: a('0') });
+    expect(all.accountValue.value.at(-1)).toEqual({ at: new Date(1796094042145), value: a('1769.417') });
+    expect(all.pnl.value.at(-1)).toEqual({ at: new Date(1796094042145), value: a('-13240.583') });
+    for (const s of [all.accountValue.value, all.pnl.value])
+      for (let i = 1; i < s.length; i++) expect(s[i]!.at.getTime()).toBeGreaterThanOrEqual(s[i - 1]!.at.getTime());
+    // Each range reads its own perp series.
+    for (const [range, key] of [
+      ['day', 'perpDay'],
+      ['week', 'perpWeek'],
+      ['month', 'perpMonth'],
+    ] as const) {
+      const h = (await venue.accountHistory(account, range)).value;
+      const raw = answer.find(([k]) => k === key)![1];
+      expect(h.accountValue).toMatchObject({ known: true, value: expect.any(Array) });
+      expect(h.accountValue.known && h.accountValue.value.length).toBe(raw.accountValueHistory.length);
+      expect(h.pnl.known && h.pnl.value.length).toBe(raw.pnlHistory.length);
+    }
+    // An answer without the range's series: not published, never a zero.
+    fake.info.portfolio = () => answer.filter(([k]) => k !== 'perpDay');
+    expect((await venueWith(fake).accountHistory(account, 'day')).value).toMatchObject({
+      accountValue: { known: false },
+      pnl: { known: false },
+    });
+    // A JSON number where money belongs is refused.
+    fake.info.portfolio = () => [['perpDay', { accountValueHistory: [[NOW, 12.5]], pnlHistory: [] }]];
+    await expect(venueWith(fake).accountHistory(account, 'day')).rejects.toThrow();
   });
 
   it('a JSON number where money belongs is refused, never read as a float', async () => {

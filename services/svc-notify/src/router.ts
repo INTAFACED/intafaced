@@ -57,6 +57,8 @@ import {
   isSourcedAlertKind,
   isUnpublishedAlertKind,
   type PriceAlert,
+  type AlertMarketKind,
+  alertMarketOf,
 } from './alerts/types.js';
 import { describeChannelsPolicy } from './channels-policy.js';
 import { pushKeyPolicy } from './push-key.js';
@@ -313,6 +315,7 @@ function priceAlertToWire(row: PriceAlert) {
     id: row.id,
     userId: row.userId,
     marketId: row.marketId,
+    market: alertMarketOf(row),
     kind: row.kind,
     direction: row.direction,
     targetPrice: row.targetPrice,
@@ -1353,10 +1356,17 @@ export function createNotifyRouter(
               throw err;
             }
           }
+          const named: { marketId: string; marketKind: AlertMarketKind } | undefined =
+            'market' in input && input.market
+              ? input.market.kind === 'venue'
+                ? { marketId: input.market.symbol, marketKind: 'venue' }
+                : { marketId: input.market.marketId, marketKind: 'ours' }
+              : 'marketId' in input && input.marketId !== undefined
+                ? { marketId: input.marketId, marketKind: 'ours' }
+                : undefined;
           const priceAlert =
             (input.kind === undefined || input.kind === 'price') &&
-            'marketId' in input &&
-            input.marketId !== undefined &&
+            named !== undefined &&
             'direction' in input &&
             input.direction !== undefined;
           const refuseUnpublishedPortfolio: () => never = () => {
@@ -1367,11 +1377,11 @@ export function createNotifyRouter(
           };
           if (
             !priceAlert &&
-            (!('marketId' in input) || input.marketId === undefined || input.direction === undefined || input.targetPrice === undefined)
+            (named === undefined || !('direction' in input) || input.direction === undefined || input.targetPrice === undefined)
           ) {
             refuseUnpublishedPortfolio();
           }
-          if (!('marketId' in input) || input.marketId === undefined || input.direction === undefined) {
+          if (named === undefined || !('direction' in input) || input.direction === undefined) {
             refuseUnpublishedPortfolio();
           }
           const kind = priceAlert ? 'price' : input.kind;
@@ -1400,7 +1410,8 @@ export function createNotifyRouter(
             }
             const row = await alerts.create({
               userId: ctx.principal.userId,
-              marketId: input.marketId,
+              marketId: named.marketId,
+              ...(named.marketKind === 'venue' ? { marketKind: 'venue' as const } : {}),
               kind,
               direction: input.direction,
               targetPrice: 'targetPrice' in input ? input.targetPrice : undefined,
@@ -1416,7 +1427,12 @@ export function createNotifyRouter(
             });
             return {
               alert: priceAlertToWire(row),
-              evaluation: kind === 'whale' ? alerts.whaleEvaluationStatus() : alerts.evaluationStatus(),
+              evaluation:
+                kind === 'whale'
+                  ? alerts.whaleEvaluationStatus()
+                  : named.marketKind === 'venue'
+                    ? alerts.venueEvaluationStatus()
+                    : alerts.evaluationStatus(),
             };
           } catch (err) {
             if (err instanceof NotifyPriceUnsetError) {

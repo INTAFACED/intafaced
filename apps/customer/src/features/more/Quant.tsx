@@ -1,8 +1,8 @@
 import { t as copyText, Text } from './copy';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { useApi, useSession } from '../session';
-import { useResource } from '../../shared/resource';
+import { held, useResource } from '../../shared/resource';
 import { signedDecimalSchema, displayAmount } from '../../shared/money';
 import { Button, Failure, Field, Loading, Panel } from '../../shared/ui';
 import { Details, presentActionFailure, Read, Select, TextArea, useAction } from './common';
@@ -142,12 +142,23 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
       : null;
   const capabilities = useResource((signal) => api.call(QUANT_SANDBOX_CAPABILITIES, undefined, { signal }), 'quant-capabilities');
   const validCash = signedDecimalSchema.safeParse(cash).success;
-  useEffect(() => {
-    if (mode === 'studio') writeDraft(userId ?? null, { name, cash, blocks, modules, drawdown, notional, kill });
-  }, [mode, userId, name, cash, blocks, modules, drawdown, notional, kill]);
-  useEffect(() => {
-    if (mode === 'studio') writeLink(userId ?? null, link);
-  }, [mode, userId, link]);
+  const studio = { name, cash, blocks, modules, drawdown, notional, kill };
+  function keepStudio(next: typeof studio, nextLink?: StudioLink) {
+    if (mode !== 'studio') return;
+    writeDraft(userId ?? null, next);
+    if (nextLink) writeLink(userId ?? null, nextLink);
+  }
+  function editStudio(patch: Partial<typeof studio>) {
+    const next = { ...studio, ...patch };
+    if ('name' in patch) setName(next.name);
+    if ('cash' in patch) setCash(next.cash);
+    if ('blocks' in patch) setBlocks(next.blocks);
+    if ('modules' in patch) setModules(next.modules);
+    if ('drawdown' in patch) setDrawdown(next.drawdown);
+    if ('notional' in patch) setNotional(next.notional);
+    if ('kill' in patch) setKill(next.kill);
+    keepStudio(next);
+  }
   const rules = { name, cash, blocks, modules, risk: { maxDrawdown: drawdown, maxNotional: notional, kill } };
   const blankRules = fingerprint({
     name: '',
@@ -172,15 +183,25 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
     nextLink: StudioLink,
   ) => {
     const draft = next ?? { ...emptyDraft(), risk: { maxDrawdown: '', maxNotional: '', kill: '' } };
-    setName(draft.name);
-    setCash(draft.cash);
-    // A strategy of signal rules has no blocks; the form still keeps one blank block row for switching back.
-    setBlocks(draft.blocks.length ? draft.blocks.map((b) => ({ ...b })) : emptyDraft().blocks);
-    setModules(draft.modules ? structuredClone(draft.modules) : null);
-    setDrawdown(draft.risk.maxDrawdown);
-    setNotional(draft.risk.maxNotional);
-    setKill(draft.risk.kill);
+    const filled = {
+      name: draft.name,
+      cash: draft.cash,
+      // A strategy of signal rules has no blocks; the form still keeps one blank block row for switching back.
+      blocks: draft.blocks.length ? draft.blocks.map((b) => ({ ...b })) : emptyDraft().blocks,
+      modules: draft.modules ? structuredClone(draft.modules) : null,
+      drawdown: draft.risk.maxDrawdown,
+      notional: draft.risk.maxNotional,
+      kill: draft.risk.kill,
+    };
+    setName(filled.name);
+    setCash(filled.cash);
+    setBlocks(filled.blocks);
+    setModules(filled.modules);
+    setDrawdown(filled.drawdown);
+    setNotional(filled.notional);
+    setKill(filled.kill);
     setLink(nextLink);
+    keepStudio(filled, nextLink);
   };
   // "Open in Studio" from a strategy's page: /quant/studio?open=<id> loads that strategy's newest version into the form,
   // as the library's Open does, then drops the parameter so a reload keeps whatever is edited since.
@@ -189,28 +210,26 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
   );
   // The form waits for the strategy, so nothing typed before it arrives is overwritten; a failed read says so.
   const [openFailure, setOpenFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
-  useEffect(() => {
-    if (!opening) return;
-    const controller = new AbortController();
-    void api
-      .call(QUANT_STUDIO_GET, { id: opening }, { signal: controller.signal, accept: parsesAs(quantStrategyHeadSchema) })
-      .then((res) => {
-        if (controller.signal.aborted) return;
-        if (!res.ok) {
-          setOpenFailure(res);
-          return;
-        }
-        const head = res.data;
-        load(head, { clientStrategyId: head.clientStrategyId, strategyId: head.id, version: head.version, saved: fingerprint(head) });
-        const url = new URL(window.location.href);
-        url.searchParams.delete('open');
-        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
-        setOpening(null);
-      });
-    return () => controller.abort();
-    // `load` only sets this form's state; the open is read once, on arrival.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api]);
+  useResource(
+    (signal) =>
+      opening
+        ? api.call(QUANT_STUDIO_GET, { id: opening }, { signal, accept: parsesAs(quantStrategyHeadSchema) }).then((res) => {
+            if (signal.aborted) return res;
+            if (!res.ok) {
+              setOpenFailure(res);
+              return res;
+            }
+            const head = res.data;
+            load(head, { clientStrategyId: head.clientStrategyId, strategyId: head.id, version: head.version, saved: fingerprint(head) });
+            const url = new URL(window.location.href);
+            url.searchParams.delete('open');
+            window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+            setOpening(null);
+            return res;
+          })
+        : held<never>(),
+    `quant-studio-open:${userId}:${opening ?? ''}`,
+  );
   return (
     <div className="more-grid">
       {mode === 'backtest' ? null : <QuantRooms paper={paper} />}
@@ -410,23 +429,28 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
         <div className="more-columns">
           <Panel title={copyText('quant.build.a.strategy')}>
             <form onSubmit={(e) => e.preventDefault()}>
-              <Field label={copyText('quant.strategy.name')} value={name} onChange={(e) => setName(e.target.value)} maxLength={128} />
+              <Field
+                label={copyText('quant.strategy.name')}
+                value={name}
+                onChange={(e) => editStudio({ name: e.target.value })}
+                maxLength={128}
+              />
               <Field
                 label={copyText('quant.simulated.starting.cash')}
                 value={cash}
-                onChange={(e) => setCash(e.target.value)}
+                onChange={(e) => editStudio({ cash: e.target.value })}
                 inputMode="decimal"
               />
               <Select
                 label={builderCopy.t('rulesKind')}
                 value={modules ? 'signal' : 'blocks'}
-                onChange={(v) => setModules(v === 'signal' ? (modules ?? emptySignalRules()) : null)}
+                onChange={(v) => editStudio({ modules: v === 'signal' ? (modules ?? emptySignalRules()) : null })}
                 options={[
                   { value: 'blocks', label: builderCopy.t('kindBlocks') },
                   { value: 'signal', label: builderCopy.t('kindSignal') },
                 ]}
               />
-              {modules && <SignalBuilder value={modules} onChange={setModules} />}
+              {modules && <SignalBuilder value={modules} onChange={(rules) => editStudio({ modules: rules })} />}
               {!modules &&
                 blocks.map((b, i) => (
                   <fieldset key={i}>
@@ -437,7 +461,7 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                     <Select
                       label={copyText('quant.block.side', { value1: i + 1 })}
                       value={b.side}
-                      onChange={(v) => setBlocks((rows) => rows.map((r, j) => (j === i ? { ...r, side: v as 'buy' | 'sell' } : r)))}
+                      onChange={(v) => editStudio({ blocks: blocks.map((r, j) => (j === i ? { ...r, side: v as 'buy' | 'sell' } : r)) })}
                       options={[
                         { value: 'buy', label: copyText('quant.side.buy') },
                         { value: 'sell', label: copyText('quant.side.sell') },
@@ -446,17 +470,17 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                     <Field
                       label={copyText('quant.block.symbol', { value1: i + 1 })}
                       value={b.symbol}
-                      onChange={(e) => setBlocks((rows) => rows.map((r, j) => (j === i ? { ...r, symbol: e.target.value } : r)))}
+                      onChange={(e) => editStudio({ blocks: blocks.map((r, j) => (j === i ? { ...r, symbol: e.target.value } : r)) })}
                       maxLength={32}
                     />
                     <Field
                       label={copyText('quant.block.quantity', { value1: i + 1 })}
                       value={b.qty}
-                      onChange={(e) => setBlocks((rows) => rows.map((r, j) => (j === i ? { ...r, qty: e.target.value } : r)))}
+                      onChange={(e) => editStudio({ blocks: blocks.map((r, j) => (j === i ? { ...r, qty: e.target.value } : r)) })}
                       inputMode="decimal"
                     />
                     {blocks.length > 1 && (
-                      <Button variant="ghost" onClick={() => setBlocks((rows) => rows.filter((_, j) => j !== i))}>
+                      <Button variant="ghost" onClick={() => editStudio({ blocks: blocks.filter((_, j) => j !== i) })}>
                         <Text k="quant.remove.block" />
                         {i + 1}
                       </Button>
@@ -464,30 +488,32 @@ export function Quant({ mode, paper = false }: { mode: 'sandbox' | 'studio' | 'b
                   </fieldset>
                 ))}
               {!modules && (
-                <Button variant="secondary" onClick={() => setBlocks((rows) => [...rows, { side: 'buy', symbol: '', qty: '' }])}>
+                <Button variant="secondary" onClick={() => editStudio({ blocks: [...blocks, { side: 'buy', symbol: '', qty: '' }] })}>
                   <Text k="quant.add.block" />
                 </Button>
               )}
               <Field
                 label={copyText('quant.max.drawdown.service.unit.unspecified')}
                 value={drawdown}
-                onChange={(e) => setDrawdown(e.target.value)}
+                onChange={(e) => editStudio({ drawdown: e.target.value })}
               />
               <Field
                 label={copyText('quant.max.notional.service.unit.unspecified')}
                 value={notional}
-                onChange={(e) => setNotional(e.target.value)}
+                onChange={(e) => editStudio({ notional: e.target.value })}
               />
               <Field
                 label={copyText('quant.kill.threshold.service.unit.unspecified')}
                 value={kill}
-                onChange={(e) => setKill(e.target.value)}
+                onChange={(e) => editStudio({ kill: e.target.value })}
               />
               <StudioSave
                 rules={rules}
                 link={link}
                 onSaved={(head, saved) => {
-                  setLink({ clientStrategyId: head.clientStrategyId, strategyId: head.id, version: head.version, saved });
+                  const savedLink = { clientStrategyId: head.clientStrategyId, strategyId: head.id, version: head.version, saved };
+                  setLink(savedLink);
+                  if (mode === 'studio') writeLink(userId ?? null, savedLink);
                   setLibraryRevision((n) => n + 1);
                 }}
               />

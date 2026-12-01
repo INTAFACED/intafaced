@@ -1058,10 +1058,13 @@ describe("postRecipeRequest: svc-trade's house-maker quotes are the registry's, 
     quoteAmount: parseAmount(f.quoteAmount),
   });
 
-  it('a customer hold, a house hold, its release and the house-maker fill are exactly the registry recipes, under their keys', () => {
+  it('a customer hold and its release, a house hold and its release and the house-maker fill are exactly the registry recipes, under their keys', () => {
     const hold = postRecipeRequest({ recipe: 'orderHold', input: HOLD }).request;
     expect(hold).toEqual(recipes.orderHold({ ...HOLD, amount: parseAmount('100') }));
     expect(hold.idempotencyKey).toBe(`order.hold:${ORDER}`);
+    const holdRelease = postRecipeRequest({ recipe: 'orderHoldRelease', input: { ...HOLD, sequence: 0 } }).request;
+    expect(holdRelease).toEqual(recipes.orderHoldRelease({ ...HOLD, amount: parseAmount('100') }));
+    expect(holdRelease.idempotencyKey).toBe(`order.release:${ORDER}:0`);
     const mmHold = postRecipeRequest({ recipe: 'marketMakerOrderHold', input: MM_HOLD }).request;
     expect(mmHold).toEqual(recipes.marketMakerOrderHold({ ...MM_HOLD, amount: parseAmount('0.001') }));
     expect(mmHold.idempotencyKey).toBe(`order.hold.mm:${MM_ORDER}`);
@@ -1093,6 +1096,9 @@ describe("postRecipeRequest: svc-trade's house-maker quotes are the registry's, 
     refusesInput({ recipe: 'orderHold', input: { ...HOLD, amount: '0' } });
     refusesInput({ recipe: 'orderHold', input: { ...HOLD, orderId: 'order-1' } });
     refusesInput({ recipe: 'orderHold', input: { ...HOLD, userId: TAKER.toUpperCase() } });
+    refusesInput({ recipe: 'orderHoldRelease', input: HOLD });
+    refusesInput({ recipe: 'orderHoldRelease', input: { ...HOLD, sequence: -1 } });
+    refusesInput({ recipe: 'orderHoldRelease', input: { ...HOLD, amount: '0', sequence: 0 } });
     refusesInput({ recipe: 'marketMakerOrderHold', input: { ...MM_HOLD, amount: '0' } });
     refusesInput({ recipe: 'marketMakerOrderHold', input: { ...MM_HOLD, assetId: 'B TC' } });
     refusesInput({ recipe: 'marketMakerOrderHoldRelease', input: MM_HOLD });
@@ -1108,7 +1114,7 @@ describe("postRecipeRequest: svc-trade's house-maker quotes are the registry's, 
 
   it('svc-trade holds a grant for each house-maker recipe it names on the door', () => {
     const grants = LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>;
-    for (const name of ['orderHold', 'marketMakerOrderHold', 'marketMakerOrderHoldRelease', 'marketMakerMakerFill']) {
+    for (const name of ['orderHold', 'orderHoldRelease', 'marketMakerOrderHold', 'marketMakerOrderHoldRelease', 'marketMakerMakerFill']) {
       expect(grants[name]).toBeDefined();
     }
   });

@@ -1,9 +1,10 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useSession } from '../session';
 import { Button } from '@intafaced/ui/lit';
 import type { ApiClient, ApiResult } from '../../shared/api';
-import { currentRoute, subscribeRoute } from '../../shared/route-watch';
+import { currentRoute } from '../../shared/route-watch';
+import { useRouteDeparture } from '../../shared/route-departure';
 import { BLUEPRINT_EXPORT } from '@intafaced/contracts/blueprint-procedures';
 import { crewExportOwnedBy, crewProjection, type CrewEnvelope, type CrewRead } from './blueprint-crew-codec';
 import { blueprintCrewCopy } from './blueprint-crew-copy';
@@ -26,12 +27,27 @@ export function BlueprintCrew() {
   const [, refresh] = useState(0);
   const viewRef = useRef(view),
     leaseRef = useRef<Lease | null>(null),
-    requestRef = useRef<Request | null>(null),
-    mounted = useRef(false);
+    requestRef = useRef<Request | null>(null);
   function discard() {
     requestRef.current?.controller.abort();
     requestRef.current = null;
   }
+  // The observer runs at the URL departure, including same-task A→B→A.
+  // Commit private DOM retirement before a retained handler can run.
+  const mounted = useRouteDeparture(
+    () => {
+      discard();
+      leaseRef.current = null;
+      flushSync(() => {
+        show({ status: 'idle' });
+        refresh((value) => value + 1);
+      });
+    },
+    () => {
+      leaseRef.current = null;
+      discard();
+    },
+  );
   const route = currentRoute();
   if (
     !leaseRef.current ||
@@ -54,28 +70,7 @@ export function BlueprintCrew() {
     viewRef.current = next;
     setView(next);
   }
-  useLayoutEffect(() => {
-    mounted.current = true;
-    const release = subscribeRoute(() => {
-      discard();
-      leaseRef.current = null;
-      // The observer runs at the URL departure, including same-task A→B→A.
-      // Commit private DOM retirement before a retained handler can run.
-      flushSync(() => {
-        show({ status: 'idle' });
-        refresh((value) => value + 1);
-      });
-    });
-    return () => {
-      mounted.current = false;
-      leaseRef.current = null;
-      discard();
-      release();
-    };
-  }, []);
-  useLayoutEffect(() => {
-    if (view.status !== 'idle' && view.request.lease !== lease) show({ status: 'idle' });
-  }, [lease]);
+  if (view.status !== 'idle' && view.request.lease !== lease) show({ status: 'idle' });
 
   async function read() {
     if (!actionCurrent() || !lease.owner) return;

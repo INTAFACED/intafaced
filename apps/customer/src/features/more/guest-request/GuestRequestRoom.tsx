@@ -1,5 +1,5 @@
 // volt-room: /support/guest/request
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { SUPPORT_GUEST_REPLY } from '@intafaced/contracts/support-guest-reply-procedures';
 import { SUPPORT_GUEST_THREAD } from '@intafaced/contracts/support-guest-thread-procedures';
 import { SUPPORT_GUEST_REQUEST_PATH } from '@intafaced/contracts/support-guest';
@@ -9,6 +9,7 @@ import { useDataEnv } from '../../../data/hooks';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { ApiResult } from '../../../shared/api';
 import { serviceOffCopy } from '../../../shared/service-off';
+import { held, useResource } from '../../../shared/resource';
 import { customerStatus } from '../support-desk';
 import { deskCopy } from '../support-desk-copy';
 import { guestCopy } from '../support-guest-copy';
@@ -67,16 +68,19 @@ export function GuestRequestRoom() {
   const [note, setNote] = useState<'replySent' | 'replyFailed' | null>(null);
   const replyKey = useRef(`guest-reply:${crypto.randomUUID()}`);
 
-  async function load() {
-    if (!access) return;
-    const answer = await api.call(SUPPORT_GUEST_THREAD, { access, limit: 100 });
-    if (answer.ok) setThread(answer.data);
-    else setRefusal(answer);
-  }
-  useEffect(() => {
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const read = useResource(
+    (signal) =>
+      access
+        ? api.call(SUPPORT_GUEST_THREAD, { access, limit: 100 }).then((answer) => {
+            if (!signal.aborted) {
+              if (answer.ok) setThread(answer.data);
+              else setRefusal(answer);
+            }
+            return answer;
+          })
+        : held<Thread>(),
+    'support-guest-thread',
+  );
 
   async function send(event: FormEvent) {
     event.preventDefault();
@@ -89,7 +93,7 @@ export function GuestRequestRoom() {
       replyKey.current = `guest-reply:${crypto.randomUUID()}`;
       setReply('');
       setNote('replySent');
-      await load();
+      read.reload();
     } else setNote('replyFailed');
   }
 

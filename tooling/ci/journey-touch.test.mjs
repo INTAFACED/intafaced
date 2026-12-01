@@ -142,8 +142,9 @@ test('pathKind: what needs the full run, what touches only its own journey file,
     ]).files,
     ['J-cex-spot-04-hl-venue.pw.mjs', 'J-derivatives-01-hl-venue.pw.mjs'],
   );
-  // A look sweep holds no journey steps, so no report's `ran` lists it: a files verdict could never seal it.
+  // A look sweep holds no journey steps: full, and a pull request's bounded set runs it too (pullPick `sweep`).
   assert.equal(pathKind('apps/customer/tests/real-app/look-sweep-390.pw.mjs').kind, 'full');
+  assert.equal(pathKind('apps/customer/tests/real-app/look-sweep-390.pw.mjs').sweep, 'look-sweep-390.pw.mjs');
   assert.equal(pathKind('apps/customer/tests/real-app/registry-blockers.pw.mjs').kind, 'full');
 });
 
@@ -1983,6 +1984,32 @@ test('pullPick: the bounded set never asks for a journey file main added after t
   // A CANARY file the pull request removes is still asked for: that run can't plan and its seal holds.
   const removes = ['tooling/scripts/local-test-market.mjs', `apps/customer/tests/real-app/${added}`];
   assert.ok(pullPick(removes, journeyTouch(removes), { atHead: () => false, reach }).files.includes(added));
+});
+
+// PR #12006 changed only rooms-fit.pw.mjs, a run file with no journey steps; its run 46572535901 ran the CANARY and the
+// always-run list and never the file, so its new assertions first ran on main.
+test('pullPick: a changed run file with no journey steps (a look sweep) runs itself besides the bounded set (#12006)', async () => {
+  const { targetFiles, journeyFiles } = await import('../scripts/journey-shards.mjs');
+  const sweep = 'apps/customer/tests/real-app/rooms-fit.pw.mjs';
+  const touch = journeyTouch([sweep]);
+  assert.equal(touch.mode, 'full', 'what it reaches: still every journey, so main judges the rest');
+  const pick = pullPick([sweep], touch, { reach: boundReach });
+  assert.equal(pick.mode, 'files');
+  assert.deepEqual(pick.files, [...new Set([...CANARY, 'J-agents-12.pw.mjs', 'J-new-01.pw.mjs', 'rooms-fit.pw.mjs'])].sort());
+  assert.match(pick.bounded, /the 1 run file\(s\) with no journey steps it changes \(rooms-fit\.pw\.mjs\)/);
+  assert.deepEqual(pick.mainJudges, [sweep]);
+  // Beside a journey file and a script: both still run, nothing narrowed.
+  const both = [sweep, 'apps/customer/tests/real-app/J-bank-13.pw.mjs', 'tooling/scripts/local-test-market.mjs'];
+  const wide = pullPick(both, journeyTouch(both), { reach: boundReach });
+  for (const f of ['rooms-fit.pw.mjs', 'J-bank-13.pw.mjs', 'J-agents-12.pw.mjs', ...CANARY]) assert.ok(wide.files.includes(f), f);
+  // A sweep the head removed runs nothing.
+  assert.ok(!pullPick([sweep], touch, { atHead: () => false, reach: boundReach }).files.includes('rooms-fit.pw.mjs'));
+  // The Plan step plans it on this checkout's real folder (the shard's file names), never throws.
+  const dir = 'apps/customer/tests/real-app';
+  const onDisk = journeyFiles(dir);
+  const real = pullPick([sweep], touch, { reach: { ...boundReach, journeyFiles: new Set(onDisk.filter((f) => f.startsWith('J-'))) } });
+  assert.ok(real.files.includes('rooms-fit.pw.mjs'));
+  assert.deepEqual(targetFiles(real.files.join(' '), onDisk), real.files);
 });
 
 test('pullPick: a pick past PR_MAX_FILES runs the bounded set, and keeps the journeys it names', () => {

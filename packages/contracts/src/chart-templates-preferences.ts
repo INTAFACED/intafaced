@@ -9,6 +9,7 @@
  * device; C-workspace-02 owns the door. A view record only: a template never places an order or changes a balance.
  */
 import { z } from 'zod';
+import { marketSymbolSchema } from './market-symbol.js';
 
 export const CHART_TEMPLATES_NAMESPACE = 'charts.templates' as const;
 
@@ -44,7 +45,7 @@ export const templatePanesSchema = z
   .strict();
 
 const decimal = z.string().regex(/^-?\d{1,20}(\.\d{1,18})?$/, 'decimal');
-const symbol = z.string().regex(/^[A-Za-z0-9._-]{1,32}\/[A-Za-z0-9._:-]{1,32}$/, 'symbol');
+const symbol = marketSymbolSchema;
 
 /** One drawing as the chart keeps it: by bar time (epoch seconds) and decimal price, never by pixel. */
 export const templateDrawingSchema = z
