@@ -4,13 +4,14 @@ import { ticketSummary } from './ticket-summary';
 
 // Desk A's ticket summary: value, margin, liquidation and the opening fee, from the venue's published rules only.
 
-const MARKET: Pick<VenueMarket, 'marginTiers' | 'maintenanceMarginRate' | 'maxLeverageBps' | 'takerFeeBps'> = {
+const MARKET: Pick<VenueMarket, 'marginTiers' | 'maintenanceMarginRate' | 'maxLeverageBps' | 'makerFeeBps' | 'takerFeeBps'> = {
   maxLeverageBps: 200_000,
+  makerFeeBps: { known: true, value: '1.5' },
   takerFeeBps: { known: true, value: '4.5' },
   maintenanceMarginRate: { known: false },
   marginTiers: { known: true, value: [{ fromNotional: '0', maxLeverageBps: 200_000, maintenanceRate: '0.025' }] },
 };
-const base = { market: MARKET, side: 'buy' as const, size: '10', entry: '100', builderFeeBps: '0.5' };
+const base = { market: MARKET, side: 'buy' as const, type: 'market' as const, book: null, size: '10', entry: '100', builderFeeBps: '0.5' };
 
 describe('ticketSummary', () => {
   it('an isolated 5x long: value, margin, liquidation and one opening fee', () => {
@@ -21,6 +22,7 @@ describe('ticketSummary', () => {
       margin: '200',
       liquidation: '82.5',
       fee: '0.5',
+      feeRole: 'taker',
     });
   });
 
@@ -36,12 +38,56 @@ describe('ticketSummary', () => {
       margin: null,
       liquidation: null,
       fee: '0.5',
+      feeRole: 'taker',
     });
   });
 
   it('no published taker rate: no fee, never a zero', () => {
     const s = ticketSummary({ ...base, market: { ...MARKET, takerFeeBps: { known: false } }, position: undefined });
     expect(s?.fee).toBeNull();
+  });
+
+  // A limit buy below the best ask rests on the book, so the venue charges it as maker, as its review says.
+  it('a limit buy below the best ask rests: the maker rate, named as maker', () => {
+    const book = { bestBid: '59990', bestAsk: '60010' };
+    const s = ticketSummary({ ...base, type: 'limit', book, size: '0.002', entry: '40000', position: undefined });
+    // 80 * (1.5 + 0.5) bps = 0.016, the review's 0.012 venue fee plus 0.004 builder fee.
+    expect(s).toMatchObject({ value: '80', fee: '0.016', feeRole: 'maker' });
+  });
+
+  it('a limit buy at or through the best ask takes: the taker rate, named as taker', () => {
+    const book = { bestBid: '99', bestAsk: '100' };
+    expect(ticketSummary({ ...base, type: 'limit', book, position: undefined })).toMatchObject({ fee: '0.5', feeRole: 'taker' });
+  });
+
+  it('a limit sell above the best bid rests; at or below it takes', () => {
+    const book = { bestBid: '100', bestAsk: '101' };
+    expect(ticketSummary({ ...base, side: 'sell', type: 'limit', book, entry: '100.5', position: undefined })).toMatchObject({
+      feeRole: 'maker',
+    });
+    expect(ticketSummary({ ...base, side: 'sell', type: 'limit', book, entry: '100', position: undefined })).toMatchObject({
+      feeRole: 'taker',
+    });
+  });
+
+  it('a limit with no opposite side on the book rests: maker', () => {
+    const book = { bestBid: null, bestAsk: null };
+    expect(ticketSummary({ ...base, type: 'limit', book, position: undefined })).toMatchObject({ fee: '0.2', feeRole: 'maker' });
+  });
+
+  it('a limit before the book is read: no role, so no fee until review, never a guessed rate', () => {
+    expect(ticketSummary({ ...base, type: 'limit', book: null, position: undefined })).toMatchObject({ fee: null, feeRole: null });
+  });
+
+  it('a resting limit with no published maker rate: no fee, never the taker rate in its place', () => {
+    const s = ticketSummary({
+      ...base,
+      market: { ...MARKET, makerFeeBps: { known: false } },
+      type: 'limit',
+      book: { bestBid: '99', bestAsk: '101' },
+      position: undefined,
+    });
+    expect(s).toMatchObject({ fee: null, feeRole: 'maker' });
   });
 
   it('no entry or no size: nothing to sum', () => {
