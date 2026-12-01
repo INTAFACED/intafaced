@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import { Badge, Button, Field, Input, SegmentedControl, Table, type TableColumn } from '@intafaced/ui';
 import { tradeOpsAction } from '@/lib/trade-ops/client';
 import {
@@ -276,9 +277,7 @@ function PendingList({ onPick }: { onPick: (a: ActionApproval) => void }) {
     setOut(await tradeOpsAction('approvals', { action: 'list', view: 'pending' }));
     setBusy(false);
   }
-  useEffect(() => {
-    void load();
-  }, []);
+  useResource(() => load(), 'trade-ops:pending-approvals');
   return <PendingListView out={out} busy={busy} onLoad={load} onPick={onPick} />;
 }
 

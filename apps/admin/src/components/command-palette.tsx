@@ -1,7 +1,8 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useEventListener, useFocusOnChange, useHydrated } from '@/lib/hooks/use-outside';
 import { COPY_LINK_ID, paletteEntries, searchPalette, type PaletteEntry } from '@/lib/command-palette';
 import type { ModuleId } from '@/lib/modules';
 import './command-palette.css';
@@ -18,37 +19,31 @@ export function CommandPalette({ modules }: { modules: readonly ModuleId[] }) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const [notice, setNotice] = useState('');
-  const [ready, setReady] = useState(false);
+  const ready = useHydrated();
   const input = useRef<HTMLInputElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const isOpen = useRef(false);
   isOpen.current = open;
   const results = useMemo(() => searchPalette(entries, query), [entries, query]);
 
-  useEffect(() => {
-    setReady(true);
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
-        // A native modal dialog owns the screen (and the top layer); the palette would open beneath it, unreachable.
-        if (document.querySelector('dialog[open]')) return;
-        event.preventDefault();
-        if (!isOpen.current) opener.current = document.activeElement as HTMLElement | null;
-        setOpen(!isOpen.current);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-  useEffect(() => {
-    if (open) {
+  function show(next: boolean) {
+    if (next) {
       setQuery('');
       setActive(0);
       setNotice('');
-      input.current?.focus();
-    } else {
-      opener.current?.focus?.();
+    } else opener.current?.focus?.();
+    setOpen(next);
+  }
+  useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+      // A native modal dialog owns the screen (and the top layer); the palette would open beneath it, unreachable.
+      if (document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      if (!isOpen.current) opener.current = document.activeElement as HTMLElement | null;
+      show(!isOpen.current);
     }
-  }, [open]);
+  });
+  useFocusOnChange(input, open);
 
   async function choose(entry: PaletteEntry | undefined) {
     if (!entry) return;
@@ -61,7 +56,7 @@ export function CommandPalette({ modules }: { modules: readonly ModuleId[] }) {
       }
       return;
     }
-    setOpen(false);
+    show(false);
     if (entry.href) router.push(entry.href);
   }
 
@@ -72,7 +67,7 @@ export function CommandPalette({ modules }: { modules: readonly ModuleId[] }) {
         className="adm-btn adm-btn--compact adm-palette-open"
         onClick={(event) => {
           opener.current = event.currentTarget;
-          setOpen(true);
+          show(true);
         }}
         aria-keyshortcuts="Control+K Meta+K"
         disabled={!ready}
@@ -81,7 +76,7 @@ export function CommandPalette({ modules }: { modules: readonly ModuleId[] }) {
         Search <kbd>Ctrl K</kbd>
       </button>
       {open && (
-        <div className="adm-palette-backdrop" onMouseDown={() => setOpen(false)}>
+        <div className="adm-palette-backdrop" onMouseDown={() => show(false)}>
           <div
             role="dialog"
             aria-modal="true"
@@ -93,7 +88,7 @@ export function CommandPalette({ modules }: { modules: readonly ModuleId[] }) {
               // Wherever focus is inside the panel, Escape closes it, and Tab stays on the search field (the one control here).
               if (event.key === 'Escape') {
                 event.preventDefault();
-                setOpen(false);
+                show(false);
               } else if (event.key === 'Tab') {
                 event.preventDefault();
                 input.current?.focus();

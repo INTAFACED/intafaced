@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
 import { shortId } from '@/lib/desk/desk-model';
 import { fetchGroupLog, fetchGroups, postSupportAction, type ActionReply } from '@/lib/support/browser';
@@ -431,20 +432,17 @@ export function GroupsPanel({ initial }: { initial: SupportGroupsView | null }) 
   const key = useRef('');
   const seq = useRef(0);
 
-  useEffect(() => {
+  useResource(async (signal) => {
     if (!form.logGroup) {
       setLog(null);
       return;
     }
-    const controller = new AbortController();
     setLoadingLog(true);
-    void fetchGroupLog(form.logGroup, controller.signal).then((next) => {
-      if (controller.signal.aborted) return;
-      setLog(next);
-      setLoadingLog(false);
-    });
-    return () => controller.abort();
-  }, [form.logGroup, logTick]);
+    const next = await fetchGroupLog(form.logGroup, signal);
+    if (signal.aborted) return;
+    setLog(next);
+    setLoadingLog(false);
+  }, `support-group-log:${form.logGroup}:${logTick}`);
 
   const load = useCallback(async () => {
     const mine = ++seq.current;

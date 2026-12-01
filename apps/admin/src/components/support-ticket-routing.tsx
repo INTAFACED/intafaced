@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import type { SupportTicket } from '@intafaced/contracts';
 import { formatWhen } from '@/lib/as-of';
 import { fetchTicketRouting, postSupportAction, type ActionReply } from '@/lib/support/browser';
@@ -116,21 +117,18 @@ export function TicketRouting({ ticket, onDone }: { ticket: Pick<SupportTicket, 
   // by another panel never wipes what the lead is typing.
   const stored = useRef<string | null>(null);
 
-  useEffect(() => {
-    const controller = new AbortController();
+  useResource(async (signal) => {
     setLoading(true);
-    void fetchTicketRouting(ticket.id, controller.signal).then((next) => {
-      if (controller.signal.aborted) return;
-      setView(next);
-      setLoading(false);
-      if (next?.routing.kind === 'ok') {
-        const value = next.routing.data.requiredSkill ?? '';
-        if (stored.current !== value) setSkill(value);
-        stored.current = value;
-      }
-    });
-    return () => controller.abort();
-  }, [ticket.id, ticket.status, ticket.updatedAt, tick]);
+    const next = await fetchTicketRouting(ticket.id, signal);
+    if (signal.aborted) return;
+    setView(next);
+    setLoading(false);
+    if (next?.routing.kind === 'ok') {
+      const value = next.routing.data.requiredSkill ?? '';
+      if (stored.current !== value) setSkill(value);
+      stored.current = value;
+    }
+  }, `support-routing:${ticket.id}:${ticket.status}:${ticket.updatedAt}:${tick}`);
 
   async function send() {
     if (lock.current || !armed || !view || view.roster.kind !== 'ok' || view.routing.kind !== 'ok') return;

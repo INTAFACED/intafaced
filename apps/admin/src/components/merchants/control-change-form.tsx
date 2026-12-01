@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useEventListener } from '@/lib/hooks/use-outside';
 import type { MerchantControlChangeResult, MerchantControlProfile } from '@intafaced/contracts';
 import { newRequestId, postControl } from '@/lib/merchants/control-client';
 import {
@@ -56,16 +57,12 @@ export function ControlChangeForm({ merchantId, profile, tiers, tiersReadable, m
   const [busy, setBusy] = useState(false);
   const dirty = useRef(false);
 
-  useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => {
-      if (dirty.current && stage !== 'done') {
-        e.preventDefault();
-        e.returnValue = '';
-      }
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [stage]);
+  useEventListener<BeforeUnloadEvent>(typeof window === 'undefined' ? null : window, 'beforeunload', (e) => {
+    if (dirty.current && stage !== 'done') {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
 
   const set = <K extends keyof ChangeFormValues>(key: K, value: ChangeFormValues[K]) => {
     dirty.current = true;
