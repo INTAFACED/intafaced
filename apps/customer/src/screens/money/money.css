@@ -128,8 +128,8 @@
     padding: 0 var(--if-space-2);
     border: 1px solid var(--if-line);
     border-radius: var(--if-r-sm);
-    background: var(--if-bg-1);
-    color: var(--if-fg-1);
+    background: var(--if-panel);
+    color: var(--if-fg);
     font: inherit;
   }
   /* Spaced below the cards like they are spaced from each other, so it never reads as glued to the last card. */
@@ -142,7 +142,7 @@
     border: 1px solid var(--if-line);
     border-radius: var(--if-r-md);
     font: 500 var(--if-text-base)/var(--if-leading-base) var(--if-font-ui);
-    color: var(--if-fg-1);
+    color: var(--if-fg);
     text-decoration: none;
   }
   .money-pnl-link__hint {
@@ -157,7 +157,7 @@
   }
   .money-note-form__label {
     font: 500 var(--if-text-base)/var(--if-leading-base) var(--if-font-ui);
-    color: var(--if-fg-1);
+    color: var(--if-fg);
   }
   .money-note-form__row {
     display: flex;
@@ -171,7 +171,7 @@
     border: 1px solid var(--if-line);
     border-radius: 10px;
     background: transparent;
-    color: var(--if-fg-1);
+    color: var(--if-fg);
     font: 400 var(--if-text-base)/var(--if-leading-base) var(--if-font-ui);
   }
   .money-statement {
@@ -182,7 +182,7 @@
   }
   .money-statement__h {
     font: 500 var(--if-text-base)/var(--if-leading-base) var(--if-font-ui);
-    color: var(--if-fg-1);
+    color: var(--if-fg);
   }
   .money-tax-effects {
     display: flex;
@@ -1111,8 +1111,8 @@
     padding: var(--if-space-1) var(--if-space-2);
     border: 1px solid var(--if-line);
     border-radius: var(--if-r-xs);
-    background: var(--if-bg-1);
-    color: var(--if-fg-1);
+    background: var(--if-panel);
+    color: var(--if-fg);
     font: 400 var(--if-text-xs)/var(--if-leading-xs) var(--if-font-ui);
   }
   .money-pnl-chart__axis {
@@ -1125,7 +1125,7 @@
   .money-pnl-points summary {
     cursor: pointer;
     font: 500 var(--if-text-base)/var(--if-leading-base) var(--if-font-ui);
-    color: var(--if-fg-1);
+    color: var(--if-fg);
   }
 }
 
