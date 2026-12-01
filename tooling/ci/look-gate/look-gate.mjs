@@ -1761,7 +1761,7 @@ async function selfTest() {
     'a kit change blocks on a failing new-look room too: the kit draws it',
   );
   eq(
-    policy.verdict({ failing: statusRow, changed: ['apps/customer/src/screens/home/x.tsx'], today: '2026-12-01' }).mode,
+    policy.verdict({ failing: statusRow, changed: ['apps/customer/src/features/home/screen/x.tsx'], today: '2026-12-01' }).mode,
     'report',
     'an unmigrated room never blocks',
   );

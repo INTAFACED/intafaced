@@ -67,7 +67,7 @@ jobs:
 
       - name: Coin room in the harness
         if: ${{ !cancelled() }}
-        run: pnpm exec playwright test --config apps/customer/src/screens/coin/coin.playwright.config.mjs
+        run: pnpm exec playwright test --config apps/customer/src/features/coin/screen/coin.playwright.config.mjs
 
   # A pull request in this repository ends here: it starts merge-seal.yml's seal, or re-runs its verdict, once every input
   # on the head has finished (journey-seal.mjs --recheck, START_JOB), as CI's, the CI review's and the journeys' last job

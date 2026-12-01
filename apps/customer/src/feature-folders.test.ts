@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import WAITING from '../../../tooling/shape/waiting-screens.json';
@@ -32,4 +32,40 @@ describe('customer source folders', () => {
       'move these into src/features/<area>/ (a screen into src/features/<id>/screen/; tooling/shape/feature-folders.mjs moves a screen folder and rewrites its imports)',
     ).toEqual([]);
   });
+});
+
+// A feature's entry only re-exports: `export { … } from './…'`, `export type { … } from './…'`, or a lazy loader
+// `export const loadX = () => import('./…')…;`. The build counts on it (vite.config.ts, FEATURE_ENTRY): it treats an
+// entry as free of side effects, so a page importing one name through it loads only that name's file. Code of its own
+// in an entry (a call, a side-effect import, a value) would be dropped from pages that read nothing from it.
+const ENTRY_LINE =
+  /^export\s+(?:type\s+)?\{[^}]*\}\s*from\s*'[^']+';|^export const \w+ = \(\) =>\s*import\('[^']+'\)(?:\.then\(\([^)]*\) => [\w.]+\))?;/gmu;
+
+function entryCode(text: string): string {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//gu, '')
+    .replace(/^\s*\/\/.*$/gmu, '')
+    .replace(ENTRY_LINE, '')
+    .trim();
+}
+
+describe('feature entries', () => {
+  const features = readdirSync(`${root}features`, { withFileTypes: true }).filter((entry) => entry.isDirectory());
+  it('names each entry index.ts', () => {
+    const others = features.flatMap((feature) =>
+      readdirSync(`${root}features/${feature.name}`)
+        .filter((file) => /^index\.(?!ts$)/u.test(file))
+        .map((file) => `features/${feature.name}/${file}`),
+    );
+    expect(others, 'rename the entry to index.ts: the build treats only index.ts as an entry (vite.config.ts, FEATURE_ENTRY)').toEqual([]);
+  });
+  it.each(features.map((feature) => feature.name).filter((name) => readdirSync(`${root}features/${name}`).includes('index.ts')))(
+    'features/%s/index.ts only re-exports',
+    (name) => {
+      expect(
+        entryCode(readFileSync(`${root}features/${name}/index.ts`, 'utf8')),
+        'an entry holds only `export { … } from`, `export type { … } from` or `export const loadX = () => import(…)`: move this code into a file of the feature and re-export it',
+      ).toBe('');
+    },
+  );
 });

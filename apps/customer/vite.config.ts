@@ -148,6 +148,9 @@ export async function betaVoltDefine(env: Record<string, string | undefined> = p
   return { __BETA_VOLT_ROOMS__: JSON.stringify(beta.betaRoomList(JSON.parse(readFileSync(BETA_SCREENS, 'utf8')).rooms, navigation.rooms)) };
 }
 
+/** A feature's entry, which only re-exports: the build treats it as free of side effects. */
+export const FEATURE_ENTRY = /\/src\/features\/[^/]+\/index\.ts$/;
+
 export default defineConfig(({ mode }) => {
   const env = { ...loadEnv(mode, process.cwd(), ['VITE_', 'INTAFACED_']), ...process.env };
   assertLocalTestBuildAllowed(mode, env);
@@ -163,7 +166,15 @@ export default defineConfig(({ mode }) => {
     // Hidden source maps (no sourceMappingURL in the scripts, so the scripts are byte for byte the same) only when the
     // local test stack asks: the journeys' reach recorder maps the functions a page ran back to source lines with them
     // (tooling/scripts/journey-reach.mjs). Every other build has none.
-    build: { target: 'es2022', sourcemap: process.env.INTAFACED_SOURCEMAP === 'hidden' ? 'hidden' : false, assetsInlineLimit },
+    // A feature's entry (src/features/<area>/index.ts) only re-exports (src/feature-folders.test.ts holds it to that), so
+    // the build is told it has no side effects of its own: a page that imports one name through an entry loads the file
+    // that name comes from, not every file the entry names. Every other module keeps the default (undefined).
+    build: {
+      target: 'es2022',
+      sourcemap: process.env.INTAFACED_SOURCEMAP === 'hidden' ? 'hidden' : false,
+      assetsInlineLimit,
+      rolldownOptions: { treeshake: { moduleSideEffects: (id: string) => (FEATURE_ENTRY.test(id) ? false : undefined) } },
+    },
     // vitest reads this config too: on a shared machine at most INTAFACED_LOCAL_JOBS workers (tooling/scripts/local-jobs.mjs),
     // and on Node 25+ the workers' own localStorage off, so happy-dom's stands (tooling/vitest/budget.mjs nodeStorageOff),
     // and in CI's Tests job the reporter that records what failed (tooling/vitest/budget.mjs testResults).
