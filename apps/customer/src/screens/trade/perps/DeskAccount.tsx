@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Keyboard, UserRound, X } from 'lucide-react';
 import { Button, ButtonLink, Segmented } from '@intafaced/ui/lit';
-import { Dialog, TimeLine, subtractDecimals, type TimePoint } from '@intafaced/ui/lit/templates';
+import { TimeLine, subtractDecimals, type TimePoint } from '@intafaced/ui/lit/templates';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueUp } from '../../../features/trade/venue-api';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { displayAmount } from '../../../shared/money';
 import { deskMarketsCopy } from './markets-copy';
+import { ShortcutsDialog } from './DeskShortcuts';
 
 type Range = 'day' | 'week' | 'month' | 'all';
 /** A venue that publishes no account history: the chart says so in its empty line, not as a read problem. */
@@ -160,17 +161,10 @@ function timeText(iso: string): string {
   }
 }
 
-/**
- * The top bar's Hotkeys entry: the keyboard shortcuts the desk has today, the chart's view keys (`chart-keys.ts`).
- */
+/** The top bar's Hotkeys entry: the desk's keyboard shortcuts, the same dialog the settings menu opens. */
 export function HotkeysEntry() {
   const { t } = deskMarketsCopy.useCopy();
   const [open, setOpen] = useState(false);
-  const keys = [
-    { keys: ['←', '→'], what: t('Key pan') },
-    { keys: ['+', '−'], what: t('Key zoom') },
-    { keys: ['Home'], what: t('Key home') },
-  ];
   return (
     <>
       <Button
@@ -184,24 +178,7 @@ export function HotkeysEntry() {
       >
         <Keyboard aria-hidden="true" />
       </Button>
-      {open ? (
-        <Dialog title={t('Keyboard shortcuts')} closeLabel={t('Close')} onClose={() => setOpen(false)} data-testid="perps-hotkeys-dialog">
-          <h3 className="pdx-keys-title">{t('Chart keys')}</h3>
-          <p className="pdx-note">{t('Chart keys note')}</p>
-          <dl className="pdx-keys">
-            {keys.map((k) => (
-              <div key={k.what} className="pdx-key-row">
-                <dt>
-                  {k.keys.map((key) => (
-                    <kbd key={key}>{key}</kbd>
-                  ))}
-                </dt>
-                <dd>{k.what}</dd>
-              </div>
-            ))}
-          </dl>
-        </Dialog>
-      ) : null}
+      {open ? <ShortcutsDialog onClose={() => setOpen(false)} /> : null}
     </>
   );
 }
