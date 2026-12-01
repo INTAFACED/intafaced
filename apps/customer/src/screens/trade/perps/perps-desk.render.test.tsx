@@ -833,7 +833,7 @@ describe('/trade/perps, its settings on the desk', () => {
     limit();
     const tif = host.querySelector('[data-testid="venue-ticket-tif"]');
     expect(tif?.getAttribute('data-value')).toBe('IOC');
-    expect(tif?.querySelector('[role="combobox"]')?.textContent).toBe('Immediate or cancel');
+    expect(tif?.querySelector('select')?.value).toBe('IOC');
     act(() => root!.unmount());
     // Post only is not offered on this market (GTC, IOC): the market's own first stands.
     deskState.value = { orders: { perpetual: { timeInForce: 'ALO' } } };
@@ -852,14 +852,19 @@ describe('/trade/perps, its settings on the desk', () => {
     render(perps());
     limit();
     const row = () => host.querySelector('[data-testid="venue-ticket-tif"]');
-    const box = () => row()!.querySelector<HTMLButtonElement>('[role="combobox"]')!;
+    const box = () => row()!.querySelector('select')!;
     expect(box().getAttribute('aria-label')).toBe('Time in force');
-    act(() => box().click());
-    const options = [...row()!.querySelectorAll<HTMLElement>('[role="option"]')];
-    expect(options.map((o) => o.textContent)).toEqual(['Good til cancelled', 'Immediate or cancel']);
-    act(() => options[1]!.click());
+    expect([...box().options].map((o) => [o.value, o.textContent])).toEqual([
+      ['GTC', 'Good til cancelled'],
+      ['IOC', 'Immediate or cancel'],
+    ]);
+    act(() => {
+      box().value = 'IOC';
+      box().dispatchEvent(new Event('change', { bubbles: true }));
+    });
     expect(row()?.getAttribute('data-value')).toBe('IOC');
-    expect(box().textContent).toBe('Immediate or cancel');
+    expect(box().value).toBe('IOC');
+    expect(row()?.textContent).toContain('For this order only. Your default is set in the desk’s settings, under Orders.');
     // The account default is not touched: the choice is this order's alone.
     expect(deskState.changes).toEqual([]);
   });

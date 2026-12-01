@@ -53,6 +53,7 @@ import { venueRiskCopy } from './venue-risk-copy';
 import { bpsToPercent, clampToBand, planSplitOrders, projectedVenueTier, roomLeft, takenAssets } from './venue-risk-logic';
 import { canonical, exitSource, exitWrongSide, exitsDue, protectionClientId } from './venue-protect-logic';
 import type { RoutePreview } from '../../../features/trade/venue-api';
+import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 
 /** Resting order types the futures desk names; any the venue does not list is shown with its refusal and sends nothing. */
 const RESTING_TYPES = ['stop', 'take_profit', 'trailing_stop'] as const;
@@ -105,7 +106,9 @@ export function Ticket({
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const view = useDeskView();
-  const limitTif = limitTimeInForce(view.orders, market.timeInForce);
+  const [chosenTif, setChosenTif] = useState<VenueTimeInForce | null>(null);
+  const limitTif =
+    chosenTif !== null && market.timeInForce.includes(chosenTif) ? chosenTif : limitTimeInForce(view.orders, market.timeInForce);
   const [routed, setRouted] = useState<{ intent: OrderIntent; route: RoutePreview } | null>(null);
   const [type, setType] = useState<'limit' | 'market'>(market.orderTypes.includes('market') ? 'market' : 'limit');
   const [typedSize, setSize] = useState('');
@@ -709,9 +712,19 @@ export function Ticket({
         }}
       />
       {type === 'limit' && view.orders ? (
-        <p className="lt-note" data-testid="venue-ticket-tif" data-value={limitTif}>
-          {t('Ticket time in force', { tif: t(`tif_${limitTif}`) })}
-        </p>
+        <div className="lt-stack-tight" data-testid="venue-ticket-tif" data-value={limitTif}>
+          <Select
+            label={t('Time in force')}
+            aria-label={t('Time in force')}
+            value={limitTif}
+            options={market.timeInForce.map((x) => ({ value: x, label: t(`tif_${x}`) }))}
+            onChange={(next) => {
+              setChosenTif(next as VenueTimeInForce);
+              clearChecks();
+            }}
+          />
+          <p className="lt-note">{t('Ticket time in force default')}</p>
+        </div>
       ) : null}
       {type === 'limit' ? (
         <div className="lt-stack-tight" data-testid="venue-price-band">
