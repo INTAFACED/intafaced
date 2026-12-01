@@ -323,9 +323,24 @@ function Contracts({
   const breakeven = useBreakeven(owner ?? '', account.reload);
   // A phone: the ticket is far below the chart, so Long and Short wait at the bottom and bring it into view.
   const ticketHandle = useRef<TicketHandle | null>(null);
+  const pendingFill = useRef<{ side: 'buy' | 'sell'; fill: TicketFill } | null>(null);
+  const takeTicket = useCallback((h: TicketHandle | null) => {
+    ticketHandle.current = h;
+    const pending = pendingFill.current;
+    if (!h || !pending) return;
+    pendingFill.current = null;
+    h.fill(pending.side, pending.fill);
+  }, []);
   const toTicket = (s: 'buy' | 'sell', fill?: TicketFill) => {
     setSide(s);
     if (fill) ticketHandle.current?.fill(s, fill);
+    ticketRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  };
+  const toTicketOn = (shown: VenueMarket) => (s: 'buy' | 'sell', fill?: TicketFill) => {
+    if (shown.symbol === market.symbol) return toTicket(s, fill);
+    pendingFill.current = owner && fill ? { side: s, fill } : null;
+    setSide(s);
+    choose(shown.symbol);
     ticketRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
   const toTicketField = () => {
@@ -377,7 +392,7 @@ function Contracts({
       owner,
       position: heldThere,
       openOrders: ordersNow.filter((o) => o.symbol === shown.symbol).length,
-      toTicket,
+      toTicket: toTicketOn(shown),
     };
   };
   const { orders: chartOrders, lines: chartLines } = layersFor(market);
@@ -413,7 +428,7 @@ function Contracts({
           side={side}
           setSide={setSide}
           disabled={needsSession}
-          handle={ticketHandle}
+          handle={takeTicket}
         />
       ) : null}
       {owner ? <WalletBar /> : null}
