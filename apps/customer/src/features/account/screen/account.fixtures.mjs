@@ -26,14 +26,16 @@ export const perks = () => ({
 export const passkeys = () => [
   { credentialId: 'dGVzdC1rZXktMQ', publicKey: 'x', counter: 0, createdAt: '2026-10-09T10:00:00.000Z', transports: ['internal'] },
 ];
+/** Two sign-ins, newest use first, both used in the last hour, so the list shows both without folding older ones away. */
 export const sessions = () => ({
   userId: owner,
   sessions: [
-    seat('11111111-1111-4111-8111-111111111111', '2026-10-10T09:41:00.000Z'),
-    seat('22222222-2222-4222-8222-222222222222', '2026-10-09T09:41:00.000Z'),
+    seat('11111111-1111-4111-8111-111111111111', new Date(Date.now() - 5 * 60_000).toISOString()),
+    seat('22222222-2222-4222-8222-222222222222', new Date(Date.now() - 10 * 60_000).toISOString()),
   ],
   nextCursor: null,
 });
+export const noSessions = () => ({ userId: owner, sessions: [], nextCursor: null });
 /** One live sign-in, every field svc-identity's `listSessions` answers with: last used when it began, on no device it names. */
 function seat(id, createdAt) {
   return {
@@ -75,3 +77,5 @@ export const apiKeys = () => [
     ipAllowlist: [],
   },
 ];
+/** svc-identity's `kyc.attempts.read` answer with no owner limit set (the page says no limit is set). */
+export const attempts = () => ({ limit: null, denialsInWindow: null, lockedUntil: null });

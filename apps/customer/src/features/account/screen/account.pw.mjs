@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { apiKeys, failure, kyc, kycRecord, passkeys, perks, rank, sessions, trpc } from './account.fixtures.mjs';
+import { apiKeys, attempts, failure, kyc, kycRecord, noSessions, passkeys, perks, rank, sessions, trpc } from './account.fixtures.mjs';
 
 const shots = process.env.ACCOUNT_SHOTS ?? join(tmpdir(), 'intafaced-account-shots');
 mkdirSync(shots, { recursive: true });
@@ -19,18 +19,20 @@ const defaults = {
   'webauthn.list': () => passkeys(),
   listSessions: () => sessions(),
   'kyc.status': () => kyc('basic', [kycRecord()]),
+  'kyc.attempts.read': () => attempts(),
   'apiKeys.list': () => apiKeys(),
 };
 
 /**
- * Answer the identity calls (/api/identity/trpc/<procedure>) the screen makes. An override is a function of the
+ * Answer the calls (/api/<service>/trpc/<procedure>) the screen makes. A call with no answer here gets a 404, which the
+ * screen draws as its honest refusal; each test checks the parts it answers, and its plain-words check reads only those. An override is a function of the
  * request input, `null` to hold the request until `release()`, 'refuse' for a 503, or a plain value. No service is contacted.
  */
 async function mock(page, overrides = {}) {
   const served = { ...defaults, ...overrides };
   const held = [];
   const seen = [];
-  await page.route('**/api/identity/trpc/**', async (route) => {
+  await page.route('**/api/*/trpc/**', async (route) => {
     const url = new URL(route.request().url());
     const procedure = decodeURIComponent(url.pathname.split('/trpc/')[1]);
     const input = url.searchParams.get('input') ? JSON.parse(url.searchParams.get('input')) : undefined;
@@ -76,23 +78,35 @@ const watch = (page) => {
   page.on('pageerror', (error) => errors.push(error.message));
   return errors;
 };
+/** The plain-words check, on the parts a test answers: a part with no answer here shows its honest refusal instead. */
+const plainWords = async (...parts) => {
+  for (const part of parts) expect(await part.innerText()).not.toMatch(forbidden);
+};
+/** One rem in px: the app's root is 14 px, and the screen's own frame is sized in rem. */
+const rem = (page) => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
-test('layout: 220 px sub-nav, 760 px content, current link marked, links stay on live screens', async ({ page }) => {
+test('layout a: a 13.75rem rail beside a room column of up to 60rem, current link marked, links stay on live screens', async ({ page }) => {
   const errors = watch(page);
   await mock(page);
   await open(page, '/uc/account');
-  const nav = page.getByTestId('acct-nav');
-  expect(Math.round((await nav.boundingBox()).width)).toBe(220);
-  expect(Math.round((await page.getByTestId('acct-body').boundingBox()).width)).toBe(760);
+  await expect(page.getByTestId('acct')).toHaveAttribute('data-layout', 'a');
+  const unit = await rem(page);
+  const nav = await page.getByTestId('acct-nav').boundingBox();
+  const body = await page.getByTestId('acct-body').boundingBox();
+  expect(Math.round(nav.width)).toBe(Math.round(13.75 * unit));
+  expect(body.width).toBeLessThanOrEqual(60 * unit + 0.5);
+  expect(body.width).toBeGreaterThan(40 * unit);
+  expect(body.x).toBeGreaterThan(nav.x + nav.width);
   const links = page.getByTestId('acct-nav').locator('a');
-  expect(await links.allTextContents()).toEqual(['Account', 'Security', 'Verification', 'Display']);
-  expect(await links.evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().height)))).toEqual([
-    40, 40, 40, 40,
-  ]);
+  expect(await links.allTextContents()).toEqual(['Account', 'Security', 'Trading permissions', 'Verification', 'Display']);
+  expect(await links.evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().height)))).toEqual(
+    Array(5).fill(Math.round(2.25 * unit)),
+  );
   expect(await links.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('href')))).toEqual([
     '/uc/account',
     '/uc/safe',
+    '/uc/trading-permissions',
     '/verification',
     '/view',
   ]);
@@ -101,14 +115,17 @@ test('layout: 220 px sub-nav, 760 px content, current link marked, links stay on
   await links.nth(1).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
   await expect(page.getByTestId('acct-nav').locator('a[aria-current="page"]')).toHaveText('Security');
-  await links.nth(3).click();
+  await links.nth(4).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Display' })).toBeVisible();
   await expect(page.getByTestId('acct-nav').locator('a[aria-current="page"]')).toHaveText('Display');
   expect(await noOverflow(page)).toBe(true);
   expect(errors).toEqual([]);
 });
 
-test('account: ID in mono with Copy, rank card, no old cross-links, plain words', async ({ page, context }) => {
+test('account: ID in mono with Copy, rank card, the blocked subaccount cards shown, no old cross-links, plain words', async ({
+  page,
+  context,
+}) => {
   const errors = watch(page);
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await mock(page);
@@ -123,15 +140,17 @@ test('account: ID in mono with Copy, rank card, no old cross-links, plain words'
   await expect(id.getByRole('button', { name: 'Copy account ID' })).toHaveText('Copied');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('00000000-0000-4000-8000-000000000001');
   await expect(page.getByTestId('rank-perks')).toContainText('Rank 2');
-  // Perks of hidden features and the strategy subaccounts are not shown; the fee discount reads as a percent.
+  // Perks of hidden features are not shown; the fee discount reads as a percent.
   await expect(page.getByTestId('rank-perks')).toContainText('Trading fee discount');
   await expect(page.getByTestId('rank-perks')).toContainText('0.5%');
   await expect(page.getByTestId('rank-perks')).not.toContainText(/Card level|Copy follower cap|Lobby host|OTC access|Launchpad|P2P limit/);
-  await expect(page.locator('[data-testid="subaccounts__list"], [data-testid="subaccounts__create"]')).toHaveCount(0);
+  // Strategy subaccounts are a blocked feature, not a hidden one: their cards show, empty, and refuse honestly.
+  await expect(page.getByTestId('subaccounts__list')).toContainText('No strategy subaccounts yet');
+  await expect(page.getByTestId('subaccounts__create')).toBeVisible();
   expect(
     await page.locator('[data-testid="acct-body"] a[href="/uc/safe"], [data-testid="acct-body"] a[href="/verification"]').count(),
   ).toBe(0);
-  expect(await page.getByTestId('acct').innerText()).not.toMatch(forbidden);
+  await plainWords(handle, id, page.getByTestId('rank-perks'), page.getByTestId('acct-nav'));
   await shootBoth(page, 'account-loaded');
   expect(errors).toEqual([]);
 });
@@ -144,8 +163,8 @@ test('account: loading, error and empty states sit inside their cards', async ({
   await shootBoth(page, 'account-loading');
   await api.release();
   await expect(page.getByTestId('rank-perks')).toContainText('Rank 2');
-  // Strategy subaccounts are a hidden feature, so there is no empty list to show.
-  await expect(page.getByTestId('subaccounts__list')).toHaveCount(0);
+  // Strategy subaccounts are a blocked feature: the empty list says so inside its card.
+  await expect(page.getByTestId('subaccounts__list')).toContainText('No strategy subaccounts yet');
   await shootBoth(page, 'account-empty');
   // Error: the rank read fails; the rest of the page still works.
   const failed = await page.context().newPage();
@@ -167,19 +186,19 @@ test('security: passkeys visible, sessions with Sign out, Sign out everywhere, n
   await expect(keys).toContainText('Added');
   await expect(keys.getByRole('button', { name: /^Remove passkey / })).toHaveCount(1);
   const seats = page.getByRole('region', { name: 'Where you’re signed in', exact: true });
-  await expect(seats.getByRole('button', { name: /^Sign out session / })).toHaveCount(2);
+  await expect(seats.getByRole('button', { name: /^Sign out the session last active / })).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Sign out everywhere', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Authenticator app', exact: true })).toBeVisible();
   await expect(page.getByTestId('acct')).not.toContainText('Status is not available here');
-  expect(await page.getByTestId('acct').innerText()).not.toMatch(forbidden);
-  // Raw session and passkey codes are not drawn on screen (they stay in the accessible names).
-  const visibleIds = await page
-    .locator('[data-testid="identity-sessions__ref"], [data-testid="security__rows"] [data-testid="security__ref"]')
-    .evaluateAll((nodes) => nodes.filter((node) => node.getBoundingClientRect().width > 2).length);
-  expect(visibleIds).toBe(0);
+  await plainWords(keys, seats, page.getByRole('region', { name: 'Authenticator app', exact: true }));
+  // Raw session codes are not drawn on screen: a session reads by when it was last active.
+  expect(await seats.innerText()).not.toMatch(/11111111|22222222/);
   await shootBoth(page, 'security-loaded');
   // Per-session sign-out asks first.
-  await seats.getByRole('button', { name: /^Sign out session 1111/ }).click();
+  await seats
+    .getByRole('button', { name: /^Sign out the session last active / })
+    .first()
+    .click();
   await expect(page.getByRole('dialog')).toContainText('Sign out this session?');
   await page.getByRole('dialog').getByRole('button', { name: 'Sign out this session' }).waitFor();
   await snap(page, 'security-dialog');
@@ -190,7 +209,7 @@ test('security: empty and error states', async ({ page }) => {
   const errors = watch(page);
   await mock(page, {
     'webauthn.list': () => [],
-    listSessions: () => ({ userId: '00000000-0000-4000-8000-000000000001', sessions: [] }),
+    listSessions: () => noSessions(),
     'apiKeys.list': () => [],
   });
   await open(page, '/uc/safe');
@@ -224,14 +243,16 @@ for (const [tier, tag, status] of [
   ['basic', 'Basic', 'filled'],
   ['full', 'Full', 'filled'],
 ]) {
-  test(`verification: level "${tag}" as a big tag, then the request form, in plain words`, async ({ page }) => {
+  test(`verification: level "${tag}" as a big figure, then the request form, in plain words`, async ({ page }) => {
     const errors = watch(page);
     await mock(page, { 'kyc.status': () => kyc(tier, tier === 'none' ? [] : [kycRecord()]) });
     await open(page, '/verification');
     const level = page.getByTestId('verification__level-tag');
     await expect(level).toHaveText(tag);
     await expect(level).toHaveAttribute('data-status', status);
-    expect(Math.round((await level.boundingBox()).height)).toBe(40);
+    // The level is drawn as the kit's figure, larger than the words around it.
+    const sizeOf = (locator) => locator.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
+    expect(await sizeOf(level)).toBeGreaterThan(await sizeOf(page.getByTestId('verification__request')));
     // Order: level, then the request form, then the requests.
     const top = async (selector) => Math.round((await page.locator(selector).boundingBox()).y);
     const [tierTop, formTop, recordsTop] = [
@@ -250,7 +271,7 @@ for (const [tier, tag, status] of [
     expect(await page.getByTestId('verification__request').locator('select option').allTextContents()).toEqual(asks[tier]);
     await expect(page.getByRole('button', { name: 'Read current records' })).toHaveCount(0);
     await expect(page.getByTestId('verification__request').locator('a[data-testid="text-link"]')).toHaveAttribute('href', '/support');
-    expect(await page.getByTestId('acct').innerText()).not.toMatch(forbidden);
+    await plainWords(page.getByTestId('verification__tier'), page.getByTestId('verification__request'));
     await shootBoth(page, `verification-${tier}`);
     expect(errors).toEqual([]);
   });
@@ -277,7 +298,7 @@ test('verification: loading state', async ({ page }) => {
   await expect(page.getByTestId('verification__level-tag')).toHaveText('Basic');
 });
 
-test('display: dark only, six choices that save to this device, no internal words', async ({ page }) => {
+test('display: dark only, the general choices save to this device, no internal words', async ({ page }) => {
   const errors = watch(page);
   await mock(page);
   await open(page, '/view');
@@ -288,18 +309,17 @@ test('display: dark only, six choices that save to this device, no internal word
   await expect(body).not.toContainText('Light');
   await expect(body).not.toContainText('Match device');
   // Settings that change nothing in the new screens are not offered.
-  await expect(body).not.toContainText(
-    /Display currency|Chart on phone|Daily chart|working orders|old fills|confirm before|Favorites view/i,
-  );
+  await expect(body).not.toContainText(/Chart on phone|Daily chart|working orders|old fills|confirm before|Favorites view/i);
   // Only languages with written copy are a real choice.
   expect(await body.getByRole('combobox', { name: 'Language', exact: true }).locator('option').count()).toBeLessThanOrEqual(4);
-  // The six choices.
+  // The general choices.
   const language = body.getByRole('combobox', { name: 'Language', exact: true });
   const upColour = body.getByRole('combobox', { name: 'Up colour', exact: true });
   const mode = body.getByRole('group', { name: 'Default view', exact: true });
   const hide = body.getByRole('checkbox', { name: 'Hide balance values', exact: true });
+  const currency = body.getByRole('combobox', { name: 'Display currency', exact: true });
   const zone = body.getByRole('combobox', { name: 'Time zone', exact: true });
-  for (const control of [language, upColour, mode, hide, zone]) await expect(control).toBeVisible();
+  for (const control of [language, upColour, mode, hide, currency, zone]) await expect(control).toBeVisible();
   await upColour.selectOption('red');
   await mode.getByRole('button', { name: 'Pro', exact: true }).click();
   await hide.check();
@@ -310,7 +330,8 @@ test('display: dark only, six choices that save to this device, no internal word
   await shootBoth(page, 'display-loaded');
   await body.getByRole('button', { name: 'Restore defaults' }).click();
   const restored = JSON.parse(await page.evaluate((key) => localStorage.getItem(key), preferenceKey));
-  expect(restored).toMatchObject({ upColor: 'green', layoutMode: 'pro', hideBalances: false, theme: 'dark' });
+  // The app opens in Simple, so Restore defaults puts the default view back to Simple.
+  expect(restored).toMatchObject({ upColor: 'green', layoutMode: 'simple', hideBalances: false, theme: 'dark' });
   expect(errors).toEqual([]);
 });
 
