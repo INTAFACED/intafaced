@@ -8,7 +8,7 @@ import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isTestPath, kindOf } from '../ci/bug-test-base.mjs';
+import { generatedProof, isTestPath, kindOf } from '../ci/bug-test-base.mjs';
 import { NEEDS_BUILD } from './tooling-tests.mjs';
 import {
   bugTestRefusal,
@@ -304,6 +304,23 @@ test("a fix with no test file is refused as CI's Bug test on the base refuses it
     );
 });
 
+// #11985: the regenerated journey list is proven by its own check, as CI's Bug test on the base reads it.
+test("a fix that only regenerates the journey list is not refused; with any other untested file it is, as CI's Bug test on the base", () => {
+  const judge = (changedStatus) => bugTestRefusal({ issue: 7, changedStatus, isTestPath, kindOf, generatedProof });
+  const list = [
+    { status: 'M', path: 'docs/roadmap/journeys.json' },
+    { status: 'M', path: 'docs/roadmap/slices.json' },
+  ];
+  assert.equal(judge(list), null);
+  assert.equal(judge(list.slice(0, 1)), null);
+  for (const other of [
+    { status: 'M', path: 'services/svc-pay/src/a.ts' },
+    { status: 'M', path: 'tooling/scripts/roadmap.mjs' },
+    { status: 'M', path: 'docs/roadmap/lane-overrides.json' },
+  ])
+    assert.match(judge([...list, other]), /this fix for #7 adds or changes no test file/, other.path);
+});
+
 const BUG_TEST = [
   'tooling/ci/bug-test-base.mjs',
   'tooling/vitest/run-all.mjs',
@@ -344,6 +361,39 @@ test('a fix/<n> push for a bug issue that changes no test file is refused, named
     assert.equal(green.ghCalls(), '');
   } finally {
     green.done();
+  }
+});
+
+test('a fix/<n> push for a bug issue that only regenerates the journey list goes through without asking GitHub; with untested code it is refused', () => {
+  const base = { 'docs/roadmap/journeys.json': '[]\n', 'docs/roadmap/slices.json': '[]\n' };
+  const green = plant('exit 0', {
+    copy: BUG_TEST,
+    branch: 'fix/123',
+    base,
+    change: { 'docs/roadmap/journeys.json': '[{"id":"J-x-01"}]\n' },
+    gh: issueAnswer(['bug']),
+  });
+  try {
+    const r = green.push();
+    assert.equal(r.code, 0, r.out);
+    assert.doesNotMatch(r.out, /bug test/);
+    assert.equal(green.ghCalls(), '');
+  } finally {
+    green.done();
+  }
+  const red = plant('exit 0', {
+    copy: BUG_TEST,
+    branch: 'fix/123',
+    base,
+    change: { 'docs/roadmap/journeys.json': '[{"id":"J-x-01"}]\n', 'src/a.mjs': 'export const a = 1;\n' },
+    gh: issueAnswer(['bug']),
+  });
+  try {
+    const r = red.push();
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /this fix for #123 adds or changes no test file/);
+  } finally {
+    red.done();
   }
 });
 

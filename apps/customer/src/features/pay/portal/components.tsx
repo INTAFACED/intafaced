@@ -1,4 +1,6 @@
-import { createContext, useContext, useEffect, useId, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useId, useRef, type ReactNode } from 'react';
+import { useLifetime } from '../../../shared/lifetime';
+import { keyOf } from '../../../shared/object-key';
 import type { ApiResult } from '../../../shared/api';
 import { MoneyDisplay } from './presentation';
 import { Button, StateBlock } from '@intafaced/ui';
@@ -40,7 +42,7 @@ export function RefusalOnceProvider({ children }: { children: ReactNode }) {
 export function useSaidOnce(key: string): () => boolean {
   const once = useContext(RefusalOnce);
   const id = useId();
-  useEffect(() => () => once?.release(key, id), [once, key, id]);
+  useLifetime(() => once?.release(key, id), `${keyOf(once)}|${key}|${id}`);
   return () => !once || once.claim(key, id);
 }
 

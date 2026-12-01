@@ -219,7 +219,7 @@ async function shownMarks(page) {
     .evaluateAll((items) => items.map((li) => ({ mark: li.dataset.mark, price: li.dataset.price, bar: li.dataset.bar })));
 }
 
-const chart = (page) => page.getByTestId('trade-replay').getByRole('img', { name: /Price chart of/ });
+const chart = (page) => page.getByTestId('trade-replay').getByRole('application', { name: /Price chart of/ });
 
 const rowOf = (page, v) => page.locator(`[data-testid="journal-row"][data-trade="${v.open.fillId}"]`);
 
@@ -401,7 +401,7 @@ test(`${J} #4 leaves replay: the live chart again; the journal trade and its fig
   await page.getByTestId('replay-leave').click();
   // The market's live chart: every bar up to now, no replay.
   await expect(page).toHaveURL(new RegExp(`/charts/${SYMBOL}\\?interval=1m$`));
-  const live = page.getByRole('img', { name: /Price chart of/ }).first();
+  const live = page.getByRole('application', { name: /Price chart of/ }).first();
   await expect.poll(async () => Number(await live.getAttribute('data-last')), { timeout: 30_000 }).toBeGreaterThanOrEqual(v.exitBar);
   await expect.poll(async () => Number(await live.getAttribute('data-bars'))).toBeGreaterThan(v.start + 1);
   await expect(page.getByTestId('replay-position')).toHaveCount(0);
