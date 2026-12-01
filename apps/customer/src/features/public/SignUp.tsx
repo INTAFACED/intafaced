@@ -25,6 +25,8 @@ import { singleFlight } from '../../shared/password';
 import { useSession } from '../session';
 import { navigate } from '../../app/location';
 import { publicAuthContext, publicAuthHref } from './auth-context';
+import { useLookVariant } from '../../shared/look-variant';
+import './auth-looks.css';
 import { validAuthSession } from './public-auth-guards';
 import { countryOptions, secondsLeft, signUpCode, signUpConfirmedSchema, todayIso, type AccountType, type Channel } from './sign-up';
 import { signUpCopy } from './sign-up-copy';
@@ -56,6 +58,7 @@ type Pending = { flowId: string; email: string; resendAt: number; accountType: A
  */
 export function SignUp() {
   const { t, requestedLocale } = signUpCopy.useCopy();
+  const look = useLookVariant();
   const { api, commit, restoring } = useSession();
   const context = publicAuthContext(location.pathname, location.search);
   // The landing's email field opens sign-up with the address filled in (`/register?email=`); the person can still change it.
@@ -204,7 +207,7 @@ export function SignUp() {
 
   const steps = [t('step1'), t('step2'), t('step3')];
   return (
-    <PageGrid layout="even" data-template="sign-up" data-stage="start">
+    <PageGrid layout="even" data-template="sign-up" data-stage="start" data-look={look === 'a' ? undefined : look}>
       <PageColumn>
         <Surface className="lt-stack lt-auth-panel" data-testid="auth-form">
           <Stepper labels={steps} current={pending ? 1 : 0} />
@@ -434,7 +437,7 @@ export function SignUp() {
         </Surface>
       </PageColumn>
       <PageColumn>
-        <Surface className="lt-stack lt-auth-stage">
+        <Surface className="lt-stack lt-auth-stage" material={look === 'c' ? 'raised' : undefined}>
           <WalletCard mark={<Logo variant="wordmark" size={18} />} label={t('stageWalletLabel')} value={t('stageWalletValue')} />
           <Display as="h2">{pending ? t('nextTitle') : t('stageTitle')}</Display>
           <p className="lt-description">{pending ? t('nextBody') : t('stageBody')}</p>

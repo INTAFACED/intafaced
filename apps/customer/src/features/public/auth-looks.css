@@ -1,0 +1,82 @@
+/*
+ * The sign-in and sign-up design round: two more layouts of the form and its stage, picked on a test build
+ * with `?look=b` or `?look=c` (shared/look-variant.ts). Layout a is today's: the stage beside the form, stage first on
+ * a computer. Every layout keeps every word, field and action in the same order for a screen reader; only arrangement
+ * and emphasis change. The layouts the owner does not pick are deleted with this sheet's rules for them.
+ *
+ * b, "one column": the form alone in the middle at a reading width, the stage below it as one wide band, the card at
+ *    its start and the words beside it. The form is the page; the stage is the footnote.
+ * c, "rail": the desk's grammar. The stage is a narrow raised rail at the start, its facts one per line; the form
+ *    fills the rest at its reading width, start-aligned, with the desk's tighter panel padding.
+ * On a phone every layout is one column with the form first; b and c draw their stage tighter.
+ */
+
+/* ---- b: one column ---- */
+.lt-page-grid[data-stage][data-look='b'] .lt-auth-stage {
+  padding: var(--lit-pad-panel);
+}
+@container lt-page (min-width: 64rem) {
+  .lt-page-grid[data-stage][data-look='b'] {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    align-items: start;
+  }
+  .lt-page-grid[data-stage][data-look='b'] > .lt-page-col {
+    inline-size: 100%;
+    max-inline-size: 34rem;
+  }
+  .lt-page-grid[data-stage][data-look='b'] > .lt-page-col:last-child {
+    order: 0;
+    max-inline-size: 72rem;
+  }
+  .lt-page-grid[data-stage][data-look='b'] .lt-auth-panel {
+    max-inline-size: none;
+  }
+  .lt-page-grid[data-stage][data-look='b'] .lt-auth-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: center;
+    column-gap: 2.5rem;
+    row-gap: var(--lit-gap-item);
+    padding: clamp(1.25rem, 2vw, 2rem);
+  }
+  .lt-page-grid[data-stage][data-look='b'] .lt-auth-stage > * {
+    grid-column: 2;
+  }
+  .lt-page-grid[data-stage][data-look='b'] .lt-auth-stage > :first-child {
+    grid-column: 1;
+    grid-row: 1 / span 5;
+  }
+  .lt-page-grid[data-stage][data-look='b'] .lt-auth-stage .lt-display {
+    font-size: clamp(2.25rem, 3cqi, 4rem);
+  }
+}
+
+/* ---- c: rail ---- */
+.lt-page-grid[data-stage][data-look='c'] .lt-auth-stage {
+  padding: var(--lit-pad-panel);
+}
+.lt-page-grid[data-stage][data-look='c'] .lt-auth-stage .lt-tile-row[data-min] {
+  grid-template-columns: minmax(0, 1fr);
+}
+@container lt-page (min-width: 64rem) {
+  .lt-page-grid[data-stage][data-look='c'] {
+    grid-template-columns: minmax(18rem, 24rem) minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .lt-page-grid[data-stage][data-look='c'] .lt-auth-stage {
+    justify-content: flex-start;
+    padding: clamp(1.25rem, 1.6vw, 1.75rem);
+  }
+  .lt-page-grid[data-stage][data-look='c'] .lt-auth-stage .lt-display {
+    font-size: clamp(2.25rem, 2.6cqi, 3.25rem);
+  }
+  .lt-page-grid[data-stage][data-look='c'] > .lt-page-col:first-child {
+    align-content: start;
+  }
+  .lt-page-grid[data-stage][data-look='c'] .lt-auth-panel {
+    max-inline-size: 44rem;
+    justify-self: start;
+    padding: clamp(1.25rem, 2vw, 2rem);
+  }
+}
