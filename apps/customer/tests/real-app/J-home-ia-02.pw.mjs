@@ -619,9 +619,10 @@ test(`${J} #8 a deep link while signed out: public rooms open, private rooms ask
   await page.getByRole('button', { name: /^sign in$/i }).click();
   await expect(page).toHaveURL(new RegExp(`${target.replace('?', '\\?')}$`));
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toHaveCount(0);
-  // It is the Money room itself, signed in: its total shows, and no sign-in form or link is left. (Its action pills are
-  // not looked for: the beta hides the rooms they open for an account with nothing in it.)
-  await expect(main.getByTestId('money-total')).toBeVisible();
+  // It is the Money room itself, signed in: its own heading and Balance panel, and no sign-in form or link is left. (This
+  // person is not verified, so the panel says to verify first; the beta draws no action pill for the rooms it hides.)
+  await expect(main.getByRole('heading', { level: 1, name: 'Money', exact: true })).toBeVisible();
+  await expect(main.getByRole('region', { name: 'Balance', exact: true })).toBeVisible();
   await expect(page.locator('input[name=password]')).toHaveCount(0);
   await expect(main.getByRole('link', { name: 'Sign in', exact: true })).toHaveCount(0);
   await stepPicture(page);
