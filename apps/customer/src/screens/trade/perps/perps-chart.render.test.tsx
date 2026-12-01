@@ -246,6 +246,13 @@ describe('the perp chart panel', () => {
     expect(row).toEqual(['perps-book-long', 'perps-book-size', 'perps-book-short']);
     press(host.querySelector<HTMLElement>('[data-testid="perps-book-price"] button')!);
     expect(l.toTicket).toHaveBeenLastCalledWith('buy', { price: '60040', size: '0.02' });
+    // A half-typed size steps from nothing, to one lot, and never throws.
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(size(), '0.');
+      size().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    press(step('More BTC'));
+    expect(size().value).toBe('0.01');
   });
 
   it("shows the position's open P&L and the account's day P&L, each the venue's own", () => {

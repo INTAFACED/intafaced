@@ -340,7 +340,7 @@ function BookColumn({
   }
   const lot = parseAmount(market.lotSize);
   const stepSize = (direction: 1 | -1) => {
-    const now = size.trim() === '' ? 0n : parseAmount(size);
+    const now = /^\d+(\.\d+)?$/.test(size.trim()) ? parseAmount(size.trim()) : 0n;
     const next = now + BigInt(direction) * lot;
     setSize(formatAmount(next < lot ? lot : next));
   };

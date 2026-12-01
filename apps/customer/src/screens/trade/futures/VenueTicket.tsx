@@ -218,7 +218,7 @@ export function Ticket({
   });
   const quoted = (value: string | null) => (value === null ? t('At review') : `${displayAmount(value)} ${market.quoteAsset}`);
 
-  const now = { side, type, price, size, sized };
+  const onTicket = { side, type, price, size, sized };
 
   function clearChecks() {
     setProblem(null);
@@ -245,7 +245,7 @@ export function Ticket({
   }));
 
   async function openReview(
-    asked: { side: 'buy' | 'sell'; type: 'limit' | 'market'; price: string; size: string; sized: typeof sized } = now,
+    asked: { side: 'buy' | 'sell'; type: 'limit' | 'market'; price: string; size: string; sized: typeof sized } = onTicket,
   ) {
     const { side, type, price, size, sized } = asked;
     clearChecks();
