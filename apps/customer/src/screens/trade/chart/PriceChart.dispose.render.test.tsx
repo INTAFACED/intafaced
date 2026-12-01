@@ -6,11 +6,27 @@
 // still removed.
 import { act, useEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChartHost } from '../../charts/chart-host';
 
 vi.mock('../../../features/trade/vendor/lightweight-charts.standalone.production.js', () => ({}));
 import { PriceChart } from './PriceChart';
+import { inheritedStyle } from '../../../shared/inherited-style.fixtures';
+
+const TOKENS = [
+  '--if-bg',
+  '--if-fg-2',
+  '--if-grid',
+  '--if-line',
+  '--if-up',
+  '--if-down',
+  '--if-vol-up',
+  '--if-vol-down',
+  '--if-lime',
+  '--if-ma-1',
+  '--if-ma-2',
+  '--if-ma-3',
+];
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -97,10 +113,10 @@ function Desk() {
 let mountPoint: HTMLDivElement;
 let root: Root | null = null;
 beforeAll(() => {
-  // The chart draws only once its colour tokens read; any non-empty value will do for the stand-in.
-  vi.spyOn(window, 'getComputedStyle').mockImplementation(
-    () => ({ getPropertyValue: () => 'TEST', fontFamily: 'sans-serif' }) as unknown as CSSStyleDeclaration,
-  );
+  vi.spyOn(window, 'getComputedStyle').mockImplementation(inheritedStyle);
+});
+afterAll(() => {
+  vi.restoreAllMocks();
 });
 beforeEach(() => {
   removed = false;
@@ -123,6 +139,8 @@ afterEach(() => {
 describe('the trade chart goes only after the parts drawn on it (intafaced issue 12198)', () => {
   it('a market or interval change removes the chart, and no part reaches it once removed', async () => {
     mountPoint = document.createElement('div');
+    // The chart draws only once its colour tokens read; any value will do for the stand-in.
+    for (const token of TOKENS) mountPoint.style.setProperty(token, 'test');
     document.body.append(mountPoint);
     root = createRoot(mountPoint);
     const mounted = root;
