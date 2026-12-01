@@ -4255,6 +4255,61 @@
             },
             "required": ["recipe", "input"],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "recipe": {
+                "type": "string",
+                "const": "futuresFundingPay"
+              },
+              "input": {
+                "type": "object",
+                "properties": {
+                  "fundingId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 184,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "payerUserId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "payerPositionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "payeeUserId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "payeePositionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "assetId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  }
+                },
+                "required": ["fundingId", "payerUserId", "payerPositionId", "payeeUserId", "payeePositionId", "assetId", "amount"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["recipe", "input"],
+            "additionalProperties": false
           }
         ]
       },

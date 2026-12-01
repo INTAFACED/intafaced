@@ -12,6 +12,7 @@
  * down is a failed suite, not a green skip.
  */
 import { readdirSync, readFileSync } from 'node:fs';
+import { postRecipeRequest, recipePosterOver } from '@intafaced/ledger-client/post-recipe';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
@@ -25,7 +26,7 @@ import {
   fundingRecipeForSurface,
   reconFundingSurfaces,
   requireOwnerFundingRate,
-  settleRecipesFromRecon,
+  settleCallsFromRecon,
 } from './funding-recon.js';
 import { planFundingSettlement, type FundingOpenPosition } from './funding-settlement.js';
 import { fixedFundingRateSource } from './funding-rate-source.js';
@@ -140,7 +141,7 @@ describe('funding recon hitch (source) — one recipe, no invented rate', () => 
     // The settle surface's recipes are the plan's own, leg for leg.
     const recon = reconFundingSurfaces({ ...BASE, rate: OWNER_RATE });
     if (!recon.ok) throw new Error('owner rate must reconcile');
-    expect(settleRecipesFromRecon(recon)).toEqual(plan.map((leg) => leg.recipe));
+    expect(settleCallsFromRecon(recon)).toEqual(plan.map((leg) => leg.call));
   });
 
   it('funding-tick.ts still plans via planFundingSettlement; no invented rate', async () => {
@@ -153,12 +154,12 @@ describe('funding recon hitch (source) — one recipe, no invented rate', () => 
           periods: memoryFundingPeriodStore(),
           margins: memoryFundingMarginApplier(),
           maxAbsRate: OWNER_MAX,
-          ledger: {
+          ledger: recipePosterOver({
             async post(req) {
               posts.push(req);
               return { id: req.idempotencyKey, idempotencyKey: req.idempotencyKey } as never;
             },
-          },
+          }),
           now: () => new Date('2026-09-03T00:00:00.000Z'),
         },
         BASE.marketId,
@@ -175,7 +176,7 @@ describe('funding recon hitch (source) — one recipe, no invented rate', () => 
     });
     const settled = await run({ marketId: BASE.marketId, rate: OWNER_RATE, periodId: BASE.periodId });
     expect(settled.result).toMatchObject({ status: 'settled', rate: OWNER_RATE, legCount: plan.length });
-    expect(settled.posts).toEqual(plan.map((leg) => leg.recipe));
+    expect(settled.posts).toEqual(plan.map((leg) => postRecipeRequest(leg.call).request));
     // With no published rate it invents none: skipped, nothing posted.
     const none = await run(null);
     expect(none.result).toMatchObject({ status: 'skipped', reason: 'no_rate' });
@@ -278,8 +279,8 @@ describe('svc-trade funding recon F7 money', () => {
     const predict = fundingRecipeForSurface('predict', { ...BASE, rate: OWNER_RATE });
     expect(predict.ok && predict.fingerprint).toBe(recon.fingerprint);
     expect(ledger.journal()).toHaveLength(2); // deposit + margin lock only: predict posted nothing
-    for (const recipe of settleRecipesFromRecon(recon)) {
-      await ledger.post(recipe);
+    for (const call of settleCallsFromRecon(recon)) {
+      await recipePosterOver(ledger).postRecipe(call);
     }
     const pays = ledger.journal().filter((tx) => tx.reason === recipes.futuresFundingPay.name || tx.reason.includes('funding'));
     expect(pays.length).toBe(recon.legs.length);

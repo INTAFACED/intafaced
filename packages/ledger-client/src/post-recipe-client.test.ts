@@ -1299,3 +1299,41 @@ describe("postRecipeRequest: svc-trade's futures margin is the registry's", () =
     }
   });
 });
+
+describe("postRecipeRequest: svc-trade's funding is the registry's", () => {
+  const PAYER_POSITION = '3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
+  const PAYEE_POSITION = '5b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e';
+  const FUNDING = {
+    fundingId: `BTC-PERP:2026-09-03T00:00:00.000Z:${PAYER_POSITION}:${PAYEE_POSITION}`,
+    payerUserId: '11111111-1111-4111-8111-111111111111',
+    payerPositionId: PAYER_POSITION,
+    payeeUserId: '22222222-2222-4222-8222-222222222222',
+    payeePositionId: PAYEE_POSITION,
+    assetId: 'USDT',
+    amount: '2.5',
+  };
+
+  it('a period payment is exactly the registry recipe, under its key', () => {
+    const pay = postRecipeRequest({ recipe: 'futuresFundingPay', input: FUNDING }).request;
+    expect(pay).toEqual(recipes.futuresFundingPay({ ...FUNDING, amount: parseAmount('2.5') }));
+    expect(pay.idempotencyKey).toBe(`futures.funding:${FUNDING.fundingId}`);
+  });
+
+  it('refuses a zero amount, a user that is not a UUID, or an id with a space or past its length', () => {
+    refusesInput({ recipe: 'futuresFundingPay', input: { ...FUNDING, amount: '0' } });
+    refusesInput({ recipe: 'futuresFundingPay', input: { ...FUNDING, payerUserId: 'u1' } });
+    refusesInput({ recipe: 'futuresFundingPay', input: { ...FUNDING, payeeUserId: 'u2' } });
+    refusesInput({ recipe: 'futuresFundingPay', input: { ...FUNDING, payeePositionId: 'p'.repeat(129) } });
+    refusesInput({ recipe: 'futuresFundingPay', input: { ...FUNDING, fundingId: 'a b' } });
+    refusesInput({ recipe: 'futuresFundingPay', input: { ...FUNDING, fundingId: 'f'.repeat(185) } });
+  });
+
+  it('the longest funding id still fits the ledger key', () => {
+    const pay = postRecipeRequest({ recipe: 'futuresFundingPay', input: { ...FUNDING, fundingId: 'f'.repeat(184) } }).request;
+    expect(pay.idempotencyKey.length).toBe(200);
+  });
+
+  it('svc-trade holds the grant', () => {
+    expect((LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>).futuresFundingPay).toBeDefined();
+  });
+});

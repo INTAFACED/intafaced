@@ -2732,3 +2732,86 @@ fn trade_a_futures_margin_with_the_custody_layer_off_is_refused() {
         assert_eq!(k.rows(&key), 0);
     }
 }
+
+const FUNDING_PAYEE_POSITION: &str = "5b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e";
+const FUNDING_ID: &str = "BTC-PERP:2026-09-03T00:00:00.000Z:3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d:5b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e";
+
+/// `futuresFundingPay` of `amount` USDT from `CLOSE_POSITION`'s pot (`TRADE_USER`) to `USER`'s available.
+fn futures_funding(amount: &str) -> Json {
+    call(
+        "futuresFundingPay",
+        Json::obj([
+            ("fundingId", Json::str(FUNDING_ID)),
+            ("payerUserId", Json::str(TRADE_USER)),
+            ("payerPositionId", Json::str(CLOSE_POSITION)),
+            ("payeeUserId", Json::str(USER)),
+            ("payeePositionId", Json::str(FUNDING_PAYEE_POSITION)),
+            ("assetId", Json::str("USDT")),
+            ("amount", Json::str(amount)),
+        ]),
+    )
+}
+
+#[test]
+fn trade_a_futures_funding_books_once_and_a_short_pot_is_refused() {
+    let Some((_db, k)) = quote_door(true) else {
+        return;
+    };
+    let pot = position_pot();
+    let payee = usdt("user", USER, "");
+    // The payer's pot holds 10: deposited to its owner, then locked into the position.
+    seed_quote(
+        &k,
+        "deposit:test:funding-owner",
+        usdt("user", TRADE_USER, ""),
+        "USDT",
+        "10",
+    );
+    booked(trade(
+        &k,
+        &futures_position_margin("futuresMarginLock", "10", None),
+    ));
+    let key = format!("futures.funding:{FUNDING_ID}");
+    // A payment past what the payer's pot holds is refused, with nothing booked.
+    let (status, reply) = trade(&k, &futures_funding("10.000000000000000001"));
+    assert_eq!(
+        (status, code(&reply).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        reply.compact()
+    );
+    assert_eq!(k.rows(&key), 0);
+    // Within it, it books once: a retry is the same transaction.
+    let first = booked(trade(&k, &futures_funding("2.5")));
+    let again = booked(trade(&k, &futures_funding("2.5")));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&key), 1);
+    assert_eq!(
+        (k.bal(&pot), k.bal(&payee)),
+        ("7.5".to_owned(), "2.5".to_owned())
+    );
+    // svc-market holds no grant for it.
+    let (status, body) = market(&k, &futures_funding("1"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}
+
+#[test]
+fn trade_a_futures_funding_with_the_custody_layer_off_is_refused() {
+    let Some((_db, k)) = quote_door(false) else {
+        return;
+    };
+    // It moves a customer's balance: refused 412, nothing booked.
+    let (status, body) = trade(&k, &futures_funding("1"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (412, Some(CUSTODY_LAYER_OFF)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("futures.funding:{FUNDING_ID}")), 0);
+}
