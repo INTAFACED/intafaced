@@ -1,6 +1,7 @@
 import { ActionLimitWarning } from '../../../features/trade';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { DeskTemplate } from '@intafaced/ui/lit/templates';
+import { navigate } from '../../../app/location';
 import { VenueMarketPanel } from '../desk/VenueMarketData';
 import { WorkbenchLink } from '../desk/ChartPanel';
 import '../desk/exchange-desk.css';
@@ -237,7 +238,20 @@ function Contracts({
   frame?: DeskFrame;
 }) {
   const { t } = futuresVenueCopy.useCopy();
-  const [chosen, setChosen] = useState<string>(perps.find((m) => m.symbol === requested)?.symbol ?? perps[0]!.symbol);
+  const listed = (symbol: string | null) => perps.find((m) => m.symbol === symbol)?.symbol;
+  const [chosen, setChosen] = useState<string>(listed(requested) ?? perps[0]!.symbol);
+  const [addressed, setAddressed] = useState(requested);
+  if (addressed !== requested) {
+    setAddressed(requested);
+    const named = listed(requested);
+    if (named) setChosen(named);
+  }
+  const choose = (symbol: string) => {
+    setChosen(symbol);
+    const search = new URLSearchParams(location.search);
+    search.set('symbol', symbol);
+    navigate(`${location.pathname}?${search.toString()}${location.hash}`);
+  };
   const market = perps.find((m) => m.symbol === chosen) ?? perps[0]!;
   const owner = useOwner();
   const account = useVenueAccount(owner, { positions: true });
@@ -282,7 +296,7 @@ function Contracts({
     status,
     perps,
     market,
-    onChoose: setChosen,
+    onChoose: choose,
     owner,
     positions: positionsNow,
     orders: ordersNow,
