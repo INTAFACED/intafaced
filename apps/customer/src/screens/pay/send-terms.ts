@@ -1,4 +1,7 @@
-import { useEffect, useReducer, useState } from 'react';
+import { useReducer } from 'react';
+import { keyOf } from '../../shared/object-key';
+import { useReadFor } from '../../shared/read-for';
+import { useDebouncedValue } from '../../shared/use-debounced';
 import { formatAmount, parseAmount, type PersonalPayApi } from './deps';
 
 /** The published limits and fee for one send, as `bank.transfers.quote` answers them. */
@@ -52,29 +55,19 @@ const DEBOUNCE_MS = 300;
  */
 export function useSendTerms(pay: PersonalPayApi, assetId: string | null, amount: string | null): [SendTerms, () => void] {
   const key = assetId && amount ? `${assetId}:${amount}` : '';
-  const [answer, setAnswer] = useState<{ key: string; terms: SendTerms }>({ key: '', terms: { kind: 'idle' } });
   const [attempt, retry] = useReducer((n: number) => n + 1, 0);
-  useEffect(() => {
-    if (!assetId || !amount) return;
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      void pay.quote({ assetId, amount }, controller.signal).then((result) => {
-        if (controller.signal.aborted) return;
-        const terms: SendTerms = result.ok
-          ? { kind: 'ready', quote: result.data }
-          : result.code === 'bank.personal_transfer_terms_unset'
-            ? { kind: 'unset' }
-            : { kind: 'unavailable' };
-        setAnswer({ key: `${assetId}:${amount}`, terms });
-      });
-    }, DEBOUNCE_MS);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [pay, assetId, amount, attempt]);
+  // Read a moment after the asset or amount stops changing; a retry reads the same one again and keeps its answer meanwhile.
+  const asked = useDebouncedValue(key, DEBOUNCE_MS);
+  const answer = useReadFor(asked && asked === key ? asked : null, `${keyOf(pay)}:${attempt}`, async (signal): Promise<SendTerms> => {
+    const result = await pay.quote({ assetId: assetId!, amount: amount! }, signal);
+    return result.ok
+      ? { kind: 'ready', quote: result.data }
+      : result.code === 'bank.personal_transfer_terms_unset'
+        ? { kind: 'unset' }
+        : { kind: 'unavailable' };
+  });
   if (!key) return [{ kind: 'idle' }, retry];
-  return [answer.key === key ? answer.terms : { kind: 'checking' }, retry];
+  return [answer?.key === key ? answer.value : { kind: 'checking' }, retry];
 }
 
 /** Reads a quote in the order the service refuses a send: the fee, then the per-payment limit, then what is left of today. */

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { Button, Field, StatusNote, Switch, useToast } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
 import {
@@ -10,6 +10,11 @@ import {
   type HandleSettings as Settings,
 } from './deps';
 import { payCopy } from './copy';
+import type { ApiResult } from '../../shared/api';
+import { useResource } from '../../shared/resource';
+import { keyOf } from '../../shared/object-key';
+import { useKept } from '../../shared/kept';
+import { useWrittenOver } from '../../shared/written-over';
 
 type Loaded = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; settings: Settings };
 
@@ -21,8 +26,23 @@ type Loaded = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; 
 export function HandleSettings({ handle, onRenamed }: { handle: string; onRenamed: (handle: string) => void }) {
   const { api } = useSession();
   const toast = useToast();
-  const [revision, setRevision] = useState(0);
-  const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' });
+  // The service's answer wins over the handle the screen first read: a change made in another tab shows here, and the
+  // next change names the handle that is really there. Each answer that names another handle tells the screen at once.
+  const shownHandle = useRef(handle);
+  shownHandle.current = handle;
+  const renamedIn = (settings: Settings) => {
+    if (settings.handle !== shownHandle.current) onRenamed(settings.handle);
+  };
+  const read = useResource(
+    async (signal): Promise<ApiResult<Loaded>> => {
+      const outcome = await fetchHandleSettings(api, signal);
+      if (outcome.kind === 'ok' && !signal.aborted) renamedIn(outcome.settings);
+      return { ok: true, data: outcome.kind === 'ok' ? { status: 'ready', settings: outcome.settings } : { status: 'failed' } };
+    },
+    `pay:handle-settings:${keyOf(api)}`,
+  );
+  const last = useKept(read.resource.status === 'ready' ? read.resource.data : null);
+  const [loaded, setLoaded] = useWrittenOver<Loaded | null, Loaded>(last, last ?? { status: 'loading' });
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
@@ -33,22 +53,8 @@ export function HandleSettings({ handle, onRenamed }: { handle: string; onRename
   const switchLabelId = useId();
   const switchHintId = useId();
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchHandleSettings(api, controller.signal).then((outcome) => {
-      if (controller.signal.aborted) return;
-      setLoaded(outcome.kind === 'ok' ? { status: 'ready', settings: outcome.settings } : { status: 'failed' });
-    });
-    return () => controller.abort();
-  }, [api, revision]);
-
   const settings = loaded.status === 'ready' ? loaded.settings : null;
-  // The service's answer wins over the handle the screen first read: a change made in another tab shows here, and the
-  // next change names the handle that is really there.
   const current = settings?.handle ?? handle;
-  useEffect(() => {
-    if (settings && settings.handle !== handle) onRenamed(settings.handle);
-  }, [settings, handle, onRenamed]);
 
   function refusalText(code: HandleChangeCode | 'failed', tried: string): string {
     switch (code) {
@@ -98,7 +104,7 @@ export function HandleSettings({ handle, onRenamed }: { handle: string; onRename
     }
     setRefusal({ code: outcome.kind === 'refused' ? outcome.code : 'failed', tried });
     // The count moved somewhere else, or the cap was reached: read the settings again so the count shown is the service's.
-    if (outcome.kind === 'refused' && outcome.code.startsWith('identity.handle_change')) setRevision((n) => n + 1);
+    if (outcome.kind === 'refused' && outcome.code.startsWith('identity.handle_change')) read.reload();
   }
 
   async function toggle(next: boolean) {
@@ -107,8 +113,10 @@ export function HandleSettings({ handle, onRenamed }: { handle: string; onRename
     setToggleFailed(null);
     const outcome = await setHandleDiscoverable(api, next);
     setToggling(false);
-    if (outcome.kind === 'ok') setLoaded({ status: 'ready', settings: outcome.settings });
-    else setToggleFailed(outcome.kind === 'refused' ? outcome.code : 'failed');
+    if (outcome.kind === 'ok') {
+      setLoaded({ status: 'ready', settings: outcome.settings });
+      renamedIn(outcome.settings);
+    } else setToggleFailed(outcome.kind === 'refused' ? outcome.code : 'failed');
   }
 
   const left =
@@ -125,7 +133,7 @@ export function HandleSettings({ handle, onRenamed }: { handle: string; onRename
   return (
     <div className="lt-stack" data-testid="handle-settings">
       {loaded.status === 'failed' ? (
-        <StatusNote tone="error" actions={<Button onClick={() => setRevision((n) => n + 1)}>{payCopy.t('Try again')}</Button>}>
+        <StatusNote tone="error" actions={<Button onClick={read.reload}>{payCopy.t('Try again')}</Button>}>
           {payCopy.t('Handle settings failed')}
         </StatusNote>
       ) : null}

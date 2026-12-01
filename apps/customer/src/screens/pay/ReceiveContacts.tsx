@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { Button, Field, StatusNote } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
 import {
@@ -13,6 +13,11 @@ import {
   type ReceiveContactList,
 } from './deps';
 import { payCopy } from './copy';
+import type { ApiResult } from '../../shared/api';
+import { useResource } from '../../shared/resource';
+import { keyOf } from '../../shared/object-key';
+import { useKept } from '../../shared/kept';
+import { useWrittenOver } from '../../shared/written-over';
 
 type Loaded =
   | { status: 'loading' }
@@ -60,8 +65,24 @@ export function receiveRefusalText(code: ReceiveContactCode | 'failed', max: num
  */
 export function ReceiveContacts() {
   const { api } = useSession();
-  const [revision, setRevision] = useState(0);
-  const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' });
+  // The list keeps showing while it is read again; a change the bank answered shows until the next read lands.
+  const read = useResource(
+    async (signal): Promise<ApiResult<Loaded>> => {
+      const outcome = await fetchReceiveContacts(api, signal);
+      return {
+        ok: true,
+        data:
+          outcome.kind === 'ok'
+            ? { status: 'ready', list: outcome.list }
+            : outcome.kind === 'refused'
+              ? { status: 'refused', code: outcome.code }
+              : { status: 'failed' },
+      };
+    },
+    `pay:receive-contacts:${keyOf(api)}`,
+  );
+  const last = useKept(read.resource.status === 'ready' ? read.resource.data : null);
+  const [loaded, setLoaded] = useWrittenOver<Loaded | null, Loaded>(last, last ?? { status: 'loading' });
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>({ kind: 'address' });
   const [draft, setDraft] = useState('');
@@ -73,21 +94,6 @@ export function ReceiveContacts() {
   const addressId = useId();
   const codeId = useId();
   const titleId = useId();
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchReceiveContacts(api, controller.signal).then((outcome) => {
-      if (controller.signal.aborted) return;
-      setLoaded(
-        outcome.kind === 'ok'
-          ? { status: 'ready', list: outcome.list }
-          : outcome.kind === 'refused'
-            ? { status: 'refused', code: outcome.code }
-            : { status: 'failed' },
-      );
-    });
-    return () => controller.abort();
-  }, [api, revision]);
 
   const list = loaded.status === 'ready' ? loaded.list : null;
   const max = list?.max ?? null;
@@ -157,7 +163,7 @@ export function ReceiveContacts() {
         </p>
       ) : null}
       {loaded.status === 'failed' ? (
-        <StatusNote tone="error" actions={<Button onClick={() => setRevision((n) => n + 1)}>{payCopy.t('Try again')}</Button>}>
+        <StatusNote tone="error" actions={<Button onClick={read.reload}>{payCopy.t('Try again')}</Button>}>
           {payCopy.t('Ways to receive failed')}
         </StatusNote>
       ) : null}

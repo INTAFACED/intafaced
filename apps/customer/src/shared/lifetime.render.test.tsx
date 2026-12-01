@@ -1,0 +1,40 @@
+// @vitest-environment happy-dom
+import { act, type RefObject } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { useLifetime } from './lifetime';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+let host: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+describe('useLifetime', () => {
+  it('is true from the first render, runs the latest onLeave as the room leaves, and is false after', () => {
+    let alive: RefObject<boolean> | null = null;
+    const seenInRender: boolean[] = [];
+    const left: string[] = [];
+    function Probe({ label }: { label: string }) {
+      const ref = useLifetime(() => left.push(label));
+      seenInRender.push(ref.current);
+      alive = ref;
+      return null;
+    }
+    act(() => root.render(<Probe label="a" />));
+    act(() => root.render(<Probe label="b" />));
+    expect(seenInRender).toEqual([true, true]);
+    expect(alive!.current).toBe(true);
+    expect(left).toEqual([]);
+    act(() => root.render(<></>));
+    expect(alive!.current).toBe(false);
+    expect(left).toEqual(['b']);
+  });
+});

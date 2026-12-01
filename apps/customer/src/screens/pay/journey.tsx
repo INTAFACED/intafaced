@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { StatusNote } from '@intafaced/ui/lit';
 import { createPersonalPayApi, fmtAmount, useSession, type PersonalPayApi } from './deps';
 import { sourcesFrom, type Source } from './send-model';
+import { keyOf } from '../../shared/object-key';
+import { useReadFor } from '../../shared/read-for';
 
 /** Why a journey cannot run, in plain words, always on screen. */
 export function Reason({ title, children }: { title: string; children: ReactNode }) {
@@ -30,15 +32,12 @@ export function Steps({ items }: { items: readonly string[] }) {
 export function useSources(): { pay: PersonalPayApi; sources: Source[]; state: 'loading' | 'error' | 'ready' } {
   const { api, userId } = useSession();
   const pay = useMemo(() => createPersonalPayApi(api, userId), [api, userId]);
-  const [read, setRead] = useState<{ owner: string | null; list: Source[] | 'error' | null }>({ owner: null, list: null });
-  useEffect(() => {
-    const controller = new AbortController();
-    void pay.spaces(controller.signal).then((result) => {
-      if (!controller.signal.aborted) setRead({ owner: userId, list: result.ok ? sourcesFrom(result.data, Date.now()) : 'error' });
-    });
-    return () => controller.abort();
-  }, [pay, userId]);
-  const mine = read.owner === userId ? read.list : null;
+  // The balances of the person signed in now; a renewed sign-in reads them again while the last answer stays.
+  const read = useReadFor(`${userId}`, keyOf(pay), async (signal) => {
+    const result = await pay.spaces(signal);
+    return result.ok ? sourcesFrom(result.data, Date.now()) : ('error' as const);
+  });
+  const mine = read ? read.value : null;
   return { pay, sources: Array.isArray(mine) ? mine : [], state: mine === null ? 'loading' : mine === 'error' ? 'error' : 'ready' };
 }
 

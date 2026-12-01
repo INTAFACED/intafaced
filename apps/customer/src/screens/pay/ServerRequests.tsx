@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Button, EmptyState, StatusNote } from '@intafaced/ui/lit';
 import { CheckField, KeyValue, SelectField, Skeleton, StatusChip, TextField } from '@intafaced/ui/lit/templates';
 import { useSession } from '../../features/session/session';
@@ -6,6 +6,10 @@ import { resolveHandle } from '../../data/identity';
 import { fmtAmount } from '../../data';
 import { usePreferences } from '../../shared/preferences';
 import { stamp } from '../money/time';
+import type { ApiResult } from '../../shared/api';
+import { useKept } from '../../shared/kept';
+import { keyOf } from '../../shared/object-key';
+import { useResource } from '../../shared/resource';
 import { cleanAmount, cleanNote, createPersonalPayApi, NOTE_MAX, confirmWithStepUp, personSendStepUp } from './deps';
 import {
   createRequestsApi,
@@ -255,18 +259,16 @@ export function RequestLists({ revision }: { revision: number }) {
   const { api } = useSession();
   const requests = useMemo(() => createRequestsApi(api), [api]);
   const { t } = requestsCopy.useCopy();
-  const [lists, setLists] = useState<{ incoming: ServerRequest[]; outgoing: ServerRequest[] } | 'loading' | 'error'>('loading');
+  // The lists keep showing while they are read again.
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    void Promise.all([requests.list('incoming', controller.signal), requests.list('outgoing', controller.signal)]).then(
-      ([incoming, outgoing]) => {
-        if (controller.signal.aborted) return;
-        setLists(incoming.ok && outgoing.ok ? { incoming: incoming.data, outgoing: outgoing.data } : 'error');
-      },
-    );
-    return () => controller.abort();
-  }, [requests, revision, attempt]);
+  const read = useResource(
+    async (signal): Promise<ApiResult<{ incoming: ServerRequest[]; outgoing: ServerRequest[] } | 'error'>> => {
+      const [incoming, outgoing] = await Promise.all([requests.list('incoming', signal), requests.list('outgoing', signal)]);
+      return { ok: true, data: incoming.ok && outgoing.ok ? { incoming: incoming.data, outgoing: outgoing.data } : 'error' };
+    },
+    `pay:request-lists:${keyOf(requests)}:${revision}:${attempt}`,
+  );
+  const lists = useKept(read.resource.status === 'ready' ? read.resource.data : null) ?? 'loading';
   if (lists === 'loading')
     return (
       <div aria-busy="true" data-testid="request-lists-loading">
@@ -332,7 +334,6 @@ export function ServerRequestRoom({ id, onMissing }: { id: string; onMissing?: (
   const { t } = requestsCopy.useCopy();
   const refusal = useRefusal();
   const { timeZone } = usePreferences();
-  const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -347,30 +348,31 @@ export function ServerRequestRoom({ id, onMissing }: { id: string; onMissing?: (
   const confirmingCode = useRef(false);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
-  useEffect(() => {
-    const controller = new AbortController();
-    void requests.get(id, controller.signal).then(async (result) => {
-      if (controller.signal.aborted) return;
-      if (!result.ok)
-        return setLoad(
-          result.code === 'bank.personal_request_not_found' || result.status === 404 ? { kind: 'missing' } : { kind: 'error' },
-        );
-      setLoad({ kind: 'ok', request: result.data });
-      if (result.data.payerUserId === userId) {
-        const read = await requests.safety(id, controller.signal);
-        if (!controller.signal.aborted && read.ok) setSafety(read.data);
-      } else if (result.data.payeeUserId === userId && result.data.status === 'open') {
-        const read = await requests.reminders(id, controller.signal);
-        if (controller.signal.aborted) return;
-        if (read.ok) setReminders(read.data);
-        else if (read.code === 'bank.reminder_policy_unset') setReminders('unset');
+  // The request keeps showing while it is read again. What the payer's safety check or the asker's reminders say is read
+  // after it, and a request the bank does not know tells the page at once.
+  const read = useResource(
+    async (signal): Promise<ApiResult<Load>> => {
+      const result = await requests.get(id, signal);
+      if (!result.ok) {
+        const missing = result.code === 'bank.personal_request_not_found' || result.status === 404;
+        if (missing && !signal.aborted) onMissing?.();
+        return { ok: true, data: missing ? { kind: 'missing' } : { kind: 'error' } };
       }
-    });
-    return () => controller.abort();
-  }, [requests, id, userId, attempt]);
-  useEffect(() => {
-    if (load.kind === 'missing') onMissing?.();
-  }, [load.kind, onMissing]);
+      if (result.data.payerUserId === userId)
+        void requests.safety(id, signal).then((answer) => {
+          if (!signal.aborted && answer.ok) setSafety(answer.data);
+        });
+      else if (result.data.payeeUserId === userId && result.data.status === 'open')
+        void requests.reminders(id, signal).then((answer) => {
+          if (signal.aborted) return;
+          if (answer.ok) setReminders(answer.data);
+          else if (answer.code === 'bank.reminder_policy_unset') setReminders('unset');
+        });
+      return { ok: true, data: { kind: 'ok', request: result.data } };
+    },
+    `pay:request:${keyOf(requests)}:${id}:${userId}:${attempt}`,
+  );
+  const load: Load = useKept(read.resource.status === 'ready' ? read.resource.data : null) ?? { kind: 'loading' };
 
   if (load.kind === 'loading')
     return (

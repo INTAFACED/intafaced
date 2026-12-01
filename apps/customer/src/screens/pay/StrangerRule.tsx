@@ -1,7 +1,12 @@
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { Button, Radio, StatusNote } from '@intafaced/ui/lit';
 import { fetchReceiveRule, setReceiveRule, useSession, type ReceiveRule, type StrangerRule as Rule } from './deps';
 import { payCopy } from './copy';
+import type { ApiResult } from '../../shared/api';
+import { useResource } from '../../shared/resource';
+import { keyOf } from '../../shared/object-key';
+import { useWrittenOver } from '../../shared/written-over';
+import { useKept } from '../../shared/kept';
 
 type Loaded = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; rule: ReceiveRule };
 
@@ -12,21 +17,20 @@ type Loaded = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; 
  */
 export function StrangerRule() {
   const { api } = useSession();
-  const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' });
-  const [revision, setRevision] = useState(0);
+  // The read keeps showing its last answer while it runs again; a choice the bank stored shows until the next read lands.
+  const read = useResource(
+    async (signal): Promise<ApiResult<Loaded>> => {
+      const outcome = await fetchReceiveRule(api, signal);
+      return { ok: true, data: outcome.kind === 'ok' ? { status: 'ready', rule: outcome.data } : { status: 'failed' } };
+    },
+    `pay:receive-rule:${keyOf(api)}`,
+  );
+  const last = useKept(read.resource.status === 'ready' ? read.resource.data : null);
+  const [loaded, setLoaded] = useWrittenOver<Loaded | null, Loaded>(last, last ?? { status: 'loading' });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const name = useId();
   const titleId = useId();
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchReceiveRule(api, controller.signal).then((outcome) => {
-      if (controller.signal.aborted) return;
-      setLoaded(outcome.kind === 'ok' ? { status: 'ready', rule: outcome.data } : { status: 'failed' });
-    });
-    return () => controller.abort();
-  }, [api, revision]);
 
   async function choose(next: Rule) {
     if (busy || loaded.status !== 'ready' || loaded.rule.strangers === next) return;
@@ -52,7 +56,7 @@ export function StrangerRule() {
       <legend id={titleId}>{payCopy.t('Payments from people not in your contacts')}</legend>
       <p className="lt-hint">{payCopy.t('Stranger rule hint')}</p>
       {loaded.status === 'failed' ? (
-        <StatusNote tone="error" actions={<Button onClick={() => setRevision((n) => n + 1)}>{payCopy.t('Retry')}</Button>}>
+        <StatusNote tone="error" actions={<Button onClick={read.reload}>{payCopy.t('Retry')}</Button>}>
           {payCopy.t('Stranger rule load failed')}
         </StatusNote>
       ) : null}
