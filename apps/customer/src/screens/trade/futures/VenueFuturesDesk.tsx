@@ -71,6 +71,10 @@ const MODES: readonly VenueMarginMode[] = ['isolated', 'cross'];
 export interface DeskParts {
   status: VenueUp;
   market: VenueMarket;
+  /** Every perpetual the venue lists, to pick the desk's market from. */
+  perps: readonly VenueMarket[];
+  /** Moves the desk, every panel with it, to the market with this symbol. */
+  choose: (symbol: string) => void;
   /** The venue's header: its name, trading mode and the email notice. */
   header: React.ReactNode;
   /** The action limit warning and a markets read problem, above the desk. */
@@ -429,6 +433,8 @@ function Contracts({
         {frame({
           status,
           market,
+          perps,
+          choose,
           header,
           alerts,
           markets: <VenueContractList {...topRow} />,
