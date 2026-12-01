@@ -1,6 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
+import { useFocusOn } from '../../shared/focus-on';
+import { useJournalRestore } from '../../shared/journal-restore';
+import { useLifetime } from '../../shared/lifetime';
 import { Button, Fold } from '@intafaced/ui/lit';
 import { Field } from './volt/parts';
 import { PAUSED_OFFERS_SHOWN, type PersonalPayApi } from './pay-api';
@@ -135,7 +139,7 @@ export function BoardPages({
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   // A reload or new filters unmount these pages: a page still in flight is cancelled and never lands.
   const inflight = useRef<AbortController | null>(null);
-  useEffect(() => () => inflight.current?.abort(), []);
+  useLifetime(() => inflight.current?.abort());
   const more = async () => {
     if (!cursor) return;
     inflight.current?.abort();
@@ -205,31 +209,24 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
   const [selected, setSelected] = useState<{ id: string; serial: number } | null>(() =>
     arrival.searchParams.get('offerId') ? { id: arrival.searchParams.get('offerId')!.toLowerCase(), serial: 0 } : null,
   );
-  const lifetime = useRef({ mounted: true, serial: 0, selected: selected as typeof selected });
+  const lifetime = useRef({ serial: 0, selected: selected as typeof selected });
+  const alive = useLifetime(() => {
+    lifetime.current.selected = null;
+    lifetime.current.serial++;
+  });
   const returnTarget = useRef<HTMLElement | null>(null),
-    marketHeading = useRef<HTMLDivElement>(null);
-  const returning = useRef(false);
-  useLayoutEffect(() => {
-    lifetime.current.mounted = true;
-    if (consumeMarketArrival(userId)) {
-      marketHeading.current?.focus({ preventScroll: true });
-      marketHeading.current?.scrollIntoView({ block: 'nearest' });
+    marketHeading = useRef<HTMLDivElement | null>(null);
+  // Back on the board from an offer opened by its address, the person lands on the board's heading.
+  const arrivedAs = useRef(userId);
+  const placeMarketHeading = useCallback((node: HTMLDivElement | null) => {
+    marketHeading.current = node;
+    if (node && consumeMarketArrival(arrivedAs.current)) {
+      node.focus({ preventScroll: true });
+      node.scrollIntoView({ block: 'nearest' });
     }
-    return () => {
-      lifetime.current.mounted = false;
-      lifetime.current.selected = null;
-      lifetime.current.serial++;
-    };
   }, []);
-  useLayoutEffect(() => {
-    if (!returning.current || selected) return;
-    returning.current = false;
-    const target = returnTarget.current?.isConnected ? returnTarget.current : marketHeading.current;
-    target?.focus({ preventScroll: true });
-    target?.scrollIntoView({ block: 'nearest' });
-  }, [selected]);
   const choose = (offerId: string, target: HTMLElement) => {
-    if (!lifetime.current.mounted) return;
+    if (!alive.current) return;
     const next = { id: offerId.toLowerCase(), serial: ++lifetime.current.serial };
     lifetime.current.selected = next;
     returnTarget.current = target;
@@ -242,8 +239,11 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
       closeReturnedOffer(userId);
       return;
     }
-    returning.current = true;
-    setSelected(null);
+    flushSync(() => setSelected(null));
+    // Back on the board, the person lands on the offer they opened, or on the board's heading when it has gone.
+    const target = returnTarget.current?.isConnected ? returnTarget.current : marketHeading.current;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'nearest' });
   };
   const query = { ...filter, ...(makerId ? { makerId } : {}) };
   const list = useResource(
@@ -256,7 +256,7 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
   const originals = deviceOriginals(userId);
   return (
     <div lang={languageFor('current')} dir={directionFor('current')}>
-      <div tabIndex={-1} ref={marketHeading} aria-label={payCopy.t('p2pOffers')}>
+      <div tabIndex={-1} ref={placeMarketHeading} aria-label={payCopy.t('p2pOffers')}>
         <PaySection
           title={mine ? payCopy.t('yourOffers') : payCopy.t('offerBoard')}
           description={mine ? t('ownerWindow') : undefined}
@@ -551,7 +551,7 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
             list.reload();
             setPausedRevision((n) => n + 1);
           }}
-          current={() => lifetime.current.mounted && lifetime.current.selected === selected}
+          current={() => alive.current && lifetime.current.selected === selected}
           close={() => {
             if (lifetime.current.selected === selected) close();
           }}
@@ -582,10 +582,12 @@ function OfferInspector({
   const { Copy, t } = offerCopy.useCopy();
   const query = useResource((signal) => pay.offer(offerId, signal), `pay:offer:${userId}:${offerId}`);
   const key = `${userId}:offer:${offerId}`;
-  const heading = useRef<HTMLHeadingElement>(null),
-    originalHeading = useRef<HTMLHeadingElement>(null);
-  const mounted = useRef(true),
-    attempt = useRef<object | null>(null);
+  // The offer's heading takes focus as it opens; an answer that leaves the original open brings the person to it.
+  const heading = useFocusOn<HTMLHeadingElement>(1);
+  const attempt = useRef<object | null>(null);
+  const mounted = useLifetime(() => {
+    attempt.current = null;
+  });
   const recordVersion = useRef(0);
   const recordId = recordVersion.current;
   const [, notify] = useState(0);
@@ -600,24 +602,8 @@ function OfferInspector({
   };
   const locked = Boolean(pay.guard.status(key));
   const knownReply = pay.guard.knownCleanup(key);
-  useLayoutEffect(() => {
-    mounted.current = true;
-    heading.current?.focus({ preventScroll: true });
-    heading.current?.scrollIntoView({ block: 'start' });
-    void pay.guard.restore(key).then(() => {
-      if (frameCurrent()) notify((value) => value + 1);
-    });
-    return () => {
-      mounted.current = false;
-      attempt.current = null;
-    };
-  }, []);
-  useLayoutEffect(() => {
-    if (arrival && locked && !document.querySelector('[role="dialog"]')) {
-      originalHeading.current?.focus({ preventScroll: true });
-      originalHeading.current?.scrollIntoView({ block: 'start' });
-    }
-  }, [arrival]);
+  useJournalRestore(pay.guard, key);
+  const originalHeading = useFocusOn<HTMLHeadingElement>(arrival, { unlessDialog: true });
   const outcome = (result: ApiResult<Offer>) => {
     if (!frameCurrent() || (!result.ok && result.reason === 'aborted')) return;
     setActionResult(result);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { StatusChip } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../../shared/api';
@@ -131,8 +131,8 @@ function PageUnread({
   rows: Row[];
   onCounts: (merge: (current: Record<string, UnreadCount>) => Record<string, UnreadCount>) => void;
 }) {
-  const counts = useUnreadCounts(pay, rows);
-  useEffect(() => onCounts((current) => ({ ...current, ...counts })), [counts, onCounts]);
+  // Each count read for this page goes straight to the list.
+  useUnreadCounts(pay, rows, (tradeId, count) => onCounts((current) => ({ ...current, [tradeId]: count })));
   return null;
 }
 

@@ -2,11 +2,12 @@
 // volt-room: /pay/claim/:token
 // volt-room: /pay/scan
 // volt-room: /pay/l/:linkId
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, EmptyState, StatusNote } from '@intafaced/ui/lit';
 import { FileField, FlowTemplate, KeyValue, RefusalBox } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../../app/location';
 import { usePreferences } from '../../../../shared/preferences';
+import { useCameraFrames } from '../../../../shared/camera-frames';
 import { stamp } from '../../../../screens/money/time';
 import { useSession } from '../../../session';
 import { readRequests, removeRequest } from '../personal-model';
@@ -165,54 +166,29 @@ function ScanRoom({ slice }: { slice: string }) {
     }
   };
 
-  useEffect(() => {
-    if (!camera) return;
-    let stream: MediaStream | null = null;
-    let stopped = false;
-    const refuse = (code: ScanRefusal) => {
-      if (stopped) return;
+  // The camera reads frames for a pay code while it is on; the code last seen is said once.
+  const last = useRef('');
+  useCameraFrames(video, camera, {
+    everyMs: FRAME_MS,
+    onFailure: (error) => {
       setCamera(false);
-      setRefusal(code);
-    };
-    void (async () => {
-      if (typeof navigator.mediaDevices?.getUserMedia !== 'function') return refuse('scan.camera_unavailable');
-      let opened: MediaStream;
+      setRefusal(error === 'unavailable' ? 'scan.camera_unavailable' : cameraRefusal(error));
+    },
+    onFrame: async (frame, live) => {
+      const text = frame.videoWidth > 0 ? await readCode(frame, frame.videoWidth, frame.videoHeight).catch(() => null) : null;
+      if (!live()) return true;
+      if (!text || text === last.current) return false;
+      last.current = text;
       try {
-        opened = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-      } catch (err) {
-        return refuse(cameraRefusal(err));
-      }
-      stream = opened;
-      // Stopped while the browser was still asking: release the camera it just gave.
-      if (stopped || !video.current) return opened.getTracks().forEach((track) => track.stop());
-      try {
-        video.current.srcObject = opened;
-        await video.current.play();
+        navigate(payTarget(text, window.location.origin));
+        return true;
       } catch {
-        return refuse('scan.camera_unavailable');
+        // Another code in view: say so and keep looking for a pay code.
+        setRefusal('scan.not_pay_code');
+        return false;
       }
-      let last = '';
-      while (!stopped && video.current) {
-        const frame = video.current;
-        const text = frame.videoWidth > 0 ? await readCode(frame, frame.videoWidth, frame.videoHeight).catch(() => null) : null;
-        if (stopped) return;
-        if (text && text !== last) {
-          last = text;
-          try {
-            return navigate(payTarget(text, window.location.origin));
-          } catch {
-            // Another code in view: say so and keep looking for a pay code.
-            setRefusal('scan.not_pay_code');
-          }
-        }
-        await new Promise((resolve) => setTimeout(resolve, FRAME_MS));
-      }
-    })();
-    return () => {
-      stopped = true;
-      stream?.getTracks().forEach((track) => track.stop());
-    };
-  }, [camera]);
+    },
+  });
 
   return (
     <Frame title={t('scanTitle')} line={t('scanLine')}>
@@ -223,6 +199,7 @@ function ScanRoom({ slice }: { slice: string }) {
           disabled={reading}
           onClick={() => {
             setRefusal(null);
+            last.current = '';
             setCamera((on) => !on);
           }}
         >
