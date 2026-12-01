@@ -34,6 +34,7 @@ import { PositionService } from './position-service.js';
 import { memoryMarkBook } from './mark-source.js';
 import { matchedOrderIdFor } from './ids.js';
 import { orderFeeReserve, orderHoldAmount, marginNeed } from './matched-order-plan.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -178,7 +179,7 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
   function build(overrides: Partial<MatchedOrdersDeps> = {}, ledgerImpl: LedgerClient = ledger): MatchedFuturesOrders {
     return new MatchedFuturesOrders({
       sql,
-      ledger: ledgerImpl,
+      ledger: tradeLedgerOver(ledgerImpl),
       matching: engine as unknown as MatchingClient,
       enabled: true,
       priceBand: A('0.05'),
@@ -908,7 +909,7 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       >`SELECT 1 AS n FROM trade.futures_order_fills WHERE position_id = ${open!.id} AND state = 'pending'`;
       expect(pending).toHaveLength(1);
 
-      const positions = new PositionService(sql, ledger, {
+      const positions = new PositionService(sql, tradeLedgerOver(ledger), {
         marks: memoryMarkBook().source(),
         profitSource: null,
         maxLeverage: A('10'),
@@ -1660,7 +1661,7 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       const marks = memoryMarkBook();
       marks.set({ marketId: MARKET, symbol: SYMBOL, price: '100', quality: 'mid', asOfMs: NOW.getTime() });
       marks.set({ marketId: ETH_MARKET, symbol: ETH_SYMBOL, price: '100', quality: 'mid', asOfMs: NOW.getTime() });
-      return new PositionService(sql, ledgerPort, {
+      return new PositionService(sql, tradeLedgerOver(ledgerPort), {
         marks: marks.source(),
         profitSource: null,
         maxLeverage: A('10'),
@@ -1981,7 +1982,7 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
     });
 
     function tiered(overrides: Partial<MatchedOrdersDeps> = {}): MatchedFuturesOrders {
-      const positions = new PositionService(sql, ledger, {
+      const positions = new PositionService(sql, tradeLedgerOver(ledger), {
         marks: memoryMarkBook().source(),
         profitSource: null,
         maxLeverage: A('10'),
@@ -2066,7 +2067,7 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
     });
 
     it('two orders placed together cannot each stay inside the tier and together cross it: the later rating refuses', async () => {
-      const positions = new PositionService(sql, ledger, {
+      const positions = new PositionService(sql, tradeLedgerOver(ledger), {
         marks: memoryMarkBook().source(),
         profitSource: null,
         maxLeverage: A('10'),
@@ -2170,7 +2171,7 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
     });
 
     function positionsWithLimits(): PositionService {
-      return new PositionService(sql, ledger, {
+      return new PositionService(sql, tradeLedgerOver(ledger), {
         marks: memoryMarkBook().source(),
         profitSource: null,
         maxLeverage: A('10'),
@@ -2336,7 +2337,7 @@ describe('the at-mark open is retired while matched mode is on', () => {
   it('a new at-mark open refuses before anything is read or locked when the matching switch is on', async () => {
     const { PositionService: Positions } = await import('./position-service.js');
     const fake = {} as LedgerClient;
-    const positions = new Positions({} as never, fake, {
+    const positions = new Positions({} as never, tradeLedgerOver(fake), {
       marks: memoryMarkBook().source(),
       profitSource: null,
       maxLeverage: A('10'),

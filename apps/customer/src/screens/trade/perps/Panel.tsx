@@ -1,0 +1,117 @@
+import { useId, useState } from 'react';
+import { EllipsisVertical, Search } from 'lucide-react';
+import { Menu, SearchField } from '@intafaced/ui/lit';
+import type { VenueMarket } from '../../../features/trade/venue-api';
+import { perpsCopy } from './copy';
+
+/** What every panel's header acts on: the one market they all follow (link group a), and the whole frame for its menu. */
+export type PanelHead = {
+  market: VenueMarket;
+  perps: readonly VenueMarket[];
+  choose: (symbol: string) => void;
+  restore: () => void;
+  /** The room's root inside the palette scope, where the menu's list is drawn so it keeps Lime A. */
+  layer: React.RefObject<HTMLDivElement | null>;
+};
+
+/**
+ * One flat panel: a thin header row with its link group's square, its name, a search field showing the market it
+ * follows, its own keys (the chart's alert key) and a ⋮ menu; its body scrolls.
+ */
+export function Panel({
+  name,
+  head,
+  testId,
+  figures,
+  tools,
+  ticket,
+  children,
+}: {
+  name: string;
+  head: PanelHead;
+  testId: string;
+  /** Figures right after the market's search field (the chart's last price and change). */
+  figures?: React.ReactNode;
+  /** Keys after the market's search field (the chart's alert key). */
+  tools?: React.ReactNode;
+  /** The order ticket's panel: the kit draws its keys in its dense ticket. */
+  ticket?: boolean;
+  children: React.ReactNode;
+}) {
+  const { t } = perpsCopy.useCopy();
+  const symbol = head.market.symbol;
+  return (
+    <section className="pd-panel" aria-label={name} data-testid={testId} data-lit-ticket={ticket ? 'dense' : undefined}>
+      <header className="pd-panel-head" data-lit-keys="head">
+        <span className="pd-link" role="img" aria-label={t('Link group', { symbol })} data-group="a" />
+        <span className="pd-panel-name">{name}</span>
+        <MarketSearch head={head} />
+        {figures}
+        {tools}
+        <Menu
+          tone="quiet"
+          size="sm"
+          align="end"
+          triggerLabel={t('Panel menu')}
+          label={<EllipsisVertical aria-hidden="true" />}
+          container={head.layer}
+          items={[{ key: 'restore', label: t('Put the borders back'), onSelect: head.restore }]}
+        />
+      </header>
+      <div className="pd-panel-body">{children}</div>
+    </section>
+  );
+}
+
+/**
+ * The header's search field: it shows the market; a symbol or coin typed into it (any case) and Enter moves the desk to
+ * that market, a name no market has is marked and changes nothing, and Escape or leaving the field puts the market back.
+ */
+function MarketSearch({ head }: { head: PanelHead }) {
+  const { t } = perpsCopy.useCopy();
+  const list = useId();
+  const [draft, setDraft] = useState<string | null>(null);
+  const missing = draft !== null && draft.trim() !== '' && pick(head.perps, draft) === null;
+  return (
+    <>
+      <SearchField
+        className="pd-panel-search"
+        label={t('Search markets')}
+        icon={<Search aria-hidden="true" />}
+        list={list}
+        autoComplete="off"
+        spellCheck={false}
+        value={draft ?? head.market.symbol}
+        aria-invalid={missing || undefined}
+        onChange={(e) => setDraft(e.target.value)}
+        onFocus={(e) => e.currentTarget.select()}
+        onBlur={() => setDraft(null)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') setDraft(null);
+          if (e.key !== 'Enter' || draft === null) return;
+          const found = pick(head.perps, draft);
+          if (!found) return;
+          head.choose(found.symbol);
+          setDraft(null);
+        }}
+      />
+      <datalist id={list}>
+        {head.perps.map((m) => (
+          <option key={m.symbol} value={m.symbol} />
+        ))}
+      </datalist>
+    </>
+  );
+}
+
+/** The market a typed name means: its symbol, else its coin, else the first symbol it starts; any case. */
+function pick(perps: readonly VenueMarket[], typed: string): VenueMarket | null {
+  const q = typed.trim().toUpperCase();
+  if (!q) return null;
+  return (
+    perps.find((m) => m.symbol.toUpperCase() === q) ??
+    perps.find((m) => m.baseAsset.toUpperCase() === q) ??
+    perps.find((m) => m.symbol.toUpperCase().startsWith(q)) ??
+    null
+  );
+}

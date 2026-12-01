@@ -40,6 +40,24 @@ export function exitSource(triggerSources: readonly ('mark' | 'last')[] | undefi
   return sources.includes('mark') ? 'mark' : (sources[0] ?? null);
 }
 
+/**
+ * Whether an entry's take profit or stop sits on the wrong side of the mark, as svc-trade judges it when it arms on the
+ * filled size: a long's take profit above the mark and its stop below it, a short's the other way; at the mark is wrong.
+ * An unreadable price is not judged here.
+ */
+export function exitWrongSide(entry: 'buy' | 'sell', leg: 'take_profit' | 'stop_loss', price: string, mark: string): boolean {
+  let at: bigint;
+  let now: bigint;
+  try {
+    at = parseAmount(price);
+    now = parseAmount(mark);
+  } catch {
+    return false;
+  }
+  const above = (leg === 'take_profit') === (entry === 'buy');
+  return above ? at <= now : at >= now;
+}
+
 /** How much of a position a protection's size covers: all of it, or a part and the rest it leaves; null when unreadable. */
 export type Coverage = { whole: true } | { whole: false; covers: string; of: string; rest: string };
 

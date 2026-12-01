@@ -31,7 +31,7 @@ const reasonCases = [
   [['tooling/pay-sim/src/cli.ts'], false],
   [['tooling/coverage.yaml'], false],
   [['apps/customer/src/assets/logo.png'], true], // draws a Customer room: its pictures' review (#9910)
-  [['apps/customer/src/screens/home/index.tsx'], true],
+  [['apps/customer/src/features/home/screen/index.tsx'], true],
   [['packages/ui/src/button.tsx'], true], // a kit part
   [['apps/customer/README.md'], false], // a doc draws nothing
   [['apps/customer/tests/real-app/J-bank-02.pw.mjs'], false], // a test draws nothing: its own judge reads it

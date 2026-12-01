@@ -5,7 +5,7 @@ import { refusalCopy } from '../../data/refusals';
 import { displayAmount } from '../../shared/money';
 import { useSession } from '../session';
 import { CopyButton } from '../account';
-import { QrCode } from '../../screens/pay/QrCode';
+import { QrCode } from '../pay';
 import type { Resource } from '../../shared/resource';
 import { depositCopy } from './deposit-copy';
 import { DepthPanel, Fact } from './DepthParts';

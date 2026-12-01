@@ -45,9 +45,9 @@ import {
   SCALE as LEDGER_SCALE,
   userAvailable,
   type Amount,
-  type LedgerClient,
   type PostRequest,
 } from '@intafaced/ledger-client';
+import type { TradeLedger } from '../trade-ledger.js';
 import type { Position } from '@intafaced/exchange-contract';
 import type { EventBus } from '@intafaced/events';
 import { checkLeverage, initialMargin, LEVERAGE_CAP_UNSET } from './initial-margin.js';
@@ -542,7 +542,7 @@ export class PositionService {
 
   constructor(
     private readonly sql: Sql,
-    private readonly ledger: LedgerClient,
+    private readonly ledger: TradeLedger,
     private readonly deps: PositionServiceDeps,
   ) {
     this.bus = deps.bus ?? null;

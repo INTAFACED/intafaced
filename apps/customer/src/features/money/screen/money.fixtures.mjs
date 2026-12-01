@@ -1,7 +1,7 @@
 // Illustrative data for the Money test only. Not real balances, prices or history: the numbers are invented but
 // consistent, so the test can check the screen against its parts. These are WIRE shapes: the exact JSON the bank and
 // the exchange REST API send, so the real data layer (apps/customer/src/data) parses them.
-export { balances, emptyBalances, hourlyCandles, markets, tickers } from '../../../screens/home/home.fixtures.mjs';
+export { balances, emptyBalances, hourlyCandles, markets, tickers } from '../../../shared/wire.fixtures.mjs';
 
 /**
  * tRPC wraps every answer as { result: { data } }.

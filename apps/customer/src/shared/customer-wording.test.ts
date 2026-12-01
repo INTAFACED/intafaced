@@ -51,9 +51,9 @@ import '../features/pay/personal/p2p-depth-copy';
 import '../features/pay/personal/p2p-post-copy';
 import '../features/public/help-copy';
 import '../screens/notifications/alerts-copy';
-import '../screens/pay/recent-copy';
+import '../features/pay/screen/recent-copy';
 import '../features/pay/copy';
-import '../screens/coin/copy';
+import '../features/coin/screen/copy';
 import './ui-copy';
 
 /** Words that belong to engineers, not customers. A customer-facing sentence never needs them. */

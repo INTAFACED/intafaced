@@ -66,6 +66,7 @@ import { memoryMarkBook } from './mark-source.js';
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
 import { TEST_MAX_LEVERAGE_AMOUNT } from './initial-margin.test-harness.js';
 import type { QuotedMarkSource } from './liquidation-tick.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -212,7 +213,7 @@ describe('svc-trade position-close-concurrency (H8a PG-hard)', () => {
       getTx: ledger.getTx.bind(ledger),
       getTxByKey: ledger.getTxByKey.bind(ledger),
     };
-    return new PositionService(sql, recording, {
+    return new PositionService(sql, tradeLedgerOver(recording), {
       marks: source,
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
