@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { useApi } from '../../session';
-import { useResource } from '../../../shared/resource';
+import { held, useResource } from '../../../shared/resource';
+import { useEventListener } from '../../../shared/outside';
+import { pageWindow } from '../../../shared/page-window';
 import { useInterval, useMounted } from '../../../shared/outside';
 import type { ApiResult } from '../../../shared/api';
 import { Button, Checkbox, Select } from '@intafaced/ui/lit';
@@ -743,14 +745,16 @@ function UsageLimitsForm({ agent, view, runs }: { agent: OwnAgent; view: OwnAgen
   const [current, setCurrent] = useState(view);
   // A run on this page moves the month's spend: read it again after each one. The fresh read replaces what the form
   // shows as spent and reached, never what the person is typing.
-  useEffect(() => {
-    if (runs === 0) return;
-    const controller = new AbortController();
-    void api.call(AGENTS_OWN_USAGE_LIMITS_GET, { id: agent.id }, { signal: controller.signal }).then((res) => {
-      if (res.ok && !controller.signal.aborted) setCurrent(res.data);
-    });
-    return () => controller.abort();
-  }, [runs, api, agent.id]);
+  useResource(
+    (signal) =>
+      runs === 0
+        ? held<OwnAgentUsageLimits>()
+        : api.call(AGENTS_OWN_USAGE_LIMITS_GET, { id: agent.id }, { signal }).then((res) => {
+            if (res.ok && !signal.aborted) setCurrent(res.data);
+            return res;
+          }),
+    `own-usage-limits-after-run:${agent.id}:${runs}`,
+  );
   const [alertAt, setAlertAt] = useState(view.alertAt ?? '');
   const [hardLimit, setHardLimit] = useState(view.hardLimit ?? '');
   const [email, setEmail] = useState(view.email);
@@ -945,10 +949,8 @@ function Sessions({
   const [refusedTask, setRefusedTask] = useState('');
   const [refusedParams, setRefusedParams] = useState<RefusalParams>({});
   const [busy, setBusy] = useState(false);
+  // Each settled press reads the run list again, and tells the panel beside it.
   const [runsVersion, setRunsVersion] = useState(0);
-  useEffect(() => {
-    if (runsVersion > 0) onRun?.();
-  }, [runsVersion, onRun]);
   // Each press is its own request: a business key from this visit, the session and a count, so a retried request
   // (the same key) is one run and one charge, and a new press is a new run.
   const presses = useRef(0);
@@ -991,6 +993,7 @@ function Sessions({
     } else setRefused(res);
     setBusy(false);
     setRunsVersion((v) => v + 1);
+    onRun?.();
   }
   async function run(times: number) {
     setBusy(true);
@@ -1017,6 +1020,7 @@ function Sessions({
     }
     setBusy(false);
     setRunsVersion((v) => v + 1);
+    onRun?.();
   }
   return (
     <>
@@ -1038,6 +1042,7 @@ function Sessions({
             await open();
             setBusy(false);
             setRunsVersion((v) => v + 1);
+            onRun?.();
           }}
         >
           {t('openSession')}
@@ -1541,14 +1546,10 @@ export function useOwnAgentTitle(id: string): string {
   const { t } = agentBuilderCopy.useCopy();
   const loaded = useResource((signal) => api.call(AGENTS_OWN_GET, { id }, { signal }), `own-agent-title:${id}`);
   const [renamed, setRenamed] = useState<string | null>(null);
-  useEffect(() => {
-    const onSaved = (event: Event) => {
-      const agent = (event as CustomEvent<OwnAgent>).detail;
-      if (agent.id === id) setRenamed(agent.name);
-    };
-    window.addEventListener(SAVED_EVENT, onSaved);
-    return () => window.removeEventListener(SAVED_EVENT, onSaved);
-  }, [id]);
+  useEventListener(pageWindow(), SAVED_EVENT, (event) => {
+    const agent = (event as CustomEvent<OwnAgent>).detail;
+    if (agent.id === id) setRenamed(agent.name);
+  });
   const name = renamed ?? (loaded.resource.status === 'ready' ? loaded.resource.data.name : null);
   if (name === null) return t('ownAgent');
   return name || t('untitled');

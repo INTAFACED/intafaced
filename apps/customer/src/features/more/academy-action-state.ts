@@ -7,6 +7,7 @@ import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { ApiResult } from '../../shared/api';
 import { useEventListener } from '../../shared/outside';
+import { pageWindow } from '../../shared/page-window';
 import { usePreferences } from '../../shared/preferences';
 import { useStillShown } from '../../shared/still-shown';
 import { useSession } from '../session';
@@ -14,9 +15,6 @@ import { actionFailurePresentation } from './action-state';
 import type { useAction } from './common';
 import { createAcademyGrantApi, type AcademyKnown, type GrantOperation, type GrantRecord } from './academy-grant-api';
 import { academyGrantCopy as copy } from './academy-grant-copy';
-
-/** The page's window, absent when the room is drawn on a server (a static render). */
-const pageWindow = () => (typeof window === 'undefined' ? null : window);
 
 export type Stage = Parameters<ReturnType<typeof useAction>['stage']>[0] & { grant?: GrantOperation };
 export type Review = Stage & { epoch: number; journalTitle: string };

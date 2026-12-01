@@ -14,11 +14,9 @@ import type { ApiResult } from '../../shared/api';
 import { useSession } from '../session';
 import { usePreferences } from '../../shared/preferences';
 import { useEventListener } from '../../shared/outside';
+import { pageWindow } from '../../shared/page-window';
 import { useStillShown } from '../../shared/still-shown';
 import type { UiLocale } from '../../shared/i18n';
-
-/** The page's window, absent when the room is drawn on a server (a static render). */
-const pageWindow = () => (typeof window === 'undefined' ? null : window);
 
 // Presentation may follow View while the staged operation and journal stay fixed.
 export type Presented<T> = T | (() => T);
