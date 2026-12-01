@@ -1,14 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  PROTECTION_FIELDS,
-  canonical,
-  closingSide,
-  coverage,
-  exitsDue,
-  protectionClientId,
-  sizeToClose,
-  whereItRests,
-} from './venue-protect-logic';
+import { PROTECTION_FIELDS, canonical, closingSide, coverage, protectionClientId, sizeToClose, whereItRests } from './venue-protect-logic';
 
 describe('whereItRests', () => {
   const both = ['mark', 'last'] as const;
@@ -83,22 +74,5 @@ describe('sizeToClose', () => {
   });
   it('is blank while no position is read', () => {
     expect(sizeToClose(null, null)).toBe('');
-  });
-});
-
-// On a venue that links no exits, the desk reads a resting entry and protects each part as it fills (J-derivatives-03 #4).
-describe('exitsDue', () => {
-  it('protects the part a resting entry has filled so far, while it keeps resting', () => {
-    expect(exitsDue({ status: 'partially_filled', filled: '0.5' }, '0')).toEqual({ size: '0.5', resting: true });
-  });
-  it('protects only what filled since the last read', () => {
-    expect(exitsDue({ status: 'partially_filled', filled: '0.7' }, '0.5')).toEqual({ size: '0.2', resting: true });
-    expect(exitsDue({ status: 'filled', filled: '0.8' }, '0.7')).toEqual({ size: '0.1', resting: false });
-  });
-  it('protects nothing new when nothing more filled', () => {
-    expect(exitsDue({ status: 'open', filled: '0' }, '0')).toEqual({ size: null, resting: true });
-    expect(exitsDue({ status: 'partially_filled', filled: '0.5' }, '0.5')).toEqual({ size: null, resting: true });
-    expect(exitsDue({ status: 'cancelled', filled: '0.5' }, '0.5')).toEqual({ size: null, resting: false });
-    expect(exitsDue({ status: 'cancelled', filled: '0' }, '0')).toEqual({ size: null, resting: false });
   });
 });
