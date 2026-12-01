@@ -1,6 +1,6 @@
 import { useCallback, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { Bell, BellPlus, LayoutTemplate, Maximize, Minimize, Plus } from 'lucide-react';
-import { Button, Field, Menu, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
+import { Button, Field, Menu, PortalContainer, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
 import { Dialog, RoomFrame } from '@intafaced/ui/lit/templates';
 import {
   DESK_LINK_COLOURS,
@@ -565,7 +565,9 @@ function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openA
     <Panel name={name} head={head} testId={testId} type={panel.type}>
       {panel.type === 'watchlist' ? (
         <>
-          <DeskMarkets status={parts.status} listing={parts.listing} perps={parts.perps} market={parts.market} choose={parts.choose} />
+          <PortalContainer container={layer}>
+            <DeskMarkets status={parts.status} listing={parts.listing} perps={parts.perps} market={parts.market} choose={parts.choose} />
+          </PortalContainer>
           {parts.header}
         </>
       ) : panel.type === 'positions' ? (

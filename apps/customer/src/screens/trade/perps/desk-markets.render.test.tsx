@@ -119,8 +119,9 @@ function render(node: React.ReactElement) {
 const column = (selected = BTC) => (
   <DeskMarkets status={STATUS} listing={LISTING} perps={PERPS} market={selected} choose={(s) => chosen.push(s)} />
 );
-const $ = <T extends Element = HTMLElement>(css: string) => host.querySelector<T>(css);
-const $$ = (css: string) => [...host.querySelectorAll<HTMLElement>(css)];
+// The page, not the column's host: the market search is the kit's popover, drawn in a portal over the workspace.
+const $ = <T extends Element = HTMLElement>(css: string) => document.body.querySelector<T>(css);
+const $$ = (css: string) => [...document.body.querySelectorAll<HTMLElement>(css)];
 const button = (name: string) => $$('button, a').find((b) => b.getAttribute('aria-label') === name || b.textContent?.trim() === name);
 const click = (el: Element | null | undefined) => {
   if (!el) throw new Error('nothing to click');
