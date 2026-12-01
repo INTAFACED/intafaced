@@ -9,7 +9,9 @@
  * Margin uses the same truncation: the remainder keeps `margin * remainQty / size`,
  * and the slice is what is left. The two shares sum to the margin that was there.
  */
-import { recipes, type Amount, type PostRequest } from '@intafaced/ledger-client';
+import type { Amount } from '@intafaced/ledger-client';
+import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { futuresLossCall, futuresProfitCall, futuresReleaseCall } from './close-calls.js';
 import { unrealizedPnl } from './liquidation-planner.js';
 
 export const CLOSE_QUANTITY_INVALID = 'trade.close_quantity_invalid' as const;
@@ -108,7 +110,10 @@ export type ProportionalClosePlan =
       readonly fromMargin: Amount;
       readonly fromInsurance: Amount;
       readonly residualRelease: Amount;
-      readonly recipes: PostRequest[];
+      /** The close's legs on the ledger's `postRecipe` door, in posting order. */
+      readonly calls: PostRecipeCall[];
+      /** The profit leg's id, when the close realises a profit. */
+      readonly profitId: string | null;
     }
   | { readonly close: false; readonly code: CloseQuantityCode; readonly reason: string };
 
@@ -142,7 +147,8 @@ export function planProportionalClose(input: {
   }
 
   const pnl = figures.realizedPnl;
-  const posts: PostRequest[] = [];
+  const calls: PostRecipeCall[] = [];
+  let profitId: string | null = null;
   let profit = 0n;
   let loss = 0n;
   let fromMargin = 0n;
@@ -151,13 +157,14 @@ export function planProportionalClose(input: {
 
   if (pnl > 0n) {
     profit = pnl;
-    posts.push(
-      recipes.futuresRealizeProfit({
+    profitId = `${input.closeId}:profit`;
+    calls.push(
+      futuresProfitCall({
         positionId: input.positionId,
         userId: input.userId,
         assetId: input.marginAsset,
         amount: profit,
-        profitId: `${input.closeId}:profit`,
+        profitId,
       }),
     );
   } else if (pnl < 0n) {
@@ -166,8 +173,8 @@ export function planProportionalClose(input: {
     fromInsurance = loss > figures.marginSlice ? loss - figures.marginSlice : 0n;
     residualRelease = figures.marginSlice - fromMargin;
     if (fromMargin > 0n || fromInsurance > 0n) {
-      posts.push(
-        recipes.futuresRealizeLoss({
+      calls.push(
+        futuresLossCall({
           positionId: input.positionId,
           userId: input.userId,
           assetId: input.marginAsset,
@@ -180,13 +187,13 @@ export function planProportionalClose(input: {
   }
 
   if (residualRelease > 0n) {
-    posts.push(
-      recipes.futuresMarginRelease({
+    calls.push(
+      futuresReleaseCall({
         positionId: input.positionId,
         userId: input.userId,
         assetId: input.marginAsset,
         amount: residualRelease,
-        sequence: input.releaseSequence,
+        releaseId: input.releaseSequence,
       }),
     );
   }
@@ -202,6 +209,7 @@ export function planProportionalClose(input: {
     fromMargin,
     fromInsurance,
     residualRelease,
-    recipes: posts,
+    calls,
+    profitId,
   };
 }

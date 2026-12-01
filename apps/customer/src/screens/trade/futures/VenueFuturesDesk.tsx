@@ -56,8 +56,9 @@ import type { ChartOrderHost } from '../../charts/chart-host';
 import { TicketPreview } from './TicketPreview';
 import { VenueAccount as VenueAccountPanel } from './VenueAccount';
 import { Ticket } from './VenueTicket';
+import { useDeskView } from './desk-view';
 import { Blotter } from './VenueBlotter';
-import { VenueContractList, VenueRiskRow, VenueTopRow } from './VenueTopRow';
+import { VenueRiskRow, VenueTopRow } from './VenueTopRow';
 import { ContractStrip, MarketRules } from './VenueContractRules';
 
 export { percentOf, totalToCommit } from './VenueTicket';
@@ -80,8 +81,10 @@ export interface DeskParts {
   header: React.ReactNode;
   /** The action limit warning and a markets read problem, above the desk. */
   alerts: React.ReactNode;
-  /** The contracts to pick from (VenueContractList). */
-  markets: React.ReactNode;
+  /** Every market the venue lists, spot included (the new desk's market search and watchlists). */
+  listing: VenueMarket[];
+  /** The connected wallet the venue account belongs to, or null with none. */
+  owner: string | null;
   /** The risk strip, the breakeven note and the flatten hold (VenueRiskRow): the totals strip. */
   totals: React.ReactNode;
   chart: React.ReactNode;
@@ -98,6 +101,8 @@ export interface DeskParts {
     openOrders: number;
     toTicket: (side: 'buy' | 'sell') => void;
   };
+  /** The same layers for a chart on another listed market (a second chart in its own link group). */
+  chartLayersOf: (market: VenueMarket) => DeskParts['chartLayers'];
   ticket: React.ReactNode;
   /** The positions, orders and history tabs (Blotter), the routes and the venue account. */
   blotter: React.ReactNode;
@@ -165,7 +170,16 @@ function Desk({
   if (markets.data && perps.length > 0)
     return (
       <div data-testid="if-futures" className="xd" data-venue="on">
-        <Contracts status={status} perps={perps} requested={requested} head={head} header={header} alerts={alerts} frame={frame} />
+        <Contracts
+          status={status}
+          listing={markets.data.value}
+          perps={perps}
+          requested={requested}
+          head={head}
+          header={header}
+          alerts={alerts}
+          frame={frame}
+        />
       </div>
     );
   return (
@@ -240,6 +254,7 @@ function GatedList({ status }: { status: VenueUp }) {
  */
 function Contracts({
   status,
+  listing,
   perps,
   requested,
   head,
@@ -248,6 +263,7 @@ function Contracts({
   frame,
 }: {
   status: VenueUp;
+  listing: VenueMarket[];
   perps: VenueMarket[];
   requested: string | null;
   head: React.ReactNode;
@@ -271,6 +287,7 @@ function Contracts({
   };
   const market = perps.find((m) => m.symbol === chosen) ?? perps[0]!;
   const owner = useOwner();
+  const { hideBalances } = useDeskView();
   const account = useVenueAccount(owner, { positions: true });
   // A venue whose orders a trading session's key signs (status `tradesSignedBy`): the desk signs with this tab's live key.
   const session = useDeskSession(owner, status);
@@ -303,7 +320,6 @@ function Contracts({
     );
   const netFor = (p: VenuePosition, price: string) => netAt(p, price, basisOf(p));
   const breakeven = useBreakeven(owner ?? '', account.reload);
-  const held = positionsNow.find((p) => p.symbol === market.symbol && parseAmount(p.size) > 0n) ?? null;
   // A phone: the ticket is far below the chart, so Long and Short wait at the bottom and bring it into view.
   const toTicket = (s: 'buy' | 'sell') => {
     setSide(s);
@@ -331,35 +347,37 @@ function Contracts({
     heldKey: (id: string) => flattenKeys?.get(id),
     onSettled: account.reload,
   };
-  const chartOrders: DeskParts['chartLayers']['orders'] = owner
-    ? (host) => (
-        <ExitLines
-          host={host}
-          market={market}
-          owner={owner}
-          position={held}
-          openOrders={ordersNow}
-          basis={held ? basisOf(held) : null}
-          movesInPlace={status.movesTriggersInPlace === true}
-          breakeven={(symbol) => void breakeven.run(symbol)}
-          breakevenBusy={breakeven.busy}
-          onChanged={account.reload}
-        />
-      )
-    : undefined;
-  const chartLines = positionLines(
-    account.positions.data?.value.find((p) => p.symbol === market.symbol),
-    account.openOrders.data?.value ?? [],
-  )
-    // With a wallet, the stop and target are the draggable lines the venue holds (ExitLines), drawn once.
-    .filter((line) => !owner || (line.kind !== 'stop' && line.kind !== 'target'))
-    .map((line) =>
-      chartLineOf(
-        line,
-        t,
-        account.positions.data?.value.find((p) => p.symbol === market.symbol),
-      ),
-    );
+  const layersFor = (shown: VenueMarket): DeskParts['chartLayers'] => {
+    const heldThere = positionsNow.find((p) => p.symbol === shown.symbol && parseAmount(p.size) > 0n) ?? null;
+    const position = positionsNow.find((p) => p.symbol === shown.symbol);
+    return {
+      orders: owner
+        ? (host) => (
+            <ExitLines
+              host={host}
+              market={shown}
+              owner={owner}
+              position={heldThere}
+              openOrders={ordersNow}
+              basis={heldThere ? basisOf(heldThere) : null}
+              movesInPlace={status.movesTriggersInPlace === true}
+              breakeven={(symbol) => void breakeven.run(symbol)}
+              breakevenBusy={breakeven.busy}
+              onChanged={account.reload}
+            />
+          )
+        : undefined,
+      lines: positionLines(position, ordersNow)
+        // With a wallet, the stop and target are the draggable lines the venue holds (ExitLines), drawn once.
+        .filter((line) => !owner || (line.kind !== 'stop' && line.kind !== 'target'))
+        .map((line) => chartLineOf(line, t, position)),
+      owner,
+      position: heldThere,
+      openOrders: ordersNow.filter((o) => o.symbol === shown.symbol).length,
+      toTicket,
+    };
+  };
+  const { orders: chartOrders, lines: chartLines } = layersFor(market);
   const chart = (
     <VenueMarketPanel
       key={`m:${market.symbol}`}
@@ -401,7 +419,7 @@ function Contracts({
       ) : null}
       {owner ? <MarginStep key={market.symbol} market={market} owner={owner} run={run} test={status.test} disabled={false} /> : null}
       <ReadProblem failure={account.balances.failure} venueName={status.venue.displayName} />
-      {owner ? <BalancesPanel balances={account.balances.data} test={status.test} /> : null}
+      {owner ? <BalancesPanel balances={account.balances.data} test={status.test} hidden={hideBalances} /> : null}
       {owner ? (
         <VenueCollateral market={market} venueName={status.venue.displayName} balances={account.balances.data} test={status.test} />
       ) : null}
@@ -460,17 +478,12 @@ function Contracts({
           choose,
           header,
           alerts,
-          markets: <VenueContractList {...topRow} />,
+          listing,
+          owner,
           totals: <VenueRiskRow {...topRow} />,
           chart,
-          chartLayers: {
-            orders: chartOrders,
-            lines: chartLines,
-            owner,
-            position: held,
-            openOrders: ordersNow.filter((o) => o.symbol === market.symbol).length,
-            toTicket,
-          },
+          chartLayers: layersFor(market),
+          chartLayersOf: layersFor,
           ticket,
           blotter,
           specs,

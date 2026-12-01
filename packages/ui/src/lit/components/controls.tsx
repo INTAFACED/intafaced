@@ -9,6 +9,7 @@ import { Menu as MenuPrimitive } from '@base-ui/react/menu';
 import { asOfIso, formatAsOf, freshnessOf, type AsOf, type Freshness } from '../../components/freshness.js';
 import { useFreshnessClock } from '../../components/use-freshness-clock.js';
 import { Button } from './index.js';
+import { usePortalContainer } from '../../components/portal-container.js';
 
 export interface MenuItemSpec {
   key: string;
@@ -69,12 +70,13 @@ export function Menu({
   /** quiet: a bare icon key in a panel's header row. */
   tone?: 'secondary' | 'quiet';
   /**
-   * Where the list is drawn; absent, the page's body. A room that re-values the roles under its root (a palette scope)
-   * passes its root, so the list keeps the room's colours.
+   * Where the list is drawn; absent, the nearest PortalContainer's element, else the page's body. A room that re-values
+   * the roles under its root (a palette scope) passes its root, so the list keeps the room's colours.
    */
   container?: React.RefObject<HTMLElement | null>;
   testId?: string;
 }) {
+  const scoped = usePortalContainer();
   return (
     <MenuPrimitive.Root>
       <MenuPrimitive.Trigger
@@ -82,7 +84,7 @@ export function Menu({
       >
         {label}
       </MenuPrimitive.Trigger>
-      <MenuPrimitive.Portal container={container}>
+      <MenuPrimitive.Portal container={container ?? scoped}>
         <MenuPrimitive.Positioner side="bottom" sideOffset={8} align={align} className="lt-menu-layer">
           <MenuPrimitive.Popup className="lt-menu">
             {note ? (

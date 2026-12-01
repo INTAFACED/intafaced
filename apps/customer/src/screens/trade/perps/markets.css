@@ -1,0 +1,309 @@
+/*
+ * The perp desk's markets column (DeskMarkets.tsx) and its top bar's account chip and Hotkeys entry (DeskAccount.tsx),
+ * measured from the redesign's watchlist panel, symbol search and account panel: a 34px head with the list's name, an
+ * 11px header row, 41px rows with a quiet rank, the picked row tinted with a bar at its start, "+ Add" at the foot; the
+ * search a 320px panel with 26px chips, 11.5px group titles and 32px rows. Sizes in rem (the desk's 14px root). Every
+ * colour is a role token; the desk's root re-values them to Lime A, and colour sits only on figures.
+ */
+
+.pdm {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+/* The head: the list's name with its switcher, the search key at the end. */
+.pdm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  min-block-size: 2.43rem;
+}
+.pdm-head svg,
+.pdm-add svg,
+.pdm-search svg,
+.pdx-anchor svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+.pdm-title {
+  gap: 0.4rem;
+}
+.pdm-title > span {
+  color: var(--lit-text-1);
+  font-size: 1.214rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+.pdm-title > svg {
+  color: var(--lit-text-3);
+}
+
+/* The switcher's list, under the head, in place. */
+.pdm-menu {
+  position: absolute;
+  inset-block-start: 2.43rem;
+  inset-inline-start: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-inline-size: 14rem;
+  padding: 0.25rem;
+  border: 1px solid var(--lit-line);
+  border-radius: var(--lit-radius-panel);
+  background: var(--lit-solid-bg-raised);
+  box-shadow: var(--lit-solid-shadow);
+}
+.pdm-menu > [aria-checked='true'] {
+  background: var(--lit-solid-bg-raised);
+}
+.pdm-menu-note,
+.pdm-notice,
+.pdm-empty {
+  margin: 0;
+  padding-block: 0.4rem;
+  padding-inline: 0.5rem;
+  color: var(--lit-text-2);
+  font-size: 0.857rem;
+}
+
+/* The list: an 11px header row, 41px rows, the rank quiet, the picked row tinted with a bar at its start. */
+.pdm-table {
+  min-block-size: 0;
+}
+.pdm-table .lt-table thead th {
+  color: var(--lit-text-3);
+  font-size: 0.786rem;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.pdm-table .lt-table tbody tr {
+  block-size: 2.93rem;
+  cursor: pointer;
+}
+.pdm-table .lt-table tbody tr:hover {
+  background: var(--lit-header-tint);
+}
+.pdm-table .lt-table tbody tr[data-selected] {
+  background: var(--lit-solid-bg-raised);
+}
+.pdm-table .lt-market-pick {
+  min-block-size: 1.75rem;
+  min-inline-size: 1.75rem;
+  align-items: center;
+}
+.pdm-table .lt-table tbody tr > td:first-child {
+  border-inline-start: 0.15rem solid transparent;
+}
+.pdm-table .lt-table tbody tr[data-selected] > td:first-child {
+  border-inline-start-color: var(--lit-accent);
+}
+.pdm-table .lt-market-rank {
+  font-size: 0.786rem;
+}
+.pdm-table [data-sign='up'] {
+  color: var(--lit-up-text);
+}
+.pdm-table [data-sign='down'] {
+  color: var(--lit-down-text);
+}
+.pdm-test {
+  margin: 0;
+  padding-block: 0.25rem;
+}
+
+/* On a phone each row is a grid (the kit's phone rule): it grows with a name that wraps, never spilling into the next. */
+@container room (max-width: 599px) {
+  .pdm-table .lt-table tbody tr {
+    block-size: auto;
+  }
+}
+
+/* "+ Add" at the foot, a 41px row. */
+.pdm-add {
+  align-self: flex-start;
+  gap: 0.5rem;
+  min-block-size: 2.93rem;
+}
+
+/* The market search: a 320px panel in place under the head, its field, its chips, then the groups. */
+.pdm-search {
+  position: absolute;
+  inset-block-start: 2.43rem;
+  inset-inline-start: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  inline-size: min(22.86rem, calc(100vw - 1rem));
+  max-block-size: 31.4rem;
+  border: 1px solid var(--lit-line);
+  border-radius: var(--lit-radius-panel);
+  background: var(--lit-solid-bg-raised);
+  box-shadow: var(--lit-solid-shadow);
+  color: var(--lit-text-1);
+}
+.pdm-search-field {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0.7rem;
+}
+.pdm-chips {
+  padding-inline: 0.7rem;
+  padding-block-end: 0.6rem;
+  border-block-end: 1px solid var(--lit-line);
+}
+.pdm-results {
+  flex: 1 1 auto;
+  min-block-size: 4.3rem;
+  max-block-size: 25rem;
+  overflow-y: auto;
+  padding: 0.3rem;
+}
+.pdm-group {
+  padding-block-start: 0.3rem;
+}
+.pdm-group-title {
+  margin: 0;
+  padding-block: 0.4rem 0.15rem;
+  padding-inline: 0.6rem;
+  color: var(--lit-text-3);
+  font-size: 0.821rem;
+  font-weight: 700;
+}
+.pdm-group-note {
+  font-weight: 400;
+}
+.pdm-hits {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pdm-hit {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-block-size: 2.29rem;
+}
+.pdm-hit-open {
+  flex: 1;
+  justify-content: flex-start;
+  gap: 0.6rem;
+  min-inline-size: 0;
+}
+.pdm-hit-symbol {
+  flex: 0 0 auto;
+  font-weight: 500;
+}
+.pdm-hit-kind {
+  overflow: hidden;
+  color: var(--lit-text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The account chip and its panel, under the top bar at the desk's end (the alerts panel's size and chrome). */
+.pdx-anchor {
+  position: relative;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+/* The equity and its asset: on a narrow phone at large text the chip wraps between them, never past the bar. */
+.pdx-chip {
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  max-inline-size: 100%;
+}
+.pdx-panel {
+  position: absolute;
+  inset-block-start: calc(100% + 0.4rem);
+  inset-inline-end: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  inline-size: 21rem;
+  padding-block-end: 0.75rem;
+  padding-inline: 0.875rem;
+  border: 1px solid var(--lit-line);
+  border-radius: var(--lit-radius-panel);
+  background: var(--lit-solid-bg-raised);
+  box-shadow: var(--lit-solid-shadow);
+  color: var(--lit-text-1);
+  outline: none;
+}
+.pdx-panel:focus-visible {
+  border-color: var(--lit-focus);
+}
+.pdx-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: 3rem;
+  border-block-end: 1px solid var(--lit-line);
+}
+.pdx-title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.pdx-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.pdx-label,
+.pdx-note,
+.pdx-keys-title {
+  margin: 0;
+  color: var(--lit-text-2);
+  font-size: 0.857rem;
+}
+.pdx-equity {
+  margin: 0;
+  font-size: var(--lit-type-figure-size);
+  line-height: var(--lit-type-figure-line);
+  font-weight: var(--lit-type-figure-weight);
+}
+.pdx-today {
+  margin: 0;
+  font-size: 0.857rem;
+}
+.pdx-today[data-sign='up'] {
+  color: var(--lit-up-text);
+}
+.pdx-today[data-sign='down'] {
+  color: var(--lit-down-text);
+}
+
+/* The Hotkeys dialog's list: the keys, then what each does. */
+.pdx-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0;
+}
+.pdx-key-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.pdx-key-row dt {
+  display: flex;
+  gap: 0.25rem;
+  min-inline-size: 5rem;
+}
+.pdx-key-row dd {
+  margin: 0;
+  color: var(--lit-text-2);
+}
+.pdx-key-row kbd {
+  padding-inline: 0.4rem;
+  border: 1px solid var(--lit-line);
+  border-radius: var(--lit-radius-key);
+  background: var(--lit-solid-bg);
+  font-family: inherit;
+}

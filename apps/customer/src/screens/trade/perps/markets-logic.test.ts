@@ -1,0 +1,116 @@
+// The perp desk's markets column without React: rows from the venue's own figures, exact sorting with unknowns last, the
+// search's Recent and Popular groups and its filters, and the recent picks kept in this browser.
+import { describe, expect, it } from 'vitest';
+import type { VenueMarket } from '../../../features/trade/venue-api';
+import { readRecent, rememberRecent, rowOf, rowsOf, searchGroups, sortDeskRows } from './markets-logic';
+
+function market(symbol: string, kind: 'perpetual' | 'spot', fig: { mark?: string; rate?: string; oi?: string } = {}): VenueMarket {
+  return {
+    symbol,
+    kind,
+    baseAsset: symbol.split('-')[0]!,
+    mark: fig.mark === undefined ? { known: false } : { known: true, value: fig.mark },
+    funding:
+      fig.rate === undefined
+        ? { known: false }
+        : { known: true, value: { rate: fig.rate, intervalSeconds: 3600, nextFundingAt: '2026-12-01T09:00:00Z' } },
+    openInterest: fig.oi === undefined ? { known: false } : { known: true, value: { size: fig.oi, capSize: null } },
+  } as VenueMarket;
+}
+
+const LISTING = [
+  market('BTC-PERP', 'perpetual', { mark: '97000.5', rate: '0.0000125', oi: '10' }), // 970,005
+  market('ETH-PERP', 'perpetual', { mark: '3100', rate: '-0.00002', oi: '1000' }), // 3,100,000
+  market('SOL-PERP', 'perpetual', { mark: '150' }), // no open interest: never ranked
+  market('PURR-USDC', 'spot', { mark: '0.2', oi: '1' }), // 0.2
+];
+
+describe('rows', () => {
+  it('reads each figure from the venue, exact, and a missing one as unknown', () => {
+    const btc = rowOf('BTC-PERP', LISTING);
+    expect(btc).toMatchObject({ id: 'BTC-PERP', symbol: 'BTC', price: '97,000.5', mark: '97000.5', kind: 'perpetual' });
+    // 0.0000125 per interval is 0.00125%: scaled bigint, no float.
+    expect(btc.fundingPct).toBe('0.00125');
+    expect(rowOf('ETH-PERP', LISTING).fundingPct).toBe('-0.002');
+    expect(btc.openInterest).toBe('10');
+    expect(rowOf('SOL-PERP', LISTING)).toMatchObject({ fundingPct: null, openInterest: null });
+    expect(rowOf('PURR-USDC', LISTING).kind).toBe('spot');
+  });
+
+  it('keeps a saved symbol the venue no longer lists, unlisted, with no figure', () => {
+    expect(rowOf('BTC/USDT', LISTING)).toMatchObject({ kind: 'unlisted', market: null, price: null, mark: null, symbol: 'BTC/USDT' });
+  });
+
+  it('sorts by the exact figure, an unknown last in both directions, and by nothing in the list’s own order', () => {
+    const rows = rowsOf(['SOL-PERP', 'BTC-PERP', 'ETH-PERP'], LISTING);
+    expect(sortDeskRows(rows, null).map((r) => r.id)).toEqual(['SOL-PERP', 'BTC-PERP', 'ETH-PERP']);
+    expect(sortDeskRows(rows, { columnId: 'funding', direction: 'desc' }).map((r) => r.id)).toEqual(['BTC-PERP', 'ETH-PERP', 'SOL-PERP']);
+    expect(sortDeskRows(rows, { columnId: 'funding', direction: 'asc' }).map((r) => r.id)).toEqual(['ETH-PERP', 'BTC-PERP', 'SOL-PERP']);
+    expect(sortDeskRows(rows, { columnId: 'price', direction: 'asc' }).map((r) => r.id)).toEqual(['SOL-PERP', 'ETH-PERP', 'BTC-PERP']);
+    expect(sortDeskRows(rows, { columnId: 'openInterest', direction: 'asc' }).map((r) => r.id)).toEqual([
+      'BTC-PERP',
+      'ETH-PERP',
+      'SOL-PERP',
+    ]);
+    expect(sortDeskRows(rows, { columnId: 'market', direction: 'desc' }).map((r) => r.id)).toEqual(['SOL-PERP', 'ETH-PERP', 'BTC-PERP']);
+  });
+});
+
+describe('search', () => {
+  it('shows the recent picks, then the most open interest by value; a market with none is left out', () => {
+    const g = searchGroups(LISTING, '', 'all', ['SOL-PERP', 'GONE-PERP', 'BTC-PERP']);
+    expect(g.recent.map((h) => h.symbol)).toEqual(['SOL-PERP', 'BTC-PERP']);
+    expect(g.popular.map((h) => h.symbol)).toEqual(['ETH-PERP', 'BTC-PERP', 'PURR-USDC']);
+    expect(g.matches).toEqual([]);
+  });
+
+  it('keeps perpetuals or spot pairs only, in every group', () => {
+    expect(searchGroups(LISTING, '', 'spot', ['BTC-PERP']).popular.map((h) => h.symbol)).toEqual(['PURR-USDC']);
+    expect(searchGroups(LISTING, '', 'spot', ['BTC-PERP']).recent).toEqual([]);
+    expect(searchGroups(LISTING, '', 'perpetual', []).popular.map((h) => h.kind)).toEqual(['perpetual', 'perpetual']);
+  });
+
+  it('with a query, lists every market whose symbol or base holds it, any case, and nothing else', () => {
+    expect(searchGroups(LISTING, ' eth ', 'all', ['BTC-PERP'])).toEqual({
+      recent: [],
+      popular: [],
+      matches: [{ symbol: 'ETH-PERP', base: 'ETH', kind: 'perpetual' }],
+    });
+    expect(searchGroups(LISTING, 'usdc', 'perpetual', []).matches).toEqual([]);
+    expect(searchGroups(LISTING, 'zzz', 'all', []).matches).toEqual([]);
+  });
+});
+
+describe('recent picks', () => {
+  const store = () => {
+    const data = new Map<string, string>();
+    return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
+  };
+
+  it('puts the newest first, once, and keeps five', () => {
+    const s = store();
+    for (const symbol of ['A-PERP', 'B-PERP', 'C-PERP', 'D-PERP', 'E-PERP', 'F-PERP', 'C-PERP']) rememberRecent(symbol, s);
+    expect(readRecent(s)).toEqual(['C-PERP', 'F-PERP', 'E-PERP', 'D-PERP', 'B-PERP']);
+  });
+
+  it('reads a blocked, empty or broken store as none', () => {
+    expect(readRecent(null)).toEqual([]);
+    expect(readRecent({ getItem: () => '{not json' })).toEqual([]);
+    expect(readRecent({ getItem: () => '{"a":1}' })).toEqual([]);
+    expect(
+      readRecent({
+        getItem: () => {
+          throw new Error('blocked');
+        },
+      }),
+    ).toEqual([]);
+    expect(
+      rememberRecent('A-PERP', {
+        getItem: () => null,
+        setItem: () => {
+          throw new Error('full');
+        },
+      }),
+    ).toEqual(['A-PERP']);
+  });
+});
