@@ -8,7 +8,7 @@ import { TEST_VENUE_MARKETS } from './http-server.js';
 import type { TestVenueTypedData } from './signing.js';
 
 /**
- * Issue #11991 at the TEST venue: the account's value and P&L over a range come from its own fills. The value is what the
+ * At the TEST venue, the account's value and P&L over a range come from its own fills. The value is what the
  * venue counted just after each fill, ended by the value now; the P&L is the realised result of the range's perp fills
  * less their fees. Every figure is TEST.
  */

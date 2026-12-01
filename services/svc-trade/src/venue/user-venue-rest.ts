@@ -206,7 +206,7 @@ type Query = {
   venueId?: string;
   side?: string;
   asset?: string;
-  /** Issue #11991: the range an account history is read over (day, week, month or all). */
+  /** The range an account history is read over: day, week, month or all. */
   range?: string;
 };
 
@@ -863,8 +863,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       await deps.marginSamples?.keep(a, read);
       return read;
     },
-    // Issue #11991: the account's value and P&L over one range, as the venue reports them, for the perp desk's account chip;
-    // a venue that publishes none refuses not_offered.
     '/api/v1/venue/account-history': async (d, q, { account: a }) => {
       const range = q.range;
       if (range !== 'day' && range !== 'week' && range !== 'month' && range !== 'all')

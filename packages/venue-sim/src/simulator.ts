@@ -3222,7 +3222,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   }
 
   /**
-   * The account's perp value and P&L over `range` (issue #11991), from its own fills, TEST rules: the value is what the
+   * The account's perp value and P&L over `range`, from its own fills, TEST rules: the value is what the
    * venue counted just after each fill in the range, led by the last one before it and ended by the value now; the P&L is
    * the realised result of its perp fills in the range less their fees, from zero at the range's start. Funding and
    * unrealised moves between fills are not in it.
@@ -4980,7 +4980,6 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       this.marks.set(market.symbol, price);
       this.samplePrices(market.symbol);
     }
-    // Each side's perp value just after the match, at the mark it set: the TEST venue's account value history.
     for (const state of new Set([maker.account, taker.account]))
       state.valueAtFills.push({ at: now, value: this.perpEquityOf(state).equity });
     if (market.kind === 'perpetual') {

@@ -635,7 +635,7 @@ export const venueHistoryPointSchema = z.object({ at: isoTime, value: signedDeci
 
 /**
  * The account's value and its P&L over one range, oldest point first, each series the venue's own or not published
- * (`known: false`, never a zero). Behind the perp desk's account chip and day P&L (issue #11991).
+ * (`known: false`, never a zero): the perp desk's account chip and day P&L.
  */
 export const venueAccountHistorySchema = z.object({
   range: venueHistoryRangeSchema,

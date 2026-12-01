@@ -2473,7 +2473,7 @@ export interface UserVenue {
   /** The account's margin summary as the venue reports it (J-derivatives-06 #1). Optional: absent, not read. */
   accountSummary?(account: UserVenueAccount): Promise<AsOf<UserVenueAccountSummary>>;
   /**
-   * The account's value and its P&L over `range`, as the venue reports them (issue #11991). Optional: absent, the venue
+   * The account's value and its P&L over `range`, as the venue reports them. Optional: absent, the venue
    * publishes none and the door refuses `not_offered`.
    */
   accountHistory?(account: UserVenueAccount, range: UserVenueHistoryRange): Promise<AsOf<UserVenueAccountHistory>>;
