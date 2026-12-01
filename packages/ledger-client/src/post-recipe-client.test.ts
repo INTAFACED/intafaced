@@ -1173,3 +1173,66 @@ describe("postRecipeRequest: svc-trade's futures payout is the registry's", () =
     expect((LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>).futuresRealizeProfit).toBeDefined();
   });
 });
+
+describe("postRecipeRequest: svc-trade's futures close legs are the registry's", () => {
+  const POSITION = '3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
+  const ROOT = `fill:BTC-PERP:7:${POSITION}`;
+  const LOSS = {
+    lossId: `${ROOT}:loss`,
+    positionId: POSITION,
+    userId: '11111111-1111-4111-8111-111111111111',
+    assetId: 'USDT',
+    fromMargin: '10',
+    fromInsurance: '2.5',
+  };
+  const RELEASE = {
+    releaseId: `${ROOT}:release`,
+    positionId: POSITION,
+    userId: '11111111-1111-4111-8111-111111111111',
+    assetId: 'USDT',
+    amount: '30',
+    fee: '0.25',
+  };
+
+  it('the loss is exactly the registry recipe, under the loss id', () => {
+    const loss = postRecipeRequest({ recipe: 'futuresRealizeLoss', input: LOSS }).request;
+    expect(loss).toEqual(recipes.futuresRealizeLoss({ ...LOSS, fromMargin: parseAmount('10'), fromInsurance: parseAmount('2.5') }));
+    expect(loss.idempotencyKey).toBe(`futures.loss:${ROOT}:loss`);
+  });
+
+  it('the release is exactly the registry recipe, under the release id, with and without a fee', () => {
+    const release = postRecipeRequest({ recipe: 'futuresMarginRelease', input: RELEASE }).request;
+    expect(release).toEqual(recipes.futuresMarginRelease({ ...RELEASE, amount: parseAmount('30'), fee: parseAmount('0.25') }));
+    expect(release.idempotencyKey).toBe(`futures.margin.release:${POSITION}:${ROOT}:release`);
+    const { fee: _fee, releaseId: _root, ...noFee } = RELEASE;
+    const plain = postRecipeRequest({ recipe: 'futuresMarginRelease', input: { ...noFee, releaseId: '2' } }).request;
+    expect(plain).toEqual(recipes.futuresMarginRelease({ ...noFee, amount: parseAmount('30'), sequence: 2 }));
+  });
+
+  it('refuses a zero loss, a zero release with no fee, a user that is not a UUID, or an id with a space or past its length', () => {
+    refusesInput({ recipe: 'futuresRealizeLoss', input: { ...LOSS, fromMargin: '0', fromInsurance: '0' } });
+    refusesInput({ recipe: 'futuresRealizeLoss', input: { ...LOSS, userId: 'u1' } });
+    refusesInput({ recipe: 'futuresRealizeLoss', input: { ...LOSS, lossId: 'a b:loss' } });
+    refusesInput({ recipe: 'futuresRealizeLoss', input: { ...LOSS, lossId: 'l'.repeat(188) } });
+    refusesInput({ recipe: 'futuresMarginRelease', input: { ...RELEASE, amount: '0', fee: '0' } });
+    refusesInput({ recipe: 'futuresMarginRelease', input: { ...RELEASE, userId: 'u1' } });
+    refusesInput({ recipe: 'futuresMarginRelease', input: { ...RELEASE, releaseId: 'r'.repeat(113) } });
+    refusesInput({ recipe: 'futuresMarginRelease', input: { ...RELEASE, positionId: 'p'.repeat(65) } });
+  });
+
+  it('the longest ids still fit the ledger key', () => {
+    const loss = postRecipeRequest({ recipe: 'futuresRealizeLoss', input: { ...LOSS, lossId: 'l'.repeat(187) } }).request;
+    expect(loss.idempotencyKey.length).toBe(200);
+    const release = postRecipeRequest({
+      recipe: 'futuresMarginRelease',
+      input: { ...RELEASE, releaseId: 'r'.repeat(112), positionId: 'p'.repeat(64) },
+    }).request;
+    expect(release.idempotencyKey.length).toBe(200);
+  });
+
+  it('svc-trade holds the grant for both', () => {
+    const grants = LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>;
+    expect(grants.futuresRealizeLoss).toBeDefined();
+    expect(grants.futuresMarginRelease).toBeDefined();
+  });
+});
