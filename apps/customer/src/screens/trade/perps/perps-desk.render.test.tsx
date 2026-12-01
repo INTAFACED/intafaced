@@ -8,6 +8,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueGatedContract, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../../features/trade/venue-api';
+import type { VenueBalance } from '@intafaced/contracts/trade-venue-door';
 import { VenueFuturesDesk } from '../futures/VenueFuturesDesk';
 import { savePreferences } from '../../../shared/preferences';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
@@ -30,12 +31,14 @@ const mockState: {
   orders: VenueOrder[];
   /** Every venue read the desk asked for, by key (the ticket's best prices are `best:<symbol>`). */
   reads: string[];
+  balances: VenueBalance[];
 } = {
   reads: [],
   markets: [],
   gated: [],
   positions: [],
   orders: [],
+  balances: [],
   owner: '0x1111111111111111111111111111111111111111',
   mode: { mode: 'checking' },
 };
@@ -51,6 +54,26 @@ vi.mock('../../../features/trade/venue/shared-read', () => ({
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.markets }, failure: null, reload: vi.fn() };
     if (key === 'venue-gated-list')
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.gated }, failure: null, reload: vi.fn() };
+    if (key.startsWith('venue-history:') && key.endsWith(':day'))
+      return {
+        data: {
+          asOf: '2026-11-24T00:00:00Z',
+          value: {
+            range: 'day',
+            asset: 'USDC',
+            accountValue: { known: false },
+            pnl: {
+              known: true,
+              value: [
+                { at: '2026-11-24T00:00:00Z', value: '0' },
+                { at: '2026-11-24T12:00:00Z', value: '12.5' },
+              ],
+            },
+          },
+        },
+        failure: null,
+        reload: vi.fn(),
+      };
     return { data: null, failure: null, reload: vi.fn() };
   },
 }));
@@ -62,7 +85,7 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
     WalletBar: () => <div data-testid="venue-wallet" />,
     useOwner: () => mockState.owner,
     useVenueAccount: () => ({
-      balances: { data: { asOf: '2026-11-24T00:00:00Z', value: [] }, failure: null, reload: vi.fn() },
+      balances: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.balances }, failure: null, reload: vi.fn() },
       positions: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.positions }, failure: null, reload: vi.fn() },
       openOrders: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.orders }, failure: null, reload: vi.fn() },
       fills: { data: { asOf: '2026-11-24T00:00:00Z', value: [] }, failure: null, reload: vi.fn() },
@@ -156,6 +179,7 @@ beforeEach(() => {
   mockState.owner = '0x1111111111111111111111111111111111111111';
   mockState.mode = { mode: 'on', status: STATUS, reload: vi.fn() };
   deskState.value = {};
+  mockState.balances = [];
   savePreferences({ hideBalances: false, accessibleColours: false });
   // A held long and a resting order, so the positions and orders tabs draw their rows and row actions.
   mockState.positions = [
@@ -724,6 +748,31 @@ describe('/trade/perps, its settings on the desk', () => {
     act(() => root!.unmount());
     render(today());
     expect(cell('unrealised')).not.toBe(HIDDEN_MASK);
+  });
+
+  // The Order column's venue balances and the ladder's account day P&L are balances and profit or loss too.
+  it('privacy mode masks the venue balances and the account’s day and open P&L on this desk, and nothing on today’s desk', () => {
+    mockState.balances = [{ asset: 'USDC', free: '3000', locked: '0', total: '3000' }];
+    render(perps());
+    const balance = (name: string) =>
+      host.querySelector(`[data-testid="venue-balances"] [data-asset="USDC"] [data-cell="${name}"]`)?.textContent;
+    const day = () => host.querySelector('[data-testid="perps-book-day-pnl"]')?.textContent;
+    const open = () => host.querySelector('[data-testid="perps-book-open-pnl"]')?.textContent;
+    expect(balance('free')).toBe('3,000');
+    expect(balance('total')).toBe('3,000');
+    expect(day()).toBe('+12.50 USDC');
+    expect(open()).toBe('+500.00 USDC');
+    act(() => savePreferences({ hideBalances: true }));
+    expect(balance('free')).toBe(HIDDEN_MASK);
+    expect(balance('used')).toBe(HIDDEN_MASK);
+    expect(balance('total')).toBe(HIDDEN_MASK);
+    expect(day()).toBe(HIDDEN_MASK);
+    expect(open()).toBe(HIDDEN_MASK);
+    // Not a balance: the asset stays named.
+    expect(host.querySelector('[data-testid="venue-balances"] [data-asset="USDC"]')?.textContent).toContain('USDC');
+    act(() => root!.unmount());
+    render(today());
+    expect(host.querySelector('[data-testid="venue-balances"] [data-asset="USDC"] [data-cell="free"]')?.textContent).toBe('3,000');
   });
 
   it('a limit order takes the account’s perpetual time in force when the market offers it, and says so; today’s desk is unchanged', () => {
