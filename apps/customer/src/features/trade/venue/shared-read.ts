@@ -11,7 +11,9 @@ import type { ApiResult } from '../../../shared/api';
  *
  * The reply keeps `usePolled`'s contract: the last good answer stays on screen between reads, `failure` is the last
  * read's refusal (cleared by a good one), a load that answers null clears the data, and `reload` reads again now (for
- * every panel on that key). A key names one read: two call sites that pass the same key must load the same thing.
+ * every panel on that key). A key names one read: two call sites that pass the same key must load the same thing. A
+ * load only reads: only one subscriber's load runs, so a load that sets its caller's state or calls back its caller acts for
+ * one panel alone, and such a read keeps `usePolled`.
  */
 export type SharedRead<T> = {
   data: T | null;

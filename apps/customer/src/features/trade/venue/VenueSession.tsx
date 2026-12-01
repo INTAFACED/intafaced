@@ -1,7 +1,6 @@
-import { useVenueRead } from './shared-read';
 import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { bindLiveKey, createTradingSessionApi, heldKey, joinLiveSession, keyFor, useWallet, type HeldKey } from '../../protocol';
+import { bindLiveKey, createTradingSessionApi, heldKey, joinLiveSession, keyFor, usePolled, useWallet, type HeldKey } from '../../protocol';
 import { usePreferences } from '../../../shared/preferences';
 import { useSession } from '../../session';
 import { venueCopy } from './venue-copy';
@@ -26,7 +25,7 @@ export function useDeskSession(owner: string | null, status: VenueUp) {
   const [held, setHeld] = useState<HeldKey | null>(() => (userId ? heldKey(userId) : null));
   // Each read of the session: when it is live under a key another of the person's tabs holds, this tab takes that key
   // too (the venue keeps one per account), so no tab needs its own approval.
-  const read = useVenueRead(
+  const read = usePolled(
     async (signal) => {
       if (!on || !owner) return null;
       const answer = await sessions.session(owner, signal);

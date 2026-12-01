@@ -1,7 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useResource } from '../../../shared/resource';
 import type { VenueOrder } from '../../../features/trade/venue-api';
-import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { usePolled } from '../../../features/protocol/wallet/use-polled';
 import { VENUE_POLL_MS } from '../../../features/trade/venue/poll';
 import { useVenueApi } from '../../../features/trade/venue/VenueKit';
 
@@ -47,7 +47,7 @@ export function useCancelledOrders(owner: string | null, cancelled: Array<{ key:
   const venue = useVenueApi();
   const done = useRef(new Map<string, VenueOrder>());
   const ids = cancelled.map((c) => c.clientOrderId).join(',');
-  const read = useVenueRead(
+  const read = usePolled(
     async (signal) => {
       if (!owner || cancelled.length === 0) return null;
       const rows: VenueOrder[] = [];

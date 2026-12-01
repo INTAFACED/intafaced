@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../shared/money';
-import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { usePolled } from '../../../features/protocol/wallet/use-polled';
 import { type VenueOrder } from '../../../features/trade/venue-api';
 import { VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { deskCopy } from './copy';
@@ -27,7 +27,7 @@ export function PendingCheck({
   const d = deskCopy.useCopy().t;
   const venue = useVenueApi();
   const [sending, setSending] = useState(false);
-  const read = useVenueRead(
+  const read = usePolled(
     async (signal) => {
       const answer = await venue.orderByClientId(owner, entry.clientOrderId, signal);
       // The venue named the order: the row hands it up as the look-up answers, and goes.

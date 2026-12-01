@@ -133,7 +133,17 @@ describe('useVenueRead', () => {
   });
 });
 
-/** Every widget of the venue desks (futures, perps and spot) reads through the shared store, never its own poll. */
+/**
+ * Every widget of the venue desks (futures, perps and spot) reads through the shared store, never its own poll, but for
+ * the reads whose load acts for its own caller, which one shared load would do for one panel only: the session read takes
+ * the tab's held key into its caller's state, a pending row hands its order up to its own list, and the cancelled-orders
+ * read keeps its caller's finished orders.
+ */
+const OWN_POLL = new Set([
+  './VenueSession.tsx',
+  '../../../screens/trade/desk/VenuePending.tsx',
+  '../../../screens/trade/desk/venue-order-reads.ts',
+]);
 describe('the venue desks', () => {
   const sources = import.meta.glob(
     [
@@ -151,7 +161,7 @@ describe('the venue desks', () => {
   it('import no per-widget poll', () => {
     expect(Object.keys(sources).length).toBeGreaterThan(20);
     const polling = Object.entries(sources)
-      .filter(([, text]) => /\busePolled\s*[<(]/.test(text))
+      .filter(([file, text]) => !OWN_POLL.has(file) && /\busePolled\s*[<(]/.test(text))
       .map(([file]) => file);
     expect(polling).toEqual([]);
   });
