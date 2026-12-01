@@ -53,7 +53,8 @@ import { LedgerError, type PostRequest } from './types.js';
  * where the house maker is the maker (`marketMakerMakerFill`). And Convert's release of the customer's hold when the house
  * cannot cover its side (`orderHoldRelease`). And svc-trade's operator top-up of the futures insurance fund from its trade
  * fees (`futuresInsuranceTopup`). And svc-trade's futures payout: a winner paid from the clearing pot
- * (`futuresRealizeProfit`), now or once the pot holds it, under the same key either way.
+ * (`futuresRealizeProfit`), now or once the pot holds it, under the same key either way. And svc-trade's futures close
+ * legs: a loss into the clearing pot (`futuresRealizeLoss`) and the margin pot's release (`futuresMarginRelease`).
  */
 
 /** A positive or zero decimal string, at most 18 places: the recipe refuses zero where it must. */
@@ -618,6 +619,54 @@ const futuresRealizeProfitWire = z
   .strict();
 
 /**
+ * `futuresRealizeLoss`: a closed position's loss from its margin pot and, past that, the insurance fund, into the clearing
+ * pot, keyed `futures.loss:<lossId>`. The loss id is the close's, the reduce fill's, the tranche's or the ADL pair's
+ * (`<root>:loss`), at most 187 so the key fits the ledger's 200. The door takes no sub-account: no caller on it names one.
+ */
+const futuresRealizeLossWire = z
+  .object({
+    lossId: z
+      .string()
+      .min(1)
+      .max(187)
+      .regex(/^[^\s]+$/),
+    positionId: z
+      .string()
+      .min(1)
+      .max(128)
+      .regex(/^[^\s]+$/),
+    userId: UUID,
+    assetId: ACCOUNT_ASSET,
+    fromMargin: AMOUNT,
+    fromInsurance: AMOUNT,
+  })
+  .strict();
+/**
+ * `futuresMarginRelease`: a position's margin pot back to its owner's available, and a closing fill's fee, if any, to
+ * `trade`'s fee pot in the same post, keyed `futures.margin.release:<positionId>:<releaseId>`. The release id is a
+ * sequence (`2`) or a fill's or settlement's own root (`<root>:release`); position id at most 64 and release id at most
+ * 112, so the key fits the ledger's 200. The door takes no sub-account: no caller on it names one.
+ */
+const futuresMarginReleaseWire = z
+  .object({
+    releaseId: z
+      .string()
+      .min(1)
+      .max(112)
+      .regex(/^[^\s]+$/),
+    positionId: z
+      .string()
+      .min(1)
+      .max(64)
+      .regex(/^[^\s]+$/),
+    userId: UUID,
+    assetId: ACCOUNT_ASSET,
+    amount: AMOUNT,
+    fee: AMOUNT.optional(),
+  })
+  .strict();
+
+/**
  * The recipes the door posts, one entry each, plus its line in `postRecipeInput` below. TypeScript checks each `build`
  * against the recipe's own input type, so a wire shape that drifts from its recipe does not compile.
  */
@@ -770,6 +819,12 @@ const RECIPE_DOORS = {
   ),
   futuresInsuranceTopup: door(futuresInsuranceTopupWire, (i) => recipes.futuresInsuranceTopup({ ...i, amount: parseAmount(i.amount) })),
   futuresRealizeProfit: door(futuresRealizeProfitWire, (i) => recipes.futuresRealizeProfit({ ...i, amount: parseAmount(i.amount) })),
+  futuresRealizeLoss: door(futuresRealizeLossWire, (i) =>
+    recipes.futuresRealizeLoss({ ...i, fromMargin: parseAmount(i.fromMargin), fromInsurance: parseAmount(i.fromInsurance) }),
+  ),
+  futuresMarginRelease: door(futuresMarginReleaseWire, ({ fee, ...i }) =>
+    recipes.futuresMarginRelease({ ...i, amount: parseAmount(i.amount), ...(fee === undefined ? {} : { fee: parseAmount(fee) }) }),
+  ),
 } as const satisfies Partial<Record<RecipeName, RecipeDoor>>;
 
 export type PostRecipeName = keyof typeof RECIPE_DOORS;
@@ -850,6 +905,8 @@ const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('marketMakerMakerFill'),
   variant('futuresInsuranceTopup'),
   variant('futuresRealizeProfit'),
+  variant('futuresRealizeLoss'),
+  variant('futuresMarginRelease'),
 ]);
 
 const postedEntry = z.object({
