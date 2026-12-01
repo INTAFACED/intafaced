@@ -203,6 +203,9 @@ describe('the perp desk alerts panel', () => {
     await settle();
     expect(host.textContent).toContain('Enter a price above zero');
     expect(posted('notify.createAlert')).toEqual([]);
+    type(field('Target price'), '70000');
+    expect(host.textContent).not.toContain('Enter a price above zero');
+    expect(field('Target price').getAttribute('aria-invalid')).not.toBe('true');
 
     type(field('Market'), 'NOPE-PERP');
     type(field('Target price'), '1.5');

@@ -322,9 +322,10 @@ function AlertDialog({
   };
   const [price, setPrice] = useState(editing ? editing.targetPrice : (markOf(market.symbol) ?? ''));
   const [targetSetByPerson, setTargetSetByPerson] = useState(editing !== null);
-  const changePrice = (next: string | ((p: string) => string)) => {
+  const changePrice = (next: string) => {
     setTargetSetByPerson(true);
     setPrice(next);
+    if (invalid === 'price') setInvalid(null);
   };
   const [invalid, setInvalid] = useState<'market' | 'price' | null>(null);
   const [busy, setBusy] = useState(false);
@@ -387,6 +388,7 @@ function AlertDialog({
             const next = event.target.value;
             setSymbol(next);
             if (!targetSetByPerson) setPrice(markOf(next) ?? '');
+            if (invalid === 'market') setInvalid(null);
           }}
           error={invalid === 'market' ? t('Market required', { symbol: market.symbol }) : undefined}
         />
@@ -412,7 +414,7 @@ function AlertDialog({
                   tone="quiet"
                   size="sm"
                   aria-label={t('Increase target price')}
-                  onClick={() => changePrice((p) => stepPrice(p, tick, 1))}
+                  onClick={() => changePrice(stepPrice(price, tick, 1))}
                 >
                   +
                 </Button>
@@ -420,7 +422,7 @@ function AlertDialog({
                   tone="quiet"
                   size="sm"
                   aria-label={t('Decrease target price')}
-                  onClick={() => changePrice((p) => stepPrice(p, tick, -1))}
+                  onClick={() => changePrice(stepPrice(price, tick, -1))}
                 >
                   −
                 </Button>
