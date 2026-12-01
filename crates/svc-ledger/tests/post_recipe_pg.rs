@@ -2351,3 +2351,171 @@ fn trade_a_futures_profit_with_the_custody_layer_off_is_refused() {
     );
     assert_eq!(k.rows(&format!("futures.profit:{PROFIT_ID}")), 0);
 }
+
+const CLOSE_POSITION: &str = "3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
+const CLOSE_ROOT: &str = "fill:BTC-PERP:7:3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
+
+/// `TRADE_USER`'s margin pot for `CLOSE_POSITION`: `collateral`, purpose `position:<id>`.
+fn position_pot() -> Json {
+    Json::obj([
+        ("ownerType", Json::str("user")),
+        ("ownerId", Json::str(TRADE_USER)),
+        ("assetId", Json::str("USDT")),
+        ("kind", Json::str("collateral")),
+        ("purpose", Json::str(format!("position:{CLOSE_POSITION}"))),
+    ])
+}
+
+/// `futuresRealizeLoss` of `fromMargin` and `fromInsurance` USDT on `CLOSE_POSITION`, under `<CLOSE_ROOT>:loss`.
+fn futures_loss(from_margin: &str, from_insurance: &str) -> Json {
+    call(
+        "futuresRealizeLoss",
+        Json::obj([
+            ("lossId", Json::str(format!("{CLOSE_ROOT}:loss"))),
+            ("positionId", Json::str(CLOSE_POSITION)),
+            ("userId", Json::str(TRADE_USER)),
+            ("assetId", Json::str("USDT")),
+            ("fromMargin", Json::str(from_margin)),
+            ("fromInsurance", Json::str(from_insurance)),
+        ]),
+    )
+}
+
+/// `futuresMarginRelease` of `amount` USDT with the closing fee `fee` on `CLOSE_POSITION`, under `<CLOSE_ROOT>:release`.
+fn futures_release(amount: &str, fee: &str) -> Json {
+    call(
+        "futuresMarginRelease",
+        Json::obj([
+            ("releaseId", Json::str(format!("{CLOSE_ROOT}:release"))),
+            ("positionId", Json::str(CLOSE_POSITION)),
+            ("userId", Json::str(TRADE_USER)),
+            ("assetId", Json::str("USDT")),
+            ("amount", Json::str(amount)),
+            ("fee", Json::str(fee)),
+        ]),
+    )
+}
+
+#[test]
+fn trade_a_futures_close_legs_book_once_and_a_short_pot_or_fund_is_refused() {
+    let Some((_db, k)) = quote_door(true) else {
+        return;
+    };
+    let pot = position_pot();
+    let fund = usdt("house", "insurance-fund", "");
+    let clearing = usdt("house", "futures-loss", "");
+    let owner = usdt("user", TRADE_USER, "");
+    let fees = usdt("house", "fees:trade", "");
+    // The owner's 100 locked into the position's pot, as `futuresMarginLock` books it.
+    seed_quote(
+        &k,
+        "deposit:test:position-owner",
+        owner.clone(),
+        "USDT",
+        "100",
+    );
+    k.engine(&Json::obj([
+        ("idempotencyKey", Json::str("futures.margin.lock:test")),
+        ("module", Json::str("trade")),
+        ("reason", Json::str("futures.margin.lock")),
+        (
+            "entries",
+            Json::Array(vec![
+                Json::obj([
+                    ("account", owner.clone()),
+                    ("direction", Json::str("credit")),
+                    ("amount", Json::str("100")),
+                ]),
+                Json::obj([
+                    ("account", pot.clone()),
+                    ("direction", Json::str("debit")),
+                    ("amount", Json::str("100")),
+                ]),
+            ]),
+        ),
+    ]));
+    seed_quote(&k, "deposit:test:insurance-fund", fund.clone(), "USDT", "5");
+    let loss_key = format!("futures.loss:{CLOSE_ROOT}:loss");
+    let release_key = format!("futures.margin.release:{CLOSE_POSITION}:{CLOSE_ROOT}:release");
+    // A draw past what the insurance fund holds is refused by the book, and nothing is booked.
+    let (status, body) = trade(&k, &futures_loss("60", "10"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&loss_key), 0);
+    // The loss books once; the retry under the same key is the same transaction.
+    let first = booked(trade(&k, &futures_loss("60", "2.5")));
+    let again = booked(trade(&k, &futures_loss("60", "2.5")));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&loss_key), 1);
+    // A release past what the margin pot still holds is refused, and nothing is booked.
+    let (status, body) = trade(&k, &futures_release("39.75", "0.250000000000000001"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&release_key), 0);
+    // The rest of the pot goes back to its owner and the closing fee to `trade`'s fee pot, once.
+    let first = booked(trade(&k, &futures_release("39.75", "0.25")));
+    let again = booked(trade(&k, &futures_release("39.75", "0.25")));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&release_key), 1);
+    assert_eq!(
+        (
+            k.bal(&pot),
+            k.bal(&fund),
+            k.bal(&clearing),
+            k.bal(&owner),
+            k.bal(&fees)
+        ),
+        (
+            "0".to_owned(),
+            "2.5".to_owned(),
+            "62.5".to_owned(),
+            "39.75".to_owned(),
+            "0.25".to_owned()
+        )
+    );
+    // svc-market holds no grant for either.
+    for body in [futures_loss("1", "0"), futures_release("1", "0")] {
+        let (status, body) = market(&k, &body);
+        assert_eq!(
+            (status, code(&body).as_deref()),
+            (403, Some(CALLER_FORBIDDEN)),
+            "{}",
+            body.compact()
+        );
+    }
+}
+
+#[test]
+fn trade_a_futures_close_legs_with_the_custody_layer_off_are_refused() {
+    let Some((_db, k)) = quote_door(false) else {
+        return;
+    };
+    // Both move a customer's margin pot: refused 412, nothing booked.
+    for (body, key) in [
+        (
+            futures_loss("1", "0"),
+            format!("futures.loss:{CLOSE_ROOT}:loss"),
+        ),
+        (
+            futures_release("1", "0"),
+            format!("futures.margin.release:{CLOSE_POSITION}:{CLOSE_ROOT}:release"),
+        ),
+    ] {
+        let (status, body) = trade(&k, &body);
+        assert_eq!(
+            (status, code(&body).as_deref()),
+            (412, Some(CUSTODY_LAYER_OFF)),
+            "{}",
+            body.compact()
+        );
+        assert_eq!(k.rows(&key), 0);
+    }
+}

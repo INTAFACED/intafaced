@@ -9,6 +9,7 @@
 import * as React from 'react';
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
 import { cn, overlayMotion, popupSurface } from './cn.js';
+import { usePortalContainer } from './portal-container.js';
 
 export function Popover(props: PopoverPrimitive.Root.Props) {
   return <PopoverPrimitive.Root data-slot="popover" {...props} />;
@@ -32,8 +33,9 @@ export function PopoverContent({
   positionMethod,
   ...props
 }: PopoverContentProps) {
+  const container = usePortalContainer();
   return (
-    <PopoverPrimitive.Portal>
+    <PopoverPrimitive.Portal container={container}>
       <PopoverPrimitive.Positioner
         side={side}
         sideOffset={sideOffset}

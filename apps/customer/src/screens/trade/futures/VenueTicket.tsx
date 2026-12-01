@@ -36,6 +36,7 @@ import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { slippageLimit } from '../desk/venue-desk';
 import { useReveal } from '../../../shared/reveal';
+import { useBackoffPoll } from '../../../shared/backoff-poll';
 import { RoutedReview } from './VenueRoutes';
 import { refusalOf, useExitSigner, useSignPrepared } from './VenueProtect';
 import { venueProtectCopy } from './venue-protect-copy';
@@ -109,6 +110,7 @@ export function Ticket({
   const [reduceOnly, setReduceOnly] = useState(false);
   const [label, setLabel] = useState('');
   const [attached, setAttached] = useState<Attached | null>(null);
+  const [awaiting, setAwaiting] = useState<{ entry: OrderIntent; legs: ExitLeg[]; entryCloid: string } | null>(null);
   const p = venueProtectCopy.useCopy().t;
   const r = venueRiskCopy.useCopy().t;
   const signPrepared = useSignPrepared(owner);
@@ -458,50 +460,79 @@ export function Ticket({
     account.reload();
     // The next opening order starts unticked.
     setTicked(new Set());
-    if (answer.kind === 'outcome' && answer.outcome.accepted) await attach(review.intent, answer.outcome.order?.filled ?? '0');
+    if (answer.kind === 'outcome' && answer.outcome.accepted) {
+      const order = answer.outcome.order;
+      await attach(review.intent, exitLegs(), order?.filled ?? '0', order?.venueClientOrderId ?? answer.clientOrderId);
+    }
   }
 
-  /**
-   * The ticket's take profit and stop loss, attached to the entry once it filled (J-derivatives-03 #4): each on the size it
-   * filled, on the other side, and each a trigger order the person signs in their wallet.
-   */
-  async function attach(entry: OrderIntent, filledRaw: string) {
-    const legs = (
+  const exitLegs = (): ExitLeg[] =>
+    (
       [
         ['stop_loss', stopLoss.trim()],
         ['take_profit', takeProfit.trim()],
       ] as const
     ).filter(([, price]) => price !== '');
+
+  /**
+   * The ticket's take profit and stop loss, attached to the entry (J-derivatives-03 #4): each on the other side, and each a
+   * trigger order the person signs. An entry that filled is protected on the size it filled. One that rests unfilled is
+   * sent its exits at once on its whole size, linked to it, where the venue links exits to an entry and arms them on what
+   * it fills; where the venue links none (svc-trade refuses `trade.attached_entry_unfilled` before anything is signed),
+   * the desk waits on the entry, even with the review closed, and sets them on what it filled once it stops resting
+   * (`awaiting`), or none when it filled nothing.
+   */
+  async function attach(entry: OrderIntent, legs: ExitLeg[], filledRaw: string, entryCloid: string | null) {
     if (entry.reduceOnly || legs.length === 0) return;
     const filled = canonical(filledRaw);
-    if (parseAmount(filled) <= 0n) return setAttached({ state: 'nothing' });
+    const resting = parseAmount(filled) <= 0n;
+    if (resting && entryCloid === null) return setAttached({ state: 'nothing' });
+    const quantity = resting ? canonical(entry.amount) : filled;
     setAttached({ state: 'working' });
     const set: Array<'take_profit' | 'stop_loss'> = [];
     for (const [kind, price] of legs) {
       const chosen = exitSigner();
-      if ('refusal' in chosen) return setAttached({ state: 'failed', kind, filled, set, refusal: chosen.refusal });
+      if ('refusal' in chosen) return setAttached({ state: 'failed', kind, filled: quantity, set, refusal: chosen.refusal });
       const created = await venue.createProtection({
         owner,
         symbol: entry.symbol,
         kind,
         side: entry.side === 'buy' ? 'sell' : 'buy',
-        quantity: filled,
+        quantity,
         triggerPrice: canonical(price),
         triggerSource: exitSource(market.triggerSources) ?? 'mark',
         clientOrderId: protectionClientId(Date.now(), counter.current++),
         attachTo: entry.clientOrderKey,
         signer: chosen.signer,
       });
+      if (resting && set.length === 0 && entryCloid !== null && !created.ok && created.code === 'trade.attached_entry_unfilled') {
+        setAwaiting({ entry, legs, entryCloid });
+        return setAttached({ state: 'waiting' });
+      }
       const refused = !created.ok
         ? { message: created.message, code: created.code ?? null }
         : created.data.restsOn === 'venue'
           ? refusalOf(await signPrepared(created.data), (r) => outcomeText(v, r))
           : null;
-      if (refused) return setAttached({ state: 'failed', kind, filled, set, refusal: refused });
+      if (refused) return setAttached({ state: 'failed', kind, filled: quantity, set, refusal: refused });
       set.push(kind);
     }
-    setAttached({ state: 'done', filled, set });
+    setAttached(resting ? { state: 'linked', set } : { state: 'done', filled, set });
   }
+
+  useBackoffPoll(
+    awaiting ? `exits-await:${owner}:${awaiting.entryCloid}` : null,
+    async (signal) => {
+      if (!awaiting) return;
+      const read = await venue.orderByClientId(owner, awaiting.entryCloid, signal);
+      const order = read.ok ? read.data.value : null;
+      if (signal.aborted || !order || order.status === 'open' || order.status === 'partially_filled') return;
+      setAwaiting(null);
+      if (parseAmount(canonical(order.filled)) <= 0n) return setAttached({ state: 'nothing' });
+      await attach(awaiting.entry, awaiting.legs, order.filled, null);
+    },
+    () => VENUE_POLL_MS,
+  );
 
   const perp = review?.preview.value.perpetual ?? null;
   const total = review ? totalToCommit(review.preview.value) : null;
@@ -525,6 +556,7 @@ export function Ticket({
   return (
     <section className="lt-panel" aria-label={t('Ticket')} data-testid="venue-ticket" data-lit-part="ticket">
       <h2 className="lt-panel-title">{t('Ticket')}</h2>
+      {!review && attached ? <AttachedLine attached={attached} /> : null}
       <DeskDailyLoss view={dailyLoss} />
       <Segmented
         options={[
@@ -869,7 +901,7 @@ export function Ticket({
           onClose={() => {
             setReview(null);
             setResult(null);
-            setAttached(null);
+            if (!awaiting) setAttached(null);
             setTierAccepted(false);
             setLossAccepted(false);
             setTicked(new Set());
@@ -879,7 +911,7 @@ export function Ticket({
             <>
               {lossRefused ? <DailyLossRefused view={dailyLoss} /> : null}
               {attached ? <AttachedLine attached={attached} /> : null}
-              {review.plan && attached?.state === 'done' && attached.set.includes('stop_loss') ? (
+              {review.plan && (attached?.state === 'done' || attached?.state === 'linked') && attached.set.includes('stop_loss') ? (
                 <p className="lt-note" data-testid="venue-planned-stop" data-stop={review.plan.stop}>
                   {t('Planned stop kept', { stop: displayAmount(review.plan.stop), asset: market.quoteAsset })}
                 </p>
@@ -1031,9 +1063,13 @@ function riskSizeText(
   }
 }
 
+type ExitLeg = readonly ['stop_loss' | 'take_profit', string];
+
 type Attached =
   | { state: 'working' }
   | { state: 'nothing' }
+  | { state: 'waiting' }
+  | { state: 'linked'; set: Array<'take_profit' | 'stop_loss'> }
   | { state: 'done'; filled: string; set: Array<'take_profit' | 'stop_loss'> }
   | {
       state: 'failed';
@@ -1056,6 +1092,14 @@ function AttachedLine({ attached }: { attached: Attached }) {
         : set[0] === 'stop_loss'
           ? t('Attached stop loss', { filled })
           : '';
+  const linkedWords = (set: Array<'take_profit' | 'stop_loss'>) =>
+    set.length === 2
+      ? t('Linked both')
+      : set[0] === 'take_profit'
+        ? t('Linked take profit')
+        : set[0] === 'stop_loss'
+          ? t('Linked stop loss')
+          : '';
   if (attached.state === 'failed') {
     return (
       <div ref={reveal} role="alert" className="lt-callout lt-callout-bad" data-testid="venue-attached-failed">
@@ -1071,7 +1115,11 @@ function AttachedLine({ attached }: { attached: Attached }) {
         ? t('Attaching')
         : attached.state === 'nothing'
           ? t('Attach nothing filled')
-          : setWords(attached.set, attached.filled)}
+          : attached.state === 'waiting'
+            ? t('Attach waiting')
+            : attached.state === 'linked'
+              ? linkedWords(attached.set)
+              : setWords(attached.set, attached.filled)}
     </p>
   );
 }

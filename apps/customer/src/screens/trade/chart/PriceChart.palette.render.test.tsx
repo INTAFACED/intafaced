@@ -105,7 +105,17 @@ async function drawnCandles(palette: string | null): Promise<CandleOptions> {
         orderLines={[]}
         fills={[]}
         timeZone="UTC"
-        labels={{ buy: 'Buy', sell: 'Sell', open: 'O', high: 'H', low: 'L', close: 'C', change: 'Change', chart: 'TEST chart' }}
+        labels={{
+          buy: 'Buy',
+          sell: 'Sell',
+          open: 'O',
+          high: 'H',
+          low: 'L',
+          close: 'C',
+          change: 'Change',
+          volume: 'Vol',
+          chart: 'TEST chart',
+        }}
       />,
     ),
   );

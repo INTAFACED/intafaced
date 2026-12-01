@@ -9,6 +9,7 @@
 import * as React from 'react';
 import { AlertDialog as AlertDialogPrimitive } from '@base-ui/react/alert-dialog';
 import { cn, dialogMotion, popupSurface } from './cn.js';
+import { usePortalContainer } from './portal-container.js';
 
 /** For confirmations (review an order, cancel an order): focus is trapped and Escape is the only way out besides the buttons. */
 export function AlertDialog(props: AlertDialogPrimitive.Root.Props) {
@@ -23,8 +24,9 @@ export function AlertDialogTrigger(props: AlertDialogPrimitive.Trigger.Props) {
 export const AlertDialogClose = AlertDialogPrimitive.Close;
 
 export function AlertDialogContent({ className, children, ...props }: AlertDialogPrimitive.Popup.Props) {
+  const container = usePortalContainer();
   return (
-    <AlertDialogPrimitive.Portal>
+    <AlertDialogPrimitive.Portal container={container}>
       <AlertDialogPrimitive.Backdrop
         data-slot="alert-dialog-overlay"
         className="fixed inset-0 isolate z-50 bg-scrim transition-opacity duration-(--if-t-fast) ease-if data-starting-style:opacity-0 data-ending-style:opacity-0"

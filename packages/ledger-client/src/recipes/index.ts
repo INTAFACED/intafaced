@@ -697,7 +697,17 @@ export function futuresMarginAdd(input: FuturesMarginInput & { sequence: number 
  * margin still pays its fee from what the pot holds. The engine names both
  * amounts; this recipe never chooses a rate.
  */
-export function futuresMarginRelease(input: FuturesMarginInput & { sequence?: number; fee?: Amount }): PostRequest {
+export function futuresMarginRelease(
+  input: FuturesMarginInput & {
+    sequence?: number;
+    /**
+     * Names the release in its key in place of `sequence`, for a release that is one fill's or one settlement's own
+     * fact (`<root>:release`): the key is `futures.margin.release:<positionId>:<releaseId>`.
+     */
+    releaseId?: string;
+    fee?: Amount;
+  },
+): PostRequest {
   const fee = input.fee ?? 0n;
   if (typeof fee !== 'bigint' || fee < 0n) throw new InvalidEntryError('futures margin release fee must not be negative');
   if (fee === 0n) requirePositive('futures margin release amount', input.amount);
@@ -706,7 +716,7 @@ export function futuresMarginRelease(input: FuturesMarginInput & { sequence?: nu
   }
   const pots = marginPots(input);
   return {
-    idempotencyKey: `futures.margin.release:${input.positionId}:${input.sequence ?? 0}`,
+    idempotencyKey: `futures.margin.release:${input.positionId}:${input.releaseId ?? input.sequence ?? 0}`,
     module: 'trade',
     reason: 'futures.margin.release',
     meta: {

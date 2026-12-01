@@ -76,6 +76,7 @@ import { checkCollateralClassForMargin, checkMarginModeForFuturesOpen, UNSUPPORT
 import { HAIRCUT_CREDIT_SHORT, HAIRCUT_UNSET } from './haircut-credit.js';
 import { checkOpenAdmission, LIMIT_MAX_ORDER, limitAmount, PRETRADE_LIMIT_HTTP_STATUS, resolveAdmissionLimits } from './pretrade-limits.js';
 import { assertDatedFuturesTradable } from './dated-futures.js';
+import { callKey, futuresLossCall, futuresReleaseCall } from './close-calls.js';
 import { CLEARING_POT_SHORT, isInsufficientFunds, payOrOweProfit } from './futures-payouts.js';
 import type { DerivativesAccessGate } from './derivatives-access.js';
 import { unconfirmedTierRefusal, type RiskTierCrossing } from './risk-tier-confirm.js';
@@ -110,7 +111,7 @@ import {
   SPLIT_MAX_CHILDREN,
   honouredSlippageCapBps,
   reduceFillProfitId,
-  reduceFillRecipes,
+  reduceFillCalls,
   reducingSide,
   weightedEntry,
   withinBankruptcy,
@@ -2249,7 +2250,7 @@ export class MatchedFuturesOrders {
         amount: profit,
       });
     }
-    const legs = reduceFillRecipes({
+    const legs = reduceFillCalls({
       fillKey: fill.fill_key,
       positionId: fill.position_id,
       userId: order.user_id,
@@ -2261,8 +2262,8 @@ export class MatchedFuturesOrders {
       },
       fee: parseAmount(fill.fee),
     });
-    if (legs.loss) await this.deps.ledger.post(legs.loss);
-    if (legs.release) await this.deps.ledger.post(legs.release);
+    if (legs.loss) await this.deps.ledger.postRecipe(legs.loss);
+    if (legs.release) await this.deps.ledger.postRecipe(legs.release);
 
     await this.deps.sql.begin(async (tx) => this.applyReduceIntent(tx, fill.fill_key));
     if (this.deps.publishPosition) {
@@ -2686,7 +2687,7 @@ export class MatchedFuturesOrders {
     });
     const root = liquidationSettlementRoot(orderId);
     if (plan.fromInsurance > 0n) {
-      const loss = recipes.futuresRealizeLoss({
+      const loss = futuresLossCall({
         positionId: position.id,
         userId: position.user_id,
         assetId: position.margin_asset,
@@ -2695,7 +2696,7 @@ export class MatchedFuturesOrders {
         lossId: `${root}:loss`,
       });
       // A replay after the draw posted must not be refused by the balance it lowered.
-      if (!(await this.deps.ledger.getTxByKey(loss.idempotencyKey))) {
+      if (!(await this.deps.ledger.getTxByKey(callKey(loss)))) {
         const insurance = await checkInsuranceBound({
           assetId: position.margin_asset,
           fromInsurance: plan.fromInsurance,
@@ -2710,16 +2711,18 @@ export class MatchedFuturesOrders {
           };
         }
       }
-      await this.deps.ledger.post(loss);
+      await this.deps.ledger.postRecipe(loss);
     }
     if (plan.release > 0n) {
-      const base = recipes.futuresMarginRelease({
-        positionId: position.id,
-        userId: position.user_id,
-        assetId: position.margin_asset,
-        amount: plan.release,
-      });
-      await this.deps.ledger.post({ ...base, idempotencyKey: `futures.margin.release:${position.id}:${root}:release` });
+      await this.deps.ledger.postRecipe(
+        futuresReleaseCall({
+          releaseId: `${root}:release`,
+          positionId: position.id,
+          userId: position.user_id,
+          assetId: position.margin_asset,
+          amount: plan.release,
+        }),
+      );
     }
     if (plan.profit > 0n) {
       await payOrOweProfit({
