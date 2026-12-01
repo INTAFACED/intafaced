@@ -25,6 +25,15 @@ export interface BookTop {
   readonly bestAsk: string | null;
 }
 
+/** A price as typed, half-typed ('60000.') or malformed ('1,5') is no price yet. */
+function amountOrNull(value: string): bigint | null {
+  try {
+    return parseAmount(value);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The role the venue charges an order as: a market order, or a limit that reaches the best price on the other side,
  * trades at once (taker); any other limit rests on the book (maker). Unknown until the book is read.
@@ -34,8 +43,9 @@ function feeRoleOf(type: 'limit' | 'market', side: 'buy' | 'sell', price: string
   if (!book) return null;
   const opposite = side === 'buy' ? book.bestAsk : book.bestBid;
   if (opposite === null) return 'maker';
-  const p = parseAmount(price);
-  const o = parseAmount(opposite);
+  const p = amountOrNull(price);
+  const o = amountOrNull(opposite);
+  if (p === null || o === null) return null;
   return (side === 'buy' ? p >= o : p <= o) ? 'taker' : 'maker';
 }
 

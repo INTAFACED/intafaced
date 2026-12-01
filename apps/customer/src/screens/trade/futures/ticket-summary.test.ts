@@ -90,6 +90,13 @@ describe('ticketSummary', () => {
     expect(s).toMatchObject({ fee: null, feeRole: 'maker' });
   });
 
+  it('a limit price still being typed, or malformed, gives no role and no fee, never a broken ticket', () => {
+    const book = { bestBid: '59990', bestAsk: '60010' };
+    for (const entry of ['60000.', '1,5', 'abc']) {
+      expect(ticketSummary({ ...base, type: 'limit', book, entry, position: undefined })).toBeNull();
+    }
+  });
+
   it('no entry or no size: nothing to sum', () => {
     expect(ticketSummary({ ...base, entry: null, position: undefined })).toBeNull();
     expect(ticketSummary({ ...base, size: '', position: undefined })).toBeNull();
