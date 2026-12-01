@@ -108,9 +108,12 @@ export interface LegendValues {
   /** "−69.30 (−0.08%)" from the candle's own open and close, in exact arithmetic. */
   change: string;
   direction: 'up' | 'down' | 'flat';
-  /** The candle's traded volume in the base asset, trailing zeros trimmed and never rounded to zero. */
+  /** The candle's traded volume in the base asset: "12.3K" from 1,000 up, else at most 4 places, never rounded to zero. */
   volume: string;
 }
+
+/** The readout's volume below 1,000: four places keep it short on a phone. */
+const VOLUME_PLACES = 4;
 
 /** The OHLC legend line for one candle, text from the decimal strings, in the person's locale. */
 export function legendValues(c: Candle, tickSize: Decimal, locale = 'en'): LegendValues {
@@ -131,7 +134,7 @@ export function legendValues(c: Candle, tickSize: Decimal, locale = 'en'): Legen
     close: fmtPrice(c.c, tickSize, { locale }),
     change,
     direction,
-    volume: fmtAmount(c.v, { locale }),
+    volume: fmtAmount(c.v, { locale, places: VOLUME_PLACES, compact: true }),
   };
 }
 

@@ -387,7 +387,7 @@ describe('the account chip', () => {
     render(<AccountChip status={STATUS} owner={OWNER} />);
     const chip = $('[data-testid="perps-account-chip"]')!;
     expect(chip.getAttribute('aria-label')).toBe('Venue account, equity 1,769.417 USDC');
-    expect(chip.textContent).toBe('1,769.417');
+    expect(chip.textContent).toBe('1,769.417 USDC');
     click(chip);
     const panel = $('[data-testid="perps-account-panel"]')!;
     expect(panel.getAttribute('role')).toBe('dialog');

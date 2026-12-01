@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChartCandlestick, ChartSpline, Maximize2, PanelRightClose, PanelRightOpen, PenLine, ZoomIn, ZoomOut } from 'lucide-react';
-import { BookLadder, Button, HIDDEN_MASK, Menu, Segmented, StateBlock, TradeTape } from '@intafaced/ui/lit';
+import { ChartCandlestick, ChartSpline, Expand, Maximize2, PanelRightClose, PanelRightOpen, PenLine, ZoomIn, ZoomOut } from 'lucide-react';
+import { BookLadder, Button, ButtonLink, HIDDEN_MASK, Menu, Segmented, StateBlock, TradeTape } from '@intafaced/ui/lit';
 import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
 import { displayAmount } from '../../../shared/money';
@@ -9,6 +9,7 @@ import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import type { ChartHost } from '../../charts/chart-host';
+import { chartsHref } from '../../charts/workbench';
 import { describeFeatureset } from '../../charts/featureset';
 import { useVenueChartMarkets } from '../../charts/venue-charts';
 import { ChartSourceContext, ENGINE_CHART_SOURCE } from '../chart/chart-source';
@@ -73,6 +74,9 @@ export function PerpsChart({
   layers,
   head,
   alertKey,
+  name,
+  testId = 'perps-chart',
+  bookStartsOpen = true,
 }: {
   market: VenueMarket;
   test: boolean;
@@ -82,6 +86,11 @@ export function PerpsChart({
   head: PanelHead;
   /** The frame's own key in the head (a price alert on this market). */
   alertKey: ReactNode;
+  /** The panel's name, when the layout has two charts ("Chart 2"); absent, "Chart". */
+  name?: string;
+  testId?: string;
+  /** Whether the book and trades column starts open: a half-width chart (Two charts) starts it closed. */
+  bookStartsOpen?: boolean;
 }) {
   const p = perpsCopy.useCopy().t;
   const { t } = perpsChartCopy.useCopy();
@@ -89,7 +98,7 @@ export function PerpsChart({
   const { timeZone } = usePreferences();
   const [range, setRange] = useState<ChartRange | null>(null);
   const [picked, setPicked] = useState<ChartInterval>('15m');
-  const [bookOpen, setBookOpen] = useState(true);
+  const [bookOpen, setBookOpen] = useState(bookStartsOpen);
   const bookId = useId();
   const menuId = useId();
   const [host, setHost] = useState<ChartHost | null>(null);
@@ -192,12 +201,22 @@ export function PerpsChart({
       >
         {bookOpen ? <PanelRightClose aria-hidden="true" /> : <PanelRightOpen aria-hidden="true" />}
       </Button>
+      <ButtonLink
+        tone="quiet"
+        size="sm"
+        href={chartsHref(symbol)}
+        aria-label={t('Full chart')}
+        title={t('Full chart')}
+        data-testid="perps-chart-workbench"
+      >
+        <Expand aria-hidden="true" />
+      </ButtonLink>
       {alertKey}
     </span>
   );
 
   return (
-    <Panel name={p('Chart')} head={head} testId="perps-chart" figures={figures} tools={tools}>
+    <Panel name={name ?? p('Chart')} head={head} testId={testId} type="chart" figures={figures} tools={tools}>
       <ChartSourceContext.Provider value={source}>
         <div
           className="pdc"

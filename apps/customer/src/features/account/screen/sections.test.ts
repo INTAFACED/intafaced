@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sectionFor, sections } from './sections';
+import { sectionFor, sectionHref, sections } from './sections';
 
 describe('account sections', () => {
   it('maps each route to its section', () => {
@@ -19,5 +19,11 @@ describe('account sections', () => {
       '/view',
     ]);
     expect(sections.map((section) => sectionFor(section.href))).toEqual(sections.map((section) => section.id));
+  });
+
+  it('a sub-nav link keeps layout b or c for the next section, and adds nothing for a', () => {
+    expect(sectionHref('/uc/safe', 'a')).toBe('/uc/safe');
+    expect(sectionHref('/uc/safe', 'b')).toBe('/uc/safe?look=b');
+    expect(sectionHref('/view', 'c')).toBe('/view?look=c');
   });
 });
