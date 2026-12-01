@@ -215,9 +215,14 @@
 /* The account chip and its panel, under the top bar at the desk's end (the alerts panel's size and chrome). */
 .pdx-anchor {
   position: relative;
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
+/* The equity and its asset: on a narrow phone at large text the chip wraps between them, never past the bar. */
 .pdx-chip {
+  flex-wrap: wrap;
   gap: 0.4rem;
+  max-inline-size: 100%;
 }
 .pdx-panel {
   position: absolute;
