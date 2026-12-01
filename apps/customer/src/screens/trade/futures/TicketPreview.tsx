@@ -1,4 +1,4 @@
-import { useImperativeHandle, useState, type Ref } from 'react';
+import { useId, useImperativeHandle, useState, type Ref } from 'react';
 import { Button, ButtonLink, Field, Segmented } from '@intafaced/ui/lit';
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { useWallet } from '../../../features/protocol';
@@ -41,6 +41,7 @@ export function TicketPreview({
   const [leverage, setLeverage] = useState('');
   const [limit, setLimit] = useState<string | null>(null);
   const [notTaken, setNotTaken] = useState<string | null>(null);
+  const sizeId = useId();
   useImperativeHandle(handle, () => ({
     fill(on, { size: given, price: at }) {
       setSide(on);
@@ -52,6 +53,21 @@ export function TicketPreview({
         return setNotTaken(t('Ladder price no limit', { venue: status.venue.displayName, symbol: market.symbol, price: at }));
       }
       setLimit(at);
+    },
+    key(on, kind) {
+      setSide(on);
+      setNotTaken(null);
+      if (kind === 'market') return setLimit(null);
+      if (!market.orderTypes.includes('limit')) {
+        setLimit(null);
+        return setNotTaken(t('Key not offered', { venue: status.venue.displayName, type: t('Order kind limit'), symbol: market.symbol }));
+      }
+      const at = (on === 'buy' ? best.data?.value.ask : best.data?.value.bid) ?? null;
+      setLimit(at ?? '');
+      if (at === null) setNotTaken(t(on === 'buy' ? 'Key no ask' : 'Key no bid'));
+    },
+    focusSize() {
+      document.getElementById(sizeId)?.focus();
     },
   }));
   const max = market.maxLeverageBps === null ? null : market.maxLeverageBps / 10_000;
@@ -97,6 +113,7 @@ export function TicketPreview({
         label={t('Ticket')}
       />
       <Field
+        id={sizeId}
         label={t('Size', { asset: market.baseAsset })}
         aria-label={t('Size', { asset: market.baseAsset })}
         inputMode="decimal"
