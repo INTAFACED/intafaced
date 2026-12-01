@@ -1,5 +1,6 @@
 // volt-room: /uc/withdraw/approvals
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { useMounted } from '../../shared/outside';
 import { ArrowUpRight } from 'lucide-react';
 import type { ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
@@ -310,13 +311,7 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
 /** `/uc/withdraw/approvals`: the caller's own approval requests, and one request when `?requestId=` names it. */
 export function WithdrawalApprovals({ context, search }: { context: ApprovalReadContext; search: string }) {
   const { t } = approvalCopy.useCopy();
-  const mounted = useRef(true);
-  useLayoutEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
   const current = () => mounted.current && context.current();
   const requested = requestedApproval(search);
   if (!context.current()) return <p role="status">{t('changed')}</p>;
