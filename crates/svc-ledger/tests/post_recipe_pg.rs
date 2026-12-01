@@ -2279,3 +2279,75 @@ fn trade_a_insurance_topup_books_once_from_trade_fees_with_the_custody_layer_off
         body.compact()
     );
 }
+
+const PROFIT_ID: &str = "close-7f3c:profit";
+
+/// `futuresRealizeProfit` of `amount` USDT to `TRADE_USER` under the profit id `close-7f3c:profit`.
+fn futures_profit(amount: &str) -> Json {
+    call(
+        "futuresRealizeProfit",
+        Json::obj([
+            ("profitId", Json::str(PROFIT_ID)),
+            (
+                "positionId",
+                Json::str("3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d"),
+            ),
+            ("userId", Json::str(TRADE_USER)),
+            ("assetId", Json::str("USDT")),
+            ("amount", Json::str(amount)),
+        ]),
+    )
+}
+
+#[test]
+fn trade_a_futures_profit_is_paid_from_the_clearing_pot_once_and_a_short_pot_is_refused() {
+    let Some((_db, k)) = quote_door(true) else {
+        return;
+    };
+    let pot = usdt("house", "futures-loss", "");
+    let winner = usdt("user", TRADE_USER, "");
+    seed_quote(&k, "deposit:test:futures-loss", pot.clone(), "USDT", "50");
+    let key = format!("futures.profit:{PROFIT_ID}");
+    // More than the clearing pot holds is refused by the book, and nothing is booked: svc-trade owes it instead.
+    let (status, body) = trade(&k, &futures_profit("50.000000000000000001"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&key), 0);
+    // The payout books once; the payout tick's retry under the same key is the same transaction.
+    let first = booked(trade(&k, &futures_profit("42.5")));
+    let again = booked(trade(&k, &futures_profit("42.5")));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&key), 1);
+    assert_eq!(
+        (k.bal(&pot), k.bal(&winner)),
+        ("7.5".to_owned(), "42.5".to_owned())
+    );
+    // svc-market holds no grant for it.
+    let (status, body) = market(&k, &futures_profit("1"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}
+
+#[test]
+fn trade_a_futures_profit_with_the_custody_layer_off_is_refused() {
+    let Some((_db, k)) = quote_door(false) else {
+        return;
+    };
+    // The payout moves a customer balance: refused 412, nothing booked.
+    let (status, body) = trade(&k, &futures_profit("1"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (412, Some(CUSTODY_LAYER_OFF)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("futures.profit:{PROFIT_ID}")), 0);
+}

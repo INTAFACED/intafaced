@@ -16,8 +16,8 @@ import { decodedSegment, type PersonalRoomMatch } from './rooms';
 import { roomsCopy } from './rooms-copy';
 import { SETTINGS_ROOM_IDS, SettingsRoom } from './SettingsRooms';
 import { isServerRequestId } from '../requests';
-import { ServerRequestRoom } from '../../../../screens/pay/ServerRequests';
-import { PersonalRecordRoom } from '../../../../screens/pay/PersonalRecordRooms';
+import { ServerRequestRoom } from '../../screen/ServerRequests';
+import { PersonalRecordRoom } from '../../screen/PersonalRecordRooms';
 
 /** The room on the flow template: its title and line, the body in the flow's main slot, and the way back to Pay under it. */
 function Frame({ title, line, children }: { title: string; line: string; children: ReactNode }) {

@@ -2,7 +2,7 @@
  * Volt overlay parts a desk needs: a menu and a headline figure with its freshness (a decimal box, the checkbox and the
  * modal dialog are `DecimalInput`, `Checkbox` and `Sheet` in `./b2-basics.tsx`; a text field is `Field`, in
  * `./index.tsx`). Behaviour is the old kit's (Base UI for focus and Escape); the look is only `--lit-*` roles, in
- * `../templates/templates.css` (`lt-menu`).
+ * `./components.css` (`lt-menu`).
  */
 import * as React from 'react';
 import { Menu as MenuPrimitive } from '@base-ui/react/menu';

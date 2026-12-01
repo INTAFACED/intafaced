@@ -83,7 +83,7 @@ test("the registry check is CI's own: it passes on this checkout and fails a pla
 });
 
 test('the test checks run only on the changes they read, and none without the install', () => {
-  assert.deepEqual(ids(['apps/customer/src/screens/pay/index.tsx']), [
+  assert.deepEqual(ids(['apps/customer/src/features/pay/screen/index.tsx']), [
     'format',
     'dead-code',
     'recorded calls',
@@ -98,7 +98,7 @@ test('the test checks run only on the changes they read, and none without the in
   assert.deepEqual(ids(['apps/customer/tests/real-app/helpers.mjs']), ['format', 'dead-code', 'recorded calls', 'render record']);
   assert.deepEqual(ids(['apps/customer/render-record/root.html']), ['recorded calls', 'render record']);
   assert.deepEqual(
-    ids(['apps/customer/src/screens/pay/index.tsx'], (f) => !f.startsWith('node_modules/')),
+    ids(['apps/customer/src/features/pay/screen/index.tsx'], (f) => !f.startsWith('node_modules/')),
     [],
   );
 });
