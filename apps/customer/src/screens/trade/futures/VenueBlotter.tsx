@@ -259,7 +259,7 @@ function PositionsTable({
   const liveOf = (symbol: string) => rows.find((r) => r.symbol === symbol && parseAmount(r.size) > 0n) ?? null;
   const dialogMarket = open && open.position.symbol === market.symbol ? market : null;
   return (
-    <div data-testid="venue-positions">
+    <div data-testid="venue-positions" data-lit-keys="row">
       <TestMark test={test} />
       {rows.length === 0 ? (
         <p className="lt-quiet">{t('No positions')}</p>

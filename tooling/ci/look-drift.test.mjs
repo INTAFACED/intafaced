@@ -199,3 +199,45 @@ test('judgeFile and blockSides: migrated rooms', () => {
   eq(blockSides('apps/customer/src/app/App.tsx', rooms), false, 'the app shell is not a room');
   assert.equal(eq.count, 5, 'every case ran');
 });
+
+test('judgeFile: rule 5, a room never restyles a kit part (issue 12064)', () => {
+  const eq = counter();
+  const r = (path, text) => judgeFile(path, text).findings.map((x) => x.rule);
+  eq(
+    r('apps/customer/src/screens/trade/perps/ticket.css', '.pd .lit-button {\n  border-radius: 0;\n}'),
+    ['kit part restyled'],
+    'a room selector naming .lit-button fails',
+  );
+  eq(
+    r('apps/customer/src/x.css', '.pd .lit-segmented button { flex: 1 1 auto; }'),
+    ['kit part restyled'],
+    'on one line with its declarations',
+  );
+  eq(
+    r('apps/customer/src/x.css', '.a .lit-field-control,\n.a .lt-field {\n  display: grid;\n}'),
+    ['kit part restyled'],
+    'a selector list line names it',
+  );
+  eq(r('apps/customer/src/x.css', '.x :is(.lt-button, .lit-button) {\n  white-space: nowrap;\n}'), ['kit part restyled'], 'inside :is()');
+  eq(
+    r('apps/customer/src/x.css', '@media (min-width: 64rem) {\n  .pd .lit-button[data-tone] { color: var(--lit-text-1); }\n}'),
+    ['kit part restyled'],
+    'inside a query',
+  );
+  eq(r('apps/customer/src/x.css', '.pd {\n  --lit-radius: 0;\n}'), [], "a room setting the kit's tokens on its own wrapper passes");
+  eq(r('apps/customer/src/x.css', '.pd .lt-button { gap: 0.5rem; }'), [], 'an older lt- class is not the lit kit');
+  eq(r('apps/customer/src/x.css', '.pd-panel { background: var(--lit-solid-bg); }'), [], 'a lit token in a value is not a class');
+  eq(r('apps/customer/src/x.css', '/* was .pd .lit-button { } */\n.pd { gap: 0; }'), [], 'a comment is not a selector');
+  eq(
+    r('packages/ui/src/lit/components/components.css', "[data-lit-keys='row'] .lit-button {\n  white-space: nowrap;\n}"),
+    [],
+    'a kit file naming .lit-button passes',
+  );
+  eq(
+    r('packages/ui/src/lit/templates/templates.css', '.lit-room .lit-button { gap: 0.5rem; }'),
+    [],
+    'a template file naming .lit-button passes',
+  );
+  eq(r('apps/customer/src/x.tsx', `<div className="pd lit-button" />`), [], 'a class name in TSX is not a CSS selector');
+  assert.equal(eq.count, 12, 'every case ran');
+});

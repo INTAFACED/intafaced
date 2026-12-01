@@ -16,7 +16,7 @@ import './perps.css';
 export default function PerpsScreen({ search }: ScreenProps) {
   const venue = useVenueMode();
   return (
-    <div data-screen="perps" data-palette="lime-a" className="pd">
+    <div data-screen="perps" data-palette="lime-a" data-lit-segmented="fold" data-lit-down="dark" className="pd">
       {venue.mode === 'checking' ? (
         <div role="status" aria-busy="true">
           <Skeleton shape="chart" />

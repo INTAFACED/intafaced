@@ -81,7 +81,7 @@ export function PerpsFrame(parts: DeskParts) {
                           onClick={() => setAlertDialog({ mode: 'create' })}
                           data-testid="perps-chart-alert"
                         >
-                          <BellPlus aria-hidden="true" />
+                          <BellPlus aria-hidden="true" size="1rem" />
                         </Button>
                       }
                     >
@@ -180,7 +180,7 @@ function Panel({
           size="sm"
           align="end"
           triggerLabel={t('Panel menu')}
-          label={<EllipsisVertical aria-hidden="true" />}
+          label={<EllipsisVertical aria-hidden="true" size="1rem" />}
           container={head.layer}
           items={[{ key: 'restore', label: t('Put the borders back'), onSelect: head.restore }]}
         />

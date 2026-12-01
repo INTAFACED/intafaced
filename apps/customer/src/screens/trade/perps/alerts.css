@@ -169,8 +169,8 @@
   padding-inline: 1.375rem 1.25rem;
 }
 
-/* Each field one row: its words in a 9rem column, its control filling the rest, the mark under the price's words. */
-.pda-form .lit-field-control,
+/* Each field one row: its words in a 9rem column, its control filling the rest (the kit's fields through
+   data-lit-fields='beside' on the form; the select is the older kit's). */
 .pda-form .lt-field {
   display: grid;
   grid-template-columns: 9rem minmax(0, 1fr);
@@ -179,24 +179,13 @@
   row-gap: 0.125rem;
   font-size: 0.875rem;
 }
-.pda-form .lit-field-control > label,
 .pda-form .lt-field > span {
   grid-column: 1;
   grid-row: 1;
   color: var(--lit-text-1);
 }
-.pda-form .lit-field-control > :not(label),
 .pda-form .lt-field > select {
   grid-column: 2;
-}
-.pda-form .lit-field-control > [data-part='hint'] {
-  grid-column: 1;
-  grid-row: 2;
-  color: var(--lit-text-3);
-  font-size: 0.72rem;
-}
-.pda-form .lit-field-control > [data-part='error'] {
-  grid-column: 1 / -1;
 }
 
 /* The price's steps: two stacked keys at the box's end. */
@@ -204,12 +193,6 @@
   display: flex;
   flex-direction: column;
   border-inline-start: 1px solid var(--lit-line);
-}
-.pda-steps .lit-button {
-  min-block-size: 0;
-  block-size: 1rem;
-  padding-inline: 0.5rem;
-  line-height: 1;
 }
 
 .pda-note {
@@ -240,10 +223,4 @@
     block-size: auto;
     min-block-size: 16rem;
   }
-}
-
-/* The chart's alert key in its panel's head. */
-.pd-panel-head .lit-button svg {
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
 }

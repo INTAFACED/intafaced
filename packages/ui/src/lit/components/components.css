@@ -2914,3 +2914,60 @@ a.lit-button {
   margin: 0;
   text-align: center;
 }
+
+/* Room densities (issue 12064). A room never restyles a kit part from its own CSS (look-drift rule 5): it sets one of
+   these attributes, or a kit token, on its own wrapper, and the kit draws the part. Last in the file, so each wins
+   over the part's own size at equal weight. */
+/* Keys in a table row: the dense height and inset, each key's words on one line. */
+[data-lit-keys='row'] .lit-button {
+  min-block-size: 2rem;
+  padding-inline: 0.75rem;
+  white-space: nowrap;
+}
+/* Step keys stacked at a field's end (a price's + and −): two to the field's height. */
+[data-lit-keys='step'] .lit-button {
+  min-block-size: 0;
+  block-size: 1rem;
+  padding-inline: 0.5rem;
+  line-height: 1;
+}
+/* A down key on a red too light for light words (the perps desk's lime A) reads them in the dark text on a key: light
+   words on that red fall under 4.5:1. */
+[data-lit-down='dark'] .lit-button[data-tone='down']:not(:disabled) {
+  color: var(--lit-primary-fg);
+}
+/* A row of choices too long for its panel folds onto a second row, and a long word breaks inside its own key. */
+[data-lit-segmented='fold'] .lit-segmented {
+  flex-wrap: wrap;
+}
+[data-lit-segmented='fold'] .lit-segmented button {
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+/* Fields with their words beside the control: the words in a 9rem column, the control filling the rest, the hint under
+   the words, an error across both. */
+[data-lit-fields='beside'] .lit-field-control {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.75rem;
+  row-gap: 0.125rem;
+  font-size: 0.875rem;
+}
+[data-lit-fields='beside'] .lit-field-control > label {
+  grid-column: 1;
+  grid-row: 1;
+  color: var(--lit-text-1);
+}
+[data-lit-fields='beside'] .lit-field-control > :not(label) {
+  grid-column: 2;
+}
+[data-lit-fields='beside'] .lit-field-control > [data-part='hint'] {
+  grid-column: 1;
+  grid-row: 2;
+  color: var(--lit-text-3);
+  font-size: 0.72rem;
+}
+[data-lit-fields='beside'] .lit-field-control > [data-part='error'] {
+  grid-column: 1 / -1;
+}
