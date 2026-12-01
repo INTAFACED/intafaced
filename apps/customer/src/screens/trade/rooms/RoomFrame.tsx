@@ -1,13 +1,15 @@
 import type { ReactNode } from 'react';
 import { TradeSubNav } from '../TradeSubNav';
-import { Page, PageBody, PageHeader } from './ui';
 
 /** The strip every trade room carries, so a pro trader moves between rooms without going back to the menu. */
 export function ModeStrip() {
   return <TradeSubNav />;
 }
 
-/** Page chrome for a trade room: the mode strip, the title with its status chips, then the room. Dense, full width. */
+/**
+ * Page chrome for a trade room, drawn with the lit kit's room parts: the mode strip, the title row (the title, its
+ * description and status chips, the room's actions), then the room. Dense, full width.
+ */
 export function RoomFrame({
   title,
   description,
@@ -23,12 +25,21 @@ export function RoomFrame({
   children: ReactNode;
 }) {
   return (
-    <Page width="full" density="dense" landmark={false}>
-      <div className="lt-stack">
+    <div className="w-full min-w-0 px-(--if-gutter) py-4">
+      <div className="lt-room">
         <ModeStrip />
-        <PageHeader title={title} description={description} meta={meta} actions={actions} density="dense" />
+        <header className="lt-title-row">
+          <div className="lt-stack">
+            <div>
+              <h1 className="lt-title">{title}</h1>
+              {description ? <p className="lt-description">{description}</p> : null}
+            </div>
+            {meta ? <div className="lt-toolbar">{meta}</div> : null}
+          </div>
+          {actions ? <div className="lt-room-action">{actions}</div> : null}
+        </header>
+        <div className="lt-body">{children}</div>
       </div>
-      <PageBody density="dense">{children}</PageBody>
-    </Page>
+    </div>
   );
 }
