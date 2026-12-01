@@ -38,8 +38,13 @@ export const WAITING = JSON.parse(readFileSync(join(ROOT, 'tooling/shape/waiting
 const CODE = /\.(?:[cm]?[jt]sx?|css|html)$/u;
 const TEXT = /\.(?:[cm]?[jt]sx?|css|html|json|md|ya?ml|sh)$/u;
 const EXT = ['.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs', '.cjs', '.css', '.json'];
-// Files that record the past: a changed journey test voids its proof, and a CI fixture is a recorded diff.
-const KEEP = [/^apps\/customer\/tests\/real-app\/J-[^/]+\.pw\.mjs$/u, /^tooling\/ci\/fixtures\//u];
+// Files that record the past: a changed journey test voids its proof, a CI fixture is a recorded diff, and the reach map is
+// built from main's own runs (journey-reach-map.mjs checks it against them).
+const KEEP = [
+  /^apps\/customer\/tests\/real-app\/J-[^/]+\.pw\.mjs$/u,
+  /^tooling\/ci\/fixtures\//u,
+  /^tooling\/ci\/journey-reach-map\.json$/u,
+];
 
 /** The moves: [from, to] folder pairs, one per screen folder outside the desk. */
 export function movesOf(files) {
