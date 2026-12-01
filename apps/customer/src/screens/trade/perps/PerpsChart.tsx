@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { ChartCandlestick, ChartSpline, Maximize2, PanelRightClose, PanelRightOpen, PenLine, ZoomIn, ZoomOut } from 'lucide-react';
 import { BookLadder, Button, ButtonLink, Menu, Segmented, StateBlock, TradeTape } from '@intafaced/ui/lit';
 import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
@@ -65,6 +65,7 @@ export function PerpsChart({
   const [range, setRange] = useState<ChartRange | null>(null);
   const [picked, setPicked] = useState<ChartInterval>('15m');
   const [bookOpen, setBookOpen] = useState(true);
+  const bookId = useId();
   const [host, setHost] = useState<ChartOrderHost | null>(null);
   const symbol = market.symbol;
   const { interval, limit } = range ? RANGE_READ[range] : { interval: picked, limit: CANDLE_LIMIT };
@@ -131,7 +132,7 @@ export function PerpsChart({
         aria-label={t(bookOpen ? 'Hide book' : 'Show book')}
         title={t(bookOpen ? 'Hide book' : 'Show book')}
         aria-expanded={bookOpen}
-        aria-controls="perps-book-column"
+        aria-controls={bookId}
         data-testid="venue-book-tape-toggle"
         onClick={() => setBookOpen((open) => !open)}
       >
@@ -212,7 +213,7 @@ export function PerpsChart({
             </Button>
           </div>
         </div>
-        <BookColumn market={market} venueName={venueName} layers={layers} hidden={!bookOpen} />
+        <BookColumn id={bookId} market={market} venueName={venueName} layers={layers} hidden={!bookOpen} />
       </div>
     </Panel>
   );
@@ -220,11 +221,14 @@ export function PerpsChart({
 
 /** The book and trades column: the P&L head, the side keys, the book or the tape, and the zoom keys at its foot. */
 function BookColumn({
+  id,
   market,
   venueName,
   layers,
   hidden,
 }: {
+  /** The column's own id, which the panel's toggle names: each panel on the desk makes its own. */
+  id: string;
   market: VenueMarket;
   venueName: string;
   layers: DeskParts['chartLayers'];
@@ -259,7 +263,7 @@ function BookColumn({
     }
   };
   return (
-    <aside className="pdc-book" id="perps-book-column" aria-label={t('Book and trades')} data-testid="venue-book-tape" hidden={hidden}>
+    <aside className="pdc-book" id={id} aria-label={t('Book and trades')} data-testid="venue-book-tape" hidden={hidden}>
       <PnlHead market={market} layers={layers} />
       <div className="pdc-sides" role="group" aria-label={t('Book and trades')}>
         <Button
@@ -282,7 +286,7 @@ function BookColumn({
         </Button>
       </div>
       <Tabs
-        id="perps-book-tape"
+        id={`${id}-tabs`}
         items={[
           { value: 'book', label: t('Order book') },
           { value: 'tape', label: t('Last trades') },
@@ -291,7 +295,7 @@ function BookColumn({
         onChange={(x) => setTab(x as typeof tab)}
       />
       <ReadProblem failure={book.failure ?? tape.failure} venueName={venueName} />
-      <TabPanel id="perps-book-tape" value="book" current={tab}>
+      <TabPanel id={`${id}-tabs`} value="book" current={tab}>
         {book.data ? (
           <BookLadder
             {...withDepth(asks, bids)}
@@ -315,7 +319,7 @@ function BookColumn({
           </p>
         )}
       </TabPanel>
-      <TabPanel id="perps-book-tape" value="tape" current={tab}>
+      <TabPanel id={`${id}-tabs`} value="tape" current={tab}>
         {tape.data && tape.data.value.length === 0 ? (
           <p className="lt-note">{t('No print')}</p>
         ) : tape.data ? (
