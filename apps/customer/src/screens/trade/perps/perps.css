@@ -185,6 +185,84 @@
   justify-content: space-between;
 }
 
+/*
+ * Docked, the chart takes the height its panel has: the venue's name, ticker and book key share one row, and the plot,
+ * candles and time axis, fills what the interval chips and the legend leave, so all of it shows above the positions
+ * panel at any border position. The book and trades beside it scroll in their own column.
+ */
+@container room (min-width: 1024px) {
+  /* The totals strip stays one line: the flatten hold's words sit before its key, not stacked under it. */
+  .pd-totals .xd-risk-row {
+    flex-wrap: nowrap;
+  }
+  .pd-totals .xd-flatten {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.25rem 0.75rem;
+    flex: 0 1 36rem;
+    max-inline-size: 36rem;
+  }
+  .pd-totals .xd-flatten > .xd-risk-note {
+    flex: 1 1 0;
+    order: -1;
+    text-align: end;
+  }
+  .pd-totals .xd-flatten > ol.xd-risk-note {
+    flex-basis: 100%;
+    order: 1;
+  }
+  .pd [data-testid='perps-chart'] .pd-panel-body {
+    overflow: hidden;
+  }
+  .pd [data-testid='perps-chart'] [data-testid='venue-market'] {
+    flex: 1;
+    min-block-size: 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.25rem 1rem;
+    padding-block: 0;
+  }
+  .pd [data-testid='perps-chart'] [data-testid='venue-market'] > .lt-panel-title,
+  .pd [data-testid='perps-chart'] [data-testid='venue-market'] > .lt-stats,
+  .pd [data-testid='perps-chart'] [data-testid='venue-market'] > .lt-row {
+    grid-row: 1;
+    margin: 0;
+  }
+  .pd [data-testid='perps-chart'] [data-testid='venue-read-problem'] {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .pd [data-testid='perps-chart'] .xd-market-split {
+    grid-row: 3;
+    grid-column: 1 / -1;
+    align-self: stretch;
+    min-block-size: 0;
+    block-size: 100%;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .pd [data-testid='perps-chart'] .xd-market-split > .lt-stack,
+  .pd [data-testid='perps-chart'] [data-testid='venue-chart'],
+  .pd [data-testid='perps-chart'] [data-testid='venue-chart'] > .lt-canvas,
+  .pd [data-testid='perps-chart'] [data-testid='venue-chart'] > .lt-canvas > .lt-stack-tight {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-block-size: 0;
+  }
+  .pd [data-testid='perps-chart'] [data-testid='venue-chart'] .lt-canvas .lt-canvas {
+    flex: 1 1 0;
+    min-block-size: 0;
+  }
+  .pd [data-testid='perps-chart'] .xd-book-tape {
+    min-block-size: 0;
+    max-block-size: none;
+  }
+}
+
 /* A phone, or a narrow window: the panels stack and the page scrolls. */
 @container room (max-width: 1023px) {
   .pd-room {

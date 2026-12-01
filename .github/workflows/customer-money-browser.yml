@@ -1,4 +1,4 @@
-# Money, notifications and coin room browser checks (Playwright, mocked API, no services), on each pull request and push to
+# Money, notifications, coin room and perp desk browser checks (Playwright, mocked API, no services), on each pull request and push to
 # main that touches the customer app or what it is built from; the merge seal waits for them when they run and fails on their
 # red (#8708).
 name: Customer Money browser checks
@@ -68,6 +68,11 @@ jobs:
       - name: Coin room in the harness
         if: ${{ !cancelled() }}
         run: pnpm exec playwright test --config apps/customer/src/screens/coin/coin.playwright.config.mjs
+
+      # The perp desk's docked frame on the demo world: the whole chart shows above the positions panel (#12036).
+      - name: Perp desk frame on the demo world
+        if: ${{ !cancelled() }}
+        run: pnpm exec playwright test --config apps/customer/src/screens/trade/perps/perps-fit.playwright.config.mjs
 
   # A pull request in this repository ends here: it starts merge-seal.yml's seal, or re-runs its verdict, once every input
   # on the head has finished (journey-seal.mjs --recheck, START_JOB), as CI's, the CI review's and the journeys' last job
