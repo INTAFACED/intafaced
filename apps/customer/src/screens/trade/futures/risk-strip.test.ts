@@ -75,7 +75,7 @@ describe('riskOf (J-derivatives-32 #1)', () => {
     const eth = position({ symbol: 'ETH-PERP', entryPrice: '3000', size: '1', markPrice: '3010' });
     const ethStop = trigger({ symbol: 'ETH-PERP', at: '2900', role: 'stop_loss' });
     const orders = [trigger({ at: '95000', role: 'stop_loss' }), trigger({ at: '98500', role: 'take_profit' }), ethStop];
-    const why = (p: VenuePosition) => (p.symbol === 'ETH-PERP' ? 'fees' : 'history') as const;
+    const why = (p: VenuePosition): 'fees' | 'history' => (p.symbol === 'ETH-PERP' ? 'fees' : 'history');
     const r = riskOf([position({}), eth], orders, unknown, why);
     expect(r.unknownBecause).toEqual({ open: 'fees', ifStops: 'fees', ifTargets: 'history' });
     expect(riskOf([position({})], orders, gross, why).unknownBecause).toEqual({ open: null, ifStops: null, ifTargets: null });

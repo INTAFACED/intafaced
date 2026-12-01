@@ -121,6 +121,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'If every target hits': 'If every target hits',
   'After fees': 'After the venue’s fee and ours, in and out',
   'After fees unknown': 'Not known: a fee isn’t published',
+  'After fees unknown history': 'Not known: the opening fees aren’t in the venue’s fill history',
   'None set': 'None set',
   'No stop named': 'No stop on {symbols}',
   'Positions open': '{count} open',
