@@ -19,6 +19,7 @@ export {
   MenuSeparator,
 } from './menu.js';
 export { Popover, PopoverTrigger, PopoverContent, PopoverTitle, PopoverDescription, PopoverClose } from './popover.js';
+export { PortalContainer, usePortalContainer } from './portal-container.js';
 export {
   NavigationMenu,
   NavigationMenuList,
