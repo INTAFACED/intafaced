@@ -86,10 +86,12 @@ test('More at 1440x900 and 1280x800: sections, tile sizes, words, no dead links'
       nodes.map((node) => {
         const box = node.getBoundingClientRect();
         const list = node.closest('ul').getBoundingClientRect();
-        return { left: Math.round(box.left), top: Math.round(box.top), width: Math.round(box.width), list: Math.round(list.width) };
+        const [left, top, width, height] = [box.left, box.top, box.width, box.height].map(Math.round);
+        return { left, top, width, height, list: Math.round(list.width) };
       }),
     );
     for (const row of rows) expect(row.width).toBe(row.list);
+    for (const row of rows) expect(row.height).toBeGreaterThanOrEqual(44); // each row is a whole tap target
     expect(new Set(rows.map((row) => row.left)).size).toBe(1); // every tile starts on one edge: a single column
     for (let i = 1; i < rows.length; i += 1) expect(rows[i].top).toBeGreaterThan(rows[i - 1].top);
     // The Web3 tiles' blocker lines are read whole, never cut off with an ellipsis.
