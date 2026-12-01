@@ -6,6 +6,7 @@
 
 /* The frame fills the window below where it starts (PerpsFrame's fitToWindow sets --pd-top); each panel scrolls alone. */
 .pd-room {
+  position: relative;
   background: var(--lit-page);
   color: var(--lit-text-1);
   display: flex;

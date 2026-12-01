@@ -26,7 +26,8 @@
 //! builder fees and own-funds sweep), and `fee-share-owed.ts`'s `feeShareBudgetFund` and `feeShareOwe` (svc-trade's copy
 //! fee share on a venue copy), and `recipes/index.ts`'s `orderHold`, `marketMakerOrderHold`,
 //! `marketMakerOrderHoldRelease` and `marketMakerMakerFill` (svc-trade's house-maker quotes: OTC and the seed book) and
-//! `orderHoldRelease` (Convert's release of the customer's hold when the house cannot cover its side),
+//! `orderHoldRelease` (Convert's release of the customer's hold when the house cannot cover its side), and
+//! `futuresInsuranceTopup` (svc-trade's operator top-up of the futures insurance fund from its trade fees),
 //! held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
 //! caller).
 
@@ -42,7 +43,7 @@ use crate::posting::Posting;
 use crate::posting::gate::{Caller, grant_for};
 
 /// `POST_RECIPE_NAMES`: the recipes the door posts, in the record's order.
-pub const NAMES: [&str; 61] = [
+pub const NAMES: [&str; 62] = [
     "academyPurchase",
     "academyPurchaseRefund",
     "feeCharge",
@@ -104,6 +105,7 @@ pub const NAMES: [&str; 61] = [
     "marketMakerOrderHold",
     "marketMakerOrderHoldRelease",
     "marketMakerMakerFill",
+    "futuresInsuranceTopup",
 ];
 
 /// `ACADEMY_PURCHASE_MODULE`.
@@ -365,6 +367,7 @@ fn build(named: &str, input: &Json) -> Result<Request, String> {
             return market_maker_order_hold(named, input);
         }
         "marketMakerMakerFill" => return market_maker_maker_fill(input),
+        "futuresInsuranceTopup" => return futures_insurance_topup(input),
         _ => {}
     }
     // `parseAmount(i.amount)` runs before the recipe, so a figure the book cannot hold is refused first.
@@ -3151,5 +3154,30 @@ fn market_maker_maker_fill(input: &Json) -> Result<Request, String> {
         reason: "trade.fill.mm_maker".to_owned(),
         meta,
         entries,
+    })
+}
+
+// ── svc-trade's futures insurance fund (`recipes/index.ts` `futuresInsuranceTopup`) ─────────────────────────────────────
+
+/// `futuresInsuranceTopup`: `trade`'s fee pot into the futures insurance fund, keyed `futures.insurance.topup:<topupId>`.
+/// The record took the id (at most 128, no spaces) and the asset, so only the amount remains for the recipe to refuse.
+fn futures_insurance_topup(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    require_positive("insurance topup amount", amount)?;
+    let topup_id = field(input, "topupId");
+    let asset_id = field(input, "assetId");
+    Ok(Request {
+        idempotency_key: format!("futures.insurance.topup:{topup_id}"),
+        module: "trade".to_owned(),
+        reason: "futures.insurance.topup".to_owned(),
+        meta: vec![("topupId".to_owned(), Json::str(topup_id))],
+        entries: vec![
+            house_fees("trade", asset_id, "credit", amount),
+            leg(
+                available("house", "insurance-fund", asset_id),
+                "debit",
+                amount,
+            ),
+        ],
     })
 }
