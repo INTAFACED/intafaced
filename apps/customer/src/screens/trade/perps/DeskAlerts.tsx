@@ -21,8 +21,11 @@ import { deskAlertsCopy } from './alerts-copy';
 import { isPrice, stepPrice } from './price-step';
 import './alerts.css';
 
-/** What the alert dialog is doing: adding an alert (on the desk's market unless the person names another) or editing one. */
-export type AlertDialogState = { mode: 'create' } | { mode: 'edit'; alert: PriceAlert };
+/**
+ * What the alert dialog is doing: adding an alert (on the market of the chart that opened it, else the desk's, unless the
+ * person names another) or editing one.
+ */
+export type AlertDialogState = { mode: 'create'; symbol?: string } | { mode: 'edit'; alert: PriceAlert };
 
 /**
  * The perp desk's alerts: the panel the top bar's bell opens (the person's price alerts, their empty state and Add alert)
@@ -132,7 +135,7 @@ function SignedIn({
     <>
       {dialog ? (
         <AlertDialog
-          key={dialog.mode === 'edit' ? dialog.alert.id : 'create'}
+          key={dialog.mode === 'edit' ? dialog.alert.id : `create:${dialog.symbol ?? market.symbol}`}
           api={api}
           userId={userId}
           market={market}
@@ -326,13 +329,14 @@ function AlertDialog({
 }) {
   const { t } = deskAlertsCopy.useCopy();
   const editing = state.mode === 'edit' ? state.alert : null;
-  const [symbol, setSymbol] = useState(editing ? symbolOf(editing) : market.symbol);
+  const start = state.mode === 'create' ? (state.symbol ?? market.symbol) : market.symbol;
+  const [symbol, setSymbol] = useState(editing ? symbolOf(editing) : start);
   const [condition, setCondition] = useState<AlertCondition>(editing ? conditionOf(editing) : 'greater_than');
   const markOf = (name: string) => {
     const named = name.trim() === market.symbol ? market : perps.find((m) => m.symbol === name.trim());
     return named?.mark.known ? named.mark.value : null;
   };
-  const [price, setPrice] = useState(editing ? editing.targetPrice : (markOf(market.symbol) ?? ''));
+  const [price, setPrice] = useState(editing ? editing.targetPrice : (markOf(start) ?? ''));
   const [targetSetByPerson, setTargetSetByPerson] = useState(editing !== null);
   const changePrice = (next: string) => {
     setTargetSetByPerson(true);
