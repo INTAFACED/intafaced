@@ -421,6 +421,7 @@ const CHART_LABELS = {
   low: 'L',
   close: 'C',
   change: 'Change',
+  volume: 'Vol',
   chart: 'TEST BTC/USDT, 1 hour',
 };
 

@@ -73,17 +73,32 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
       ),
   };
 });
+// The chart workbench's own reads (the venue's chart listing, the owner's chart counts) answer nothing here: the panel's
+// menus mount with them unread, as on a slow network.
+vi.mock('../../charts/venue-charts', async (original) => ({
+  ...(await original<typeof import('../../charts/venue-charts')>()),
+  useVenueChartMarkets: () => ({ status: 'off' }),
+}));
+vi.mock('../../charts/owner-values', async (original) => ({
+  ...(await original<typeof import('../../charts/owner-values')>()),
+  useChartOwnerValues: () => ({ status: 'loading' }),
+  useChartOwnerCounts: () => ({ status: 'loading' }),
+}));
 vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
 vi.mock('../../../features/trade/use-venue-mode', () => ({ useVenueMode: () => mockState.mode }));
 // One session for every render, as the app's is: a new api object per render would re-run every store's first read.
-const session = vi.hoisted(() => ({ api: {}, userId: null }));
-vi.mock('../../../features/session', () => ({ useApi: () => session.api, useSession: () => session }));
+// A read the desk's chart parts start (a study's venue funding) is asked and never answered.
+const { session, plainApi } = vi.hoisted(() => ({
+  session: { api: { rest: () => new Promise(() => undefined) }, userId: null },
+  plainApi: {},
+}));
+vi.mock('../../../features/session', () => ({ useApi: () => plainApi, useSession: () => session }));
 vi.mock('../../../features/session/session', () => ({ useSession: () => session }));
 // The account's desk settings as the desk reads them: ready, with what each test sets.
 const deskState: { value: import('./desk-settings').DeskSettingsValue } = { value: {} };
 vi.mock('./desk-settings', async (original) => ({
   ...(await original<typeof import('./desk-settings')>()),
-  useDeskSettings: () => ({ record: { status: 'ready', value: deskState.value }, change: vi.fn() }),
+  useDeskSettings: () => ({ record: { status: 'ready', value: deskState.value }, change: vi.fn(async () => ({ ok: true })) }),
 }));
 vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 
@@ -406,7 +421,12 @@ describe('/trade/perps, the new perp desk', () => {
     rect.mockRestore();
   });
 
-  it('keeps Lime A on every dialog and popover opened from the desk', () => {
+  // The sweep presses every button the desk holds, the chart's indicator, comparison and drawing menus' too: about 2 s
+  // alone, 5.9 s on a busy CI runner where 5 s cut it short, 9.6 s on one core shared with two busy loops. 30 s is three
+  // times the worst seen; it presses every button still.
+  it('keeps Lime A on every dialog and popover opened from the desk', { timeout: 30_000 }, () => {
+    // The comparisons menu's Print asks the browser to print, which this test page cannot.
+    window.print = vi.fn();
     render(perps());
     const opened = new Map<Element, boolean>();
     const overlays = () => [
@@ -443,9 +463,7 @@ describe('/trade/perps, the new perp desk', () => {
     const css = readFileSync(join(process.cwd(), '../../packages/ui/src/lit/lit.css'), 'utf8');
     const scope = css.slice(css.indexOf("[data-palette='lime-a'] {"));
     expect(scope.slice(0, scope.indexOf('}'))).toMatch(/--lit-primary-bg: #a6d94e;/i);
-    // The sweep presses about 95 buttons, each a render of the whole desk: about 2 s alone, 5.9 s on a busy CI runner
-    // where 5 s cut it short, 9.6 s on one core shared with two busy loops. 30 s is three times the worst seen; it presses every button still.
-  }, 30_000);
+  });
 
   it('gates on the venue door as /trade/futures: a skeleton while it is read, an honest refusal when it is off', () => {
     mockState.mode = { mode: 'checking' };

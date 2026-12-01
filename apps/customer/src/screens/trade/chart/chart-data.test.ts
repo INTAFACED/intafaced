@@ -76,6 +76,12 @@ describe('legendValues', () => {
     expect(legend.change).toBe('−69.2 (−0.08%)');
   });
 
+  it("writes the candle's volume beside its prices, never rounded to zero (#12140)", () => {
+    expect(legendValues(candle(0, '100', '110', '100', '110', '1234.5'), '0.01').volume).toBe('1,234.5');
+    expect(legendValues(candle(0, '100', '110', '100', '110', '0.000000003'), '0.01').volume).toBe('0.000000003');
+    expect(legendValues(candle(0, '100', '100', '100', '100', '0'), '0.01').volume).toBe('0');
+  });
+
   it('marks a rise with a plus', () => {
     expect(legendValues(candle(0, '100', '110', '100', '110'), '0.01').change).toBe('+10.00 (+10.00%)');
   });

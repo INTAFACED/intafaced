@@ -22,6 +22,8 @@ export * from './components/controls.js';
 export { asOfIso, formatAsOf } from '../components/freshness.js';
 export { heldStateOf, totalFreshness, type HeldState } from '../components/freshness.js';
 export { useFreshnessClock } from '../components/use-freshness-clock.js';
+/** Where the kit's overlays draw: a room with its own palette names its layer, so a popover or dialog opened there keeps it. */
+export { PortalContainer } from '../components/portal-container.js';
 /** Hide balances: the switch every money figure in the kit reads (`Amount`, `HeroFigure`). */
 export { HideBalancesProvider, useHideBalances } from '../components/numbers.js';
 /** The brand: mark, wordmark, lockups and the iris (CSS: `@intafaced/ui/brand.css`). */
