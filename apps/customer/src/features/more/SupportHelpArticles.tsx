@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { TextField } from '@intafaced/ui/lit/templates';
 import { useResource } from '../../shared/resource';
+import { useWhenSet } from '../../shared/outside';
 import { isHiddenPath } from '../../app/feature-registry';
 import { useApi, useSession } from '../session';
 import { helpHref, kbArticleText } from '../public';
@@ -61,7 +62,7 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
     [search, setSearch] = useState(carried),
     [category, setCategory] = useState<KbCategory>('all');
   const kb = useResource((signal) => api.call(SUPPORT_SEARCH_KB, { q: search, limit: 50 }, { signal }), `kb:${search}`);
-  useEffect(() => keepDeskSearch(userId, search), [userId, search]);
+  useWhenSet(carried, (q) => keepDeskSearch(userId, q));
   return (
     <section className="lt-stack" aria-label={copy.t('tabHelp')}>
       <p className="lt-hint">{copy.t('helpIntro')}</p>
@@ -71,6 +72,7 @@ export function SupportHelpArticles({ action, onStartRequest }: { action: KitAct
         onSubmit={(event) => {
           event.preventDefault();
           setSearch(clip(draft));
+          keepDeskSearch(userId, clip(draft));
           setCategory('all');
         }}
       >

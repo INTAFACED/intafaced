@@ -1,5 +1,5 @@
 import { t as copyText, Text } from './copy';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { z } from 'zod';
 import { tradeSchema } from '@intafaced/exchange-contract/schemas';
 import { useApi, useSession } from '../session';
@@ -69,11 +69,14 @@ export function Workbook({ slug }: { slug: string }) {
         request ? callAs(api, ACADEMY_PAPER_DRILL_RESULT, request, result, { signal }) : Promise.resolve({ ok: true as const, data: null }),
       `workbook-result:${userId}:${JSON.stringify(request)}`,
     );
-  useEffect(() => {
+  const drillFor = JSON.stringify([selected, userId, slug]);
+  const [seenDrill, setSeenDrill] = useState(drillFor);
+  if (seenDrill !== drillFor) {
+    setSeenDrill(drillFor);
     setSteps([]);
     setFillIds([]);
     setRequest(null);
-  }, [selected, userId, slug]);
+  }
   return (
     <Section title={copyText('workbook.simulated.workbook.drill')} className="lt-stack">
       <KitRead resource={catalogue.resource} retry={catalogue.reload}>

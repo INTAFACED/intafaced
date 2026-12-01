@@ -2,7 +2,7 @@ import { copy, t as copyText, Text } from './copy';
 import { agentConnectCopy } from './agent-connect-copy';
 import { agentSessionCopy as sessionCopy } from './agents-session-copy';
 import { usePreferences } from '../../shared/preferences';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { z } from 'zod';
 import { useApi, useSession } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
@@ -146,7 +146,15 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
   const navigatorTrading = useNavigatorTrading(ordersRevision);
   const trading = navigatorTrading.resource.status === 'ready' ? navigatorTrading.resource.data : null;
   const [selectNotKept, setSelectNotKept] = useState(false);
+  const [inspectionFor, setInspectionFor] = useState(userId);
+  if (inspectionFor !== userId) {
+    setInspectionFor(userId);
+    setInspection(readInspection(userId));
+    setSessionFilter('');
+  }
   const selectedSession = inspection?.owner === userId ? inspection : null;
+  const inspected = useRef(selectedSession?.id);
+  inspected.current = selectedSession?.id;
   const activeOwner = useRef<string | null>(null);
   const active = activeOwner.current === userId && activeRecord?.agentId === agent ? activeRecord : null;
   const currentContext = useRef({ owner: userId, agent, sessionId: active?.id, task, ask });
@@ -211,7 +219,16 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
         ),
       `agent:${userId}:${agent}`,
     ),
-    stored = useResource((signal) => api.call(AGENTS_SESSION_SELECTED, undefined, { signal }), `agent-selected:${userId}`),
+    // The session the person selected, as the service keeps it, wins over this device's copy.
+    stored = useResource(
+      (signal) =>
+        api.call(AGENTS_SESSION_SELECTED, undefined, { signal }).then((res) => {
+          if (res.ok && res.data && userId && !signal.aborted && res.data.sessionId !== inspected.current)
+            inspect({ sessionId: res.data.sessionId, agentId: res.data.agentId }, { remember: false });
+          return res;
+        }),
+      `agent-selected:${userId}`,
+    ),
     log = useResource((signal) => callAs(api, AGENTS_LOG_MINE, { limit }, actionList(limit), { signal }), `agent-log:${userId}:${limit}`),
     sessionLog = useResource(
       (signal) =>
@@ -253,23 +270,14 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
       `agent-inspect-detail:${userId}:${selectedSession?.id}`,
     ),
     coach = useResource((signal) => api.call(AGENTS_COACH_SESSION, { ask: coachQuery }, { signal }), `coach:${userId}:${coachQuery}`);
-  useEffect(() => {
-    setInspection(readInspection(userId));
-    setSessionFilter('');
-  }, [userId]);
-  // The session the person selected, as the service keeps it, wins over this device's copy.
   const storedSelection = stored.resource.status === 'ready' ? stored.resource.data : undefined;
-  useEffect(() => {
-    if (storedSelection && userId && storedSelection.sessionId !== selectedSession?.id)
-      inspect({ sessionId: storedSelection.sessionId, agentId: storedSelection.agentId }, { remember: false });
-  }, [userId, storedSelection?.sessionId]);
   // With none selected anywhere yet, history opens on the newest session.
   const newestSession = log.resource.status === 'ready' ? log.resource.data[0] : undefined;
-  useEffect(() => {
-    if (!selectedSession && stored.resource.status !== 'loading' && !storedSelection && newestSession)
-      inspect(newestSession, { remember: false });
-  }, [selectedSession, stored.resource.status, storedSelection, newestSession?.sessionId]);
-  useEffect(() => {
+  if (!selectedSession && stored.resource.status !== 'loading' && !storedSelection && newestSession)
+    inspect(newestSession, { remember: false });
+  const [runFor, setRunFor] = useState(`${userId}:${agent}`);
+  if (runFor !== `${userId}:${agent}`) {
+    setRunFor(`${userId}:${agent}`);
     activeOwner.current = null;
     setActive(null);
     setReply(null);
@@ -280,7 +288,7 @@ export function AgentsSections({ paper = false, tab, onTab: setTab }: { paper?: 
     setCloseFailure(null);
     setPlaced(null);
     setAskFailure(null);
-  }, [userId, agent]);
+  }
   // A refresh of the selected session keeps showing what was read until the new read lands.
   const steadyUsage = useSteady(selectedUsage.resource, selectedSession?.id),
     steadyHistory = useSteady(selectedHistory.resource, selectedSession?.id),

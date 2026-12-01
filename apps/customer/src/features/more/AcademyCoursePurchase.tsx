@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { type AcademyCoursePurchaseView } from '@intafaced/contracts/academy-catalogue';
 import { ServiceOffNotice as KitServiceOffNotice } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
+import { useKept } from '../../shared/kept';
+import { useTimeout } from '../../shared/outside';
 import { useApi } from '../session';
 import { WALLET_SECTIONS, useWallet, WalletProvider } from '../protocol';
 import { academyPurchaseCopy as copy } from './academy-purchase-copy';
@@ -49,29 +51,28 @@ function PurchasePanel({ slug, onSettled }: { slug: string; onSettled?: (() => v
   const api = useApi();
   const wallet = useWallet();
   const { t } = copy.useCopy();
-  const read = useResource((signal) => api.call(ACADEMY_COURSE_PURCHASE, { slug }, { signal }), `course-purchase:${slug}`);
-  const [last, setLast] = useState<View | null>(null);
-  const ready = read.resource.status === 'ready' ? read.resource.data : null;
-  useEffect(() => {
-    if (ready) setLast(ready);
-  }, [ready]);
-  const state = (ready ?? last)?.purchase?.state ?? null;
   // Keep reading while the chain or the ledger has yet to answer; tell the page once access changed. The state seen last
   // is kept even while it moves, so a purchase first seen moving (a refund already sending) still tells the page when it
   // settles. The first read of a purchase tells the page too: reading it moves it on the service (a refund it finds
   // confirmed ends access there), so the page's own reads sent beside it may be from before.
   const seenState = useRef<string | null>(null);
-  useEffect(() => {
-    const before = seenState.current;
-    seenState.current = state;
-    const moving = state !== null && MOVING.has(state);
-    if (state !== null && before !== state && !moving) onSettled?.();
-    if (moving) {
-      const timer = setTimeout(read.reload, POLL_MS);
-      return () => clearTimeout(timer);
-    }
-    return undefined;
-  }, [state, ready, read.reload, onSettled]);
+  const read = useResource(
+    (signal) =>
+      api.call(ACADEMY_COURSE_PURCHASE, { slug }, { signal }).then((result) => {
+        if (result.ok && !signal.aborted) {
+          const state = result.data.purchase?.state ?? null;
+          const before = seenState.current;
+          seenState.current = state;
+          if (state !== null && before !== state && !MOVING.has(state)) onSettled?.();
+        }
+        return result;
+      }),
+    `course-purchase:${slug}`,
+  );
+  const ready = read.resource.status === 'ready' ? read.resource.data : null;
+  const last = useKept(ready);
+  const state = last?.purchase?.state ?? null;
+  useTimeout(read.reload, state !== null && MOVING.has(state) ? POLL_MS : null, ready);
 
   const [sending, setSending] = useState(false);
   const inFlight = useRef(false);
