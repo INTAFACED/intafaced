@@ -1119,3 +1119,24 @@ describe("postRecipeRequest: svc-trade's house-maker quotes are the registry's, 
     }
   });
 });
+
+describe("postRecipeRequest: svc-trade's futures insurance top-up is the registry's", () => {
+  const TOPUP = { topupId: 'ops-topup-1', assetId: 'USDT', amount: '250' };
+
+  it("is exactly the registry recipe, under the operator's request id", () => {
+    const topup = postRecipeRequest({ recipe: 'futuresInsuranceTopup', input: TOPUP }).request;
+    expect(topup).toEqual(recipes.futuresInsuranceTopup({ ...TOPUP, amount: parseAmount('250') }));
+    expect(topup.idempotencyKey).toBe('futures.insurance.topup:ops-topup-1');
+  });
+
+  it('refuses a zero amount, an id with a space or past 128, and an asset the ledger cannot name', () => {
+    refusesInput({ recipe: 'futuresInsuranceTopup', input: { ...TOPUP, amount: '0' } });
+    refusesInput({ recipe: 'futuresInsuranceTopup', input: { ...TOPUP, topupId: 'ops topup' } });
+    refusesInput({ recipe: 'futuresInsuranceTopup', input: { ...TOPUP, topupId: 't'.repeat(129) } });
+    refusesInput({ recipe: 'futuresInsuranceTopup', input: { ...TOPUP, assetId: 'U'.repeat(17) } });
+  });
+
+  it('svc-trade holds the grant for it', () => {
+    expect((LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>).futuresInsuranceTopup).toBeDefined();
+  });
+});

@@ -2229,3 +2229,53 @@ fn trade_a_convert_release_with_the_custody_layer_off_is_refused() {
     );
     assert_eq!(k.rows(&format!("order.release:{TAKER_ORDER}:0")), 0);
 }
+
+/// `futuresInsuranceTopup` of `amount` USDT under the operator's request id `topup-1`.
+fn insurance_topup(amount: &str) -> Json {
+    call(
+        "futuresInsuranceTopup",
+        Json::obj([
+            ("topupId", Json::str("topup-1")),
+            ("assetId", Json::str("USDT")),
+            ("amount", Json::str(amount)),
+        ]),
+    )
+}
+
+#[test]
+fn trade_a_insurance_topup_books_once_from_trade_fees_with_the_custody_layer_off_and_a_short_pot_is_refused()
+ {
+    let Some((_db, k)) = trade_door() else {
+        return;
+    };
+    let fees = usdt("house", "fees:trade", "");
+    let fund = usdt("house", "insurance-fund", "");
+    seed_quote(&k, "deposit:test:trade-fees", fees.clone(), "USDT", "200");
+    let key = "futures.insurance.topup:topup-1";
+    // More than the trade fee pot holds is refused by the book, and nothing is booked.
+    let (status, body) = trade(&k, &insurance_topup("200.000000000000000001"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(key), 0);
+    // Our own money only, so it books with the custody layer off: once, a retry the same transaction.
+    let first = booked(trade(&k, &insurance_topup("80")));
+    let again = booked(trade(&k, &insurance_topup("80")));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(key), 1);
+    assert_eq!(
+        (k.bal(&fees), k.bal(&fund)),
+        ("120".to_owned(), "80".to_owned())
+    );
+    // svc-market holds no grant for it.
+    let (status, body) = market(&k, &insurance_topup("1"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}
