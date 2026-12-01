@@ -6,8 +6,8 @@
  *
  * b, "one column": the form alone in the middle at a reading width, the stage below it as one wide band, the card at
  *    its start and the words beside it. The form is the page; the stage is the footnote.
- * c, "rail": the desk's grammar. The stage is a narrow raised rail at the start, its facts one per line; the form
- *    fills the rest at its reading width, start-aligned, with the desk's tighter panel padding.
+ * c, "rail": the desk's grammar. The stage is a narrow rail at the start, its facts one per line; the form sits in
+ *    the rest at its reading width, with the desk's tighter panel padding.
  * On a phone every layout is one column with the form first; b and c draw their stage tighter.
  */
 
@@ -35,17 +35,22 @@
   .lt-page-grid[data-stage][data-look='b'] .lt-auth-stage {
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    align-items: center;
+    grid-template-rows: repeat(8, auto);
+    align-items: start;
     column-gap: 2.5rem;
-    row-gap: var(--lit-gap-item);
+    row-gap: 0;
     padding: clamp(1.25rem, 2vw, 2rem);
+  }
+  .lt-page-grid[data-stage][data-look='b'] .lt-auth-stage > :not(:last-child) {
+    margin-block-end: var(--lit-gap-item);
   }
   .lt-page-grid[data-stage][data-look='b'] .lt-auth-stage > * {
     grid-column: 2;
   }
   .lt-page-grid[data-stage][data-look='b'] .lt-auth-stage > :first-child {
     grid-column: 1;
-    grid-row: 1 / span 5;
+    grid-row: 1 / -1;
+    align-self: center;
   }
   .lt-page-grid[data-stage][data-look='b'] .lt-auth-stage .lt-display {
     font-size: clamp(2.25rem, 3cqi, 4rem);
@@ -61,7 +66,7 @@
 }
 @container lt-page (min-width: 64rem) {
   .lt-page-grid[data-stage][data-look='c'] {
-    grid-template-columns: minmax(18rem, 24rem) minmax(0, 1fr);
+    grid-template-columns: minmax(22rem, 30rem) minmax(0, 1fr);
     align-items: stretch;
   }
   .lt-page-grid[data-stage][data-look='c'] .lt-auth-stage {
@@ -76,7 +81,7 @@
   }
   .lt-page-grid[data-stage][data-look='c'] .lt-auth-panel {
     max-inline-size: 44rem;
-    justify-self: start;
+    justify-self: center;
     padding: clamp(1.25rem, 2vw, 2rem);
   }
 }

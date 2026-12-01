@@ -927,7 +927,7 @@ export function AuthForm({ register }: { register: boolean }) {
         </Surface>
       </PageColumn>
       <PageColumn>
-        <Surface className="lt-stack lt-auth-stage" material={look === 'c' ? 'raised' : undefined} lang={publicLanguageFor('SIGN IN')}>
+        <Surface className="lt-stack lt-auth-stage" lang={publicLanguageFor('SIGN IN')}>
           <WalletCard mark={<Logo variant="wordmark" size={18} />} label={p('YOUR ACCOUNT, CONNECTED')} value={p('Use a passkey')} />
           <Display as="h2">
             {register ? (

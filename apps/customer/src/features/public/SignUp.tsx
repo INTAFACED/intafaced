@@ -437,7 +437,7 @@ export function SignUp() {
         </Surface>
       </PageColumn>
       <PageColumn>
-        <Surface className="lt-stack lt-auth-stage" material={look === 'c' ? 'raised' : undefined}>
+        <Surface className="lt-stack lt-auth-stage">
           <WalletCard mark={<Logo variant="wordmark" size={18} />} label={t('stageWalletLabel')} value={t('stageWalletValue')} />
           <Display as="h2">{pending ? t('nextTitle') : t('stageTitle')}</Display>
           <p className="lt-description">{pending ? t('nextBody') : t('stageBody')}</p>
