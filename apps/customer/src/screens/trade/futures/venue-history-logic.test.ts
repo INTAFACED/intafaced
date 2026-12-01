@@ -91,4 +91,9 @@ describe('closedPositionsOf (J-derivatives-01 #11)', () => {
       { symbol: 'ETH-PERP', closedAt: flip.filledAt, realised: '0.3', venueFee: '0.1715', builderFee: '0.0179' },
     ]);
   });
+  it('keeps closes whose opening fell before the read in one row of their own, apart from the next position', () => {
+    expect(closedPositionsOf([close40, closeRest, open2])).toEqual([
+      { symbol: 'ETH-PERP', closedAt: closeRest.filledAt, realised: '-0.106', venueFee: '0.0716', builderFee: '0.008' },
+    ]);
+  });
 });
