@@ -654,7 +654,10 @@ export function Ticket({
         inputMode="decimal"
         aria-label={p('Stop loss optional')}
         value={stopLoss}
-        onChange={setStopLoss}
+        onChange={(next) => {
+          setStopLoss(next);
+          clearChecks();
+        }}
       />
       <Checkbox checked={reduceOnly} onCheckedChange={setReduceOnly}>
         {p('Reduce-only')}
