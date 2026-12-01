@@ -17,6 +17,7 @@ import { listSettlements, reconcileSettlements, sqlSettlementOversight } from '.
 import { NO_PAUSES, mirrorPausedReason, type PauseSnapshot } from './platform-pauses.js';
 import type { Sql } from 'postgres';
 import { formatAmount, parseAmount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { requireScope, type Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
 import { StepUpCheckError } from '@intafaced/contracts/step-up-check';
@@ -262,6 +263,11 @@ const LEADER_FILL_MISSING = 'Leader fill not found — refuse rather than invent
 
 export interface CopyServiceOptions {
   feeShareLaw?: CopyFeeShareLaw;
+  /**
+   * The ledger's `postRecipe` door, where a settled fee share names its recipes (`sweepFeesToRewards`, `rewardPay`) and
+   * the ledger builds the posts. Omitted → every settle refuses before anything is reserved or posted.
+   */
+  feeSharePoster?: RecipePoster;
   /** Tells the follower about a skip or a stop (`trade.copy.skipped` / `.stopped`, J-copy-bots-otc-03 #6). Omitted → nobody is told. */
   notices?: CopyNotices;
   /**
@@ -462,6 +468,7 @@ export class CopyService {
   private readonly stepUp: StepUpCheck | null;
   private readonly notices: CopyNotices;
   private readonly venueFollows: VenueFollowsPort | null;
+  private readonly feeSharePoster: RecipePoster | null;
 
   constructor(
     private readonly ledger: LedgerClient,
@@ -469,6 +476,7 @@ export class CopyService {
   ) {
     this.accountAdmission = options.accountAdmission;
     this.feeShareLaw = options.feeShareLaw ?? UNPUBLISHED_COPY_FEE_SHARE_LAW;
+    this.feeSharePoster = options.feeSharePoster ?? null;
     this.jurisdictionLaw = options.jurisdictionLaw ?? UNPUBLISHED_COPY_JURISDICTION_LAW;
     this.now = options.now ?? (() => new Date());
     this.store = options.store ?? new MemoryCopyFollowStore();
@@ -1979,6 +1987,7 @@ export class CopyService {
 
   private async settleFeeShareExclusive(store: CopyFollowStore, principal: Principal, input: SettleFeeShareInput) {
     const follow = await this.requireOwnedFollow(store, principal, input.followId);
+    const poster = this.feeSharePoster;
     await this.refuseIfFollowRegionClosed(store, follow);
     if (follow.envelope.expiresAt.getTime() <= this.now().getTime()) {
       throw new CopyError('Copy session envelope has expired', 'trade.copy_key_expired');
@@ -1991,6 +2000,9 @@ export class CopyService {
       const key = `${follow.leaderId}:${follow.followerId}`;
       const period = await store.getPeriodStats(key);
       requirePublishedCopyFeeShareLaw(this.feeShareLaw);
+      if (!poster) {
+        throw new CopyError('No ledger door to settle fee shares on — refuse before reserving', 'trade.copy_settle_refused');
+      }
       const mirrored = await store.getMirroredFill(follow.followId, fillId);
       if (!mirrored) {
         throw new CopyError('Fill is not a copy-mirrored fill for this follow — refuse fee-share', 'trade.copy_settle_refused');
@@ -2086,7 +2098,7 @@ export class CopyService {
         skippedReason: null as null,
       };
       const plan = planCopyFeeShareSettle(finalAttribution);
-      await postCopyFeeShareSettle(this.ledger, plan);
+      await postCopyFeeShareSettle(poster, plan);
       return {
         fillId: finalAttribution.fillId,
         followId: follow.followId,
