@@ -49,7 +49,7 @@ import { DailyLossConfirm, DeskDailyLoss, DailyLossRefused } from '../../../feat
 import { advisoryReached, counted, useDailyLoss } from '../../../features/trade/risk/daily-loss-source';
 import { venueRiskCopy } from './venue-risk-copy';
 import { bpsToPercent, clampToBand, planSplitOrders, projectedVenueTier, roomLeft, takenAssets } from './venue-risk-logic';
-import { canonical, exitSource, protectionClientId } from './venue-protect-logic';
+import { canonical, exitSource, exitWrongSide, protectionClientId } from './venue-protect-logic';
 import type { RoutePreview } from '../../../features/trade/venue-api';
 
 /** Resting order types the futures desk names; any the venue does not list is shown with its refusal and sends nothing. */
@@ -237,6 +237,23 @@ export function Ticket({
     if (!reduceOnly && (takeProfit.trim() !== '' || stopLoss.trim() !== '') && exitSource(market.triggerSources) === null) {
       setProblemCode('trade.trigger_source_unset');
       return setProblem(r('Exits not rested', { venue: status.venue.displayName, symbol: market.symbol }));
+    }
+    const exits = (
+      [
+        ['stop_loss', stopLoss],
+        ['take_profit', takeProfit],
+      ] as const
+    ).filter(([, value]) => value.trim() !== '');
+    const markRead = !reduceOnly && exits.length > 0 && exitSource(market.triggerSources) === 'mark' ? await venue.markets() : null;
+    const markNow = markRead?.ok ? markRead.data.value.find((m) => m.symbol === market.symbol)?.mark : undefined;
+    const exitMark = markNow?.known ? markNow.value : null;
+    for (const [leg, value] of exits) {
+      if (exitMark === null) break;
+      const wrong = exitWrongSide(side, leg, value.trim(), exitMark);
+      if (wrong) {
+        setProblemCode('trade.protection_wrong_side');
+        return setProblem(t(`exit_wrong_side_${side}_${leg}`, { price: displayAmount(exitMark), asset: market.quoteAsset }));
+      }
     }
     if (!size.trim()) return setProblem(v('Enter amount'));
     // A blank worst price goes at the bound, from this fresh read when the poll has not answered; the review names it.

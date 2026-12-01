@@ -64,7 +64,7 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
     useOwner: () => '0x1111111111111111111111111111111111111111',
     useVenueAccount: () => ({ balances: empty, positions: empty, openOrders: empty, fills: empty, reload: vi.fn() }),
     useVenueActions: () => ({ run: vi.fn(), resend: vi.fn() }),
-    useVenueApi: () => ({ preview, bestPrices }),
+    useVenueApi: () => ({ preview, bestPrices, markets: async () => ({ ok: true, data: { asOf: ASOF, value: mockState.markets } }) }),
   };
 });
 vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
@@ -325,5 +325,79 @@ describe('a corrected stop clears the refusal for the old one', () => {
     expect(note?.dataset.loss).toBe('10.5896525');
     expect(note?.textContent).toContain('Size 0.007 BTC, worked out from a loss of 12 USDC at a stop of 89,000 USDC');
     expect(preview).not.toHaveBeenCalled();
+  });
+});
+
+// J-derivatives-03 #4: the protection arms on the filled size, so a take profit or stop the ticket already knows sits on
+// the wrong side of the mark (it could never arm) is refused before the entry is sent, never after it fills.
+describe('the ticket refuses an exit on the wrong side of the mark before it sends the entry', () => {
+  const EXITS: VenueMarket = { ...BTC, triggerSources: ['mark'] };
+
+  it('refuses a long’s stop above the mark, and sends nothing', async () => {
+    mockState.markets = [EXITS];
+    render();
+    await press(button(typesGroup(), 'Market'));
+    type(field('Size (BTC)'), '0.001');
+    type(field('Stop loss (optional)'), '91000');
+    await press(button(ticket(), 'Review long'));
+    const refusal = ticket().querySelector('[role="alert"][data-code="trade.protection_wrong_side"]');
+    expect(refusal?.textContent).toBe(
+      'Refused: a long’s stop loss must sit below the mark, 90,000 USDC, or it could never arm. Nothing was sent.',
+    );
+    expect(preview).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="venue-review"]')).toBeNull();
+  });
+
+  it('refuses a long’s take profit at the mark, and sends nothing', async () => {
+    mockState.markets = [EXITS];
+    render();
+    await press(button(typesGroup(), 'Market'));
+    type(field('Size (BTC)'), '0.001');
+    type(field('Take profit (optional)'), '90000');
+    await press(button(ticket(), 'Review long'));
+    const refusal = ticket().querySelector('[role="alert"][data-code="trade.protection_wrong_side"]');
+    expect(refusal?.textContent).toBe(
+      'Refused: a long’s take profit must sit above the mark, 90,000 USDC, or it could never arm. Nothing was sent.',
+    );
+    expect(preview).not.toHaveBeenCalled();
+  });
+
+  it('refuses a short’s stop below the mark, and sends nothing', async () => {
+    mockState.markets = [EXITS];
+    render();
+    await press(button(typesGroup(), 'Market'));
+    await press(button(ticket(), 'Short'));
+    type(field('Size (BTC)'), '0.001');
+    type(field('Stop loss (optional)'), '89000');
+    await press(button(ticket(), 'Review short'));
+    const refusal = ticket().querySelector('[role="alert"][data-code="trade.protection_wrong_side"]');
+    expect(refusal?.textContent).toBe(
+      'Refused: a short’s stop loss must sit above the mark, 90,000 USDC, or it could never arm. Nothing was sent.',
+    );
+    expect(preview).not.toHaveBeenCalled();
+  });
+
+  it('judges the exits on the venue’s mark when Review is pressed, not on the desk’s last poll', async () => {
+    mockState.markets = [{ ...EXITS, mark: { known: true, value: '88000' } }];
+    render();
+    mockState.markets = [EXITS];
+    await press(button(typesGroup(), 'Market'));
+    type(field('Size (BTC)'), '0.001');
+    type(field('Stop loss (optional)'), '89000');
+    await press(button(ticket(), 'Review long'));
+    expect(ticket().querySelector('[data-code="trade.protection_wrong_side"]')).toBeNull();
+    expect(preview).toHaveBeenCalledTimes(1);
+  });
+
+  it('reviews a long whose stop sits below the mark and take profit above it', async () => {
+    mockState.markets = [EXITS];
+    render();
+    await press(button(typesGroup(), 'Market'));
+    type(field('Size (BTC)'), '0.001');
+    type(field('Stop loss (optional)'), '89000');
+    type(field('Take profit (optional)'), '95000');
+    await press(button(ticket(), 'Review long'));
+    expect(ticket().querySelector('[data-code="trade.protection_wrong_side"]')).toBeNull();
+    expect(preview).toHaveBeenCalledTimes(1);
   });
 });
