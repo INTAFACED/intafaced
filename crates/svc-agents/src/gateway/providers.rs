@@ -338,10 +338,6 @@ impl MockProvider {
         self.state().calls
     }
 
-    pub fn failure_count(&self) -> u64 {
-        self.state().failures
-    }
-
     /// Counts the call and records that the engine answered; then fails if it is broken.
     fn reached(&self, delay: bool) -> Result<(), Failure> {
         self.state().calls += 1;

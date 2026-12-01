@@ -21,9 +21,6 @@ use super::ports::{BankInstruction, Instruction, OpenAsk, PaymentPort};
 use super::shape::{field, hex0x, js_len, strict, string, test_label};
 use crate::errors::Refusal;
 
-/// `ONRAMP_PARTNER_SETTINGS`.
-pub const SETTINGS: [&str; 2] = ["none", "payin-sim"];
-
 /// `PAYIN_SIM_RAIL`: the ledger rail boundary the stand-in's pay-ins arrive from.
 pub const PAYIN_SIM_RAIL: &str = "payin-sim";
 

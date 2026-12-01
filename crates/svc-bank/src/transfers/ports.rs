@@ -46,17 +46,6 @@ pub enum RecipientStatus {
     NotFound,
 }
 
-impl RecipientStatus {
-    pub fn name(self) -> &'static str {
-        match self {
-            RecipientStatus::Active => "active",
-            RecipientStatus::Frozen => "frozen",
-            RecipientStatus::Closed => "closed",
-            RecipientStatus::NotFound => "not_found",
-        }
-    }
-}
-
 /// `accountOf`'s answer: the status and KYC tier, or none for a person identity does not know.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccountOf {

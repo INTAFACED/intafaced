@@ -550,7 +550,6 @@ fn a_quote_leg_that_already_filled_remains_applied_when_the_other_side_refuses()
         .mass_quote(&MassQuote {
             set_id: "quote".to_owned(),
             market_id: MARKET.to_owned(),
-            account_id: "taker".to_owned(),
             one_sided: false,
             bid: Some(order(22, "taker", Side::Buy)),
             ask: Some(ask),

@@ -31,31 +31,6 @@ pub enum Slice {
 }
 
 impl Slice {
-    pub const ALL: [Slice; 22] = [
-        Slice::Door,
-        Slice::Partner,
-        Slice::Spaces,
-        Slice::PartnerAccount,
-        Slice::Transfers,
-        Slice::OpsDesk,
-        Slice::Activity,
-        Slice::Automations,
-        Slice::Ramps,
-        Slice::Global,
-        Slice::Bills,
-        Slice::Earn,
-        Slice::Loans,
-        Slice::CreditPreviews,
-        Slice::Cards,
-        Slice::CardOps,
-        Slice::CardProgramme,
-        Slice::Business,
-        Slice::BusinessTeam,
-        Slice::BusinessPayouts,
-        Slice::BusinessSpend,
-        Slice::BankApi,
-    ];
-
     /// The slice's name in `PORT.md`.
     pub fn name(self) -> &'static str {
         match self {

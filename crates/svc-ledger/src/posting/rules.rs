@@ -175,20 +175,6 @@ impl AccountRef {
             _ => false,
         }
     }
-
-    /// The account as the wire writes it (`ownerType`, `ownerId`, `assetId`, `kind`, then `purpose` when set).
-    pub fn json(&self) -> Json {
-        let mut o = vec![
-            ("ownerType".to_owned(), Json::str(self.owner_type.clone())),
-            ("ownerId".to_owned(), Json::str(self.owner_id.clone())),
-            ("assetId".to_owned(), Json::str(self.asset_id.clone())),
-            ("kind".to_owned(), Json::str(self.kind.clone())),
-        ];
-        if let Some(p) = &self.purpose {
-            o.push(("purpose".to_owned(), Json::str(p.clone())));
-        }
-        Json::Object(o)
-    }
 }
 
 /// `MERCHANT_MONEY_PREFIXES`: module accounts that hold a merchant's own money.

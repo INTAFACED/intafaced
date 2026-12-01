@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use service_kit::json::{self, Json};
-use service_kit::money::{Amount, is_js_whitespace, js_trim, parse_amount};
+use service_kit::money::{is_js_whitespace, js_trim, parse_amount};
 
 /// `raw.replace(/\s+/g, '').toUpperCase()`.
 pub fn compact_upper(raw: &str) -> String {
@@ -445,11 +445,6 @@ pub fn check_send_fields(
         }
     }
     None
-}
-
-/// `parseAmount` for a value already checked as a decimal.
-pub fn amount(s: &str) -> Option<Amount> {
-    parse_amount(s).ok()
 }
 
 #[cfg(test)]

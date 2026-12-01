@@ -140,8 +140,6 @@ pub struct Ctx<'a> {
     pub input: Value,
     /// `ctx.principal`: none for a public or a service call made without one.
     pub principal: Option<&'a Principal>,
-    /// `ctx.service`: the verified calling service, if any.
-    pub service: Option<&'a str>,
     pub region: &'a str,
     /// The jurisdiction check the door runs (`checkAccess`), for a handler that reports it (`safety.regionNotice`).
     pub jurisdiction: &'a Jurisdiction,
@@ -485,11 +483,6 @@ impl BankDoor {
     /// Slice `spaces`'s wiring.
     pub fn spaces(&self) -> &crate::spaces::Wiring {
         &self.spaces
-    }
-
-    /// Slice `transfers`'s wiring.
-    pub fn transfers(&self) -> &crate::transfers::Wiring {
-        &self.transfers
     }
 
     /// Slice `earn`'s owner values, built by the binary from the environment.
@@ -1000,7 +993,6 @@ impl BankDoor {
             call,
             input,
             principal: principal.as_ref(),
-            service: service.as_deref(),
             region: &region,
             jurisdiction: &self.jurisdiction,
             now,
