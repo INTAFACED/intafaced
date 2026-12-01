@@ -515,7 +515,7 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
 
 export function Withdrawal({ context, search }: { context: WithdrawalReadContext; search: string }) {
   const { t } = withdrawalCopy.useCopy();
-  const mounted = useMounted();
+  const mounted = useMounted(true);
   const current = () => mounted.current && context.current();
   const requested = requestedWithdrawal(search);
   if (!context.current()) return <p role="status">{t('changed')}</p>;

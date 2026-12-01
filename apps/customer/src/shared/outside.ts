@@ -20,9 +20,12 @@ function useLatest<T>(value: T): RefObject<T> {
   return latest;
 }
 
-/** True from the room's first layout until it unmounts. */
-export function useMounted(): RefObject<boolean> {
-  const mounted = useRef(false);
+/**
+ * True from the room's first layout until it unmounts. With `fromFirstRender`, already true while the first render runs,
+ * for a room that checks it during render (a reply's context read in the same pass).
+ */
+export function useMounted(fromFirstRender = false): RefObject<boolean> {
+  const mounted = useRef(fromFirstRender);
   useLayoutEffect(() => {
     mounted.current = true;
     return () => {

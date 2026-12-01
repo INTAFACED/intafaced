@@ -408,7 +408,7 @@ export function MutationDialog({
   const { api, userId, session } = useSession();
   const token = session?.accessToken ?? null;
   const sending = useRef<object | null>(null);
-  const mounted = useMounted();
+  const mounted = useMounted(true);
   const body = useRef<HTMLDivElement | null>(null);
   const original = useRef({ api, userId, token, spec, context });
   const actor = useRef({ api, userId, token });

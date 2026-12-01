@@ -311,7 +311,7 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
 /** `/uc/withdraw/approvals`: the caller's own approval requests, and one request when `?requestId=` names it. */
 export function WithdrawalApprovals({ context, search }: { context: ApprovalReadContext; search: string }) {
   const { t } = approvalCopy.useCopy();
-  const mounted = useMounted();
+  const mounted = useMounted(true);
   const current = () => mounted.current && context.current();
   const requested = requestedApproval(search);
   if (!context.current()) return <p role="status">{t('changed')}</p>;

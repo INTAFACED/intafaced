@@ -40,7 +40,7 @@ function MoneyRooms({ path }: { path: string }) {
   )
     version.current = { api, userId, token, href: location.href, epoch: version.current.epoch + 1 };
   const context = version.current;
-  const mounted = useMounted();
+  const mounted = useMounted(true);
   type OpenedAction = { key: number; spec: ActionSpec; context: BankActionContext };
   const original = useRef<OpenedAction | null>(null);
   const nextAction = useRef(0);

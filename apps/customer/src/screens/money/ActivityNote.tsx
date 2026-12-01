@@ -51,7 +51,7 @@ function WordsField({ item, field, initial }: { item: ActivityItem; field: keyof
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; words: string } | null>(null);
   const attempt = useRef<{ text: string; commandId: string } | null>(null);
-  const mounted = useMounted();
+  const mounted = useMounted(true);
 
   const problem = noteProblem(text, saved);
   const shown = problem && problem !== 'unchanged' && text.length > 0 ? t(PROBLEM_KEY[problem]) : null;

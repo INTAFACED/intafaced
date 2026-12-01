@@ -261,7 +261,7 @@ export function WithdrawForm({ toWallet = false }: { toWallet?: boolean } = {}) 
   // One reference per send to an outside wallet: kept while the terms stay the same and the last answer was not definite,
   // so a retry after a lost answer resumes that withdrawal in svc-pay instead of opening a second one.
   const sendRef = useRef<{ terms: string; ref: string } | null>(openOut ? { terms: outTerms(openOut), ref: openOut.clientRef } : null);
-  const alive = useMounted();
+  const alive = useMounted(true);
   // The form looks at the clock again the moment the quote in hand expires, so confirm goes off on time.
   const quoteWait = useMemo(() => {
     if (quote.status !== 'ready') return null;

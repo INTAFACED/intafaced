@@ -594,7 +594,7 @@ const SECTIONS = [
  */
 export function WithdrawalAllowlist({ context, search }: { context: AllowlistReadContext; search: string }) {
   const { t } = allowlistCopy.useCopy();
-  const mounted = useMounted();
+  const mounted = useMounted(true);
   const current = () => mounted.current && context.current();
   const requested = requestedChange(search);
   if (!context.current()) return <p role="status">{t('changed')}</p>;
