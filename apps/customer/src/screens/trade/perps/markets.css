@@ -280,3 +280,15 @@
 .pdx-today[data-sign='down'] {
   color: var(--lit-down-text);
 }
+
+/* A phone, or a narrow window: the account key may sit mid-bar, so its panel hangs from the bar's end edge, under the
+   whole bar, and narrows to fit the window. */
+@container room (max-width: 1023px) {
+  .pdx-anchor {
+    position: static;
+  }
+  .pdx-panel {
+    inset-inline-end: 0.5rem;
+    max-inline-size: calc(100% - 1rem);
+  }
+}
