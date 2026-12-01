@@ -38,7 +38,7 @@ const publishedJur: CopyJurisdictionLaw = {
   allowedRegions: ['SG'],
 };
 
-const futureExpiry = '2026-12-01T00:00:00.000Z';
+const futureExpiry = '2099-12-01T00:00:00.000Z';
 
 function principal(overrides: Partial<Principal> = {}): Principal {
   return {
