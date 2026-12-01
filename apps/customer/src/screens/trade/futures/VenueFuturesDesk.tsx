@@ -371,7 +371,7 @@ function Contracts({
   };
   const toTicketOn = (shown: VenueMarket) => (s: 'buy' | 'sell', fill?: TicketFill) => {
     if (shown.symbol === market.symbol) return toTicket(s, fill);
-    pendingFill.current = owner && fill ? { side: s, fill } : null;
+    pendingFill.current = fill ? { side: s, fill } : null;
     setSide(s);
     choose(shown.symbol);
     if (ticketRef.current) holdInView(ticketRef.current);
@@ -460,7 +460,9 @@ function Contracts({
       {/* No wallet yet: the order form with its one step, connecting it; then the wallet. Connected: the ticket
           comes first, the wallet under it; with no live trading session on a venue a session signs, starting one
           comes first and the ticket waits for it. */}
-      {owner ? null : <TicketPreview status={status} market={market} side={side} setSide={setSide} />}
+      {owner ? null : (
+        <TicketPreview key={`p:${market.symbol}`} status={status} market={market} side={side} setSide={setSide} handle={takeTicket} />
+      )}
       {owner ? null : <WalletBar />}
       {owner && needsSession ? <VenueSessionPanel session={session} owner={owner} status={status} /> : null}
       {owner ? (
