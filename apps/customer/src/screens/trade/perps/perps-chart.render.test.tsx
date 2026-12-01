@@ -187,14 +187,48 @@ describe('the perp chart panel', () => {
     expect(byId('venue-book-tape').hidden).toBe(false);
   });
 
-  it("Long and Short only set the ticket's side: nothing goes to the venue", () => {
+  it("Long and Short only set the ticket's side and the ladder's size: nothing goes to the venue", () => {
     const l = layers();
     draw(l);
     press(byId('perps-book-long'));
     press(byId('perps-book-short'));
-    expect(l.toTicket).toHaveBeenNthCalledWith(1, 'buy');
-    expect(l.toTicket).toHaveBeenNthCalledWith(2, 'sell');
+    // The ladder's size starts at one lot of the contract (BTC-PERP's 0.01).
+    expect(l.toTicket).toHaveBeenNthCalledWith(1, 'buy', { size: '0.01' });
+    expect(l.toTicket).toHaveBeenNthCalledWith(2, 'sell', { size: '0.01' });
     expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('a picked ask fills a buy and a picked bid a sell at its price and the ladder’s size (J-charts-desk-14 #4)', () => {
+    const l = layers();
+    draw(l);
+    const prices = [...host.querySelectorAll<HTMLElement>('[data-testid="perps-book-price"]')];
+    const pick = (price: string) => prices.find((p) => p.textContent === price)!.querySelector('button')!;
+    press(pick('60,031'));
+    expect(l.toTicket).toHaveBeenLastCalledWith('buy', { price: '60031', size: '0.01' });
+    press(pick('60,029'));
+    expect(l.toTicket).toHaveBeenLastCalledWith('sell', { price: '60029', size: '0.01' });
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it('the size stepper between Long and Short steps by the lot and never below one lot', () => {
+    const l = layers();
+    draw(l);
+    const size = () => host.querySelector<HTMLInputElement>('[data-testid="perps-book-size"] input')!;
+    const step = (name: string) =>
+      [...byId('perps-book-size').querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === name)!;
+    expect(size().value).toBe('0.01');
+    press(step('Less BTC'));
+    expect(size().value).toBe('0.01');
+    press(step('More BTC'));
+    press(step('More BTC'));
+    expect(size().value).toBe('0.03');
+    press(step('Less BTC'));
+    expect(size().value).toBe('0.02');
+    // It sits between the two side keys, as the ladder's order row draws it.
+    const row = [...byId('perps-book-sides').children].map((c) => c.getAttribute('data-testid'));
+    expect(row).toEqual(['perps-book-long', 'perps-book-size', 'perps-book-short']);
+    press(host.querySelector<HTMLElement>('[data-testid="perps-book-price"] button')!);
+    expect(l.toTicket).toHaveBeenLastCalledWith('buy', { price: '60040', size: '0.02' });
   });
 
   it("shows the position's open P&L and the account's day P&L, each the venue's own", () => {
