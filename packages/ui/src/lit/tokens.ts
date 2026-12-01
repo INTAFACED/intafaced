@@ -306,7 +306,7 @@ const CENTS_LOOK = {
   raise: { 'cents-size': '0.42em', 'cents-shift': '0.95em', 'cents-tone': 'currentColor' },
   dim: { 'cents-size': '0.6em', 'cents-shift': '0', 'cents-tone': 'var(--lit-text-3)' },
 } as const;
-/** Flat near-black tiles with no lip, shadow or rim (Robinhood Legend's): Pro's panels and the markets board's. */
+/** Flat near-black tiles with no lip, shadow or rim: Pro's panels and the markets board's. */
 const TILES: Partial<RoleMap> = {
   'solid-bg': '#0D0E0E',
   'solid-bg-raised': '#151616',
@@ -632,7 +632,7 @@ const todayInLookRoles: Record<string, string> = {
  * Lime A: the owner's palette for the new perp desk (29 Nov: Desk 1 in Lime A). A role set, not a look: `renderLitCss` emits it only under
  * `[data-palette='lime-a']` inside the look, so it re-values the colour roles of that part of the page and nothing else.
  * Every role it does not name keeps Volt's value. Lime is the key (the one main action) and the gain; like Volt, the
- * accent family a link, a current step or a chart line reads is ink, so colour stays on prices (Legend's style rules).
+ * accent family a link, a current step or a chart line reads is ink, so colour stays on prices.
  * Its contrast floors on panel and raised (text 1 16.5 / 14.8, text 2 8.8 / 7.8, text 3 6.3 / 5.6, up 11.4 / 10.1,
  * down 5.9 / 5.2, text on key 11.4) are held in lit.test.ts.
  */
