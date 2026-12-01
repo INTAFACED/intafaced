@@ -184,6 +184,14 @@ describe('the ladder feeds the order form before any wallet (#12311)', () => {
     expect(summary).toContain('0.054009');
   });
 
+  it('a picked price cleared from its field is a market order again, at the best ask', () => {
+    renderFramed();
+    act(() => host.querySelector<HTMLButtonElement>('[data-testid="ladder-ask"]')!.click());
+    type('Price', '');
+    // 0.006 BTC at the best ask of 62,620: 375.72 USDC, at the 4.5 bps taker rate.
+    expect(host.querySelector('[data-testid="venue-ticket-preview-summary"]')!.textContent).toContain('375.72');
+  });
+
   it('Short carries the ladder size and the side, and no price', () => {
     renderFramed();
     act(() => host.querySelector<HTMLButtonElement>('[data-testid="ladder-short"]')!.click());
