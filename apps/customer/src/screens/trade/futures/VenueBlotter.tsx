@@ -1,4 +1,5 @@
 import { venueBound } from '@intafaced/contracts/venue-price';
+import { useBalance } from './desk-view';
 import { useMemo, useRef, useState } from 'react';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { Table, TextField, type Column } from '@intafaced/ui/lit/templates';
@@ -279,6 +280,7 @@ function PositionsTable({
   desk?: { empty: React.ReactNode };
 }) {
   const { t } = futuresVenueCopy.useCopy();
+  const shown = useBalance();
   const v = venueCopy.useCopy().t;
   const p = venueProtectCopy.useCopy().t;
   const x = exitLinesCopy.useCopy().t;
@@ -334,10 +336,10 @@ function PositionsTable({
       key: 'unrealised',
       label: t('Unrealised'),
       align: 'end',
-      cell: (row) => row.unrealisedPnl,
+      cell: (row) => shown(row.unrealisedPnl),
       cellMarks: () => ({ 'data-cell': 'unrealised' }),
     },
-    { key: 'margin', label: t('Margin'), align: 'end', cell: (row) => row.margin, cellMarks: () => ({ 'data-cell': 'margin' }) },
+    { key: 'margin', label: t('Margin'), align: 'end', cell: (row) => shown(row.margin), cellMarks: () => ({ 'data-cell': 'margin' }) },
     {
       key: 'leverage',
       label: t('Leverage'),
@@ -402,10 +404,10 @@ function PositionsTable({
                     {row.markPrice}
                   </td>
                   <td className="lt-num" data-cell="unrealised">
-                    {row.unrealisedPnl}
+                    {shown(row.unrealisedPnl)}
                   </td>
                   <td className="lt-num" data-cell="margin">
-                    {row.margin}
+                    {shown(row.margin)}
                   </td>
                   <td className="lt-num" data-cell="leverage">
                     {`${leverageTimes(row.leverageBps)}x ${t(`mode_${row.marginMode}`)}`}
@@ -575,6 +577,7 @@ function CloseControl({
 /** History: the closed positions' realised result and fees, summed from the venue's fills, then every fill. */
 function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test: boolean; desk?: { empty: React.ReactNode } }) {
   const { t } = futuresVenueCopy.useCopy();
+  const shown = useBalance();
   const v = venueCopy.useCopy().t;
   const closed: ClosedRow[] = useMemo(() => closedPositionsOf(fills?.value ?? []), [fills]);
   const sorting = useDeskSort(closed, CLOSED_SORT, Boolean(desk));
@@ -592,7 +595,7 @@ function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test:
               key: 'realised',
               label: v('Realised result'),
               align: 'end',
-              cell: (r) => r.realised,
+              cell: (r) => shown(r.realised),
               cellMarks: () => ({ 'data-cell': 'realised' }),
             },
             {
@@ -630,7 +633,7 @@ function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test:
                 <tr key={`${r.symbol}:${r.closedAt}`} data-closed={r.symbol} data-closed-at={r.closedAt}>
                   <td>{r.symbol}</td>
                   <td className="lt-num" data-cell="realised">
-                    {r.realised}
+                    {shown(r.realised)}
                   </td>
                   <td className="lt-num" data-cell="venue-fees">
                     {r.venueFee}
@@ -668,6 +671,7 @@ const SETTLEMENTS_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
  */
 function Settlements({ owner, test }: { owner: string; test: boolean }) {
   const { t } = futuresVenueCopy.useCopy();
+  const shown = useBalance();
   const venue = useVenueApi();
   const since = useMemo(() => new Date(Date.now() - SETTLEMENTS_WINDOW_MS).toISOString(), []);
   const read = useVenueRead((signal) => venue.settlements(owner, since, signal), `settlements:${owner}`, VENUE_POLL_MS);
@@ -704,7 +708,7 @@ function Settlements({ owner, test }: { owner: string; test: boolean }) {
                   {s.price}
                 </td>
                 <td className="lt-num" data-cell="realised">
-                  {s.realisedPnl}
+                  {shown(s.realisedPnl)}
                 </td>
                 <td className="lt-num" data-cell="cancelled">
                   {String(s.cancelledOrders.length)}

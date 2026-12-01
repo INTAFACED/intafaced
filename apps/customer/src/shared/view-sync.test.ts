@@ -266,3 +266,29 @@ describe('account view sync', () => {
     expect(server.record().value).toEqual({ hideBalances: true, layoutMode: 'simple' });
   });
 });
+
+describe('the desk’s display fields on the account view record', () => {
+  it('writes accessible colours and the two sounds into the record, sounds as one object, and a second device reads them back', async () => {
+    const server = accountServer({ version: 1, value: { theme: 'dark' } });
+    const laptop = device({ accessibleColours: false, soundLoading: false, soundTrading: false });
+    const view = sync(server, laptop);
+    expect(await view.pull()).toBe('synced');
+    laptop.set({ accessibleColours: true, soundTrading: true });
+    expect(await view.push()).toBe('synced');
+    expect(server.record().value).toEqual({ theme: 'dark', accessibleColours: true, sounds: { trading: true } });
+    laptop.set({ soundLoading: true });
+    expect(await view.push()).toBe('synced');
+    expect(server.record().value).toEqual({ theme: 'dark', accessibleColours: true, sounds: { trading: true, loading: true } });
+
+    const phone = device({ accessibleColours: false, soundLoading: false, soundTrading: false });
+    expect(await sync(server, phone).pull()).toBe('synced');
+    expect(phone.get()).toMatchObject({ accessibleColours: true, soundLoading: true, soundTrading: true });
+  });
+
+  it('leaves a sound the account never set as this device has it', async () => {
+    const server = accountServer({ version: 2, value: { sounds: { loading: true } } });
+    const phone = device({ soundLoading: false, soundTrading: true });
+    expect(await sync(server, phone).pull()).toBe('synced');
+    expect(phone.get()).toMatchObject({ soundLoading: true, soundTrading: true });
+  });
+});
