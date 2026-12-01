@@ -4,7 +4,7 @@ import { futuresVenueCopy } from './venue-copy';
 import { riskOf, type NetAt } from './risk-strip';
 
 /**
- * Desk A's strip at the top: open P&L, and what the positions would make or lose if every stop, or every target,
+ * Desk A's strip at the top: open P&L netted at the mark, and what the positions would make or lose if every stop, or every target,
  * filled at its trigger, after the venue's fee and ours in and out (J-derivatives-32 #1). A position with no stop is
  * named in place of a loss total, so a total never looks safer than it is.
  */
@@ -38,7 +38,7 @@ export function RiskStrip({
       <dl>
         <div>
           <dt>{t('Open result')}</dt>
-          {figure(r.open, 'venue-risk-open')}
+          {r.open === null ? unknown('venue-risk-open') : figure(r.open, 'venue-risk-open')}
         </div>
         <div>
           <dt>{t('If every stop hits')}</dt>

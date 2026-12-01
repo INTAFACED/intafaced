@@ -61,4 +61,15 @@ describe('RiskStrip', () => {
     expect(text('venue-risk-stops')).toBe('No stop on ETH-PERP');
     expect(host.textContent).toContain('After the venue’s fee and ours, in and out');
   });
+
+  it('open P&L is netted at the mark after fees, and says not known when a fee is missing (#12032)', () => {
+    act(() =>
+      root.render(
+        <RiskStrip positions={[position]} orders={[]} quote="USDC" netAt={(p, price) => str(sub(dec(net(p, price))!, dec('2.5')!))} />,
+      ),
+    );
+    expect(text('venue-risk-open')).toBe('+497.50 USDC');
+    act(() => root.render(<RiskStrip positions={[position]} orders={[]} quote="USDC" netAt={() => null} />));
+    expect(text('venue-risk-open')).toBe('Not known: a fee isn’t published');
+  });
 });
