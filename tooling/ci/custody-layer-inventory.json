@@ -145,8 +145,13 @@
     "services/svc-trade/src/futures/liquidation-planner.ts": ["futuresMarginRelease", "futuresRealizeLoss"],
     "services/svc-trade/src/futures/liquidation-tick.ts": ["futuresRealizeLoss"],
     "services/svc-trade/src/futures/maintenance-ladder.ts": ["futuresMarginRelease", "futuresRealizeLoss"],
-    "services/svc-trade/src/futures/matched-orders.ts": ["futuresOrderMarginApply", "futuresOrderMarginHold", "futuresOrderMarginRelease"],
-    "services/svc-trade/src/futures/position-service.ts": ["futuresMarginAdd", "futuresMarginLock"],
+    "services/svc-trade/src/futures/margin-recipe-calls.ts": [
+      "futuresMarginAdd",
+      "futuresMarginLock",
+      "futuresOrderMarginApply",
+      "futuresOrderMarginHold",
+      "futuresOrderMarginRelease"
+    ],
     "services/svc-trade/src/futures/profit-source.ts": ["futuresRealizeProfit"],
     "services/svc-trade/src/otc/settle.ts": ["marketMakerMakerFill", "orderHold"],
     "services/svc-trade/src/spot/fee-ifc.ts": ["feeCharge"],
