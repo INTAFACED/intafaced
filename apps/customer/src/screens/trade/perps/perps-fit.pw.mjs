@@ -118,3 +118,40 @@ test('desk at 1440x900: each preset draws its panels inside the window, none on 
       await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${preset.tab.toLowerCase().replace(/ /g, '-')}-1440.png` });
   }
 });
+
+// A 390 px phone: the layout strip shows all it holds. Every tab, its menu key and + lie wholly inside the strip
+// and the window, so nothing is cut off or hidden past the edge with no sign that more is there.
+test('desk at 390x844: every layout tab, its menu key and + show whole, none past the strip or the window', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+  const layouts = page.getByRole('navigation', { name: 'Layouts' });
+  await expect(layouts.getByRole('button', { name: 'Two charts', exact: true })).toBeAttached();
+  const fit = await layouts.evaluate((strip) => {
+    const s = strip.getBoundingClientRect();
+    return {
+      scrolls: strip.scrollWidth - strip.clientWidth,
+      keys: [...strip.querySelectorAll('button')].map((key) => {
+        const b = key.getBoundingClientRect();
+        return {
+          name: key.getAttribute('aria-label') ?? key.textContent,
+          start: b.left - Math.max(s.left, 0),
+          end: Math.min(s.right, innerWidth) - b.right,
+        };
+      }),
+    };
+  });
+  // Three tabs, each with its menu key, and +.
+  expect(fit.keys.length, JSON.stringify(fit)).toBe(7);
+  expect(fit.scrolls, JSON.stringify(fit)).toBeLessThanOrEqual(0);
+  for (const key of fit.keys) {
+    expect(key.start, key.name).toBeGreaterThanOrEqual(-0.5);
+    expect(key.end, key.name).toBeGreaterThanOrEqual(-0.5);
+  }
+});
