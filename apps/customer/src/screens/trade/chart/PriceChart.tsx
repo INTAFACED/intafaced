@@ -98,7 +98,18 @@ export interface PriceChartProps {
   fills: readonly FillMark[];
   /** IANA zone, or undefined for the device's own. Times on the axis and legend follow the person's setting. */
   timeZone: string | undefined;
-  labels: { buy: string; sell: string; open: string; high: string; low: string; close: string; change: string; chart: string };
+  labels: {
+    buy: string;
+    sell: string;
+    open: string;
+    high: string;
+    low: string;
+    close: string;
+    change: string;
+    /** The readout's volume word, before the candle's volume. */
+    volume: string;
+    chart: string;
+  };
   /**
    * Hands the chart to what draws on it from outside (the venue desk's orders on the chart, J-charts-desk-15) once its
    * main series is ready, again when that series is recreated, and null when the chart goes.
@@ -370,6 +381,9 @@ export function PriceChart({ candles, mode, interval, resetKey, tickSize, orderL
             </span>
             <span data-testid="pc-ohlc">
               {labels.close} <b>{legend.close}</b>
+            </span>
+            <span data-testid="pc-volume">
+              {labels.volume} <b>{legend.volume}</b>
             </span>
             <span className="lt-signed" data-direction={legend.direction}>
               {labels.change} {legend.change}
