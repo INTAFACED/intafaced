@@ -206,6 +206,8 @@ type Query = {
   venueId?: string;
   side?: string;
   asset?: string;
+  /** Issue #11991: the range an account history is read over (day, week, month or all). */
+  range?: string;
 };
 
 /** The request's Idempotency-Key header, or undefined when it has none. */
@@ -861,6 +863,21 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       await deps.marginSamples?.keep(a, read);
       return read;
     },
+    // Issue #11991: the account's value and P&L over one range, as the venue reports them, for the perp desk's account chip;
+    // a venue that publishes none refuses not_offered.
+    '/api/v1/venue/account-history': async (d, q, { account: a }) => {
+      const range = q.range;
+      if (range !== 'day' && range !== 'week' && range !== 'month' && range !== 'all')
+        throw new VenueWireError('range is day, week, month or all');
+      const venue = await d.venue();
+      if (!venue.accountHistory)
+        throw new VenueRefusalError({
+          venueId: venue.venue.id,
+          code: 'not_offered',
+          detail: `${venue.venue.displayName} publishes no account value history`,
+        });
+      return venue.accountHistory(a, range);
+    },
     // J-derivatives-29 #1 #9 #11: the account's mode, its spot and perps balances in standard mode, and the day's action
     // count, as the venue reports them; a venue that reads none refuses not_offered, and the app says "not known".
     '/api/v1/venue/account-mode': async (d, _q, { account: a }) => {
@@ -1030,6 +1047,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     '/api/v1/venue/leverage-change',
     '/api/v1/venue/isolated-margin',
     '/api/v1/venue/account-summary',
+    '/api/v1/venue/account-history',
     '/api/v1/venue/account-mode',
     '/api/v1/venue/position-mode',
     '/api/v1/venue/vault-holdings',
