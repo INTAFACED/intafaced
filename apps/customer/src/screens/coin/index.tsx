@@ -1,5 +1,6 @@
 // volt-room: /coin/:asset
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useWhenSet } from '../../shared/outside';
 import { MonitorTemplate, RoomBar, Skeleton } from '@intafaced/ui/lit/templates';
 import type { RoomState } from '@intafaced/ui/lit/templates';
 import type { ScreenProps } from '../../app/screen-types';
@@ -55,9 +56,7 @@ export default function CoinScreen({ params }: ScreenProps) {
   // Unknown asset in the address: back to the markets list (UI-SPEC 5.5). A coin the person holds is known even with no
   // market, so the portfolio is waited for first.
   const unknown = !ASSET.test(asset) || (settled && !listed && portfolio.status !== 'loading' && !held);
-  useEffect(() => {
-    if (unknown) navigate('/trade', true);
-  }, [unknown]);
+  useWhenSet(unknown ? '/trade' : null, (to) => navigate(to, true));
 
   if (unknown) return null;
   if (markets.status === 'error' || markets.status === 'refused')

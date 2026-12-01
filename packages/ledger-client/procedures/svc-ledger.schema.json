@@ -3666,6 +3666,48 @@
             "properties": {
               "recipe": {
                 "type": "string",
+                "const": "orderHoldRelease"
+              },
+              "input": {
+                "type": "object",
+                "properties": {
+                  "orderId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "userId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "assetId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  },
+                  "sequence": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  }
+                },
+                "required": ["orderId", "userId", "assetId", "amount", "sequence"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["recipe", "input"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "recipe": {
+                "type": "string",
                 "const": "marketMakerOrderHold"
               },
               "input": {
@@ -4914,6 +4956,19 @@
         {
           "verdict": "accept",
           "input": {
+            "recipe": "orderHoldRelease",
+            "input": {
+              "orderId": "0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d",
+              "userId": "11111111-1111-4111-8111-111111111111",
+              "assetId": "USDT",
+              "amount": "100",
+              "sequence": 0
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
             "recipe": "marketMakerOrderHold",
             "input": {
               "orderId": "1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d",
@@ -4979,6 +5034,18 @@
             "recipe": "orderHold",
             "input": {
               "orderId": "order-1",
+              "userId": "11111111-1111-4111-8111-111111111111",
+              "assetId": "USDT",
+              "amount": "100"
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "orderHoldRelease",
+            "input": {
+              "orderId": "0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d",
               "userId": "11111111-1111-4111-8111-111111111111",
               "assetId": "USDT",
               "amount": "100"

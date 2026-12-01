@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { ApiResult } from '../../../shared/api';
 import { useBackoffPoll } from '../../../shared/backoff-poll';
 
 /**
  * Reads `load` now and every `everyMs` while mounted, keeping the last good answer on screen between reads (a list that
  * blinks empty on every refresh would make its counts jump). `failure` is the last read's refusal, cleared by a good one.
- * A load that answers null means there is nothing to read yet (no wallet), and clears the data.
+ * A load that answers null means there is nothing to read yet (no wallet), and clears the data. The reply and its `reload`
+ * stay the same object until a read changes them, so a caller may memo on the reply itself.
  */
 export function usePolled<T>(load: (signal: AbortSignal) => Promise<ApiResult<T> | null>, key: string, everyMs: number) {
   const [state, setState] = useState<{ key: string; data: T | null; failure: Extract<ApiResult<T>, { ok: false }> | null }>({
@@ -29,6 +30,8 @@ export function usePolled<T>(load: (signal: AbortSignal) => Promise<ApiResult<T>
     },
     () => everyMs,
   );
-  const current = state.key === key ? state : { data: null, failure: null };
-  return { data: current.data, failure: current.failure, reload: () => setRevision((value) => value + 1) };
+  const data = state.key === key ? state.data : null;
+  const failure = state.key === key ? state.failure : null;
+  const reload = useCallback(() => setRevision((value) => value + 1), []);
+  return useMemo(() => ({ data, failure, reload }), [data, failure, reload]);
 }

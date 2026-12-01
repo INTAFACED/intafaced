@@ -29,6 +29,7 @@ import type { Market } from '../spot/types.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from '../spot/testing.js';
 import { tradeServiceSource } from '../spot/trade-service/source.testkit.js';
 import { withNativeQtyUpAmend } from '../spot/qty-up-amend.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 // The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withPreTradeCreditPlace, withNativeQtyUpAmend);
@@ -155,7 +156,7 @@ describe('owner pre-trade limits (#4725, PG-hard)', () => {
     bus = new MemoryEventBus('svc-trade');
     matching = new StubMatching();
     marks = memoryMarkBook();
-    trade = new LayeredTradeService(sql, ledger, matching, new StubPerks(), bus, {
+    trade = new LayeredTradeService(sql, tradeLedgerOver(ledger), matching, new StubPerks(), bus, {
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
       marketSlippageCapBps: 150,
@@ -295,7 +296,7 @@ describe('owner pre-trade limits (#4725, PG-hard)', () => {
       // A TWAP child is an ordinary order: a slice over TRADE_MAX_ORDER is refused at the same door, before any
       // hold or submit; a slice inside it is placed. Replacements and reduce-only are driven below.
       // The same service, with the bot verification gate off: this test is about the order limit, not bot access.
-      const algoTrade = new TradeService(sql, ledger, matching, new StubPerks(), bus, {
+      const algoTrade = new TradeService(sql, tradeLedgerOver(ledger), matching, new StubPerks(), bus, {
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
         marketSlippageCapBps: 150,

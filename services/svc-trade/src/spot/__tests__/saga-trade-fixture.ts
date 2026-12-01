@@ -18,6 +18,7 @@ import type { TradeService as ProductionTradeService, TradeServiceOptions } from
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks } from '../testing.js';
 import type { Market } from '../types.js';
 import type { OwnerFeeSchedule } from '../fee-schedule.js';
+import { tradeLedgerOver } from '../../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', '..', 'drizzle');
@@ -57,7 +58,7 @@ export function tradeOverLayered(
 ): typeof tradeOver {
   const Layered = layeredTradeService(...layers);
   return (db, ledger, matching, feeSchedule = PUBLISHED_TEST_FEE_SCHEDULE, options = {}) =>
-    new Layered(db.sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    new Layered(db.sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
       marketSlippageCapBps: 150,

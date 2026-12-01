@@ -1,5 +1,6 @@
 // volt-room: /money/activity/:id
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useWhenSet } from '../../../shared/outside';
 import { ArrowLeft, Check, Copy } from 'lucide-react';
 import { Amount, Button, StateBlock } from '@intafaced/ui/lit';
 import { KeyValue, RecordListTemplate, Skeleton, type KeyValueRow, type RoomState } from '@intafaced/ui/lit/templates';
@@ -81,11 +82,11 @@ export default function ActivityDetail({ rawId }: { rawId: string }) {
   const group = feed ? findGroup(feed.items, id) : null;
 
   // The service has no "get one" call, so look back through the history until it turns up, within a bound.
-  useEffect(() => {
-    if (!feed || group || !feed.hasMore || feed.loadingMore || feed.moreFailed || pages.current >= DETAIL_MAX_PAGES) return;
+  useWhenSet(feed, (feed) => {
+    if (group || !feed.hasMore || feed.loadingMore || feed.moreFailed || pages.current >= DETAIL_MAX_PAGES) return;
     pages.current += 1;
     feed.loadMore();
-  }, [feed, group]);
+  });
 
   const back = (
     <a

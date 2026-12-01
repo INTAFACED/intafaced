@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { held, useResource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import { type LineTotal } from '../contracts';
 import { LineTotals } from '../LineTotals';
@@ -21,23 +21,13 @@ export function PeriodTotals({ filters }: { filters: ActivityFilters }) {
   const ok = start !== null && endDay !== null && rangeProblem(filters, timeZone) === null;
   const from = ok ? new Date(start).toISOString() : null;
   const to = ok ? new Date(endDay + DAY - 1).toISOString() : null;
-  const [totals, setTotals] = useState<readonly LineTotal[] | null>(null);
-  const [refused, setRefused] = useState<{ code: string | null; message: string } | null>(null);
-
-  useEffect(() => {
-    setTotals(null);
-    setRefused(null);
-    if (!from || !to) return;
-    let live = true;
-    void api.call(BANK_STATEMENTS_TOTALS, { from, to }).then((result) => {
-      if (!live) return;
-      if (result.ok) setTotals(result.data.totals);
-      else setRefused({ code: result.code ?? null, message: result.message });
-    });
-    return () => {
-      live = false;
-    };
-  }, [api, from, to]);
+  const read = useResource(
+    () => (from && to ? api.call(BANK_STATEMENTS_TOTALS, { from, to }) : held<never>()),
+    `period-totals:${from}:${to}`,
+  );
+  const totals: readonly LineTotal[] | null = read.resource.status === 'ready' ? read.resource.data.totals : null;
+  const refused =
+    read.resource.status === 'failed' ? { code: read.resource.failure.code ?? null, message: read.resource.failure.message } : null;
 
   // A refusal (too many lines, the read unavailable) is shown with its code, never dropped.
   if (refused)

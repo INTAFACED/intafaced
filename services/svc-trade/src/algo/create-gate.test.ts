@@ -39,6 +39,7 @@ import { withinPriceBand } from './mark-gate.js';
 import { withBracketPlace } from '../spot/bracket-place.js';
 import { withOcoPlace } from '../spot/oco-place.js';
 import { layered } from '../layered.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 // The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layered(TradeService, withBracketPlace, withOcoPlace);
@@ -82,7 +83,7 @@ describe('algo.createTwap creation gate (isolated PostgreSQL)', () => {
       },
     };
     const controls = new TradingControls(db.sql, { check: async () => 'enabled' }, identity);
-    return new LayeredTradeService(db.sql, ledger, matching, perks, new MemoryEventBus('svc-trade'), {
+    return new LayeredTradeService(db.sql, tradeLedgerOver(ledger), matching, perks, new MemoryEventBus('svc-trade'), {
       emailProof: new StubEmailProof(),
       accountAdmission: controls,
       marketLifecycle: READY_MARKET_LIFECYCLE,

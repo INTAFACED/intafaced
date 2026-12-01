@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useChartCandles, type Candle, type Loadable } from './deps';
 import { candleLadder, type RangeSpec } from './ranges';
 
@@ -18,8 +18,6 @@ export function useRangeCandles(
   const spec = ladder[index]!;
   const loaded = useChartCandles(symbol, spec.interval, spec.limit);
   const thin = loaded.status === 'ready' && loaded.data.length < 2 && index < ladder.length - 1;
-  useEffect(() => {
-    if (thin) setStep({ key, index: index + 1 });
-  }, [thin, key, index]);
+  if (thin) setStep({ key, index: index + 1 });
   return { candles: thin ? { status: 'loading' } : loaded, interval: spec.interval, limit: spec.limit };
 }

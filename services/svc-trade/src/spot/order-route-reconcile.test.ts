@@ -21,6 +21,7 @@ import { HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS } from './hold-outcome.js';
 import type { Market } from './types.js';
 import { orderIdFor } from './ids.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 /**
  * CX-9 reconcile — Plan P1-5.
@@ -151,7 +152,7 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
     bus = new MemoryEventBus('svc-trade');
     matching = new StubMatching();
     perks = new StubPerks();
-    trade = new TradeService(sql, ledger, matching, perks, bus, {
+    trade = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
@@ -256,7 +257,7 @@ describe('svc-trade order-route-reconcile (H8a PG-hard)', () => {
         getTx: (id) => ledger.getTx(id),
         getTxByKey: (key) => ledger.getTxByKey(key),
       };
-      const svc = new TradeService(sql, wrapped, matching, perks, bus, {
+      const svc = new TradeService(sql, tradeLedgerOver(wrapped), matching, perks, bus, {
         feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,

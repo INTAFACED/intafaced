@@ -1,5 +1,8 @@
 // volt-room: /money/activity
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useRestart } from '../../../shared/chart-binding';
+import { useWhenSet } from '../../../shared/outside';
+import { useDebouncedValue } from '../../../shared/use-debounced';
 import {
   ArrowDownLeft,
   ArrowDownToLine,
@@ -321,8 +324,7 @@ function ExportButton({ feed, rows, copy, sort }: { feed: ActivityFeed; rows: Ac
     }
   }
 
-  useEffect(() => {
-    if (state !== 'loading') return;
+  useWhenSet(state === 'loading' ? feed : null, (feed) => {
     if (feed.moreFailed) {
       setState('failed');
       return;
@@ -338,7 +340,7 @@ function ExportButton({ feed, rows, copy, sort }: { feed: ActivityFeed; rows: Ac
       return;
     }
     download();
-  }, [state, feed]);
+  });
 
   return (
     <div className="lt-row">
@@ -529,15 +531,20 @@ function Body({
   const everyLine = tab === 'all' || tab === 'ledger';
 
   // The server has no kind filter, so a narrow tab may be thin: look further back a few pages, then ask.
-  useEffect(() => {
+  const [narrowed, setNarrowed] = useState({ tab, asset, filters });
+  if (narrowed.tab !== tab || narrowed.asset !== asset || narrowed.filters !== filters) {
+    setNarrowed({ tab, asset, filters });
     pages.current = 0;
-  }, [tab, asset, filters]);
-  useEffect(() => {
+  }
+  const lookedFor = useRef(0);
+  useWhenSet(useRestart([tab, everyLine, asset, filtered, rows.length, feed]), (generation) => {
+    if (lookedFor.current === generation) return;
+    lookedFor.current = generation;
     if ((everyLine && !asset && !filtered) || !feed.hasMore || feed.loadingMore || feed.moreFailed) return;
     if (rows.length >= WANT_ROWS || pages.current >= AUTO_PAGES) return;
     pages.current += 1;
     feed.loadMore();
-  }, [tab, everyLine, asset, filtered, rows.length, feed]);
+  });
 
   const searching =
     (!everyLine || asset !== null || filtered) && rows.length === 0 && feed.hasMore && pages.current < AUTO_PAGES && !feed.moreFailed;
@@ -714,11 +721,7 @@ function LedgerTabs({
   filters: ActivityFilters;
 }) {
   // Typing an address asks the bank only once the person pauses.
-  const [address, setAddress] = useState(filters.address);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setAddress(filters.address), 400);
-    return () => window.clearTimeout(timer);
-  }, [filters.address]);
+  const address = useDebouncedValue(filters.address, 400);
   const asked = serverOptions({ ...filters, address });
   const activity = useActivity(asked);
   return (

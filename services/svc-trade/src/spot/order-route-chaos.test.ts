@@ -23,6 +23,7 @@ import {
   PUBLISHED_TEST_FEE_SCHEDULE,
 } from './testing.js';
 import type { MarketLifecyclePort } from '../market-lifecycle.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 /**
  * Order-route chaos spine (Spec CX-7 · Plan P1-1 / P1-4 · Architect Seam B1).
@@ -166,7 +167,7 @@ describe('svc-trade order-route-chaos (H8a PG-hard)', () => {
     bus = new MemoryEventBus('svc-trade');
     matching = new StubMatching();
     perks = new StubPerks();
-    trade = new TradeService(sql, ledger, matching, perks, bus, {
+    trade = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
@@ -230,7 +231,7 @@ describe('svc-trade order-route-chaos (H8a PG-hard)', () => {
           return READY_MARKET_LIFECYCLE.admit(snapshot, action);
         },
       };
-      const service = new TradeService(sql, ledger, submitUnknown, perks, bus, {
+      const service = new TradeService(sql, tradeLedgerOver(ledger), submitUnknown, perks, bus, {
         feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
         marketLifecycle: countedLifecycle,
         spotEnabled: true,
@@ -262,7 +263,7 @@ describe('svc-trade order-route-chaos (H8a PG-hard)', () => {
       await fund(ALICE, 'USDT', '1000');
       const open = await rest(ALICE, btcusdt, 'buy', '2', '100', 'chaos-f4-cancel-timeout');
       const cancelTimeout = new CancelTimeoutMatching();
-      const recovery = new TradeService(sql, ledger, cancelTimeout, perks, bus, {
+      const recovery = new TradeService(sql, tradeLedgerOver(ledger), cancelTimeout, perks, bus, {
         feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
@@ -338,7 +339,7 @@ describe('svc-trade order-route-chaos (H8a PG-hard)', () => {
   describe('chaos F4 — matching transport fail after hold', () => {
     it('order stays open with hold; cancel recovers full funds', async () => {
       const submitUnknown = new SubmitUnknownThenAbsentMatching();
-      const service = new TradeService(sql, ledger, submitUnknown, perks, bus, {
+      const service = new TradeService(sql, tradeLedgerOver(ledger), submitUnknown, perks, bus, {
         feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
@@ -420,7 +421,7 @@ describe('svc-trade order-route-chaos (H8a PG-hard)', () => {
 
     it('matching 200 then death before fill/ack: orderHold stays; retry does not double-hold', async () => {
       const dying = new SubmitAcceptedThenDieMatching();
-      const service = new TradeService(sql, ledger, dying, perks, bus, {
+      const service = new TradeService(sql, tradeLedgerOver(ledger), dying, perks, bus, {
         feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
@@ -466,7 +467,7 @@ describe('svc-trade order-route-chaos (H8a PG-hard)', () => {
 
     it('matching 200 retry duplicate_order_id does not release the hold', async () => {
       const dup = new DuplicateOrderIdMatching();
-      const service = new TradeService(sql, ledger, dup, perks, bus, {
+      const service = new TradeService(sql, tradeLedgerOver(ledger), dup, perks, bus, {
         feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
         marketLifecycle: READY_MARKET_LIFECYCLE,
         spotEnabled: true,
@@ -552,7 +553,10 @@ describe('svc-trade order-route-chaos (H8a PG-hard)', () => {
       expect(open.status).toBe('open');
       expect(await held(ALICE, 'USDT')).toBe('200');
 
-      const killed = new TradeService(sql, ledger, matching, perks, bus, { feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE, spotEnabled: false });
+      const killed = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
+        feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
+        spotEnabled: false,
+      });
 
       await expect(
         killed.placeOrder(principalFor(ALICE), {

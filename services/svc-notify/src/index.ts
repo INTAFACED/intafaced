@@ -75,6 +75,7 @@ import {
   type AlertWebhookPolicy,
 } from './alerts/webhook.js';
 import { createTradeHttpMarkSource } from './alerts/trade-http-mark.js';
+import { createVenueHttpMarkSource, darkVenueMarks } from './alerts/venue-http-mark.js';
 import { createDarkWhaleMarkSource, createTradeHttpWhaleMarkSource, parseWhaleFlowAllowlist } from './alerts/whale-mark.js';
 import { ALERT_KIND_UNPUBLISHED, UNPUBLISHED_ALERT_KINDS, type MarkSource } from './alerts/types.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
@@ -170,6 +171,11 @@ await sql`SELECT changelog FROM notify.notices LIMIT 1`.catch(() => {
 });
 await sql`SELECT audience FROM notify.notices LIMIT 1`.catch(() => {
   throw new Error('notify.notices has no audience column — run migration 0034_notify_notice_audiences before starting svc-notify');
+});
+await sql`SELECT market_kind FROM notify.price_alerts LIMIT 1`.catch(() => {
+  throw new Error(
+    'notify.price_alerts has no market_kind column — run migration 20261201025955_notify_alert_venue_market before starting svc-notify',
+  );
 });
 await sql`SELECT webhook_url FROM notify.price_alerts LIMIT 1`.catch(() => {
   throw new Error(
@@ -398,6 +404,7 @@ const alerts = new AlertService(
   new PostgresAlertTriggerLog(sql),
   { webhooks: alertWebhooks, policy: webhookPolicy },
 );
+alerts.attachVenueMarks(env.TRADE_URL ? createVenueHttpMarkSource({ baseUrl: env.TRADE_URL }) : darkVenueMarks);
 /**
  * Watchlist alerts (J-charts-desk-09 #7): the person's lists come from identity (`preferences.watchlistsFor`, svc-notify only),
  * and the listed markets from the same trade market list the marks read. A blank IDENTITY_URL or service secret leaves the

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { BANK_CARDS_THREE_DS_ANSWER } from '@intafaced/contracts/bank-cards-procedures';
 import { BANK_CARDS_FRAUD_REPORT } from '@intafaced/contracts/bank-cards-procedures';
 import { BANK_CARDS_FRAUD_LIST } from '@intafaced/contracts/bank-cards-procedures';
@@ -169,7 +169,11 @@ export function CardFraudPanel({ card }: { card: CardRecord }) {
   const [failure, setFailure] = useState<Failed | null>(null);
   const [locked, setLocked] = useState(false);
   // A report locks the card here at once; once the card's own status is read again, that status speaks instead.
-  useEffect(() => setLocked(false), [card.status]);
+  const [statusSeen, setStatusSeen] = useState(card.status);
+  if (card.status !== statusSeen) {
+    setStatusSeen(card.status);
+    setLocked(false);
+  }
 
   async function report(authorizationId: string) {
     setBusy(true);

@@ -43,6 +43,7 @@ import {
 import type { TwapParent } from './types.js';
 import { withBracketPlace } from '../spot/bracket-place.js';
 import { withOcoPlace } from '../spot/oco-place.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 // The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withBracketPlace, withOcoPlace);
@@ -145,13 +146,20 @@ describe('algo.result and scheduler honesty (shared test postgres)', () => {
       TRUNCATE trade.algo_scheduler_heartbeat, trade.fills, trade.orders, trade.algo_parents, trade.markets
       RESTART IDENTITY CASCADE
     `;
-    trade = new LayeredTradeService(sql, new MemoryLedger(), new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
-      feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-      marketLifecycle: READY_MARKET_LIFECYCLE,
-      spotEnabled: true,
-      marketSlippageCapBps: 200,
-      algoJobsEnabled: false,
-    });
+    trade = new LayeredTradeService(
+      sql,
+      tradeLedgerOver(new MemoryLedger()),
+      new StubMatching(),
+      new StubPerks(),
+      new MemoryEventBus('svc-trade'),
+      {
+        feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
+        marketLifecycle: READY_MARKET_LIFECYCLE,
+        spotEnabled: true,
+        marketSlippageCapBps: 200,
+        algoJobsEnabled: false,
+      },
+    );
     const market = await trade.listMarket({
       symbol: 'BTC/USDT',
       baseAsset: 'BTC',
@@ -530,13 +538,20 @@ describe('algo.result and scheduler honesty (shared test postgres)', () => {
 });
 
 function serviceAt(sql: Sql, now: Date, intervalMs: number): TradeService {
-  return new LayeredTradeService(sql, new MemoryLedger(), new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
-    feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-    marketLifecycle: READY_MARKET_LIFECYCLE,
-    algoJobsEnabled: true,
-    algoJobsIntervalMs: intervalMs,
-    now: () => now,
-  });
+  return new LayeredTradeService(
+    sql,
+    tradeLedgerOver(new MemoryLedger()),
+    new StubMatching(),
+    new StubPerks(),
+    new MemoryEventBus('svc-trade'),
+    {
+      feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
+      marketLifecycle: READY_MARKET_LIFECYCLE,
+      algoJobsEnabled: true,
+      algoJobsIntervalMs: intervalMs,
+      now: () => now,
+    },
+  );
 }
 
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-trade' });

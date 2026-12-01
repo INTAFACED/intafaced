@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useRef, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { WORK_LIST_CAP_UNSET, type WorkItem, type WorkItemKind, type WorkItemSource } from '@intafaced/contracts/home-work-items';
 import { dayTime } from './clock';
@@ -9,6 +9,7 @@ import { Amount, Ghost, StateBlock, StatusTag } from './volt-parts';
 import { HOME_CONFIG_UNWIRED, needsYouShown, ratioPercent, rowsShown, type NeedsYouShown, type WorkList as List } from './work-list';
 import { useWorkList } from './work-list-data';
 import { usePreferences } from '../../shared/preferences';
+import { useWhenSet } from '../../shared/outside';
 
 /** The owners' copy keys Home words. A key this build does not know falls back to its kind's own words. */
 const TITLE = {
@@ -43,10 +44,24 @@ const SEVERITY = {
 } as const;
 
 /**
+ * What "Needs you" shows, for a page that draws it while `shown`: the list's last report, and `null` from the render it
+ * leaves the page, so the inbox carries every notice again and a list drawn anew starts from nothing.
+ */
+export function useNeedsYou(shown: boolean): [NeedsYouShown | null, (next: NeedsYouShown | null) => void] {
+  const [needsYou, setNeedsYou] = useState<NeedsYouShown | null>(null);
+  const [wasShown, setWasShown] = useState(shown);
+  if (shown !== wasShown) {
+    setWasShown(shown);
+    setNeedsYou(null);
+  }
+  return [shown ? needsYou : null, setNeedsYou];
+}
+
+/**
  * "Needs you" (HM-dashboard-03): what needs the person now, each row from its owner's record and opening the owner's
  * room. With the owner values blank the list is refused with its code; an owner that has not answered is named, so an
- * empty list never claims "nothing needs you" on a missing answer. `onShown` hears what the list shows (and `null` once
- * it leaves the page), so Home's inbox does not show a notice a second time that an item here already carries.
+ * empty list never claims "nothing needs you" on a missing answer. `onShown` hears what the list shows (the page that
+ * draws it reads `null` once it leaves: `useNeedsYou`), so Home's inbox does not show a notice a second time that an item here already carries.
  */
 export function WorkList({
   hidden,
@@ -62,19 +77,15 @@ export function WorkList({
 }) {
   const { t } = homeCopy.useCopy();
   const { list, retry } = useWorkList();
-  const report = useRef(onShown);
-  report.current = onShown;
   // Once it has settled, a re-read (Try again) keeps reporting the last answer, so the inbox row does not blink.
   const settledOnce = useRef(false);
   const shownKey = list.state === 'ready' ? `ready:${list.items.map((item) => item.id).join('|')}` : list.state;
-  useEffect(() => {
+  // Reported again only when what is shown changes, not on every render.
+  useWhenSet(shownKey, () => {
     if (list.state === 'loading' && settledOnce.current) return;
     if (list.state !== 'loading') settledOnce.current = true;
-    report.current?.(needsYouShown(list));
-    // Reported again only when what is shown changes, not on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shownKey]);
-  useEffect(() => () => report.current?.(null), []);
+    onShown?.(needsYouShown(list));
+  });
   return (
     <section data-testid={testId} className="lt-stack" aria-labelledby="home-work-title">
       <h2 id="home-work-title" data-sr-only={quietTitle ? '' : undefined}>

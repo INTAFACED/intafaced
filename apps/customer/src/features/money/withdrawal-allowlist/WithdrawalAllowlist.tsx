@@ -1,5 +1,6 @@
 // volt-room: /uc/withdraw/allowlist
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { useMounted } from '../../../shared/outside';
 import { Button, Checkbox, EmptyState, Field, Select } from '@intafaced/ui/lit';
 import { SettingsTemplate, type RoomState } from '@intafaced/ui/lit/templates';
 import type { ApiResult } from '../../../shared/api';
@@ -593,13 +594,7 @@ const SECTIONS = [
  */
 export function WithdrawalAllowlist({ context, search }: { context: AllowlistReadContext; search: string }) {
   const { t } = allowlistCopy.useCopy();
-  const mounted = useRef(true);
-  useLayoutEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted(true);
   const current = () => mounted.current && context.current();
   const requested = requestedChange(search);
   if (!context.current()) return <p role="status">{t('changed')}</p>;

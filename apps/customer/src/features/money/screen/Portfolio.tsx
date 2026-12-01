@@ -1,4 +1,5 @@
-import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useContext, useMemo, useState, type ReactNode } from 'react';
+import { useEventListener, useWhenSet } from '../../../shared/outside';
 import { Eye, EyeOff } from 'lucide-react';
 import { AssetIcon, Button, EmptyState, Fold, RefusalBox, Select } from '@intafaced/ui/lit';
 import { AllocationBar } from './allocation-chart';
@@ -554,16 +555,12 @@ export default function Portfolio() {
   const cryptoRows = useMemo(() => view?.rows.filter((row) => row.class === 'crypto') ?? [], [view]);
 
   // `/money#cash` and `/money#crypto` scroll to their card once the cards exist.
-  useEffect(() => {
-    if (!view) return;
-    const scroll = () => {
-      const id = decodeURIComponent(location.hash.slice(1));
-      if (id) document.getElementById(id)?.scrollIntoView({ block: 'start' });
-    };
-    scroll();
-    window.addEventListener('hashchange', scroll);
-    return () => window.removeEventListener('hashchange', scroll);
-  }, [view !== null]);
+  const scrollToCard = () => {
+    const id = decodeURIComponent(location.hash.slice(1));
+    if (id) document.getElementById(id)?.scrollIntoView({ block: 'start' });
+  };
+  useWhenSet(view ? 'cards' : null, scrollToCard);
+  useEventListener(view ? window : null, 'hashchange', scrollToCard);
 
   const spaces = useMemo(() => spacesFor(accounts, view?.source ?? 'server'), [accounts, view?.source]);
   const heldAccounts = useMemo(

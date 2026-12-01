@@ -7,24 +7,19 @@ import '../../../../app/redesign.css';
 import '../../../../app/shell.css';
 import '../../../../app/lit-look-styles';
 import './harness-tokens.css';
-import { StrictMode, useEffect, type ReactNode } from 'react';
+import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HideBalancesProvider, TooltipProvider } from '@intafaced/ui';
 import { SessionProvider, useSession } from '../../../session';
 import { usePreferences } from '../../../../shared/preferences';
+import { useHarnessSignIn } from '../../../../shared/harness-sign-in';
 import { useLocation } from '../../../../app/location';
 import Money from '../index';
 
 // Fake sign-in for the test only: a made-up user id and token, never a real credential.
 function SignedIn({ children }: { children: ReactNode }) {
   const { session, commit } = useSession();
-  useEffect(() => {
-    commit({
-      accessToken: 'harness-token',
-      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-      userId: '00000000-0000-4000-8000-000000000001',
-    });
-  }, []);
+  useHarnessSignIn(commit);
   return session ? <>{children}</> : null;
 }
 

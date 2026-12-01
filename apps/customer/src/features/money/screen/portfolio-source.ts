@@ -8,7 +8,8 @@
  * Each row of the result says which one it came from (`source`).
  */
 import { BANK_SPACES_LIST } from '@intafaced/contracts/bank-spaces-list';
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
+import { useRefreshOnOpen } from '../../../data/refresh-on-open';
 import { breakdownSchema } from '@intafaced/contracts/bank-portfolio-reads';
 import type { z } from 'zod';
 import { classOf, useDataEnv, useSource, type Decimal, type Holding, type Loadable, type PortfolioSummary } from '../../../data';
@@ -437,9 +438,7 @@ export function breakdownFetcher(env: DataEnv): Fetcher<Record<string, LockSplit
 export function useLockSplits(enabled: boolean): Loadable<Record<string, LockSplit>> {
   const env = useDataEnv();
   // Same as the balance: a value up to 15 s old could still list the hold of an order cancelled a moment ago.
-  useEffect(() => {
-    if (enabled && env.userId) env.poller.refresh(`bank-balance-breakdown:${env.userId}`);
-  }, [enabled, env]);
+  useRefreshOnOpen(env, enabled && env.userId ? `bank-balance-breakdown:${env.userId}` : null);
   return useSource(
     useMemo(
       () =>
@@ -461,9 +460,7 @@ export function useAssetBalances(enabled: boolean): Loadable<Record<string, Bala
   const env = useDataEnv();
   // The poller may hold a value up to 15 s old from another screen (the desk polls the same key). Money asks for a fresh
   // one when it opens, so "In orders" never shows money from an order that was cancelled a moment ago.
-  useEffect(() => {
-    if (enabled && env.userId) env.poller.refresh(`balance:${env.userId}`);
-  }, [enabled, env]);
+  useRefreshOnOpen(env, enabled && env.userId ? `balance:${env.userId}` : null);
   return useSource(
     useMemo(
       () =>
