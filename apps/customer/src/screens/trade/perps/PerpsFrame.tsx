@@ -1,5 +1,5 @@
 import { useCallback, useId, useRef, useState, useSyncExternalStore } from 'react';
-import { Bell, BellPlus, LayoutTemplate, Maximize, Minimize, Plus, Settings, UserRound } from 'lucide-react';
+import { Bell, BellPlus, LayoutTemplate, Maximize, Minimize, Plus, UserRound } from 'lucide-react';
 import { Button, ButtonLink, Field, Menu, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
 import { Dialog, RoomFrame } from '@intafaced/ui/lit/templates';
 import {
@@ -14,6 +14,7 @@ import { useDeviceStored } from '../../../shared/device-stored';
 import { useEventListener } from '../../../shared/outside';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { perpsCopy } from './copy';
+import { DeskSettingsKey } from './DeskSettings';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { Panel, type PanelHead } from './Panel';
 import { PerpsChart } from './PerpsChart';
@@ -134,6 +135,7 @@ export function PerpsFrame(parts: DeskParts) {
               layer={layer}
             />
           }
+          layer={layer}
         />
       }
     >
@@ -643,18 +645,20 @@ function Border({
 
 /**
  * The desk's top bar: the layout tabs, the market status in the middle, and at the right the alerts panel's bell, the
- * settings, full screen and the account.
+ * settings key (its menu and dialog, DeskSettings.tsx), full screen and the account.
  */
 function TopBar({
   parts,
   alertsOpen,
   toggleAlerts,
   tabs,
+  layer,
 }: {
   parts: DeskParts;
   alertsOpen: boolean;
   toggleAlerts: () => void;
   tabs: React.ReactNode;
+  layer: React.RefObject<HTMLDivElement | null>;
 }) {
   const { t } = perpsCopy.useCopy();
   const full = useSyncExternalStore(onFullscreen, isFullscreen, () => false);
@@ -683,9 +687,7 @@ function TopBar({
         >
           <Bell aria-hidden="true" />
         </Button>
-        <ButtonLink tone="quiet" size="sm" href="/view" aria-label={t('Settings')} title={t('Settings')}>
-          <Settings aria-hidden="true" />
-        </ButtonLink>
+        <DeskSettingsKey container={layer} />
         <Button
           tone="quiet"
           size="sm"

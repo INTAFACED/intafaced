@@ -9,6 +9,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueGatedContract, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../../features/trade/venue-api';
 import { VenueFuturesDesk } from '../futures/VenueFuturesDesk';
+import { savePreferences } from '../../../shared/preferences';
+import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import PerpsScreen from '.';
 import { LAYOUTS_KEY } from './PerpsFrame';
 import { betaHides, betaRoomList } from '../../../app/beta-volt';
@@ -80,6 +82,12 @@ vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
 vi.mock('../../../features/trade/use-venue-mode', () => ({ useVenueMode: () => mockState.mode }));
 vi.mock('../../../features/session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
 vi.mock('../../../features/session/session', () => ({ useSession: () => ({ api: {}, userId: null }) }));
+// The account's desk settings as the desk reads them: ready, with what each test sets.
+const deskState: { value: import('./desk-settings').DeskSettingsValue } = { value: {} };
+vi.mock('./desk-settings', async (original) => ({
+  ...(await original<typeof import('./desk-settings')>()),
+  useDeskSettings: () => ({ record: { status: 'ready', value: deskState.value }, change: vi.fn() }),
+}));
 vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
 
 const STATUS: VenueUp = {
@@ -134,6 +142,8 @@ beforeEach(() => {
   ];
   mockState.owner = '0x1111111111111111111111111111111111111111';
   mockState.mode = { mode: 'on', status: STATUS, reload: vi.fn() };
+  deskState.value = {};
+  savePreferences({ hideBalances: false, accessibleColours: false });
   // A held long and a resting order, so the positions and orders tabs draw their rows and row actions.
   mockState.positions = [
     {
@@ -671,6 +681,59 @@ describe("/trade/perps's layouts", () => {
     act(() => first.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     expect(panelMarket('perps-chart')).toBe('ETH-PERP');
     expect(panelMarket('perps-ticket')).toBe('SOL-PERP');
+  });
+});
+
+describe('/trade/perps, its settings on the desk', () => {
+  const cell = (name: string) =>
+    host.querySelector(`[data-testid="venue-blotter"] [data-symbol="BTC-PERP"] [data-cell="${name}"]`)?.textContent;
+  const limit = () => {
+    const button = [...host.querySelectorAll<HTMLButtonElement>('[data-testid="venue-ticket"] button')].find(
+      (b) => b.textContent === 'Limit',
+    );
+    act(() => button!.click());
+  };
+
+  it('privacy mode masks the positions’ profit or loss and margin on this desk, and nothing on today’s futures desk', () => {
+    render(perps());
+    expect(cell('unrealised')).not.toBe(HIDDEN_MASK);
+    expect(cell('margin')).not.toBe(HIDDEN_MASK);
+    act(() => savePreferences({ hideBalances: true }));
+    expect(cell('unrealised')).toBe(HIDDEN_MASK);
+    expect(cell('margin')).toBe(HIDDEN_MASK);
+    // Not a balance: the size and the prices stay.
+    expect(cell('size')).not.toBe(HIDDEN_MASK);
+    act(() => root!.unmount());
+    render(today());
+    expect(cell('unrealised')).not.toBe(HIDDEN_MASK);
+  });
+
+  it('a limit order takes the account’s perpetual time in force when the market offers it, and says so; today’s desk is unchanged', () => {
+    deskState.value = { orders: { perpetual: { timeInForce: 'IOC' } } };
+    render(perps());
+    limit();
+    const tif = host.querySelector('[data-testid="venue-ticket-tif"]');
+    expect(tif?.getAttribute('data-value')).toBe('IOC');
+    expect(tif?.textContent).toBe('Time in force: Immediate or cancel. Your default is set in the desk’s settings, under Orders.');
+    act(() => root!.unmount());
+    // Post only is not offered on this market (GTC, IOC): the market's own first stands.
+    deskState.value = { orders: { perpetual: { timeInForce: 'ALO' } } };
+    render(perps());
+    limit();
+    expect(host.querySelector('[data-testid="venue-ticket-tif"]')?.getAttribute('data-value')).toBe('GTC');
+    act(() => root!.unmount());
+    render(today());
+    limit();
+    expect(host.querySelector('[data-testid="venue-ticket-tif"]')).toBeNull();
+  });
+
+  it('accessible colours mark the desk root, where the loss colour is re-valued', () => {
+    render(perps());
+    expect(host.querySelector('.pd')?.getAttribute('data-accessible-colours')).toBeNull();
+    act(() => savePreferences({ accessibleColours: true }));
+    expect(host.querySelector('.pd')?.getAttribute('data-accessible-colours')).toBe('on');
+    const css = readFileSync(join(process.cwd(), 'src/screens/trade/perps/desk-settings.css'), 'utf8');
+    expect(css).toMatch(/\.pd\[data-accessible-colours='on'\] \{[^}]*--lit-down: var\(--lit-link-2\);/);
   });
 });
 

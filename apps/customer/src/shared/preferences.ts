@@ -16,6 +16,11 @@ const fields = z.object({
       return z.NEVER;
     }),
   hideBalances: z.boolean().default(false),
+  /** Gains and losses drawn in a pair told apart without red and green (the account's `ui.view.accessibleColours`). */
+  accessibleColours: z.boolean().default(false),
+  /** Sounds while a screen loads and on a trading event (the account's `ui.view.sounds`). Off until the person turns one on. */
+  soundLoading: z.boolean().default(false),
+  soundTrading: z.boolean().default(false),
   displayCurrency: z.enum(UI_DISPLAY_CURRENCIES).default('USD'),
   phoneChart: z.enum(['top', 'bottom', 'hidden']).default('top'),
   upColor: z.enum(['green', 'red']).default('green'),

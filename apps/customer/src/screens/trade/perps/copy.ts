@@ -33,7 +33,6 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Venue live': '{venue}',
   Alerts: 'Alerts',
   'Chart alert': 'Add a price alert on {symbol}',
-  Settings: 'Settings',
   'Full screen': 'Full screen',
   'Leave full screen': 'Leave full screen',
   Account: 'Account',
