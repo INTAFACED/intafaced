@@ -145,7 +145,18 @@ export function DeskMarkets({
       ) : null}
       <div className="pdm-table" data-testid="venue-contract-list">
         <MarketTable<DeskRow>
-          labels={{ caption: t('Markets'), market: t('Market'), price: t('Mark') }}
+          labels={{
+            caption: t('Markets'),
+            market: t('Market'),
+            price: t('Mark'),
+            sort: {
+              group: t('Sort list'),
+              highFirst: t('Highest first'),
+              lowFirst: t('Lowest first'),
+              aToZ: t('A to Z'),
+              zToA: t('Z to A'),
+            },
+          }}
           rows={rows}
           numbered={t('Rank')}
           columns={[
