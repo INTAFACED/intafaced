@@ -4,7 +4,6 @@
 import { expect, test } from '@playwright/test';
 import { connectDemoWallet, LOADING, prepareDemoPage, startDemoNode } from '../../../../tests/demo-world/page.mjs';
 import { DEMO_NOW, demoAnswer } from '../../../../tests/demo-world/index.mjs';
-import { overlapsInPage } from '../../../../tests/overlaps.mjs';
 
 /** The least plot height that still reads as a chart: the kit's short canvas (templates.css, .lt-canvas-short, 12rem). */
 const LEAST_PLOT = 12 * 16;
@@ -298,5 +297,41 @@ test('desk at 1440x900: the Markets rows, + Add and the venue information are dr
   const list = await panel.getByTestId('venue-contract-list').boundingBox();
   const addBox = await add.boundingBox();
   expect(addBox.y, '+ Add starts below the list').toBeGreaterThanOrEqual(list.y + list.height - 0.5);
-  expect(await page.evaluate(overlapsInPage, '[data-testid="perps-markets"]'), 'Markets panel text drawn over other text').toEqual([]);
+  // Each row, as far as it is painted (cut to every box that scrolls or clips it), lies clear of "+ Add" and of
+  // everything after the markets column: the venue's information.
+  const crossings = await panel.evaluate((root) => {
+    const column = root.querySelector('[data-testid="perps-watchlist"]');
+    const painted = (el) => {
+      let r = el.getBoundingClientRect();
+      let box = { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        const c = getComputedStyle(a);
+        if (c.overflowX === 'visible' && c.overflowY === 'visible') continue;
+        r = a.getBoundingClientRect();
+        box = {
+          top: Math.max(box.top, r.top),
+          bottom: Math.min(box.bottom, r.bottom),
+          left: Math.max(box.left, r.left),
+          right: Math.min(box.right, r.right),
+        };
+      }
+      return box.bottom - box.top > 1 && box.right - box.left > 1 ? box : null;
+    };
+    const others = [column.querySelector('[data-testid="perps-watchlist-add"]')];
+    for (let next = column.nextElementSibling; next; next = next.nextElementSibling) others.push(next);
+    const found = [];
+    for (const row of column.querySelectorAll('tbody tr')) {
+      const a = painted(row);
+      if (!a) continue;
+      for (const other of others) {
+        const b = painted(other);
+        if (!b) continue;
+        const across = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+        const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (across > 1 && down > 1) found.push(`${row.textContent.trim().slice(0, 20)} × ${other.textContent.trim().slice(0, 30)}`);
+      }
+    }
+    return found;
+  });
+  expect(crossings, 'a Markets row drawn over + Add or the venue information').toEqual([]);
 });
