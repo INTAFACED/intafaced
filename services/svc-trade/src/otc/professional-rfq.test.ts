@@ -1,4 +1,5 @@
 import { OtcDeskService } from '../controls/test-admission.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 /**
  * Professional RFQ on svc-trade (PTX-M12): firm quote/accept/expire.
  * Reuses the OTC desk. Never invents a mid. Not a book fill.
@@ -30,7 +31,7 @@ const published: OtcDeskLaw = {
 };
 
 function desk(now = new Date('2026-08-26T12:00:00.000Z'), mids = true) {
-  return new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('1000')), {
+  return new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('1000')), {
     // The house desk is the one provider these requests ask (CB-otc-01).
     makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
     law: published,
@@ -178,7 +179,7 @@ describe('professional RFQ — allocation / give-up refuse-closed', () => {
 describe('professional RFQ — a quote read after its expiry is expired', () => {
   it('reports an open quote past its time as expired, writes nothing, and moves no money', async () => {
     let now = new Date('2026-08-26T12:00:00.000Z');
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     const store = new MemoryOtcQuoteStore();
     const service = new OtcDeskService(ledger, new FixedOtcStake(parseAmount('1000')), {
       // The house desk is the one provider these requests ask (CB-otc-01).
@@ -202,7 +203,7 @@ describe('professional RFQ — a quote read after its expiry is expired', () => 
 
   it('leaves a quote read at exactly its expiry open', async () => {
     let now = new Date('2026-08-26T12:00:00.000Z');
-    const service = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('1000')), {
+    const service = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('1000')), {
       // The house desk is the one provider these requests ask (CB-otc-01).
       makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
       law: published,

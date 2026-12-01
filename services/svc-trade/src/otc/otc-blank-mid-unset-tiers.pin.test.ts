@@ -1,4 +1,5 @@
 import { OtcDeskService } from '../controls/test-admission.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 /**
  * Pin (trade.otc): blank/unset mid and unset DIRECTION §8 owner tiers refuse.
  * Never invent a mid or stake-tier / spread numbers.
@@ -56,7 +57,7 @@ describe('OTC RFQ — blank mid and unset owner tiers refuse', () => {
 
   it('quote refuses unset owner desk law even when a mid is present', async () => {
     const now = new Date('2026-08-15T10:00:00.000Z');
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('9999')), {
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('9999')), {
       // The house desk is the one provider these requests ask (CB-otc-01).
       makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
       law: UNPUBLISHED_OTC_DESK_LAW,
@@ -72,7 +73,7 @@ describe('OTC RFQ — blank mid and unset owner tiers refuse', () => {
 
   it('quote refuses a blank sourced mid string — no invented mid', async () => {
     const now = new Date('2026-08-15T10:00:00.000Z');
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('1000')), {
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('1000')), {
       // The house desk is the one provider these requests ask (CB-otc-01).
       makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
       law: published,

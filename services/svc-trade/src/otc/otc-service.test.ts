@@ -1,4 +1,5 @@
 import { OtcDeskService } from '../controls/test-admission.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 import { describe, expect, it } from 'vitest';
 import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
 
@@ -33,12 +34,12 @@ function freshMids(now: () => Date) {
 
 describe('OtcDeskService', () => {
   it('deskStatus midFeed matches policy bootMidFeedWiring when wiring not injected (D42)', () => {
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('0')));
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('0')));
     expect(svc.deskStatus().midFeed).toEqual(describeOtcPolicy().bootMidFeedWiring);
   });
 
   it('deskStatus refuse-closed when law blank', () => {
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('0')), {
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('0')), {
       // The house desk is the one provider these requests ask (CB-otc-01).
       makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
       law: UNPUBLISHED_OTC_DESK_LAW,
@@ -52,7 +53,7 @@ describe('OtcDeskService', () => {
 
   it('quote refuses when desk law blank — never invents spread', async () => {
     let now = new Date('2026-08-07T12:00:00.000Z');
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('9999')), {
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('9999')), {
       // The house desk is the one provider these requests ask (CB-otc-01).
       makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
       law: UNPUBLISHED_OTC_DESK_LAW,
@@ -67,7 +68,7 @@ describe('OtcDeskService', () => {
 
   it('quote refuses stake gate when below owner min', async () => {
     let now = new Date('2026-08-07T12:00:00.000Z');
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('100')), {
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('100')), {
       // The house desk is the one provider these requests ask (CB-otc-01).
       makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
       law: published,
@@ -92,7 +93,7 @@ describe('OtcDeskService', () => {
     const desk = (minNotional: Extract<OtcDeskLaw, { published: true }>['minNotional']) => {
       const now = new Date('2026-08-07T12:00:00.000Z');
       const store = new CountingStore();
-      const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('1000')), {
+      const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('1000')), {
         // The house desk is the one provider these requests ask (CB-otc-01).
         makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
         law: { ...published, minNotional },
@@ -140,7 +141,7 @@ describe('OtcDeskService', () => {
   });
 
   it('quote → accept binds price; last look refused; settle via ledger', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await ledger.post(recipes.marketMakerSeedFund({ assetId: 'BTC', amount: parseAmount('10'), seedId: 'otc-btc' }));
     await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('10000'), rail: 'test', railRef: 'otc-u' }));
 
@@ -176,7 +177,7 @@ describe('OtcDeskService', () => {
 
   it('a stranger accept matches a missing quote', async () => {
     let now = new Date('2026-08-07T12:00:00.000Z');
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('1000')), {
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('1000')), {
       // The house desk is the one provider these requests ask (CB-otc-01).
       makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
       law: published,
@@ -201,7 +202,7 @@ describe('OtcDeskService', () => {
 
   it('accept after expiry refuses', async () => {
     let now = new Date('2026-08-07T12:00:00.000Z');
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('1000')), {
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('1000')), {
       // The house desk is the one provider these requests ask (CB-otc-01).
       makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
       law: published,
@@ -222,7 +223,7 @@ describe('OtcDeskService', () => {
    * stops firing, so it is asserted directly rather than through the router.
    */
   it('refuses when the desk can source no mid — and there is no caller override', async () => {
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('1000')), {
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('1000')), {
       // The house desk is the one provider these requests ask (CB-otc-01).
       makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
       law: published,
@@ -236,7 +237,7 @@ describe('OtcDeskService', () => {
 
     // A pair the ops map does not name refuses too — an empty entry is not zero.
     let now = new Date('2026-08-07T12:00:00.000Z');
-    const partial = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('1000')), {
+    const partial = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('1000')), {
       // The house desk is the one provider these requests ask (CB-otc-01).
       makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
       // SOL is on the desk's asset list (CB-otc-11), so the refusal is the missing mid, not the list.
@@ -258,7 +259,7 @@ describe('OtcDeskService', () => {
   it('refuses when mid asOf is older than owner maxMidAgeSeconds', async () => {
     const boot = new Date('2026-08-07T12:00:00.000Z');
     const now = new Date('2026-08-07T12:02:00.000Z'); // 120s > 60s law
-    const svc = new OtcDeskService(new MemoryLedger(), new FixedOtcStake(parseAmount('1000')), {
+    const svc = new OtcDeskService(tradeLedgerOver(new MemoryLedger()), new FixedOtcStake(parseAmount('1000')), {
       // The house desk is the one provider these requests ask (CB-otc-01).
       makerDirectory: { published: true, makers: [{ id: 'house', name: 'House desk', route: 'platform' }], selectCap: 1 },
       law: published,
@@ -280,7 +281,7 @@ describe('OtcDeskService', () => {
    * SECOND hold under fresh keys with nothing that ever released the first.
    */
   it('settle ids are derived from the quote, so a retry cannot double-post', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await ledger.post(recipes.marketMakerSeedFund({ assetId: 'BTC', amount: parseAmount('10'), seedId: 'otc-btc-2' }));
     await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('10000'), rail: 'test', railRef: 'otc-u2' }));
 
@@ -314,7 +315,7 @@ describe('OtcDeskService', () => {
   });
 
   it('accept and settle survive a new process sharing the durable store', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await ledger.post(recipes.marketMakerSeedFund({ assetId: 'BTC', amount: parseAmount('10'), seedId: 'otc-btc-d' }));
     await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('10000'), rail: 'test', railRef: 'otc-ud' }));
 
@@ -346,7 +347,7 @@ describe('OtcDeskService', () => {
   });
 
   it('accept after settle on the durable store refuses rather than requoting', async () => {
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     await ledger.post(recipes.marketMakerSeedFund({ assetId: 'BTC', amount: parseAmount('10'), seedId: 'otc-btc-s' }));
     await ledger.post(recipes.deposit({ userId: USER, assetId: 'USDT', amount: parseAmount('10000'), rail: 'test', railRef: 'otc-us' }));
     const store = new MemoryOtcQuoteStore();

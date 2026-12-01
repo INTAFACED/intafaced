@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { useCallback, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Dialog } from '@intafaced/ui/lit/templates';
 import { uiCopy } from '../../../../shared/ui-copy';
+import { useLifetime } from '../../../../shared/lifetime';
 import { requestPasskeyAssertion, useSession } from '../../../session';
 import { Field } from '../../volt/parts';
 import { useNow } from '../hooks';
@@ -16,11 +17,18 @@ import { stepUpRefusalText } from './step-up-words';
  * or a payout action asks for one (`payStepUp.ensure`). See `step-up-store.ts` for what is held and for how long.
  */
 export function StepUpHost({ userId, merchantId }: { userId: string | null; merchantId: string | null }) {
-  useEffect(() => {
-    payStepUp.bind({ userId, merchantId });
-    return () => payStepUp.unbind();
-  }, [userId, merchantId]);
-  const { ask } = useSyncExternalStore(payStepUp.subscribe, payStepUp.getSnapshot, payStepUp.getSnapshot);
+  const listen = useCallback(
+    (listener: () => void) => {
+      payStepUp.bind({ userId, merchantId });
+      const stop = payStepUp.subscribe(listener);
+      return () => {
+        stop();
+        payStepUp.unbind();
+      };
+    },
+    [userId, merchantId],
+  );
+  const { ask } = useSyncExternalStore(listen, payStepUp.getSnapshot, payStepUp.getSnapshot);
   if (!ask || !merchantId) return null;
   return <ConfirmItsYou key={ask.id} kind={ask.kind} expired={ask.expired} merchantId={merchantId} />;
 }
@@ -34,13 +42,12 @@ function ConfirmItsYou({ kind, expired, merchantId }: { kind: MoneyKind; expired
   const [problem, setProblem] = useState<string | null>(null);
   // One controller per mount (a development double-mount makes a fresh one), aborted when the question goes away.
   const alive = useRef<AbortController | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    alive.current = controller;
-    return () => controller.abort();
-  }, []);
-  const signal = () => alive.current?.signal;
-  const gone = () => alive.current?.signal.aborted ?? true;
+  const onScreen = useLifetime(() => alive.current?.abort());
+  const signal = () => {
+    if (onScreen.current && (!alive.current || alive.current.signal.aborted)) alive.current = new AbortController();
+    return alive.current?.signal;
+  };
+  const gone = () => !onScreen.current || (alive.current?.signal.aborted ?? true);
 
   async function confirm(proof: FactorProof, how: 'code' | 'passkey') {
     setBusy(how);

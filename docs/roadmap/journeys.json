@@ -4919,6 +4919,21 @@
     ]
   },
   {
+    "id": "J-home-ia-13",
+    "title": "I reach a parked or blocked room and read its blocker",
+    "module": "home-ia",
+    "persona": "retail",
+    "tier": "core",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": ["HM-navigation-02"], "noSlice": false },
+      { "n": 2, "slices": ["HM-navigation-03"], "noSlice": false },
+      { "n": 3, "slices": ["HM-navigation-04"], "noSlice": false },
+      { "n": 4, "slices": ["HM-navigation-04"], "noSlice": false },
+      { "n": 5, "slices": ["HM-navigation-04", "HM-navigation-01"], "noSlice": false }
+    ]
+  },
+  {
     "id": "J-identity-01",
     "title": "I sign up with my email or phone and get into the app",
     "module": "identity",

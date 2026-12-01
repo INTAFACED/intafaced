@@ -497,6 +497,18 @@
   align-items: center;
   min-height: 44px;
 }
+/* The withdrawal page's links each take a 24px target with clear space around it (WCAG 2.5.8). */
+.money-withdraw-links {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--if-space-4);
+}
+.money-withdraw-links .text-link {
+  display: inline-flex;
+  align-items: center;
+  /* At least 24px; the root type is 14px. */
+  min-block-size: 1.75rem;
+}
 .money-rail-window > .money-section > header {
   gap: var(--if-space-3);
   flex-wrap: nowrap;
