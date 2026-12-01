@@ -539,7 +539,7 @@ export function StudiesBar({
           treeSlot,
         )}
       <div className="st-bar">
-        <Button type="button" tone="secondary" onClick={() => setAdding(true)}>
+        <Button type="button" variant="secondary" onClick={() => setAdding(true)}>
           {t('Indicators')}
         </Button>
         <div className="lt-actions" role="group" aria-label={t('Studies on this chart')}>
