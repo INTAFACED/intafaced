@@ -5,7 +5,7 @@ import { TestMark, type RunAction } from '../../../features/trade/venue/VenueKit
 import { futuresVenueCopy } from './venue-copy';
 import { FlattenHold } from './VenueFlatten';
 import { RiskStrip } from './RiskStrip';
-import type { NetAt } from './risk-strip';
+import type { NetAt, WhyUnknown } from './risk-strip';
 import type { BreakevenNote } from './use-breakeven';
 import { closeWorstPrice } from './VenueBlotter';
 
@@ -19,6 +19,7 @@ export interface VenueTopRowProps {
   positions: VenuePosition[];
   orders: VenueOrder[];
   netAt: NetAt;
+  whyUnknown: WhyUnknown;
   breakevenNote: BreakevenNote | null;
   run: RunAction;
   heldKey: (venueClientOrderId: string) => string | undefined;
@@ -74,6 +75,7 @@ export function VenueRiskRow({
   positions,
   orders,
   netAt,
+  whyUnknown,
   breakevenNote,
   run,
   heldKey,
@@ -81,7 +83,7 @@ export function VenueRiskRow({
 }: VenueTopRowProps) {
   return (
     <div className="xd-risk-row">
-      <RiskStrip positions={positions} orders={orders} quote={market.quoteAsset} netAt={netAt} />
+      <RiskStrip positions={positions} orders={orders} quote={market.quoteAsset} netAt={netAt} whyUnknown={whyUnknown} />
       {breakevenNote ? (
         <p
           className={breakevenNote.tone === 'good' ? 'lt-note lt-note-good' : 'lt-note lt-note-bad'}
