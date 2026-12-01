@@ -28,7 +28,7 @@ test('a perpetual starred in one browser is a favourite in another', async ({ pa
   who = await signUp(page, 'fav');
   await signOutBrowser(page.context());
   await signIn(page, who);
-  await page.goto('/trade/markets');
+  await page.goto('/trade');
   const tabs = page.getByRole('group', { name: 'Markets', exact: true });
   await tabs.getByRole('button', { name: 'Perps', exact: true }).click();
   const saved = page.waitForResponse((res) => /preferences/.test(res.url()) && res.request().method() !== 'GET' && res.ok());
@@ -41,7 +41,7 @@ test('a perpetual starred in one browser is a favourite in another', async ({ pa
   try {
     const second = await other.newPage();
     await signIn(second, who);
-    await second.goto('/trade/markets');
+    await second.goto('/trade');
     const favorites = second.getByRole('group', { name: 'Markets', exact: true }).getByRole('button', { name: /^Favorites \d+$/ });
     await expect(favorites).toHaveText('Favorites 1');
     await favorites.click();
@@ -53,10 +53,10 @@ test('a perpetual starred in one browser is a favourite in another', async ({ pa
 
 test('a chart watchlist holds the venue perpetual, priced as the venue publishes it', async ({ page }) => {
   await signIn(page, who);
-  await page.goto(`/charts/${PERP}`);
-  const panel = page.getByRole('region', { name: 'Watchlists' });
+  await page.goto('/charts');
+  const panel = page.getByRole('region', { name: 'Watchlists', exact: true });
   await expect(panel).toHaveAttribute('data-status', 'ready');
-  await panel.getByRole('searchbox', { name: 'Add a market' }).fill('btc');
+  await panel.getByRole('searchbox', { name: 'Add a market', exact: true }).fill('btc');
   const saved = page.waitForResponse((res) => /preferences/.test(res.url()) && res.request().method() !== 'GET' && res.ok());
   await panel.getByRole('button', { name: `Add ${PERP}`, exact: true }).click();
   await saved;
