@@ -165,6 +165,7 @@ export default function MarginScreen(_props: ScreenProps) {
           <section aria-label={t('Margin account')} className="grid grid-cols-2 gap-6 md:grid-cols-5">
             <Stat
               label={t('Free balance')}
+              money
               value={money(freeOf(balances, asset))}
               hint={t('Free balance hint', { asset })}
               asOf={balances.status === 'ready' ? balances.asOf : null}
@@ -172,8 +173,8 @@ export default function MarginScreen(_props: ScreenProps) {
               staleAfterMs={STALE_AFTER_MS.positions}
               refused={balances.status === 'refused' || balances.status === 'error'}
             />
-            <Stat label={t('Margin posted')} value={money(totals?.collateral)} {...stat} />
-            <Stat label={t('Unrealised PnL')} value={money(totals?.unrealizedPnl)} {...stat} />
+            <Stat label={t('Margin posted')} money value={money(totals?.collateral)} {...stat} />
+            <Stat label={t('Unrealised PnL')} money value={money(totals?.unrealizedPnl)} {...stat} />
             <Stat label={t('Open positions')} value={totals ? String(totals.count) : null} {...stat} />
             <Stat label={t('Margin calls')} value={callCount === null ? null : String(callCount)} />
           </section>
