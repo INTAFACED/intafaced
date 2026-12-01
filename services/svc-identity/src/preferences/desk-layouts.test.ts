@@ -63,6 +63,21 @@ describe('saved desk layouts: shape', () => {
   });
 });
 
+describe('saved desk layouts: on a venue market', () => {
+  it('round-trips a layout saved on a perpetual and one on a named DEX perpetual, each linked to its market', () => {
+    const on = (id: string, symbol: string) => {
+      const one = layout(id);
+      const links = { members: { chart: 'red' }, groups: { red: { symbol, venue: 'test-venue', kind: 'perpetual' } } };
+      return { ...one, symbol, desk: { ...one.desk, links } };
+    };
+    const layouts = [on('btc-perp', 'BTC-PERP'), on('tsla-perp', 'xyz:TSLA-PERP')];
+    const stored = value({ layouts: JSON.parse(JSON.stringify(layouts)), active: 'tsla-perp' });
+    expect(stored.layouts).toEqual(layouts);
+    expect(stored.layouts.map((saved) => saved.symbol)).toEqual(['BTC-PERP', 'xyz:TSLA-PERP']);
+    expect(codeOf(() => value({ layouts: [{ ...layout('bad'), symbol: 'BTC PERP' }] }))).toBe('identity.preferences_value_invalid');
+  });
+});
+
 describe('saved desk layouts: the free-form workspace', () => {
   it('stores a free-form layout beside a v1 one, with a default per desk, and keeps an unknown panel type', () => {
     const stored = value({ layouts: [layout('a'), freeLayout('b')], active: 'b', defaults: { spot: 'a', perps: 'b' } });

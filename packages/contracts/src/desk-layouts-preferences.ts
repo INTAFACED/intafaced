@@ -16,6 +16,7 @@
  * default. A view record only: a layout never places an order or changes a balance.
  */
 import { z } from 'zod';
+import { linkedMarketSymbolSchema, marketSymbolSchema } from './market-symbol.js';
 
 export const DESK_LAYOUTS_NAMESPACE = 'trade.desk.layouts' as const;
 
@@ -30,7 +31,7 @@ export const DESK_PRESET_IDS = ['classic', 'advanced'] as const;
 export const DESK_LAYOUT_INTERVALS = ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '6h', '12h', '1d', '1w'] as const;
 
 const id = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'id');
-const symbol = z.string().regex(/^[A-Za-z0-9._-]{1,32}\/[A-Za-z0-9._:-]{1,32}$/, 'symbol');
+const symbol = marketSymbolSchema;
 const at = z.string().datetime({ offset: true });
 
 /** The colour groups a desk panel may join. Names, not colours: the screen draws each from the kit's tokens. */
@@ -44,7 +45,7 @@ const colour = z.enum(DESK_LINK_COLOURS);
 /** What a link group carries: the market every member shows. A perpetual's symbol may be its base alone. */
 export const deskLinkContextSchema = z
   .object({
-    symbol: z.string().regex(/^[A-Za-z0-9._:-]{1,32}(\/[A-Za-z0-9._:-]{1,32})?$/, 'symbol'),
+    symbol: linkedMarketSymbolSchema,
     venue: id,
     kind: z.enum(DESK_LINK_MARKET_KINDS),
   })
