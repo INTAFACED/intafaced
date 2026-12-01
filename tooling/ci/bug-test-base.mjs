@@ -30,6 +30,12 @@
  * with a notice that the fix is in the tests themselves and that their head run, the package's own CI tests, is the
  * proof (#11309). One changed file that is not a test brings the base run back at full strength.
  *
+ * A change whose every changed file is a generated list in `GENERATED_LISTS` (docs/roadmap/journeys.json and
+ * slices.json, rewritten by `roadmap.mjs --index` from words this public repository cannot read) has no code before the
+ * fix and no test that could show the list right: it passes with a notice naming the list's own staleness check, which
+ * is its proof (#11985, the Journey words workflow's `bug` issue). Any other changed file, a test included, brings back
+ * the run above in full.
+ *
  * It changes the checkout and puts the changed files back at the end; files the base's build writes (`dist/`) stay.
  * Run it on a clean checkout of the change:
  *
@@ -72,6 +78,34 @@ export function isTestPath(path) {
     .split('/')
     .slice(0, -1)
     .some((d) => TEST_DIRS.has(d));
+}
+
+/**
+ * Lists written by code, each with the check that fails when it is stale: a fix that only rewrites one is proven by that
+ * check, not by a test (#11985). Only lists whose sources are not in this repository belong here; a list built from
+ * this repository's own code is proven by its check on the pull request and needs no entry.
+ */
+export const GENERATED_LISTS = [
+  {
+    paths: ['docs/roadmap/journeys.json', 'docs/roadmap/slices.json'],
+    check:
+      '`node tooling/scripts/roadmap.mjs --check` against the journey words, run by the Journey words workflow (.github/workflows/journey-words.yml) on main after this merges; it keeps the drift issue open until the list follows the words',
+  },
+];
+
+/**
+ * The checks that prove a change whose every changed file (git's `--name-status`) is a generated list, rewritten in
+ * place (status M: a regenerated list is never added or deleted). Null when any file is something else.
+ */
+export function generatedProof(changedStatus) {
+  if (!changedStatus.length) return null;
+  const checks = new Set();
+  for (const c of changedStatus) {
+    const list = GENERATED_LISTS.find((l) => l.paths.includes(c.path));
+    if (!list || c.status !== 'M') return null;
+    checks.add(list.check);
+  }
+  return [...checks];
 }
 
 /** The issues a pull request says it closes, and the one its claim branch (`fix/<n>`) names, in order, once each. */
@@ -193,11 +227,19 @@ export function importProblems(output, relFile, text = '') {
 /**
  * The job's verdict: { ok, lines: [{ level: error|warning|notice, text }] }. `testOnly`: every file the change touches
  * is a test, so `results` are the test files found, not run on the base (there is no code before the fix to run them on).
+ * `generated`: every file the change touches is a generated list, `{ files, checks }` (generatedProof's checks).
  */
-export function verdict({ issue, results, testOnly = false }) {
+export function verdict({ issue, results, testOnly = false, generated = null }) {
   const lines = [];
   const say = (level, text) => lines.push({ level, text });
   const ran = results.filter((r) => r.state !== 'gap');
+  if (generated?.files?.length && generated.checks?.length) {
+    say(
+      'notice',
+      `every file this fix for #${issue} changes is a generated list (${generated.files.map((f) => `\`${f}\``).join(', ')}), written by code from sources outside this repository, so there is no code before the fix and no test to add. Its own staleness check is the proof: ${generated.checks.join('; ')}.`,
+    );
+    return { ok: true, lines };
+  }
   if (!results.length) {
     say(
       'error',
@@ -404,8 +446,10 @@ function check(issue, base) {
     .filter(Boolean)
     .map((l) => l.split('\t'))
     .map(([status, path]) => ({ status: status[0], path }));
-  const code = changed.filter((c) => !isTestPath(c.path));
-  const tests = changed.filter((c) => c.status !== 'D' && isTestPath(c.path));
+  // Every changed file a generated list: nothing goes back and nothing runs; its own check is named (see the top).
+  const proof = generatedProof(changed);
+  const code = proof ? [] : changed.filter((c) => !isTestPath(c.path));
+  const tests = proof ? [] : changed.filter((c) => c.status !== 'D' && isTestPath(c.path));
   const out = mkdtempSync(join(tmpdir(), 'bug-test-base-'));
   // The reporter runs from there: a change that adds it has it removed from the checkout below.
   copyFileSync(REPORTER, join(out, 'reporter.mjs'));
@@ -414,7 +458,7 @@ function check(issue, base) {
     `base ${git(['rev-parse', '--short', base]).trim()}: ${code.length} changed file(s) go back to it; ${tests.length} test path(s) stay`,
   );
   // Every changed file a test: nothing goes back, so the base is the head; each test is named, not run (see the top).
-  const testOnly = code.length === 0;
+  const testOnly = !proof && code.length === 0;
   try {
     for (const c of code) {
       if (c.status === 'A') rmSync(join(ROOT, c.path), { force: true });
@@ -440,19 +484,21 @@ function check(issue, base) {
     git(['reset', '--quiet']);
     rmSync(out, { recursive: true, force: true });
   }
-  const v = verdict({ issue, results, testOnly });
+  const v = verdict({ issue, results, testOnly, generated: proof && { files: changed.map((c) => c.path), checks: proof } });
   const summary = [`### A test for #${issue}, run on the code before the fix`, ''];
   for (const l of v.lines) {
     console.log(`::${l.level}::${l.text}`);
-    summary.push(`- ${l.level === 'notice' && !testOnly ? 'shown failing' : l.level}: ${l.text}`);
+    summary.push(`- ${l.level === 'notice' && !testOnly && !proof ? 'shown failing' : l.level}: ${l.text}`);
   }
   summary.push(
     '',
-    testOnly && v.ok
-      ? 'Not run on the base: the fix is in the tests.'
-      : v.ok
-        ? 'Shown failing on the base.'
-        : 'Not shown failing on the base.',
+    proof && v.ok
+      ? 'Not run on the base: the fix is a generated list, proven by its own check.'
+      : testOnly && v.ok
+        ? 'Not run on the base: the fix is in the tests.'
+        : v.ok
+          ? 'Shown failing on the base.'
+          : 'Not shown failing on the base.',
   );
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary.join('\n')}\n`);
   console.log(summary.join('\n'));
