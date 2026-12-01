@@ -29,6 +29,19 @@ function split(value: Scaled): { negative: boolean; abs: Scaled } {
   return value < 0n ? { negative: true, abs: -value } : { negative: false, abs: value };
 }
 
+/** A magnitude of at least 1,000 as "12.3K": one decimal, rounded half-up, 999.95K rolling over to 1.0M. */
+function compactText(abs: Scaled, locale: string): string {
+  let unit = 1;
+  let tenths = 0n;
+  for (; unit < COMPACT_UNITS.length; unit += 1) {
+    const divisor = SCALE * 10n ** BigInt(3 * unit);
+    tenths = (abs * 10n + divisor / 2n) / divisor;
+    if (tenths < 10000n || unit === COMPACT_UNITS.length - 1) break;
+  }
+  const short = formatNumber(`${tenths / 10n}.${tenths % 10n}`, locale, { minFractionDigits: 1, maxFractionDigits: 1 });
+  return `${short}${COMPACT_UNITS[unit]}`;
+}
+
 function signPrefix(negative: boolean, showPlus: boolean, isZero: boolean): string {
   if (isZero) return '';
   return negative ? MINUS : showPlus ? PLUS : '';
@@ -52,17 +65,7 @@ export function fmtUsd(value: Maybe, options: UsdOptions = {}): string {
   const locale = options.locale ?? displayLocale();
   const plus = options.showPlus ?? false;
 
-  if (options.compact && abs >= 1000n * SCALE) {
-    let unit = 1;
-    let tenths = 0n;
-    for (; unit < COMPACT_UNITS.length; unit += 1) {
-      const divisor = SCALE * 10n ** BigInt(3 * unit);
-      tenths = (abs * 10n + divisor / 2n) / divisor;
-      if (tenths < 10000n || unit === COMPACT_UNITS.length - 1) break; // 999.95K rolls over to 1.0M
-    }
-    const short = formatNumber(`${tenths / 10n}.${tenths % 10n}`, locale, { minFractionDigits: 1, maxFractionDigits: 1 });
-    return `${signPrefix(negative, plus, false)}$${short}${COMPACT_UNITS[unit]}`;
-  }
+  if (options.compact && abs >= 1000n * SCALE) return `${signPrefix(negative, plus, false)}$${compactText(abs, locale)}`;
 
   if (abs === 0n) return formatMoney('0', 'USD', locale, { minFractionDigits: 2, maxFractionDigits: 2 });
 
@@ -110,6 +113,8 @@ export interface AmountOptions extends LocaleOption {
   fixed?: boolean;
   /** `down` never shows more than the user holds. Default half-up. */
   round?: 'half-up' | 'down';
+  /** "12.3K" from 1,000 up: only for volumes, where a short figure matters more than every digit. */
+  compact?: boolean;
 }
 
 /**
@@ -123,6 +128,7 @@ export function fmtAmount(value: Maybe, options: AmountOptions = {}): string {
   const locale = options.locale ?? displayLocale();
   const places = Math.max(0, Math.min(18, options.places ?? 8));
   const { negative, abs } = split(parsed);
+  if (options.compact && abs >= 1000n * SCALE) return `${negative ? MINUS : ''}${compactText(abs, locale)}`;
   let rounded = roundScaled(abs, places, options.round ?? 'half-up');
   let minimum = options.fixed ? places : 0;
   let maximum = places;
