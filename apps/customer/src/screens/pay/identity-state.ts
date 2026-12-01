@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { keyOf } from '../../shared/object-key';
+import { useReadFor } from '../../shared/read-for';
+import { useWrittenOver } from '../../shared/written-over';
 import { fetchMe, fetchMyPayQr, type ApiClient, type PayQrOutcome } from './deps';
 
 /**
@@ -17,28 +20,19 @@ export type IdentityState =
 
 export function useIdentity(api: ApiClient, userId: string | null): IdentityState {
   const [revision, setRevision] = useState(0);
-  const [state, setState] = useState<{ key: string; value: Exclude<IdentityState, { status: 'error' }> | 'error' }>({
-    key: '',
-    value: { status: 'loading' },
-  });
   const key = `${userId}:${revision}`;
-  useEffect(() => {
-    if (!userId) return;
-    const controller = new AbortController();
-    void fetchMe(api, controller.signal).then((outcome) => {
-      if (controller.signal.aborted) return;
-      // The answer must be about the signed-in person. Anything else is a bad answer, not a handle to show.
-      if (outcome.kind === 'ok')
-        setState({ key, value: outcome.userId === userId ? { status: 'handles', handle: outcome.handle } : 'error' });
-      else setState({ key, value: outcome.kind === 'unavailable' ? { status: 'accountId' } : 'error' });
-    });
-    return () => controller.abort();
-  }, [api, userId, key]);
-  if (!userId || state.key !== key) return { status: 'loading' };
-  if (state.value === 'error') return { status: 'error', retry: () => setRevision((n) => n + 1) };
-  if (state.value.status === 'handles')
-    return { ...state.value, renamed: (handle: string) => setState({ key, value: { status: 'handles', handle } }) };
-  return state.value;
+  const answer = useReadFor(userId ? key : null, keyOf(api), async (signal) => {
+    const outcome = await fetchMe(api, signal);
+    // The answer must be about the signed-in person. Anything else is a bad answer, not a handle to show.
+    if (outcome.kind === 'ok')
+      return outcome.userId === userId ? ({ status: 'handles', handle: outcome.handle } as const) : ('error' as const);
+    return outcome.kind === 'unavailable' ? ({ status: 'accountId' } as const) : ('error' as const);
+  });
+  const [value, setValue] = useWrittenOver(answer, answer?.value ?? null);
+  if (!userId || !answer || value === null) return { status: 'loading' };
+  if (value === 'error') return { status: 'error', retry: () => setRevision((n) => n + 1) };
+  if (value.status === 'handles') return { ...value, renamed: (handle: string) => setValue({ status: 'handles', handle }) };
+  return value;
 }
 
 /**
@@ -50,17 +44,9 @@ export type PayQrState = { kind: 'loading' } | Exclude<PayQrOutcome, { kind: 'fa
 
 export function usePayQr(api: ApiClient, userId: string | null, handle = ''): PayQrState {
   const [revision, setRevision] = useState(0);
-  const [state, setState] = useState<{ key: string; value: PayQrOutcome | null }>({ key: '', value: null });
   const key = `${userId}:${handle}:${revision}`;
-  useEffect(() => {
-    if (!userId) return;
-    const controller = new AbortController();
-    void fetchMyPayQr(api, controller.signal).then((outcome) => {
-      if (!controller.signal.aborted) setState({ key, value: outcome });
-    });
-    return () => controller.abort();
-  }, [api, userId, key]);
-  if (!userId || state.key !== key || state.value === null) return { kind: 'loading' };
-  if (state.value.kind === 'failed') return { kind: 'failed', retry: () => setRevision((n) => n + 1) };
-  return state.value;
+  const answer = useReadFor(userId ? key : null, keyOf(api), (signal) => fetchMyPayQr(api, signal));
+  if (!userId || !answer) return { kind: 'loading' };
+  if (answer.value.kind === 'failed') return { kind: 'failed', retry: () => setRevision((n) => n + 1) };
+  return answer.value;
 }

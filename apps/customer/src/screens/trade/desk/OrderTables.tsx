@@ -454,6 +454,7 @@ export function FillsTable({
   const { t } = deskCopy.useCopy();
   const { timeZone } = usePreferences();
   const activity = layout === 'activity';
+  const label = activity ? { time: t('Time'), trade: t('Trade'), price: t('Price'), total: t('Total'), fee: t('Fee') } : null;
   // Ids are UUIDs, which a stored link may carry in either case.
   const isCurrent = (id: string) => current !== null && id.toLowerCase() === current.toLowerCase();
   const currentRow = useRef<HTMLTableRowElement | null>(null);
@@ -478,9 +479,9 @@ export function FillsTable({
         aria-current={isCurrent(fill.id) ? 'true' : undefined}
         ref={isCurrent(fill.id) ? currentRow : undefined}
       >
-        <td>{dayTime(fill.timestamp, timeZone)}</td>
+        <td data-label={label?.time}>{dayTime(fill.timestamp, timeZone)}</td>
         {activity ? (
-          <td>
+          <td data-label={label?.trade}>
             <span className="lt-lines">
               <span data-testid="dk-trade-what" data-side={fill.side}>
                 {t(fill.side === 'buy' ? 'Bought {amount} {asset}' : 'Sold {amount} {asset}', { amount, asset: baseOf(fill.symbol) })}
@@ -496,28 +497,34 @@ export function FillsTable({
             </td>
           </>
         )}
-        <td data-align="end">{fmtPrice(fill.price, precision.tickOf(fill.symbol))}</td>
+        <td data-align="end" data-label={label?.price}>
+          {fmtPrice(fill.price, precision.tickOf(fill.symbol))}
+        </td>
         {activity ? null : <td data-align="end">{amount}</td>}
-        <td data-align="end">
-          {fmtAmount(fill.cost, { places: quotePlaces(quote), fixed: true })} <span className="lt-hint">{quote}</span>
+        <td data-align="end" data-label={label?.total}>
+          <span>
+            {fmtAmount(fill.cost, { places: quotePlaces(quote), fixed: true })} <span className="lt-hint">{quote}</span>
+          </span>
         </td>
         {activity ? null : <td>{roleWord(fillRole(fill), t)}</td>}
-        <td data-align="end" data-fee={zeroFee ? 'zero' : undefined}>
-          {zeroFee ? t('Zero fee') : fill.fee ? `${fmtAmount(fill.fee.cost, { places: 8 })} ${fill.fee.currency}` : '—'}
-          {!activity && !zeroFee && rate ? <span className="lt-hint"> {fmtPct(rate, { signed: false })}</span> : null}
-          {fill.feeFallback && fill.fee && FEE_FALLBACK[fill.feeFallback] ? (
-            <span className="lt-hint" data-fee-fallback={fill.feeFallback}>
-              {' · '}
-              {t(FEE_FALLBACK[fill.feeFallback]!, { asset: fill.fee.currency })}
-            </span>
-          ) : null}
-          {rebate ? (
-            <span data-testid="dk-rebate" className="lt-hint" data-rebate={rebate.cost}>
-              {' '}
-              {t('Rebate {amount} {asset}', { amount: fmtAmount(rebate.cost, { places: 8 }), asset: rebate.currency })}
-              {activity ? null : <span className="lt-hint"> {fmtPct(rebate.rate, { signed: false })}</span>}
-            </span>
-          ) : null}
+        <td data-align="end" data-fee={zeroFee ? 'zero' : undefined} data-label={label?.fee}>
+          <span>
+            {zeroFee ? t('Zero fee') : fill.fee ? `${fmtAmount(fill.fee.cost, { places: 8 })} ${fill.fee.currency}` : '—'}
+            {!activity && !zeroFee && rate ? <span className="lt-hint"> {fmtPct(rate, { signed: false })}</span> : null}
+            {fill.feeFallback && fill.fee && FEE_FALLBACK[fill.feeFallback] ? (
+              <span className="lt-hint" data-fee-fallback={fill.feeFallback}>
+                {' · '}
+                {t(FEE_FALLBACK[fill.feeFallback]!, { asset: fill.fee.currency })}
+              </span>
+            ) : null}
+            {rebate ? (
+              <span data-testid="dk-rebate" className="lt-hint" data-rebate={rebate.cost}>
+                {' '}
+                {t('Rebate {amount} {asset}', { amount: fmtAmount(rebate.cost, { places: 8 }), asset: rebate.currency })}
+                {activity ? null : <span className="lt-hint"> {fmtPct(rebate.rate, { signed: false })}</span>}
+              </span>
+            ) : null}
+          </span>
         </td>
       </tr>
     );
@@ -553,8 +560,8 @@ export function FillsTable({
               const quote = quoteOf(first.symbol);
               const head = (
                 <tr key={`order:${group.order}`} data-part="order" data-order={group.order ?? undefined}>
-                  <td>{dayTime(first.timestamp, timeZone)}</td>
-                  <td>
+                  <td data-label={label?.time}>{dayTime(first.timestamp, timeZone)}</td>
+                  <td data-label={label?.trade}>
                     <span className="lt-stack">
                       <span data-testid="dk-trade-what" data-side={first.side}>
                         {t(first.side === 'buy' ? 'Bought {amount} {asset}' : 'Sold {amount} {asset}', {
@@ -571,27 +578,31 @@ export function FillsTable({
                       </span>
                     </span>
                   </td>
-                  <td data-align="end" title={t('Average price')}>
+                  <td data-align="end" title={t('Average price')} data-label={label?.price}>
                     {group.average ? fmtPrice(group.average, precision.tickOf(first.symbol)) : '—'}
                   </td>
-                  <td data-align="end">
-                    {fmtAmount(group.cost, { places: quotePlaces(quote), fixed: true })} <span className="lt-hint">{quote}</span>
+                  <td data-align="end" data-label={label?.total}>
+                    <span>
+                      {fmtAmount(group.cost, { places: quotePlaces(quote), fixed: true })} <span className="lt-hint">{quote}</span>
+                    </span>
                   </td>
-                  <td data-align="end" data-fee={fillZeroFee(group) ? 'zero' : undefined}>
-                    {fillZeroFee(group)
-                      ? t('Zero fee')
-                      : group.fee
-                        ? `${fmtAmount(group.fee.cost, { places: 8 })} ${group.fee.currency}`
-                        : '—'}
-                    {group.rebate ? (
-                      <span data-testid="dk-rebate" className="lt-hint">
-                        {' '}
-                        {t('Rebate {amount} {asset}', {
-                          amount: fmtAmount(group.rebate.cost, { places: 8 }),
-                          asset: group.rebate.currency,
-                        })}
-                      </span>
-                    ) : null}
+                  <td data-align="end" data-fee={fillZeroFee(group) ? 'zero' : undefined} data-label={label?.fee}>
+                    <span>
+                      {fillZeroFee(group)
+                        ? t('Zero fee')
+                        : group.fee
+                          ? `${fmtAmount(group.fee.cost, { places: 8 })} ${group.fee.currency}`
+                          : '—'}
+                      {group.rebate ? (
+                        <span data-testid="dk-rebate" className="lt-hint">
+                          {' '}
+                          {t('Rebate {amount} {asset}', {
+                            amount: fmtAmount(group.rebate.cost, { places: 8 }),
+                            asset: group.rebate.currency,
+                          })}
+                        </span>
+                      ) : null}
+                    </span>
                   </td>
                 </tr>
               );

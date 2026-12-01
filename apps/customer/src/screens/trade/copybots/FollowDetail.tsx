@@ -38,6 +38,7 @@ import { SizingChoices, sizingWord, type SizingChoice } from './FollowWizard';
 import { roomCopy } from './copy';
 import type { WriteGuard } from './guard';
 import { InfoNote, RefusalNote } from './parts';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 export type Follow = z.infer<typeof copyFollowSchema>;
 export type FollowAction = 'pause' | 'resume' | 'stop' | 'detach' | 'flatten';
@@ -277,7 +278,7 @@ function CopiedOrders({ follow, api }: { follow: Follow; api: RoomApi }) {
     { id: 'filled', header: t('Filled'), value: (r) => r.filledQty, numeric: true, cell: (r) => displayAmount(r.filledQty) },
     { id: 'price', header: t('Price'), value: (r) => r.price, numeric: true, cell: (r) => displayAmount(r.price) },
     { id: 'status', header: t('State'), value: (r) => t((ORDER_STATE[r.status] ?? 'Unknown state') as 'Open') },
-    { id: 'placed', header: t('Placed'), value: (r) => new Date(r.placedAt).toLocaleString(), width: 200 },
+    { id: 'placed', header: t('Placed'), value: (r) => localeDateTime(new Date(r.placedAt)), width: 200 },
   ];
   if (resource.status === 'failed') return <RefusalNote failure={resource.failure} retry={reload} />;
   return (
@@ -441,7 +442,7 @@ export function FollowDetail({
                 },
                 { label: t('Used now'), value: withAsset(follow.currentExposure, quoteAsset(follow)) },
                 { label: t('Left to use'), value: withAsset(follow.remainingExposure, quoteAsset(follow)) },
-                { label: t('Permission ends'), value: new Date(follow.expiresAt).toLocaleString() },
+                { label: t('Permission ends'), value: localeDateTime(new Date(follow.expiresAt)) },
                 { label: t('Country'), value: follow.region },
                 {
                   label: t('Copy permission'),

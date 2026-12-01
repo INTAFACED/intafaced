@@ -13,7 +13,7 @@ Every call from the app to a service, or from one service to another, is written
 
 Never call by name (`api.query('bank', 'spaces.list', ...)`, `api.mutate(...)`), and never write a second schema for a call's input or reply.
 
-What fails the other way: `apps/customer/src/app/recorded-calls.test.ts` (a recorded call named by its module and path in the app), `packages/contracts/src/procedure-registry.test.ts` (a stale registry or schema file), the record's own sample test (`crates/svc-tax/tests/procedure_samples.rs`), and `garden/no-hand-schema` (a schema copied by hand). A call by name to a call with no record yet fails nothing yet.
+What fails the other way: `apps/customer/src/app/recorded-calls.test.ts` (a recorded call named by its module and path in the app), `packages/contracts/src/procedure-registry.test.ts` (a stale registry or schema file), the record's own sample test (`crates/svc-tax/tests/procedure_samples.rs`), and `garden/no-hand-schema` (a schema copied by hand). The customer app's client has no call by name, only `api.call` (`apps/customer/src/shared/api.ts`), so one there fails its typecheck; in the console a call by name to a call with no record yet fails nothing yet.
 
 ## 2. A feature: one folder, one entry
 
@@ -23,9 +23,9 @@ What fails the other way: `garden/no-cross-feature-import` (an import that reach
 
 ## 3. Each piece of state: one owner
 
-Each service owns its tables and its settings; another service asks it through a record (rule 1) or an event declared in `packages/events/src/catalog.ts`. Only the ledger posts, and only through `packages/ledger-client/src/recipes/`. Only svc-identity owns people and freezes one account; the platform-wide posting freeze belongs to svc-ledger.
+Each service owns its tables and its settings; another service asks it through a record (rule 1) or an event declared in `packages/events/src/catalog.ts`. Only the ledger posts, and only through `packages/ledger-client/src/recipes/`: a service names the recipe and its inputs on the ledger's `postRecipe` door (`packages/ledger-client/src/post-recipe-client.ts`), never a post it built. Only svc-identity owns people and freezes one account; the platform-wide posting freeze belongs to svc-ledger.
 
-What fails the other way: `tooling/ci/boundary-scan.mjs` (one service's SQL on another's schema, a dependency on or import from another service), `pnpm scan:custody` (`tooling/ci/custody-scan.mjs`: a Protocol Plane service importing a ledger write recipe).
+What fails the other way: `tooling/ci/boundary-scan.mjs` (one service's SQL on another's schema, a dependency on or import from another service), `pnpm scan:custody` (`tooling/ci/custody-scan.mjs`: a Protocol Plane service importing a ledger write recipe), `garden/no-raw-ledger-post` (a `<ledger>.post(` the caller built; the ones on main are each file's ceiling).
 
 ## 4. One way to do each thing in the app
 
@@ -33,13 +33,13 @@ What fails the other way: `tooling/ci/boundary-scan.mjs` (one service's SQL on a
 - **Route** through the area's routes file named in `apps/customer/README.md`; a new top-level screen id goes in `ScreenId` (`apps/customer/src/app/screen-types.ts`) first.
 - **Draw** with `packages/ui` and its role tokens (`.claude/rules/design.md`); a part being moved keeps its exact output, bugs included.
 
-What fails the other way: `garden/no-effect-in-product` (an effect in product code), `apps/customer/src/app/one-main.test.ts` (a page with two main landmarks), `tooling/ci/look-drift.mjs` (a raw colour, size or physical side), `garden/no-restyled-kit-part`, `garden/no-raw-control` and `garden/no-raw-type-class` (a kit part given colour, type, radius or shadow; a raw `<button>` or `<input>`; a raw `text-sm`: use the part's variant, the kit's control or `Text`), each room file held under its count in `apps/customer/kit-ceilings.json` (`tooling/lint/kit-ceilings.test.mjs`). A second live stream fails nothing yet.
+What fails the other way: `garden/no-effect-in-product` (an effect in product code), `apps/customer/src/app/one-main.test.ts` (a page with two main landmarks), `tooling/ci/look-drift.mjs` (a raw colour, size or physical side), `garden/no-restyled-kit-part`, `garden/no-raw-control` and `garden/no-raw-type-class` (a kit part given colour, type, radius or shadow; a raw `<button>` or `<input>`; a raw `text-sm`: use the part's variant, the kit's control or `Text`), each room file held under its count in `apps/customer/kit-ceilings.json` (`tooling/lint/kit-ceilings.test.mjs`). `garden/no-raw-stream` fails a live stream opened anywhere but `useLiveSocket` (`apps/customer/src/shared/live-socket.ts`).
 
 ## 5. A service is put together in one place
 
-A service builds its parts and passes them in once, at start-up, in `services/<service>/src/index.ts` (copy `services/svc-quant/src/index.ts`: each store and client is made there and handed to the service's constructor; a Rust service does the same in `crates/<service>/src/service.rs`, as `crates/svc-tax/src/service.rs` does). No module replaces another's function after start-up (`proto.placeOrder = ...`) or installs itself by being imported.
+A service builds its parts and passes them in once, at start-up, in `services/<service>/src/index.ts` (copy `services/svc-quant/src/index.ts`: each store and client is made there and handed to the service's constructor; a Rust service does the same in `crates/<service>/src/service.rs`, as `crates/svc-tax/src/service.rs` does). No module replaces another's function after start-up (`proto.placeOrder = ...`) or installs itself by being imported: behaviour added to another module's class is a layer, a function from the class to a subclass (copy `withFokPlace` in `services/svc-trade/src/spot/fok-place.ts`), applied in `index.ts` with `layered()` (`services/svc-trade/src/layered.ts`).
 
-What fails the other way: nothing yet.
+What fails the other way: `garden/no-runtime-swap` (a method replaced on another module's class; none are left, so any new one fails the lint ratchet). A module that installs itself by being imported some other way fails nothing yet.
 
 ## 6. A list is made by code
 

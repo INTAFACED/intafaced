@@ -22,8 +22,8 @@ export type CategoryRequest =
 
 const UNREACHABLE: RefusalView = {
   title: 'Could not reach the console',
-  body: 'The request did not get through, so nothing was changed.',
-  next: 'Check your connection and try again.',
+  body: 'This may or may not have been saved.',
+  next: 'Check before sending it again.',
   code: null,
   requestId: null,
 };

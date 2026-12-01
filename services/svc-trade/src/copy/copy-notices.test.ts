@@ -64,7 +64,7 @@ function setup(fills: LeaderFill[], bus = new MemoryEventBus('svc-trade')) {
       maxAggregateExposure: '500',
       ...(maxNotionalPerOrder === '100' ? { fixedOrderSize: '20' } : {}),
       maxLoss: '5',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
     await svc.grantSessionKey(principal, { followId: made.followId });
     return made.followId;

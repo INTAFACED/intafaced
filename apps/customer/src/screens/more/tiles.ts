@@ -1,25 +1,32 @@
 import {
   ArrowLeftRight,
   BadgeCheck,
+  BookOpen,
   Bell,
   Bot,
   Building2,
   CircleHelp,
+  ClipboardList,
   Coins,
+  Download,
   Fingerprint,
   FlaskConical,
   Gift,
+  History,
   GraduationCap,
   Landmark,
+  Layers,
   Link2,
   Megaphone,
   Network,
+  OctagonAlert,
   Pickaxe,
   Rocket,
   ShieldCheck,
   SlidersHorizontal,
   Store,
   Target,
+  TrendingUp,
   User,
   Users,
   type LucideIcon,
@@ -32,7 +39,7 @@ import type { moreCopy } from './copy';
 /** A plain More message: every key but the one that takes a parameter (`Blocked by`). */
 type Key = Exclude<Parameters<typeof moreCopy.t>[0], 'Blocked by'>;
 
-export type Section = 'Learn and build' | 'Markets and assets' | 'Money and pay' | 'Rewards' | 'Web3' | 'Help' | 'Account';
+export type Section = 'Your trading' | 'Learn and build' | 'Markets and assets' | 'Money and pay' | 'Rewards' | 'Web3' | 'Help' | 'Account';
 
 export interface Tile {
   id: string;
@@ -56,6 +63,20 @@ export interface Tile {
  * is not used here: it shows "Sign in" even to someone who is signed in.
  */
 export const TILES: readonly Tile[] = [
+  { id: 'activity', href: '/money/activity', icon: History, title: 'Activity tile', line: 'Activity line', section: 'Your trading' },
+  { id: 'pnl', href: '/money/pnl', icon: TrendingUp, title: 'Pnl tile', line: 'Pnl line', section: 'Your trading' },
+  { id: 'orders', href: '/trade/orders', icon: ClipboardList, title: 'Orders tile', line: 'Orders line', section: 'Your trading' },
+  { id: 'positions', href: '/trade/positions', icon: Layers, title: 'Positions tile', line: 'Positions line', section: 'Your trading' },
+  { id: 'journal', href: '/trade/journal', icon: BookOpen, title: 'Journal tile', line: 'Journal line', section: 'Your trading' },
+  { id: 'risk', href: '/trade/risk/rules', icon: OctagonAlert, title: 'Risk tile', line: 'Risk line', section: 'Your trading' },
+  {
+    id: 'downloads',
+    href: '/trade/markets/downloads',
+    icon: Download,
+    title: 'Downloads tile',
+    line: 'Downloads line',
+    section: 'Your trading',
+  },
   { id: 'academy', href: '/academy', icon: GraduationCap, title: 'Academy tile', line: 'Academy line', section: 'Learn and build' },
   { id: 'agents', href: '/agents', icon: Bot, title: 'Agents tile', line: 'Agents line', section: 'Learn and build' },
   { id: 'quant', href: '/quant', icon: FlaskConical, title: 'Quant tile', line: 'Quant line', section: 'Learn and build' },
@@ -96,8 +117,9 @@ export const TILES: readonly Tile[] = [
   },
 ];
 
-/** IA-SPEC 1.4 order. */
+/** IA-SPEC 1.4 order, after Your trading: first, since the phone's bottom tabs are plain links and More is its only menu to those rooms. */
 export const SECTIONS: readonly Section[] = [
+  'Your trading',
   'Learn and build',
   'Markets and assets',
   'Money and pay',

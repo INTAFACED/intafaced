@@ -30,6 +30,7 @@ describe('restore model', () => {
     for (const s of RESTORE_SERVICES) expect(SERVICE_LABEL[s]).toBeTruthy();
     expect(Object.keys(DISAGREE_WORDS).sort()).toEqual([
       'cutoff_invalid',
+      'integrity_differs',
       'position_differs',
       'read_missing',
       'stamp_missing',

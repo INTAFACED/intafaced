@@ -8,6 +8,7 @@ import { RecordTable } from '../../shared/record/record-parts';
 import { rewardsHubCopy } from './rewards-hub-copy';
 import { timeLeft } from './time-left';
 import { CAMPAIGNS_REWARDS_MINE } from '@intafaced/contracts/campaigns-rewards-procedures';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 /**
  * My Rewards hub on /uc/promotion (CM-rewards-hub-01, J-campaigns-03): every campaign reward of the signed-in account in
@@ -21,14 +22,17 @@ import { CAMPAIGNS_REWARDS_MINE } from '@intafaced/contracts/campaigns-rewards-p
 function useFormat() {
   const { renderedLocale } = rewardsHubCopy.useCopy();
   return useMemo(() => {
-    const time = new Intl.DateTimeFormat(renderedLocale, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZoneName: 'short',
-    });
+    const time = dateTimeFormatter(
+      {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZoneName: 'short',
+      },
+      renderedLocale,
+    );
     return {
       when: (isoTime: string) => time.format(new Date(isoTime)),
       left: (seconds: number) => timeLeft(seconds, renderedLocale),

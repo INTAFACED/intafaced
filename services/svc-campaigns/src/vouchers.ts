@@ -16,8 +16,9 @@ import {
   type VoucherValidation,
 } from '@intafaced/contracts/campaigns-catalogue';
 import { CampaignsError, codeHashOf, maskedCode } from './codes.js';
-import { ELIGIBILITY_REFUSAL, effectiveState, type CampaignService } from './campaigns.js';
+import { ELIGIBILITY_REFUSAL, effectiveState, eligibilityOf, type CampaignService } from './campaigns.js';
 import type { ParticipantSource } from './participants.js';
+import type { CampaignParticipant } from '@intafaced/contracts';
 import type { PayoutSaga } from './payouts.js';
 import { LIMIT_WORDS, drawnOf, limitRefusalOf } from './tasks.js';
 
@@ -139,6 +140,17 @@ export interface VoucherServiceOptions {
   now?: () => Date;
 }
 
+/**
+ * The campaign's rules judge the account as if it were active: a status that is not active withholds a redemption, it is
+ * never the rules leaving the account out.
+ */
+function refuseLeftOutWhateverStatus(rules: ParticipationRules, who: CampaignParticipant): void {
+  const answer = eligibilityOf(rules, { ...who, status: 'active' });
+  if (answer === 'eligible') return;
+  const [code, message] = ELIGIBILITY_REFUSAL[answer];
+  throw new CampaignsError(code, message);
+}
+
 export class VoucherService {
   private readonly sql: Sql;
   private readonly participants: ParticipantSource;
@@ -227,7 +239,7 @@ export class VoucherService {
     const [rules] = await this.sql<{ participation: ParticipationRules | null }[]>`
       SELECT c.participation FROM campaigns.vouchers v JOIN campaigns.campaigns c ON c.id = v.campaign_id
       WHERE v.id = ${input.voucherId} AND v.claimed_by = ${input.accountId}`;
-    if (rules?.participation) await this.refuseIneligible(rules.participation, input.accountId);
+    if (rules?.participation) refuseLeftOutWhateverStatus(rules.participation, who);
     const outcome = await transaction(this.sql, async (tx) => {
       const [v] = await tx<VoucherCampaignRow[]>`
         SELECT v.id, v.campaign_id, v.state, v.face_asset, v.face_amount::text AS face_amount, v.kind, v.use_by, v.claimed_by

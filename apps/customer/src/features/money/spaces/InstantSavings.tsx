@@ -12,6 +12,7 @@ import { useSession } from '../../session';
 import { instantSavingsCopy } from '../instant-savings-copy';
 import { BANK_EARN_POOLS, BANK_EARN_POSITIONS, BANK_EARN_INTEREST_HISTORY } from '@intafaced/contracts/bank-earn-procedures';
 import { BANK_EARN_DEPOSIT, BANK_EARN_WITHDRAW } from '@intafaced/contracts/bank-earn-2-procedures';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type Pool = z.infer<typeof poolSchema>;
 type Position = z.infer<typeof positionSchema>;
@@ -123,12 +124,15 @@ const changed = (): ApiResult<null> => ({ ok: false, reason: 'error', code: 'mon
 function calendarDay(day: string) {
   const at = Date.parse(`${day}T00:00:00Z`);
   if (!Number.isFinite(at)) return day;
-  return new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(at);
+  return dateTimeFormatter(
+    {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    },
+    'en-GB',
+  ).format(at);
 }
 
 /**

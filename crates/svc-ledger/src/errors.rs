@@ -32,7 +32,7 @@ pub const WRITE_BLOCKS: [&str; 3] = [
 ];
 
 /// The request as asked cannot be answered and the fix is the caller's: 400 with the refusal's own message.
-pub const CALLER_FIXES: [&str; 15] = [
+pub const CALLER_FIXES: [&str; 20] = [
     "ledger.history_range_invalid",
     "ledger.history_range_too_large",
     "ledger.history_page_socket",
@@ -48,6 +48,11 @@ pub const CALLER_FIXES: [&str; 15] = [
     "ledger.withdraw_return_unbound",
     "ledger.withdraw_fee_unbound",
     RESTORE_ASOF_INVALID,
+    "ledger.reward_ceiling_unset",
+    "ledger.reward_ceiling_exceeded",
+    "ledger.fee_share_over_claim",
+    "ledger.fee_share_rate_unset",
+    "ledger.fee_share_exceeded",
 ];
 
 /// `REGISTRY_REFUSALS` (`ledger/supported-assets.ts`): the asset registry's refusals of the caller's request.

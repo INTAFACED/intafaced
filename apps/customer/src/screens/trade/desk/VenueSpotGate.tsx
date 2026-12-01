@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { consumeMenuSpotNavigation, defaultDeskPair } from '../../../app/navigation';
 import { useResource } from '../../../shared/resource';
+import { useWhenSet } from '../../../shared/outside';
+import { navigate } from '../../../app/location';
 import type { VenueMode } from '../../../features/trade/use-venue-mode';
-import type { VenueMarket } from '../../../features/trade/venue-api';
+import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { DeskTemplate } from '@intafaced/ui/lit/templates';
-import { VenueFrame, useVenueApi } from '../../../features/trade/venue/VenueKit';
+import { VenueFrame, useOwner, useVenueApi } from '../../../features/trade/venue/VenueKit';
+import { DeskSessionProvider } from '../../../features/trade/venue/VenueSession';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { deskCopy } from './copy';
 import { KYC_REQUIRED } from './venue-access';
@@ -15,22 +18,38 @@ import { VenueVerifyDesk } from './VenueVerifyDesk';
 const venueSymbolOf = (pair: string) => pair.replace(/[/_]/g, '-').toUpperCase();
 
 /**
- * Picks the venue spot market for `symbol`. Exact matches always win. When opened from a generic menu link
- * (`Trade › Spot` or phone Pro `Trade` tab on the default desk pair `BTC-USDT`) and the venue quotes spot in another
- * currency (e.g. `BTC-USDC`), resolves to the venue's spot market on the same base asset or its first listed spot
- * market; explicit `/trade/spot/*` addresses stay on exact matching so custodial pairs remain reachable.
+ * Whether the venue lists `market` open to trade: our listing neither delisted nor stopped or close-only, and the venue's
+ * own state trading or limit-only (or not reported).
  */
-export function pickVenueSpotMarket<M extends Pick<VenueMarket, 'kind' | 'symbol' | 'baseAsset'>>(
+function venueSpotOpen(market: Pick<VenueMarket, 'status' | 'listing'>): boolean {
+  if (market.listing?.delisted || (market.listing && market.listing.routing !== 'show')) return false;
+  return market.status == null || market.status === 'trading' || market.status === 'limit_only';
+}
+
+/**
+ * Picks the venue spot market for `symbol`. Exact matches always win on an explicit `/trade/spot/*` address, so custodial
+ * pairs stay reachable. When opened from a generic menu link (`Trade › Spot` or phone Pro `Trade` tab on the default desk
+ * pair `BTC-USDT`), resolves to a spot market the venue lists open: the exact one, else one on the same base asset, else
+ * its first open spot market; never a delisted one while an open one is listed; with none open, the same
+ * order over every listed spot market.
+ */
+export function pickVenueSpotMarket<M extends Pick<VenueMarket, 'kind' | 'symbol' | 'baseAsset' | 'status' | 'listing'>>(
   markets: readonly M[],
   symbol: string,
   fromMenu = false,
 ): M | undefined {
   const spot = markets.filter((m) => m.kind === 'spot');
   const exact = spot.find((m) => m.symbol === symbol);
-  if (exact) return exact;
-  if (!fromMenu || symbol !== defaultDeskPair) return undefined;
+  if (!fromMenu || symbol !== defaultDeskPair) return exact;
+  const open = spot.filter(venueSpotOpen);
   const base = defaultDeskPair.split('-')[0];
-  return spot.find((m) => m.baseAsset === base) ?? spot[0];
+  const pick = (from: readonly M[]) => from.find((m) => m.symbol === symbol) ?? from.find((m) => m.baseAsset === base) ?? from[0];
+  return pick(open) ?? pick(spot);
+}
+
+/** The address the desk settles on for `market` when a menu link resolved it to another pair, keeping the query; else null. */
+export function settledAddress(market: Pick<VenueMarket, 'symbol'> | undefined, symbol: string, search: string): string | null {
+  return market && market.symbol !== symbol ? `/trade/spot/${market.symbol}${search}` : null;
 }
 
 /**
@@ -47,14 +66,29 @@ export function spotGateChoice(
   return markets.listed ? 'venue' : 'today';
 }
 
+/**
+ * The spot desk's trading session, for the wallet the desk's own frame connects: the owner is read inside `VenueFrame`,
+ * whose wallet it is, so on a venue whose orders a session key signs the desk offers the session and signs with it.
+ */
+function SpotDeskSession({ status, children }: { status: VenueUp; children: React.ReactNode }) {
+  const owner = useOwner();
+  return (
+    <DeskSessionProvider owner={owner} status={status}>
+      {children}
+    </DeskSessionProvider>
+  );
+}
+
 /** The spot desk in venue mode: on when `/venue/status` says the door is on and the venue lists this pair as spot. */
 export function VenueSpotGate({
   mode,
   pair,
+  search = '',
   fallback,
 }: {
   mode: Extract<VenueMode, { mode: 'on' }>;
   pair: string;
+  search?: string;
   fallback: React.ReactNode;
 }) {
   const v = venueCopy.useCopy().t;
@@ -65,6 +99,7 @@ export function VenueSpotGate({
   const [fromMenu] = useState(consumeMenuSpotNavigation);
   const r = markets.resource;
   const market = r.status === 'ready' ? pickVenueSpotMarket(r.data.value, symbol, fromMenu) : undefined;
+  useWhenSet(settledAddress(market, symbol, search), (to) => navigate(to, true));
   const choice = spotGateChoice(
     mode.status.available,
     r.status === 'ready'
@@ -128,7 +163,10 @@ export function VenueSpotGate({
   }
   return (
     <VenueFrame mode={mode}>
-      <VenueSpotDesk status={mode.status} market={market} markets={r.status === 'ready' ? r.data.value : [market]} />
+      {/* A venue whose orders a trading session's key signs (status `tradesSignedBy`): the desk signs with this tab's key. */}
+      <SpotDeskSession status={mode.status}>
+        <VenueSpotDesk status={mode.status} market={market} markets={r.status === 'ready' ? r.data.value : [market]} />
+      </SpotDeskSession>
     </VenueFrame>
   );
 }

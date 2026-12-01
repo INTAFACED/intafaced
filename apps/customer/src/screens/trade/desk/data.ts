@@ -4,7 +4,6 @@
  * book 2 s, trades 3 s (only while that tab shows), ticker 5 s, candles 10 s, open orders 10 s, balances 15 s, order history 15 s
  * (only while that tab shows), fills 60 s (15 s while Trade history shows or just after an order). Measured in desk.pw.mjs.
  *
- * The WebSocket the old desk tries (`useLinkedBook`) answers 503 on the local stack, so the desk polls.
  * Orders are never read or written from here; `OrderForm` owns that path.
  */
 import { useMemo } from 'react';
@@ -18,10 +17,10 @@ import type { BalanceEntry } from '../../../data/derive';
 import type { Loadable } from '../../../data/types';
 import { useSession } from '../../../features/session/session';
 import { createTradeApi, type Order, type QueuePosition, type TradeApi } from '../../../features/trade/trade-api';
-import { decimalSchema } from '../../../shared/money';
 import type { OrderBook, Trade } from '@intafaced/exchange-contract/schemas';
 import { deskListingSchema, toDeskMarkets, type DeskMarket } from './market';
 import { feeTokenFetcher, type FeeToken } from './fee-token';
+import { feesSchema } from '@intafaced/contracts/customer-screens-trade-desk-data';
 
 export const DESK_INTERVALS = {
   markets: 300_000,
@@ -175,7 +174,6 @@ export function useFills(fast: boolean): Loadable<Trade[]> {
   );
 }
 
-const feesSchema = z.record(z.string(), z.object({ maker: decimalSchema, taker: decimalSchema }).passthrough());
 export type MyFees = Record<string, { maker: string; taker: string }>;
 
 /** The caller's own fee rates for each pair (maker and taker, as ratios), at its fee tier and after its rank discount; the order check has the rate this order pays. */

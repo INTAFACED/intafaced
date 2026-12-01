@@ -24,11 +24,11 @@ import {
   venueWrites,
 } from './venue.mjs';
 
-// J-cex-spot-10 #1 #2 #3 #4 #6 #9 #10 #11 on the venue model (docs/roadmap/journeys.json): a person sees what they pay on
-// their own venue account, the venue's maker or taker fee and our builder fee named apart, what tier the venue placed
-// them in, and how to get cheaper. One test per step, titled "J-cex-spot-10 #<n>", run in order on one TEST account.
-// J-cex-spot-10.pw.mjs keeps the steps that are ours alone (our tier programme, VIP benefits, fee currency on our own
-// desk) and the custodial desk's checks of these eight, titled "part of", which count for no step.
+// J-cex-spot-10 #1 #2 #3 #4 #5 #6 #8 #9 #10 #11 on the venue model (docs/roadmap/journeys.json): a person sees what they
+// pay on their own venue account, the venue's maker or taker fee and our builder fee named apart, what tier the venue
+// placed them in, and how to get cheaper. One test per step, titled "J-cex-spot-10 #<n>", run in order on one TEST
+// account. J-cex-spot-10.pw.mjs keeps #7, ours alone (VIP benefits and applications), and J-cex-spot-10-custodial.pw.mjs
+// the custodial desk's checks of these ten, titled "part of", which count for no step.
 //
 // INTAFACED holds none of this person's money: with svc-trade's user-venue door on for this file (venueForThisFile),
 // every rate, fee, fill, tier and volume is read from the stack's TEST venue simulator (packages/venue-sim) itself,
@@ -49,6 +49,13 @@ const ref = () => `84532:0x${randomBytes(32).toString('hex')}:0`;
 const traderOwner = (name) => otherTraderKey(name).address.toLowerCase();
 
 const sellForm = (page) => page.locator('form[data-testid="dk-form"][data-side="sell"]');
+/** The ticket shows one side at a time, as the perps desk does: choose it first. */
+const pickSide = (page, side) =>
+  page
+    .getByTestId('dk-order')
+    .getByRole('group', { name: 'Buy or sell', exact: true })
+    .getByRole('button', { name: side === 'buy' ? 'Buy' : 'Sell', exact: true })
+    .click();
 const orderTab = (page, name) => page.getByTestId('dk-order').locator('[role=tab]', { hasText: new RegExp(`^${name}$`) });
 const line = (scope, name) => scope.locator(`[data-line="${name}"]`);
 
@@ -290,6 +297,7 @@ test(`${J} #1 previews a maker limit and a taker market: the venue's maker and t
 
     // A maker limit: a sell at 150 rests above every bid. Reviewed: the preview's own rates, role and fees, each named.
     await orderTab(page, 'Limit').click();
+    await pickSide(page, 'sell');
     await sellForm(page).getByRole('textbox', { name: 'Price', exact: true }).fill('150');
     const maker = await previewOn(page, () => sellForm(page).getByRole('textbox', { name: 'Amount', exact: true }).fill('1'));
     expect(maker.value).toMatchObject({
@@ -429,8 +437,27 @@ test(`${J} #2 opens the public fee page: the venue's schedule and our builder fe
     expect(caps('perpetual')).toEqual(['0.1%']);
     await expect(section.locator('[data-fees="builder-cap"]')).toContainText('0.1% on perpetuals');
   }
-  // The network fee for sending a coin out is its own line, never inside a trading rate.
-  await expect(page.locator('[data-fees="network"]')).toContainText('Network fee on withdrawals');
+  // What taking USDC out of the venue costs, as the venue publishes it before anything is signed, beside the rates. Its
+  // network fee is the step's separate line: its own row in the withdrawal list, never inside a trading rate. Our own
+  // custodial "Network fee on withdrawals" line shows only while our own book runs (fees-page.render.test.tsx), and
+  // this file's person holds their money on the venue, so the venue's line is the one they pay.
+  const terms = (await testVenue('/withdrawal-terms', { asset: 'USDC' })).body.value;
+  const out = section.locator('[data-fees="withdrawal"]');
+  await expect(out.locator('h3')).toHaveText('Taking USDC out to your wallet');
+  await expect(out.locator('[data-cell="withdrawal-fee"]')).toHaveText(
+    terms.fee.known
+      ? `The venue’s withdrawal fee: ${terms.fee.value} USDC`
+      : 'The venue’s withdrawal fee: not published before you send. Each withdrawal shows the fee the venue took.',
+  );
+  await expect(out.locator('[data-cell="withdrawal-network-fee"]')).toHaveText(
+    terms.networkFee.known ? `Network fee: ${terms.networkFee.value} USDC` : 'Network fee: not published by the venue.',
+  );
+  await expect(section.locator('[data-fees="venue-markets"]').getByText('Network fee', { exact: false })).toHaveCount(0);
+  await expect(out.locator('[data-cell="withdrawal-arrival"]')).toHaveText(
+    terms.arrivalSeconds === null
+      ? 'Arrival time: not published by the venue.'
+      : `Arrives in about ${Math.max(1, Math.ceil(terms.arrivalSeconds / 60))} min, as the venue says.`,
+  );
 });
 
 test(`${J} #3 trades where our builder fee is not set: refused "builder fee not set" before signing`, async ({ page }) => {
@@ -447,6 +474,7 @@ test(`${J} #3 trades where our builder fee is not set: refused "builder fee not 
     const asked = wallet.requests.length;
     // A limit sell: it would carry our builder fee, which is blank. The ticket says so in words; nothing can be sent.
     await orderTab(page, 'Limit').click();
+    await pickSide(page, 'sell');
     await sellForm(page).getByRole('textbox', { name: 'Price', exact: true }).fill('150');
     await sellForm(page).getByRole('textbox', { name: 'Amount', exact: true }).fill('1');
     const refused = page.getByTestId('venue-ticket-refused');
@@ -555,6 +583,47 @@ test(`${J} #4 fills where the venue charges no fee, and where the venue pays a r
   expect(await ledgerOf(s)).toEqual(ledgerBefore);
 });
 
+test(`${J} #5 opens My tier: the venue's tier, the volume and the stake it counts, what our own tiers leave out, and the next threshold`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(240_000);
+  const s = state();
+  const { chainId } = await venueInfo();
+  // The venue has placed the account at its own update (its TEST control): the tier, and the volume it counted from the
+  // person's fills of #1 to #4, below its first threshold.
+  const updated = await testVenue('/test/fee-tier-update', { owner: s.owner });
+  expect(updated.status, JSON.stringify(updated.body)).toBe(200);
+  const { schedule, account } = (await venueRecord(s.owner, '/fee-status')).value;
+  const [base, tier1] = schedule.tiers;
+  expect(account.tierName).toBe(base.name);
+  expect(account.volume.known).toBe(true);
+  expect(toUnits(account.volume.value)).toBeLessThan(toUnits(tier1.fromVolume));
+  // The asset input the venue counts: the person's stake, and the discount it gives on the venue's fee.
+  const staking = account.stakingDiscount;
+  expect(staking).toMatchObject({ asset: expect.any(String), countedStake: expect.any(String) });
+
+  await installTestWallet(page, { chainId, privateKey: s.walletKey });
+  await signIn(page, s.account);
+  const tier = await openMyTier(page, s);
+  await expect(tier.locator('[data-cell="tier"]')).toHaveText(account.tierName);
+  await expect(tier.getByText(`Volume the venue counted (${schedule.volumeDays} days)`, { exact: true })).toBeVisible();
+  await expect
+    .poll(async () => sameDecimal((await tier.locator('[data-cell="volume"]').innerText()).replace(/\s*USDC$/, ''), account.volume.value))
+    .toBe(true);
+  await expect(tier.locator('[data-cell="next"]')).toHaveText(`${tier1.name} from ${tier1.fromVolume} ${schedule.volumeAsset}`);
+  const stake = tier.getByTestId('tier-staking-line');
+  await expect(stake).toHaveAttribute('data-counted', staking.countedStake);
+  await expect(stake).toHaveAttribute('data-discount', String(staking.discountBps));
+  await expect(stake).toContainText(`The venue counts ${staking.countedStake} ${staking.asset} staked`);
+  // What is left out: our own volume tiers count trades on our own order book, which is off.
+  const excluded = page.locator('[data-tier-page="own-book-off"]');
+  await expect(excluded.getByRole('heading', { level: 2, name: 'Your tier is the venue’s', exact: true })).toBeVisible();
+  await expect(excluded).toContainText('Our own volume tiers count trades on our own order book, which is off, so they count nothing.');
+  // The step's picture: the venue's tier, what it counted, and the next threshold.
+  await stepPicture();
+});
+
 test(`${J} #6 crosses a venue tier: the venue's tier read from the venue at its next update, with the figures the venue reports`, async ({
   page,
 }) => {
@@ -631,6 +700,56 @@ test(`${J} #6 crosses a venue tier: the venue's tier read from the venue at its 
   expect(preview.body.value.rates).toEqual({ makerFeeBps: tier1.spot.makerFeeBps, takerFeeBps: tier1.spot.takerFeeBps });
 });
 
+/**
+ * The writes the page sends while `act` runs and over a short while after it, less the ticket's own venue preview: a
+ * method and path each. Proving nothing is sent needs the wait.
+ */
+async function sentWhile(page, act) {
+  const sent = [];
+  const record = (r) => {
+    if (r.method() !== 'GET') sent.push(`${r.method()} ${new URL(r.url()).pathname}`);
+  };
+  page.on('request', record);
+  try {
+    await act();
+    // oxlint-disable-next-line garden/no-wait-for-timeout -- proving nothing is sent over a short while after the act
+    await page.waitForTimeout(1_000);
+  } finally {
+    page.off('request', record);
+  }
+  return sent.filter((r) => !r.endsWith('/api/v1/venue/preview'));
+}
+
+test(`${J} #8 looks at the fee currency row: disabled with its reason; no request sent`, async ({ page, stepPicture }) => {
+  test.setTimeout(180_000);
+  const s = state();
+  const market = run.read().marketA;
+  const wallet = await openVenueDesk(page, s.account, desk(market.symbol), s.walletKey);
+  const row = page.getByTestId('venue-fee-currency');
+  const asked = wallet.requests.length;
+  // Looking at the row, the pointer on it and on its choice, sends nothing and asks the wallet nothing.
+  const ifc = row.getByRole('button', { name: 'IFC', exact: true });
+  const sent = await sentWhile(page, async () => {
+    await row.scrollIntoViewIfNeeded();
+    await row.hover();
+    await ifc.hover({ force: true });
+  });
+  // What the venue charges in, and the one other choice disabled with its reason.
+  await expect(row.getByRole('heading', { level: 2, name: 'Pay trading fees in', exact: true })).toBeVisible();
+  await expect(row.locator('[data-line="fee-currency-venue"]')).toHaveText(
+    'What the venue charges in: the coin you receive on a buy, the quote coin on a sell',
+  );
+  await expect(ifc).toBeDisabled();
+  await expect(ifc).toHaveAccessibleDescription(
+    'Not at launch: the venue charges its fee in the fill’s own coin, and INTAFACED holds no coin of yours to pay it with in IFC.',
+  );
+  expect(sent).toEqual([]);
+  expect(wallet.requests.length).toBe(asked);
+  expect(await openOn(s.owner, market.symbol)).toEqual([]);
+  // The step's picture: the fee currency row, disabled with its reason.
+  await stepPicture();
+});
+
 test(`${J} #9 chooses to pay trading fees in IFC: at launch the row is disabled with its reason; nothing sent`, async ({ page }) => {
   test.setTimeout(180_000);
   const s = state();
@@ -644,17 +763,13 @@ test(`${J} #9 chooses to pay trading fees in IFC: at launch the row is disabled 
     'Not at launch: the venue charges its fee in the fill’s own coin, and INTAFACED holds no coin of yours to pay it with in IFC.',
   );
   // Chosen anyway: nothing is sent, to our door or anywhere, and the wallet is asked nothing.
-  const requests = [];
-  page.on('request', (r) => {
-    if (r.method() !== 'GET') requests.push(`${r.method()} ${new URL(r.url()).pathname}`);
-  });
   const asked = wallet.requests.length;
-  await ifc.click({ force: true });
-  await ifc.focus();
-  await page.keyboard.press('Enter');
-  // oxlint-disable-next-line garden/no-wait-for-timeout -- proving nothing is sent over a short while after the press
-  await page.waitForTimeout(1_000);
-  expect(requests.filter((r) => !r.endsWith('/api/v1/venue/preview'))).toEqual([]);
+  const sent = await sentWhile(page, async () => {
+    await ifc.click({ force: true });
+    await ifc.focus();
+    await page.keyboard.press('Enter');
+  });
+  expect(sent).toEqual([]);
   expect(wallet.requests.length).toBe(asked);
   expect(await openOn(s.owner, market.symbol)).toEqual([]);
 });
@@ -816,6 +931,7 @@ test(`${J} #10 receives a fee-change notice before a new schedule version takes 
     await expect.poll(async () => sameDecimal(await fill1Row.locator('[data-cell="venue-fee"]').innerText(), fee1Venue)).toBe(true);
 
     await orderTab(page, 'Limit').click();
+    await pickSide(page, 'sell');
     await sellForm(page).getByRole('textbox', { name: 'Price', exact: true }).fill('150');
     const nextPreview = await previewOn(page, () => sellForm(page).getByRole('textbox', { name: 'Amount', exact: true }).fill('1'));
     const fee2Builder = fromUnits((toUnits('150') * toUnits('3')) / toUnits('10000'));

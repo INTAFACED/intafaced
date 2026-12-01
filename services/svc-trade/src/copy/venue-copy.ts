@@ -34,6 +34,7 @@ import {
   type UserVenueAccount,
   type UserVenueFill,
   type UserVenueOrder,
+  type VenueOrderStatus,
 } from '@intafaced/venue-contracts';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
@@ -174,7 +175,8 @@ function closesOf(rows: readonly StoredVenueAction[], prefix: string): StoredVen
   return rows.filter((r) => r.businessKey === prefix || r.businessKey.startsWith(`${prefix}:`) || r.businessKey.startsWith(`${prefix}#`));
 }
 
-const FINAL = new Set(['filled', 'cancelled', 'expired', 'rejected']);
+/** Venue statuses after which an order fills no more; typed by the venue's own spelling (`canceled`), so a misspelt one does not compile. */
+const FINAL: ReadonlySet<VenueOrderStatus> = new Set<VenueOrderStatus>(['filled', 'canceled', 'expired', 'rejected']);
 
 // ── the desk ─────────────────────────────────────────────────────────────────────────────────────────────────────
 

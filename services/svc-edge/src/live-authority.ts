@@ -60,7 +60,6 @@ const UNAVAILABLE = { status: 'unavailable' } as const;
 /** Identity's published revocation lease; a positive answer is never reused past it. */
 export const AUTHORITY_POSITIVE_CACHE_MAX_MS = 1000;
 const STRICT_TIMEOUT_MS = 3000;
-const AUTHORITY_BUDGET_MS = 5000;
 
 type Shared =
   | { status: 'eligible'; proof: Eligible; metadata: unknown }
@@ -225,7 +224,7 @@ async function fetchShared(
       const proof = parsed.data;
       if (JSON.stringify(proof.subject) !== body) return REFUSED;
       if (Date.parse(proof.leaseExpiresAt) <= Date.now()) return REFUSED;
-      if (performance.now() - started >= AUTHORITY_BUDGET_MS) return UNAVAILABLE;
+      if (performance.now() - started >= timeoutMs) return UNAVAILABLE;
       let metadata: unknown;
       if (principal.kid) {
         try {
@@ -244,7 +243,7 @@ async function fetchShared(
             : REFUSED;
         }
       }
-      if (performance.now() - started >= AUTHORITY_BUDGET_MS || Date.parse(proof.leaseExpiresAt) <= Date.now()) return UNAVAILABLE;
+      if (performance.now() - started >= timeoutMs || Date.parse(proof.leaseExpiresAt) <= Date.now()) return UNAVAILABLE;
       return { status: 'eligible', proof, metadata };
     } catch {
       return UNAVAILABLE;

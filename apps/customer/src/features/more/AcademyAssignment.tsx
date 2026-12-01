@@ -16,6 +16,7 @@ import { ACADEMY_UPLOAD_ASSIGNMENT_FILE } from '@intafaced/contracts/academy-upl
 import { ACADEMY_ASSIGNMENT } from '@intafaced/contracts/academy-assignment-procedures';
 import { ACADEMY_SUBMIT_ASSIGNMENT } from '@intafaced/contracts/academy-submit-assignment-procedures';
 import { ACADEMY_MARK_FEEDBACK_READ } from '@intafaced/contracts/academy-mark-feedback-read-procedures';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type Failure = Extract<ApiResult<never>, { ok: false }>;
 type T = (typeof copy)['t'];
@@ -42,7 +43,7 @@ export function byteSize(bytes: number): string {
 
 const when = (iso: string, language: string) => {
   try {
-    return new Intl.DateTimeFormat(language, { dateStyle: 'long', timeStyle: 'short' }).format(new Date(iso));
+    return dateTimeFormatter({ dateStyle: 'long', timeStyle: 'short' }, language).format(new Date(iso));
   } catch {
     return iso;
   }

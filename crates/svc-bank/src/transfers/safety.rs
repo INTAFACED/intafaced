@@ -48,14 +48,18 @@ pub fn region_notice(ctx: &Ctx<'_>, wording: Option<&str>) -> Json {
     ])
 }
 
-/// `PersonalPayService.sentBy`: whether this person sent this transfer (posted, or reserved and on its way).
+/// `PersonalPayService.sentBy`: whether this person sent this transfer, posted or still in flight: reserved and on its
+/// way, or held for review (in review, or being released). A rejected held send never moved, so it was never sent.
 pub fn sent_by(d: &Deps<'_>, user_id: &str, transfer_id: &str) -> Result<bool, Refusal> {
     with(d.store, |c| {
         let rows = c
             .query(
                 "SELECT 1 AS one FROM bank.personal_transfers \
                   WHERE transfer_id = $1 AND from_user_id = $2 AND status IN ('posted', 'reserved') \
-                  LIMIT 1",
+                 UNION ALL \
+                 SELECT 1 AS one FROM bank.personal_send_reviews \
+                  WHERE transfer_id = $1 AND from_user_id = $2 AND status IN ('in_review', 'releasing') \
+                 LIMIT 1",
                 &[&transfer_id, &user_id],
             )
             .map_err(|e| pg(&e))?;

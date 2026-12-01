@@ -29,7 +29,7 @@ export type BalanceEntriesState =
 /**
  * `bank.portfolio.balanceEntries` for one coin, newest first, one more page each time `loadMore` is called. The bank checks the
  * whole history against the live balance on every page, so a page that arrives has passed the check; one that does not is a
- * refusal and no list. Never polls: a list that moves under the reader's finger helps nobody.
+ * refusal and no list, even after earlier pages were shown. Only a later page that did not arrive keeps the list. Never polls: a list that moves under the reader's finger helps nobody.
  */
 export function useBalanceEntries(assetId: string, accountId: string | null): BalanceEntriesState {
   const { api, userId } = useSession();
@@ -69,11 +69,12 @@ export function useBalanceEntries(assetId: string, accountId: string | null): Ba
         });
         return;
       }
-      if (next) {
+      const failure = classifyFailure(result);
+      const sumCheckFailed = failure.kind === 'refused' && failure.code === MISMATCH;
+      if (next && !sumCheckFailed) {
         setState((prev) => (prev.status === 'ready' ? { ...prev, loadingMore: false, moreFailed: true } : prev));
         return;
       }
-      const failure = classifyFailure(result);
       setState(
         failure.kind === 'refused'
           ? { status: 'refused', code: failure.code, detail: failure.code === MISMATCH ? gapSentence(result.message) : null }

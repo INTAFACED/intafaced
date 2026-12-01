@@ -85,6 +85,9 @@ impl Slice {
 pub const TRADE_ONLY: &[&str] = &["svc-trade"];
 /// The writes a basket child or a FIX order may also make (`BASKET_CHILD_CALLERS`).
 pub const BASKET_CHILD_CALLERS: &[&str] = &["svc-trade", "svc-execution", "svc-fix"];
+/// The venue mode doors and the surveillance read: svc-trade, and svc-edge's console proxy (`matching-proxy.ts`), which
+/// signs as `svc-edge` (README, "svc-edge's console proxy ... reach them"). Every mode door still spends an approval.
+pub const VENUE_CALLERS: &[&str] = &["svc-trade", "svc-edge"];
 
 /// The scope a founder door needs (`founderPrincipal(req, scope)`); `admin:write` also needs a second factor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -173,6 +176,16 @@ const fn trade(path: &'static str, input: Input, slice: Slice) -> Route {
     route("POST", path, Guard::Service(TRADE_ONLY), input, slice)
 }
 
+const fn venue(path: &'static str) -> Route {
+    route(
+        "POST",
+        path,
+        Guard::Service(VENUE_CALLERS),
+        KILL,
+        Slice::Venue,
+    )
+}
+
 const KILL: Input = Input::Body("venueKill", None);
 const fn proof(param: &'static str, action: &'static str, what: &'static str) -> Option<ProofRule> {
     Some(ProofRule {
@@ -252,10 +265,10 @@ pub const ROUTES: [Route; 46] = [
         ),
         Liquidity,
     ),
-    trade("/markets/:marketId/halt", KILL, Venue),
-    trade("/markets/:marketId/resume", KILL, Venue),
-    trade("/halt-all", KILL, Venue),
-    trade("/resume-all", KILL, Venue),
+    venue("/markets/:marketId/halt"),
+    venue("/markets/:marketId/resume"),
+    venue("/halt-all"),
+    venue("/resume-all"),
     route(
         "POST",
         "/session/dead",
@@ -263,14 +276,14 @@ pub const ROUTES: [Route; 46] = [
         Input::Body("sessionDead", None),
         Venue,
     ),
-    trade("/markets/:marketId/reduce-only", KILL, Venue),
-    trade("/markets/:marketId/reduce-only/resume", KILL, Venue),
-    trade("/markets/:marketId/post-only", KILL, Venue),
-    trade("/markets/:marketId/post-only/resume", KILL, Venue),
-    trade("/markets/:marketId/prelaunch", KILL, Venue),
-    trade("/markets/:marketId/open", KILL, Venue),
-    trade("/markets/:marketId/expire", KILL, Venue),
-    trade("/markets/:marketId/delist", KILL, Venue),
+    venue("/markets/:marketId/reduce-only"),
+    venue("/markets/:marketId/reduce-only/resume"),
+    venue("/markets/:marketId/post-only"),
+    venue("/markets/:marketId/post-only/resume"),
+    venue("/markets/:marketId/prelaunch"),
+    venue("/markets/:marketId/open"),
+    venue("/markets/:marketId/expire"),
+    venue("/markets/:marketId/delist"),
     open("/markets/:marketId/depth/l3", Input::Limit(L3), Book),
     open("/markets/:marketId/depth/sbe", Input::Limit(L2), Book),
     open("/markets/:marketId/depth", Input::Limit(L2), Book),
@@ -303,7 +316,7 @@ pub const ROUTES: [Route; 46] = [
     route(
         "GET",
         "/surveillance/cases",
-        Guard::Service(TRADE_ONLY),
+        Guard::Service(VENUE_CALLERS),
         Input::Limit(CASES),
         Venue,
     ),

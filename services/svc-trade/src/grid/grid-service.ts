@@ -1078,9 +1078,10 @@ export class GridService {
 
   /**
    * One pass over every live bot, then over every bot still winding down. A failing bot is recorded on its row (only
-   * while its status is still the one read) and does not stop the others.
+   * while its status is still the one read) and does not stop the others. Answers the live bots this pass ticked.
    */
-  async tickAll(): Promise<void> {
+  async tickAll(): Promise<string[]> {
+    const ticked: string[] = [];
     // A create that stopped part way (a crash, a lost connection): running from here, so this pass places what it missed.
     const stale = new Date(this.now().getTime() - INITIALIZING_STALE_MS);
     for (const bot of await this.ports.store.listStaleInitializing(stale)) {
@@ -1089,6 +1090,7 @@ export class GridService {
       await this.ports.store.setStatus(bot.botId, 'running', null, this.now(), ['initializing']);
     }
     for (const bot of await this.ports.store.listLiveBots()) {
+      ticked.push(bot.botId);
       try {
         await this.tick(bot);
       } catch (error) {
@@ -1104,6 +1106,7 @@ export class GridService {
         // The reserve stays held; the next pass tries again.
       }
     }
+    return ticked;
   }
 
   async tick(bot: GridBot): Promise<void> {

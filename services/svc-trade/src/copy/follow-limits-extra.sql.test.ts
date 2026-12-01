@@ -91,7 +91,7 @@ describe('copy follower limits are durable', () => {
       maxNotionalPerOrder: '1000',
       maxAggregateExposure: '10000',
       maxDrawdown: '30',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
     await first.planMirrorForFollow(principal, {
       followId: followed.followId,
@@ -135,7 +135,7 @@ describe('copy follower limits are durable', () => {
       maxNotionalPerOrder: '1000',
       maxAggregateExposure: '10000',
       maxDrawdown: '30',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
     const third = new CopyService(new MemoryLedger(), {
       feeShareLaw: publishedFee,

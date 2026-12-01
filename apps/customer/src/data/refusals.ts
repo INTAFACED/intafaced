@@ -63,6 +63,10 @@ const FIXED: Readonly<Partial<Record<RefusalKind, Words>>> = {
     title: 'No open-order limit is published',
     body: 'Orders that wait on the book are paused here until this market publishes how many you may have open. Nothing was sent.',
   },
+  minNotionalUnset: {
+    title: 'No minimum order value is published',
+    body: 'This market takes no orders until it publishes its smallest order value. Nothing was sent.',
+  },
   protectionUnset: {
     title: 'Price protection isn’t set',
     body: 'A market order needs a price limit it may not pass, and none is published for this market. Use a limit order instead.',
@@ -122,6 +126,10 @@ const FIXED: Readonly<Partial<Record<RefusalKind, Words>>> = {
   zoneCapExceeded: {
     title: 'That order is over the zone cap',
     body: 'An order in the higher-risk zone may be worth at most the cap shown on the market. Lower the amount or the price. Nothing was held.',
+  },
+  equityLicenceUnset: {
+    title: 'Not available: licence not named',
+    body: 'This market is a tokenized equity, and no order is taken on one until its licence is named. Nothing was held.',
   },
   optionUnsupported: { title: "That option isn't offered", body: "This order option isn't offered on spot orders. Nothing was held." },
   requestExpired: {

@@ -27,14 +27,13 @@ const SWEEP = {
   'bank-recovery-claim': { proof: 'its reason is that its journey does not yet prove the claim' },
   'bank-direct-debits': { at: '/bank/direct-debits', shows: 'not a scheme, not a creditor anyone knows' },
   'bank-rules': { at: '/bank/rules', shows: 'Not connected in this build, so nothing is sent here.' },
-  'bank-loan-apply': { silent: 'the room says no loan is offered but not that the fee table and rate tiers are unset' },
+  'bank-loan-apply': { at: '/bank/loans/apply', shows: 'The bank has published no rate tiers and no fixed terms' },
   'bank-loan-detail': {
     proof: 'a loan detail names its unset payoff fee only for an open loan, and none can be opened (bank-loan-apply, bank-loans)',
   },
   'bank-statements': { silent: 'the past-balance refusal shows only after Download is pressed' },
   'bank-calendar': { at: '/bank/calendar', shows: 'no bill payment partner is connected' },
-  'bank-earn': { at: '/bank/earn', shows: 'No earn rates are configured' },
-  'bank-loans': { at: '/bank/loans', shows: 'Borrowing requires a configured open product' },
+  'bank-loans': { at: '/bank/loans', shows: 'The bank has published no rate tiers and no fixed terms' },
   'bank-cards': { at: '/bank/cards', shows: 'no live card issuer is connected' },
   'bank-ramps': { at: '/bank/ramps', shows: 'No payment provider is connected.' },
   'bank-analytics': { proof: 'its reason is that no journey proves the room' },
@@ -57,8 +56,10 @@ const SWEEP = {
   'pay-terms': { at: '/pay/send/limits', shows: 'No limits are published, so none is shown.' },
   'pay-scan': { at: '/pay/scan', shows: 'A payment code or link from this app opens Send' },
   'pay-bill-detail': { at: '/pay/bills/invoices/TEST-not-a-record', shows: 'there is no biller network behind INTAFACED' },
-  'oauth-apps': { at: '/developers/apps', shows: 'The owner has not published the lifetime that signing in with apps needs' },
-  'developer-portal': { at: '/developers', shows: 'No separate access tiers are published.' },
+  'oauth-apps': {
+    proof:
+      'a bare /oauth/authorize names the missing request fields; a well-formed request is refused with oauth.lifetime_unset while the lifetimes are blank (svc-identity oauth.pg.test.ts), and the page shows that refusal in words',
+  },
   'trade-news-calendar': { at: '/trade/news', shows: 'News needs a news data feed.' },
   p2p: { silent: 'the room does not name the missing instrument encryption provider' },
   // Status components and support hours are set by other journeys on the shared stack; no journey publishes a rulebook.

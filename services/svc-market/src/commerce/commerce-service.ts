@@ -1,19 +1,7 @@
 import type { ListingReviewState } from '@intafaced/contracts/market-procedures';
 import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
-import {
-  formatAmount,
-  IDEMPOTENCY_CONFLICT_CODE,
-  LedgerError,
-  MoneyError,
-  parseAmount,
-  recipes,
-  sub,
-  type Amount,
-  type LedgerClient,
-  type LedgerTx,
-  type PostRequest,
-} from '@intafaced/ledger-client';
+import { formatAmount, MoneyError, parseAmount, sub, type Amount, type LedgerTx, type PostRequest } from '@intafaced/ledger-client';
 import { decimalPriceFromDriver, purchasePriceTermsMatch } from './commerce-price.js';
 import type { ActionApproval } from '@intafaced/contracts';
 import { marketActionPayloadHash, readApprovalIds, type ActionApprovalConsumer } from '../action-approval-consume.js';
@@ -36,7 +24,9 @@ import {
 } from './listing-categories.js';
 import { MARKET_OPS_SCOPE, MarketError, type PublicVendorProfile, type VendorService } from '../vendor-service.js';
 import { PAID_STATUSES, toPurchase, type PurchaseRecord, type PurchaseRow, type PurchaseStatus } from './purchase-record.js';
-import { requireMatchingReceipt } from './ledger-receipt.js';
+import { marketPost, postWithReceipt, requireMatchingReceipt } from './ledger-receipt.js';
+import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import type { MarketLedger } from '../ledger-client.js';
 import { claimFlow, HeldPurchases, MARKET_PURCHASE_ALREADY_HELD, type PurchaseHoldConfig, type RefundPolicy } from './held-purchase.js';
 
 export type { PurchaseFlow, PurchaseRecord, PurchaseStatus } from './purchase-record.js';
@@ -313,6 +303,20 @@ export interface SubscriptionAccess {
   accessUntil: string;
 }
 
+/** A pay-through sale's `marketPurchase` on the ledger's door: the purchase row's ids, and the price and commission snapshotted on its claim. */
+const saleCall = (p: PurchaseRecord, price: Amount, commissionBps: number): PostRecipeCall => ({
+  recipe: 'marketPurchase',
+  input: {
+    purchaseId: p.id,
+    listingId: p.listingId,
+    buyerId: p.buyerId,
+    vendorUserId: p.vendorUserId,
+    assetId: p.assetId,
+    price: formatAmount(price),
+    commissionBps,
+  },
+});
+
 function addSeconds(from: Date, seconds: number): Date {
   return new Date(from.getTime() + seconds * 1000);
 }
@@ -347,7 +351,7 @@ export class CommerceService {
   constructor(
     private readonly sql: Sql,
     private readonly vendors: VendorService,
-    private readonly ledger: LedgerClient,
+    private readonly ledger: MarketLedger,
     private readonly config: CommerceConfig,
   ) {
     this.affiliateAccrue = config.affiliateAccrue ?? new NoopAffiliateAccrue();
@@ -880,26 +884,10 @@ export class CommerceService {
     if (claimed.flow === 'hold') return this.ensureSubscriptionAccess(await this.held.hold(claimed), liveListing);
 
     try {
-      const request = recipes.marketPurchase({
-        purchaseId: claimed.id,
-        listingId: claimed.listingId,
-        buyerId: claimed.buyerId,
-        vendorUserId: claimed.vendorUserId,
-        assetId: claimed.assetId,
-        price: snapshotPrice,
-        commissionBps: snapshotBps,
-      });
-      const tx = await this.ledger.post(request).catch((error: unknown) => {
-        // The ledger refuses a reused key whose body differs: another buyer's or other terms' payment
-        // already holds this purchase id. Same answer as the receipt check below.
-        if (error instanceof LedgerError && error.code === IDEMPOTENCY_CONFLICT_CODE) {
-          throw new MarketError('Ledger receipt does not match this purchase', 'market.purchase_receipt_mismatch');
-        }
-        throw error;
-      });
-      // Older clients return the original receipt even when this key was used
-      // with different terms. Never settle that different payment as this sale.
-      if (tx.entries.length > 0) await this.requireMatchingReceipt(tx, request);
+      // The ledger refuses a reused key whose body differs (another buyer's or other terms' payment already holds this
+      // purchase id), and a receipt for other terms is never settled as this sale: both `market.purchase_receipt_mismatch`.
+      // Too little balance is `market.insufficient_funds`.
+      const tx = await postWithReceipt(this.ledger, saleCall(claimed, snapshotPrice, snapshotBps));
 
       // One update from pending. 0005 refuses a pending ledger_tx_id, and
       // refuses a later status rewrite. This service does not post a reverse.
@@ -1487,15 +1475,7 @@ export class CommerceService {
     if (!tx) return null;
     await this.requireMatchingReceipt(
       tx,
-      recipes.marketPurchase({
-        purchaseId: purchase.id,
-        listingId: purchase.listingId,
-        buyerId: purchase.buyerId,
-        vendorUserId: purchase.vendorUserId,
-        assetId: purchase.assetId,
-        price: this.positiveDecimalPrice(purchase.price),
-        commissionBps: purchase.commissionBps,
-      }),
+      marketPost(saleCall(purchase, this.positiveDecimalPrice(purchase.price), purchase.commissionBps)),
     );
     return { id: tx.id };
   }

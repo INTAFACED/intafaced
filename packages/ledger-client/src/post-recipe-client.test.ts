@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { MemoryLedger } from './memory-ledger.js';
-import { formatAmount } from './money.js';
+import { formatAmount, parseAmount } from './money.js';
 import { classifyPostOutcome } from './post-outcome.js';
 import { LEDGER_ACK_INVALID_MESSAGE } from './http-client.js';
+import { rewardsEngine } from './accounts.js';
 import { recipes } from './recipes/index.js';
 import { LedgerError } from './types.js';
 import { LEDGER_POST_ALLOWLIST } from './gate/caller-allowlist.js';
@@ -414,7 +415,47 @@ describe("postRecipeRequest: svc-bank's loans, business, ramp and cashback recip
     refusesInput({ recipe: 'deposit', input: { ...RAMP, railRef: 'r', confirmed: false } });
     refusesInput({ recipe: 'withdrawHold', input: { ...WITHDRAW, fee: '0.1' } });
     refusesInput({ recipe: 'withdrawSettle', input: { ...WITHDRAW, amount: '0' } });
-    refusesInput({ recipe: 'sweepFeesToRewards', input: { windowId: 'w', sourceModule: 'trade', assetId: 'USDC', amount: '1' } });
+    refusesInput({ recipe: 'sweepFeesToRewards', input: { windowId: 'w', sourceModule: 'Trade', assetId: 'USDC', amount: '1' } });
+    refusesInput({ recipe: 'sweepFeesToRewards', input: { windowId: 'w', sourceModule: 'm'.repeat(33), assetId: 'USDC', amount: '1' } });
+  });
+});
+
+describe("postRecipeRequest: svc-identity's affiliate payout is the registry's, key and body", () => {
+  const BENEFICIARY = '33333333-3333-4333-8333-333333333333';
+  const ROW_KEY = `affiliate:fill-7:${BENEFICIARY}:h1`;
+
+  it("the sweep from the fee's own module and the payout are exactly the registry recipes, under the keys svc-identity expects", () => {
+    for (const sourceModule of ['trade', 'pay', 'identity', 'bank']) {
+      const { request } = postRecipeRequest({
+        recipe: 'sweepFeesToRewards',
+        input: { windowId: ROW_KEY, sourceModule, assetId: 'USDT', amount: '12.5' },
+      });
+      expect(request).toEqual(
+        recipes.sweepFeesToRewards({ windowId: ROW_KEY, sourceModule, assetId: 'USDT', amount: parseAmount('12.5') }),
+      );
+      expect(request.idempotencyKey).toBe(`token.fee.sweep:${ROW_KEY}:${sourceModule}:USDT`);
+    }
+    const { request } = postRecipeRequest({
+      recipe: 'rewardPay',
+      input: { rewardId: ROW_KEY, userId: BENEFICIARY, assetId: 'USDT', amount: '12.5', reason: 'identity.affiliate.commission' },
+    });
+    expect(request).toEqual(
+      recipes.rewardPay({
+        rewardId: ROW_KEY,
+        userId: BENEFICIARY,
+        assetId: 'USDT',
+        amount: parseAmount('12.5'),
+        reason: 'identity.affiliate.commission',
+      }),
+    );
+    expect(request.idempotencyKey).toBe(`reward:${ROW_KEY}`);
+  });
+
+  it('svc-identity may call the door, and holds a grant for both recipes', () => {
+    expect(LEDGER_POST_RECIPE.access.callers).toContain('svc-identity');
+    const grants = LEDGER_POST_ALLOWLIST['svc-identity'] as Record<string, unknown>;
+    expect(grants.sweepFeesToRewards).toBeDefined();
+    expect(grants.rewardPay).toBeDefined();
   });
 });
 
@@ -549,5 +590,438 @@ describe('createHttpRecipePoster: the same transport as post', () => {
       expect((err as Error).message).toBe(LEDGER_ACK_INVALID_MESSAGE);
       expect(classifyPostOutcome(err)).toBe('unknown');
     }
+  });
+});
+
+describe("postRecipeRequest: svc-ops' staff holds are the registry's, key and body", () => {
+  const CUSTOMER = '33333333-3333-4333-8333-333333333333';
+  const APPROVAL = '44444444-4444-4444-8444-444444444444';
+  const BASE = { holdNo: '12', userId: CUSTOMER, assetId: 'USDC', amount: '25' };
+
+  it('place, release (by approval and by expiry) and confirm are exactly the registry recipes, under the keys svc-ops stores', () => {
+    const amount = parseAmount('25');
+    const place = postRecipeRequest({ recipe: 'staffHoldPlace', input: BASE }).request;
+    expect(place).toEqual(recipes.staffHoldPlace({ ...BASE, amount }));
+    expect(place.idempotencyKey).toBe('ops:hold:12');
+    for (const cause of [
+      { kind: 'approval' as const, approvalId: APPROVAL },
+      { kind: 'expiry' as const, expiresAt: '2026-11-30T15:00:00.000Z' },
+    ]) {
+      const release = postRecipeRequest({ recipe: 'staffHoldRelease', input: { ...BASE, releaseNo: '3', cause } }).request;
+      expect(release).toEqual(recipes.staffHoldRelease({ ...BASE, amount, releaseNo: '3', cause }));
+      expect(release.idempotencyKey).toBe('ops:hold-release:12:3');
+    }
+    const confirmInput = { ...BASE, heldRemaining: '25', attempt: '2', approvalId: APPROVAL, confirmAccount: 'ops-review' };
+    const confirm = postRecipeRequest({ recipe: 'staffHoldConfirm', input: confirmInput }).request;
+    expect(confirm).toEqual(recipes.staffHoldConfirm({ ...confirmInput, amount, heldRemaining: amount }));
+    expect(confirm.idempotencyKey).toBe('ops:hold-confirm:12:2');
+  });
+
+  it('refuses what the recipes refuse: a part confirm, a bad expiry, a blank approval, a confirm account outside the slug', () => {
+    const refusesInput = (body: unknown) =>
+      expect(() => postRecipeRequest(body)).toThrowError(expect.objectContaining({ code: POST_RECIPE_INPUT_INVALID }));
+    const confirmInput = { ...BASE, heldRemaining: '25', attempt: '2', approvalId: APPROVAL, confirmAccount: 'ops-review' };
+    refusesInput({ recipe: 'staffHoldConfirm', input: { ...confirmInput, amount: '24' } });
+    refusesInput({ recipe: 'staffHoldConfirm', input: { ...confirmInput, approvalId: '   ' } });
+    refusesInput({ recipe: 'staffHoldConfirm', input: { ...confirmInput, confirmAccount: 'Ops Review' } });
+    refusesInput({ recipe: 'staffHoldRelease', input: { ...BASE, releaseNo: '1', cause: { kind: 'expiry', expiresAt: '2026-11-30' } } });
+    refusesInput({ recipe: 'staffHoldPlace', input: { ...BASE, amount: '0' } });
+    refusesInput({ recipe: 'staffHoldPlace', input: { ...BASE, holdNo: '01' } });
+  });
+
+  it('svc-ops may call the door, and holds a grant for the three recipes', () => {
+    expect(LEDGER_POST_RECIPE.access.callers).toContain('svc-ops');
+    const grants = LEDGER_POST_ALLOWLIST['svc-ops'] as Record<string, unknown>;
+    expect(grants.staffHoldPlace).toBeDefined();
+    expect(grants.staffHoldRelease).toBeDefined();
+    expect(grants.staffHoldConfirm).toBeDefined();
+  });
+});
+
+describe("postRecipeRequest: svc-token's staking, burn and emission are the registry's, key and body", () => {
+  const STAKER = '33333333-3333-4333-8333-333333333333';
+  const STAKE = { stakeId: '55555555-5555-4555-8555-555555555555', userId: STAKER, assetId: 'IFC', amount: '1000', tier: 'm3' as const };
+  const amount = parseAmount('1000');
+
+  it('stake and unstake are exactly the registry recipes, under the stake row’s own keys', () => {
+    const stake = postRecipeRequest({ recipe: 'stake', input: STAKE }).request;
+    expect(stake).toEqual(recipes.stake({ ...STAKE, amount }));
+    expect(stake.idempotencyKey).toBe(`token.stake:${STAKE.stakeId}`);
+    const unstake = postRecipeRequest({ recipe: 'unstake', input: STAKE }).request;
+    expect(unstake).toEqual(recipes.unstake({ ...STAKE, amount }));
+    expect(unstake.idempotencyKey).toBe(`token.unstake:${STAKE.stakeId}`);
+  });
+
+  it('burn draws only on the rewards engine and mint lands only in it, for the asset named', () => {
+    const burn = postRecipeRequest({ recipe: 'burn', input: { runId: 'r1', assetId: 'TST', amount: '12.5' } }).request;
+    expect(burn).toEqual(recipes.burn({ runId: 'r1', assetId: 'TST', amount: parseAmount('12.5'), from: rewardsEngine('TST') }));
+    expect(burn.idempotencyKey).toBe('token.burn:TST:r1');
+    const mint = postRecipeRequest({ recipe: 'mintEmission', input: { epoch: 7, assetId: 'TST', amount: '136000' } }).request;
+    expect(mint).toEqual(
+      recipes.mintEmission({ epoch: 7, assetId: 'TST', amount: parseAmount('136000'), destination: rewardsEngine('TST') }),
+    );
+    expect(mint.idempotencyKey).toBe('token.emission:TST:7');
+  });
+
+  it('refuses what the recipes refuse, and any account a caller names for a burn or a mint', () => {
+    const refusesInput = (body: unknown) =>
+      expect(() => postRecipeRequest(body)).toThrowError(expect.objectContaining({ code: POST_RECIPE_INPUT_INVALID }));
+    refusesInput({ recipe: 'stake', input: { ...STAKE, amount: '0' } });
+    refusesInput({ recipe: 'unstake', input: { ...STAKE, tier: 'm6' } });
+    refusesInput({ recipe: 'stake', input: { ...STAKE, stakeId: 'stake-1' } });
+    refusesInput({ recipe: 'burn', input: { runId: 'r1', assetId: 'IFC', amount: '1', from: rewardsEngine('USDC') } });
+    refusesInput({ recipe: 'burn', input: { runId: 'r 1', assetId: 'IFC', amount: '1' } });
+    refusesInput({ recipe: 'mintEmission', input: { epoch: 0, assetId: 'IFC', amount: '1', destination: rewardsEngine('USDC') } });
+    refusesInput({ recipe: 'mintEmission', input: { epoch: -1, assetId: 'IFC', amount: '1' } });
+    refusesInput({ recipe: 'mintEmission', input: { epoch: 0, assetId: 'IFC', amount: '0' } });
+  });
+
+  it('svc-token may call the door, and holds a grant for each recipe it names there', () => {
+    expect(LEDGER_POST_RECIPE.access.callers).toContain('svc-token');
+    const grants = LEDGER_POST_ALLOWLIST['svc-token'] as Record<string, unknown>;
+    for (const name of ['stake', 'unstake', 'burn', 'mintEmission', 'rewardPay', 'sweepFeesToRewards']) expect(grants[name]).toBeDefined();
+  });
+});
+
+describe("postRecipeRequest: svc-campaigns' rewards are the registry's, key and body", () => {
+  const CUSTOMER = '33333333-3333-4333-8333-333333333333';
+  const CAMPAIGN = '66666666-6666-4666-8666-666666666666';
+  const REWARD_KEY = `task:${CAMPAIGN}:${CUSTOMER}:once`;
+  const REWARD_ID = `campaign:${CAMPAIGN}:task-${CAMPAIGN}-${CUSTOMER}-once`;
+  const LOCK = { rewardKey: REWARD_KEY, userId: CUSTOMER, assetId: 'USDC', amount: '5' };
+  const OWE = {
+    campaignId: CAMPAIGN,
+    rewardId: REWARD_ID,
+    userId: CUSTOMER,
+    kind: 'reward' as const,
+    assetId: 'USDC' as const,
+    amount: '5',
+    ceiling: { perCampaign: '100', total: '1000' },
+    owedSoFar: { campaign: '90', total: '900' },
+  };
+  const amount = parseAmount('5');
+
+  it('the locked reward recipes are exactly the registry recipes, under the reward key', () => {
+    const terms = { ...LOCK, amount };
+    for (const [name, build] of [
+      ['campaignRewardLock', recipes.campaignRewardLock],
+      ['campaignRewardUnlock', recipes.campaignRewardUnlock],
+      ['campaignRewardForfeit', recipes.campaignRewardForfeit],
+    ] as const) {
+      expect(postRecipeRequest({ recipe: name, input: LOCK }).request).toEqual(build(terms));
+    }
+    expect(postRecipeRequest({ recipe: 'campaignRewardForfeit', input: LOCK }).request.idempotencyKey).toBe(
+      `campaigns:forfeit:${REWARD_KEY}`,
+    );
+  });
+
+  it('the launch path is exactly the registry recipes, under its decision, reward and chain keys', () => {
+    const fund = { campaignId: CAMPAIGN, decisionId: 'claim-task-1', assetId: 'USDC' as const, amount: '5' };
+    expect(postRecipeRequest({ recipe: 'campaignBudgetFund', input: fund }).request).toEqual(
+      recipes.campaignBudgetFund({ ...fund, amount }),
+    );
+    const owe = postRecipeRequest({ recipe: 'rewardOwe', input: OWE }).request;
+    expect(owe).toEqual(
+      recipes.rewardOwe({
+        ...OWE,
+        amount,
+        ceiling: { perCampaign: parseAmount('100'), total: parseAmount('1000') },
+        owedSoFar: { campaign: parseAmount('90'), total: parseAmount('900') },
+      }),
+    );
+    expect(owe.idempotencyKey).toBe(`campaigns:owe:${REWARD_ID}`);
+    const from = { kind: 'treasury-wallet' as const, walletId: 'base:ops' };
+    const payOut = {
+      rewardId: REWARD_ID,
+      from,
+      toWallet: `0x${'ab'.repeat(20)}`,
+      chainTx: `0x${'cd'.repeat(32)}`,
+      assetId: 'USDC' as const,
+      amount: '5',
+    };
+    expect(postRecipeRequest({ recipe: 'rewardPayOut', input: payOut }).request).toEqual(recipes.rewardPayOut({ ...payOut, amount }));
+    const reclaim = { campaignId: CAMPAIGN, rewardId: REWARD_ID, caseId: `risk-${CUSTOMER}`, assetId: 'USDC' as const, amount: '5' };
+    const reclaimed = postRecipeRequest({ recipe: 'rewardReclaim', input: reclaim }).request;
+    expect(reclaimed).toEqual(recipes.rewardReclaim({ ...reclaim, amount }));
+    expect(reclaimed.idempotencyKey).toBe(`campaigns:reclaim:${REWARD_ID}`);
+  });
+
+  it("Owe refuses with the ceiling's own codes: unset, and past the campaign's or the total", () => {
+    const refusesWith = (code: string, input: unknown) =>
+      expect(() => postRecipeRequest({ recipe: 'rewardOwe', input })).toThrowError(expect.objectContaining({ code }));
+    refusesWith('ledger.reward_ceiling_unset', { ...OWE, ceiling: { perCampaign: null, total: '1000' } });
+    refusesWith('ledger.reward_ceiling_exceeded', { ...OWE, ceiling: { perCampaign: '94.99', total: '1000' } });
+    refusesWith('ledger.reward_ceiling_exceeded', { ...OWE, ceiling: { perCampaign: '100', total: '904.999999999999999999' } });
+    expect(
+      postRecipeRequest({ recipe: 'rewardOwe', input: { ...OWE, ceiling: { perCampaign: '95', total: '905' } } }).request.entries,
+    ).toHaveLength(2);
+  });
+
+  it('refuses what the recipes refuse, and any asset but USDC on the launch path', () => {
+    const refusesInput = (body: unknown) =>
+      expect(() => postRecipeRequest(body)).toThrowError(expect.objectContaining({ code: POST_RECIPE_INPUT_INVALID }));
+    refusesInput({ recipe: 'campaignRewardLock', input: { ...LOCK, amount: '0' } });
+    refusesInput({ recipe: 'campaignRewardUnlock', input: { ...LOCK, rewardKey: 'Task:x' } });
+    refusesInput({ recipe: 'rewardOwe', input: { ...OWE, assetId: 'USDT' } });
+    refusesInput({ recipe: 'rewardOwe', input: { ...OWE, rewardId: `campaign:other:${CUSTOMER}` } });
+    refusesInput({ recipe: 'rewardOwe', input: { ...OWE, owedSoFar: { campaign: '901', total: '900' } } });
+    refusesInput({
+      recipe: 'rewardReclaim',
+      input: { campaignId: CAMPAIGN, rewardId: REWARD_ID, caseId: 'a:b', assetId: 'USDC', amount: '5' },
+    });
+  });
+
+  it('svc-campaigns may call the door, and holds a grant for each recipe it names there', () => {
+    expect(LEDGER_POST_RECIPE.access.callers).toContain('svc-campaigns');
+    const grants = LEDGER_POST_ALLOWLIST['svc-campaigns'] as Record<string, unknown>;
+    for (const name of [
+      'rewardPay',
+      'sweepFeesToRewards',
+      'campaignRewardLock',
+      'campaignRewardUnlock',
+      'campaignRewardForfeit',
+      'campaignBudgetFund',
+      'rewardOwe',
+      'rewardPayOut',
+      'rewardReclaim',
+    ]) {
+      expect(grants[name]).toBeDefined();
+    }
+  });
+});
+
+describe("postRecipeRequest: svc-p2p's escrow is the registry's, key and body", () => {
+  const TRADE = '44444444-4444-4444-8444-444444444444';
+  const SELLER = '11111111-1111-4111-8111-111111111111';
+  const BUYER = '33333333-3333-4333-8333-333333333333';
+  const ESCROW = { tradeId: TRADE, sellerId: SELLER, buyerId: BUYER, assetId: 'USDT', amount: '100' };
+  const amount = parseAmount('100');
+
+  it('lock, release and refund are exactly the registry recipes, under the trade key', () => {
+    expect(postRecipeRequest({ recipe: 'escrowLock', input: ESCROW }).request).toEqual(recipes.escrowLock({ ...ESCROW, amount }));
+    const release = postRecipeRequest({ recipe: 'escrowRelease', input: { ...ESCROW, feeBps: 30 } }).request;
+    expect(release).toEqual(recipes.escrowRelease({ ...ESCROW, amount, feeBps: 30 }));
+    expect(release.idempotencyKey).toBe(`p2p.escrow.release:${TRADE}`);
+    const refund = postRecipeRequest({ recipe: 'escrowRefund', input: { ...ESCROW, resolution: 'seller.cancelled' } }).request;
+    expect(refund).toEqual(recipes.escrowRefund({ ...ESCROW, amount, resolution: 'seller.cancelled' }));
+    expect(refund.idempotencyKey).toBe(`p2p.escrow.refund:${TRADE}`);
+  });
+
+  it('a release with a zero fee books no fee leg, and one whose fee would take everything is refused', () => {
+    expect(postRecipeRequest({ recipe: 'escrowRelease', input: { ...ESCROW, feeBps: 0 } }).request.entries).toHaveLength(2);
+    expect(() =>
+      postRecipeRequest({ recipe: 'escrowRelease', input: { ...ESCROW, amount: '0.000000000000000001', feeBps: 9_999 } }),
+    ).toThrowError(expect.objectContaining({ code: POST_RECIPE_INPUT_INVALID }));
+  });
+
+  it('refuses what the recipes refuse, a blank fee, and a dispute ruling svc-p2p never sends', () => {
+    const refusesInput = (body: unknown) =>
+      expect(() => postRecipeRequest(body)).toThrowError(expect.objectContaining({ code: POST_RECIPE_INPUT_INVALID }));
+    refusesInput({ recipe: 'escrowLock', input: { ...ESCROW, amount: '0' } });
+    refusesInput({ recipe: 'escrowLock', input: { ...ESCROW, tradeId: 'trade-1' } });
+    refusesInput({ recipe: 'escrowRelease', input: ESCROW });
+    refusesInput({ recipe: 'escrowRelease', input: { ...ESCROW, feeBps: 10_000 } });
+    refusesInput({ recipe: 'escrowRefund', input: { ...ESCROW, resolution: 'system:p2p-backstop' } });
+    refusesInput({ recipe: 'escrowRefund', input: { ...ESCROW, resolution: ' Timeout ' } });
+    refusesInput({ recipe: 'escrowRefund', input: { ...ESCROW, resolution: 'x', ruling: { disputeId: 'd', rulingBy: SELLER } } });
+  });
+
+  it('svc-p2p may call the door, and holds a grant for each recipe it names there', () => {
+    expect(LEDGER_POST_RECIPE.access.callers).toContain('svc-p2p');
+    const grants = LEDGER_POST_ALLOWLIST['svc-p2p'] as Record<string, unknown>;
+    for (const name of ['escrowLock', 'escrowRelease', 'escrowRefund']) expect(grants[name]).toBeDefined();
+  });
+});
+
+describe("postRecipeRequest: svc-market's purchases are the registry's, key and body", () => {
+  const PURCHASE = '44444444-4444-4444-8444-444444444444';
+  const LISTING = '55555555-5555-4555-8555-555555555555';
+  const BUYER = '11111111-1111-4111-8111-111111111111';
+  const SELLER = '33333333-3333-4333-8333-333333333333';
+  const HELD = { purchaseId: PURCHASE, listingId: LISTING, buyerId: BUYER, assetId: 'USDC' };
+  const SALE = { ...HELD, vendorUserId: SELLER, price: '25', commissionBps: 500 };
+  const RELEASE = { ...HELD, amount: '25', heldAmount: '25', refundedAmount: '0', vendorUserId: SELLER, commissionBps: 500 };
+  const price = parseAmount('25');
+
+  it('a sale, a hold, a refund and a release are exactly the registry recipes, under the purchase key', () => {
+    const sale = postRecipeRequest({ recipe: 'marketPurchase', input: SALE }).request;
+    expect(sale).toEqual(recipes.marketPurchase({ ...SALE, price }));
+    expect(sale.idempotencyKey).toBe(`market.purchase:${PURCHASE}`);
+    const hold = postRecipeRequest({ recipe: 'marketPurchaseHold', input: { ...HELD, amount: '25' } }).request;
+    expect(hold).toEqual(recipes.marketPurchaseHold({ ...HELD, amount: price }));
+    expect(hold.idempotencyKey).toBe(`market:hold:${PURCHASE}`);
+    const refund = postRecipeRequest({ recipe: 'marketPurchaseRefund', input: { ...HELD, amount: '25', refundNo: 1 } }).request;
+    expect(refund).toEqual(recipes.marketPurchaseRefund({ ...HELD, amount: price, refundNo: 1 }));
+    expect(refund.idempotencyKey).toBe(`market:refund:${PURCHASE}:1`);
+    const release = postRecipeRequest({ recipe: 'marketPurchaseRelease', input: RELEASE }).request;
+    expect(release).toEqual(recipes.marketPurchaseRelease({ ...RELEASE, amount: price, heldAmount: price, refundedAmount: 0n }));
+    expect(release.idempotencyKey).toBe(`market:release:${PURCHASE}`);
+  });
+
+  it('a zero commission books no house leg', () => {
+    expect(postRecipeRequest({ recipe: 'marketPurchase', input: { ...SALE, commissionBps: 0 } }).request.entries).toHaveLength(2);
+    expect(postRecipeRequest({ recipe: 'marketPurchaseRelease', input: { ...RELEASE, commissionBps: 0 } }).request.entries).toHaveLength(2);
+  });
+
+  it('refuses what the recipes refuse, and a blank commission', () => {
+    const refusesInput = (body: unknown) =>
+      expect(() => postRecipeRequest(body)).toThrowError(expect.objectContaining({ code: POST_RECIPE_INPUT_INVALID }));
+    refusesInput({ recipe: 'marketPurchase', input: { ...SALE, price: '0' } });
+    refusesInput({ recipe: 'marketPurchase', input: { ...SALE, vendorUserId: BUYER } });
+    refusesInput({ recipe: 'marketPurchase', input: { ...SALE, commissionBps: undefined } });
+    refusesInput({ recipe: 'marketPurchase', input: { ...SALE, commissionBps: 10_000 } });
+    refusesInput({ recipe: 'marketPurchaseHold', input: { ...HELD, amount: '0' } });
+    refusesInput({ recipe: 'marketPurchaseHold', input: { ...HELD, purchaseId: 'purchase-1', amount: '1' } });
+    refusesInput({ recipe: 'marketPurchaseRefund', input: { ...HELD, amount: '1', refundNo: 0 } });
+    refusesInput({ recipe: 'marketPurchaseRelease', input: { ...RELEASE, amount: '24' } });
+    refusesInput({ recipe: 'marketPurchaseRelease', input: { ...RELEASE, vendorUserId: BUYER } });
+  });
+
+  it('svc-market may call the door, and holds a grant for each recipe it names there', () => {
+    expect(LEDGER_POST_RECIPE.access.callers).toContain('svc-market');
+    const grants = LEDGER_POST_ALLOWLIST['svc-market'] as Record<string, unknown>;
+    for (const name of ['marketPurchase', 'marketPurchaseHold', 'marketPurchaseRefund', 'marketPurchaseRelease']) {
+      expect(grants[name]).toBeDefined();
+    }
+  });
+});
+
+describe("postRecipeRequest: svc-trade's builder fees and own-funds sweep are the registry's, key and body", () => {
+  const USER = '11111111-1111-4111-8111-111111111111';
+  const ACCOUNT = `0x${'aa'.repeat(20)}/0x${'bb'.repeat(20)}`;
+  const EARN = { venueId: 'test-venue-sim', venueAccount: ACCOUNT, fillId: '9001', assetId: 'USDC', amount: '0.25', userId: USER };
+  const CLAIM = { venueId: 'test-venue-sim', claimId: 'claim-1', assetId: 'USDC', amount: '0.65' };
+  const TX = `0x${'cd'.repeat(32)}`;
+  const MOVE = {
+    from: { kind: 'venue-builder-account', venueId: 'test-venue-sim' },
+    to: { kind: 'treasury-wallet', walletId: 'base:ops' },
+    assetId: 'USDC',
+    amount: '9.5',
+    reference: TX,
+  } as const;
+  const COSTS = [
+    { kind: 'venue-withdrawal-fee', paidTo: 'test-venue-sim', amount: '1' },
+    { kind: 'network-fee', paidTo: 'arbitrum', amount: '0.01' },
+  ] as const;
+
+  it('an earned fee, a collected claim and a sweep are exactly the registry recipes, under their keys', () => {
+    const earn = postRecipeRequest({ recipe: 'builderFeeEarn', input: EARN }).request;
+    expect(earn).toEqual(recipes.builderFeeEarn({ ...EARN, amount: parseAmount('0.25') }));
+    expect(earn.idempotencyKey).toBe(`builder-fee:test-venue-sim:${ACCOUNT}:9001`);
+    const claim = postRecipeRequest({ recipe: 'builderFeeReceive', input: CLAIM }).request;
+    expect(claim).toEqual(recipes.builderFeeReceive({ ...CLAIM, amount: parseAmount('0.65') }));
+    expect(claim.idempotencyKey).toBe('builder-fee-payout:test-venue-sim:claim-1');
+    const bare = postRecipeRequest({ recipe: 'ownFundsMove', input: MOVE }).request;
+    expect(bare).toEqual(recipes.ownFundsMove({ ...MOVE, amount: parseAmount('9.5') }));
+    expect(bare.idempotencyKey).toBe(`own-funds-move:venue-builder-account:test-venue-sim:USDC:${TX}`);
+    const costed = postRecipeRequest({ recipe: 'ownFundsMove', input: { ...MOVE, costs: COSTS } }).request;
+    expect(costed).toEqual(
+      recipes.ownFundsMove({ ...MOVE, amount: parseAmount('9.5'), costs: COSTS.map((c) => ({ ...c, amount: parseAmount(c.amount) })) }),
+    );
+    // The source comes down by what arrived and both costs.
+    expect(costed.entries[0]).toMatchObject({ direction: 'debit', amount: parseAmount('10.51') });
+    // An empty cost list books what no list books.
+    expect(postRecipeRequest({ recipe: 'ownFundsMove', input: { ...MOVE, costs: [] } }).request).toEqual(bare);
+  });
+
+  it('refuses what the recipes refuse', () => {
+    refusesInput({ recipe: 'builderFeeEarn', input: { ...EARN, amount: '0' } });
+    refusesInput({ recipe: 'builderFeeEarn', input: { ...EARN, fillId: 'a:b' } });
+    refusesInput({ recipe: 'builderFeeEarn', input: { ...EARN, venueId: 'Sim' } });
+    refusesInput({ recipe: 'builderFeeEarn', input: { ...EARN, userId: '' } });
+    refusesInput({ recipe: 'builderFeeEarn', input: { ...EARN, assetId: ' USDC' } });
+    refusesInput({ recipe: 'builderFeeReceive', input: { ...CLAIM, amount: '0' } });
+    refusesInput({ recipe: 'builderFeeReceive', input: { ...CLAIM, claimId: 'claim 1' } });
+    refusesInput({ recipe: 'ownFundsMove', input: { ...MOVE, amount: '0' } });
+    refusesInput({ recipe: 'ownFundsMove', input: { ...MOVE, to: { kind: 'venue-builder-account', venueId: 'test-venue-sim' } } });
+    refusesInput({ recipe: 'ownFundsMove', input: { ...MOVE, costs: [COSTS[0], COSTS[0]] } });
+    refusesInput({ recipe: 'ownFundsMove', input: { ...MOVE, costs: [{ ...COSTS[1], amount: '0' }] } });
+    refusesInput({ recipe: 'ownFundsMove', input: { ...MOVE, reference: 'two words' } });
+  });
+
+  it('svc-trade may call the door, and holds a grant for each recipe it names there', () => {
+    expect(LEDGER_POST_RECIPE.access.callers).toContain('svc-trade');
+    const grants = LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>;
+    for (const name of ['builderFeeEarn', 'builderFeeReceive', 'ownFundsMove']) expect(grants[name]).toBeDefined();
+  });
+});
+
+describe("postRecipeRequest: svc-trade's copy fee share is the registry's, key and body", () => {
+  const LEAD = 'abcdef22-2222-4222-8222-222222222222';
+  const FUND = { venueId: 'test-venue-sim', claimId: 'claim-1', assetId: 'USDC', claimAmount: '0.65', amount: '0.13' };
+  const OWE = {
+    venueId: 'test-venue-sim',
+    venueAccount: `0x${'aa'.repeat(20)}/0x${'bb'.repeat(20)}`,
+    fillId: '9001',
+    recipient: { kind: 'lead-trader', userId: LEAD },
+    assetId: 'USDC',
+    feeEarned: '0.25',
+    rate: { bps: 2000 },
+    amount: '0.05',
+    sharedSoFarOnFill: '0',
+  } as const;
+  const SWEEP = { windowId: 'copy-fee:fill-1', sourceModule: 'trade', assetId: 'USDT', amount: '0.5' };
+  const PAY = {
+    rewardId: `copy-leader-share:fill-1:${LEAD}`,
+    userId: LEAD,
+    assetId: 'USDT',
+    amount: '0.5',
+    reason: 'trade.copy.fee_share',
+  };
+  const refusesWith = (code: string, call: unknown) =>
+    expect(() => postRecipeRequest(call)).toThrowError(expect.objectContaining({ code }));
+
+  it('a set-aside, an owed share, and the protocol-fee sweep and pay are exactly the registry recipes, under their keys', () => {
+    const fund = postRecipeRequest({ recipe: 'feeShareBudgetFund', input: FUND }).request;
+    expect(fund).toEqual(recipes.feeShareBudgetFund({ ...FUND, claimAmount: parseAmount('0.65'), amount: parseAmount('0.13') }));
+    expect(fund.idempotencyKey).toBe('fee-share:budget-fund:test-venue-sim:claim-1');
+    const owe = postRecipeRequest({ recipe: 'feeShareOwe', input: OWE }).request;
+    expect(owe).toEqual(
+      recipes.feeShareOwe({
+        ...OWE,
+        feeEarned: parseAmount('0.25'),
+        amount: parseAmount('0.05'),
+        sharedSoFarOnFill: 0n,
+      }),
+    );
+    expect(owe.idempotencyKey).toBe(`fee-share:builder-fee:test-venue-sim:${OWE.venueAccount}:9001:lead-trader:${LEAD}`);
+    const sweep = postRecipeRequest({ recipe: 'sweepFeesToRewards', input: SWEEP }).request;
+    expect(sweep).toEqual(recipes.sweepFeesToRewards({ ...SWEEP, amount: parseAmount('0.5') }));
+    expect(sweep.idempotencyKey).toBe('token.fee.sweep:copy-fee:fill-1:trade:USDT');
+    const pay = postRecipeRequest({ recipe: 'rewardPay', input: PAY }).request;
+    expect(pay).toEqual(recipes.rewardPay({ ...PAY, amount: parseAmount('0.5') }));
+    expect(pay.idempotencyKey).toBe(`reward:copy-leader-share:fill-1:${LEAD}`);
+  });
+
+  it("refuses with the fee share's own codes, and books at the exact edge", () => {
+    refusesWith('ledger.fee_share_over_claim', { recipe: 'feeShareBudgetFund', input: { ...FUND, amount: '0.650000000000000001' } });
+    expect(postRecipeRequest({ recipe: 'feeShareBudgetFund', input: { ...FUND, amount: '0.65' } }).request.entries).toHaveLength(2);
+    refusesWith('ledger.fee_share_rate_unset', { recipe: 'feeShareOwe', input: { ...OWE, rate: { bps: null } } });
+    // 20% of 0.25 is 0.05: one unit more is past the rate.
+    refusesWith('ledger.fee_share_exceeded', { recipe: 'feeShareOwe', input: { ...OWE, amount: '0.050000000000000001' } });
+    // Shares on one fill may not pass its fee.
+    refusesWith('ledger.fee_share_exceeded', { recipe: 'feeShareOwe', input: { ...OWE, sharedSoFarOnFill: '0.200000000000000001' } });
+    expect(postRecipeRequest({ recipe: 'feeShareOwe', input: { ...OWE, sharedSoFarOnFill: '0.2' } }).request.entries).toHaveLength(2);
+  });
+
+  it("refuses what the recipes refuse as the caller's inputs", () => {
+    refusesInput({ recipe: 'feeShareBudgetFund', input: { ...FUND, amount: '0' } });
+    refusesInput({ recipe: 'feeShareBudgetFund', input: { ...FUND, claimAmount: '0' } });
+    refusesInput({ recipe: 'feeShareBudgetFund', input: { ...FUND, claimId: 'a:b' } });
+    refusesInput({ recipe: 'feeShareBudgetFund', input: { ...FUND, venueId: 'Sim' } });
+    refusesInput({ recipe: 'feeShareOwe', input: { ...OWE, amount: '0' } });
+    refusesInput({ recipe: 'feeShareOwe', input: { ...OWE, feeEarned: '0' } });
+    refusesInput({ recipe: 'feeShareOwe', input: { ...OWE, rate: { bps: 10_001 } } });
+    refusesInput({ recipe: 'feeShareOwe', input: { ...OWE, rate: { bps: 1.5 } } });
+    refusesInput({ recipe: 'feeShareOwe', input: { ...OWE, recipient: { kind: 'follower', userId: LEAD } } });
+    refusesInput({ recipe: 'feeShareOwe', input: { ...OWE, recipient: { kind: 'lead-trader', userId: LEAD.toUpperCase() } } });
+    refusesInput({ recipe: 'feeShareOwe', input: { ...OWE, fillId: 'a b' } });
+    // The key `fee-share:builder-fee:<venue>:<account>:<fill>:lead-trader:<user>` must fit the ledger's 200.
+    refusesInput({ recipe: 'feeShareOwe', input: { ...OWE, venueAccount: 'a'.repeat(128) } });
+  });
+
+  it('svc-trade holds a grant for each copy fee-share recipe it names on the door', () => {
+    const grants = LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>;
+    for (const name of ['feeShareBudgetFund', 'feeShareOwe', 'sweepFeesToRewards', 'rewardPay']) expect(grants[name]).toBeDefined();
   });
 });

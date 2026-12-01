@@ -14,6 +14,7 @@ import {
   type TierInput,
 } from '@/lib/trade-ops/maker-programme-model';
 import type { ClawbackRow, MemberRow, TermsRow } from '@/lib/trade-ops/maker-programme-view';
+import { endSentence } from '@/lib/sentence';
 
 const TABLE = 'w-full border-collapse text-sm [&_td]:py-1 [&_td]:pe-3 [&_th]:py-1 [&_th]:pe-3 [&_th]:text-start [&_td]:text-start';
 const TIER_ROWS = 3;
@@ -108,7 +109,7 @@ function ProposeTerms({ terms }: { terms: TermsRow | null }) {
     setTiers((all) => all.map((t, j) => (j === i ? { ...t, [key]: v } : t)));
   const check = () => {
     const c = checkTerms(draft());
-    return c.ok ? null : { code: c.code, message: `${c.message}.` };
+    return c.ok ? null : { code: c.code, message: endSentence(c.message) };
   };
 
   return (
@@ -217,7 +218,7 @@ function ProposeMember({ terms, members }: { terms: TermsRow | null; members: re
     if (!terms)
       return { code: MAKER_PROGRAMME_TERM_UNSET, message: 'The programme has no terms. Write the terms before admitting a member.' };
     const c = checkMember(draft());
-    if (!c.ok) return { code: c.code, message: `${c.message}.` };
+    if (!c.ok) return { code: c.code, message: endSentence(c.message) };
     if (!terms.tiers.some((t) => t.name === c.value.tier))
       return { code: MAKER_PROGRAMME_TIER_UNKNOWN, message: `Tier ${c.value.tier} is not in the terms v${terms.version}.` };
     return null;

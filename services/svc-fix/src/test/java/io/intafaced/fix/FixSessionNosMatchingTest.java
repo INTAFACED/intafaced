@@ -46,7 +46,7 @@ class FixSessionNosMatchingTest {
             posted.set(json);
             return new MatchingSubmitPort.Transport.Response(
                     200, "{\"accepted\":true,\"sequence\":9,\"fills\":[{\"price\":99.5}],\"last\":99.5,\"account\":\"ghost\"}");
-        });
+        }).withLifecycleProof(TestLifecycleProof.SOURCE);
         FixSessionApplication app = new FixSessionApplication(new FixGatewayAdapter(), port);
         app.fromApp(limitNos(), SESSION);
         assertEquals(1, app.matchingPosts());
@@ -72,7 +72,7 @@ class FixSessionNosMatchingTest {
                     posts.incrementAndGet();
                     return new MatchingSubmitPort.Transport.Response(
                             200, "{\"accepted\":true,\"sequence\":9}");
-                });
+                }).withLifecycleProof(TestLifecycleProof.SOURCE);
         FixSessionApplication app = new FixSessionApplication(new FixGatewayAdapter(), port);
 
         app.fromApp(limitNos(), SESSION);
@@ -101,7 +101,7 @@ class FixSessionNosMatchingTest {
     void unmappedCompIdDoesNotPostMatching() throws Exception {
         MatchingSubmitPort port = new MatchingSubmitPort("http://matching.example", OWNER_MAP, "a".repeat(32), (url, json, headers) -> {
             throw new AssertionError("must not POST");
-        });
+        }).withLifecycleProof(TestLifecycleProof.SOURCE);
         FixSessionApplication app = new FixSessionApplication(new FixGatewayAdapter(), port);
         NewOrderSingle nos = limitNos();
         nos.getHeader().setString(SenderCompID.FIELD, "GHOST");
@@ -119,7 +119,7 @@ class FixSessionNosMatchingTest {
                 "http://matching.example", OWNER_MAP, "a".repeat(32), (url, json, headers) -> {
                     posts.incrementAndGet();
                     throw new AssertionError("must not POST " + json);
-                });
+                }).withLifecycleProof(TestLifecycleProof.SOURCE);
         FixSessionApplication app = new FixSessionApplication(new FixGatewayAdapter(), port);
 
         app.fromApp(orderCancelRequest(11), SESSION);

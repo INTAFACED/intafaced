@@ -1,5 +1,5 @@
 // volt-room: /uc/account
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Button, EmptyState, Field } from '@intafaced/ui/lit';
 import { SettingsTemplate, Sheet } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
@@ -39,7 +39,14 @@ import { useIdentity } from '../../screens/pay/identity-state';
 import { featureById } from '../../app/feature-registry';
 import { stamp } from '../../screens/money/time';
 import { usePreferences } from '../../shared/preferences';
-import { IDENTITY_SUB_ACCOUNTS_CREATE, IDENTITY_SUB_ACCOUNTS_REVOKE } from '@intafaced/contracts/identity-sub-accounts-procedures';
+import {
+  IDENTITY_SUB_ACCOUNTS_CREATE,
+  IDENTITY_SUB_ACCOUNTS_REVOKE,
+  IDENTITY_SUB_ACCOUNTS_LIST,
+} from '@intafaced/contracts/identity-sub-accounts-procedures';
+import { callAs } from '../../shared/api';
+import { useMounted, useEventListener } from '../../shared/outside';
+import { useAbortOnLeave } from '../../shared/abort-on-leave';
 
 type Original = {
   owner: string;
@@ -117,8 +124,8 @@ export function Account() {
     owner: userId,
     value: userId ? readSubaccounts(userId) : emptyJournal,
   }));
-  const mounted = useRef(true),
-    original = useRef<Original | null>(null),
+  const mounted = useMounted();
+  const original = useRef<Original | null>(null),
     running = useRef<Original | null>(null);
   const abort = useRef<AbortController | null>(null),
     form = useRef<HTMLFormElement | null>(null);
@@ -131,24 +138,17 @@ export function Account() {
   const { resource, reload } = useResource(
     (signal) =>
       userId
-        ? api.query('identity', 'subAccounts.list', { limit }, subaccountsIn(limit), { signal })
+        ? callAs(api, IDENTITY_SUB_ACCOUNTS_LIST, { limit }, subaccountsIn(limit), { signal })
         : Promise.resolve({ ok: true as const, data: [] }),
     `account-subaccounts:${userId}:${clientVersion.current.value}:${limit}`,
   );
-  useEffect(() => {
-    mounted.current = true;
-    const changed = (event: StorageEvent) => {
-      if (userId && (event.key === subaccountKey(userId) || event.key === null))
-        setStored({ owner: userId, value: readSubaccounts(userId) });
-    };
-    window.addEventListener('storage', changed);
-    return () => {
-      mounted.current = false;
-      abort.current?.abort();
-      window.removeEventListener('storage', changed);
-    };
-  }, [userId]);
-  useEffect(() => {
+  useAbortOnLeave(abort, userId);
+  useEventListener<StorageEvent>(window, 'storage', (event) => {
+    if (userId && (event.key === subaccountKey(userId) || event.key === null)) setStored({ owner: userId, value: readSubaccounts(userId) });
+  });
+  const [seenActor, setSeenActor] = useState({ api, userId });
+  if (seenActor.api !== api || seenActor.userId !== userId) {
+    setSeenActor({ api, userId });
     privateContext.current = { api, userId };
     original.current = null;
     abort.current?.abort();
@@ -161,7 +161,7 @@ export function Account() {
     setProblem(null);
     setPreflightFailure(null);
     setStored({ owner: userId, value: userId ? readSubaccounts(userId) : emptyJournal });
-  }, [api, userId]);
+  }
   const sameActor = (intent: Original) =>
     mounted.current && current.current.userId === intent.owner && current.current.api === intent.client && intent.client.canWrite();
   const same = (intent: Original) => sameActor(intent) && original.current === intent;
@@ -242,7 +242,7 @@ export function Account() {
           if (latest.failed) setProblem('storage');
           return;
         }
-        const fresh = await intent.client.query('identity', 'subAccounts.list', { limit: intent.limit }, subaccountsIn(intent.limit), {
+        const fresh = await callAs(intent.client, IDENTITY_SUB_ACCOUNTS_LIST, { limit: intent.limit }, subaccountsIn(intent.limit), {
           signal: controller.signal,
         });
         if (!same(intent)) return;

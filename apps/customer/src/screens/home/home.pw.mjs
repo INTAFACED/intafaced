@@ -51,8 +51,32 @@ const venueBalances = (...totals) => ({
   asOf: '2026-11-23T00:00:00.000Z',
   value: totals.map((total) => ({ asset: 'USDC', free: total, locked: '0', total })),
 });
+/** The fills the venue reports on that trading account: a first trade there counts, though our ledger holds no line. */
+const venueFills = (...fills) => ({
+  venueId: 'test-venue',
+  asOf: '2026-11-23T00:00:00.000Z',
+  value: fills.map((n) => ({
+    fillId: `fill-${n}`,
+    venueClientOrderId: null,
+    symbol: 'BTC/USDC',
+    side: 'buy',
+    price: '42',
+    amount: '0.001',
+    role: 'taker',
+    venueFee: '0.01',
+    builderFee: '0',
+    feeAsset: 'USDC',
+    realisedPnl: null,
+    filledAt: '2026-11-22T00:00:00.000Z',
+  })),
+});
 // An established account by default: verified, a passkey, an alert, money at the venue and a trade, so Get started is out of the way.
+/** The venue's market reads where its door is off: they refuse, and Home's markets are our own book's. */
+const VENUE_OFF = { status: 404, json: { code: 'NotFound', message: 'the user-venue door is off', intafacedCode: 'trade.user_venue_off' } };
 const defaults = {
+  // The venue door is off here, as on a deployment with no venue: the markets catalogue reads ours.
+  'venue/market-states': VENUE_OFF,
+  'venue/tickers': VENUE_OFF,
   markets: () => markets,
   tickers: () => tickers(),
   balance: () => balances(),
@@ -62,7 +86,10 @@ const defaults = {
   alerts: () => alertList(),
   activity: () => establishedActivity(),
   venueWallets: () => venueWallets(),
+  // svc-protocol's record of the person's own INTAFACED wallet: none made, so their trading accounts are the connected ones.
+  ownWallet: () => ({ provider: null, wallet: null, gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' } }),
   'venue/balances': () => venueBalances('25'),
+  'venue/fills': () => venueFills(),
   // Needs you: Home's owner values (svc-ops) and each owner's items, empty for an account with nothing owed.
   homeConfig: () => ({ workListCap: 5, workListOrder: null, searchResultCap: null, recentActivityLimit: 3, revision: 1 }),
   'work:identity': () => ({ items: [] }),
@@ -77,6 +104,7 @@ const procedures = {
   'activity.list': 'activity',
   'home.config': 'homeConfig',
   'venueWallet.status': 'venueWallets',
+  'embeddedWallet.status': 'ownWallet',
 };
 /** An item identity answers for a person who has not verified yet. */
 const verifyItem = {
@@ -655,6 +683,22 @@ test("an old trade still counts: Get started follows the bank's cursor past a wi
   await expect(started.locator('[data-step="deposit"]')).toHaveAttribute('data-status', 'todo');
 });
 
+test('a first trade the venue reports on the trading account is done, and a venue that gives no answer is unknown', async ({ page }) => {
+  // The launch model: the person trades on their own venue account, so our ledger's history holds no trade line.
+  await mock(page, { ...newAccount, venueWallets: () => venueWallets(), 'venue/fills': () => venueFills(1) });
+  await open(page);
+  const started = page.getByTestId('home-started');
+  await expect(started.locator('[data-step="trade"]')).toHaveAttribute('data-status', 'done');
+  await page.unrouteAll();
+  await mock(page, { ...newAccount, venueWallets: () => venueWallets(), 'venue/fills': () => venueFills() });
+  await page.reload();
+  await expect(started.locator('[data-step="trade"]')).toHaveAttribute('data-status', 'todo');
+  await page.unrouteAll();
+  await mock(page, { ...newAccount, venueWallets: () => venueWallets(), 'venue/fills': 'error' });
+  await page.reload();
+  await expect(started.locator('[data-step="trade"]')).toHaveAttribute('data-status', 'unknown');
+});
+
 test('Add money follows the venue: a ledger deposit alone is not done, and a venue that gives no answer is unknown', async ({ page }) => {
   // Row d115: money in INTAFACED's own ledger is no deposit at the venue.
   await mock(page, {
@@ -969,5 +1013,56 @@ test('with four markets or fewer, Top movers is left out because it would repeat
   await expect(page.getByTestId('home-card').first()).toBeVisible();
   expect(await page.getByTestId('home-card').count()).toBe(3);
   await expect(page.getByTestId('home-pills')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Top movers' })).toHaveCount(0);
+});
+
+test("with the venue on, Home's markets are the venue's at the venue's prices, as the Markets list shows them", async ({ page }) => {
+  // TEST figures. One venue spot market and one perpetual; the venue door is on, so our own book's BTC-USDT at 67,812.40
+  // and its movers are not shown beside it.
+  const listing = { opensAt: '2026-11-24T09:00:00.000Z', delistsAt: null, routing: 'show', open: true, delisted: false };
+  const venueMarket = (symbol, kind, baseAsset) => ({
+    symbol,
+    kind,
+    baseAsset,
+    quoteAsset: 'USDC',
+    tickSize: '0.1',
+    lotSize: '0.001',
+    status: 'trading',
+    session: { known: false },
+    listing,
+  });
+  const asOf = { venueId: 'test-venue-sim', asOf: '2026-11-24T10:00:00.000Z' };
+  await mock(page, {
+    'venue/market-states': () => ({
+      ...asOf,
+      value: {
+        venue: { id: 'v', displayName: 'TEST' },
+        markets: [venueMarket('BTC-USDC', 'spot', 'BTC'), venueMarket('ETH-PERP', 'perpetual', 'ETH')],
+        test: true,
+      },
+    }),
+    'venue/tickers': () => ({
+      ...asOf,
+      test: true,
+      value: {
+        'BTC-USDC': {
+          symbol: 'BTC-USDC',
+          last: '97000.5',
+          high: '98000',
+          low: '96000',
+          baseVolume: '12.5',
+          quoteVolume: '1212500',
+          bid: '97000',
+          ask: '97001',
+          spread: '1',
+        },
+      },
+    }),
+  });
+  await open(page);
+  await expect(page.getByTestId('home-card')).toHaveCount(1);
+  await expect(page.getByTestId('home-card')).toContainText('BTC');
+  await expect(page.getByTestId('home-card')).toContainText('$97,000.5');
+  await expect(page.getByTestId('home-card')).not.toContainText('67,812');
   await expect(page.getByRole('heading', { name: 'Top movers' })).toHaveCount(0);
 });

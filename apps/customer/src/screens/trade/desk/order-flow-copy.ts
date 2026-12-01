@@ -126,6 +126,7 @@ export const flowCopy = defineCopy('trade.desk.flow', {
   'My queue unavailable': 'The queue is not available right now.',
   // The DOM on the venue spot desk: the venue's own book and prints, and an estimate of my place from them.
   'Chart market': 'Chart market',
+  'Full chart': 'Full chart',
   'My queue venue ahead': 'At most {size} {asset} ahead of you at this price',
   'My queue venue first': 'Nobody else rests at this price: first in the queue',
   'My queue venue basis':

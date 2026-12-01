@@ -6,7 +6,7 @@ import * as React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DecimalInput, Tabs, isRightToLeft, nextTabIndex, readingArrow } from './b2-basics.js';
+import { DecimalInput, Sheet, Tabs, isRightToLeft, nextTabIndex, readingArrow } from './b2-basics.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -124,5 +124,43 @@ describe('DecimalInput when it refuses a keystroke', () => {
     await typeAt(box, 1, '7');
     expect(box.value).toBe('172.5');
     expect(box.selectionStart).toBe(2);
+  });
+});
+
+describe('Sheet', () => {
+  // Escape asks the caller; a caller that declines (a request in flight) keeps the sheet open, so the retry
+  // the room shows after a lost reply stays on screen (J-developer-07: "After a lost reply the dialog stays open").
+  it('stays open on Escape when the caller declines to close', () => {
+    let asked = 0;
+    const el = draw(
+      <Sheet open title="Rotate this key" onClose={() => asked++}>
+        Rotating…
+      </Sheet>,
+    );
+    const dialog = el.querySelector('dialog')!;
+    expect(dialog.open).toBe(true);
+    // The browser's Escape: a cancelable cancel, then a close unless the page prevented it.
+    act(() => {
+      if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
+    });
+    expect(asked).toBe(1);
+    expect(dialog.open).toBe(true);
+  });
+
+  it('closes on Escape when the caller agrees', () => {
+    function Room() {
+      const [open, setOpen] = React.useState(true);
+      return (
+        <Sheet open={open} title="Rotate this key" onClose={() => setOpen(false)}>
+          Ready
+        </Sheet>
+      );
+    }
+    const el = draw(<Room />);
+    const dialog = el.querySelector('dialog')!;
+    act(() => {
+      if (dialog.dispatchEvent(new Event('cancel', { cancelable: true }))) dialog.close();
+    });
+    expect(dialog.open).toBe(false);
   });
 });

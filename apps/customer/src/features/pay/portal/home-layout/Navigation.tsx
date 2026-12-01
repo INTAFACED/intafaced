@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback } from 'react';
 import { Accordion, AccordionItem, AccordionPanel, AccordionTrigger } from '@intafaced/ui';
 import { useOptionalMerchantAccess } from '../access/MerchantAccess';
 import { layoutCopy as c } from './copy';
@@ -69,12 +69,14 @@ export function LayoutNavigation({ here }: { here: string }) {
   const lone = visible.length === 1 && visible[0] === noBusinessGroup;
   const active = lone ? noBusinessGroup : activeGroup(here);
   const current = lone ? undefined : currentItem(here)?.item;
-  const nav = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    nav.current?.querySelectorAll('[aria-current]').forEach((el) => {
-      el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    });
-  }, [here]);
+  const nav = useCallback(
+    (node: HTMLDivElement | null) => {
+      node?.querySelectorAll('[aria-current]').forEach((el) => {
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      });
+    },
+    [here],
+  );
   const shown = visible.find((g) => g.label === active.label) ?? { ...active, items: active.items.filter(([href]) => !isHiddenPath(href)) };
   return (
     <div ref={nav} className="plo-navigation">

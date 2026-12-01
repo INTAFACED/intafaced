@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -15,6 +15,7 @@ import {
   IDENTITY_ACCOUNT_CLOSURE_REQUEST,
   IDENTITY_ACCOUNT_CLOSURE_CANCEL,
 } from '@intafaced/contracts/identity-account-closure-procedures';
+import { useMounted } from '../../shared/outside';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -32,14 +33,8 @@ export function CloseAccount() {
   const [failure, setFailure] = useState<Failed | null>(null);
   const [problem, setProblem] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const form = useRef<HTMLFormElement | null>(null);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   const status = useResource(
     (signal) =>
       userId ? api.call(IDENTITY_ACCOUNT_CLOSURE_STATUS, undefined, { signal }) : Promise.resolve({ ok: true as const, data: null }),

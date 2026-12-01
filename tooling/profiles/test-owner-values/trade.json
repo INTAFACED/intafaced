@@ -6,6 +6,11 @@
       "value": "150",
       "note": "Worst price a market buy may be funded at above the best ask."
     },
+    "TRADE_CLOSE_SLIPPAGE_BPS": {
+      "service": "trade",
+      "value": "1000",
+      "note": "How far a stop's market exit and a reduce-only close cross the market: 10%."
+    },
     "TRADE_MARKET_SPREAD_LIMIT_BPS": {
       "service": "trade",
       "value": "100",
@@ -176,6 +181,11 @@
       "value": "{\"USDT\":\"0.50\"}",
       "note": "TEST daily cap on grid bot profit withdrawals per account: 0.50 USDT a UTC day, so J-copy-bots-otc-14 #7 sees 1.00 refused (trade.bots_withdraw_cap_exceeded) and a smaller withdrawal pass."
     },
+    "TRADE_RECURRING_TOPUP_CAP": {
+      "service": "trade",
+      "value": "{\"USDC\":\"100\"}",
+      "note": "TEST cap on what one recurring buy may invest in all once topped up: 100 USDC, so J-copy-bots-otc-19 #6 sees a top-up from 30 to 50 pass and one to 101 refused (trade.recurring_topup_cap)."
+    },
     "TRADE_DEVELOPER_HOSTS": {
       "service": "trade",
       "value": "{\"rest\":{\"production\":\"api.local-test.test\",\"sandbox\":\"api.sandbox.local-test.test\"},\"websocket\":{\"production\":\"ws.local-test.test\",\"sandbox\":\"ws.sandbox.local-test.test\"},\"fix\":{\"production\":\"fix.local-test.test:9878\",\"sandbox\":\"fix.sandbox.local-test.test:9878\"}}",
@@ -290,6 +300,11 @@
       "service": "trade",
       "value": "15000",
       "note": "How long a venue Convert price may be accepted before a fresh one must be (J-cex-spot-11 #4); the venue holds no price."
+    },
+    "TRADE_HISTORY_BOOK_INTERVAL_MS": {
+      "service": "trade",
+      "value": "5000",
+      "note": "LOCAL TEST ONLY, not an owner decision: captures order book snapshots every 5 seconds for downloadable historical book datasets (RC-cex-spot-05; J-cex-spot-15 #10). Blank refuses trade.history_book_interval_unset and makes no book dataset."
     }
   }
 }

@@ -300,6 +300,24 @@ impl Book {
                 user(&s(input, "userId"), &asset, "available", None),
             ),
             "sweepFeesToRewards" => (house("fees:bank", &asset), house("rewards-engine", &asset)),
+            // A capture's round-up into a space (`roundUpIntoSpace`), from the account to the space's own account.
+            "bankTransfer" => {
+                let side = |k: &str| {
+                    let j = input.get(k).unwrap();
+                    let purpose = match j.get("purpose") {
+                        Some(Json::String(p)) => Some(p.clone()),
+                        _ => None,
+                    };
+                    (
+                        s(j, "ownerType"),
+                        s(j, "ownerId"),
+                        s(j, "assetId"),
+                        s(j, "kind"),
+                        purpose,
+                    )
+                };
+                (side("from"), side("to"))
+            }
             other => panic!("the card moves post no {other}"),
         }
     }
@@ -1006,4 +1024,39 @@ pub fn count(k: &Kit, sql: &str) -> i64 {
 
 pub fn amount_text(v: Option<String>) -> String {
     v.map_or_else(|| "null".to_owned(), |s| format_amount(amt(&s)))
+}
+
+/// A round-up rule (`createRoundUp`) for `user` in USDT, to the nearest `granularity`, into a new named space; the
+/// space's id. The capture's hook (`apply_round_up`) moves the spare change there.
+pub fn round_up_into_space(k: &Kit, user: &str, granularity: &str) -> String {
+    let space = uuid();
+    k.db.client()
+        .execute(
+            "INSERT INTO bank.spaces (id, user_id, asset_id, kind, name) VALUES ($1::text::uuid, $2, 'USDT', 'named', 'TEST round-ups')",
+            &[&space, &user],
+        )
+        .unwrap();
+    k.door
+        .automations_deps(now(), |d| {
+            svc_bank::automations::auto_invest::service::create_round_up(
+                d,
+                &svc_bank::automations::auto_invest::service::RoundUpAsk {
+                    user_id: user,
+                    asset_id: "USDT",
+                    granularity: amt(granularity),
+                    target_pool_id: None,
+                    target_space_id: Some(&space),
+                    buy_asset_id: None,
+                },
+            )
+        })
+        .unwrap();
+    space
+}
+
+/// What the space `space` holds on the stand-in ledger.
+pub fn in_space(k: &Kit, space: &str) -> String {
+    format_amount(k.ledger.bal(&key_of(&LedgerAccount::sub_account_available(
+        space, "USDT",
+    ))))
 }

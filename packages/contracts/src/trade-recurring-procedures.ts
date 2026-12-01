@@ -87,7 +87,10 @@ export const recurringRuleSchema = z.object({
     agentAddress: z.string(),
     agentName: z.string(),
   }),
-  /** The recurring-buy agent permission the person's wallet is asked to sign, while the rule is signing. */
+  /**
+   * The recurring-buy agent permission the person's wallet is asked to sign, while the rule is signing: only in their own
+   * signed-in session; an API key never gets it, since no key may grant authority over the venue account.
+   */
   next: z
     .object({
       actionKey: z.string(),

@@ -18,6 +18,7 @@ import { usePreferences } from '../../../shared/preferences';
 import { VENUE_POLL_MS } from '../venue/poll';
 import { AsOfLine, TestMark } from '../venue/volt/VoltVenue';
 import { positionsCopy } from './positions-copy';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type View = z.output<typeof riskAlertsViewSchema>;
 type List = z.output<typeof riskAlertListSchema>;
@@ -29,7 +30,7 @@ function When({ iso }: { iso: string }) {
   const { timeZone } = usePreferences();
   let text: string;
   try {
-    text = new Intl.DateTimeFormat('en-GB', { timeZone, dateStyle: 'medium', timeStyle: 'medium' }).format(new Date(iso));
+    text = dateTimeFormatter({ timeZone, dateStyle: 'medium', timeStyle: 'medium' }, 'en-GB').format(new Date(iso));
   } catch {
     text = iso;
   }

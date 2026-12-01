@@ -3,8 +3,17 @@ import { preparedStep, type KeptSignature, type PreparedAnswer } from '../venue-
 import { keepsDraft, type ActionResult } from './VenueKit';
 import { builderApprovalLine, carriesBuilderFee } from './VenueReview';
 import { venueCopy } from './venue-copy';
-import { pickVenueSpotMarket, spotGateChoice } from '../../../screens/trade/desk/VenueSpotGate';
+import * as spotGate from '../../../screens/trade/desk/VenueSpotGate';
 import { futuresVenueCopy } from '../../../screens/trade/futures/venue-copy';
+
+const { pickVenueSpotMarket, spotGateChoice } = spotGate;
+/** The address the desk settles on, read off the module so this file loads on code that does not have it yet. */
+const settledAddress = (market: { symbol: string } | undefined, symbol: string, search: string): string | null => {
+  const settle = ('settledAddress' in spotGate ? spotGate.settledAddress : undefined) as
+    ((m: { symbol: string } | undefined, s: string, q: string) => string | null) | undefined;
+  expect(settle, 'the desk names the address it settles on').toBeTypeOf('function');
+  return settle!(market, symbol, search);
+};
 
 // The council's round on the venue desks: an answer that is not definite is read back and never re-sent; a definite
 // answer frees the draft id; the spot page never shows today's desk for a venue that is down; honest copy.
@@ -101,6 +110,32 @@ describe('the spot page in venue mode', () => {
     expect(pickVenueSpotMarket([{ kind: 'spot', symbol: 'PURR-USDC', baseAsset: 'PURR' }], 'BTC-USDT', true)?.symbol).toBe('PURR-USDC');
     // Explicit non-default unlisted pairs stay undefined even with fromMenu set.
     expect(pickVenueSpotMarket(markets, 'DOGE-USDT', true)).toBeUndefined();
+  });
+
+  it('a menu click never opens a delisted, stopped, close-only or halted spot market while the venue lists an open one, and the address names the pair it opens (#11750)', () => {
+    // The beta walk: the venue lists BTC-USDC, delisted on INTAFACED, and PURR-USDC open.
+    const markets = [
+      { kind: 'perpetual', symbol: 'BTC-PERP', baseAsset: 'BTC', status: 'trading' },
+      { kind: 'spot', symbol: 'BTC-USDC', baseAsset: 'BTC', status: 'trading', listing: { routing: 'stop', delisted: true } },
+      { kind: 'spot', symbol: 'HYPE-USDC', baseAsset: 'HYPE', status: 'halted' },
+      { kind: 'spot', symbol: 'ETH-USDC', baseAsset: 'ETH', status: 'trading', listing: { routing: 'close_only' } },
+      { kind: 'spot', symbol: 'PURR-USDC', baseAsset: 'PURR', status: 'trading', listing: { routing: 'show' } },
+    ] as const;
+    const opened = pickVenueSpotMarket(markets, 'BTC-USDT', true);
+    expect(opened?.symbol).toBe('PURR-USDC');
+    expect(settledAddress(opened, 'BTC-USDT', '?side=sell')).toBe('/trade/spot/PURR-USDC?side=sell');
+    // An open BTC spot market on the venue is still the one a menu click opens; limit-only and unreported states are open.
+    const btcOpen = [...markets, { kind: 'spot', symbol: 'BTC-USDT0', baseAsset: 'BTC', status: 'limit_only' }] as const;
+    expect(pickVenueSpotMarket(btcOpen, 'BTC-USDT', true)?.symbol).toBe('BTC-USDT0');
+    expect(pickVenueSpotMarket([{ kind: 'spot', symbol: 'PURR-USDC', baseAsset: 'PURR', status: null }], 'BTC-USDT', true)?.symbol).toBe(
+      'PURR-USDC',
+    );
+    // An explicit address keeps its own market, open or not, and the address already names it.
+    const direct = pickVenueSpotMarket(markets, 'BTC-USDC', false);
+    expect(direct?.symbol).toBe('BTC-USDC');
+    expect(settledAddress(direct, 'BTC-USDC', '')).toBeNull();
+    // No open spot market at all: the menu click still shows what the venue lists rather than nothing.
+    expect(pickVenueSpotMarket(markets.slice(0, 2), 'BTC-USDT', true)?.symbol).toBe('BTC-USDC');
   });
 });
 

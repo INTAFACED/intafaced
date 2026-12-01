@@ -15,6 +15,8 @@ import type { UserVenueAccount } from '@intafaced/venue-contracts';
 import { TEST_VENUE_MARKETS, TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { MemoryOwnFundsSweepStore } from './own-funds-sweep-store.js';
 import { sweepOwnFunds, type OwnFundsSweepDeps } from './own-funds-sweep.js';
+import { tradeLedgerOver } from '../ledger-client.js';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 
 /**
  * Move own funds (OWNER 288 Q4; launch money model): our builder fees, claimed into our builder account at the TEST venue,
@@ -28,7 +30,7 @@ const WALLET = { walletId: 'test-chain:rewards', address: '0x0000000000000000000
 const USER = '11111111-1111-4111-8111-1111111111d1';
 
 let sim: TestVenueSimulator;
-let ledger: MemoryLedger;
+let ledger: MemoryLedger & RecipePoster;
 let store: MemoryOwnFundsSweepStore;
 let clock: number;
 const builderAccount = (): UserVenueAccount => ({ venueId: sim.venue.id, owner: BUILDER, subAccount: null });
@@ -74,7 +76,7 @@ const pay = (txHash: string) => {
 beforeEach(() => {
   clock = Date.UTC(2026, 10, 14, 13);
   sim = new TestVenueSimulator({ clock: () => new Date((clock += 1000)), markets: TEST_VENUE_MARKETS });
-  ledger = new MemoryLedger();
+  ledger = tradeLedgerOver(new MemoryLedger());
   store = new MemoryOwnFundsSweepStore();
 });
 
@@ -160,7 +162,7 @@ describe('sweepOwnFunds', () => {
     await sweepOwnFunds(deps());
     pay('0xabc2');
     const frozen = async () => Promise.reject(new LedgerError('the posting freeze is on', 'ledger.frozen'));
-    const held = await sweepOwnFunds(deps({ ledger: { post: frozen, balance: (r) => ledger.balance(r) } }));
+    const held = await sweepOwnFunds(deps({ ledger: { postRecipe: frozen, balance: (r) => ledger.balance(r) } }));
     expect(held).toMatchObject({ status: 'held', reason: 'ledger.frozen' });
     expect(ledger.journal().filter((t) => t.reason === 'treasury.own_funds.moved')).toHaveLength(0);
     expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'posted' });

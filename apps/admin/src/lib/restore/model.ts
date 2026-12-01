@@ -27,6 +27,7 @@ export const DISAGREE_WORDS: Readonly<Record<string, string>> = {
   stamp_missing: 'No stamp has been recorded for this service.',
   read_missing: 'The service could not be read, so its position is unknown.',
   position_differs: 'The service reports a different position than its stamp.',
+  integrity_differs: 'The position matches its stamp, but what the service holds at it has changed since the stamp.',
   written_after_cutoff: 'The service wrote something after the cut-off.',
   cutoff_invalid: 'The cut-off is not a valid time.',
 };

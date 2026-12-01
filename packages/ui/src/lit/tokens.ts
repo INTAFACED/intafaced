@@ -32,6 +32,7 @@ export const flat: RoleMap = {
   'text-disabled': v('fg-disabled'),
   line: v('line'),
   'line-strong': v('line-strong'),
+  'grid-line': v('grid'),
   accent: v('lime'),
   'accent-hot': v('lime-hover'),
   'accent-deep': v('lime-press'),
@@ -55,6 +56,12 @@ export const flat: RoleMap = {
   sheen: 'linear-gradient(transparent, transparent)',
   'fill-shadow': 'none',
   'corner-glow': 'transparent',
+  'top-glow': 'transparent',
+  'header-tint': v('panel'),
+  'link-1': v('up'),
+  'link-2': v('accent-text'),
+  'link-3': v('warn-text'),
+  'link-4': v('down'),
   'glass-bg': v('popover'),
   'glass-blur': 'none',
   'glass-rim': v('line-popup'),
@@ -68,10 +75,6 @@ export const flat: RoleMap = {
   'secondary-bg': v('field'),
   'secondary-fg': v('fg'),
   'secondary-shadow': 'none',
-  'key-bg': v('field'),
-  'key-shadow': 'none',
-  'key-lit-bg': v('lime'),
-  'key-lit-shadow': 'none',
   'object-bg': v('panel'),
   'object-fg': v('fg'),
   'object-shadow': 'none',
@@ -99,6 +102,9 @@ export const flat: RoleMap = {
   'font-ui': v('font-ui'),
   'font-mono': v('font-mono'),
   'font-figure': v('font-ui'),
+  'cents-size': '1em',
+  'cents-shift': '0',
+  'cents-tone': 'currentColor',
   'radius-panel': v('r-lg'),
   'radius-tile': v('r-md'),
   'radius-key': v('r-md'),
@@ -154,6 +160,15 @@ const litBase: RoleMap = {
   'fill-shadow':
     'inset 0 1px 0 rgba(255, 255, 255, 0.36), 0 3px 0 0 var(--lit-accent-fill-2), 0 0 14px color-mix(in srgb, var(--lit-accent) 40%, transparent), 0 0 40px color-mix(in srgb, var(--lit-accent) 16%, transparent)',
   'corner-glow': 'color-mix(in srgb, var(--lit-accent) 30%, transparent)',
+  // Volt draws no glow along a desk's top and no tint on a panel head; Lime A (below) does.
+  'top-glow': 'transparent',
+  'header-tint': 'var(--lit-solid-bg)',
+  'grid-line': 'var(--lit-line)',
+  // The four link-group hues the owner picked with Lime A (29 Nov); no Volt room draws a link group yet.
+  'link-1': '#A6D94E',
+  'link-2': '#D99BFF',
+  'link-3': '#F2C14E',
+  'link-4': '#FF94B0',
   'glass-bg': 'linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015) 70%), rgba(13, 15, 21, 0.7)',
   'glass-blur': 'blur(24px) saturate(150%)',
   'glass-rim': 'rgba(255, 255, 255, 0.26)',
@@ -170,12 +185,6 @@ const litBase: RoleMap = {
   'secondary-fg': '#F4F5F8',
   'secondary-shadow':
     'inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 2px 0 -1px rgba(255, 255, 255, 0.04)',
-  'key-bg': 'linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.015) 70%), #11131A',
-  'key-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 3px 0 0 #0A0C11, 0 4px 0 0 rgba(0, 0, 0, 0.5)',
-  'key-lit-bg':
-    'radial-gradient(60% 60% at 50% 50%, color-mix(in srgb, var(--lit-accent) 34%, transparent), transparent 75%), linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.015) 70%), #11131A',
-  'key-lit-shadow':
-    'inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 3px 0 0 #0A0C11, 0 0 22px color-mix(in srgb, var(--lit-accent) 45%, transparent), 0 0 60px color-mix(in srgb, var(--lit-accent) 18%, transparent)',
   'object-bg':
     'radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.08), transparent 55%), linear-gradient(160deg, #1A1C24, #07080C 72%)',
   'object-fg': '#F4F5F8',
@@ -204,6 +213,9 @@ const litBase: RoleMap = {
   'font-ui': "'Geist Variable', Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",
   'font-mono': "'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace",
   'font-figure': "'Geist Variable', Geist, ui-sans-serif, system-ui, sans-serif",
+  'cents-size': '0.6em',
+  'cents-shift': '0',
+  'cents-tone': 'var(--lit-text-3)',
   'radius-panel': '24px',
   'radius-tile': '18px',
   'radius-key': '18px',
@@ -250,15 +262,9 @@ const litBaseLight: Partial<RoleMap> = {
   scrim: 'rgba(10, 13, 20, 0.4)',
   veil: 'rgba(236, 238, 243, 0.7)',
   'primary-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(0, 0, 0, 0.25), 0 6px 18px -8px rgba(20, 30, 60, 0.35)',
-  'key-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 0 0 #D5D9E1, 0 3px 0 0 rgba(20, 30, 60, 0.08)',
-  'key-lit-bg':
-    'radial-gradient(60% 60% at 50% 50%, color-mix(in srgb, var(--lit-accent) 22%, transparent), transparent 75%), linear-gradient(180deg, #FFFFFF, #F1F3F7)',
-  'key-lit-shadow':
-    'inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 0 0 #D5D9E1, 0 0 18px color-mix(in srgb, var(--lit-accent) 30%, transparent)',
   'glass-bg': 'linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.5) 70%), rgba(236, 238, 243, 0.7)',
   'secondary-bg': 'linear-gradient(180deg, #FFFFFF, #EEF0F4)',
   'secondary-fg': '#0B0D12',
-  'key-bg': 'linear-gradient(180deg, #FFFFFF, #F1F3F7)',
   'control-bg': '#FFFFFF',
   'control-rim': 'rgba(10, 13, 20, 0.48)',
   'control-rim-active': 'rgba(10, 13, 20, 0.68)',
@@ -281,6 +287,41 @@ const litBaseLight: Partial<RoleMap> = {
 };
 
 /**
+ * Volt's material, as the owner picked it from the premium spec (25 Nov, "1A, 2B, 3A"). Each pick is one line:
+ * - `FIGURE_FACE` (1): type and figures in Manrope, round, light, tabular; Inter is the other face on offer.
+ * - `CENTS` (2): a big figure's cents smaller and dimmed on its line; `raise` lifts them small instead. Tables keep
+ *   full cents.
+ * - Panels (3): a Simple screen draws no panel paint on the black page; the markets board and Pro mode draw flat
+ *   near-black tiles (`TILES`), a board by `data-panels="tiles"` (PageGrid's `panels`). One material: Pro differs
+ *   only in density and tiles.
+ */
+const FIGURE_FACE: 'manrope' | 'inter' = 'manrope';
+const CENTS: 'raise' | 'dim' = 'dim';
+
+const FACES = {
+  manrope: "'Manrope Variable', Manrope, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",
+  inter: "'Inter Variable', Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",
+} as const;
+const CENTS_LOOK = {
+  raise: { 'cents-size': '0.42em', 'cents-shift': '0.95em', 'cents-tone': 'currentColor' },
+  dim: { 'cents-size': '0.6em', 'cents-shift': '0', 'cents-tone': 'var(--lit-text-3)' },
+} as const;
+/** Flat near-black tiles with no lip, shadow or rim (Robinhood Legend's): Pro's panels and the markets board's. */
+const TILES: Partial<RoleMap> = {
+  'solid-bg': '#0D0E0E',
+  'solid-bg-raised': '#151616',
+  'radius-panel': '6px',
+  'radius-tile': '6px',
+  'solid-rim': 'rgba(255, 255, 255, 0)',
+  'solid-rim-dim': 'rgba(255, 255, 255, 0)',
+};
+/** No panel paint: a panel is the black page itself, edged by one even hairline (the solid rim, set in voltDark) as the picked samples draw it (the owner's batch2/15). */
+const NO_PANELS: Partial<RoleMap> = {
+  'solid-bg': '#000000',
+  'solid-bg-raised': '#1A1A1A',
+};
+
+/**
  * Volt: matte black and stone, heavy and tactile, with one electric chartreuse spark used once per screen as light on
  * the one thing that matters. The chartreuse (#E0F83A) is the yellow-green the owner's references share (sampled from
  * them, intafaced issue 9302), replacing the earlier lemon (#FAF33E), which sat 17.5 (CIEDE2000) from warning amber
@@ -289,13 +330,12 @@ const litBaseLight: Partial<RoleMap> = {
  * on a fill its text is ink (14.3:1 at the fill's darkest point). As a ring it passes 3:1 on both pages (the kit page
  * shows the numbers), but the focus ring stays white (ink in light): never the spark, which it must stand out against
  * (contracts.ts). lit.test.ts holds every one of these floors. Today's lime everywhere (pills, ticks, progress) is drawn in ink instead, so the spark is the only
- * colour on a screen. Figures are Archivo at its widest (a wide grotesk).
+ * colour on a screen. Type and figures are Manrope: round, with light figures in tabular digits.
  */
 const voltDark: Partial<RoleMap> = {
-  page: '#0A0A09',
-  'page-2': '#0E0E0D',
-  field:
-    'radial-gradient(120% 60% at 50% -12%, rgba(255, 255, 255, 0.055), transparent 62%), radial-gradient(80% 50% at 100% 100%, rgba(255, 255, 255, 0.02), transparent 70%)',
+  page: '#000000',
+  'page-2': '#000000',
+  field: 'none',
   'text-1': '#F3F2EC',
   'text-2': '#AAA9A1',
   'text-3': '#8F8E87',
@@ -304,27 +344,30 @@ const voltDark: Partial<RoleMap> = {
   'text-disabled': '#86857F',
   line: 'rgba(243, 242, 236, 0.07)',
   'line-strong': 'rgba(243, 242, 236, 0.13)',
-  accent: '#E0F83A',
-  'accent-hot': '#F2FFB0',
-  'accent-deep': '#2F3A05',
+  // Lime only on the one main action, as the owner's pick draws it: the accent family a
+  // link, the current step, a checked box, a chart line, a split bar's first part or an active chip reads is bone. The
+  // main action's lime is `primary-bg`; `accent-fill` stays lime for the older rooms' primary keys (`--if-lime`).
+  accent: '#F3F2EC',
+  'accent-hot': '#FFFFFF',
+  'accent-deep': '#1C1C1A',
   'accent-pair': '#F3F2EC',
-  'accent-text': '#E0F83A',
+  'accent-text': '#F3F2EC',
   'accent-fill': '#E0F83A',
   'accent-fill-2': '#CDE82A',
   'on-accent': '#0A0A09',
   up: '#3DDC97',
   down: '#FF5E57',
   'up-text': '#3DDC97',
-  'down-text': '#FF7A73',
-  'solid-bg': '#141413',
-  'solid-bg-raised': '#1C1C1A',
-  'solid-bg-sunken': '#080807',
-  'solid-lip': 'inset 0 1px 0 rgba(255, 255, 255, 0.06), inset 0 -1px 0 rgba(0, 0, 0, 0.6)',
-  'solid-rim': 'rgba(255, 255, 255, 0.16)',
-  'solid-rim-dim': 'rgba(255, 255, 255, 0.035)',
+  // One red for losses, lines and errors: a second, lighter red read as a different meaning.
+  'down-text': '#FF5E57',
+  'error-text': '#FF5E57',
+  'solid-bg-sunken': '#0A0A0A',
+  'solid-lip': 'none',
+  'solid-rim': 'rgba(243, 242, 236, 0.1)',
+  'solid-rim-dim': 'rgba(243, 242, 236, 0.1)',
   'solid-wall': '#050505',
-  'solid-shadow': '0 2px 0 0 var(--lit-solid-wall), 0 30px 50px -28px rgba(0, 0, 0, 1)',
-  sheen: 'linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0) 60%)',
+  'solid-shadow': 'none',
+  sheen: 'linear-gradient(transparent, transparent)',
   'fill-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 0 18px color-mix(in srgb, var(--lit-accent) 30%, transparent)',
   'corner-glow': 'color-mix(in srgb, var(--lit-accent) 22%, transparent)',
   'glass-bg': 'linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.01) 70%), rgba(18, 18, 17, 0.88)',
@@ -334,17 +377,13 @@ const voltDark: Partial<RoleMap> = {
   'glass-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 18px 40px -12px rgba(0, 0, 0, 0.9)',
   scrim: 'rgba(0, 0, 0, 0.72)',
   veil: 'rgba(10, 10, 9, 0.6)',
-  'primary-bg': 'linear-gradient(180deg, #EAFF6A, #E0F83A 45%, #CDE82A)',
+  'primary-bg': '#E0F83A',
   'primary-fg': '#0A0A09',
-  'primary-shadow':
-    'inset 0 1px 0 rgba(255, 255, 255, 0.7), inset 0 -2px 0 rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(224, 248, 58, 0.35), 0 10px 32px -10px rgba(224, 248, 58, 0.45)',
-  'secondary-bg': 'linear-gradient(180deg, #1F1F1D, #161615)',
+  'primary-shadow': 'none',
+  // Keys and secondary buttons are plain #1A1A1A, flat, with no lip or inner rim (the owner's plain-keys pick).
+  'secondary-bg': '#1A1A1A',
   'secondary-fg': '#F3F2EC',
-  'secondary-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.07), inset 0 0 0 1px rgba(255, 255, 255, 0.05)',
-  'key-bg': 'linear-gradient(180deg, #1F1F1D, #161615)',
-  'key-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 2px 0 0 #050505',
-  'key-lit-bg': 'linear-gradient(180deg, #2A2A27, #1E1E1C)',
-  'key-lit-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 2px 0 0 #050505',
+  'secondary-shadow': 'none',
   'object-bg':
     'radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.09), transparent 55%), linear-gradient(160deg, #1D1D1B, #050505 72%)',
   'object-fg': '#F3F2EC',
@@ -352,7 +391,8 @@ const voltDark: Partial<RoleMap> = {
     'inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 2px 0 0 #000000, 0 30px 50px -24px rgba(0, 0, 0, 1)',
   'object-spark-bg': 'linear-gradient(180deg, #EAFF6A, #E0F83A 45%, #CDE82A)',
   'object-spark-fg': '#0A0A09',
-  'control-bg': '#0E0E0D',
+  // The sunken shade: #0E0E0D sat one step from the Pro tile (#0D0E0E), so a field vanished on a desk tile.
+  'control-bg': '#0A0A0A',
   'control-rim': 'rgba(243, 242, 236, 0.37)',
   'control-rim-active': 'rgba(243, 242, 236, 0.6)',
   focus: '#FFFFFF',
@@ -364,12 +404,15 @@ const voltDark: Partial<RoleMap> = {
   'test-tag-fg': '#AAA9A1',
   'status-done': '#3DDC97',
   'status-unknown': '#AAA9A1',
-  'font-ui': "'Archivo Variable', Archivo, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif",
-  'font-figure': "'Archivo Variable', Archivo, ui-sans-serif, system-ui, sans-serif",
+  'font-ui': FACES[FIGURE_FACE],
+  'font-figure': FACES[FIGURE_FACE],
+  ...CENTS_LOOK[CENTS],
   'radius-panel': '28px',
   'radius-tile': '20px',
   'radius-key': '999px',
-  'radius-control': '999px',
+  // Fields are rounded rectangles, not pills; Pro's are 8px (its density block).
+  'radius-control': '16px',
+  ...NO_PANELS,
 };
 
 const volt = {
@@ -409,10 +452,6 @@ const volt = {
     'secondary-bg': 'linear-gradient(180deg, #FBFAF7, #EFEEE9)',
     'secondary-fg': '#0D0D0C',
     'secondary-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(13, 13, 12, 0.08)',
-    'key-bg': 'linear-gradient(180deg, #FBFAF7, #EFEEE9)',
-    'key-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 0 0 #C9C7BF',
-    'key-lit-bg': 'linear-gradient(180deg, #FFFFFF, #F3F2EE)',
-    'key-lit-shadow': 'inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 0 0 #C9C7BF',
     'object-bg':
       'radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.09), transparent 55%), linear-gradient(160deg, #262624, #0A0A09 72%)',
     'object-fg': '#F3F2EC',
@@ -452,10 +491,12 @@ const volt = {
     '--if-font-mono': 'var(--lit-font-figure)',
   },
   type: {
-    hero: { size: '56px', line: '56px', weight: '600', tracking: '-0.04em' },
-    figure: { size: '26px', line: '30px', weight: '600', tracking: '-0.02em' },
-    title: { size: '30px', line: '34px', weight: '600', tracking: '-0.025em' },
-    heading: { size: '17px', line: '24px', weight: '600', tracking: '-0.01em' },
+    hero: { size: '56px', line: '56px', weight: '300', tracking: '-0.035em' },
+    figure: { size: '28px', line: '32px', weight: '300', tracking: '-0.02em' },
+    title: { size: '28px', line: '34px', weight: '600', tracking: '-0.025em' },
+    heading: { size: '20px', line: '26px', weight: '600', tracking: '-0.01em' },
+    // The smallest text is 12px in sentence case: boxed tracked caps read as filler.
+    micro: { size: '12px', line: '16px', weight: '500', tracking: '0' },
   },
 };
 
@@ -471,11 +512,13 @@ export const solid: Partial<RoleMap> = {
 
 /** Pro density: more on screen, never smaller than legible. */
 export const pro: Partial<RoleMap> = {
+  ...TILES,
   'gap-section': '16px',
   'gap-item': '8px',
   'pad-panel': '14px',
   'row-h': '40px',
   'control-h': '36px',
+  'radius-control': '8px',
 };
 
 /** Type roles. `flatType` maps to today's text styles. */
@@ -585,6 +628,59 @@ const todayInLookRoles: Record<string, string> = {
   '--color-destination-border': 'var(--lit-line-strong)',
 };
 
+/**
+ * Lime A: the owner's palette for the new perp desk (29 Nov: Desk 1 in Lime A). A role set, not a look: `renderLitCss` emits it only under
+ * `[data-palette='lime-a']` inside the look, so it re-values the colour roles of that part of the page and nothing else.
+ * Every role it does not name keeps Volt's value. Lime is the key (the one main action) and the gain; like Volt, the
+ * accent family a link, a current step or a chart line reads is ink, so colour stays on prices (Legend's style rules).
+ * Its contrast floors on panel and raised (text 1 16.5 / 14.8, text 2 8.8 / 7.8, text 3 6.3 / 5.6, up 11.4 / 10.1,
+ * down 5.9 / 5.2, text on key 11.4) are held in lit.test.ts.
+ */
+export const limeA: Partial<RoleMap> = {
+  page: '#07080C',
+  'page-2': '#07080C',
+  'solid-bg': '#0F1117',
+  'solid-bg-raised': '#1A1D26',
+  'solid-bg-sunken': '#07080C',
+  line: '#232734',
+  'line-strong': '#323848',
+  'grid-line': '#171A22',
+  'text-1': '#EDF0F7',
+  'text-2': '#AAB1C2',
+  'text-3': '#8D95A8',
+  // The palette names no disabled tone: it takes text 3, which still meets 4.5:1 on every surface.
+  'text-disabled': '#8D95A8',
+  accent: '#EDF0F7',
+  'accent-pair': '#EDF0F7',
+  'accent-text': '#EDF0F7',
+  'accent-fill': '#A6D94E',
+  'accent-fill-2': '#A6D94E',
+  'on-accent': '#0E1206',
+  'primary-bg': '#A6D94E',
+  'primary-fg': '#0E1206',
+  'secondary-bg': '#1A1D26',
+  'secondary-fg': '#EDF0F7',
+  up: '#A6D94E',
+  'up-text': '#A6D94E',
+  down: '#FF4D6A',
+  'down-text': '#FF4D6A',
+  'error-text': '#FF4D6A',
+  'warn-text': '#F2C14E',
+  'status-pending': '#F2C14E',
+  'status-stale': '#F2C14E',
+  'status-failed': '#FF4D6A',
+  'status-done': '#A6D94E',
+  'status-unknown': '#AAB1C2',
+  'test-tag-fg': '#AAB1C2',
+  'object-fg': '#EDF0F7',
+  'top-glow': '#1C2410',
+  'header-tint': '#171B10',
+  'link-1': '#A6D94E',
+  'link-2': '#D99BFF',
+  'link-3': '#F2C14E',
+  'link-4': '#FF94B0',
+};
+
 const L = `:root:where([data-look='${LIT_LOOK}'])`;
 
 /** The exact text of lit.css. */
@@ -628,9 +724,28 @@ ${L.replace('])', "][data-mode='pro'])")} {
 ${decl(roleVars(pro))}
 }
 
+/* The top bar: 60px from 1000px up, 56px below (the family pages' one top bar, 25 Nov). Whole pixels, so nothing under
+   the bar sits off the pixel grid (a fractional height moved a drawn chart point a pixel, J-charts-desk-05 #1). */
+@media (min-width: 1000px) {
+  ${L} {
+    --lit-topbar-h: 60px;
+  }
+}
+
+/* Flat tiles on a board that asks for them (the markets board): its panels are tiles, in Simple too. */
+:where([data-look='${LIT_LOOK}']) [data-panels='tiles'] {
+${decl(roleVars(TILES))}
+}
+
 /* Today's names in the look's roles (todayInLookRoles). */
 :root[data-look='${LIT_LOOK}'] {
 ${decl({ ...todayInLookRoles, ...volt.today })}
+}
+
+/* Lime A, the new perp desk's palette: its roles, and today's names re-declared in the same scope, since a custom
+   property that reads another resolves where it is declared (on the root above, in Volt's values). */
+:where([data-look='${LIT_LOOK}']) [data-palette='lime-a'] {
+${decl({ ...roleVars(limeA), ...todayInLookRoles, ...volt.today })}
 }
 
 @media (prefers-reduced-motion: reduce) {

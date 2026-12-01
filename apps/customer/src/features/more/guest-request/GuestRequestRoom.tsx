@@ -1,19 +1,21 @@
 // volt-room: /support/guest/request
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { SUPPORT_GUEST_REPLY } from '@intafaced/contracts/support-guest-reply-procedures';
+import { SUPPORT_GUEST_THREAD } from '@intafaced/contracts/support-guest-thread-procedures';
 import { SUPPORT_GUEST_REQUEST_PATH } from '@intafaced/contracts/support-guest';
 import { Button, Field, Tag } from '@intafaced/ui/lit';
 import { ReadingTemplate, ServiceOffNotice, TextAreaField } from '@intafaced/ui/lit/templates';
 import { useDataEnv } from '../../../data/hooks';
-import { writeContract, type ContractData } from '../../../shared/contract-call';
+import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { ApiResult } from '../../../shared/api';
 import { serviceOffCopy } from '../../../shared/service-off';
 import { customerStatus } from '../support-desk';
 import { deskCopy } from '../support-desk-copy';
 import { guestCopy } from '../support-guest-copy';
-import { guestRefusalWords, guestReply, guestThread, keptToken, refusalCode } from '../support-guest';
+import { guestRefusalWords, keptToken, refusalCode } from '../support-guest';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
-type Thread = ContractData<typeof guestThread>;
+type Thread = ProcedureOutput<typeof SUPPORT_GUEST_THREAD>;
 type GuestT = ReturnType<typeof guestCopy.useCopy>['t'];
 
 /** Whose turn a request is, as the desk says it, with a tag's tone: waiting on you reads accent, solved reads up. */
@@ -67,7 +69,7 @@ export function GuestRequestRoom() {
 
   async function load() {
     if (!access) return;
-    const answer = await writeContract(api, guestThread, { access, limit: 100 });
+    const answer = await api.call(SUPPORT_GUEST_THREAD, { access, limit: 100 });
     if (answer.ok) setThread(answer.data);
     else setRefusal(answer);
   }
@@ -81,7 +83,7 @@ export function GuestRequestRoom() {
     if (busy || !reply.trim()) return;
     setBusy(true);
     setNote(null);
-    const answer = await writeContract(api, guestReply, { access, body: reply.trim(), clientRequestId: replyKey.current });
+    const answer = await api.call(SUPPORT_GUEST_REPLY, { access, body: reply.trim(), clientRequestId: replyKey.current });
     setBusy(false);
     if (answer.ok) {
       replyKey.current = `guest-reply:${crypto.randomUUID()}`;

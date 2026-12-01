@@ -471,7 +471,8 @@ function AddDestination({
             autoComplete="off"
             spellCheck={false}
           />
-          <PortalReview
+          {/* Either answer is the destination as saved: a new one unverified, a replaced one held or pending. */}
+          <PortalReview<{ kind: string; ref: string; railId: string }>
             title={replaces ? t('dstReplace') : t('dstSave')}
             variant="primary"
             description={replaces ? t('dstReplaceReviewBody') : t('dstSaveReviewBody')}

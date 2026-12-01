@@ -33,6 +33,8 @@ export interface MarketRow {
   listing?: ListingState;
   /** The date a delisting market leaves the board, or null. */
   delistsAt?: string | null;
+  /** The asset class the venue publishes (J-cex-spot-14 #10); absent or null where it publishes none. */
+  assetClass?: 'crypto' | 'equity' | null;
 }
 
 export type ListingState = 'open' | 'upcoming' | 'delisting' | 'delisted' | 'halted';

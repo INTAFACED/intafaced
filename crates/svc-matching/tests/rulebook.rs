@@ -88,7 +88,7 @@ impl Mounted {
     }
 
     fn records(&self) -> Vec<svc_matching::journal::record::JournalRecord> {
-        self.door.engine().journal().read().to_vec()
+        self.door.engine().journal().read().unwrap().to_vec()
     }
 }
 

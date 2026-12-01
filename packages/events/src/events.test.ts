@@ -295,6 +295,18 @@ describe('event catalog', () => {
       }),
     ).not.toThrow();
 
+    // A treasury account may sit below zero, so its drift page carries negative balances.
+    expect(() =>
+      validatePayload('ledgerReconciliationFailed', {
+        accountId: uid(),
+        assetId: 'USDT',
+        snapshotBalance: '-9',
+        replayBalance: '-10',
+        drift: '1',
+        module: 'ledger',
+      }),
+    ).not.toThrow();
+
     const loss = validatePayload('positionUpdated', {
       ...position,
       unrealizedPnl: '-137.5',
@@ -939,6 +951,7 @@ function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
     deathNoticeConfirmed: { userId: uid(), noticeId: uid(), at: ts() },
     selfFreezeApplied: { userId: uid(), freezeId: uid(), since: ts() },
     supportAccountFrozen: { userId: uid(), freezeId: uid(), since: ts() },
+    staffAccountFrozen: { userId: uid(), freezeId: uid(), since: ts() },
     staffCreated: {
       staffId: 'staff-1',
       actorId: 'staff-0',
@@ -1529,6 +1542,18 @@ function catalogFixtures(): { [K in EventName]: PayloadOf<K> } {
       marginWithResult: '10.5',
       marginRatio: '57.2',
       asked: '1.5',
+      raisedAt: ts(),
+    },
+    venueProfitLockReady: {
+      offerKey: `profit-lock:u:test-venue-sim:0x1111111111111111111111111111111111111111:2026-11-23T00:00:00.000Z`,
+      userId: uid(),
+      asset: 'USDC',
+      profit: '250.5',
+      target: '200',
+      share: '50',
+      amount: '125.25',
+      coldWallet: '0x2222222222222222222222222222222222222222',
+      weekFrom: ts(),
       raisedAt: ts(),
     },
     supportTicketResolved: {

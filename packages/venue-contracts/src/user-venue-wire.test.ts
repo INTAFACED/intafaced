@@ -192,4 +192,17 @@ describe('user-venue wire', () => {
       VenueWireError,
     );
   });
+
+  it('refuses a non-decimal price in a known market mark (#9973)', () => {
+    expect(() =>
+      decodeVenueWire<Pick<UserVenueMarket, 'mark'>>({
+        mark: { known: true, value: 'unavailable' },
+      }),
+    ).toThrow(VenueWireError);
+    expect(() => decodeVenueWire({ fee: { known: true, value: 'n/a' } })).toThrow(VenueWireError);
+    // A `value` that is a venue's own word, not money, still passes through.
+    expect(decodeVenueWire({ selfTrade: { known: true, value: 'cancel_new' } })).toEqual({
+      selfTrade: { known: true, value: 'cancel_new' },
+    });
+  });
 });

@@ -2,8 +2,9 @@ import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import type { BLUEPRINT_CARD_OF } from '@intafaced/contracts/blueprint-procedures';
+import { sharedCardSelection } from './blueprint-shared-card-contract-stored';
+export { sharedCardSelection } from './blueprint-shared-card-contract-stored';
 
-export const sharedCardSelection = z.object({ userId: z.string().guid(), size: z.enum(['portrait', 'landscape']) }).strict();
 export type SharedCardSelection = z.infer<typeof sharedCardSelection>;
 export const sharedCardDimensions = { portrait: { width: 1080, height: 1350 }, landscape: { width: 1200, height: 630 } } as const;
 /** This caller's check over a `cardOf` reply: the card is the size asked for, at that size's canonical dimensions. */

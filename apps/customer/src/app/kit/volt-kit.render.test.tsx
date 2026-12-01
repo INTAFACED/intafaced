@@ -100,6 +100,7 @@ async function open(path: string) {
 // The blocks intafaced issue 9302 lists, in its order, with the parts issues 9326 and 9563 add.
 const BLOCKS = [
   'colour',
+  'lime-a',
   'type',
   'balance',
   'object',
@@ -169,6 +170,16 @@ describe('the Volt kit page (intafaced issue 9302), with Volt the only look (iss
     expect(kit!.querySelectorAll('.lt-people .lt-person').length, 'quick send: add, then five people').toBe(6);
     expect(kit!.querySelector('.mobile-doors'), 'the tab bar is the shipped MobileTabs').not.toBeNull();
     expect(kit!.querySelectorAll('[data-slot="button"][data-variant="primary"]').length).toBeGreaterThan(0);
+  });
+
+  it("/kit shows Lime A's swatches inside its own scope, the one element on the page that carries it", async () => {
+    await open('/kit');
+    const scoped = [...host.querySelectorAll('[data-palette]')];
+    expect(scoped.map((e) => e.getAttribute('data-palette'))).toEqual(['lime-a']);
+    expect(scoped[0]!.closest('[data-block="lime-a"]'), 'the scope is the Lime A block').not.toBeNull();
+    const names = [...scoped[0]!.querySelectorAll('.vk-swatch__name')].map((e) => e.textContent);
+    for (const n of ['Panel', 'Raised', 'Key', 'Text on key', 'Up', 'Down', 'Link group 4', 'Top glow', 'Header tint'])
+      expect(names).toContain(n);
   });
 
   it('/kit shows every part issue 9326 names: type roles, controls, overlays, stepper, sparkline, rail, icons, candles, book', async () => {

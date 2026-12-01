@@ -215,6 +215,19 @@ impl Kit {
 
     /// `engine.post(recipes.deposit({ userId, assetId, amount, rail, railRef }))`.
     fn fund(&self, user_id: &str, asset_id: &str, amount: &str, rail: &str, rail_ref: &str) {
+        self.fund_on(user_id, asset_id, amount, rail, rail_ref, system_ms);
+    }
+
+    /// `fund`, posted on the given posting clock.
+    fn fund_on(
+        &self,
+        user_id: &str,
+        asset_id: &str,
+        amount: &str,
+        rail: &str,
+        rail_ref: &str,
+        clock_ms: fn() -> i64,
+    ) {
         let request = j(&format!(
             r#"{{"idempotencyKey":"deposit:{rail}:{rail_ref}","module":"ledger","reason":"deposit.credited","meta":{{"rail":"{rail}","railRef":"{rail_ref}"}},"entries":[{{"account":{{"ownerType":"treasury","ownerId":"rail:{rail}","assetId":"{asset_id}","kind":"available"}},"direction":"credit","amount":"{amount}"}},{{"account":{{"ownerType":"user","ownerId":"{user_id}","assetId":"{asset_id}","kind":"available"}},"direction":"debit","amount":"{amount}"}}]}}"#
         ));
@@ -225,7 +238,7 @@ impl Kit {
             EngineOptions {
                 conflict: Conflict::Refuse,
                 clock_skew_bound_ms: None,
-                clock_ms: system_ms,
+                clock_ms,
             },
             false,
             None,
@@ -1715,6 +1728,52 @@ fn leaves_an_account_created_and_funded_after_read_at_out_of_every_side_and_its_
     assert_equal(asset(&past, "BTC"), zero);
 }
 
+/// #11657: a past run reads the sequence prefix committed by `asOf`, as the chain walk does (#10098). The second deposit's
+/// clock ran behind the first's, so picking rows by their own `posted_at` would take the third post's `balance_after`
+/// (which already counts the second) against a sum that skips the second, and fail a valid book.
+#[test]
+fn a_past_run_reads_the_sequence_prefix_so_a_post_whose_clock_ran_behind_never_fails_a_valid_book_11657()
+ {
+    let Some(k) = Kit::new() else { return };
+    const CUT: i64 = 1_795_000_000_001;
+    const USER: &str = "abcdeaaa-6666-4666-8666-000000000001";
+    type Clock = fn() -> i64;
+    let posts: [(&str, Clock); 3] = [
+        ("recon-seq-1", || CUT - 2),
+        ("recon-seq-2", || CUT + 1),
+        ("recon-seq-3", || CUT - 1),
+    ];
+    for (rail_ref, clock) in posts {
+        k.fund_on(USER, "ETH", "7", "test", rail_ref, clock);
+    }
+    let user = k.user_account(USER, "ETH");
+    let defined = k
+        .define(&body(
+            r#"{"template":"ledger_invariant","accountSet":{"mode":"explicit","accountIds":["$U"]},
+                "schedule":{"cadence":"daily","hour":0,"minute":0},"severity":"info","tolerance":{"default":"0"},
+                "reason":"$R","activate":true}"#,
+            &[("$U", &user)],
+        ))
+        .unwrap();
+    let past = k
+        .run(&body(
+            r#"{"controlId":"$ID","reason":"$R","asOf":"$AT","margin":"0","approvalId":"appr-seq","operationId":"$OP"}"#,
+            &[
+                ("$ID", &st(&defined, "id")),
+                ("$AT", &Instant(CUT).iso()),
+                ("$OP", &k.next_op()),
+            ],
+        ))
+        .unwrap();
+    // Only the first deposit is before the cut: its balance_after and its summed entries both read 7.
+    assert_eq!(strings(&past, "accounts"), [user]);
+    assert_equal(
+        asset(&past, "ETH"),
+        r#"{"assetId":"ETH","observed":"7","expected":"7","difference":"0","tolerance":"0"}"#,
+    );
+    assert_eq!(st(&past, "status"), "PASS");
+}
+
 #[test]
 fn runs_an_operator_ledger_invariant_as_replay_only_and_passes_a_healthy_subset() {
     let Some(k) = Kit::new() else { return };
@@ -2957,4 +3016,51 @@ fn runs_on_the_operator_port_with_the_outside_source_it_was_given_unreadable_is_
             r#"{{"status":"ERROR","errorCode":{{"status":"set","value":"{SOURCE_UNAVAILABLE}"}}}}"#
         ),
     );
+}
+
+#[test]
+fn concurrent_scheduled_run_due_across_replicas_adopts_the_existing_run_without_reporting_failure()
+{
+    let Some(k) = Kit::new() else { return };
+    let defined = k
+        .define(&body(
+            r#"{"template":"outside_balance","accountSet":{"mode":"query","rail":"race-rail","assetId":"USDT"},
+                "schedule":{"cadence":"hourly","minute":0},"severity":"info","tolerance":{"default":"0"},
+                "margin":"0","reason":"$R","activate":true}"#,
+            &[],
+        ))
+        .unwrap();
+    let control_id = st(&defined, "id");
+
+    struct ReplicaWins {
+        store: Store,
+        raced: std::sync::atomic::AtomicBool,
+    }
+    impl Sources for ReplicaWins {
+        fn outside_balance(&self, _: i64) -> SnapshotRead {
+            SnapshotRead::Unset
+        }
+        fn rail_statement(&self, _: i64, _: &str) -> SnapshotRead {
+            SnapshotRead::Unset
+        }
+        fn parity(&self, _: i64) -> SnapshotRead {
+            SnapshotRead::Unset
+        }
+        fn has_open_items(&self, _: &str) -> bool {
+            if !self.raced.swap(true, Ordering::SeqCst) {
+                let peer_failed = controls::run_due(&self.store, &Unset).unwrap();
+                assert!(peer_failed.is_empty(), "{peer_failed:?}");
+            }
+            false
+        }
+    }
+
+    let racing = ReplicaWins {
+        store: k.db.store(),
+        raced: std::sync::atomic::AtomicBool::new(false),
+    };
+    let failed = controls::run_due(&k.store, &racing).unwrap();
+    assert!(failed.is_empty(), "{failed:?}");
+    assert_eq!(k.run_count(&control_id), 2);
+    racing.store.end();
 }

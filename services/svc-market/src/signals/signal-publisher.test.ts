@@ -10,6 +10,7 @@ import { CommerceService } from '../commerce/commerce-service.js';
 import { MARKET_OPS_SCOPE, VendorService } from '../vendor-service.js';
 import type { SlotEntitlementSource, VendorEntitlement } from '../stake-source.js';
 import { SignalPublisher, providerCriteriaFromEnv, type PublishInput, type TrackRecordSource } from './signal-publisher.js';
+import { marketLedgerOver } from '../ledger-client.js';
 
 /**
  * Signal publishing against a real Postgres (CB-bots-api-signal-05/06/07, J-copy-bots-otc-22): the one vetting, the
@@ -106,7 +107,7 @@ describe('SignalPublisher', () => {
       RESTART IDENTITY CASCADE`;
     vendors = new VendorService(sql, new FixedEntitlement());
     ledger = new MemoryLedger();
-    commerce = new CommerceService(sql, vendors, ledger, { commissionBps: 100 });
+    commerce = new CommerceService(sql, vendors, marketLedgerOver(ledger), { commissionBps: 100 });
   });
 
   afterAll(async () => {

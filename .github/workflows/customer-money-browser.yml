@@ -1,5 +1,6 @@
-# Money screen browser checks (Playwright, mocked API, no services), on each pull request and push to main that touches
-# the customer app or what it is built from; the merge seal waits for them when they run and fails on their red (#8708).
+# Money, notifications and coin room browser checks (Playwright, mocked API, no services), on each pull request and push to
+# main that touches the customer app or what it is built from; the merge seal waits for them when they run and fails on their
+# red (#8708).
 name: Customer Money browser checks
 
 # Both path lists are ci-jobs-seal.mjs MONEY_PATHS, which the seal reads to know a run is owed (ci-jobs-seal.test.mjs keeps
@@ -57,6 +58,16 @@ jobs:
 
       - name: Money screen in the harness
         run: pnpm exec playwright test --config apps/customer/src/screens/money/money.playwright.config.mjs
+
+      # The bell and Notifications centre, and the coin page, in their harnesses: run here so a red shows on the pull request
+      # that causes it, instead of rotting unseen (#6467).
+      - name: Notifications room in the harness
+        if: ${{ !cancelled() }}
+        run: pnpm exec playwright test --config apps/customer/src/screens/notifications/notifications.playwright.config.mjs
+
+      - name: Coin room in the harness
+        if: ${{ !cancelled() }}
+        run: pnpm exec playwright test --config apps/customer/src/screens/coin/coin.playwright.config.mjs
 
   # A pull request in this repository ends here: it starts merge-seal.yml's seal, or re-runs its verdict, once every input
   # on the head has finished (journey-seal.mjs --recheck, START_JOB), as CI's, the CI review's and the journeys' last job

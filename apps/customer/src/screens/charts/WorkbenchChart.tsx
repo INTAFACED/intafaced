@@ -18,10 +18,14 @@ import type { ChartApi, ChartHost, ChartLib, ChartSeries } from './chart-host';
 import { viewKeys } from './chart-keys';
 import { DEFAULT_CHART_SETTINGS, type ChartSettings } from './chart-settings';
 import type { PriceLine } from './price-lines';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
+// The chart's own frame (wc-root, wc-stage's floor height): loaded wherever the chart is drawn, not only on /charts.
+import './charts.css';
 import {
   PERCENT_PRICE_FORMAT,
   SCHEME_TOKENS,
   SERIES_KIND,
+  firstHeldValue,
   percentBase,
   rebasePoints,
   seriesOptions,
@@ -31,6 +35,7 @@ import {
   type DrawnPoint,
   type SchemeColors,
 } from './chart-style';
+import { boxColours } from '../../shared/box-colours';
 
 type Engine = ChartLib & { createChart(host: HTMLElement, options: Record<string, unknown>): ChartApi } & Record<string, unknown>;
 const engineOf = (): Engine | undefined => (window as unknown as { LightweightCharts?: Engine }).LightweightCharts;
@@ -38,9 +43,8 @@ const engineOf = (): Engine | undefined => (window as unknown as { LightweightCh
 const hasEmptyColour = (c: ReturnType<typeof readColors>) =>
   [c.bg, c.text, c.grid, c.border, ...Object.values(c.series)].some((value) => value === '');
 
-function readColors(scheme: ColourScheme) {
-  const css = getComputedStyle(document.documentElement);
-  const v = (name: string) => css.getPropertyValue(name).trim();
+function readColors(scheme: ColourScheme, box: Element | null) {
+  const v = boxColours(box);
   const tokens = SCHEME_TOKENS[scheme];
   return {
     bg: v('--if-bg'),
@@ -149,10 +153,10 @@ export function WorkbenchChart({
     // "Failed to parse color" outside any caller; with no colours there is nothing honest to draw, so no engine is handed over.
     load: () =>
       import('../../features/trade/vendor/lightweight-charts.standalone.production.js').then(() =>
-        hasEmptyColour(readColors('standard')) ? undefined : engineOf(),
+        hasEmptyColour(readColors('standard', element.current)) ? undefined : engineOf(),
       ),
     create: (lib, el) => {
-      const c = readColors('standard');
+      const c = readColors('standard', el);
       return lib.createChart(el, {
         autoSize: true,
         layout: {
@@ -190,7 +194,7 @@ export function WorkbenchChart({
       if (moved.current && range && count.current > 0 && range.from < 5) reachStart.current?.();
     },
     series: (lib) => {
-      const colors = readColors(scheme).series;
+      const colors = readColors(scheme, element.current).series;
       const format = percent ? PERCENT_PRICE_FORMAT : priceFormat(tickSize, language);
       return { definition: lib[SERIES_KIND[style]], options: { ...seriesOptions(style, colors), priceFormat: format } };
     },
@@ -243,7 +247,7 @@ export function WorkbenchChart({
     // Heikin Ashi and percent mode redraw every point: a percent base can move with the first bar it is taken from.
     plan: (before, bars) => (style === 'heikin-ashi' || percent ? { kind: 'reset' } : planUpdate(before, bars)),
     points: () => {
-      const colors = readColors(scheme).series;
+      const colors = readColors(scheme, element.current).series;
       const drawn = seriesPoints(style, candles, colors) as DrawnPoint[];
       const base = percentBase(drawn);
       return { points: percent ? (base === null ? [] : rebasePoints(drawn, base)) : drawn, report: base };
@@ -253,13 +257,12 @@ export function WorkbenchChart({
     },
     onDrawn: (series, base) => {
       // What the library holds for the first bar, read back from the series itself.
-      const at = series.dataByIndex(0) as Partial<Record<'close' | 'value', number>> | null;
-      const first = at ? (at.close ?? at.value) : undefined;
+      const first = firstHeldValue(series);
       // After the bars are set, so the readback never shows a new series before its data.
       writeDrawn(element.current, stage.chart.current, series);
       setRebase({
         base: percent && base !== null ? String(base) : '',
-        first: percent && typeof first === 'number' ? first.toFixed(2) : '',
+        first: percent && first !== undefined ? first.toFixed(2) : '',
       });
     },
   });
@@ -277,15 +280,18 @@ export function WorkbenchChart({
 
   const formatTime = useMemo(
     () => (seconds: number) =>
-      new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : language, {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-        hourCycle: 'h23',
-        ...(timeZone ? { timeZone } : {}),
-      }).format(seconds * 1000),
+      dateTimeFormatter(
+        {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hourCycle: 'h23',
+          ...(timeZone ? { timeZone } : {}),
+        },
+        language === 'en' ? 'en-GB' : language,
+      ).format(seconds * 1000),
     [language, timeZone],
   );
   const byTime = useMemo(() => new Map(candles.map((c) => [Math.floor(c.t / 1000), c])), [candles]);
@@ -299,7 +305,7 @@ export function WorkbenchChart({
           ref={element}
           data-testid="wc-host"
           className="wc-host"
-          role="img"
+          role="application"
           tabIndex={0}
           aria-label={labels.chart}
           aria-description={labels.keys}

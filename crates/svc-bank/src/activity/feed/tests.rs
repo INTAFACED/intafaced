@@ -2724,6 +2724,7 @@ fn mv(
         moved_at: Instant(OCT1 + at),
         label: crate::partner::LABEL,
         payees: None,
+        sent_to: None,
     }
 }
 
@@ -2807,6 +2808,17 @@ fn the_partners_history_is_its_own_record_whole_moves_per_page_and_refuses_what_
             other => panic!("{other:?}"),
         }
     }
+    // The tax year is refused by name, as the ledger's history refuses it, even with oldest first asked too.
+    assert_eq!(
+        f.list(
+            ALICE,
+            &Query {
+                tax_year: Some(2026),
+                ..asc(5)
+            }
+        ),
+        Err(FeedError::TaxYearUnset)
+    );
     assert_eq!(
         f.list(
             ALICE,
@@ -2821,6 +2833,78 @@ fn the_partners_history_is_its_own_record_whole_moves_per_page_and_refuses_what_
     assert_eq!(found.item.id, "move-2.in");
     assert_eq!(found.lines.len(), 2);
     assert_eq!(f.get(ALICE, "move-9.in"), Err(FeedError::NotFound));
+}
+
+#[test]
+fn the_test_fault_fails_a_partner_held_persons_history_as_it_fails_the_ledgers() {
+    // J-home-ia-01 #5 on the launch model: the partner holds the money, so the history is the partner's record, and the
+    // TEST fault fails that read too; with the fault off the same book answers.
+    let book = Book(vec![mv(
+        "move-1",
+        (crate::partner::PAY_INS_OWNER, None),
+        (ALICE, None),
+        "100",
+        1,
+    )]);
+    let spaces = rent();
+    let faulty = Feed {
+        partner: Some(&book),
+        ..feed(&FailingPages, &spaces)
+    };
+    assert_eq!(faulty.list(ALICE, &q()), Err(FeedError::Unavailable));
+    assert_eq!(faulty.get(ALICE, "move-1.in"), Err(FeedError::Unavailable));
+    let healthy = Feed {
+        partner: Some(&book),
+        ..feed(&Down, &spaces)
+    };
+    assert_eq!(healthy.list(ALICE, &q()).unwrap().items.len(), 1);
+    assert_eq!(
+        healthy.get(ALICE, "move-1.in").unwrap().item.id,
+        "move-1.in"
+    );
+}
+
+/// The partner's record while the partner is down for the person: `Book`'s moves, and `down` true.
+struct DownBook(Book);
+
+impl PartnerBook for DownBook {
+    fn holds(&self, user_id: &str) -> bool {
+        self.0.holds(user_id)
+    }
+    fn moves(&self, user_id: &str, q: &MovesQuery) -> Result<Vec<Move>, FeedError> {
+        self.0.moves(user_id, q)
+    }
+    fn down(&self, _: &str) -> bool {
+        true
+    }
+}
+
+#[test]
+fn a_partner_down_for_the_person_fails_their_history_rather_than_ending_it_short() {
+    // J-portfolio-03 #8 on the launch model: a partner that can't be read now fails the page (Try again), never an
+    // empty or short list.
+    let one = || {
+        Book(vec![mv(
+            "move-1",
+            (crate::partner::PAY_INS_OWNER, None),
+            (ALICE, None),
+            "100",
+            1,
+        )])
+    };
+    let spaces = rent();
+    let down = DownBook(one());
+    let up = one();
+    let downed = Feed {
+        partner: Some(&down),
+        ..feed(&Down, &spaces)
+    };
+    assert_eq!(downed.list(ALICE, &q()), Err(FeedError::Unavailable));
+    let healthy = Feed {
+        partner: Some(&up),
+        ..feed(&Down, &spaces)
+    };
+    assert_eq!(healthy.list(ALICE, &q()).unwrap().items.len(), 1);
 }
 
 #[test]
@@ -2879,5 +2963,78 @@ fn the_router_answers_each_refusal_as_activity_failure_does() {
             "BAD_REQUEST",
             "Saved filter page size is required; blank is not 50 (bank.activity_filter_limit_unset)"
         )
+    );
+}
+
+#[test]
+fn the_partners_history_keeps_a_utc_calendar_year_to_the_millisecond() {
+    let y2027 = Instant::start_of_year(2027).0;
+    let book = Book(vec![
+        mv(
+            "move-oct",
+            (crate::partner::PAY_INS_OWNER, None),
+            (ALICE, None),
+            "1",
+            0,
+        ),
+        mv(
+            "move-last",
+            (crate::partner::PAY_INS_OWNER, None),
+            (ALICE, None),
+            "2",
+            y2027 - 1 - OCT1,
+        ),
+        mv(
+            "move-first",
+            (crate::partner::PAY_INS_OWNER, None),
+            (ALICE, None),
+            "3",
+            y2027 - OCT1,
+        ),
+    ]);
+    let spaces = rent();
+    let f = Feed {
+        partner: Some(&book),
+        ..feed(&Down, &spaces)
+    };
+    let ids = |year: i64| -> Vec<String> {
+        f.list(
+            ALICE,
+            &Query {
+                year: Some(year),
+                ..q()
+            },
+        )
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|i| i.id)
+        .collect()
+    };
+    assert_eq!(ids(2027), vec!["move-first.in"]);
+    assert_eq!(ids(2026), vec!["move-last.in", "move-oct.in"]);
+    assert!(ids(2025).is_empty());
+    // A range that ends just before the year, or starts just after it, leaves nothing of it: refused as the ledger's is.
+    let ranged = |from: Option<&str>, to: Option<&str>| {
+        f.list(
+            ALICE,
+            &Query {
+                year: Some(2027),
+                from: from.map(str::to_owned),
+                to: to.map(str::to_owned),
+                ..q()
+            },
+        )
+        .map(|p| p.items.len())
+    };
+    assert_eq!(
+        ranged(None, Some("2026-12-31T23:59:59.999Z")),
+        Err(FeedError::Range)
+    );
+    assert_eq!(ranged(None, Some("2027-01-01T00:00:00.000Z")), Ok(1));
+    assert_eq!(ranged(Some("2027-12-31T23:59:59.999Z"), None), Ok(0));
+    assert_eq!(
+        ranged(Some("2028-01-01T00:00:00.000Z"), None),
+        Err(FeedError::Range)
     );
 }

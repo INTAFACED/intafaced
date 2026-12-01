@@ -1,16 +1,13 @@
 import { createHttpLedgerClient, type LedgerClient } from '@intafaced/ledger-client';
+import { createHttpRecipePoster, recipePosterOver, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { installPreTradeCredit } from './futures/pretrade-credit.js';
-import { installPositionMode } from './futures/position-mode.js';
-import { installCollateralHaircut } from './futures/collateral-haircut.js';
 
 /** CARD F5 — index.ts loads this client at boot; mill wraps place/open before hold/lock. */
 installPreTradeCredit();
 /** CARD F6 — explicit one_way / hedge before futuresMarginLock. */
-installPositionMode();
 /** CARD F8 — owner haircuts; yield/staked refuse; posted margin is not a loan. */
-installCollateralHaircut();
 
 /**
  * HTTP client for svc-ledger: the one shared client (`createHttpLedgerClient`), signed per attempt over the exact
@@ -26,15 +23,33 @@ installCollateralHaircut();
  */
 export const LEDGER_CALL_DEADLINE_MS = 25_000;
 
+/**
+ * svc-trade's ledger: the shared client, and the ledger's `postRecipe` door on the same signed transport and budget.
+ * The builder fees and the own-funds sweep name their recipe there (`builderFeeEarn`, `builderFeeReceive`,
+ * `ownFundsMove`), and so does the copy fee share (`sweepFeesToRewards`, `rewardPay`, `feeShareBudgetFund`, `feeShareOwe`);
+ * the ledger builds the post. Their deps take a `RecipePoster`, so a raw post does not compile in them.
+ */
+export type TradeLedger = LedgerClient & RecipePoster;
+
+/**
+ * A ledger given the `postRecipe` door in process (the in-memory ledger in tests): the door builds each call with the
+ * same builder the server runs, then hands it to this ledger's `post`, so a test books what the door books. The ledger
+ * keeps every method it had.
+ */
+export function tradeLedgerOver<L extends Pick<LedgerClient, 'post'>>(ledger: L): L & RecipePoster {
+  return Object.assign(ledger, recipePosterOver(ledger));
+}
+
 export function createLedgerClient(
   baseUrl: string,
   internalSecret: string,
   s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
-): LedgerClient {
-  return createHttpLedgerClient({
+): TradeLedger {
+  const options = {
     baseUrl,
     sign: serviceCallSigner({ service: 'svc-trade', audience: 'svc-ledger', legacySecret: internalSecret, s2s }),
     timeoutMs: LEDGER_CALL_DEADLINE_MS,
     deadlineMs: LEDGER_CALL_DEADLINE_MS,
-  });
+  };
+  return Object.assign(createHttpLedgerClient(options), createHttpRecipePoster(options));
 }

@@ -50,16 +50,18 @@ export function LaunchCheckRoom({ paper }: { paper: boolean }) {
       title={routes.t('launchCheck')}
       description={scopeT('scope')}
       state={{ kind: 'ready' }}
+      section={
+        <Tabs
+          label={t('sections')}
+          current={preservePaperHref('/launch/check', paper)}
+          items={SECTIONS.map((s) => ({
+            href: preservePaperHref(s.href, paper),
+            label: s.key === 'catalogue' ? catalogue.t('tabCatalogue') : t(s.key),
+          }))}
+        />
+      }
       step={
         <div className="lt-stack">
-          <Tabs
-            label={t('sections')}
-            current={preservePaperHref('/launch/check', paper)}
-            items={SECTIONS.map((s) => ({
-              href: preservePaperHref(s.href, paper),
-              label: s.key === 'catalogue' ? catalogue.t('tabCatalogue') : t(s.key),
-            }))}
-          />
           {!userId ? (
             restoreFailed ? (
               <SessionRetryNote retry={retryRestore} />

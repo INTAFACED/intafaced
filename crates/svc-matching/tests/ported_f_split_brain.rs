@@ -71,7 +71,7 @@ fn fence(kind: &str, operator: &str, confirm: &str) -> JournalCommand {
 /// A cold start on `engine`'s journal with `more` appended after it.
 fn reboot_with(engine: &MatchingEngine, more: &[JournalCommand]) -> MatchingEngine {
     let mut journal = MemoryJournal::new();
-    for r in engine.journal().read() {
+    for r in engine.journal().read().unwrap() {
         journal.append(&JournalCommand(r.0.clone())).unwrap();
     }
     for c in more {

@@ -1,0 +1,315 @@
+{
+  "$comment": "Written by `procedures:write`; held by its drift test. Do not edit by hand.",
+  "procedures": {
+    "trade.lifecycle.admissionProof": {
+      "service": "svc-trade",
+      "transport": "http",
+      "method": "POST",
+      "path": "/internal/market-lifecycle/admission-proof",
+      "access": {
+        "caller": "service",
+        "callers": ["svc-fix"],
+        "forbidden": "the lifecycle admission proof door is for svc-fix only"
+      },
+      "refusals": {
+        "trade.lifecycle_admission_invalid": "BAD_REQUEST",
+        "trade.market_not_found": "NOT_FOUND",
+        "trade.mode_limit_only": "CONFLICT",
+        "trade.mode_cancel_only": "CONFLICT",
+        "trade.mode_post_only": "CONFLICT",
+        "trade.market_halted": "CONFLICT",
+        "trade.market_suspended": "CONFLICT",
+        "trade.market_closed": "CONFLICT",
+        "trade.product_disabled": "CONFLICT",
+        "trade.lifecycle_wrong_market": "CONFLICT",
+        "trade.lifecycle_proof_mismatch": "CONFLICT",
+        "trade.lifecycle_authority_unavailable": "SERVICE_UNAVAILABLE",
+        "trade.lifecycle_authority_stale": "SERVICE_UNAVAILABLE",
+        "trade.lifecycle_dossier_required": "SERVICE_UNAVAILABLE",
+        "trade.lifecycle_dossier_invalid": "SERVICE_UNAVAILABLE",
+        "trade.lifecycle_readiness_socket": "SERVICE_UNAVAILABLE",
+        "trade.lifecycle_transition_partial": "SERVICE_UNAVAILABLE",
+        "trade.lifecycle_transition_unknown": "SERVICE_UNAVAILABLE",
+        "trade.lifecycle_recovery_required": "SERVICE_UNAVAILABLE",
+        "trade.matching_market_missing": "SERVICE_UNAVAILABLE",
+        "trade.matching_unavailable": "SERVICE_UNAVAILABLE",
+        "trade.market_status_unknown": "SERVICE_UNAVAILABLE",
+        "trade.unknown_schedule": "SERVICE_UNAVAILABLE"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "action": {
+            "type": "string",
+            "enum": ["PLACE", "PLACE_POST_ONLY"]
+          },
+          "orderType": {
+            "type": "string",
+            "enum": ["market", "limit", "stop", "stop_limit"]
+          }
+        },
+        "required": ["symbol", "action", "orderType"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "marketId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "proof": {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": ["PLACE", "PLACE_POST_ONLY", "AMEND"]
+              },
+              "decision": {
+                "type": "string",
+                "const": "ELIGIBLE"
+              },
+              "checkedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              "snapshotId": {
+                "type": "string",
+                "pattern": "^trade\\.lifecycle\\.snapshot:[a-f0-9]{64}$"
+              },
+              "transitionId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "evidenceRefs": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "snapshot": {
+                "type": "object",
+                "properties": {
+                  "marketId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "ruleVersion": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "instrumentId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "instrumentVersion": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "DRAFT",
+                      "REVIEW",
+                      "APPROVED",
+                      "PRELAUNCH",
+                      "AUCTION",
+                      "OPEN",
+                      "POST_ONLY",
+                      "LIMIT_ONLY",
+                      "CANCEL_ONLY",
+                      "REDUCE_ONLY",
+                      "HALTED",
+                      "EXPIRING",
+                      "EXPIRED",
+                      "SETTLING",
+                      "SETTLED",
+                      "DELISTING",
+                      "REFUSED",
+                      "ARCHIVED"
+                    ]
+                  },
+                  "reasonCategory": {
+                    "type": "string",
+                    "enum": [
+                      "NORMAL",
+                      "REGULATORY",
+                      "TECHNICAL",
+                      "ORACLE_INDEX",
+                      "CUSTODY_CHAIN",
+                      "LIQUIDITY_DISORDERLY_MARKET",
+                      "SECURITY",
+                      "SETTLEMENT",
+                      "OPERATOR",
+                      "WIND_DOWN"
+                    ]
+                  },
+                  "reasonCode": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "effectiveAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "observedAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "lastGoodState": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "DRAFT",
+                          "REVIEW",
+                          "APPROVED",
+                          "PRELAUNCH",
+                          "AUCTION",
+                          "OPEN",
+                          "POST_ONLY",
+                          "LIMIT_ONLY",
+                          "CANCEL_ONLY",
+                          "REDUCE_ONLY",
+                          "HALTED",
+                          "EXPIRING",
+                          "EXPIRED",
+                          "SETTLING",
+                          "SETTLED",
+                          "DELISTING",
+                          "REFUSED",
+                          "ARCHIVED"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "allowedActions": {
+                    "maxItems": 9,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": ["PLACE", "PLACE_POST_ONLY", "AMEND", "CANCEL", "REDUCE", "CLOSE", "TRIGGER", "QUOTE", "RFQ"]
+                    }
+                  },
+                  "transitionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "evidenceRefs": {
+                    "minItems": 1,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  }
+                },
+                "required": [
+                  "marketId",
+                  "ruleVersion",
+                  "instrumentId",
+                  "instrumentVersion",
+                  "state",
+                  "reasonCategory",
+                  "reasonCode",
+                  "effectiveAt",
+                  "observedAt",
+                  "lastGoodState",
+                  "allowedActions",
+                  "transitionId",
+                  "evidenceRefs"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": ["action", "decision", "checkedAt", "snapshotId", "transitionId", "evidenceRefs", "snapshot"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["marketId", "proof"],
+        "additionalProperties": false
+      },
+      "outputChecks": {
+        "trade.proof_names_market": {
+          "at": "output",
+          "says": "marketId is the proof snapshot's marketId"
+        },
+        "matching.proof_binds_snapshot": {
+          "at": "output.proof",
+          "says": "the proof's action is one the snapshot allows; its checkedAt, transitionId and evidenceRefs equal the snapshot's; its snapshotId is the SHA-256 of the snapshot as parsed"
+        },
+        "matching.snapshot_actions_fit_state": {
+          "at": "output.proof.snapshot",
+          "says": "the snapshot's allowed actions are unique and permitted by its state (none in a no-action state; only risk-reducing ones when halted)"
+        },
+        "exchange.spine_id_clean": {
+          "at": [
+            "output.proof.snapshot.marketId",
+            "output.proof.snapshot.ruleVersion",
+            "output.proof.snapshot.instrumentId",
+            "output.proof.snapshot.instrumentVersion",
+            "output.proof.snapshot.reasonCode",
+            "output.proof.snapshot.transitionId",
+            "output.proof.snapshot.evidenceRefs[]"
+          ],
+          "says": "an identifier has no leading or trailing space and no control character"
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "symbol": "BTC/USDT",
+            "action": "PLACE",
+            "orderType": "limit"
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "symbol": "BTC/USDT",
+            "action": "PLACE_POST_ONLY",
+            "orderType": "limit"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "symbol": "BTC/USDT",
+            "action": "AMEND",
+            "orderType": "limit"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "symbol": "",
+            "action": "PLACE",
+            "orderType": "limit"
+          }
+        }
+      ]
+    }
+  }
+}

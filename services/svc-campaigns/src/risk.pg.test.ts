@@ -1,3 +1,4 @@
+import { campaignsLedgerOver } from './ledger-client.js';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -86,7 +87,7 @@ const STEPS: CampaignTasks = {
   kycGate: 'basic',
 };
 let names = 0;
-const definition = (): CampaignDefinitionInput => ({
+const definition = (holdSeconds = 0): CampaignDefinitionInput => ({
   name: `TEST risk campaign ${(names += 1)}`,
   type: 'task',
   rules: 'TEST rules',
@@ -96,7 +97,7 @@ const definition = (): CampaignDefinitionInput => ({
   budget: { asset: 'USDC', limit: '100' },
   limits: { perCustomer: { count: 100, periodSeconds: 86_400 }, totalRedemptions: null },
   reward: { asset: 'USDC', amount: '10' },
-  tasks: STEPS,
+  tasks: { ...STEPS, holdSeconds },
 });
 
 function custodyOff(inner: MemoryLedger) {
@@ -158,7 +159,7 @@ let campaigns: CampaignService;
 const makeRisk = (over: { threshold?: number | null; window?: number | null } = {}) =>
   new RiskService({
     sql: db!.sql,
-    ledger: wire.ledger,
+    ledger: campaignsLedgerOver(wire.ledger),
     participants,
     threshold: over.threshold === undefined ? 2 : over.threshold,
     appealWindowSeconds: over.window === undefined ? WINDOW : over.window,
@@ -192,8 +193,8 @@ async function seed(engine: string, wallet: string) {
 }
 
 /** One TEST campaign, joined and completed by `who`, then claimed: the reward as the claim left it. */
-async function earn(who: string, { forwarded = true } = {}) {
-  const c = await campaigns.create({ definition: definition(), actor: A });
+async function earn(who: string, { forwarded = true, holdSeconds = 0 } = {}) {
+  const c = await campaigns.create({ definition: definition(holdSeconds), actor: A });
   await campaigns.transition({ id: c.id, action: 'submit', revision: 1, actor: A });
   await campaigns.transition({ id: c.id, action: 'approve', revision: 1, actor: B });
   await campaigns.transition({ id: c.id, action: 'activate', revision: 1, actor: A });
@@ -260,7 +261,13 @@ if (!db) {
       clock = null;
       campaigns = new CampaignService({ sql: db.sql, timeZone: () => 'UTC', participants });
       risk = makeRisk();
-      saga = new PayoutSaga({ sql: db.sql, ledger: wire.ledger, reconcileAfterSeconds: 1, rewardCeiling: CEILING, gate: risk });
+      saga = new PayoutSaga({
+        sql: db.sql,
+        ledger: campaignsLedgerOver(wire.ledger),
+        reconcileAfterSeconds: 1,
+        rewardCeiling: CEILING,
+        gate: risk,
+      });
       risk.useSaga(saga);
       const wallets: VenueDepositSource = {
         wallets: async (forwarded) => {
@@ -282,7 +289,7 @@ if (!db) {
       });
       payer = new RewardPayer({
         sql: db.sql,
-        ledger: wire.ledger,
+        ledger: campaignsLedgerOver(wire.ledger),
         chain: world.chain,
         wallet: WALLET,
         postingEnabled: async () => true,
@@ -314,7 +321,13 @@ if (!db) {
       expect((await rowOf(untouched.rewardKey)).state).toBe('owed');
       // A blank threshold: an account with any signal waits, refused by name; one with none is owed.
       risk = makeRisk({ threshold: null });
-      saga = new PayoutSaga({ sql: db.sql, ledger: wire.ledger, reconcileAfterSeconds: 1, rewardCeiling: CEILING, gate: risk });
+      saga = new PayoutSaga({
+        sql: db.sql,
+        ledger: campaignsLedgerOver(wire.ledger),
+        reconcileAfterSeconds: 1,
+        rewardCeiling: CEILING,
+        gate: risk,
+      });
       tasks = new TaskService({ sql: db.sql, participants, saga, markets: null, timeZone: () => 'UTC', rollbackWindowSeconds: 86_400 });
       const waiting = await earn(OTHER, { forwarded: false });
       const waitRow = await rowOf(waiting.rewardKey);
@@ -464,6 +477,32 @@ if (!db) {
       await expect(risk.appeal({ accountId: OTHER, text: 'TEST too late now' })).rejects.toMatchObject({
         code: 'campaigns.appeal_window_closed',
       });
+      await invariant();
+    });
+
+    it('overturned before its hold ends, the reward’s hold still runs: paid only after the hold ends with the account active (#5, #9995)', async () => {
+      await risk.recordSignal({ kind: 'device', subject: 'device:TEST-9995', accountIds: [ABUSER] }, A);
+      await risk.recordSignal({ kind: 'anti_churn', subject: 'churn:TEST-9995', accountIds: [ABUSER] }, A);
+      const start = new Date();
+      clock = start;
+      const held = await earn(ABUSER, { holdSeconds: 3600 });
+      expect(held.state).toBe('review');
+      await risk.revoke({ accountId: ABUSER, reason: 'TEST abuse', actor: A });
+      await risk.appeal({ accountId: ABUSER, text: 'TEST I am one person' });
+      await risk.decideAppeal({ accountId: ABUSER, outcome: 'overturned', reason: 'TEST one person', actor: B });
+      expect((await rowOf(held.rewardKey)).state).toBe('owed');
+      // An hour before its hold ends: nothing is sent.
+      expect(await payer.pass()).toEqual({ sent: 0, paid: 0 });
+      expect(world.transfers).toEqual([]);
+      // The hold ends with the account active: the check at hold end releases it, once, and it is paid once.
+      clock = new Date(start.getTime() + 3600 * 1000 + 1000);
+      await tasks.releaseHolds();
+      const lines = await db.sql<{ outcome: string }[]>`
+        SELECT outcome FROM campaigns.redemption_attempts WHERE reward_key = ${held.rewardKey} AND outcome = 'released'`;
+      expect(lines).toHaveLength(1);
+      expect(await payer.pass()).toEqual({ sent: 1, paid: 1 });
+      expect(world.transfers.map((t) => t.units)).toEqual([10_000_000n]);
+      expect((await rowOf(held.rewardKey)).state).toBe('paid');
       await invariant();
     });
 

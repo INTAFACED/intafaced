@@ -27,6 +27,7 @@ import {
   AGENTS_OWN_APPROVALS,
   AGENTS_OWN_TOOL_TRY,
 } from '@intafaced/contracts/agents-own-procedures';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * An own agent's Rules and Permissions pages, and the tool test on its Test page (AG-guardrails-01, AG-guardrails-02).
@@ -439,7 +440,7 @@ function ApprovalRequests({ agent, version }: { agent: OwnAgent; version: number
             <DataTable label={t('requestsTitle')} headers={[t('requestWhen'), t('requestAction'), t('requestInput'), t('requestState')]}>
               {rows.map((row) => (
                 <tr key={row.id}>
-                  <td>{new Date(row.createdAt).toLocaleString()}</td>
+                  <td>{localeDateTime(new Date(row.createdAt))}</td>
                   <td>{toolWords(t, row.tool)}</td>
                   <td>
                     {Object.entries(row.input)

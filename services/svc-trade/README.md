@@ -60,6 +60,11 @@ where the ledger reconciles.
 | `orders.history` | `trade:read`                 | `{ limit, marketId? }`                                                             | `Order[]`  |
 | `fills.mine`     | `trade:read`                 | `{ limit }`                                                                        | `Fill[]`   |
 
+**Perps trade journal.** `journal.closedTrades` (`trade:read`, record `@intafaced/contracts/trade-journal-procedures`) lists every closed
+perpetual trade on one of the person's venue accounts since a time (at most 90 days back): entry, exit, size, fees, the stop and target
+planned at entry, the R-multiple, MAE and MFE from the venue's candles, and the result had it left at its planned stop or target. Read
+only, from the venue's own fills, order history and candles; nothing is stored. Code: `src/venue/trade-journal.ts`.
+
 **Dead-man switch.** `POST /api/v1/orders/cancel-all-after {timeout}` (seconds) arms a countdown for the caller; re-send it to push
 the deadline out, `timeout: 0` disarms. When the deadline passes, a sweep (every `TRADE_CANCEL_ALL_AFTER_SWEEP_INTERVAL_MS`) cancels
 every open order of that user through `cancelAllOrders`. Allowed timeouts are `TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC` (blank = arming
@@ -172,6 +177,10 @@ its worst price off the best price on the side it meets (blank: `trade.slippage_
 than that share of the best bid (blank: `trade.spread_limit_unset`; wider: `trade.venue.spread_too_wide`). Never a
 default; `GET /api/v1/venue/best-prices` answers both as known or unknown, so the desk closes market orders while either is
 blank (J-cex-spot-03 #2).
+A stop's market exit and a reduce-only close on a perpetual cross the market by at most the owner's close tolerance,
+`TRADE_CLOSE_SLIPPAGE_BPS` (`src/venue/close-slippage.ts`, its one home): blank refuses every such stop and close
+`trade.close_slippage_unset`. `GET /api/v1/venue/status` answers it as `closeSlippageBps` (null: blank), and the desk's
+closes, flatten and close-all price from it, never from a figure of their own.
 
 **The trader's account reads (J-derivatives-12).** `GET /api/v1/venue/eligible-instruments` lists every perpetual we
 show on the venue, each with its settle asset, when the account meets the owner's eligibility level
@@ -206,6 +215,11 @@ refused at accept and at submit (`trade.convert_quote_expired`). A limit convert
 partner is set). History reads each accepted order's fills from the venue by client id. The ledger posts nothing for the
 swap; a sell's builder fee is posted once per fill by the builder-fee poster. The older `convert.*` tRPC path settles on
 our own book and is the custodial layer, kept and switched off with it.
+
+**The launch desk's read, for svc-notify's Telegram alerts.** `venue.deskSnapshot` (record `TRADE_DESK_SNAPSHOT`,
+svc-notify only): the person's own venue accounts' perpetual positions, margin use (the venue's margin summary: margin
+used over account value, null where the venue reads none), perpetual fills since a time and the week's realised profit
+less fees, from Monday 00:00 UTC. Read at the moment of the call; nothing stored, nothing posted.
 
 **The person's own venue trading, for svc-tax (J-cex-spot-01 #11).** `venue.ownActivity` (tRPC mutation, svc-tax only,
 `serviceProcedureFor`; contract `packages/contracts/src/trade-venue-activity.ts`; code `src/venue/own-activity.ts`) answers
@@ -250,6 +264,11 @@ reaches the caller as its own code (`TradingControlError`, 403 `PermissionDenied
 
 ### Our builder fee in the ledger (D-venue-07, J-derivatives-17)
 
+The poster, Collect and the own-funds sweep name their recipe on svc-ledger's `postRecipe` door (`builderFeeEarn`,
+`builderFeeReceive`, `ownFundsMove`) and the ledger builds the post; their deps take a `RecipePoster`, so a raw post does
+not compile in `src/builder-fee/`. A fill or claim whose inputs the recipe refuses is refused `ledger.recipe_input_invalid`
+and listed, as an unknown fee asset is.
+
 The one money the door's orders move for us. With the door on, the builder-fee poster (`src/builder-fee/builder-fee-poster.ts`,
 job `venue.builder_fees`, every `TRADE_BUILDER_FEE_POSTER_INTERVAL_MS`; `TRADE_BUILDER_FEE_POSTER=off` stops it) reads the
 venue's fills for our users' accounts (those that sent an order carrying our builder fee) and posts `builderFeeEarn` for
@@ -271,7 +290,9 @@ venue's own unclaimed figure (`UserVenue.builderTotals`). The verdict is `matche
 and at least one fill was compared; no fill reads `nothing_to_compare`, and totals the venue can't give (a blank builder
 address, an adapter that reads none, the venue not knowing) read `totals_unknown`, never matched. Each result carries the
 fills compared and the time read through. Job `venue.builder_fee_recon` runs it over the last day every
-`TRADE_BUILDER_FEE_RECON_INTERVAL_MS` and logs the alert `trade.builder_fee_recon_break`. Read only: it never posts to make
+`TRADE_BUILDER_FEE_RECON_INTERVAL_MS` and logs the alert `trade.builder_fee_recon_break`; with
+`TRADE_BUILDER_FEE_RECON_ACCOUNTS_PER_MINUTE` set, it reads that many accounts' fills a minute, evenly spaced, so a run
+over more accounts takes longer rather than weighing more at the venue. Read only: it never posts to make
 the two agree. Collect (`src/builder-fee/builder-fee-collect.ts`) posts one `builderFeeReceive` per claim the venue
 records for our builder address, keyed `builder-fee-payout:<venueId>:<claimId>`; a claim to any other address is never
 posted. It waits, posting nothing, until the venue adapter reads the builder's claim record (no `UserVenue` read does
@@ -725,6 +746,11 @@ The service checks these; the database enforces them regardless.
 - after `unfollow` is acknowledged, a new mirror or settlement cannot use the deleted envelope;
 - production SQL pins the advisory lock and guarded queries to one database connection, so the guarantee holds across service processes without exhausting the connection pool.
 
+Every fee-share post names its recipe on svc-ledger's `postRecipe` door and the ledger builds it: a settlement names
+`sweepFeesToRewards` then `rewardPay` (`copy/fee-share.ts`; `CopyService` takes the door as `feeSharePoster`, and without
+it every settlement refuses before anything is reserved), and the venue copy's run names `feeShareBudgetFund` then
+`feeShareOwe` (`copy/venue-fee-share.ts`). Neither holds a raw post.
+
 The public tRPC proof is `src/copy/router-mount.test.ts`. It blocks an in-flight ledger post/mirror claim, races the public kill/unfollow mutations against it, and proves the control waits before closing every later attempt. No §8 rate is supplied by production defaults; blank rates still refuse closed.
 
 ---
@@ -936,7 +962,7 @@ Every other outgoing call signs with svc-trade's own key too when `S2S_AUTH_MODE
 
 ## Service keys: inbound doors
 
-The internal doors (market lifecycle publication and read, funding-rate publish, copy-leader fixtures, outcomes settle, closure check) and `/trpc` name the caller from its own service key when `S2S_AUTH_MODE`, `S2S_KEYRING` and the signing pair are set: `dual` accepts the key and the shared secret, `keypair` the key only. Unset, the shared secret works exactly as before. A key-signed call that fails is refused and never retried against the shared secret. Setup and rotation: `crates/svc-ledger/CALLER-BINDING.md`.
+The internal doors (market lifecycle publication and read, the lifecycle admission proof svc-fix asks for before each FIX order (`TRADE_LIFECYCLE_ADMISSION_PROOF`, svc-fix only), funding-rate publish, copy-leader fixtures, outcomes settle, closure check) and `/trpc` name the caller from its own service key when `S2S_AUTH_MODE`, `S2S_KEYRING` and the signing pair are set: `dual` accepts the key and the shared secret, `keypair` the key only. Unset, the shared secret works exactly as before. A key-signed call that fails is refused and never retried against the shared secret. Setup and rotation: `crates/svc-ledger/CALLER-BINDING.md`.
 
 ## LOCAL TEST tape history
 

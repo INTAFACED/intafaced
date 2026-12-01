@@ -3,14 +3,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { roleNames, typeRoles } from '../contracts.js';
+import { components, roleNames, typeRoles } from '../contracts.js';
+import * as sheet from './index.js';
 import {
   Gate,
-  ActionKey,
   Button,
   Change,
   Checkbox,
-  Dock,
   Field,
   Figure,
   LegalSlot,
@@ -18,7 +17,6 @@ import {
   Radio,
   Rail,
   RefusalBox,
-  RiskMoment,
   Select,
   Surface,
   TextArea,
@@ -62,6 +60,10 @@ describe('the component sheet reads only lit roles', () => {
 });
 
 describe('components', () => {
+  it("names every part the sheet exports in the kit's component list", () => {
+    expect(Object.keys(sheet).filter((name) => !(name in components))).toEqual([]);
+  });
+
   it('a tab never shrinks below its words, so longer copy stays inside it (#9930; the row is one line and scrolls, #10303)', () => {
     const templates = readFileSync(join(here, '../templates/templates.css'), 'utf8');
     expect(templates).toMatch(/\n\.lt-tabs \{[^}]*flex-wrap: nowrap;[^}]*overflow-x: auto;/);
@@ -81,12 +83,6 @@ describe('components', () => {
     expect(html(<Button tone="primary">Go</Button>)).toContain('data-tone="primary"');
     // test locators read the kit's data-slot and data-variant, like the flat Button
     expect(html(<Button tone="primary">Go</Button>)).toContain('data-slot="button" data-variant="primary"');
-  });
-
-  it('ActionKey keeps its label as text and hides the icon from assistive tech', () => {
-    const out = html(<ActionKey icon={<svg />} label="Send" />);
-    expect(out).toContain('>Send<');
-    expect(out).toContain('aria-hidden="true"');
   });
 
   it('Figure splits the minor part, labels TEST, and reads as one value', () => {
@@ -144,7 +140,7 @@ describe('components', () => {
     );
   });
 
-  it('Dock shows all five doors in order and refuses a missing one', () => {
+  it('Rail shows all five doors in order and refuses a missing one', () => {
     const links: DoorLink[] = [
       { door: 'more', label: 'More', href: '/more', icon: null },
       { door: 'home', label: 'Home', href: '/home', icon: null },
@@ -152,12 +148,12 @@ describe('components', () => {
       { door: 'trade', label: 'Trade', href: '/trade', icon: null },
       { door: 'pay', label: 'Pay', href: '/pay', icon: null },
     ];
-    const out = html(<Dock links={links} current="home" label="Main" />);
-    expect(html(<Rail links={links} current="pay" label="Main" />)).toMatch(/^<nav aria-label="Main">/);
+    const out = html(<Rail links={links} current="home" label="Main" />);
+    expect(out).toMatch(/^<nav aria-label="Main">/);
     const order = [...out.matchAll(/href="\/([a-z]+)"/g)].map((m) => m[1]);
     expect(order).toEqual(['home', 'money', 'trade', 'pay', 'more']);
     expect(out).toContain('aria-current="page"');
-    expect(() => html(<Dock links={links.slice(1)} current="home" label="Main" />)).toThrow(/more door/);
+    expect(() => html(<Rail links={links.slice(1)} current="home" label="Main" />)).toThrow(/more door/);
   });
 
   it('Logo mark has an accessible name when it stands alone', () => {
@@ -237,17 +233,6 @@ describe('components', () => {
     expect(rtl).toMatch(/lang="en" dir="ltr" role="region"/);
     expect(rtl).toContain('<span data-part="text">Warning.</span>');
     expect(html(<LegalSlot {...base} text="" missing="Not set yet." />)).toContain('Not set yet.');
-  });
-
-  it('RiskMoment gives both choices the same weight', () => {
-    const out = html(
-      <RiskMoment title="Before you buy" proceed={{ label: 'Continue', onChoose: () => {} }} leave={{ label: 'Leave', onChoose: () => {} }}>
-        Body
-      </RiskMoment>,
-    );
-    const tones = [...out.matchAll(/data-tone="([a-z]+)"/g)].map((m) => m[1]);
-    expect(tones).toEqual(['secondary', 'secondary']);
-    expect(out).toContain('role="dialog"');
   });
 
   it('Gate puts its card in the flow above the room, which stays visible and inert, never a skeleton', () => {
@@ -620,6 +605,10 @@ describe('b2 parts carry what the spot desk needs, so it uses them and no second
       <B2.Tabs id="bt" items={[{ label: 'Order book', value: 'book' }]} value="book" onChange={() => undefined} className="lt-grow" />,
     );
     expect(tabs).toContain('<div class="lt-tabs lt-grow" role="tablist">');
+    // Soft tabs (a board's own) add their class beside the row's; the tabs inside are the same tabs.
+    const soft = html(<B2.Tabs id="sb" soft items={[{ label: 'Popular', value: 'popular' }]} value="popular" onChange={() => undefined} />);
+    expect(soft).toContain('<div class="lt-tabs lt-tabs-soft" role="tablist">');
+    expect(soft).toContain('aria-selected="true"');
     const panel = html(
       <B2.TabPanel id="bt" value="book" current="book" className="lt-stack" testId="dk-bottom-body">
         <p>Rows</p>
@@ -777,5 +766,33 @@ describe('a price alert handle on a drawn chart', () => {
       '<button type="button" aria-label="Move alert" data-mark="alert" class="lt-chart-mark" style="inset-block-start:42px">Above 100</button>',
     );
     expect(css).toMatch(/\.lt-chart-mark\[data-mark='alert'\] \{[^}]*inset-inline-end: 4\.5rem;[^}]*pointer-events: auto;/);
+  });
+
+  it('a line a finger drags is at least a 24px target (WCAG 2.5.8), however close the next line sits', () => {
+    expect(css).toMatch(/\.lt-chart-mark\[data-mark='line'\] \{[^}]*min-block-size: 24px;[^}]*pointer-events: auto;/);
+  });
+});
+
+describe('a tag', () => {
+  it("is the pick's soft pill: sentence case in the page's type, quiet grey unless toned, never lime by default", () => {
+    const at = css.indexOf('.lit-tag {');
+    const body = css.slice(at, css.indexOf('}', at));
+    expect(body).not.toContain('text-transform');
+    expect(body).not.toContain('font-family');
+    expect(body).not.toContain('clip-path');
+    expect(body).not.toContain('--lit-accent');
+    expect(body).toContain('border-radius: var(--lit-radius-key);');
+  });
+});
+
+describe('a disabled main action', () => {
+  it('keeps its place with a lime rim and no fill, after the rule that darkens every other disabled tone', () => {
+    const all = css.indexOf('.lit-button[data-tone]:disabled {');
+    const at = css.indexOf(".lit-button[data-tone='primary']:disabled {");
+    expect(all).toBeGreaterThan(-1);
+    expect(at).toBeGreaterThan(all);
+    const body = css.slice(at, css.indexOf('}', at));
+    expect(body).toContain('background: none;');
+    expect(body).toContain('box-shadow: inset 0 0 0 1px var(--lit-accent-fill);');
   });
 });

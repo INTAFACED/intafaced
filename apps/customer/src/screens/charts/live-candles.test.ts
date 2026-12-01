@@ -3,15 +3,8 @@ import { act, createElement, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Candle } from '../../data/types';
-import {
-  RECONNECT_MS,
-  isStreamInterval,
-  mergeLive,
-  parseIncoming,
-  useCandleStream,
-  type CandleStream,
-  type SocketLike,
-} from './live-candles';
+import { RECONNECT_MS, isStreamInterval, mergeLive, parseIncoming, useCandleStream, type CandleStream } from './live-candles';
+import type { SocketLike } from '../../shared/live-socket';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const bar = (t: number, c: string): Candle => ({ t, o: '1', h: '3', l: '1', c, v: '5', filled: false });

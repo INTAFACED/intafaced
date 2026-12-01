@@ -1,4 +1,5 @@
 // A Volt batch keeps every element id a journey test finds by (volt-keep-ids.mjs, #9433).
+// Before a push: runs from .githooks/pre-push when the push changes a journey file (it takes under a second).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';

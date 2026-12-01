@@ -21,6 +21,8 @@ afterEach(() => {
 });
 
 const offer = (n: number, extra: Partial<Offer> = {}): Offer => ({
+  takerRequirements: null,
+  autoReply: '',
   id: `00000000-0000-4000-8000-00000000000${n}`,
   makerId: 'maker',
   side: 'sell',
