@@ -2,7 +2,19 @@ import { test, expect } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { apiKeys, attempts, failure, kyc, kycRecord, noSessions, passkeys, perks, rank, sessions, trpc } from './account.fixtures.mjs';
+import {
+  apiKeys,
+  attempts,
+  failure,
+  kyc,
+  kycRecord,
+  noSessions,
+  passkeys,
+  perks,
+  rank,
+  recentSessions,
+  trpc,
+} from './account.fixtures.mjs';
 
 const shots = process.env.ACCOUNT_SHOTS ?? join(tmpdir(), 'intafaced-account-shots');
 mkdirSync(shots, { recursive: true });
@@ -17,7 +29,7 @@ const defaults = {
   'subAccounts.list': () => [],
   me: () => ({ userId: '00000000-0000-4000-8000-000000000001', handle: 'test_friend' }),
   'webauthn.list': () => passkeys(),
-  listSessions: () => sessions(),
+  listSessions: () => recentSessions(),
   'kyc.status': () => kyc('basic', [kycRecord()]),
   'kyc.attempts.read': () => attempts(),
   'apiKeys.list': () => apiKeys(),
