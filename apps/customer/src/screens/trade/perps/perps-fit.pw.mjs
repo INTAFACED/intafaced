@@ -65,6 +65,60 @@ test('desk at 1440x900: the whole chart plot and its time axis show above the po
   expect(fit.plotHeight).toBeGreaterThanOrEqual(LEAST_PLOT);
 });
 
+// Each of the three presets, switched from its layout tab: every panel it names is drawn, inside the window, beside its
+// neighbours with none on another's cells, and a picture of it is kept for the review (PERPS_FIT_SHOTS, when set).
+const PRESETS = [
+  { tab: 'Trade', panels: ['perps-markets', 'perps-chart', 'perps-blotter', 'perps-ticket'] },
+  { tab: 'Chart focus', panels: ['perps-chart', 'perps-blotter', 'perps-ticket'] },
+  { tab: 'Two charts', panels: ['perps-chart', 'perps-chart-2', 'perps-blotter', 'perps-ticket'] },
+];
+
+test('desk at 1440x900: each preset draws its panels inside the window, none on another, every chart with a whole plot', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+  const layouts = page.getByRole('navigation', { name: 'Layouts' });
+  for (const preset of PRESETS) {
+    await layouts.getByRole('button', { name: preset.tab, exact: true }).click();
+    await expect(layouts.getByRole('button', { name: preset.tab, exact: true })).toHaveAttribute('aria-current', 'true');
+    const frame = page.getByTestId('perps-frame');
+    const shown = await frame.locator('section.pd-panel').evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')));
+    expect(shown).toEqual(preset.panels);
+    const boxes = [];
+    for (const id of preset.panels) {
+      const box = await page.getByTestId(id).boundingBox();
+      expect(box, id).not.toBeNull();
+      expect(box.width, id).toBeGreaterThan(100);
+      expect(box.height, id).toBeGreaterThan(100);
+      expect(box.y + box.height, id).toBeLessThanOrEqual(900 + 0.5);
+      expect(box.x + box.width, id).toBeLessThanOrEqual(1440 + 0.5);
+      boxes.push({ id, ...box });
+    }
+    for (const a of boxes)
+      for (const b of boxes) {
+        if (a === b) continue;
+        const across = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+        const down = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+        expect(across > 1 && down > 1, `${a.id} on ${b.id}`).toBe(false);
+      }
+    // Every chart in the preset draws a plot at least the kit's short canvas high.
+    for (const id of preset.panels.filter((one) => one.startsWith('perps-chart'))) {
+      const plot = await page.getByTestId(id).getByTestId('pc-host').boundingBox();
+      expect(plot?.height ?? 0, id).toBeGreaterThanOrEqual(LEAST_PLOT);
+    }
+    if (process.env.PERPS_FIT_SHOTS)
+      await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${preset.tab.toLowerCase().replace(/ /g, '-')}-1440.png` });
+  }
+});
+
 // On a phone the positions stack as cards, and the headers they hide must still leave a sort key a finger can
 // reach: the Size key is drawn on screen, a real tap (no force) lands on it, and the column turns sorted with its arrow.
 test('desk at 390x844: the positions can be sorted by Size with a tap (a real pointer click, no force)', async ({ page }) => {

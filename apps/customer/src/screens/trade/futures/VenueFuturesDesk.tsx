@@ -101,6 +101,8 @@ export interface DeskParts {
     openOrders: number;
     toTicket: (side: 'buy' | 'sell') => void;
   };
+  /** The same layers for a chart on another listed market (a second chart in its own link group). */
+  chartLayersOf: (market: VenueMarket) => DeskParts['chartLayers'];
   ticket: React.ReactNode;
   /** The positions, orders and history tabs (Blotter), the routes and the venue account. */
   blotter: React.ReactNode;
@@ -318,7 +320,6 @@ function Contracts({
     );
   const netFor = (p: VenuePosition, price: string) => netAt(p, price, basisOf(p));
   const breakeven = useBreakeven(owner ?? '', account.reload);
-  const held = positionsNow.find((p) => p.symbol === market.symbol && parseAmount(p.size) > 0n) ?? null;
   // A phone: the ticket is far below the chart, so Long and Short wait at the bottom and bring it into view.
   const toTicket = (s: 'buy' | 'sell') => {
     setSide(s);
@@ -346,35 +347,37 @@ function Contracts({
     heldKey: (id: string) => flattenKeys?.get(id),
     onSettled: account.reload,
   };
-  const chartOrders: DeskParts['chartLayers']['orders'] = owner
-    ? (host) => (
-        <ExitLines
-          host={host}
-          market={market}
-          owner={owner}
-          position={held}
-          openOrders={ordersNow}
-          basis={held ? basisOf(held) : null}
-          movesInPlace={status.movesTriggersInPlace === true}
-          breakeven={(symbol) => void breakeven.run(symbol)}
-          breakevenBusy={breakeven.busy}
-          onChanged={account.reload}
-        />
-      )
-    : undefined;
-  const chartLines = positionLines(
-    account.positions.data?.value.find((p) => p.symbol === market.symbol),
-    account.openOrders.data?.value ?? [],
-  )
-    // With a wallet, the stop and target are the draggable lines the venue holds (ExitLines), drawn once.
-    .filter((line) => !owner || (line.kind !== 'stop' && line.kind !== 'target'))
-    .map((line) =>
-      chartLineOf(
-        line,
-        t,
-        account.positions.data?.value.find((p) => p.symbol === market.symbol),
-      ),
-    );
+  const layersFor = (shown: VenueMarket): DeskParts['chartLayers'] => {
+    const heldThere = positionsNow.find((p) => p.symbol === shown.symbol && parseAmount(p.size) > 0n) ?? null;
+    const position = positionsNow.find((p) => p.symbol === shown.symbol);
+    return {
+      orders: owner
+        ? (host) => (
+            <ExitLines
+              host={host}
+              market={shown}
+              owner={owner}
+              position={heldThere}
+              openOrders={ordersNow}
+              basis={heldThere ? basisOf(heldThere) : null}
+              movesInPlace={status.movesTriggersInPlace === true}
+              breakeven={(symbol) => void breakeven.run(symbol)}
+              breakevenBusy={breakeven.busy}
+              onChanged={account.reload}
+            />
+          )
+        : undefined,
+      lines: positionLines(position, ordersNow)
+        // With a wallet, the stop and target are the draggable lines the venue holds (ExitLines), drawn once.
+        .filter((line) => !owner || (line.kind !== 'stop' && line.kind !== 'target'))
+        .map((line) => chartLineOf(line, t, position)),
+      owner,
+      position: heldThere,
+      openOrders: ordersNow.filter((o) => o.symbol === shown.symbol).length,
+      toTicket,
+    };
+  };
+  const { orders: chartOrders, lines: chartLines } = layersFor(market);
   const chart = (
     <VenueMarketPanel
       key={`m:${market.symbol}`}
@@ -479,14 +482,8 @@ function Contracts({
           owner,
           totals: <VenueRiskRow {...topRow} />,
           chart,
-          chartLayers: {
-            orders: chartOrders,
-            lines: chartLines,
-            owner,
-            position: held,
-            openOrders: ordersNow.filter((o) => o.symbol === market.symbol).length,
-            toTicket,
-          },
+          chartLayers: layersFor(market),
+          chartLayersOf: layersFor,
           ticket,
           blotter,
           specs,
