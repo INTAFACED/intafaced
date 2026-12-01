@@ -7,7 +7,8 @@ import { recipePosterOver, type RecipePoster } from '@intafaced/ledger-client/po
  * `ownFundsMove`), and so does the copy fee share (`sweepFeesToRewards`, `rewardPay`, `feeShareBudgetFund`, `feeShareOwe`),
  * and so do OTC settle and the seed book (`orderHold`, `marketMakerOrderHold`, `marketMakerOrderHoldRelease`,
  * `marketMakerMakerFill`), and so does Convert settle (those four and `orderHoldRelease`), and so does the futures
- * insurance top-up (`futuresInsuranceTopup`), and so does the futures payout (`futuresRealizeProfit`); the ledger builds
+ * insurance top-up (`futuresInsuranceTopup`), and so does the futures payout (`futuresRealizeProfit`), and so do the futures close legs (`futuresRealizeLoss`,
+ * `futuresMarginRelease`); the ledger builds
  * the post.
  * Their deps take a `RecipePoster`, so a raw post does not compile in them. Kept apart from `ledger-client.ts`, which
  * installs the pre-trade credit check when imported: a test that only wraps a ledger must not change which limits apply.

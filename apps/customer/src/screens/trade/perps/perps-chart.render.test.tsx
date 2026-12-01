@@ -272,6 +272,47 @@ describe('the perp chart panel', () => {
     expect(rows()).toBe(10);
   });
 
+  it('two chart panels on one desk each point their book toggle and tabs at their own column, with no id repeated', () => {
+    const panel = () => (
+      <PerpsChart
+        market={BTC}
+        test
+        venueName="TEST Venue"
+        layers={layers()}
+        head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+        alertKey={null}
+      />
+    );
+    act(() =>
+      root.render(
+        <div data-palette="lime-a">
+          {panel()}
+          {panel()}
+        </div>,
+      ),
+    );
+    const ids = [...host.querySelectorAll('[id]')].map((el) => el.id);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
+    const markets = [...host.querySelectorAll<HTMLElement>('[data-testid="venue-market"]')];
+    expect(markets).toHaveLength(2);
+    const toggles = [...host.querySelectorAll<HTMLElement>('[data-testid="venue-book-tape-toggle"]')];
+    expect(toggles).toHaveLength(2);
+    toggles.forEach((toggle, i) => {
+      const column = document.getElementById(toggle.getAttribute('aria-controls')!);
+      expect(column?.dataset.testid).toBe('venue-book-tape');
+      expect(markets[i]!.contains(column)).toBe(true);
+    });
+    for (const market of markets) {
+      const tabs = [...market.querySelectorAll<HTMLElement>('[role="tab"]')];
+      expect(tabs).toHaveLength(2);
+      const shown = tabs.find((tab) => tab.getAttribute('aria-selected') === 'true')!;
+      const tabPanel = document.getElementById(shown.getAttribute('aria-controls')!);
+      expect(tabPanel).not.toBeNull();
+      expect(market.contains(tabPanel)).toBe(true);
+    }
+  });
+
   it('draws the book row the perp desk speed measure waits for and plants in (#12127)', () => {
     // The measure (tooling/ci/desk-perf/desk-perf.mjs) is ready only once a row it names is in the perp desk.
     draw(layers());
