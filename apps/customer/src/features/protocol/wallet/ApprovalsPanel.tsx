@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { ProtocolAllowanceRow, ProtocolAllowances, ProtocolSwapToken } from '@intafaced/contracts/protocol-swap';
 import { Button } from '@intafaced/ui/lit';
 import { DataTable, EmptyState, Failure, Panel } from '../volt/parts';
 import { usePreferences } from '../../../shared/preferences';
-import { useResource } from '../../../shared/resource';
+import { useTimeout, useWhenSet } from '../../../shared/outside';
+import { held, useResource } from '../../../shared/resource';
 import { useApi } from '../../session';
 import { createProtocolApi, type RepresentationStatus } from '../api';
 import { isRegionBlocked } from '../region';
@@ -128,50 +129,59 @@ function Allowances({ owner, headers }: { owner: string; headers: string[] }) {
   // A sent revoke is followed until it is mined; then the list is read again from the chain, and the row goes when it
   // reads zero. The service's node can be a block behind the wallet's, so the list is read again until its block reaches
   // the revoke's. A revert says so and leaves the row.
-  useEffect(() => {
-    const hash = pending?.hash;
-    if (!hash || pending.minedAt !== undefined) return;
-    let stopped = false;
-    void (async () => {
-      const mined = await waitMined(
-        (receipt) => wallet.read('eth_getTransactionReceipt', [receipt]),
-        hash,
-        REVOKE_FOLLOW_MS,
-        () => stopped,
-      );
-      if (stopped) return;
-      if (mined.status === 'timeout') {
-        setPending(null);
-        return setProblem(t('revokeNotMined'));
-      }
-      if (mined.status === 'reverted') {
-        setPending(null);
-        return setProblem(t('revokeReverted'));
-      }
-      setPending((now) => (now?.hash === hash ? { ...now, minedAt: mined.blockNumber ?? 0n } : now));
-      reload();
-    })();
-    return () => {
-      stopped = true;
-    };
-    // Follows one revoke by its hash.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending?.hash]);
-
-  useEffect(() => {
-    if (pending?.minedAt === undefined || !data) return;
-    if (BigInt(data.blockNumber) >= pending.minedAt) return setPending(null);
-    if (catchUp >= CATCH_UP_READS) {
+  const following = pending?.hash && pending.minedAt === undefined ? pending.hash : null;
+  const mined = useResource(
+    async (signal) =>
+      following
+        ? {
+            ok: true as const,
+            data: {
+              hash: following,
+              mined: await waitMined(
+                (receipt) => wallet.read('eth_getTransactionReceipt', [receipt]),
+                following,
+                REVOKE_FOLLOW_MS,
+                () => signal.aborted,
+              ),
+            },
+          }
+        : held<{ hash: string; mined: Awaited<ReturnType<typeof waitMined>> }>(),
+    `wallet:approvals:mined:${following ?? ''}`,
+  );
+  useWhenSet(mined.resource.status === 'ready' ? mined.resource.data : null, ({ hash, mined: outcome }) => {
+    if (outcome.status === 'timeout') {
       setPending(null);
-      return setProblem(t('revokeNotRead'));
+      return setProblem(t('revokeNotMined'));
     }
-    const timer = setTimeout(() => {
+    if (outcome.status === 'reverted') {
+      setPending(null);
+      return setProblem(t('revokeReverted'));
+    }
+    setPending((now) => (now?.hash === hash ? { ...now, minedAt: outcome.blockNumber ?? 0n } : now));
+    reload();
+  });
+
+  const catching =
+    pending?.minedAt === undefined || !data
+      ? null
+      : BigInt(data.blockNumber) >= pending.minedAt
+        ? 'read'
+        : catchUp >= CATCH_UP_READS
+          ? 'late'
+          : 'waiting';
+  if (catching === 'read') setPending(null);
+  if (catching === 'late') {
+    setPending(null);
+    setProblem(t('revokeNotRead'));
+  }
+  useTimeout(
+    () => {
       setCatchUp((count) => count + 1);
       reload();
-    }, CATCH_UP_EVERY_MS);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pending?.minedAt, data?.blockNumber, catchUp]);
+    },
+    catching === 'waiting' ? CATCH_UP_EVERY_MS : null,
+    `${pending?.minedAt}:${data?.blockNumber}:${catchUp}`,
+  );
 
   const tokens = data?.tokens ?? [];
   return (

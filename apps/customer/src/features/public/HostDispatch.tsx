@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import type { ApiResult } from '../../shared/api';
+import { useResource } from '../../shared/resource';
 import { hostDispatchCopy as copy } from './host-dispatch-copy';
 import { hostDispatchOnce, type HostDispatchView } from './host-dispatch';
 import { usePreferences } from '../../shared/preferences';
@@ -9,14 +10,11 @@ import { stamp } from '../../shared/time';
 export function HostDispatch() {
   const { t } = copy.useCopy();
   const { timeZone } = usePreferences();
-  const [view, setView] = useState<HostDispatchView | null>(null);
-  useEffect(() => {
-    let live = true;
-    void hostDispatchOnce().then((read) => live && setView(read));
-    return () => {
-      live = false;
-    };
-  }, []);
+  const { resource } = useResource(
+    (): Promise<ApiResult<HostDispatchView>> => hostDispatchOnce().then((data) => ({ ok: true, data })),
+    'host-dispatch',
+  );
+  const view = resource.status === 'ready' ? resource.data : null;
   return (
     <section className="lt-stack" data-testid="host-dispatch" aria-labelledby="host-dispatch-title">
       <h2 id="host-dispatch-title">

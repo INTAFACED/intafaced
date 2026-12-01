@@ -527,7 +527,6 @@
   "apps/customer/src/features/public/invitation-guards.ts#REFERRAL_REFUSALS",
   "apps/customer/src/features/public/notices-api.ts#NOTICE_NOT_FOUND",
   "apps/customer/src/features/public/public-auth-guards.ts#authKinds",
-  "apps/customer/src/features/public/share-visit.ts#shareSessionKey",
   "apps/customer/src/features/public/sign-up.ts#ACCOUNT_TYPES",
   "apps/customer/src/features/public/sign-up.ts#SIGN_UP_CODES",
   "apps/customer/src/features/public/vip-application.ts#VIP_APPLICATIONS",

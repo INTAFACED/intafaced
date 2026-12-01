@@ -945,3 +945,83 @@ describe("postRecipeRequest: svc-trade's builder fees and own-funds sweep are th
     for (const name of ['builderFeeEarn', 'builderFeeReceive', 'ownFundsMove']) expect(grants[name]).toBeDefined();
   });
 });
+
+describe("postRecipeRequest: svc-trade's copy fee share is the registry's, key and body", () => {
+  const LEAD = 'abcdef22-2222-4222-8222-222222222222';
+  const FUND = { venueId: 'test-venue-sim', claimId: 'claim-1', assetId: 'USDC', claimAmount: '0.65', amount: '0.13' };
+  const OWE = {
+    venueId: 'test-venue-sim',
+    venueAccount: `0x${'aa'.repeat(20)}/0x${'bb'.repeat(20)}`,
+    fillId: '9001',
+    recipient: { kind: 'lead-trader', userId: LEAD },
+    assetId: 'USDC',
+    feeEarned: '0.25',
+    rate: { bps: 2000 },
+    amount: '0.05',
+    sharedSoFarOnFill: '0',
+  } as const;
+  const SWEEP = { windowId: 'copy-fee:fill-1', sourceModule: 'trade', assetId: 'USDT', amount: '0.5' };
+  const PAY = {
+    rewardId: `copy-leader-share:fill-1:${LEAD}`,
+    userId: LEAD,
+    assetId: 'USDT',
+    amount: '0.5',
+    reason: 'trade.copy.fee_share',
+  };
+  const refusesWith = (code: string, call: unknown) =>
+    expect(() => postRecipeRequest(call)).toThrowError(expect.objectContaining({ code }));
+
+  it('a set-aside, an owed share, and the protocol-fee sweep and pay are exactly the registry recipes, under their keys', () => {
+    const fund = postRecipeRequest({ recipe: 'feeShareBudgetFund', input: FUND }).request;
+    expect(fund).toEqual(recipes.feeShareBudgetFund({ ...FUND, claimAmount: parseAmount('0.65'), amount: parseAmount('0.13') }));
+    expect(fund.idempotencyKey).toBe('fee-share:budget-fund:test-venue-sim:claim-1');
+    const owe = postRecipeRequest({ recipe: 'feeShareOwe', input: OWE }).request;
+    expect(owe).toEqual(
+      recipes.feeShareOwe({
+        ...OWE,
+        feeEarned: parseAmount('0.25'),
+        amount: parseAmount('0.05'),
+        sharedSoFarOnFill: 0n,
+      }),
+    );
+    expect(owe.idempotencyKey).toBe(`fee-share:builder-fee:test-venue-sim:${OWE.venueAccount}:9001:lead-trader:${LEAD}`);
+    const sweep = postRecipeRequest({ recipe: 'sweepFeesToRewards', input: SWEEP }).request;
+    expect(sweep).toEqual(recipes.sweepFeesToRewards({ ...SWEEP, amount: parseAmount('0.5') }));
+    expect(sweep.idempotencyKey).toBe('token.fee.sweep:copy-fee:fill-1:trade:USDT');
+    const pay = postRecipeRequest({ recipe: 'rewardPay', input: PAY }).request;
+    expect(pay).toEqual(recipes.rewardPay({ ...PAY, amount: parseAmount('0.5') }));
+    expect(pay.idempotencyKey).toBe(`reward:copy-leader-share:fill-1:${LEAD}`);
+  });
+
+  it("refuses with the fee share's own codes, and books at the exact edge", () => {
+    refusesWith('ledger.fee_share_over_claim', { recipe: 'feeShareBudgetFund', input: { ...FUND, amount: '0.650000000000000001' } });
+    expect(postRecipeRequest({ recipe: 'feeShareBudgetFund', input: { ...FUND, amount: '0.65' } }).request.entries).toHaveLength(2);
+    refusesWith('ledger.fee_share_rate_unset', { recipe: 'feeShareOwe', input: { ...OWE, rate: { bps: null } } });
+    // 20% of 0.25 is 0.05: one unit more is past the rate.
+    refusesWith('ledger.fee_share_exceeded', { recipe: 'feeShareOwe', input: { ...OWE, amount: '0.050000000000000001' } });
+    // Shares on one fill may not pass its fee.
+    refusesWith('ledger.fee_share_exceeded', { recipe: 'feeShareOwe', input: { ...OWE, sharedSoFarOnFill: '0.200000000000000001' } });
+    expect(postRecipeRequest({ recipe: 'feeShareOwe', input: { ...OWE, sharedSoFarOnFill: '0.2' } }).request.entries).toHaveLength(2);
+  });
+
+  it("refuses what the recipes refuse as the caller's inputs", () => {
+    refusesInput({ recipe: 'feeShareBudgetFund', input: { ...FUND, amount: '0' } });
+    refusesInput({ recipe: 'feeShareBudgetFund', input: { ...FUND, claimAmount: '0' } });
+    refusesInput({ recipe: 'feeShareBudgetFund', input: { ...FUND, claimId: 'a:b' } });
+    refusesInput({ recipe: 'feeShareBudgetFund', input: { ...FUND, venueId: 'Sim' } });
+    refusesInput({ recipe: 'feeShareOwe', input: { ...OWE, amount: '0' } });
+    refusesInput({ recipe: 'feeShareOwe', input: { ...OWE, feeEarned: '0' } });
+    refusesInput({ recipe: 'feeShareOwe', input: { ...OWE, rate: { bps: 10_001 } } });
+    refusesInput({ recipe: 'feeShareOwe', input: { ...OWE, rate: { bps: 1.5 } } });
+    refusesInput({ recipe: 'feeShareOwe', input: { ...OWE, recipient: { kind: 'follower', userId: LEAD } } });
+    refusesInput({ recipe: 'feeShareOwe', input: { ...OWE, recipient: { kind: 'lead-trader', userId: LEAD.toUpperCase() } } });
+    refusesInput({ recipe: 'feeShareOwe', input: { ...OWE, fillId: 'a b' } });
+    // The key `fee-share:builder-fee:<venue>:<account>:<fill>:lead-trader:<user>` must fit the ledger's 200.
+    refusesInput({ recipe: 'feeShareOwe', input: { ...OWE, venueAccount: 'a'.repeat(128) } });
+  });
+
+  it('svc-trade holds a grant for each copy fee-share recipe it names on the door', () => {
+    const grants = LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>;
+    for (const name of ['feeShareBudgetFund', 'feeShareOwe', 'sweepFeesToRewards', 'rewardPay']) expect(grants[name]).toBeDefined();
+  });
+});
