@@ -96,6 +96,11 @@ describe('MarketTable as a desk watchlist', () => {
     expect(desk({ onSort: undefined })).not.toContain('class="lt-sort"');
   });
 
+  it('scrolls sideways in its own labelled region when asked, never widening the page', () => {
+    expect(desk({ scroll: true })).toContain('class="lt-table-scroll" tabindex="0" role="region" aria-label="Markets"');
+    expect(desk()).not.toContain('lt-table-scroll');
+  });
+
   it('draws no pick key while it loads or without onSelect', () => {
     expect(desk({ rows: [], loadingRows: 3 })).not.toContain('lt-market-pick');
     expect(desk({ onSelect: undefined })).not.toContain('lt-market-pick');

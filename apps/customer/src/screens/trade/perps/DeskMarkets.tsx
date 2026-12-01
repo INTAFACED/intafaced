@@ -181,6 +181,7 @@ export function DeskMarkets({
           rowMarks={(r) => ({ 'data-symbol': r.id, 'data-kind': r.kind })}
           empty={<p className="pdm-empty">{t('Empty list')}</p>}
           dense
+          scroll
           mode="pro"
         />
         <p className="pdm-test">

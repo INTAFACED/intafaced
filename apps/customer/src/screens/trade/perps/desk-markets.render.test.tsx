@@ -43,8 +43,8 @@ vi.mock('../../../features/watchlists', async (original) => {
     }),
   };
 });
-vi.mock('../../../features/protocol/wallet/use-polled', () => ({
-  usePolled: (_load: unknown, key: string) => ({
+vi.mock('../../../features/trade/venue/shared-read', () => ({
+  useVenueRead: (_load: unknown, key: string) => ({
     data: state.polled[key] ?? null,
     failure: state.polledFailure[key] ?? null,
     reload: vi.fn(),

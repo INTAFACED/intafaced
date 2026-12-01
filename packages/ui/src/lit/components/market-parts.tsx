@@ -83,6 +83,8 @@ export interface MarketTableProps<R extends MarketRow = MarketRow> {
   pickLabel?: (row: R) => string;
   /** Desk rows: the dense row height and type. */
   dense?: boolean;
+  /** A narrow column: the table scrolls sideways in a labelled region of its own rather than widening the page. */
+  scroll?: boolean;
 }
 
 const PLACEHOLDER = (i: number): MarketRow => ({ id: `placeholder-${i}`, symbol: '', price: null, change: null });
@@ -138,6 +140,7 @@ function MarketGrid<R extends MarketRow>({
   onSelect,
   pickLabel,
   dense,
+  scroll,
 }: Omit<MarketTableProps<R>, 'columns' | 'pickLabel' | 'action' | 'rowMarks'> & {
   extra: readonly Column<R>[];
   loading: boolean;
@@ -228,6 +231,7 @@ function MarketGrid<R extends MarketRow>({
         selected={selected}
         onSelect={loading ? undefined : onSelect}
         dense={dense}
+        scroll={scroll}
       />
     </div>
   );

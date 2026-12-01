@@ -61,7 +61,7 @@
   justify-content: flex-start;
 }
 .pdm-menu > [aria-checked='true'] {
-  background: var(--lit-accent-fill);
+  background: var(--lit-solid-bg-raised);
 }
 .pdm-menu-note,
 .pdm-notice,
@@ -88,10 +88,15 @@
   cursor: pointer;
 }
 .pdm-table .lt-table tbody tr:hover {
-  background: var(--lit-solid-bg-raised);
+  background: var(--lit-header-tint);
 }
 .pdm-table .lt-table tbody tr[data-selected] {
-  background: var(--lit-accent-fill);
+  background: var(--lit-solid-bg-raised);
+}
+.pdm-table .lt-market-pick {
+  min-block-size: 1.75rem;
+  min-inline-size: 1.75rem;
+  align-items: center;
 }
 .pdm-table .lt-table tbody tr > td:first-child {
   border-inline-start: 0.15rem solid transparent;

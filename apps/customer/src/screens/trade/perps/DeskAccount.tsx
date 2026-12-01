@@ -3,7 +3,7 @@ import { Keyboard, UserRound, X } from 'lucide-react';
 import { Button, ButtonLink, Segmented } from '@intafaced/ui/lit';
 import { Dialog, TimeLine, subtractDecimals, type TimePoint } from '@intafaced/ui/lit/templates';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueUp } from '../../../features/trade/venue-api';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { displayAmount } from '../../../shared/money';
@@ -26,7 +26,7 @@ export function AccountChip({ status, owner }: { status: VenueUp; owner: string 
   const { t } = deskMarketsCopy.useCopy();
   const venue = useVenueApi();
   const [open, setOpen] = useState(false);
-  const summary = usePolled(
+  const summary = useVenueRead(
     (signal) => (owner ? venue.accountSummary(owner, signal) : Promise.resolve(null)),
     `perps-account-summary:${owner ?? ''}`,
     VENUE_POLL_MS,
@@ -97,8 +97,8 @@ function Summary({
   const { t } = deskMarketsCopy.useCopy();
   const venue = useVenueApi();
   const [range, setRange] = useState<Range>('day');
-  const day = usePolled((signal) => venue.accountHistory(owner, 'day', signal), `perps-account-history:${owner}:day`, VENUE_POLL_MS);
-  const ranged = usePolled(
+  const day = useVenueRead((signal) => venue.accountHistory(owner, 'day', signal), `perps-account-history:${owner}:day`, VENUE_POLL_MS);
+  const ranged = useVenueRead(
     (signal) => venue.accountHistory(owner, range, signal),
     `perps-account-history:${owner}:${range}`,
     VENUE_POLL_MS,
