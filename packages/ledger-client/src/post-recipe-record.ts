@@ -52,7 +52,8 @@ import { LedgerError, type PostRequest } from './types.js';
  * house maker's inventory hold and its release (`marketMakerOrderHold`, `marketMakerOrderHoldRelease`), and the fill
  * where the house maker is the maker (`marketMakerMakerFill`). And Convert's release of the customer's hold when the house
  * cannot cover its side (`orderHoldRelease`). And svc-trade's operator top-up of the futures insurance fund from its trade
- * fees (`futuresInsuranceTopup`).
+ * fees (`futuresInsuranceTopup`). And svc-trade's futures payout: a winner paid from the clearing pot
+ * (`futuresRealizeProfit`), now or once the pot holds it, under the same key either way.
  */
 
 /** A positive or zero decimal string, at most 18 places: the recipe refuses zero where it must. */
@@ -594,6 +595,27 @@ const futuresInsuranceTopupWire = z
     amount: AMOUNT,
   })
   .strict();
+/**
+ * `futuresRealizeProfit`: the clearing pot into a winner's available, keyed `futures.profit:<profitId>`. The profit id is
+ * the close's, the reduce fill's or the ADL pair's (`<root>:profit`), at most 185 so the key fits the ledger's 200.
+ */
+const futuresRealizeProfitWire = z
+  .object({
+    profitId: z
+      .string()
+      .min(1)
+      .max(185)
+      .regex(/^[^\s]+$/),
+    positionId: z
+      .string()
+      .min(1)
+      .max(128)
+      .regex(/^[^\s]+$/),
+    userId: UUID,
+    assetId: ACCOUNT_ASSET,
+    amount: AMOUNT,
+  })
+  .strict();
 
 /**
  * The recipes the door posts, one entry each, plus its line in `postRecipeInput` below. TypeScript checks each `build`
@@ -747,6 +769,7 @@ const RECIPE_DOORS = {
     }),
   ),
   futuresInsuranceTopup: door(futuresInsuranceTopupWire, (i) => recipes.futuresInsuranceTopup({ ...i, amount: parseAmount(i.amount) })),
+  futuresRealizeProfit: door(futuresRealizeProfitWire, (i) => recipes.futuresRealizeProfit({ ...i, amount: parseAmount(i.amount) })),
 } as const satisfies Partial<Record<RecipeName, RecipeDoor>>;
 
 export type PostRecipeName = keyof typeof RECIPE_DOORS;
@@ -826,6 +849,7 @@ const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('marketMakerOrderHoldRelease'),
   variant('marketMakerMakerFill'),
   variant('futuresInsuranceTopup'),
+  variant('futuresRealizeProfit'),
 ]);
 
 const postedEntry = z.object({
@@ -1010,6 +1034,13 @@ const SAMPLE_ORDER = '0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
 const SAMPLE_MM_ORDER = '1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
 const sampleOrderHold = { orderId: SAMPLE_ORDER, userId: SAMPLE_USER, assetId: 'USDT', amount: '100' };
 const sampleMmHold = { orderId: SAMPLE_MM_ORDER, assetId: 'BTC', amount: '0.001' };
+const sampleFuturesProfit = {
+  profitId: 'close-7f3c:profit',
+  positionId: '3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d',
+  userId: SAMPLE_USER,
+  assetId: 'USDT',
+  amount: '42.5',
+};
 const sampleMmFill = {
   fillId: '2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d',
   takerId: SAMPLE_USER,
@@ -1218,6 +1249,8 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'refuse', input: { recipe: 'marketMakerMakerFill', input: { ...sampleMmFill, product: 'otc' } } },
     { verdict: 'accept', input: { recipe: 'futuresInsuranceTopup', input: { topupId: 'topup-1', assetId: 'USDT', amount: '250' } } },
     { verdict: 'refuse', input: { recipe: 'futuresInsuranceTopup', input: { topupId: 'top up 1', assetId: 'USDT', amount: '250' } } },
+    { verdict: 'accept', input: { recipe: 'futuresRealizeProfit', input: sampleFuturesProfit } },
+    { verdict: 'refuse', input: { recipe: 'futuresRealizeProfit', input: { ...sampleFuturesProfit, userId: 'u1' } } },
     { verdict: 'refuse', input: { recipe: 'builderFeeEarn', input: { ...sampleBuilderEarn, fillId: 'fill:1' } } },
     { verdict: 'refuse', input: { recipe: 'builderFeeEarn', input: { ...sampleBuilderEarn, venueId: 'Test-Venue' } } },
     { verdict: 'refuse', input: { recipe: 'builderFeeReceive', input: { ...sampleBuilderClaim, amount: 0.25 } } },

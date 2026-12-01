@@ -2359,7 +2359,6 @@
   "services/svc-trade/src/futures/futures-error-wire.ts#isOperatorProfitPotCode",
   "services/svc-trade/src/futures/futures-executions.ts#FUTURES_EXECUTIONS_CURSOR_INVALID",
   "services/svc-trade/src/futures/futures-executions.ts#encodeExecutionCursor",
-  "services/svc-trade/src/futures/futures-payouts.ts#payoutRecipe",
   "services/svc-trade/src/futures/futures-reads.ts#ADL_RANK_NOT_PUBLISHED",
   "services/svc-trade/src/futures/futures-reads.ts#FUNDING_CURSOR_INVALID",
   "services/svc-trade/src/futures/futures-reads.ts#FUNDING_RATE_NOT_RECORDED",

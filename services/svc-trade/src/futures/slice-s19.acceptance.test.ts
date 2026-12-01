@@ -38,6 +38,7 @@ import { withCollateralHaircutOpen } from './collateral-haircut.js';
 import { bootTrade } from '../__tests__/entry.js';
 import { withPositionModePlace } from './position-mode.js';
 import { withPreTradeCreditPlace } from './pretrade-credit.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const SECRET = 's19-futures-slice-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -363,7 +364,7 @@ describe('TRD-0225 liquidation off is an alarm', () => {
     expect(health.alerts).toEqual([{ name: 'futures.liquidation', message: LIQUIDATION_NOT_SCHEDULED }]);
     const off = startFuturesJobs({
       sql: {} as never,
-      ledger: { post: async () => ({}) as never, balance: async () => ({}) as never },
+      ledger: tradeLedgerOver({ post: async () => ({}) as never, balance: async () => ({}) as never }),
       matching: { depth: async () => ({ bids: [], asks: [], sequence: 1 }) } as never,
       bus: null,
       config: {
