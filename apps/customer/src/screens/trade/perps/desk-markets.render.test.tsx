@@ -269,6 +269,8 @@ describe('the market search', () => {
     localStorage.setItem('intafaced.customer.perps.recent.v1', JSON.stringify(['ETH-PERP']));
     render(column());
     open();
+    // Drawn outside the column, so a column narrower than the search never clips it.
+    expect(host.contains(search())).toBe(false);
     expect(search().getAttribute('role')).toBe('dialog');
     expect(search().getAttribute('aria-label')).toBe('Search markets');
     expect(search().querySelector('input')?.labels?.[0]?.textContent).toBe('Search markets');
