@@ -605,6 +605,29 @@ const script = resolve(here, 'local-test-stack.mjs');
   console.log('local-test-stack: ws per-IP cap and ban TEST values come from the ws profile; the ban time can be blanked');
 }
 
+// LOCAL_STACK_WS_MAX_CONNECTIONS raises only the ws socket ceiling and seat pool, for the desk bench (#12188); unset, the
+// profile's TEST values stand, and a value that is not a whole number from 1 to 10000 refuses.
+{
+  const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
+  const { loadProfile } = await import('./owner-settings.mjs');
+  const { wsBenchCeiling } = await import('./local-stack-services/ws.mjs');
+  const profile = loadProfile().values;
+  const plain = localTestServiceEnvs().find((service) => service.name === 'ws');
+  assert.equal(plain.env.WS_MAX_CONNECTIONS, profile.WS_MAX_CONNECTIONS.value);
+  assert.equal(plain.env.WS_MUX_MAX_SEATS, profile.WS_MUX_MAX_SEATS.value);
+  process.env.LOCAL_STACK_WS_MAX_CONNECTIONS = '2000';
+  try {
+    const raised = localTestServiceEnvs().find((service) => service.name === 'ws');
+    assert.equal(raised.env.WS_MAX_CONNECTIONS, '2000');
+    assert.equal(raised.env.WS_MUX_MAX_SEATS, '2000');
+    assert.equal(raised.env.WS_PER_IP_MAX_CONNECTIONS, profile.WS_PER_IP_MAX_CONNECTIONS.value);
+  } finally {
+    delete process.env.LOCAL_STACK_WS_MAX_CONNECTIONS;
+  }
+  for (const bad of ['0', '-1', '1.5', '10001', 'lots']) assert.throws(() => wsBenchCeiling(bad), /LOCAL_STACK_WS_MAX_CONNECTIONS/);
+  console.log('local-test-stack: LOCAL_STACK_WS_MAX_CONNECTIONS raises only the ws ceilings, and refuses a bad value');
+}
+
 // The token process carries the TEST proposer rule and proposal limit from the token profile, verbatim, so a governance
 // journey meets the rule instead of the unset refusal.
 {

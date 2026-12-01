@@ -119,6 +119,34 @@ test('desk at 1440x900: each preset draws its panels inside the window, none on 
   }
 });
 
+// On a phone the positions stack as cards, and the headers they hide must still leave a sort key a finger can
+// reach: the Size key is drawn on screen, a real tap (no force) lands on it, and the column turns sorted with its arrow.
+test('desk at 390x844: the positions can be sorted by Size with a tap (a real pointer click, no force)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const positions = page.getByTestId('perps-blotter').getByTestId('venue-positions');
+  await expect(positions.getByRole('row').filter({ hasText: 'BTC-PERP' }).first()).toBeVisible();
+  const size = positions.locator('thead').getByRole('button', { name: /^Size/ });
+  await size.scrollIntoViewIfNeeded();
+  const box = await size.boundingBox();
+  expect(box, 'the Size sort key has a box on screen').not.toBeNull();
+  // A key a finger can find: not clipped to nothing.
+  expect(box.width).toBeGreaterThanOrEqual(16);
+  expect(box.height).toBeGreaterThanOrEqual(16);
+  await size.click({ timeout: 5_000 });
+  const head = positions.locator('thead th').filter({ has: page.getByRole('button', { name: /^Size/ }) });
+  await expect(head).toHaveAttribute('aria-sort', 'descending');
+  await expect(head.locator('.lt-arrow-down')).toHaveCount(1);
+});
+
 // A 390 px phone: the layout strip shows all it holds. Every tab, its menu key and + lie wholly inside the strip
 // and the window, so nothing is cut off or hidden past the edge with no sign that more is there.
 test('desk at 390x844: every layout tab, its menu key and + show whole, none past the strip or the window', async ({ page }) => {
