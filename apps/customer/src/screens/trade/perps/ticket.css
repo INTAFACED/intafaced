@@ -8,7 +8,7 @@
 
 .pd [data-testid='perps-ticket'] {
   --pdt-control-h: 2.15rem;
-  --pdt-control-w: 11.5rem;
+  --pdt-control-w: 9.5rem;
   --pdt-row-gap: 0.65rem;
   --pdt-radius: 0.375rem;
   --pdt-size: 0.93rem;
