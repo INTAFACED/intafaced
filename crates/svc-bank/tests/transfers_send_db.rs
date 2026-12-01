@@ -63,7 +63,7 @@ const NO_SUCH_USER: &str = "99999999-0000-4000-8000-000000000000";
 const RW: &[&str] = &["bank:read", "bank:write"];
 const READ: &[&str] = &["bank:read"];
 const WRITE: &[&str] = &["bank:write"];
-const EXPIRES: &str = "2026-12-01T00:00:00.000Z";
+const EXPIRES: &str = "2099-12-01T00:00:00.000Z";
 
 fn at(iso: &str) -> Instant {
     js_date(iso).unwrap()

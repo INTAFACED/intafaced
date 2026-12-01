@@ -25,7 +25,7 @@ const publishedJur: CopyJurisdictionLaw = {
   allowedRegions: ['SG'],
 };
 
-const futureExpiry = '2026-12-01T00:00:00.000Z';
+const futureExpiry = '2099-12-01T00:00:00.000Z';
 
 function lookupFillFee(feeAmount: string): LookupFollowerFillFeePort {
   return async (fillId) => ({
@@ -490,7 +490,7 @@ describe('CopyService', () => {
       }),
     ).rejects.toMatchObject({ code: 'trade.copy_market_not_permitted' });
 
-    now = new Date('2027-01-01T00:00:00.000Z');
+    now = new Date('2100-01-01T00:00:00.000Z');
     await expect(
       svc.planMirrorForFollow(principal, {
         followId: follow.followId,
