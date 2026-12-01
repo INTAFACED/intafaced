@@ -741,11 +741,6 @@ const ORDER_SORT: DeskSortKeys<VenueOrder> = {
 };
 
 /**
- * The open orders the venue lists, and the orders this page cancelled (read back by client id), each with Cancel. A
- * repeated cancel uses the same key, so it is the same action and reports the venue's first answer. An order this page
- * placed that has since filled stays listed as the venue reads it, Filled, with nothing left to cancel.
- */
-/**
  * An order's kind in words. A trigger order is named by its trigger, its state and the price it is judged on, never by
  * the order the venue sends when it fires (a stop-loss rests as a market sell whose price is only its worst fill).
  */
@@ -759,6 +754,11 @@ function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: VenueOr
     : word(t, 'type', o.type);
 }
 
+/**
+ * The open orders the venue lists, and the orders this page cancelled (read back by client id), each with Cancel. A
+ * repeated cancel uses the same key, so it is the same action and reports the venue's first answer. An order this page
+ * placed that has since filled stays listed as the venue reads it, Filled, with nothing left to cancel.
+ */
 export function OrdersTable({
   orders,
   test,
