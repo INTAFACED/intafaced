@@ -641,7 +641,7 @@ export function FilterRow({
 /** "Updated 2 min ago", once per page. Past the stale line it adds a calm note. */
 export function Freshness({ asOf, lagSeconds = 0 }: { asOf: string | null; lagSeconds?: number }) {
   const { t } = uiCopy.useCopy();
-  const now = useNow();
+  const now = useNow(30_000);
   if (!asOf) return null;
   const age = ageSeconds(asOf, now, lagSeconds);
   const text =

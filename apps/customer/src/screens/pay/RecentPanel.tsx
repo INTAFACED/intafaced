@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useEventListener } from '../../shared/outside';
 import { usePreferences } from '../../shared/preferences';
 import { stamp } from '../../shared/time';
 import { Button, EmptyState, HIDDEN_MASK, StatusNote } from '@intafaced/ui/lit';
@@ -40,11 +41,7 @@ export function RecentPanel() {
   const source = useMemo(() => createActivityFeed(api, { pageSize: PAGE }), [api, userId, revision]);
   const feed = useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot);
   // A payment just sent from this device shows up without a page reload.
-  useEffect(() => {
-    const again = () => setRevision((value) => value + 1);
-    window.addEventListener(PAY_SENT_EVENT, again);
-    return () => window.removeEventListener(PAY_SENT_EVENT, again);
-  }, []);
+  useEventListener(typeof window === 'undefined' ? null : window, PAY_SENT_EVENT, () => setRevision((value) => value + 1));
   const sent = useMemo(() => (userId ? readSent(userId) : []), [userId, revision, feed.status]);
   // The bank does not always name the other person. A payment this device sent is named from the confirmation it kept.
   const rows = feed.status === 'ready' ? feed.data.items : null;

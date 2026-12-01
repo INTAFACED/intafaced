@@ -1,10 +1,15 @@
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { Button, HIDDEN_MASK, StatusNote } from '@intafaced/ui/lit';
 import { classifyRefusal } from '../../data/refusal-codes';
 import { usePreferences } from '../../shared/preferences';
 import { answerWaitingPayment, fetchWaitingPayments, fmtAmount, useSession, type ReceivedHold } from './deps';
 import { payCopy } from './copy';
 import { PAY_SENT_EVENT } from './recent-model';
+import type { ApiResult } from '../../shared/api';
+import { useResource } from '../../shared/resource';
+import { keyOf } from '../../shared/object-key';
+import { useKept } from '../../shared/kept';
+import { useEventListener } from '../../shared/outside';
 import { localeDate } from '@intafaced/i18n/display';
 
 type Loaded = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; list: ReceivedHold[] };
@@ -18,28 +23,21 @@ type Loaded = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; 
 export function WaitingForYou() {
   const { api } = useSession();
   const { hideBalances: hidden } = usePreferences();
-  const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' });
-  const [revision, setRevision] = useState(0);
+  const read = useResource(
+    async (signal): Promise<ApiResult<Loaded>> => {
+      const outcome = await fetchWaitingPayments(api, signal);
+      // A person not yet verified has nothing they can answer here, and Pay already says to verify: nothing to show.
+      if (outcome.kind === 'failed' && classifyRefusal(outcome.code) === 'verify') return { ok: true, data: { status: 'ready', list: [] } };
+      return { ok: true, data: outcome.kind === 'ok' ? { status: 'ready', list: outcome.data } : { status: 'failed' } };
+    },
+    `pay:waiting:${keyOf(api)}`,
+  );
+  const loaded: Loaded = useKept(read.resource.status === 'ready' ? read.resource.data : null) ?? { status: 'loading' };
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<{ transferId: string; text: string } | null>(null);
   const titleId = useId();
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchWaitingPayments(api, controller.signal).then((outcome) => {
-      if (controller.signal.aborted) return;
-      // A person not yet verified has nothing they can answer here, and Pay already says to verify: nothing to show.
-      if (outcome.kind === 'failed' && classifyRefusal(outcome.code) === 'verify') setLoaded({ status: 'ready', list: [] });
-      else setLoaded(outcome.kind === 'ok' ? { status: 'ready', list: outcome.data } : { status: 'failed' });
-    });
-    return () => controller.abort();
-  }, [api, revision]);
-
-  useEffect(() => {
-    const again = () => setRevision((n) => n + 1);
-    window.addEventListener(PAY_SENT_EVENT, again);
-    return () => window.removeEventListener(PAY_SENT_EVENT, again);
-  }, []);
+  useEventListener(typeof window === 'undefined' ? null : window, PAY_SENT_EVENT, read.reload);
 
   async function answer(hold: ReceivedHold, choice: 'accept' | 'deny') {
     if (busy) return;
@@ -59,7 +57,7 @@ export function WaitingForYou() {
               : payCopy.t('Waiting answer failed'),
       });
     }
-    setRevision((n) => n + 1);
+    read.reload();
   }
 
   if (loaded.status === 'loading' || (loaded.status === 'ready' && loaded.list.length === 0)) return null;
@@ -67,7 +65,7 @@ export function WaitingForYou() {
     <section className="lt-stack" aria-labelledby={titleId} data-testid="pay-waiting">
       <h2 id={titleId}>{payCopy.t('Waiting for you')}</h2>
       {loaded.status === 'failed' ? (
-        <StatusNote tone="error" actions={<Button onClick={() => setRevision((n) => n + 1)}>{payCopy.t('Retry')}</Button>}>
+        <StatusNote tone="error" actions={<Button onClick={read.reload}>{payCopy.t('Retry')}</Button>}>
           {payCopy.t('Waiting load failed')}
         </StatusNote>
       ) : (

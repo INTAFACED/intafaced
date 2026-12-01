@@ -3,12 +3,15 @@
 // volt-room: /pay/history/:transferId
 // volt-room: /pay/cases/:caseId
 // volt-room: /pay/bills/invoices/:invoiceId
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Button, EmptyState } from '@intafaced/ui/lit';
 import { KeyValue, RecordListTemplate, RefusalBox, Skeleton, type KeyValueRow, type RoomState } from '@intafaced/ui/lit/templates';
 import { createActivityFeed, fmtAmount, refusalCopy } from '../../data';
 import { usePreferences } from '../../shared/preferences';
 import { stamp } from '../../shared/time';
+import type { ApiResult } from '../../shared/api';
+import { keyOf } from '../../shared/object-key';
+import { useResource } from '../../shared/resource';
 import { useSession } from '../../features/session/session';
 import { fetchHeldSend, type HeldSend } from '../../features/pay/held-send';
 import { fetchSentSend, SENT_NOT_FOUND, type SentSend } from '../../features/pay/sent-send';
@@ -243,31 +246,30 @@ function PaymentRoom({ id, slice }: { id: string | null; slice: string }) {
   // A send the review holds is not in the ledger's activity: the bank's own record of it is read first. Not found means
   // it was never held, and the activity is read; any other failure says so, never "not in your activity".
   // Then the bank's record of the person's own send by its id: Confirming until the bank knows the move was made.
-  const [held, setHeld] = useState<
-    { state: 'loading' } | { state: 'none' } | { state: 'failed' } | { state: 'held'; data: HeldSend } | { state: 'sent'; data: SentSend }
-  >({
-    state: 'loading',
-  });
+  type Held = { state: 'none' } | { state: 'failed' } | { state: 'held'; data: HeldSend } | { state: 'sent'; data: SentSend };
   const [heldTry, retryHeld] = useState(0);
   const pay = useMemo(() => createPersonalPayApi(api, userId), [api, userId]);
-  useEffect(() => {
-    if (!id) return setHeld({ state: 'none' });
-    setHeld({ state: 'loading' });
-    const controller = new AbortController();
-    void (async () => {
-      const result = await fetchHeldSend(api, id, controller.signal);
-      if (controller.signal.aborted) return;
-      if (result.ok) return setHeld({ state: 'held', data: result.data });
-      if (result.code !== 'bank.held_send_not_found') return setHeld({ state: 'failed' });
-      const sent = await fetchSentSend(api, id, controller.signal);
-      if (controller.signal.aborted) return;
-      if (!sent.ok) return setHeld(sent.code === SENT_NOT_FOUND ? { state: 'none' } : { state: 'failed' });
-      setHeld({ state: 'sent', data: sent.data });
+  const read = useResource(
+    async (signal): Promise<ApiResult<Held>> => {
+      if (!id) return { ok: true, data: { state: 'none' } };
+      const result = await fetchHeldSend(api, id, signal);
+      if (result.ok) return { ok: true, data: { state: 'held', data: result.data } };
+      if (result.code !== 'bank.held_send_not_found') return { ok: true, data: { state: 'failed' } };
+      const sent = await fetchSentSend(api, id, signal);
+      if (!sent.ok) return { ok: true, data: sent.code === SENT_NOT_FOUND ? { state: 'none' } : { state: 'failed' } };
       // The send this device was still confirming is settled by the bank's own Completed for it, so Send stops waiting.
-      if (sent.data.status === 'completed' && pay.unsettledSend() === id) await pay.settleSend(() => !controller.signal.aborted);
-    })();
-    return () => controller.abort();
-  }, [api, id, userId, heldTry, pay]);
+      if (!signal.aborted && sent.data.status === 'completed' && pay.unsettledSend() === id) void pay.settleSend(() => !signal.aborted);
+      return { ok: true, data: { state: 'sent', data: sent.data } };
+    },
+    `pay:held-send:${keyOf(api)}:${keyOf(pay)}:${userId}:${id}:${heldTry}`,
+  );
+  const held: Held | { state: 'loading' } = !id
+    ? { state: 'none' }
+    : read.resource.status === 'ready'
+      ? read.resource.data
+      : read.resource.status === 'failed'
+        ? { state: 'failed' }
+        : { state: 'loading' };
   const source = useMemo(() => createActivityFeed(api, { pageSize: 50 }), [api, userId]);
   const feed = useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot);
   const item = feed.status === 'ready' && id ? (feed.data.items.find((row) => row.id === id || row.txId === id) ?? null) : null;
