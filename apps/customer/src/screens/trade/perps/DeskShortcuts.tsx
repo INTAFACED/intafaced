@@ -27,9 +27,27 @@ interface Group {
 }
 
 const MOD = 'Ctrl or ⌘';
+const ALT = 'Option or Alt';
 
 const SHORTCUTS: Record<Tab, readonly Group[]> = {
-  general: [{ title: 'Section menus', keys: [{ what: 'Key close', ways: [['Esc']] }] }],
+  general: [
+    {
+      title: 'Section layout',
+      note: 'Layout note',
+      keys: [
+        {
+          what: 'Key cycle layout',
+          ways: [
+            [ALT, '←'],
+            [ALT, '→'],
+          ],
+        },
+        { what: 'Key jump layout', ways: [[ALT, '1–8']] },
+        { what: 'Key new layout', ways: [[ALT, 'N']] },
+      ],
+    },
+    { title: 'Section menus', keys: [{ what: 'Key close', ways: [['Esc']] }] },
+  ],
   trading: [
     {
       title: 'Section orders',

@@ -1509,7 +1509,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
       closer: sqlPositionCloser(sql, null),
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: sqlAcceptedMarkStore(sql),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => NOW,
       ladder: {
         depth: {
@@ -1610,7 +1610,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
         closer: sqlPositionCloser(sql, null),
         attempts: memoryLiquidationAttemptStore(),
         acceptedMarks,
-        ledger,
+        ledger: tradeLedgerOver(ledger),
         now: () => NOW,
         ladder: {
           depth: {
@@ -1652,7 +1652,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
       closer: sqlPositionCloser(sql, null),
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks,
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => NOW,
     });
 

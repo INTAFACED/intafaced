@@ -53,7 +53,7 @@ describe('liquidation-planner', () => {
       expect(formatAmount(d.fromMargin)).toBe('5000');
       expect(formatAmount(d.fromInsurance)).toBe('5000');
       expect(formatAmount(d.residualRelease)).toBe('0');
-      expect(d.recipes.some((r) => r.reason === 'futures.loss.realized')).toBe(true);
+      expect(d.calls.some((c) => c.recipe === 'futuresRealizeLoss')).toBe(true);
       expect(summarizeLiquidation(d)).toContain('liquidate');
     }
   });
@@ -73,7 +73,7 @@ describe('liquidation-planner', () => {
       expect(formatAmount(d.fromMargin)).toBe('3000');
       expect(formatAmount(d.fromInsurance)).toBe('0');
       expect(formatAmount(d.residualRelease)).toBe('2000');
-      expect(d.recipes).toHaveLength(2);
+      expect(d.calls.map((c) => c.recipe)).toEqual(['futuresRealizeLoss', 'futuresMarginRelease']);
     }
   });
 

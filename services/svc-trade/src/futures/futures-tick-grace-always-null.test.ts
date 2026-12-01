@@ -13,6 +13,7 @@ import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { parseAmount as amt, type LedgerClient, type PostRequest } from '@intafaced/ledger-client';
 import type { FuturesLadderPolicy } from './maintenance-ladder.js';
 import type { LiquidationPositionRow, QuotedMarkSource } from './liquidation-tick.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const seal = vi.hoisted(() => ({ asked: [] as Array<{ delivered: boolean; graceExpiresAt: Date | null; now: Date }> }));
 
@@ -78,7 +79,7 @@ async function tickAt(now: Date, delivered: boolean) {
     closer: { markLiquidated: async (id) => void closed.push(id) },
     attempts: memoryLiquidationAttemptStore(),
     acceptedMarks: memoryAcceptedMarkStore(),
-    ledger,
+    ledger: tradeLedgerOver(ledger),
     now: () => now,
     notifyMarginCall: {
       async notifyMarginCall() {
