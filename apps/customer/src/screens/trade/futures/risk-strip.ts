@@ -7,8 +7,12 @@ import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-ap
 // positions, fills and resting trigger orders. A position with no stop resting is named in place of a loss total.
 
 export interface RiskTotals {
-  /** The venue's own open result on every position, as it reports it. */
-  readonly open: string;
+  /**
+   * What every position would net if it closed whole at its mark now, after the venue's fee and ours in and out (the
+   * opening fills' fees paid, the close's still to pay); null when a figure it rests on is not known (`feesUnknown`).
+   * Never the venue’s own open result, which is before fees.
+   */
+  readonly open: string | null;
   /**
    * What every stop would make or lose if it filled at its trigger, after the venue's fee and ours in and out; null when
    * a position has no stop (named in `noStop`) or a figure it rests on is not known (`feesUnknown`).
@@ -46,7 +50,7 @@ function resultAt(p: VenuePosition, price: Scaled): Scaled {
 export type NetAt = (position: VenuePosition, price: string) => string | null;
 
 export function riskOf(positions: readonly VenuePosition[], orders: readonly VenueOrder[], netAt: NetAt): RiskTotals {
-  let open = ZERO;
+  let open: Scaled | null = ZERO;
   let ifStops: Scaled | null = ZERO;
   let ifTargets: Scaled | null = ZERO;
   let anyTarget = false;
@@ -59,7 +63,8 @@ export function riskOf(positions: readonly VenuePosition[], orders: readonly Ven
     return v;
   };
   for (const p of positions) {
-    open = add(open, num(p.unrealisedPnl));
+    const now = at(p, p.markPrice);
+    open = open === null || now === null ? null : add(open, now);
     const mine = orders.filter((o) => closes(o, p));
     const stop = mine.find(isStop);
     const target = mine.find(isTarget);
@@ -75,7 +80,7 @@ export function riskOf(positions: readonly VenuePosition[], orders: readonly Ven
     } else noTarget.push(p.symbol);
   }
   return {
-    open: str(open),
+    open: open === null ? null : str(open),
     ifStops: noStop.length > 0 || ifStops === null ? null : str(ifStops),
     ifTargets: !anyTarget || ifTargets === null ? null : str(ifTargets),
     noStop,
