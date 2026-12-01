@@ -3,7 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -24,6 +26,7 @@ test('the unit tests run a year ahead on the same shards as the Tests job, and t
     'the plant goes through turbo',
   );
   assert.match(job('rust-ahead'), /bash tooling\/ci\/clock-ahead\.sh cargo test --workspace --locked --no-fail-fast/);
+  assert.match(job('rust-ahead'), /CLOCK_AHEAD_WITH: shift/, 'the Rust tests use the compiled shift, which a cleared environment keeps');
   for (const id of ['ahead', 'rust-ahead'])
     assert.match(job(id), /CLOCK_AHEAD_SYSTEM: '1'\n[^]*?bash tooling\/ci\/clock-ahead\.sh /, `${id} preloads the shift for every process`);
   assert.match(ahead, /evm_increaseTime","params":\[31536000\]/, 'the dev chains move a year ahead with the clock');
@@ -44,13 +47,16 @@ test('turbo lets the preload through to every task, so the vitest workers read t
 });
 
 const LIB = process.env.CLOCK_AHEAD_LIB ?? '/usr/lib/x86_64-linux-gnu/faketime/libfaketimeMT.so.1';
-const run = (code) =>
-  spawnSync('bash', [SCRIPT, process.execPath, '-e', code], { cwd: ROOT, env: { ...process.env, CLOCK_AHEAD_LIB: LIB }, encoding: 'utf8' });
+const hasCc = spawnSync('cc', ['--version']).status === 0;
+const SHIFT_LIB = join(mkdtempSync(join(tmpdir(), 'clock-shift-')), 'clock-shift.so');
 
-test(
-  'clock-ahead.sh moves the clock a year ahead: a date a week ahead is in the past there',
-  { skip: !existsSync(LIB) && 'libfaketime is not installed here' },
-  () => {
+for (const [mode, extra, skip] of [
+  ['libfaketime', { CLOCK_AHEAD_LIB: LIB }, !existsSync(LIB) && 'libfaketime is not installed here'],
+  ['shift', { CLOCK_AHEAD_WITH: 'shift', CLOCK_SHIFT_LIB: SHIFT_LIB }, !hasCc && 'no C compiler here'],
+]) {
+  const run = (code) =>
+    spawnSync('bash', [SCRIPT, process.execPath, '-e', code], { cwd: ROOT, env: { ...process.env, ...extra }, encoding: 'utf8' });
+  test(`clock-ahead.sh (${mode}) moves the clock a year ahead: a date a week ahead is in the past there`, { skip }, () => {
     const weekAhead = Date.now() + 7 * 86_400_000;
     const seen = run('process.stdout.write(String(Date.now()))');
     assert.equal(seen.status, 0, seen.stderr);
@@ -58,5 +64,5 @@ test(
     assert.ok(now - Date.now() > 360 * 86_400_000, `the command read ${new Date(now).toISOString()}`);
     const planted = run(`if (!(${weekAhead} > Date.now())) process.exit(3)`);
     assert.equal(planted.status, 3, 'a check that a date a week ahead is still ahead fails a year ahead');
-  },
-);
+  });
+}

@@ -548,6 +548,7 @@ jobs:
       - name: Run the tests a year ahead
         env:
           CLOCK_AHEAD_SYSTEM: '1'
+          CLOCK_AHEAD_WITH: shift
         run: bash tooling/ci/clock-ahead.sh cargo test --workspace --locked --no-fail-fast
 
   build:
