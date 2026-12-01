@@ -11,7 +11,7 @@
 #
 # One thing does not move with it: Postgres's own timeouts (statement_timeout, lock_timeout,
 # idle_in_transaction_session_timeout) never fire under libfaketime (a 1 s statement_timeout let a 10 s pg_sleep run
-# out, on the Alpine and the Debian image alike). The tests that wait on one are named in clock-ahead-exempt.mjs. Kept
+# out, on the Alpine and the Debian image alike). The tests that wait on one are named in clock-ahead-verdict.mjs. Kept
 # on the real clock instead, the database disagreed with the tests' clock in about 220 tests that compare a time SQL
 # wrote with the service's own (run 46563186680), none of which would fail on a real date.
 set -euo pipefail
