@@ -1,5 +1,5 @@
 // volt-room: /uc/safe
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { StaffAccessLink } from './StaffAccess';
 import { flushSync } from 'react-dom';
 import { passkeyRegisteredSchema, totpConfirmedSchema } from '@intafaced/contracts/identity-account-room';
@@ -63,6 +63,8 @@ import { IDENTITY_TOTP_ENROL, IDENTITY_TOTP_CONFIRM } from '@intafaced/contracts
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { IDENTITY_AUTH_LOGOUT_ALL } from '@intafaced/contracts/identity-auth-procedures';
 import { callAs } from '../../shared/api';
+import { useMounted, useEventListener, useWhenSet } from '../../shared/outside';
+import { useAbortOnLeave } from '../../shared/abort-on-leave';
 
 type Problem = 'changed' | 'keyChanged' | 'setupChanged' | 'storage' | 'another' | 'locks' | 'unsupported' | 'cancelled' | 'ceremonyFailed';
 type Original = {
@@ -113,15 +115,19 @@ export function Security() {
     owner: userId,
     value: userId ? readSecurity(userId) : emptyJournal,
   }));
-  const mounted = useRef(true),
-    running = useRef(false),
+  const mounted = useMounted();
+  const running = useRef(false),
     original = useRef<Original | null>(null),
     controller = useRef<AbortController | null>(null);
   const setupHeading = useRef<HTMLHeadingElement | null>(null);
   const authenticatorHeading = useRef<HTMLHeadingElement | null>(null);
   const [codesKept, setCodesKept] = useState(false);
   // A new or cleared setup asks again whether its codes were kept.
-  useEffect(() => setCodesKept(false), [setup]);
+  const [codesSetup, setCodesSetup] = useState(setup);
+  if (codesSetup !== setup) {
+    setCodesSetup(setup);
+    setCodesKept(false);
+  }
   const [stepUp, setStepUp] = useState<Response | null>(null);
   /** Counts passkeys added or removed here, so the passkey names below load again. */
   const [passkeyRevision, setPasskeyRevision] = useState(0);
@@ -151,35 +157,20 @@ export function Security() {
     setPasskeyRevision((value) => value + 1);
     methodsChanged();
   };
-  useEffect(() => {
-    mounted.current = true;
-    const changed = (event: StorageEvent) => {
-      if (userId && (event.key === securityKey(userId) || event.key === null)) setStored({ owner: userId, value: readSecurity(userId) });
-    };
-    window.addEventListener('storage', changed);
-    return () => {
-      mounted.current = false;
-      controller.current?.abort();
-      window.removeEventListener('storage', changed);
-    };
-  }, [userId]);
-  useEffect(() => {
-    const movedFocus = (event: FocusEvent) => {
-      const waiting = setupFocus.current;
-      if (waiting?.pending && event.target !== waiting.origin && event.target !== document.body) waiting.moved = true;
-    };
-    const chosenElsewhere = () => {
-      if (setupFocus.current?.pending) setupFocus.current.moved = true;
-    };
-    document.addEventListener('focusin', movedFocus);
-    document.addEventListener('pointerdown', chosenElsewhere);
-    return () => {
-      setupFocus.current = null;
-      document.removeEventListener('focusin', movedFocus);
-      document.removeEventListener('pointerdown', chosenElsewhere);
-    };
-  }, []);
-  useEffect(() => {
+  useAbortOnLeave(controller, userId);
+  useEventListener<StorageEvent>(window, 'storage', (event) => {
+    if (userId && (event.key === securityKey(userId) || event.key === null)) setStored({ owner: userId, value: readSecurity(userId) });
+  });
+  useEventListener<FocusEvent>(document, 'focusin', (event) => {
+    const waiting = setupFocus.current;
+    if (waiting?.pending && event.target !== waiting.origin && event.target !== document.body) waiting.moved = true;
+  });
+  useEventListener(document, 'pointerdown', () => {
+    if (setupFocus.current?.pending) setupFocus.current.moved = true;
+  });
+  const [seenActor, setSeenActor] = useState({ api, userId });
+  if (seenActor.api !== api || seenActor.userId !== userId) {
+    setSeenActor({ api, userId });
     setSetup(null);
     setCode('');
     setShowKey(false);
@@ -190,7 +181,7 @@ export function Security() {
     original.current = null;
     controller.current?.abort();
     if (userId) setStored({ owner: userId, value: readSecurity(userId) });
-  }, [api, userId]);
+  }
   const journal = stored.owner === userId ? stored.value : userId ? readSecurity(userId) : emptyJournal;
   const same = (intent: Original) =>
     mounted.current &&
@@ -210,12 +201,12 @@ export function Security() {
       ? setup
       : null;
   const codesShown = visibleSetup ? recoveryCodesShown(visibleSetup) : false;
-  useEffect(() => {
+  useWhenSet(visibleSetup?.record.requestId ?? null, () => {
     const waiting = setupFocus.current;
     if (!visibleSetup || waiting?.readyRequest !== visibleSetup.record.requestId || waiting.intent !== visibleSetup.original) return;
     setupFocus.current = null;
     if (!waiting.moved && same(visibleSetup.original)) setupHeading.current?.focus();
-  }, [visibleSetup?.record.requestId, api, userId]);
+  });
   /** The call options for this change: its abort signal, and the step-up token when the person just confirmed it is them. */
   const sending = (intent: Original, signal?: AbortSignal) => ({
     ...(signal ? { signal } : {}),
