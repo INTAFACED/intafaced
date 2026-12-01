@@ -392,7 +392,18 @@ test(`${J} #4 attaches a take profit and a stop loss to an entry order: the entr
     await expect(li).toContainText(`${p.kind === 'take_profit' ? 'Take profit' : 'Stop loss'} for 0.5: Armed`);
     await expect(li).toContainText(`triggers at ${p.kind === 'take_profit' ? '3200' : '2850'}, judged on the mark price`);
   }
-  await item(dialog, kept[0].clientOrderId).scrollIntoViewIfNeeded();
+  // The list also holds the earlier steps' exit orders, so the dialog is taller than the window: the later of the two
+  // 0.5 entries is brought to the end of what shows, and the dialog's title and both entries are on screen together
+  // (issue 12261: a sheet scrolled inside its own box had carried its title out of sight).
+  const [first, second] = kept.map((p) => item(dialog, p.clientOrderId));
+  const firstComesFirst = await first.evaluate(
+    (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING),
+    await second.elementHandle(),
+  );
+  await (firstComesFirst ? second : first).evaluate((el) => el.scrollIntoView({ block: 'end' }));
+  await expect(dialog.getByRole('heading', { level: 2, name: `Exit orders for ${SYMBOL}`, exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(first).toBeInViewport({ ratio: 1 });
+  await expect(second).toBeInViewport({ ratio: 1 });
   await stepPicture();
 });
 
