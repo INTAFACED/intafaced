@@ -498,7 +498,8 @@ export function Ticket({
     setTicked(new Set());
     if (answer.kind === 'outcome' && answer.outcome.accepted) {
       const order = answer.outcome.order;
-      await attach(review.intent, exitLegs(), order?.filled ?? '0', order?.venueClientOrderId ?? answer.clientOrderId);
+      const rests = order?.status === 'open' || order?.status === 'partially_filled';
+      await attach(review.intent, exitLegs(), order?.filled ?? '0', order?.venueClientOrderId ?? answer.clientOrderId, undefined, rests);
     }
   }
 
@@ -512,14 +513,16 @@ export function Ticket({
 
   /**
    * The ticket's take profit and stop loss, attached to the entry (J-derivatives-03 #4): each on the other side, and each a
-   * trigger order the person signs. An entry that filled is protected on the size it filled. One that rests unfilled is
-   * sent its exits at once on its whole size, linked to it, where the venue links exits to an entry and arms them on what
-   * it fills; where the venue links none (svc-trade refuses `trade.attached_entry_unfilled` before anything is signed),
-   * the desk reads the entry while it rests, even with the review closed, and sets them on each part as it fills
-   * (`awaiting`), or none when it filled nothing. `total` is what the entry has filled in all, when `filledRaw` is only
-   * the part filled since the last read. Answers whether every leg was set or linked.
+   * trigger order the person signs. An entry that filled and rests no more is protected on the size it filled. One that
+   * still rests (`rests`), filled in part or not at all, is sent its exits at once on its whole size, linked to it, where
+   * the venue links exits to an entry and arms them on what it fills; where the venue links none (svc-trade refuses
+   * `trade.attached_entry_unfilled`, or `trade.protection_above_entry_fill` once a part filled, before anything is
+   * signed), the desk sets them on what has filled and reads the entry while it rests, even with the review closed, and
+   * sets them on each later part as it fills (`awaiting`), or none when it filled nothing. `total` is what the entry has
+   * filled in all, when `filledRaw` is only the part filled since the last read. Answers whether every leg was set or
+   * linked.
    */
-  async function attach(entry: OrderIntent, legs: ExitLeg[], filledRaw: string, entryCloid: string | null, total?: string) {
+  async function attach(entry: OrderIntent, legs: ExitLeg[], filledRaw: string, entryCloid: string | null, total?: string, rests = false) {
     if (entry.reduceOnly || legs.length === 0) return true;
     const filled = canonical(filledRaw);
     const resting = parseAmount(filled) <= 0n;
@@ -527,7 +530,8 @@ export function Ticket({
       setAttached({ state: 'nothing' });
       return true;
     }
-    const quantity = resting ? canonical(entry.amount) : filled;
+    const linking = entryCloid !== null && (resting || rests);
+    const quantity = linking ? canonical(entry.amount) : filled;
     setAttached({ state: 'working' });
     const set: Array<'take_profit' | 'stop_loss'> = [];
     for (const [kind, price] of legs) {
@@ -553,6 +557,13 @@ export function Ticket({
         setAttached({ state: 'waiting' });
         return true;
       }
+      if (linking && !resting && set.length === 0 && !created.ok && created.code === 'trade.protection_above_entry_fill') {
+        setAwaiting({ entry, legs, entryCloid: entryCloid as string, covered: filled });
+        if (await attach(entry, legs, filled, null)) return true;
+        setAwaiting(null);
+        setAttached(sayLaterFillsUnprotected);
+        return false;
+      }
       const refused = !created.ok
         ? { message: created.message, code: created.code ?? null }
         : created.data.restsOn === 'venue'
@@ -564,7 +575,7 @@ export function Ticket({
       }
       set.push(kind);
     }
-    setAttached(resting ? { state: 'linked', set } : { state: 'done', filled: total ?? filled, set });
+    setAttached(linking ? { state: 'linked', set } : { state: 'done', filled: total ?? filled, set });
     return true;
   }
 
