@@ -1,6 +1,6 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
-import { ChartCandlestick, ChartSpline, Maximize2, PanelRightClose, PanelRightOpen, PenLine, ZoomIn, ZoomOut } from 'lucide-react';
-import { BookLadder, Button, HIDDEN_MASK, Menu, Segmented, StateBlock, TradeTape } from '@intafaced/ui/lit';
+import { ChartCandlestick, ChartSpline, Expand, Maximize2, PanelRightClose, PanelRightOpen, PenLine, ZoomIn, ZoomOut } from 'lucide-react';
+import { BookLadder, Button, ButtonLink, HIDDEN_MASK, Menu, Segmented, StateBlock, TradeTape } from '@intafaced/ui/lit';
 import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
 import { displayAmount } from '../../../shared/money';
@@ -9,6 +9,7 @@ import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import type { ChartHost } from '../../charts/chart-host';
+import { chartsHref } from '../../charts/workbench';
 import { describeFeatureset } from '../../charts/featureset';
 import { useVenueChartMarkets } from '../../charts/venue-charts';
 import { ChartSourceContext, ENGINE_CHART_SOURCE } from '../chart/chart-source';
@@ -185,6 +186,16 @@ export function PerpsChart({
       >
         {bookOpen ? <PanelRightClose aria-hidden="true" /> : <PanelRightOpen aria-hidden="true" />}
       </Button>
+      <ButtonLink
+        tone="quiet"
+        size="sm"
+        href={chartsHref(symbol)}
+        aria-label={t('Full chart')}
+        title={t('Full chart')}
+        data-testid="perps-chart-workbench"
+      >
+        <Expand aria-hidden="true" />
+      </ButtonLink>
       {alertKey}
     </span>
   );

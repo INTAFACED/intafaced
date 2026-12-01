@@ -1,6 +1,6 @@
 import { useCallback, useId, useRef, useState, useSyncExternalStore } from 'react';
-import { Bell, BellPlus, LayoutTemplate, Maximize, Minimize, Plus, UserRound } from 'lucide-react';
-import { Button, ButtonLink, Field, Menu, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
+import { Bell, BellPlus, LayoutTemplate, Maximize, Minimize, Plus } from 'lucide-react';
+import { Button, Field, Menu, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
 import { Dialog, RoomFrame } from '@intafaced/ui/lit/templates';
 import {
   DESK_LINK_COLOURS,
@@ -16,6 +16,8 @@ import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { perpsCopy } from './copy';
 import { DeskSettingsKey } from './DeskSettings';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
+import { AccountChip, HotkeysEntry } from './DeskAccount';
+import { DeskMarkets } from './DeskMarkets';
 import { Panel, type PanelHead } from './Panel';
 import { PerpsChart } from './PerpsChart';
 import {
@@ -563,7 +565,7 @@ function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openA
     <Panel name={name} head={head} testId={testId} type={panel.type}>
       {panel.type === 'watchlist' ? (
         <>
-          {parts.markets}
+          <DeskMarkets status={parts.status} listing={parts.listing} perps={parts.perps} market={parts.market} choose={parts.choose} />
           {parts.header}
         </>
       ) : panel.type === 'positions' ? (
@@ -644,8 +646,9 @@ function Border({
 }
 
 /**
- * The desk's top bar: the layout tabs, the market status in the middle, and at the right the alerts panel's bell, the
- * settings key (its menu and dialog, DeskSettings.tsx), full screen and the account.
+ * The desk's top bar: the layout tabs, the venue and its network in the middle (the venue's own name, TEST on a test
+ * stack), and at the end the alerts panel's bell, the Hotkeys entry, the settings key (its menu and dialog,
+ * DeskSettings.tsx), full screen and the account chip.
  */
 function TopBar({
   parts,
@@ -687,6 +690,7 @@ function TopBar({
         >
           <Bell aria-hidden="true" />
         </Button>
+        <HotkeysEntry />
         <DeskSettingsKey container={layer} />
         <Button
           tone="quiet"
@@ -697,9 +701,7 @@ function TopBar({
         >
           {full ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
         </Button>
-        <ButtonLink tone="quiet" size="sm" href="/uc/account" aria-label={t('Account')} title={t('Account')}>
-          <UserRound aria-hidden="true" />
-        </ButtonLink>
+        <AccountChip status={parts.status} owner={parts.owner} />
       </div>
     </div>
   );

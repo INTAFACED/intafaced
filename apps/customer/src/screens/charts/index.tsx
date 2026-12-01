@@ -303,7 +303,7 @@ export default function ChartsScreen({ params, search, openSocket }: ScreenProps
   if (venueMarkets.status === 'loading')
     return (
       <div className="cw-page" role="status" aria-busy="true">
-        <Skeleton shape="chart" />
+        <Skeleton height={440} className="bg-field" />
       </div>
     );
   if (venueMarkets.status === 'error')
@@ -338,7 +338,7 @@ export default function ChartsScreen({ params, search, openSocket }: ScreenProps
   if (engineMarkets.status === 'loading')
     return (
       <div className="cw-page" role="status" aria-busy="true">
-        <Skeleton shape="chart" />
+        <Skeleton height={440} className="bg-field" />
       </div>
     );
   if (engineMarkets.status === 'error')

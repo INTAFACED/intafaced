@@ -65,8 +65,10 @@
 }
 .pd-keys {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.25rem;
+  min-inline-size: 0;
 }
 .pd-keys svg {
   inline-size: 1.15rem;
@@ -304,17 +306,6 @@
 /* The totals strip keeps its figures and the flatten hold on one centred line. */
 .pd-totals .xd-risk-row {
   align-items: center;
-}
-
-/* Markets: the contracts as one column of rows, not tiles. */
-.pd [data-testid='perps-markets'] .xd-contracts {
-  flex-direction: column;
-  flex-wrap: nowrap;
-  overflow: visible;
-}
-.pd [data-testid='perps-markets'] .xd-contracts > li > button {
-  inline-size: 100%;
-  justify-content: space-between;
 }
 
 /* Docked, the totals strip stays one line. The chart panel fills its own height (chart.css). */
