@@ -16,7 +16,7 @@ test('the unit tests run a year ahead on the same shards as the Tests job, and t
   assert.match(ahead, /name: Tests a year ahead \(\$\{\{ matrix\.shard \}\}\)/);
   assert.match(ahead, /shard: \$\{\{ fromJSON\(needs\.changes\.outputs\.shards\) \}\}/);
   assert.match(ahead, /bash tooling\/ci\/clock-ahead\.sh pnpm test /);
-  assert.match(ahead, /node tooling\/ci\/clock-ahead-verdict\.mjs --record /, 'the verdict, not the run, decides');
+  assert.doesNotMatch(ahead, /continue-on-error/, 'no failure a year ahead is excused');
   assert.match(ahead, /a year ahead passed the planted test dated a week ahead/, 'the first shard proves the check fails');
   assert.match(
     ahead,
@@ -53,38 +53,3 @@ test(
     assert.equal(planted.status, 3, 'a check that a date a week ahead is still ahead fails a year ahead');
   },
 );
-
-test('the year-ahead verdict is red on any failure it does not name, and on a run it cannot read', async () => {
-  const { verdict, EXEMPT } = await import('./clock-ahead-verdict.mjs');
-  const fail = (file, name, kind = 'test') => ({ package: '@intafaced/x', file, kind, name, reason: 'AssertionError: planted' });
-  const record = (failures, extra = {}) => ({
-    outcome: 'failure',
-    problems: [],
-    packages: [{ name: '@intafaced/x', explained: true, failures }],
-    ...extra,
-  });
-  assert.equal(verdict({ outcome: 'success', problems: [], packages: [] }).ok, true);
-  const planted = verdict(record([fail('packages/events/src/planted-clock-ahead.test.ts', 'a date a week ahead is still ahead')]));
-  assert.equal(planted.ok, false);
-  assert.match(
-    planted.lines[0],
-    /fails a year ahead: packages\/events\/src\/planted-clock-ahead\.test\.ts › a date a week ahead is still ahead/,
-  );
-  assert.equal(verdict(record([], { problems: ['turbo wrote no run summary, so the failed tasks are unknown'] })).ok, false);
-  assert.equal(
-    verdict({
-      outcome: 'failure',
-      problems: [],
-      packages: [{ name: '@intafaced/x', explained: false, why: 'a vitest run ended "interrupted"', failures: [] }],
-    }).ok,
-    false,
-  );
-  for (const [id, why] of EXEMPT) {
-    const at = id.indexOf(' › ');
-    const named = verdict(record([fail(id.slice(0, at), id.slice(at + 3))]));
-    assert.equal(named.ok, true, id);
-    assert.match(why, /timeout/, `${id} is named for a Postgres timeout`);
-    // A named test's file is never excused whole: another test in it still holds.
-    assert.equal(verdict(record([fail(id.slice(0, at), 'another test in the same file')])).ok, false);
-  }
-});

@@ -1052,35 +1052,26 @@ jobs:
           while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
           pnpm turbo run build "${filters[@]}" '--filter=!./apps/*'
 
-      # The run's own exit code is not the verdict: the step after it is. INTAFACED_TEST_RESULTS has each vitest run
-      # write what it failed, and --summarize has turbo write which tasks failed, as the Tests job does.
       - name: Run pnpm test a year ahead
-        id: test
-        continue-on-error: true
         env:
           CLOCK_AHEAD_SYSTEM: '1'
-          INTAFACED_TEST_RESULTS: ${{ runner.temp }}/test-results
         run: |
           set -o pipefail
           filters=()
           while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
           piece=()
           if [ -s "$RUNNER_TEMP/piece.txt" ]; then piece=(-- "--shard=$(cat "$RUNNER_TEMP/piece.txt")"); fi
-          bash tooling/ci/clock-ahead.sh pnpm test --continue --concurrency=3 --summarize "${filters[@]}" "${piece[@]}" 2>&1 |
+          bash tooling/ci/clock-ahead.sh pnpm test --continue --concurrency=3 "${filters[@]}" "${piece[@]}" 2>&1 |
             tee "$RUNNER_TEMP/test-output.log"
 
-      # Red on every failing test but the few clock-ahead-verdict.mjs names (each waits on a Postgres timeout, which
-      # never fires in a Postgres whose clock is moved; each still passes in the Tests job), and red on anything it
-      # can't read test by test.
-      - name: Every test passes a year ahead
-        if: steps.test.outcome == 'success' || steps.test.outcome == 'failure'
-        env:
-          OUTCOME: ${{ steps.test.outcome }}
-          SHARD: ${{ matrix.shard }}
+      - name: Collect failing tests
+        if: failure()
         run: |
-          node tooling/ci/base-failures.mjs record --results "$RUNNER_TEMP/test-results" --turbo .turbo/runs \
-            --outcome "$OUTCOME" --shard "$SHARD" --out "$RUNNER_TEMP/ahead-record.json"
-          node tooling/ci/clock-ahead-verdict.mjs --record "$RUNNER_TEMP/ahead-record.json"
+          out="$RUNNER_TEMP/test-output.log"
+          [ -f "$out" ] || exit 0
+          sed -E 's/\x1b\[[0-9;]*m//g' "$out" | { grep -E '(^|[: ]) FAIL  ' || true; } | sed 's#@intafaced/##' | cut -c1-160 | sort -u |
+            head -n 60 | tee "$RUNNER_TEMP/failures.txt" | sed 's/^/::error::/'
+          { echo "## Failing a year ahead"; echo '```'; cat "$RUNNER_TEMP/failures.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Every infrastructure-backed suite actually ran
         if: always()
