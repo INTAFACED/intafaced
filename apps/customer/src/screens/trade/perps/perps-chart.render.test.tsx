@@ -332,6 +332,32 @@ describe('the perp chart panel', () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
+  it('closes a keyboard-opened chart menu on Escape while focus is still on its key, and hands focus back to the key (#12200)', () => {
+    draw(layers());
+    const escape = (el: HTMLElement) =>
+      act(() => {
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      });
+    for (const [key, fly] of [
+      ['perps-chart-studies', 'perps-fly-studies'],
+      ['perps-chart-compare', 'perps-fly-compare'],
+      ['perps-chart-drawings', 'perps-fly-drawings'],
+    ] as const) {
+      byId(key).focus();
+      press(byId(key));
+      expect(byId(fly).hidden).toBe(false);
+      escape(document.activeElement as HTMLElement);
+      expect(byId(fly).hidden).toBe(true);
+      expect(byId(key).getAttribute('aria-expanded')).toBe('false');
+      // Escape from inside the menu closes it too and leaves focus on its key, not on a hidden part.
+      press(byId(key));
+      act(() => byId(fly).querySelector<HTMLElement>('button')!.focus());
+      escape(document.activeElement as HTMLElement);
+      expect(byId(fly).hidden).toBe(true);
+      expect(document.activeElement).toBe(byId(key));
+    }
+  });
+
   it('two chart panels on one desk each point their book toggle and tabs at their own column, with no id repeated', () => {
     const panel = () => (
       <PerpsChart

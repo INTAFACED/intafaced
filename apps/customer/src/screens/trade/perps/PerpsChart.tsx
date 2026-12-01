@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ChartCandlestick,
   ChartSpline,
@@ -115,6 +115,12 @@ export function PerpsChart({
   const menuId = useId();
   const [host, setHost] = useState<ChartHost | null>(null);
   const [menu, setMenu] = useState<DeskChartMenu | null>(null);
+  const menuKeys = useRef<Partial<Record<DeskChartMenu, HTMLButtonElement | null>>>({});
+  const closeMenu = () => {
+    const key = menu ? menuKeys.current[menu] : null;
+    setMenu(null);
+    key?.focus();
+  };
   const chartMarkets = useVenueChartMarkets();
   const source = chartMarkets.status === 'ready' ? chartMarkets.data : ENGINE_CHART_SOURCE;
   const compareMarkets = chartMarkets.status === 'ready' ? chartMarkets.data.deskMarkets : NO_MARKETS;
@@ -176,7 +182,16 @@ export function PerpsChart({
       aria-controls={`${menuId}-${id}`}
       aria-haspopup="dialog"
       data-testid={`perps-chart-${id}`}
+      ref={(el) => {
+        menuKeys.current[id] = el;
+      }}
       onClick={() => setMenu((now) => (now === id ? null : id))}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && menu === id) {
+          event.preventDefault();
+          setMenu(null);
+        }
+      }}
     >
       {icon}
     </Button>
@@ -257,7 +272,7 @@ export function PerpsChart({
                 markets={compareMarkets}
                 interval={interval}
                 open={menu}
-                onClose={() => setMenu(null)}
+                onClose={closeMenu}
               />
             </div>
             {layers.orders?.(chart !== null && chart.length > 0 ? host : null)}
