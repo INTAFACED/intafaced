@@ -3,6 +3,7 @@ import type { Sql } from 'postgres';
 import type { Context } from '@intafaced/contracts';
 import { getPreferences, setPreferences } from './preferences.js';
 import { UI_VIEW_NAMESPACE, parseUiView } from './ui-view.js';
+import { DESK_SETTINGS_NAMESPACE } from './desk-settings.js';
 
 const context = { principal: { userId: 'U-1' }, service: null } as Context;
 /** Anything that reaches the database fails the test: these paths must refuse first. */
@@ -67,5 +68,14 @@ describe('preference namespaces', () => {
     await expect(setPreferences(noDatabase, context, { ...input, value: 'dark' })).rejects.toMatchObject({
       code: 'identity.preferences_value_invalid',
     });
+  });
+
+  it('checks a trade.desk.settings write before it touches the database', async () => {
+    const input = { namespace: DESK_SETTINGS_NAMESPACE, ifVersion: 0, clientRequestId: 'desk-settings:u-1:0' };
+    for (const value of [{ orders: { perpetual: { timeInForce: 'FOK' } } }, { chart: { showName: 'no' } }, { extra: true }]) {
+      await expect(setPreferences(noDatabase, context, { ...input, value })).rejects.toMatchObject({
+        code: 'identity.preferences_value_invalid',
+      });
+    }
   });
 });

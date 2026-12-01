@@ -1,17 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Sql } from 'postgres';
-import type { Context } from '@intafaced/contracts';
 import { DESK_MARKET_KINDS, deskSettingsPreferenceSchema } from '@intafaced/contracts/desk-settings-preferences';
-import { getPreferences, setPreferences, PREFERENCE_NAMESPACES } from './preferences.js';
+import { PREFERENCE_NAMESPACES } from './preferences.js';
 import { DESK_SETTINGS_NAMESPACE, parseDeskSettings } from './desk-settings.js';
-
-const context = { principal: { userId: 'U-1' }, service: null } as Context;
-/** Anything that reaches the database fails the test: these paths must refuse first. */
-const noDatabase = new Proxy(() => undefined, {
-  apply() {
-    throw new Error('the database was reached');
-  },
-}) as unknown as Sql;
 
 const full = {
   orders: {
@@ -84,22 +74,7 @@ describe('trade.desk.settings value', () => {
 });
 
 describe('trade.desk.settings at the door', () => {
-  it('is a namespace the door stores and reads', async () => {
+  it('is a namespace the door stores', () => {
     expect(PREFERENCE_NAMESPACES).toContain(DESK_SETTINGS_NAMESPACE);
-    const sql = (() => Promise.resolve([])) as unknown as Sql;
-    await expect(getPreferences(sql, context, DESK_SETTINGS_NAMESPACE)).resolves.toEqual({
-      namespace: DESK_SETTINGS_NAMESPACE,
-      version: 0,
-      value: null,
-    });
-  });
-
-  it('checks a write before it touches the database', async () => {
-    const input = { namespace: DESK_SETTINGS_NAMESPACE, ifVersion: 0, clientRequestId: 'desk-settings:u-1:0' };
-    for (const value of [{ orders: { perpetual: { timeInForce: 'FOK' } } }, { chart: { showName: 'no' } }, { extra: true }]) {
-      await expect(setPreferences(noDatabase, context, { ...input, value })).rejects.toMatchObject({
-        code: 'identity.preferences_value_invalid',
-      });
-    }
   });
 });

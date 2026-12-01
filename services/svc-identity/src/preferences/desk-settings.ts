@@ -12,10 +12,6 @@ export type { DeskSettingsValue };
 /** Strict: an unknown field, a wrong type or a value outside its list is refused, never trimmed or guessed. */
 export function parseDeskSettings(value: unknown): DeskSettingsValue {
   const parsed = deskSettingsValueSchema.safeParse(value);
-  if (!parsed.success) {
-    const error = new Error(PREFERENCES_VALUE_INVALID);
-    (error as Error & { code: string }).code = PREFERENCES_VALUE_INVALID;
-    throw error;
-  }
+  if (!parsed.success) throw Object.assign(new Error(PREFERENCES_VALUE_INVALID), { code: PREFERENCES_VALUE_INVALID });
   return parsed.data;
 }
