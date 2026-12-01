@@ -972,14 +972,15 @@
   background: var(--lit-accent);
 }
 
-/* Buttons for a desk: Buy and Sell in the market's colours, and the dense size. */
+/* Buttons for a desk: Buy and Sell in the market's colours, each label in the page's ink so it holds 4.5:1 on its fill
+   (intafaced issue 12164), and the dense size. */
 .lit-button[data-tone='up'] {
   background: var(--lit-up);
   color: var(--lit-page);
 }
 .lit-button[data-tone='down'] {
   background: var(--lit-down);
-  color: var(--lit-text-1);
+  color: var(--lit-page);
 }
 .lit-button[data-tone='up']:hover:not(:disabled, [aria-disabled='true']) {
   background: color-mix(in srgb, var(--lit-up) 88%, var(--lit-text-1));
