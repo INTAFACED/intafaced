@@ -1,7 +1,6 @@
-import { useCallback, useId, useRef, useState, useSyncExternalStore } from 'react';
-import { Bell, BellPlus, EllipsisVertical, Maximize, Minimize, Search, Settings, UserRound } from 'lucide-react';
-import { Button, ButtonLink, Menu, SearchField, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
-import type { VenueMarket } from '../../../features/trade/venue-api';
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
+import { Bell, BellPlus, Maximize, Minimize, Settings, UserRound } from 'lucide-react';
+import { Button, ButtonLink, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
 import { RoomFrame, Tabs } from '@intafaced/ui/lit/templates';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
