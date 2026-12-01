@@ -1,0 +1,198 @@
+/*
+ * The perp desk's chart panel (PerpsChart), in the redesign's chrome: the market's figures and the chart's tools in the
+ * panel's head, the candles filling the panel with their OHLC readout over the plot's top, the ranges, interval and
+ * auto-scale in a foot, and the book and trades column beside it. Every colour is a role token (Lime A, from the
+ * desk's root); sides are logical.
+ */
+
+/* The chart fills its panel: no padding round the plot, the book column flush at its end. */
+[data-testid='perps-chart'] > .pd-panel-body {
+  padding: 0;
+  overflow: hidden;
+}
+.pdc {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 15rem;
+  block-size: 100%;
+  min-block-size: 0;
+}
+.pdc[data-book='closed'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The head: the last price and the change beside the market, the tools pushed to its end. */
+.pdc-figures {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  min-inline-size: 0;
+  white-space: nowrap;
+}
+.pdc-price {
+  color: var(--lit-text-1);
+  font-size: 1rem;
+}
+.pdc-change {
+  font-size: 0.857rem;
+}
+.pdc-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.05rem;
+  margin-inline-start: auto;
+}
+.pdc-tools svg,
+.pdc-zoom svg,
+.pdc-autoscale svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+/* The market's figures sit with its symbol at the head's start, not pushed to the end. */
+[data-testid='perps-chart'] .pd-panel-market {
+  margin-inline-start: 0;
+  color: var(--lit-text-1);
+  font-weight: 600;
+}
+
+/* The chart column: the plot takes what the exit lines' notes and the foot leave. */
+.pdc-main {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+.pdc-body {
+  position: relative;
+  flex: 1;
+  min-block-size: 14rem;
+  display: flex;
+  flex-direction: column;
+}
+.pdc-body > .lt-stack-tight {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+}
+.pdc-body .lt-canvas {
+  flex: 1;
+  min-block-size: 12rem;
+}
+/* The OHLC readout, small and quiet at the plot's top start, colour only on the change. */
+.pdc-body [data-testid='pc-legend'] {
+  gap: 0.6rem;
+  padding-block: 0.25rem;
+  padding-inline: 0.75rem;
+  color: var(--lit-text-1);
+  font-size: 0.8rem;
+}
+.pdc-body [data-testid='pc-legend'] b {
+  font-weight: 400;
+}
+.pdc-main > [data-testid='exit-lines'] {
+  padding-inline: 0.75rem;
+}
+
+/* The foot: ranges, then the interval, auto-scale at the end. */
+.pdc-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  padding-block: 0.35rem;
+  padding-inline: 0.75rem;
+  border-block-start: 1px solid var(--lit-grid-line);
+}
+.pdc-foot .lit-segmented button {
+  flex: 0 0 auto;
+}
+.pdc-interval {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--lit-text-3);
+  font-size: 0.857rem;
+}
+.pdc-autoscale {
+  margin-inline-start: auto;
+}
+
+/* The book and trades column, the ladder's look: P&L at its head, the side keys, the book, zoom at its foot. */
+.pdc-book {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-block-size: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 0.5rem;
+  border-inline-start: 1px solid var(--lit-grid-line);
+}
+.pdc-book[hidden] {
+  display: none;
+}
+.pdc-pnl {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin: 0;
+  font-size: 0.857rem;
+}
+.pdc-pnl-figures {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0;
+}
+.pdc-pnl-figures > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.pdc-pnl dt {
+  color: var(--lit-text-2);
+}
+.pdc-pnl dd {
+  margin: 0;
+}
+.pdc-orders {
+  margin: 0;
+  color: var(--lit-text-3);
+}
+.pdc-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+}
+/* Prices sit in the ladder's middle, on either side of the spread. */
+.pdc-book [data-testid='perps-book-price'] {
+  text-align: center;
+}
+.pdc-book-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-start: auto;
+  padding-block-start: 0.25rem;
+  border-block-start: 1px solid var(--lit-grid-line);
+}
+.pdc-zoom {
+  display: inline-flex;
+  gap: 0.1rem;
+}
+
+/* A phone, or a narrow window: the book column goes under the chart, and the plot keeps a readable height. */
+@container room (max-width: 1023px) {
+  .pdc {
+    display: flex;
+    flex-direction: column;
+  }
+  .pdc-body {
+    min-block-size: 22rem;
+  }
+  .pdc-book {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--lit-grid-line);
+    overflow: visible;
+  }
+}

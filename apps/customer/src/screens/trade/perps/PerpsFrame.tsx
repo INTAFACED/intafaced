@@ -6,11 +6,13 @@ import { TestMark } from '../../../features/trade/venue/VenueKit';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { perpsCopy } from './copy';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
+import { Panel } from './Panel';
+import { PerpsChart } from './PerpsChart';
 import { moved, stepped, type Shares } from './split';
 
 /**
  * The new perp desk's frame (Desk 1's arrangement, the redesign's chrome): the top bar, the totals strip, then markets on
- * the left, the chart in the centre with the positions, orders and history tabs under it, and the order ticket a
+ * the left, the chart in the centre (PerpsChart, with its book and trades column) with the positions, orders and history tabs under it, and the order ticket a
  * full-height column on the right. Every border between them is dragged (or moved with the arrow keys) to resize; a
  * double click puts it back. The frame fills the window below the app's bar, each panel scrolling on its own, so the
  * page itself never scrolls on a computer. On a phone the panels stack in the page.
@@ -56,11 +58,12 @@ export function PerpsFrame(parts: DeskParts) {
               <SplitCell col={1} row={0}>
                 <SplitGrid className="pd-centre" cols={[1]} rows={under}>
                   <SplitCell col={0} row={0}>
-                    <Panel
-                      name={t('Chart')}
-                      symbol={symbol}
-                      testId="perps-chart"
-                      tools={
+                    <PerpsChart
+                      market={parts.market}
+                      test={parts.status.test}
+                      venueName={parts.status.venue.displayName}
+                      layers={parts.chartLayers}
+                      alertKey={
                         <Button
                           tone="quiet"
                           size="sm"
@@ -72,9 +75,7 @@ export function PerpsFrame(parts: DeskParts) {
                           <BellPlus aria-hidden="true" />
                         </Button>
                       }
-                    >
-                      {parts.chart}
-                    </Panel>
+                    />
                   </SplitCell>
                   <Border axis="rows" label={t('Chart border')} shares={under} set={setUnder} reset={UNDER} />
                   <SplitCell col={0} row={1}>
@@ -124,35 +125,6 @@ function fitToWindow(el: HTMLDivElement | null) {
   const watch = new ResizeObserver(fit);
   watch.observe(document.documentElement);
   return () => watch.disconnect();
-}
-
-/** One flat panel: a thin header row with its link group's square, its name and the market it follows; its body scrolls. */
-function Panel({
-  name,
-  symbol,
-  testId,
-  tools,
-  children,
-}: {
-  name: string;
-  symbol: string;
-  testId: string;
-  /** Keys at the head's end, after the market (the chart's alert key). */
-  tools?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  const { t } = perpsCopy.useCopy();
-  return (
-    <section className="pd-panel" aria-label={name} data-testid={testId}>
-      <header className="pd-panel-head">
-        <span className="pd-link" role="img" aria-label={t('Link group', { symbol })} data-group="a" />
-        <span className="pd-panel-name">{name}</span>
-        <span className="pd-panel-market lt-num">{symbol}</span>
-        {tools}
-      </header>
-      <div className="pd-panel-body">{children}</div>
-    </section>
-  );
 }
 
 /** A border between two panels: dragged with the pointer or moved with the arrow keys; a double click puts it back. */

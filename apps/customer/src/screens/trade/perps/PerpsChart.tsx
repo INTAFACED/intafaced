@@ -1,0 +1,420 @@
+import { useMemo, useState, type ReactNode } from 'react';
+import { ChartCandlestick, ChartSpline, Maximize2, PanelRightClose, PanelRightOpen, PenLine, ZoomIn, ZoomOut } from 'lucide-react';
+import { BookLadder, Button, ButtonLink, Menu, Segmented, StateBlock, TradeTape } from '@intafaced/ui/lit';
+import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
+import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
+import { displayAmount } from '../../../shared/money';
+import { usePreferences } from '../../../shared/preferences';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
+import type { VenueMarket } from '../../../features/trade/venue-api';
+import type { ChartOrderHost } from '../../charts/chart-host';
+import { chartsHref } from '../../charts/workbench';
+import { CHART_INTERVALS, type ChartInterval } from '../chart/candles';
+import { PriceChart } from '../chart/PriceChart';
+import {
+  BOOK_DEPTH,
+  CANDLE_LIMIT,
+  TAPE_ROWS,
+  columnFormat,
+  intervalLabel,
+  spreadText,
+  venueChartCandles,
+  withDepth,
+} from '../desk/VenueMarketData';
+import { zoneName } from '../desk/time';
+import type { DeskParts } from '../futures/VenueFuturesDesk';
+import { BOOK_ZOOM, CHART_RANGES, RANGE_READ, changeBetween, dayPnl, type ChartRange } from './chart-ranges';
+import { perpsChartCopy } from './chart-copy';
+import { perpsCopy } from './copy';
+import { Panel } from './Panel';
+import './chart.css';
+
+/** The account's day P&L changes slowly: read it far less often than the book. */
+const HISTORY_POLL_MS = 30_000;
+
+/**
+ * The perp desk's chart panel, in the redesign's chrome: a head with the market, its last price and the change over the
+ * chart, the chart's tools at the end; the candles with their OHLC readout at the top; a foot with the ranges, the
+ * interval and auto-scale. Beside it, a book and trades column that collapses: the position's open P&L and the account's
+ * day P&L, Long and Short keys that set the ticket's side and bring it up (they send nothing), the book and the tape
+ * with zoom keys at the foot. Every figure is the venue's own, read through svc-trade's user-venue door; the stop and
+ * target lines are today's (ExitLines), which move a resting order only in place and never cancel one to replace it.
+ */
+export function PerpsChart({
+  market,
+  test,
+  venueName,
+  layers,
+  alertKey,
+}: {
+  market: VenueMarket;
+  test: boolean;
+  venueName: string;
+  layers: DeskParts['chartLayers'];
+  /** The frame's own key in the head (a price alert on this market). */
+  alertKey: ReactNode;
+}) {
+  const p = perpsCopy.useCopy().t;
+  const { t } = perpsChartCopy.useCopy();
+  const venue = useVenueApi();
+  const { timeZone } = usePreferences();
+  const [range, setRange] = useState<ChartRange | null>(null);
+  const [picked, setPicked] = useState<ChartInterval>('15m');
+  const [bookOpen, setBookOpen] = useState(true);
+  const [host, setHost] = useState<ChartOrderHost | null>(null);
+  const symbol = market.symbol;
+  const { interval, limit } = range ? RANGE_READ[range] : { interval: picked, limit: CANDLE_LIMIT };
+  const candleKey = `venue-candles:${symbol}:${interval}${limit === CANDLE_LIMIT ? '' : `:${limit}`}`;
+  const candles = useVenueRead((signal) => venue.candles(symbol, interval, limit, signal), candleKey, VENUE_POLL_MS);
+  const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
+  const chart = useMemo(
+    () => (candles.data ? venueChartCandles(candles.data.value, interval, Date.parse(candles.data.asOf), limit) : null),
+    [candles.data, interval, limit],
+  );
+  const labels = useMemo(
+    () => ({
+      buy: t('Side buy'),
+      sell: t('Side sell'),
+      open: t('O'),
+      high: t('H'),
+      low: t('L'),
+      close: t('C'),
+      change: t('Candle change'),
+      chart: t('Chart of', { symbol }),
+    }),
+    [t, symbol],
+  );
+  const last = tape.data?.value[0];
+  const first = chart?.[0];
+  const latest = chart?.[chart.length - 1];
+  const change = first && latest ? changeBetween(first.o, latest.c) : null;
+  const signed = (v: string) => `${v.startsWith('-') ? '−' : '+'}${displayAmount(v.replace(/^-/, ''))}`;
+
+  const figures = (
+    <span className="pdc-figures">
+      <span className="pdc-price lt-num" aria-label={t('Last price')} data-testid="perps-chart-last" data-trade-id={last?.tradeId}>
+        {last ? displayAmount(last.price) : t('No print')}
+      </span>
+      {change ? (
+        <span
+          className="pdc-change lt-num lt-signed"
+          data-direction={change.direction}
+          title={t('Change name')}
+          data-testid="perps-chart-change"
+        >
+          {change.pct === null
+            ? t('Change no pct', { diff: signed(change.diff) })
+            : t('Change', { diff: signed(change.diff), pct: signed(change.pct) })}
+        </span>
+      ) : null}
+      <TestMark test={test} />
+    </span>
+  );
+  const workbench = chartsHref(symbol.replace('/', '-'), { interval });
+  const tools = (
+    <span className="pdc-tools">
+      <ButtonLink tone="quiet" size="sm" href={workbench} aria-label={t('Drawing tools')} title={t('Drawing tools')}>
+        <PenLine aria-hidden="true" />
+      </ButtonLink>
+      <ButtonLink tone="quiet" size="sm" href={workbench} aria-label={t('Indicators')} title={t('Indicators')}>
+        <ChartSpline aria-hidden="true" />
+      </ButtonLink>
+      <ButtonLink tone="quiet" size="sm" href={workbench} aria-label={t('Comparisons')} title={t('Comparisons')}>
+        <ChartCandlestick aria-hidden="true" />
+      </ButtonLink>
+      <Button
+        tone="quiet"
+        size="sm"
+        aria-label={t(bookOpen ? 'Hide book' : 'Show book')}
+        title={t(bookOpen ? 'Hide book' : 'Show book')}
+        aria-expanded={bookOpen}
+        aria-controls="perps-book-column"
+        data-testid="perps-book-toggle"
+        onClick={() => setBookOpen((open) => !open)}
+      >
+        {bookOpen ? <PanelRightClose aria-hidden="true" /> : <PanelRightOpen aria-hidden="true" />}
+      </Button>
+      {alertKey}
+    </span>
+  );
+
+  return (
+    <Panel name={p('Chart')} symbol={symbol} testId="perps-chart" figures={figures} tools={tools}>
+      <div className="pdc" data-book={bookOpen ? 'open' : 'closed'} data-market={symbol}>
+        <div className="pdc-main" data-testid="perps-chart-main">
+          <ReadProblem failure={candles.failure ?? tape.failure} venueName={venueName} />
+          <div className="pdc-body">
+            {chart === null && candles.failure ? (
+              <StateBlock kind="empty" title={t('No chart from venue', { venue: venueName })} body={candles.failure.message} />
+            ) : chart === null ? (
+              <p className="lt-note" role="status">
+                {t('Reading the venue')}
+              </p>
+            ) : chart.length === 0 ? (
+              <StateBlock kind="empty" title={t('No trades in this period')} />
+            ) : (
+              <PriceChart
+                candles={chart}
+                mode="candles"
+                interval={interval}
+                resetKey={`${symbol}:${interval}:${limit}`}
+                tickSize={market.tickSize}
+                orderLines={layers.lines}
+                fills={[]}
+                timeZone={zoneName(timeZone)}
+                labels={labels}
+                onHost={setHost}
+              />
+            )}
+          </div>
+          {layers.orders?.(chart !== null && chart.length > 0 ? host : null)}
+          <div className="pdc-foot" data-testid="perps-chart-foot">
+            <Segmented
+              label={t('Ranges')}
+              value={range ?? ('' as ChartRange)}
+              onChange={(next) => setRange(next)}
+              options={CHART_RANGES.map((id) => ({ value: id, label: id, name: t(`Range ${id}`) }))}
+              marks={{ 'data-testid': 'perps-chart-ranges' }}
+            />
+            <span className="pdc-interval">
+              <span className="pdc-interval-word">{t('Interval')}</span>
+              <Menu
+                size="sm"
+                align="start"
+                label={intervalLabel(interval)}
+                triggerLabel={t('Interval menu', { interval: intervalLabel(interval) })}
+                testId="perps-chart-interval"
+                items={CHART_INTERVALS.map((id) => ({
+                  key: id,
+                  label: intervalLabel(id),
+                  testId: `perps-chart-interval-${id}`,
+                  onSelect: () => {
+                    setRange(null);
+                    setPicked(id);
+                  },
+                }))}
+              />
+            </span>
+            <Button
+              tone="quiet"
+              size="sm"
+              className="pdc-autoscale"
+              title={t('Auto-scale name')}
+              disabled={host === null}
+              data-testid="perps-chart-autoscale"
+              onClick={() => host?.chart.applyOptions({ rightPriceScale: { autoScale: true } })}
+            >
+              <Maximize2 aria-hidden="true" /> {t('Auto-scale')}
+            </Button>
+          </div>
+        </div>
+        <BookColumn market={market} venueName={venueName} layers={layers} hidden={!bookOpen} />
+      </div>
+    </Panel>
+  );
+}
+
+/** The book and trades column: the P&L head, the side keys, the book or the tape, and the zoom keys at its foot. */
+function BookColumn({
+  market,
+  venueName,
+  layers,
+  hidden,
+}: {
+  market: VenueMarket;
+  venueName: string;
+  layers: DeskParts['chartLayers'];
+  hidden: boolean;
+}) {
+  const { t } = perpsChartCopy.useCopy();
+  const venue = useVenueApi();
+  const { timeZone } = usePreferences();
+  const [tab, setTab] = useState<'book' | 'tape'>('book');
+  const [zoom, setZoom] = useState(BOOK_ZOOM.length - 1);
+  const symbol = market.symbol;
+  const book = useVenueRead((signal) => venue.book(symbol, BOOK_DEPTH, signal), `venue-book:${symbol}`, VENUE_POLL_MS);
+  const tape = useVenueRead((signal) => venue.trades(symbol, TAPE_ROWS, signal), `venue-tape:${symbol}`, VENUE_POLL_MS);
+  const levels = BOOK_ZOOM[zoom]!;
+  const asks = book.data?.value.asks.slice(0, levels) ?? [];
+  const bids = book.data?.value.bids.slice(0, levels) ?? [];
+  const rows = [...asks, ...bids, ...(tape.data?.value ?? [])];
+  const onTick = columnFormat(
+    rows.map((r) => r.price),
+    market.tickSize,
+  );
+  const onLot = columnFormat(
+    rows.map((r) => r.amount),
+    market.lotSize,
+  );
+  const printTime = (iso: string) => localeTime(new Date(iso), { timeZone: zoneName(timeZone), hourCycle: 'h23' }, 'en-GB');
+  const asOf = (iso: string) => {
+    try {
+      return dateTimeFormatter({ timeZone: zoneName(timeZone), timeStyle: 'medium' }, 'en-GB').format(new Date(iso));
+    } catch {
+      return iso;
+    }
+  };
+  return (
+    <aside className="pdc-book" id="perps-book-column" aria-label={t('Book and trades')} data-testid="perps-book-column" hidden={hidden}>
+      <PnlHead market={market} layers={layers} />
+      <div className="pdc-sides" role="group" aria-label={t('Book and trades')}>
+        <Button
+          tone="up"
+          size="sm"
+          aria-label={t('Ticket long', { symbol })}
+          data-testid="perps-book-long"
+          onClick={() => layers.toTicket('buy')}
+        >
+          {t('Long')}
+        </Button>
+        <Button
+          tone="down"
+          size="sm"
+          aria-label={t('Ticket short', { symbol })}
+          data-testid="perps-book-short"
+          onClick={() => layers.toTicket('sell')}
+        >
+          {t('Short')}
+        </Button>
+      </div>
+      <Tabs
+        id="perps-book-tape"
+        items={[
+          { value: 'book', label: t('Order book') },
+          { value: 'tape', label: t('Last trades') },
+        ]}
+        value={tab}
+        onChange={(x) => setTab(x as typeof tab)}
+      />
+      <ReadProblem failure={book.failure ?? tape.failure} venueName={venueName} />
+      <TabPanel id="perps-book-tape" value="book" current={tab}>
+        {book.data ? (
+          <BookLadder
+            {...withDepth(asks, bids)}
+            formatPrice={onTick}
+            formatAmount={onLot}
+            spread={spreadText(bids[0]?.price, asks[0]?.price, t)}
+            labels={{
+              caption: t('Order book'),
+              price: t('Price col', { quote: market.quoteAsset }),
+              amount: t('Size col', { base: market.baseAsset }),
+              spread: t('Spread'),
+              pick: (price) => t('Pick price', { price }),
+            }}
+            rowMarks={(_, side) => ({ 'data-testid': 'perps-book-row', 'data-side': side })}
+            priceMarks={{ 'data-testid': 'perps-book-price' }}
+            amountMarks={{ 'data-testid': 'perps-book-amount' }}
+          />
+        ) : (
+          <p className="lt-note" role="status">
+            {t('Reading the venue')}
+          </p>
+        )}
+      </TabPanel>
+      <TabPanel id="perps-book-tape" value="tape" current={tab}>
+        {tape.data && tape.data.value.length === 0 ? (
+          <p className="lt-note">{t('No print')}</p>
+        ) : tape.data ? (
+          <TradeTape
+            prints={tape.data.value.map((print) => ({
+              id: print.tradeId,
+              price: print.price,
+              amount: print.amount,
+              side: print.takerSide ?? null,
+              time: printTime(print.tradedAt),
+            }))}
+            formatPrice={onTick}
+            formatAmount={onLot}
+            labels={{
+              caption: t('Last trades'),
+              time: t('Time'),
+              price: t('Price col', { quote: market.quoteAsset }),
+              amount: t('Size col', { base: market.baseAsset }),
+              side: (side) => (side === 'buy' ? t('Taker buy') : side === 'sell' ? t('Taker sell') : t('Side not published')),
+            }}
+            rowMarks={(print) => ({ 'data-testid': 'perps-tape-row', 'data-side': print.side ?? 'unknown' })}
+          />
+        ) : (
+          <p className="lt-note" role="status">
+            {t('Reading the venue')}
+          </p>
+        )}
+      </TabPanel>
+      <div className="pdc-book-foot">
+        <span className="lt-note" data-testid="perps-book-as-of">
+          {book.data ? t('As of', { time: asOf(book.data.asOf) }) : null}
+        </span>
+        <span className="pdc-zoom">
+          <Button
+            tone="quiet"
+            size="sm"
+            aria-label={t('Zoom out')}
+            title={t('Zoom out')}
+            disabled={tab !== 'book' || zoom === BOOK_ZOOM.length - 1}
+            data-testid="perps-book-zoom-out"
+            onClick={() => setZoom((z) => Math.min(BOOK_ZOOM.length - 1, z + 1))}
+          >
+            <ZoomOut aria-hidden="true" />
+          </Button>
+          <Button
+            tone="quiet"
+            size="sm"
+            aria-label={t('Zoom in')}
+            title={t('Zoom in')}
+            disabled={tab !== 'book' || zoom === 0}
+            data-testid="perps-book-zoom-in"
+            onClick={() => setZoom((z) => Math.max(0, z - 1))}
+          >
+            <ZoomIn aria-hidden="true" />
+          </Button>
+        </span>
+      </div>
+    </aside>
+  );
+}
+
+/** The position's open P&L on this market, its open orders, and the account's P&L over the day, each the venue's own. */
+function PnlHead({ market, layers }: { market: VenueMarket; layers: DeskParts['chartLayers'] }) {
+  const { t } = perpsChartCopy.useCopy();
+  const venue = useVenueApi();
+  const owner = layers.owner;
+  const history = useVenueRead(
+    (signal) => (owner ? venue.accountHistory(owner, 'day', signal) : Promise.resolve(null)),
+    `venue-history:${owner ?? ''}:day`,
+    HISTORY_POLL_MS,
+  );
+  if (!owner)
+    return (
+      <p className="lt-note pdc-pnl" data-testid="perps-book-pnl">
+        {t('No wallet')}
+      </p>
+    );
+  const series = history.data?.value?.pnl;
+  const day = series?.known ? dayPnl(series.value) : null;
+  const quote = history.data?.value?.asset ?? market.quoteAsset;
+  const money = (v: string) => `${v.startsWith('-') ? '−' : '+'}${displayAmount(v.replace(/^-/, ''), 2)} ${quote}`;
+  const direction = (v: string) => (v.startsWith('-') ? 'down' : /[1-9]/.test(v) ? 'up' : 'flat');
+  const open = layers.position?.unrealisedPnl ?? null;
+  return (
+    <div className="pdc-pnl" data-testid="perps-book-pnl">
+      <dl className="pdc-pnl-figures">
+        <div>
+          <dt>{t('Open P&L')}</dt>
+          <dd className="lt-num lt-signed" data-direction={open ? direction(open) : undefined} data-testid="perps-book-open-pnl">
+            {open ? money(open) : '—'}
+          </dd>
+        </div>
+        <div>
+          <dt>{t('Day P&L')}</dt>
+          <dd className="lt-num lt-signed" data-direction={day ? direction(day) : undefined} data-testid="perps-book-day-pnl">
+            {day ? money(day) : history.data ? t('Not published') : '…'}
+          </dd>
+        </div>
+      </dl>
+      <p className="pdc-orders lt-num" data-testid="perps-book-orders">
+        {layers.position ? null : t('No position')} {t('Open orders', { count: String(layers.openOrders) })}
+      </p>
+    </div>
+  );
+}
