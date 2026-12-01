@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { MARKET_SUBSCRIPTION_ACCESS, type MarketPurchase } from '@intafaced/contracts/market-procedures';
 import { Button } from '@intafaced/ui/lit';
 import { useResource, type Resource } from '../../shared/resource';
@@ -72,9 +72,8 @@ function OwnerRecords({ userId, resource, reload, limit, renderCancel, titleOf, 
     new Set(read.map((row) => row.id)).size === read.length;
   const rows = valid ? read : null;
   const current = rows?.find((row) => row.id === selected);
-  useEffect(() => {
-    if (selected) document.getElementById(`market-receipt-${selected}`)?.scrollIntoView?.({ block: 'nearest' });
-  }, [selected]);
+  // The chosen receipt is brought into view: a ref callback, called again only when the choice changes.
+  const revealReceipt = useCallback((receipt: HTMLElement | null) => receipt?.scrollIntoView?.({ block: 'nearest' }), [selected]);
   return (
     <section className="lt-stack" aria-label={t('title')} lang={languageFor('title')}>
       <p className="lt-hint">
@@ -167,7 +166,7 @@ function OwnerRecords({ userId, resource, reload, limit, renderCancel, titleOf, 
         </div>
         <div className="lt-col-side">
           {selected && (
-            <section className="lt-stack" id={`market-receipt-${selected}`} aria-label={t('selected')}>
+            <section className="lt-stack" id={`market-receipt-${selected}`} ref={revealReceipt} aria-label={t('selected')}>
               <header className="lt-toolbar">
                 <h3>
                   <Copy k="selected" />
