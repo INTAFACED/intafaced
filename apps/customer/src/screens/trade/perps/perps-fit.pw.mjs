@@ -461,6 +461,67 @@ test('desk at 390x844: a position card keeps its percentage field and its Close 
   expect(Math.min(field.y + field.height, key.y + key.height) - Math.max(field.y, key.y)).toBeGreaterThan(0);
 });
 
+// The account panel (intafaced issue 12294): the account key in the desk's bar opens the whole panel inside the window,
+// its Venue account heading, its close key and what it says lying wholly on screen and being what a pointer hits there.
+// On a 390x844 phone the account key sits mid-bar, so a panel hung from its end edge ran 62px past the window's start;
+// before a wallet is connected the panel says to connect one, and with one it shows the equity. The docked computer
+// desk keeps its panel under the key.
+for (const { width, height, wallet } of [
+  { width: 390, height: 844, wallet: false },
+  { width: 390, height: 844, wallet: true },
+  { width: 1440, height: 900, wallet: true },
+])
+  test(`desk at ${width}x${height}${wallet ? '' : ' before a wallet is connected'}: the account key opens the whole account panel inside the window`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await prepareDemoPage(page, {
+      signedIn: true,
+      node: node.url,
+      refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+    });
+    await page.goto('/trade/perps');
+    if (wallet) await connectDemoWallet(page, { signedIn: true });
+    await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+    await page.getByTestId('perps-account-chip').click({ timeout: 5_000 });
+    const panel = page.getByRole('dialog', { name: 'Venue account' });
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole('heading', { name: /Venue account/ })).toBeVisible();
+    if (!wallet) await expect(panel).toContainText('Connect the wallet your venue account belongs to, and its equity shows here.');
+
+    const seen = await panel.evaluate((box) => {
+      const parts = [
+        box,
+        box.querySelector('.pdx-title'),
+        box.querySelector('.pdx-head button'),
+        box.querySelector('.pdx-note, .pdx-body'),
+      ];
+      return parts.map((el, i) => {
+        el.scrollIntoView({ block: 'nearest' });
+        const r = el.getBoundingClientRect();
+        const at = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 8));
+        return {
+          id: ['panel', 'heading', 'close', 'words'][i],
+          top: r.top,
+          bottom: r.bottom,
+          left: r.left,
+          right: r.right,
+          hits: el === at || el.contains(at),
+        };
+      });
+    });
+    for (const one of seen) {
+      expect(one.hits, `${one.id} is the element at its own centre: ${JSON.stringify(one)}`).toBe(true);
+      expect(one.left, `${one.id}: ${JSON.stringify(one)}`).toBeGreaterThanOrEqual(0);
+      expect(one.right, `${one.id}: ${JSON.stringify(one)}`).toBeLessThanOrEqual(width + 0.5);
+      expect(one.top, `${one.id}: ${JSON.stringify(one)}`).toBeGreaterThanOrEqual(0);
+      expect(one.bottom, `${one.id}: ${JSON.stringify(one)}`).toBeLessThanOrEqual(height + 0.5);
+    }
+    await panel.getByRole('button', { name: 'Close' }).click({ timeout: 5_000 });
+    await expect(panel).toHaveCount(0);
+  });
+
 /** The demo venue's own listing and market states, each perpetual's entry copied under TEST symbols to make `total`. */
 async function listMorePerps(page, total) {
   const widen = (list) => {
