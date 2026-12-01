@@ -346,7 +346,7 @@ function Contracts({
     pendingFill.current = owner && fill ? { side: s, fill } : null;
     setSide(s);
     choose(shown.symbol);
-    ticketRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (ticketRef.current) holdInView(ticketRef.current);
   };
   const toTicketField = () => {
     if (ticketRef.current) holdInView(ticketRef.current);

@@ -18,6 +18,7 @@ import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
+import { useDeviceSetting } from '../../../features/trade/hooks';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import type { ChartHost } from '../../charts/chart-host';
@@ -29,6 +30,7 @@ import { useCrosshairSnap } from '../../../shared/crosshair-snap';
 import type { ChartOrderLine } from '../chart/PriceChart';
 import { ChartSourceContext, ENGINE_CHART_SOURCE } from '../chart/chart-source';
 import type { DeskMarket } from '../desk/market';
+import { isChartInterval } from '../desk/chart-setting';
 import { CHART_INTERVALS, type ChartInterval } from '../chart/candles';
 import { PriceChart } from '../chart/PriceChart';
 import {
@@ -82,10 +84,20 @@ export interface ChartView {
 }
 export type ChartViewState = readonly [ChartView, (next: ChartView) => void];
 const FIRST_VIEW: ChartView = { range: null, picked: '15m' };
+const VIEW_KEY = 'intafaced.customer.perps.chart-view.v1:';
 
-/** A chart's view, held where it is called: the layout panel holds it across the markets its chart shows. */
-export function useChartView(): ChartViewState {
-  return useState<ChartView>(FIRST_VIEW);
+const isChartView = (value: unknown): value is ChartView =>
+  typeof value === 'object' &&
+  value !== null &&
+  isChartInterval((value as Partial<ChartView>).picked) &&
+  ((value as Partial<ChartView>).range === null || (CHART_RANGES as readonly unknown[]).includes((value as Partial<ChartView>).range));
+
+/**
+ * A chart's view, held where it is called (the layout panel holds it across the markets its chart shows) and kept on
+ * this device under `place`, the chart panel's own id, so the next visit opens at the interval picked (J-charts-desk-01).
+ */
+export function useChartView(place: string): ChartViewState {
+  return useDeviceSetting<ChartView>(VIEW_KEY + place, FIRST_VIEW, isChartView);
 }
 
 /**
@@ -131,7 +143,7 @@ export function PerpsChart({
   const { t } = perpsChartCopy.useCopy();
   const venue = useVenueApi();
   const { timeZone } = usePreferences();
-  const ownView = useChartView();
+  const ownView = useChartView(testId);
   const [{ range, picked }, setView] = heldView ?? ownView;
   const [bookOpen, setBookOpen] = useState(bookStartsOpen);
   const bookId = useId();

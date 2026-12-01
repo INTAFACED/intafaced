@@ -113,6 +113,7 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => ({
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  localStorage.clear();
   asked = [];
   failing = new Set();
   sent.mockReset();
@@ -192,6 +193,22 @@ describe('the perp chart panel', () => {
     expect(week.getAttribute('aria-pressed')).toBe('true');
     expect(asked).toContain('venue-candles:BTC-PERP:1h:168');
     expect(byId('perps-chart-interval').textContent).toContain('1h');
+  });
+
+  it('keeps the interval picked for the next visit on this device: a reload opens at 1h, not 15m (#12252, J-charts-desk-01)', () => {
+    draw(layers());
+    expect(asked).toContain('venue-candles:BTC-PERP:15m');
+    press(byId('perps-chart-interval'));
+    press(document.querySelector('[data-testid="perps-chart-interval-1h"]')!);
+    expect(byId('perps-chart-interval').textContent).toContain('1h');
+    // The reload: the panel mounts afresh and reads only what this device kept.
+    act(() => root.unmount());
+    root = createRoot(host);
+    asked = [];
+    draw(layers());
+    expect(byId('perps-chart-interval').textContent).toContain('1h');
+    expect(asked).toContain('venue-candles:BTC-PERP:1h');
+    expect(asked).not.toContain('venue-candles:BTC-PERP:15m');
   });
 
   it('collapses the book and trades column and opens it again', () => {
