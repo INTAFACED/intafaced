@@ -57,7 +57,7 @@ import { TicketPreview } from './TicketPreview';
 import { VenueAccount as VenueAccountPanel } from './VenueAccount';
 import { Ticket } from './VenueTicket';
 import { Blotter } from './VenueBlotter';
-import { VenueContractList, VenueRiskRow, VenueTopRow } from './VenueTopRow';
+import { VenueRiskRow, VenueTopRow } from './VenueTopRow';
 import { ContractStrip, MarketRules } from './VenueContractRules';
 
 export { percentOf, totalToCommit } from './VenueTicket';
@@ -80,8 +80,6 @@ export interface DeskParts {
   header: React.ReactNode;
   /** The action limit warning and a markets read problem, above the desk. */
   alerts: React.ReactNode;
-  /** The contracts to pick from (VenueContractList). */
-  markets: React.ReactNode;
   /** Every market the venue lists, spot included (the new desk's market search and watchlists). */
   listing: VenueMarket[];
   /** The connected wallet the venue account belongs to, or null with none. */
@@ -469,7 +467,6 @@ function Contracts({
           choose,
           header,
           alerts,
-          markets: <VenueContractList {...topRow} />,
           listing,
           owner,
           totals: <VenueRiskRow {...topRow} />,
