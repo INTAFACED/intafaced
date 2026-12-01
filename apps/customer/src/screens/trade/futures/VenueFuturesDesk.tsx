@@ -52,6 +52,7 @@ import { feeBasis, netAt } from './exit-figures';
 import { useBreakeven } from './use-breakeven';
 import { positionLines, type PositionLine } from './risk-strip';
 import type { ChartOrderLine } from '../chart/PriceChart';
+import type { ChartOrderHost } from '../../charts/chart-host';
 import { TicketPreview } from './TicketPreview';
 import { VenueAccount as VenueAccountPanel } from './VenueAccount';
 import { Ticket } from './VenueTicket';
@@ -84,6 +85,19 @@ export interface DeskParts {
   /** The risk strip, the breakeven note and the flatten hold (VenueRiskRow): the totals strip. */
   totals: React.ReactNode;
   chart: React.ReactNode;
+  /**
+   * What today's chart draws over itself and beside it, for a frame that draws its own chart panel (the perp desk's,
+   * screens/trade/perps/PerpsChart): the draggable exit lines, the position's lines, the wallet, the position on this
+   * market, its open orders' count and the keys that bring the ticket up on a side.
+   */
+  chartLayers: {
+    orders: ((host: ChartOrderHost | null) => React.ReactNode) | undefined;
+    lines: readonly ChartOrderLine[];
+    owner: string | null;
+    position: VenuePosition | null;
+    openOrders: number;
+    toTicket: (side: 'buy' | 'sell') => void;
+  };
   ticket: React.ReactNode;
   /** The positions, orders and history tabs (Blotter), the routes and the venue account. */
   blotter: React.ReactNode;
@@ -295,6 +309,10 @@ function Contracts({
     setSide(s);
     ticketRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
+  const toTicketField = () => {
+    ticketRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    ticketRef.current?.querySelector<HTMLElement>('input:not([disabled]), button:not([disabled])')?.focus({ preventScroll: true });
+  };
   const topRow = {
     status,
     perps,
@@ -313,6 +331,35 @@ function Contracts({
     heldKey: (id: string) => flattenKeys?.get(id),
     onSettled: account.reload,
   };
+  const chartOrders: DeskParts['chartLayers']['orders'] = owner
+    ? (host) => (
+        <ExitLines
+          host={host}
+          market={market}
+          owner={owner}
+          position={held}
+          openOrders={ordersNow}
+          basis={held ? basisOf(held) : null}
+          movesInPlace={status.movesTriggersInPlace === true}
+          breakeven={(symbol) => void breakeven.run(symbol)}
+          breakevenBusy={breakeven.busy}
+          onChanged={account.reload}
+        />
+      )
+    : undefined;
+  const chartLines = positionLines(
+    account.positions.data?.value.find((p) => p.symbol === market.symbol),
+    account.openOrders.data?.value ?? [],
+  )
+    // With a wallet, the stop and target are the draggable lines the venue holds (ExitLines), drawn once.
+    .filter((line) => !owner || (line.kind !== 'stop' && line.kind !== 'target'))
+    .map((line) =>
+      chartLineOf(
+        line,
+        t,
+        account.positions.data?.value.find((p) => p.symbol === market.symbol),
+      ),
+    );
   const chart = (
     <VenueMarketPanel
       key={`m:${market.symbol}`}
@@ -321,37 +368,8 @@ function Contracts({
       venueName={status.venue.displayName}
       collapsibleBookTape
       chartTools={<WorkbenchLink symbol={market.symbol} />}
-      chartOrders={
-        owner
-          ? (host) => (
-              <ExitLines
-                host={host}
-                market={market}
-                owner={owner}
-                position={held}
-                openOrders={ordersNow}
-                basis={held ? basisOf(held) : null}
-                movesInPlace={status.movesTriggersInPlace === true}
-                breakeven={(symbol) => void breakeven.run(symbol)}
-                breakevenBusy={breakeven.busy}
-                onChanged={account.reload}
-              />
-            )
-          : undefined
-      }
-      chartLines={positionLines(
-        account.positions.data?.value.find((p) => p.symbol === market.symbol),
-        account.openOrders.data?.value ?? [],
-      )
-        // With a wallet, the stop and target are the draggable lines the venue holds (ExitLines), drawn once.
-        .filter((line) => !owner || (line.kind !== 'stop' && line.kind !== 'target'))
-        .map((line) =>
-          chartLineOf(
-            line,
-            t,
-            account.positions.data?.value.find((p) => p.symbol === market.symbol),
-          ),
-        )}
+      chartOrders={chartOrders}
+      chartLines={chartLines}
     />
   );
   const ticket = (
@@ -401,6 +419,7 @@ function Contracts({
           run={run}
           onBreakeven={(symbol) => void breakeven.run(symbol)}
           breakevenBusy={breakeven.busy}
+          desk={frame ? { onTrade: toTicketField } : undefined}
         />
       ) : null}
       {owner && status.routes ? <PrimaryLeverageRoutes symbol={market.symbol} owner={owner} side={side} run={run} /> : null}
@@ -444,6 +463,14 @@ function Contracts({
           markets: <VenueContractList {...topRow} />,
           totals: <VenueRiskRow {...topRow} />,
           chart,
+          chartLayers: {
+            orders: chartOrders,
+            lines: chartLines,
+            owner,
+            position: held,
+            openOrders: ordersNow.filter((o) => o.symbol === market.symbol).length,
+            toTicket,
+          },
           ticket,
           blotter,
           specs,
