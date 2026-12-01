@@ -69,6 +69,8 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Order value': 'Order value',
   'Margin at': 'Margin at {times}x',
   'Opening fee': 'Opening fee',
+  'Opening fee maker': 'Opening fee, as maker',
+  'Opening fee taker': 'Opening fee, as taker',
   'At review': 'At review',
   'Line entry': '{side} {size} · {result}',
   'Line stop': 'Stop {result}',
