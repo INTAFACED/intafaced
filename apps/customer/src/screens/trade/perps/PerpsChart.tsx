@@ -84,6 +84,7 @@ export function PerpsChart({
       high: t('H'),
       low: t('L'),
       close: t('C'),
+      volume: t('Candle volume'),
       change: t('Candle change'),
       chart: t('Chart of', { symbol }),
     }),
