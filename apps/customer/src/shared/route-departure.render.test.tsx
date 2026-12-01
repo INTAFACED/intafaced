@@ -43,15 +43,16 @@ it('calls the latest departure callback at each URL departure, and the leave cal
 });
 
 it('says the room is shown from its first render until it goes', () => {
-  let shown: RefObject<boolean> | null = null;
+  const held: { shown: RefObject<boolean> | null } = { shown: null };
   const during: boolean[] = [];
   function Probe() {
-    shown = useRouteDeparture(() => undefined);
+    const shown = useRouteDeparture(() => undefined);
+    held.shown = shown;
     during.push(shown.current);
     return null;
   }
   act(() => root.render(<Probe />));
   expect(during[0]).toBe(true);
   unmount();
-  expect(shown?.current).toBe(false);
+  expect(held.shown?.current).toBe(false);
 });
