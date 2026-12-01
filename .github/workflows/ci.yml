@@ -1004,20 +1004,21 @@ jobs:
           echo "packages for $SHARD:"; cat "$RUNNER_TEMP/filters.txt"
           if [ ! -s "$RUNNER_TEMP/filters.txt" ]; then echo "::error::no packages for $SHARD"; exit 1; fi
 
+      # Through the same route as the run below (pnpm test, so turbo, so vitest's workers): turbo passes a task only the
+      # environment turbo.json lets through, and a run that lost the preload on the way would read today's clock and pass.
       - name: The check fails on a planted test dated a week ahead
         if: strategy.job-index == 0
         run: |
           plant=packages/events/src/planted-clock-ahead.test.ts
           printf "import { expect, it } from 'vitest';\n\nit('a date a week ahead is still ahead', () => {\n  expect(Date.parse('%s')).toBeGreaterThan(Date.now());\n});\n" \
             "$(date -u -d '+7 days' +%FT%TZ)" > "$plant"
-          cd packages/events
-          npx vitest run src/planted-clock-ahead.test.ts || { echo "::error::the planted test failed on today's clock"; exit 1; }
-          if bash ../../tooling/ci/clock-ahead.sh npx vitest run src/planted-clock-ahead.test.ts > "$RUNNER_TEMP/planted.log" 2>&1; then
+          pnpm test --filter=@intafaced/events --only -- src/planted-clock-ahead.test.ts || { echo "::error::the planted test failed on today's clock"; exit 1; }
+          if bash tooling/ci/clock-ahead.sh pnpm test --filter=@intafaced/events --only -- src/planted-clock-ahead.test.ts > "$RUNNER_TEMP/planted.log" 2>&1; then
             cat "$RUNNER_TEMP/planted.log"; echo "::error::a year ahead passed the planted test dated a week ahead"; exit 1
           fi
           grep -q 'a date a week ahead is still ahead' "$RUNNER_TEMP/planted.log" ||
             { cat "$RUNNER_TEMP/planted.log"; echo "::error::a year ahead failed, but not on the planted test"; exit 1; }
-          rm "../../$plant"
+          rm "$plant"
           echo "the planted test passed on today's clock and failed a year ahead, as it must"
 
       - name: Build this job's packages

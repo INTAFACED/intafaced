@@ -18,8 +18,19 @@ test('the unit tests run a year ahead on the same shards as the Tests job, and t
   assert.match(ahead, /bash tooling\/ci\/clock-ahead\.sh pnpm test /);
   assert.doesNotMatch(ahead, /continue-on-error/, 'no failure a year ahead is excused');
   assert.match(ahead, /a year ahead passed the planted test dated a week ahead/, 'the first shard proves the check fails');
+  assert.match(
+    ahead,
+    /clock-ahead\.sh pnpm test --filter=@intafaced\/events --only -- src\/planted-clock-ahead\.test\.ts/,
+    'the plant goes through turbo',
+  );
   assert.match(job('rust-ahead'), /bash tooling\/ci\/clock-ahead\.sh cargo test --workspace --locked --no-fail-fast/);
   assert.match(job('seal-start'), /needs: \[[^\]]*\bahead\b[^\]]*\brust-ahead\b[^\]]*\]/);
+});
+
+test('turbo lets the preload through to every task, so the vitest workers read the clock ahead too', () => {
+  const turbo = JSON.parse(readFileSync(new URL('../../turbo.json', import.meta.url), 'utf8'));
+  for (const name of ['LD_PRELOAD', 'FAKETIME', 'FAKETIME_DONT_FAKE_MONOTONIC', 'FAKETIME_DISABLE_SHM'])
+    assert.ok(turbo.globalPassThroughEnv.includes(name), `turbo.json globalPassThroughEnv lacks ${name}`);
 });
 
 const LIB = process.env.CLOCK_AHEAD_LIB ?? '/usr/lib/x86_64-linux-gnu/faketime/libfaketimeMT.so.1';
