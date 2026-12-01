@@ -31,6 +31,8 @@ export function Menu({
   note,
   active = false,
   size = 'md',
+  tone = 'secondary',
+  container,
   testId,
 }: {
   label: React.ReactNode;
@@ -42,16 +44,23 @@ export function Menu({
   active?: boolean;
   /** sm: a dense desk control. */
   size?: 'sm' | 'md';
+  /** quiet: a bare icon key in a panel's header row. */
+  tone?: 'secondary' | 'quiet';
+  /**
+   * Where the list is drawn; absent, the page's body. A room that re-values the roles under its root (a palette scope)
+   * passes its root, so the list keeps the room's colours.
+   */
+  container?: React.RefObject<HTMLElement | null>;
   testId?: string;
 }) {
   return (
     <MenuPrimitive.Root>
       <MenuPrimitive.Trigger
-        render={<Button tone="secondary" size={size} aria-label={triggerLabel} data-testid={testId} data-active={active || undefined} />}
+        render={<Button tone={tone} size={size} aria-label={triggerLabel} data-testid={testId} data-active={active || undefined} />}
       >
         {label}
       </MenuPrimitive.Trigger>
-      <MenuPrimitive.Portal>
+      <MenuPrimitive.Portal container={container}>
         <MenuPrimitive.Positioner side="bottom" sideOffset={8} align={align} className="lt-menu-layer">
           <MenuPrimitive.Popup className="lt-menu">
             {note ? (
