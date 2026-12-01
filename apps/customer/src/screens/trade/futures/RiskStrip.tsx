@@ -21,9 +21,9 @@ export function RiskStrip({
   netAt: NetAt;
 }) {
   const { t } = futuresVenueCopy.useCopy();
+  const shown = useBalance();
   if (positions.length === 0) return null;
   const r = riskOf(positions, orders, netAt);
-  const shown = useBalance();
   const figure = (value: string, testid: string) => (
     <dd data-testid={testid} data-value={value} data-sign={value.startsWith('-') ? 'down' : value === '0' ? 'flat' : 'up'}>
       {shown(`${value.startsWith('-') || value === '0' ? '' : '+'}${displayAmount(value, 2)} ${quote}`)}
