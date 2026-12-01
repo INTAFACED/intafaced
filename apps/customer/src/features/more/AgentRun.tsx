@@ -14,7 +14,7 @@ import {
 import { useApi } from '../session';
 import { useBackoffPoll } from '../../shared/backoff-poll';
 import { useResource } from '../../shared/resource';
-import { useStillShown } from '../../shared/still-shown';
+import { useMounted } from '../../shared/outside';
 import { serviceOffCopy } from '../../shared/service-off';
 import { displayAmount } from '../../shared/money';
 import { channelStatus } from '../../screens/notifications/notify-api';
@@ -59,14 +59,14 @@ export function AgentRunPage({ runId }: { runId: string }) {
   const [busy, setBusy] = useState(false);
 
   const live = run === null || !ENDED.includes(run.state);
-  const shown = useStillShown();
+  const shown = useMounted(true);
   const polling = useRef(runId);
   polling.current = runId;
   useBackoffPoll(
     live ? `agent-run:${runId}` : null,
-    async () => {
+    async (signal) => {
       const asked = runId;
-      const res = await api.call(AGENTS_RUN_BACKGROUND_GET, { runId: asked });
+      const res = await api.call(AGENTS_RUN_BACKGROUND_GET, { runId: asked }, { signal });
       if (!shown.current || polling.current !== asked) return;
       if (res.ok) return setRun(res.data);
       if (res.message === 'agents.run_not_found' || res.code === 'NOT_FOUND') setMissing(true);

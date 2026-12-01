@@ -46,7 +46,7 @@ import {
 } from '@intafaced/contracts/identity-sub-accounts-procedures';
 import { callAs } from '../../shared/api';
 import { useMounted, useEventListener } from '../../shared/outside';
-import { useAbortOnLeave } from '../../shared/abort-on-leave';
+import { useLifetime } from '../../shared/lifetime';
 
 type Original = {
   owner: string;
@@ -142,7 +142,7 @@ export function Account() {
         : Promise.resolve({ ok: true as const, data: [] }),
     `account-subaccounts:${userId}:${clientVersion.current.value}:${limit}`,
   );
-  useAbortOnLeave(abort, userId);
+  useLifetime(() => abort.current?.abort(), userId);
   useEventListener<StorageEvent>(window, 'storage', (event) => {
     if (userId && (event.key === subaccountKey(userId) || event.key === null)) setStored({ owner: userId, value: readSubaccounts(userId) });
   });

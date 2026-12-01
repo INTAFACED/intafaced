@@ -50,7 +50,7 @@ const fields = z.object({
     .catch([]),
   favoritesView: z.enum(['list', 'cards']).default('list'),
   /**
-   * Simple (Robinhood-like) or Pro (dense desk). Layout only: it never changes data, prices or what an action does.
+   * Simple (a plain consumer-app layout) or Pro (dense desk). Layout only: it never changes data, prices or what an action does.
    * A first visit lands on Simple, for everyone (owner decision 2026-10-26, replacing PLT-0009's Pro); a stored Pro choice
    * stays Pro.
    */
