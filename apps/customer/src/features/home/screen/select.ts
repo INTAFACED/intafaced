@@ -1,5 +1,5 @@
-import type { MarketRow, TickerRow } from './deps';
-import { compareDecimal } from './deps';
+import type { MarketRow, TickerRow } from '../../../data';
+import { compareDecimal } from '../../../data/decimal';
 
 const absDecimal = (value: string | null): string | null => (value === null ? null : value.replace(/^-/, ''));
 const order = (a: string | null, b: string | null): number => compareDecimal(a, b) ?? 0;

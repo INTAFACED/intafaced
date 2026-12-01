@@ -23,7 +23,7 @@ export { DerivedTotalTag } from '../../money';
 export { groupActivity } from '../../money';
 export { detailHref } from '../../money';
 export type { HomeHolding, HomePortfolio } from '../../money';
-export { compareDecimal, dec, decOrNull, ratio, roundScaled, str, sub, toFixedString } from '../../../data/decimal';
+export { dec, decOrNull, ratio, roundScaled, str, sub, toFixedString } from '../../../data/decimal';
 
 export { isHiddenPath } from '../../../app/feature-registry';
 export { coinHref, defaultDeskPair } from '../../../app/navigation';
