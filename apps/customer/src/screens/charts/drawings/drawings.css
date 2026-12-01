@@ -104,11 +104,13 @@
   .dw-link {
     border: 0;
     background: none;
-    padding: 0;
     color: var(--if-accent-text);
     font: inherit;
     text-decoration: underline;
     cursor: pointer;
+    /* WCAG 2.5.8: a text button is at least 24px tall. Padding, not a minimum: the look resets the minimum
+       of a control inside a list item. */
+    padding: 0.25rem 0;
   }
   .dw-link:disabled {
     color: var(--if-fg-2);
