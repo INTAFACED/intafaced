@@ -3,6 +3,7 @@
 // holds a BTC-PERP long and a resting order, so the totals strip, the flatten hold and the position lines are all drawn.
 import { expect, test } from '@playwright/test';
 import { connectDemoWallet, LOADING, prepareDemoPage, startDemoNode } from '../../../../tests/demo-world/page.mjs';
+import { DEMO_NOW, demoAnswer } from '../../../../tests/demo-world/index.mjs';
 
 /** The least plot height that still reads as a chart: the kit's short canvas (templates.css, .lt-canvas-short, 12rem). */
 const LEAST_PLOT = 12 * 16;
@@ -147,8 +148,46 @@ test('desk at 390x844: the positions can be sorted by Size with a tap (a real po
   await expect(head.locator('.lt-arrow-down')).toHaveCount(1);
 });
 
+/**
+ * The figures a running venue publishes for the demo world's perpetuals, which its recording leaves unpublished: a mark,
+ * a funding rate (one paid each way) and open interest, each as wide as a live list shows them: the figures, not the
+ * headers, are what widen the table.
+ */
+const LIVE_FIGURES = {
+  'BTC-PERP': { mark: '59990', rate: '0.0000125', openInterest: '28412.53' },
+  'ETH-PERP': { mark: '3000', rate: '-0.0000125', openInterest: '612345.8' },
+};
+
+/** The demo world's markets answer with each perpetual's live figures filled in. */
+async function publishLiveFigures(page) {
+  await page.route(/\/api\/v1\/venue\/markets(\?|$)/, (route) => {
+    const r = route.request();
+    const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+    if (!answer) return route.fallback();
+    const markets = answer.json.value.map((m) => {
+      const live = LIVE_FIGURES[m.symbol];
+      if (!live) return m;
+      return {
+        ...m,
+        mark: { known: true, value: live.mark },
+        funding: {
+          known: true,
+          value: { rate: live.rate, intervalSeconds: 3600, nextFundingAt: new Date(DEMO_NOW + 3_600_000).toISOString() },
+        },
+        openInterest: { known: true, value: { size: live.openInterest, capSize: null } },
+      };
+    });
+    return route.fulfill({
+      status: answer.status,
+      contentType: 'application/json',
+      body: JSON.stringify({ ...answer.json, value: markets }),
+    });
+  });
+}
+
 // The markets column at a 1440x900 computer, as the desk opens, shows its headers whole: Market, Mark, Funding and
-// Open interest each lie inside the column's visible box with nothing scrolled, and no header's words are cut.
+// Open interest each lie inside the column's visible box with nothing scrolled, and no header's words are cut, with the
+// figures a running venue publishes in the rows, not only the demo world's unpublished dashes.
 test('desk at 1440x900: the markets column shows Market, Mark, Funding and Open interest whole', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepareDemoPage(page, {
@@ -156,6 +195,7 @@ test('desk at 1440x900: the markets column shows Market, Mark, Funding and Open 
     node: node.url,
     refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
   });
+  await publishLiveFigures(page);
   await page.goto('/trade/perps');
   await connectDemoWallet(page, { signedIn: true });
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
@@ -163,6 +203,9 @@ test('desk at 1440x900: the markets column shows Market, Mark, Funding and Open 
   const markets = page.getByTestId('venue-contract-list');
   const table = markets.getByRole('grid', { name: 'Markets' });
   await expect(table.getByRole('row').nth(1)).toBeVisible();
+  // The live figures are drawn: the widths below are measured with them in the rows.
+  await expect(table.getByRole('row').filter({ hasText: 'BTC-PERP' })).toContainText('59,990');
+  await expect(table.getByRole('row').filter({ hasText: 'ETH-PERP' })).toContainText('612345.8');
 
   const heads = await markets.evaluate((column) => {
     const region = column.querySelector('.lt-table-scroll') ?? column;
