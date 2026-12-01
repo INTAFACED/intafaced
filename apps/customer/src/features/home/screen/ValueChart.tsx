@@ -1,8 +1,8 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { AreaChart, Segmented, Skeleton } from '@intafaced/ui/lit/templates';
+import { AreaChart, Skeleton } from '@intafaced/ui/lit/templates';
 import { useValueOverTime } from '../../money';
 import { commandCopy } from './command-copy';
-import { HIDDEN_MASK } from '@intafaced/ui/lit';
+import { HIDDEN_MASK, Segmented } from '@intafaced/ui/lit';
 import { dec, fmtUsd } from './deps';
 
 /**

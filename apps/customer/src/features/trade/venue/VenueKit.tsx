@@ -1,8 +1,8 @@
 import { useVenueRead } from './shared-read';
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { EmailProofNotice } from '../../account';
-import { Button, Tag } from '@intafaced/ui/lit';
-import { Checkbox, Table, sortRows, type Column, type SortState, type SortType } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox, Tag } from '@intafaced/ui/lit';
+import { Table, sortRows, type Column, type SortState, type SortType } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
 import { WalletProvider, signWithSessionKey, useWallet } from '../../protocol';
 import {
@@ -784,10 +784,11 @@ export function OrdersTable({
                     cell: (o) =>
                       o.venueClientOrderId && (o.status === 'open' || o.status === 'partially_filled') ? (
                         <Checkbox
-                          label={<span className="lt-sr">{select.label(o.venueClientOrderId)}</span>}
                           checked={select.selected.has(o.venueClientOrderId)}
-                          onChange={() => select.onToggle(o.venueClientOrderId!)}
-                        />
+                          onCheckedChange={() => select.onToggle(o.venueClientOrderId!)}
+                        >
+                          <span className="lt-sr">{select.label(o.venueClientOrderId)}</span>
+                        </Checkbox>
                       ) : null,
                     cellMarks: () => ({ 'data-cell': 'select' }),
                   } satisfies Column<VenueOrder>,
