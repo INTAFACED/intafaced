@@ -9,6 +9,7 @@
 import * as React from 'react';
 import { Tooltip as TooltipPrimitive } from '@base-ui/react/tooltip';
 import { cn, popupMotion, tooltipSurface } from './cn.js';
+import { usePortalContainer } from './portal-container.js';
 
 /** Wrap the app once so neighbouring tooltips open instantly after the first. */
 export function TooltipProvider({ delay = 300, ...props }: TooltipPrimitive.Provider.Props) {
@@ -39,8 +40,9 @@ export function TooltipContent({
   children,
   ...props
 }: TooltipPrimitive.Popup.Props & Pick<TooltipPrimitive.Positioner.Props, 'side' | 'sideOffset' | 'align'>) {
+  const container = usePortalContainer();
   return (
-    <TooltipPrimitive.Portal>
+    <TooltipPrimitive.Portal container={container}>
       <TooltipPrimitive.Positioner
         side={side}
         sideOffset={sideOffset}

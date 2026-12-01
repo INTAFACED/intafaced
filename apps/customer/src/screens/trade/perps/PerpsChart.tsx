@@ -1,6 +1,6 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { ChartCandlestick, ChartSpline, Maximize2, PanelRightClose, PanelRightOpen, PenLine, ZoomIn, ZoomOut } from 'lucide-react';
-import { BookLadder, Button, ButtonLink, Menu, Segmented, StateBlock, TradeTape } from '@intafaced/ui/lit';
+import { BookLadder, Button, Menu, Segmented, StateBlock, TradeTape } from '@intafaced/ui/lit';
 import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
 import { displayAmount } from '../../../shared/money';
@@ -8,8 +8,11 @@ import { usePreferences } from '../../../shared/preferences';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import type { VenueMarket } from '../../../features/trade/venue-api';
-import type { ChartOrderHost } from '../../charts/chart-host';
-import { chartsHref } from '../../charts/workbench';
+import type { ChartHost } from '../../charts/chart-host';
+import { describeFeatureset } from '../../charts/featureset';
+import { useVenueChartMarkets } from '../../charts/venue-charts';
+import { ChartSourceContext, ENGINE_CHART_SOURCE } from '../chart/chart-source';
+import type { DeskMarket } from '../desk/market';
 import { CHART_INTERVALS, type ChartInterval } from '../chart/candles';
 import { PriceChart } from '../chart/PriceChart';
 import {
@@ -28,7 +31,28 @@ import { BOOK_ZOOM, CHART_RANGES, RANGE_READ, changeBetween, dayPnl, type ChartR
 import { perpsChartCopy } from './chart-copy';
 import { perpsCopy } from './copy';
 import { Panel, type PanelHead } from './Panel';
+import { DeskChartTools, PERP_DESK, type DeskChartMenu } from './DeskChartTools';
 import './chart.css';
+
+const NO_MARKETS: readonly DeskMarket[] = [];
+const NO_BARS: readonly never[] = [];
+
+/** The perp market as the chart workbench's parts name it: the venue's chart listing when it has one, else its own. */
+function deskMarketOf(market: VenueMarket, listed: readonly DeskMarket[]): DeskMarket {
+  return (
+    listed.find((one) => one.symbol === market.symbol) ?? {
+      symbol: market.symbol,
+      base: market.baseAsset,
+      quote: market.quoteAsset,
+      tickSize: market.tickSize,
+      lotSize: market.lotSize,
+      minAmount: null,
+      minCost: null,
+      open: false,
+      state: null,
+    }
+  );
+}
 
 /** The account's day P&L changes slowly: read it far less often than the book. */
 const HISTORY_POLL_MS = 30_000;
@@ -74,7 +98,12 @@ export function PerpsChart({
   const [picked, setPicked] = useState<ChartInterval>('15m');
   const [bookOpen, setBookOpen] = useState(bookStartsOpen);
   const bookId = useId();
-  const [host, setHost] = useState<ChartOrderHost | null>(null);
+  const menuId = useId();
+  const [host, setHost] = useState<ChartHost | null>(null);
+  const [menu, setMenu] = useState<DeskChartMenu | null>(null);
+  const chartMarkets = useVenueChartMarkets();
+  const source = chartMarkets.status === 'ready' ? chartMarkets.data : ENGINE_CHART_SOURCE;
+  const compareMarkets = chartMarkets.status === 'ready' ? chartMarkets.data.deskMarkets : NO_MARKETS;
   const symbol = market.symbol;
   const { interval, limit } = range ? RANGE_READ[range] : { interval: picked, limit: CANDLE_LIMIT };
   const candleKey = `venue-candles:${symbol}:${interval}${limit === CANDLE_LIMIT ? '' : `:${limit}`}`;
@@ -92,6 +121,7 @@ export function PerpsChart({
       high: t('H'),
       low: t('L'),
       close: t('C'),
+      volume: t('Candle volume'),
       change: t('Candle change'),
       chart: t('Chart of', { symbol }),
     }),
@@ -122,18 +152,26 @@ export function PerpsChart({
       <TestMark test={test} />
     </span>
   );
-  const workbench = chartsHref(symbol.replace('/', '-'), { interval });
+  const menuKey = (id: DeskChartMenu, label: string, icon: ReactNode) => (
+    <Button
+      tone="quiet"
+      size="sm"
+      aria-label={label}
+      title={label}
+      aria-expanded={menu === id}
+      aria-controls={`${menuId}-${id}`}
+      aria-haspopup="dialog"
+      data-testid={`perps-chart-${id}`}
+      onClick={() => setMenu((now) => (now === id ? null : id))}
+    >
+      {icon}
+    </Button>
+  );
   const tools = (
     <span className="pdc-tools">
-      <ButtonLink tone="quiet" size="sm" href={workbench} aria-label={t('Drawing tools')} title={t('Drawing tools')}>
-        <PenLine aria-hidden="true" />
-      </ButtonLink>
-      <ButtonLink tone="quiet" size="sm" href={workbench} aria-label={t('Indicators')} title={t('Indicators')}>
-        <ChartSpline aria-hidden="true" />
-      </ButtonLink>
-      <ButtonLink tone="quiet" size="sm" href={workbench} aria-label={t('Comparisons')} title={t('Comparisons')}>
-        <ChartCandlestick aria-hidden="true" />
-      </ButtonLink>
+      {menuKey('drawings', t('Drawing tools'), <PenLine aria-hidden="true" />)}
+      {menuKey('studies', t('Indicators'), <ChartSpline aria-hidden="true" />)}
+      {menuKey('compare', t('Comparisons'), <ChartCandlestick aria-hidden="true" />)}
       <Button
         tone="quiet"
         size="sm"
@@ -152,77 +190,97 @@ export function PerpsChart({
 
   return (
     <Panel name={name ?? p('Chart')} head={head} testId={testId} type="chart" figures={figures} tools={tools}>
-      <div className="pdc" data-book={bookOpen ? 'open' : 'closed'} data-market={symbol} data-testid="venue-market">
-        <div className="pdc-main" data-testid="venue-chart">
-          <ReadProblem failure={candles.failure ?? tape.failure} venueName={venueName} />
-          <div className="pdc-body">
-            {chart === null && candles.failure ? (
-              <StateBlock kind="empty" title={t('No chart from venue', { venue: venueName })} body={candles.failure.message} />
-            ) : chart === null ? (
-              <p className="lt-note" role="status">
-                {t('Reading the venue')}
-              </p>
-            ) : chart.length === 0 ? (
-              <StateBlock kind="empty" title={t('No trades in this period')} />
-            ) : (
-              <PriceChart
-                candles={chart}
-                mode="candles"
+      <ChartSourceContext.Provider value={source}>
+        <div
+          className="pdc"
+          data-book={bookOpen ? 'open' : 'closed'}
+          data-market={symbol}
+          data-testid="venue-market"
+          data-featureset={describeFeatureset(PERP_DESK)}
+        >
+          <div className="pdc-main" data-testid="venue-chart">
+            <ReadProblem failure={candles.failure ?? tape.failure} venueName={venueName} />
+            <div className="pdc-body">
+              {chart === null && candles.failure ? (
+                <StateBlock kind="empty" title={t('No chart from venue', { venue: venueName })} body={candles.failure.message} />
+              ) : chart === null ? (
+                <p className="lt-note" role="status">
+                  {t('Reading the venue')}
+                </p>
+              ) : chart.length === 0 ? (
+                <StateBlock kind="empty" title={t('No trades in this period')} />
+              ) : (
+                <PriceChart
+                  candles={chart}
+                  mode="candles"
+                  interval={interval}
+                  resetKey={`${symbol}:${interval}:${limit}`}
+                  tickSize={market.tickSize}
+                  orderLines={layers.lines}
+                  fills={[]}
+                  timeZone={zoneName(timeZone)}
+                  labels={labels}
+                  onHost={setHost}
+                  symbol={symbol}
+                />
+              )}
+              <DeskChartTools
+                idPrefix={menuId}
+                layer={head.layer}
+                host={chart !== null && chart.length > 0 ? host : null}
+                bars={chart ?? NO_BARS}
+                market={deskMarketOf(market, compareMarkets)}
+                markets={compareMarkets}
                 interval={interval}
-                resetKey={`${symbol}:${interval}:${limit}`}
-                tickSize={market.tickSize}
-                orderLines={layers.lines}
-                fills={[]}
-                timeZone={zoneName(timeZone)}
-                labels={labels}
-                onHost={setHost}
+                open={menu}
+                onClose={() => setMenu(null)}
               />
-            )}
-          </div>
-          {layers.orders?.(chart !== null && chart.length > 0 ? host : null)}
-          <div className="pdc-foot" data-testid="perps-chart-foot">
-            <Segmented
-              label={t('Ranges')}
-              value={range ?? ('' as ChartRange)}
-              onChange={(next) => setRange(next)}
-              options={CHART_RANGES.map((id) => ({ value: id, label: id, name: t(`Range ${id}`) }))}
-              marks={{ 'data-testid': 'perps-chart-ranges' }}
-            />
-            <span className="pdc-interval">
-              <span className="pdc-interval-word">{t('Interval')}</span>
-              <Menu
+            </div>
+            {layers.orders?.(chart !== null && chart.length > 0 ? host : null)}
+            <div className="pdc-foot" data-testid="perps-chart-foot">
+              <Segmented
+                label={t('Ranges')}
+                value={range ?? ('' as ChartRange)}
+                onChange={(next) => setRange(next)}
+                options={CHART_RANGES.map((id) => ({ value: id, label: id, name: t(`Range ${id}`) }))}
+                marks={{ 'data-testid': 'perps-chart-ranges' }}
+              />
+              <span className="pdc-interval">
+                <span className="pdc-interval-word">{t('Interval')}</span>
+                <Menu
+                  size="sm"
+                  align="start"
+                  label={intervalLabel(interval)}
+                  triggerLabel={t('Interval menu', { interval: intervalLabel(interval) })}
+                  testId="perps-chart-interval"
+                  container={head.layer}
+                  items={CHART_INTERVALS.map((id) => ({
+                    key: id,
+                    label: intervalLabel(id),
+                    testId: `perps-chart-interval-${id}`,
+                    onSelect: () => {
+                      setRange(null);
+                      setPicked(id);
+                    },
+                  }))}
+                />
+              </span>
+              <Button
+                tone="quiet"
                 size="sm"
-                align="start"
-                label={intervalLabel(interval)}
-                triggerLabel={t('Interval menu', { interval: intervalLabel(interval) })}
-                testId="perps-chart-interval"
-                container={head.layer}
-                items={CHART_INTERVALS.map((id) => ({
-                  key: id,
-                  label: intervalLabel(id),
-                  testId: `perps-chart-interval-${id}`,
-                  onSelect: () => {
-                    setRange(null);
-                    setPicked(id);
-                  },
-                }))}
-              />
-            </span>
-            <Button
-              tone="quiet"
-              size="sm"
-              className="pdc-autoscale"
-              title={t('Auto-scale name')}
-              disabled={host === null}
-              data-testid="perps-chart-autoscale"
-              onClick={() => host?.chart.applyOptions({ rightPriceScale: { autoScale: true } })}
-            >
-              <Maximize2 aria-hidden="true" /> {t('Auto-scale')}
-            </Button>
+                className="pdc-autoscale"
+                title={t('Auto-scale name')}
+                disabled={host === null}
+                data-testid="perps-chart-autoscale"
+                onClick={() => host?.chart.applyOptions({ rightPriceScale: { autoScale: true } })}
+              >
+                <Maximize2 aria-hidden="true" /> {t('Auto-scale')}
+              </Button>
+            </div>
           </div>
+          <BookColumn id={bookId} market={market} venueName={venueName} layers={layers} hidden={!bookOpen} />
         </div>
-        <BookColumn id={bookId} market={market} venueName={venueName} layers={layers} hidden={!bookOpen} />
-      </div>
+      </ChartSourceContext.Provider>
     </Panel>
   );
 }

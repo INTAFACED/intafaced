@@ -147,6 +147,7 @@ export function VenueMarketPanel({
       high: d('H'),
       low: d('L'),
       close: d('C'),
+      volume: d('Vol'),
       change: d('Change'),
       chart: d('Chart of {pair}', { pair: market.symbol }),
     }),

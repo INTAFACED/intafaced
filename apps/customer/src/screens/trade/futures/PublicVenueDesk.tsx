@@ -104,6 +104,7 @@ function VenueChart({ market }: { market: VenueMarketState }) {
       high: t('H'),
       low: t('L'),
       close: t('C'),
+      volume: t('Vol'),
       change: t('Change'),
       chart: t('Chart of contract', { contract: market.symbol }),
     }),

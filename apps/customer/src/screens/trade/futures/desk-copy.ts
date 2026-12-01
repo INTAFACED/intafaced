@@ -93,6 +93,7 @@ export const deskCopy = defineCopy('trade.futures.desk', {
   L: 'L',
   C: 'C',
   Change: 'Change',
+  Vol: 'Vol',
 
   // Risk summary
   'Risk summary': 'Risk',
