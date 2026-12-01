@@ -443,7 +443,9 @@ describe('/trade/perps, the new perp desk', () => {
     const css = readFileSync(join(process.cwd(), '../../packages/ui/src/lit/lit.css'), 'utf8');
     const scope = css.slice(css.indexOf("[data-palette='lime-a'] {"));
     expect(scope.slice(0, scope.indexOf('}'))).toMatch(/--lit-primary-bg: #a6d94e;/i);
-  }, 20_000);
+    // The sweep presses about 95 buttons, each a render of the whole desk: about 2 s alone, 5.9 s on a busy CI runner
+    // where 5 s cut it short, 9.6 s on one core shared with two busy loops. 30 s is three times the worst seen; it presses every button still.
+  }, 30_000);
 
   it('gates on the venue door as /trade/futures: a skeleton while it is read, an honest refusal when it is off', () => {
     mockState.mode = { mode: 'checking' };
