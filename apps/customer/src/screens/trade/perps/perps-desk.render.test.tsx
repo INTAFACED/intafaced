@@ -329,6 +329,27 @@ describe('/trade/perps, the new perp desk', () => {
     expect(frame.style.gridTemplateColumns).toBe(before);
   });
 
+  it('fits the window: its height leaves out the space the page keeps below the frame, so the page never scrolls', () => {
+    // At 1440×900 the frame starts 126px down and the desk template keeps its 24px gutter under it, inside the app's main.
+    const TOP = 126;
+    const GUTTER = 24;
+    const box = (top: number, bottom: number) =>
+      ({ top, bottom, left: 0, right: 1440, width: 1440, height: bottom - top, x: 0, y: top }) as DOMRect;
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.tagName === 'MAIN') return box(0, 900 + GUTTER);
+      if (this.querySelector(':scope > [data-testid="perps-frame"]')) return box(TOP, 900);
+      return box(0, 0);
+    });
+    render(<main>{perps()}</main>);
+    const room = host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!.parentElement!;
+    // The room's height is the window less where it starts and less what the page keeps below it.
+    expect(room.style.getPropertyValue('--pd-top')).toBe(`${TOP}px`);
+    expect(room.style.getPropertyValue('--pd-below')).toBe(`${GUTTER}px`);
+    const css = readFileSync(join(process.cwd(), 'src/screens/trade/perps/perps.css'), 'utf8');
+    expect(css).toMatch(/block-size: calc\(100dvh - var\(--pd-top, 0rem\) - var\(--pd-below, 0rem\)\);/);
+    rect.mockRestore();
+  });
+
   it('keeps Lime A on every dialog and popover opened from the desk', () => {
     render(perps());
     const opened = new Map<Element, boolean>();
