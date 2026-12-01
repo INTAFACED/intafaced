@@ -7,11 +7,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
 import { parseAmount } from '@intafaced/ledger-client';
-import type { LedgerClient } from '@intafaced/ledger-client';
 import { TradeService, type PlaceOrderInput } from '../spot/trade-service.js';
 import type { MatchingClient } from '../spot/matching-client.js';
 import { StubPerks, principalFor } from '../spot/testing.js';
 import { SYSTEM_OVERLOAD, assertAdmittedUnderOverload } from './overload.js';
+import type { TradeLedger } from '../trade-ledger.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const PAST_DOOR = 'past the overload door: a dependency was touched';
@@ -44,7 +44,7 @@ describe('TRD-0324 overload binds every order kind', () => {
     touched = [];
     trade = new TradeService(
       recording(touched, 'sql'),
-      recording(touched, 'ledger') as LedgerClient,
+      recording(touched, 'ledger') as TradeLedger,
       recording(touched, 'matching') as MatchingClient,
       new StubPerks(),
       new MemoryEventBus('svc-trade'),

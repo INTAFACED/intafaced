@@ -391,6 +391,10 @@ maker's seed book (`mm/seed-market.ts`: `marketMakerOrderHold`, and `marketMaker
 Their deps take a `RecipePoster` (`OtcLedger`, `SeedMarketDeps`, `CancelSeedDeps`, `MmSeedJobsDeps`), so a raw post
 does not compile there. The keys are the recipes' own: `order.hold.mm:<orderId>`, `order.hold:<orderId>`,
 `order.release.mm:<orderId>:<sequence>`, `trade.fill.mm-maker:<fillId>`.
+Convert settle (`convert/settle.ts`) names the same four and `orderHoldRelease` there: the customer's hold, then the
+house's, then the fill; a house shortfall releases the customer's hold under `order.release:<orderId>:0`. It takes a
+`ConvertLedger` (the door and `getTxByKey`), and `TradeService` takes the whole `TradeLedger` (`trade-ledger.ts`), so a
+raw post does not compile in `convert/`.
 
 ### Seed / mm honesty (Spec SD-2…SD-4)
 

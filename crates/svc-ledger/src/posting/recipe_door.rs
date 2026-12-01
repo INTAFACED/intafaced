@@ -25,7 +25,8 @@
 //! and `builder-fee.ts`'s `builderFeeEarn` and `builderFeeReceive` and `own-funds.ts`'s `ownFundsMove` (svc-trade's
 //! builder fees and own-funds sweep), and `fee-share-owed.ts`'s `feeShareBudgetFund` and `feeShareOwe` (svc-trade's copy
 //! fee share on a venue copy), and `recipes/index.ts`'s `orderHold`, `marketMakerOrderHold`,
-//! `marketMakerOrderHoldRelease` and `marketMakerMakerFill` (svc-trade's house-maker quotes: OTC and the seed book),
+//! `marketMakerOrderHoldRelease` and `marketMakerMakerFill` (svc-trade's house-maker quotes: OTC and the seed book) and
+//! `orderHoldRelease` (Convert's release of the customer's hold when the house cannot cover its side),
 //! held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
 //! caller).
 
@@ -41,7 +42,7 @@ use crate::posting::Posting;
 use crate::posting::gate::{Caller, grant_for};
 
 /// `POST_RECIPE_NAMES`: the recipes the door posts, in the record's order.
-pub const NAMES: [&str; 60] = [
+pub const NAMES: [&str; 61] = [
     "academyPurchase",
     "academyPurchaseRefund",
     "feeCharge",
@@ -99,6 +100,7 @@ pub const NAMES: [&str; 60] = [
     "feeShareBudgetFund",
     "feeShareOwe",
     "orderHold",
+    "orderHoldRelease",
     "marketMakerOrderHold",
     "marketMakerOrderHoldRelease",
     "marketMakerMakerFill",
@@ -358,7 +360,7 @@ fn build(named: &str, input: &Json) -> Result<Request, String> {
         }
         "builderFeeEarn" | "builderFeeReceive" => return builder_fee(named, input),
         "ownFundsMove" => return own_funds_move(input),
-        "orderHold" => return order_hold(input),
+        "orderHold" | "orderHoldRelease" => return order_hold(named, input),
         "marketMakerOrderHold" | "marketMakerOrderHoldRelease" => {
             return market_maker_order_hold(named, input);
         }
@@ -2971,27 +2973,44 @@ fn market_maker_order_hold_account(asset_id: &str, order_id: &str) -> Json {
     )
 }
 
-/// `orderHold`: the customer's available into the hold for one order, keyed `order.hold:<orderId>`. The record took the
-/// order and user ids as lowercase UUIDs, so only the amount remains for the recipe to refuse.
-fn order_hold(input: &Json) -> Result<Request, String> {
+/// `orderHold` (the customer's available into the hold for one order, keyed `order.hold:<orderId>`) and
+/// `orderHoldRelease` (back out, keyed `order.release:<orderId>:<sequence>`). The record took the order and user ids as
+/// lowercase UUIDs, so only the amount remains for the recipe to refuse.
+fn order_hold(named: &str, input: &Json) -> Result<Request, String> {
     let amount = parse_amount(field(input, "amount"))?;
-    require_positive("order hold amount", amount)?;
+    let release = named == "orderHoldRelease";
+    require_positive(
+        if release {
+            "order release amount"
+        } else {
+            "order hold amount"
+        },
+        amount,
+    )?;
     let order_id = field(input, "orderId");
     let user_id = field(input, "userId");
     let asset_id = field(input, "assetId");
+    let meta = vec![("orderId".to_owned(), Json::str(order_id))];
+    let customer = available("user", user_id, asset_id);
+    let hold = order_hold_account(user_id, asset_id, order_id);
+    if release {
+        return Ok(Request {
+            idempotency_key: format!(
+                "order.release:{order_id}:{}",
+                count(input, "sequence").compact()
+            ),
+            module: "trade".to_owned(),
+            reason: "order.hold.released".to_owned(),
+            meta,
+            entries: vec![leg(hold, "credit", amount), leg(customer, "debit", amount)],
+        });
+    }
     Ok(Request {
         idempotency_key: format!("order.hold:{order_id}"),
         module: "trade".to_owned(),
         reason: "order.hold".to_owned(),
-        meta: vec![("orderId".to_owned(), Json::str(order_id))],
-        entries: vec![
-            leg(available("user", user_id, asset_id), "credit", amount),
-            leg(
-                order_hold_account(user_id, asset_id, order_id),
-                "debit",
-                amount,
-            ),
-        ],
+        meta,
+        entries: vec![leg(customer, "credit", amount), leg(hold, "debit", amount)],
     })
 }
 

@@ -18,6 +18,7 @@ import { TradeService, readyTestAdmission } from '../controls/test-admission.js'
 import { TradingControlError, type TradingAdmissionPort } from '../controls/trading-controls.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from '../spot/testing.js';
 import type { Market } from '../spot/types.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -56,7 +57,7 @@ describe('standing-instruction convert (PG-hard)', () => {
   const fillPosts = () => ledger.journal().filter((tx) => tx.reason === 'trade.fill.mm_maker');
 
   function service(standingInstructionsEnabled: boolean | undefined) {
-    return new TradeService(db.sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    return new TradeService(db.sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
       convertEnabled: true,
