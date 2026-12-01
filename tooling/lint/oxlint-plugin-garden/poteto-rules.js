@@ -57,7 +57,8 @@ const noEffectInProduct = {
           node: c,
           message:
             `${name} in product code: ${fix}; compute a value from props or state during render; reset state with a \`key\`; ` +
-            `do an action in its event handler. Something outside React kept in step (a listener, a timer, a focus) ${keep}`,
+            `do an action in its event handler. Something outside React kept in step (a listener, a timer, a focus) ${keep}. ` +
+            'Site by site: tooling/lint/effects/RECIPE.md',
         });
       },
     };
