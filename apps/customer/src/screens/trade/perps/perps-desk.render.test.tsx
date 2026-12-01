@@ -439,7 +439,7 @@ describe('/trade/perps, the new perp desk', () => {
     const css = readFileSync(join(process.cwd(), '../../packages/ui/src/lit/lit.css'), 'utf8');
     const scope = css.slice(css.indexOf("[data-palette='lime-a'] {"));
     expect(scope.slice(0, scope.indexOf('}'))).toMatch(/--lit-primary-bg: #a6d94e;/i);
-  });
+  }, 20_000); // The sweep presses every button on the desk (layout tabs, preset cards, sortable tables): seconds, not one.
 
   it('gates on the venue door as /trade/futures: a skeleton while it is read, an honest refusal when it is off', () => {
     mockState.mode = { mode: 'checking' };
@@ -671,5 +671,132 @@ describe("/trade/perps's layouts", () => {
     act(() => first.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
     expect(panelMarket('perps-chart')).toBe('ETH-PERP');
     expect(panelMarket('perps-ticket')).toBe('SOL-PERP');
+  });
+});
+
+// ---- The tabs under the chart in the redesign's tables
+
+const blotter = () => host.querySelector<HTMLElement>('[data-testid="perps-blotter"] [data-testid="venue-blotter"]')!;
+const tabTo = (name: string) =>
+  act(() => [...blotter().querySelectorAll<HTMLButtonElement>('.lit-segmented > button')].find((b) => b.textContent === name)!.click());
+const rowOrder = (scope: Element) => [...scope.querySelectorAll('tbody tr[data-symbol]')].map((r) => r.getAttribute('data-symbol'));
+const ETH_SHORT: VenuePosition = {
+  symbol: 'ETH-PERP',
+  side: 'short',
+  size: '2',
+  entryPrice: '3000',
+  markPrice: '3010',
+  unrealisedPnl: '-20',
+  marginMode: 'isolated',
+  margin: '600',
+  leverageBps: 100000,
+  liquidationPrice: { known: false },
+  maintenanceMargin: { known: false },
+};
+
+describe('/trade/perps, the positions, orders and history tabs under the chart', () => {
+  it('sorts the positions by a header, money compared as decimals, with the arrow on the sorted header', () => {
+    mockState.positions = [...mockState.positions, ETH_SHORT];
+    render(perps());
+    const positions = blotter().querySelector('[data-testid="venue-positions"]')!;
+    expect(rowOrder(positions)).toEqual(['BTC-PERP', 'ETH-PERP']);
+    const head = () => [...positions.querySelectorAll('th')].find((th) => th.textContent?.startsWith('Unrealised'))!;
+    expect(head().getAttribute('aria-sort')).toBe('none');
+    // A figure sorts largest first, then flips: -20 below 500, never compared as text ("-20" < "500" either way, so the
+    // size column, "0.5" against "2", is checked too).
+    act(() => head().querySelector('button')!.click());
+    expect(head().getAttribute('aria-sort')).toBe('descending');
+    expect(head().querySelector('.lt-arrow-down')).not.toBeNull();
+    expect(rowOrder(positions)).toEqual(['BTC-PERP', 'ETH-PERP']);
+    act(() => head().querySelector('button')!.click());
+    expect(head().getAttribute('aria-sort')).toBe('ascending');
+    expect(rowOrder(positions)).toEqual(['ETH-PERP', 'BTC-PERP']);
+    const size = [...positions.querySelectorAll('th')].find((th) => th.textContent?.startsWith('Size'))!;
+    act(() => size.querySelector('button')!.click());
+    expect(rowOrder(positions)).toEqual(['ETH-PERP', 'BTC-PERP']);
+    // The row's actions stay on the row it belongs to.
+    expect(positions.querySelector('tr[data-symbol="ETH-PERP"] [aria-label*="ETH-PERP"]')).not.toBeNull();
+  });
+
+  it('draws each side in the market’s up or down colour, with its word', () => {
+    mockState.positions = [...mockState.positions, ETH_SHORT];
+    render(perps());
+    const side = (symbol: string) => blotter().querySelector(`tr[data-symbol="${symbol}"] td[data-side]`)!;
+    expect(side('BTC-PERP').getAttribute('data-side')).toBe('long');
+    expect(side('ETH-PERP').getAttribute('data-side')).toBe('short');
+    expect(side('BTC-PERP').textContent).not.toBe('');
+    const css = readFileSync(join(process.cwd(), 'src/screens/trade/perps/blotter.css'), 'utf8');
+    expect(css).toMatch(/td\[data-side='long'\],\s*\.pd-blotter td\[data-side='buy'\] \{\s*color: var\(--lit-up-text\);/);
+    expect(css).toMatch(/td\[data-side='short'\],\s*\.pd-blotter td\[data-side='sell'\] \{\s*color: var\(--lit-down-text\);/);
+  });
+
+  it('sorts the orders and shows a cancelled order as an outlined chip', () => {
+    mockState.orders = [
+      ...mockState.orders,
+      { ...mockState.orders[0]!, venueOrderId: '8', venueClientOrderId: '0xdef', price: '9000.5', status: 'canceled' } as VenueOrder,
+    ];
+    render(perps());
+    tabTo('Open orders');
+    const orders = blotter().querySelector('[data-testid="venue-open-orders"]')!;
+    const ids = () => [...orders.querySelectorAll('tbody tr[data-client-order-id]')].map((r) => r.getAttribute('data-client-order-id'));
+    expect(ids()).toEqual(['0xabc', '0xdef']);
+    const price = [...orders.querySelectorAll('th')].find((th) => th.textContent?.startsWith('Price'))!;
+    act(() => price.querySelector('button')!.click());
+    act(() => price.querySelector('button')!.click());
+    // Ascending: 9000.5 before 55000 (as decimals; as text "55000" would come first).
+    expect(ids()).toEqual(['0xdef', '0xabc']);
+    const chip = orders.querySelector('tr[data-client-order-id="0xdef"] td[data-cell="status"][data-status="canceled"] > bdi');
+    expect(chip?.textContent).not.toBe('');
+    expect(orders.querySelector('tr[data-client-order-id="0xabc"] td[data-status="open"]')).not.toBeNull();
+    const css = readFileSync(join(process.cwd(), 'src/screens/trade/perps/blotter.css'), 'utf8');
+    expect(css).toMatch(
+      /\.pd-blotter td\[data-status='canceled'\] > bdi \{[^}]*border: 1px solid var\(--lit-line-strong\);[^}]*border-radius: 999rem;/,
+    );
+  });
+
+  it('shows an empty tab as one icon, one sentence and one small key that takes the person to the ticket', () => {
+    mockState.positions = [];
+    mockState.orders = [];
+    render(perps());
+    const empties: Array<[string, string, string]> = [
+      ['Positions', 'positions', 'No open position on the venue.'],
+      ['Open orders', 'orders', 'No open orders on the venue.'],
+      ['History', 'history', 'No fills on the venue.'],
+    ];
+    for (const [tab, kind, sentence] of empties) {
+      tabTo(tab);
+      const empty = blotter().querySelector(`[data-testid="perps-empty-${kind}"]`)!;
+      expect(empty, kind).not.toBeNull();
+      expect(empty.querySelectorAll('svg')).toHaveLength(1);
+      expect(empty.querySelector('p')?.textContent).toBe(sentence);
+      const key = empty.querySelectorAll('button');
+      expect(key).toHaveLength(1);
+      expect(key[0]!.textContent).toBe('Trade BTC');
+      (document.activeElement as HTMLElement | null)?.blur();
+      act(() => key[0]!.click());
+      expect(document.activeElement?.closest('[data-testid="perps-ticket"]'), kind).not.toBeNull();
+    }
+  });
+
+  it('keeps the totals strip with the 0.65 s flatten hold at the top', () => {
+    render(perps());
+    const totals = host.querySelector('[data-testid="perps-totals"]')!;
+    expect(totals.querySelector('[data-testid="venue-flatten"]')).not.toBeNull();
+    const frame = host.querySelector('[data-testid="perps-frame"]')!;
+    expect(totals.compareDocumentPosition(frame) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('leaves today’s /trade/futures desk as it is: no sort keys, no desk empty state', () => {
+    mockState.positions = [];
+    render(today());
+    const today_ = host.querySelector('[data-testid="venue-blotter"]')!;
+    expect(today_.classList.contains('pd-blotter')).toBe(false);
+    expect(today_.querySelector('[data-testid^="perps-empty"]')).toBeNull();
+    expect(today_.querySelector('[data-testid="venue-positions"] .lt-quiet')?.textContent).toBe('No open position on the venue.');
+    act(() => root!.unmount());
+    mockState.positions = [ETH_SHORT];
+    root = createRoot(host);
+    act(() => root!.render(today()));
+    expect(host.querySelector('[data-testid="venue-positions"] .lt-sort')).toBeNull();
   });
 });
