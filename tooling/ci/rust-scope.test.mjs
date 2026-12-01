@@ -1,0 +1,89 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { crateGraph, scopeArgs } from './rust-scope.mjs';
+import { rustScope } from './ci-affected.mjs';
+
+// The workspace's shape on 2 Dec 2026: every crate depends on service-kit, service-kit on the vendored tiny_http, and
+// svc-ledger's tests on svc-agents and svc-bank (dev-dependencies).
+const metadata = {
+  workspace_root: '/w',
+  workspace_members: ['kit', 'bank', 'agents', 'ledger', 'tax'],
+  packages: [
+    {
+      id: 'kit',
+      name: 'service-kit',
+      manifest_path: '/w/crates/service-kit/Cargo.toml',
+      dependencies: [{ name: 'tiny_http', path: '/w/crates/vendor/tiny_http' }, { name: 'serde' }],
+    },
+    {
+      id: 'bank',
+      name: 'svc-bank',
+      manifest_path: '/w/crates/svc-bank/Cargo.toml',
+      dependencies: [{ name: 'service-kit', path: '/w/crates/service-kit' }],
+    },
+    {
+      id: 'agents',
+      name: 'svc-agents',
+      manifest_path: '/w/crates/svc-agents/Cargo.toml',
+      dependencies: [{ name: 'service-kit', path: '/w/crates/service-kit' }],
+    },
+    {
+      id: 'ledger',
+      name: 'svc-ledger',
+      manifest_path: '/w/crates/svc-ledger/Cargo.toml',
+      dependencies: [
+        { name: 'service-kit', path: '/w/crates/service-kit' },
+        { name: 'svc-bank', path: '/w/crates/svc-bank', kind: 'dev' },
+        { name: 'svc-agents', path: '/w/crates/svc-agents', kind: 'dev' },
+      ],
+    },
+    {
+      id: 'tax',
+      name: 'svc-tax',
+      manifest_path: '/w/crates/svc-tax/Cargo.toml',
+      dependencies: [{ name: 'service-kit', path: '/w/crates/service-kit' }],
+    },
+  ],
+};
+const graph = crateGraph(metadata);
+const args = (files) =>
+  scopeArgs(rustScope(files, { crates: ['service-kit', 'svc-bank', 'svc-agents', 'svc-ledger', 'svc-tax'] }), graph).join(' ');
+
+test('a change to one crate builds and tests it and every crate that depends on it', () => {
+  assert.equal(args(['crates/svc-tax/src/lib.rs']), '-p svc-tax');
+  assert.equal(args(['crates/svc-bank/src/lib.rs']), '-p svc-bank -p svc-ledger', 'a dev-dependency counts: its tests run against it');
+  assert.equal(args(['crates/svc-ledger/tests/it.rs', 'crates/svc-tax/Cargo.toml']), '-p svc-ledger -p svc-tax');
+  assert.equal(
+    args(['crates/svc-bank/src/lib.rs', 'docs/x.md', 'apps/customer/src/a.ts']),
+    '-p svc-bank -p svc-ledger',
+    'a change that reaches no Rust adds nothing',
+  );
+});
+
+test('service-kit, the lock file, the workspace config and anything outside a crate run the whole workspace', () => {
+  for (const file of [
+    'crates/service-kit/src/lib.rs',
+    'crates/vendor/tiny_http/src/lib.rs',
+    'Cargo.lock',
+    'Cargo.toml',
+    'rust-toolchain.toml',
+    'clippy.toml',
+    '.cargo/config.toml',
+    'services/svc-bank/src/a.ts',
+    'packages/contracts/procedures/svc-tax.schema.json',
+    'docker-compose.apps.yml',
+    '.github/workflows/ci.yml',
+    'package.json',
+    'tooling/ci/clock-ahead.sh',
+    'crates/README.md',
+  ])
+    assert.equal(args(['crates/svc-tax/src/lib.rs', file]), '--workspace', file);
+  assert.equal(rustScope(['crates/svc-tax/src/lib.rs'], { forceFull: true }), 'workspace', 'a run-everything run');
+});
+
+test('a change that reaches no Rust names no crate, and the expansion never narrows to nothing', () => {
+  assert.equal(rustScope(['docs/x.md', 'apps/customer/src/a.ts']), '');
+  assert.deepEqual(scopeArgs('', graph), ['--workspace']);
+  assert.deepEqual(scopeArgs('crates/svc-gone', graph), ['--workspace'], 'a folder the graph does not know');
+  assert.deepEqual(scopeArgs('crates/vendor/tiny_http', graph), ['--workspace'], 'every crate depends on it');
+});

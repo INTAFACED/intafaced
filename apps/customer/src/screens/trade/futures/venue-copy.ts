@@ -76,6 +76,8 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Line stop': 'Stop {result}',
   'Line target': 'Target {result}',
   'Line liquidation': 'Liquidation, est.',
+  'Line order buy': 'Buy {size}',
+  'Line order sell': 'Sell {size}',
   Flatten: 'Flatten everything',
   Flattening: 'Flattening…',
   'Flatten how':
@@ -245,4 +247,6 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Settlement time': 'When',
   side_long: 'Long',
   side_short: 'Short',
+  'Ladder price no limit':
+    '{venue} takes no limit order on {symbol}, so the price {price} picked on the book was not used. Nothing was sent.',
 });
