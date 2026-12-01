@@ -3297,13 +3297,92 @@
       ],
       "catchall": "strict"
     },
+    { "t": "literal", "values": ["futuresMarginLock"] },
+    {
+      "t": "object",
+      "shape": [
+        ["positionId", 514],
+        ["userId", 274],
+        ["assetId", 425],
+        ["amount", 277]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 736],
+        ["input", 737]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["futuresMarginAdd"] },
+    {
+      "t": "object",
+      "shape": [
+        ["positionId", 514],
+        ["userId", 274],
+        ["assetId", 425],
+        ["amount", 277],
+        ["sequence", 424]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 739],
+        ["input", 740]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["futuresOrderMarginHold"] },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 742],
+        ["input", 703]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["futuresOrderMarginRelease"] },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 744],
+        ["input", 718]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["futuresOrderMarginApply"] },
+    {
+      "t": "object",
+      "shape": [
+        ["orderId", 274],
+        ["userId", 274],
+        ["assetId", 425],
+        ["positionId", 514],
+        ["fillId", 728],
+        ["amount", 277],
+        ["fee", 733]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 746],
+        ["input", 747]
+      ],
+      "catchall": "strict"
+    },
     {
       "t": "dunion",
       "disc": "recipe",
       "options": [
         270, 287, 290, 298, 304, 435, 439, 442, 445, 451, 453, 456, 462, 465, 467, 470, 473, 476, 483, 486, 489, 491, 494, 500, 504, 507,
         509, 511, 626, 596, 599, 608, 611, 615, 617, 620, 623, 630, 632, 634, 639, 647, 650, 653, 656, 660, 663, 666, 669, 673, 676, 680,
-        683, 690, 693, 701, 704, 719, 707, 710, 716, 722, 726, 730, 735
+        683, 690, 693, 701, 704, 719, 707, 710, 716, 722, 726, 730, 735, 738, 741, 743, 745, 748
       ]
     }
   ],
@@ -3343,7 +3422,7 @@
     "transactionsExist": 259,
     "reconciliationEvaluations": 262,
     "restoreWatermark": 268,
-    "postRecipe": 736,
+    "postRecipe": 749,
     "controlRun": 520,
     "evaluationFeed": 544,
     "postRecipeReply": 448,
