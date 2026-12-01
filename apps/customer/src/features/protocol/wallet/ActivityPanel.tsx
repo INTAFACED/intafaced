@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react';
 import { formatUnits } from 'viem';
 import type { ProtocolReplacement } from '@intafaced/contracts/protocol-wallet-tx';
-import { Button, Tag } from '@intafaced/ui/lit';
-import { Checkbox } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox, Tag } from '@intafaced/ui/lit';
 import { DataTable, Dialog, EmptyState, Panel } from '../volt/parts';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
@@ -302,8 +301,12 @@ export function ActivityPanel() {
       <Panel title={tw('section_activity')}>
         {wallet.status !== 'connected' && <p className="lt-hint">{tw('needsWallet')}</p>}
         <div className="lt-actions" data-activity-filters>
-          <Checkbox label={t('activityShowFailed')} checked={showFailed} onChange={(event) => setShowFailed(event.target.checked)} />
-          <Checkbox label={t('activityShowSpam')} checked={showSpam} onChange={(event) => setShowSpam(event.target.checked)} />
+          <Checkbox checked={showFailed} onCheckedChange={(checked) => setShowFailed(checked)}>
+            {t('activityShowFailed')}
+          </Checkbox>
+          <Checkbox checked={showSpam} onCheckedChange={(checked) => setShowSpam(checked)}>
+            {t('activityShowSpam')}
+          </Checkbox>
           <span data-testid="activity-count" aria-live="polite">
             {t('activityShown', { count: String(visible.length) })}
           </span>

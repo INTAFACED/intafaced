@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ButtonLink, MarketTable, PanelHead, Surface, type MarketRow } from '@intafaced/ui/lit';
-import { Segmented } from '@intafaced/ui/lit/templates';
+import { ButtonLink, MarketTable, PanelHead, Segmented, Surface, type MarketRow } from '@intafaced/ui/lit';
 import { assetName, homeCopy } from './copy';
 import { commandCopy } from './command-copy';
 import { priceText, type Tickers } from './MarketsSection';
