@@ -139,9 +139,6 @@
     "services/svc-trade/src/futures/funding-recon.ts": ["*"],
     "services/svc-trade/src/futures/funding-settlement.ts": ["futuresFundingPay"],
     "services/svc-trade/src/futures/insurance-bound.ts": ["futuresRealizeLoss"],
-    "services/svc-trade/src/futures/liquidation-planner.ts": ["futuresMarginRelease", "futuresRealizeLoss"],
-    "services/svc-trade/src/futures/liquidation-tick.ts": ["futuresRealizeLoss"],
-    "services/svc-trade/src/futures/maintenance-ladder.ts": ["futuresMarginRelease", "futuresRealizeLoss"],
     "services/svc-trade/src/futures/margin-recipe-calls.ts": [
       "futuresMarginAdd",
       "futuresMarginLock",

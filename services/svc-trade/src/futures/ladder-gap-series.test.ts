@@ -35,6 +35,7 @@ import { memoryAcceptedMarkStore } from './accepted-mark.js';
 import { sideDepthNotional } from './mark-from-depth.js';
 import type { FuturesLadderPolicy } from './maintenance-ladder.js';
 import { INSURANCE_UNDERFUNDED } from './insurance-bound.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 
@@ -178,7 +179,7 @@ describe('gap-series liquidation proof (DIRECTION §1 MVP items 4 and 5)', () =>
         closer: live.closer,
         attempts,
         acceptedMarks,
-        ledger,
+        ledger: tradeLedgerOver(ledger),
         now: () => at,
         ladder: { depth: deepBook, reducer: live.reducer, policy: POLICY },
       });
@@ -231,7 +232,7 @@ describe('gap-series liquidation proof (DIRECTION §1 MVP items 4 and 5)', () =>
         closer: live.closer,
         attempts,
         acceptedMarks,
-        ledger,
+        ledger: tradeLedgerOver(ledger),
         now: () => at,
         ladder: { depth: deepBook, reducer: live.reducer, policy: POLICY },
       });
@@ -252,7 +253,7 @@ describe('gap-series liquidation proof (DIRECTION §1 MVP items 4 and 5)', () =>
       closer: live.closer,
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       ladder: {
         depth: {
           async depthNotional() {
@@ -278,7 +279,7 @@ describe('gap-series liquidation proof (DIRECTION §1 MVP items 4 and 5)', () =>
       closer: live.closer,
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
     });
 
     // Mark 94 / entry 100 / margin 100: equity is still positive. Missing
@@ -313,7 +314,7 @@ describe('gap-series liquidation proof (DIRECTION §1 MVP items 4 and 5)', () =>
         closer: live.closer,
         attempts,
         acceptedMarks,
-        ledger,
+        ledger: tradeLedgerOver(ledger),
         now: () => at,
         ladder: { depth: deepBook, reducer: live.reducer, policy: POLICY },
       });
