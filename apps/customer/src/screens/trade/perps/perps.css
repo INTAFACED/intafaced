@@ -59,8 +59,10 @@
 }
 .pd-keys {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.25rem;
+  min-inline-size: 0;
 }
 .pd-keys svg {
   inline-size: 1.15rem;
