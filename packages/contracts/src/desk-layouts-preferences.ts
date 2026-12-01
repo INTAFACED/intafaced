@@ -333,9 +333,9 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
     columns: DESK_GRID_COLUMNS,
     preset: 'two-charts',
     panels: [
-      { id: 'chart', type: 'chart', settings: {}, grid: { x: 0, y: 0, w: 10, h: 17 } },
-      { id: 'chart-2', type: 'chart', settings: {}, grid: { x: 10, y: 0, w: 9, h: 17 } },
-      { id: 'positions', type: 'positions', settings: {}, grid: { x: 0, y: 17, w: 19, h: 7 } },
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 0, y: 0, w: 10, h: 18 } },
+      { id: 'chart-2', type: 'chart', settings: {}, grid: { x: 10, y: 0, w: 9, h: 18 } },
+      { id: 'positions', type: 'positions', settings: {}, grid: { x: 0, y: 18, w: 19, h: 6 } },
       { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: 24 } },
     ],
     links: {
