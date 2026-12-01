@@ -80,7 +80,7 @@ function BellContent({ unread, onClose, innerRef }: { unread: number; onClose: (
         <PopoverTitle data-testid="nf-pop__title" className="nf-pop__title">
           {copy.t('Notifications')}
         </PopoverTitle>
-        <Button tone="quiet" size="sm" disabled={!anyUnread || state.status !== 'ready'} onClick={() => void inbox.readAll()}>
+        <Button variant="ghost" size={28} disabled={!anyUnread || state.status !== 'ready'} onClick={() => void inbox.readAll()}>
           {copy.t('Mark all as read')}
         </Button>
       </div>

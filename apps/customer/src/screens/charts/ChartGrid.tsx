@@ -20,7 +20,7 @@ import { findMarket, pairOf, type DeskMarket } from '../trade/desk/market';
 import type { ChartHost } from './chart-host';
 import { CHART_STYLES, type ChartStyle, type ColourScheme } from './chart-style';
 import { chartsCopy } from './copy';
-import { Dialog, navigate, StateBlock } from './deps';
+import { Dialog, DialogContent, DialogTitle, navigate, StateBlock } from './deps';
 import {
   applyChange,
   cellsFor,
@@ -527,8 +527,9 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
           />
         )}
       </div>
-      {help ? (
-        <Dialog title={t('Shortcuts')} closeLabel={t('Close shortcuts')} onClose={() => setHelp(false)}>
+      <Dialog open={help} onOpenChange={setHelp}>
+        <DialogContent>
+          <DialogTitle>{t('Shortcuts')}</DialogTitle>
           <dl className="cg-keys" data-testid="shortcut-list">
             {SHORTCUTS.map((row) => (
               <div key={row.keys}>
@@ -540,8 +541,8 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
             ))}
           </dl>
           <p className="cg-keys-note">{t('Keys note')}</p>
-        </Dialog>
-      ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
