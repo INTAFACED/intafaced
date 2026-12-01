@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useState, type FormEvent } from 'react';
+import { useHydrated } from '@/lib/hooks/use-outside';
 import {
   CAMPAIGN_TYPES,
   PARKED_CAMPAIGN_TYPES,
@@ -338,8 +339,7 @@ export function CampaignBuilder({
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   // True once the form answers typing: a value typed or a button pressed before then would be lost.
-  const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
+  const ready = useHydrated();
   const set = (patch: Partial<Fields>) => setFields((f) => ({ ...f, ...patch }));
 
   /**

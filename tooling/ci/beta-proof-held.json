@@ -1,5 +1,5 @@
 {
-  "why": "The rooms main's beta hid from the proof count (voltCount, at origin/main c057d89283) when the kit lock was deleted. The proof count still treats them as off the beta; only the owner can count them (OWNER 277's proof-count exception).",
+  "why": "The rooms main's beta hid from the proof count (voltCount, at origin/main c057d89283) when the kit lock was deleted. The proof count still treats them as off the beta; only the owner can count them (OWNER 277's proof-count exception). /charts and /charts/:symbol left the list once a beta check showed a fresh TEST tester opening the charts workbench from Trade, Futures and its candles, interval and chart type working (project-state#4121; project-state decision PR #4122).",
   "rooms": [
     "/portfolio/:asset/repeat-buy",
     "/uc/recharge",
@@ -14,8 +14,6 @@
     "/bank/cards/new",
     "/bank/ramps/cash-out",
     "/bank/business/books",
-    "/charts",
-    "/charts/:symbol",
     "/trade/margin",
     "/trade/options",
     "/trade/copy",

@@ -1,6 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useInterval } from '@/lib/hooks/use-outside';
+import { useResource } from '@/lib/hooks/use-resource';
 import './desk.css';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
 import { fetchView, postEnrolment } from '@/lib/academy/enrolment-browser';
@@ -376,9 +378,7 @@ export function MailDesk({ initial }: { initial: MailView }) {
     const next = await fetchView<MailView>(`view=mail${open ? `&id=${open}` : ''}`);
     if (next) setView(next);
   }, [open]);
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  useResource(() => reload(), `academy-mail:${open ?? ''}`);
   const mail = useSend(reload);
   const history = view.history.kind === 'ok' ? view.history.data : [];
 
@@ -503,11 +503,7 @@ export function ReportsDesk({ initial }: { initial: ReportsView }) {
   const tasks = view.tasks.kind === 'ok' ? view.tasks.data : [];
   const waiting = tasks.some((t) => t.state === 'queued' || t.state === 'running');
   // While an export runs in the background, the list is read again every two seconds until it finishes.
-  useEffect(() => {
-    if (!waiting) return;
-    const timer = setTimeout(() => void reload(), 2000);
-    return () => clearTimeout(timer);
-  }, [waiting, view, reload]);
+  useInterval(() => void reload(), waiting ? 2000 : null);
 
   return (
     <section className="dk-stack" aria-labelledby="h-reports" data-testid="reports-desk">

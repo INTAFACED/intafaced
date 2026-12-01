@@ -11,6 +11,9 @@ vi.mock('react', async (actual) => ({
   ...(await actual<typeof import('react')>()),
   useState: <T,>(initial: T | (() => T)) => [typeof initial === 'function' ? (initial as () => T)() : initial, () => {}],
   useEffect: () => {},
+  // A plain function call is the server's first render: a store reads its server value (useHydrated is false, as the
+  // builder's mount effect never ran here before either).
+  useSyncExternalStore: <T,>(_subscribe: unknown, _get: () => T, getServer: () => T) => getServer(),
   useCallback: <F,>(f: F) => f,
 }));
 const sent = vi.hoisted(() => [] as unknown[]);

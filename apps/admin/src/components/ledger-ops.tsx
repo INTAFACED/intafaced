@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import { Panel } from '@intafaced/ui';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
 import { founderName, useFounderOwners, type FounderOwner } from '@/components/founder-names';
@@ -47,13 +48,13 @@ export function LedgerOps({ treasury, initialFreeze, initialReadAt, userId }: Le
       setRead(result);
     }
   }, []);
-  useEffect(() => {
-    void read();
-    return () => {
+  useResource((signal) => {
+    signal.addEventListener('abort', () => {
       sequence.current += 1;
       controller.current?.abort();
-    };
-  }, [read]);
+    });
+    return read();
+  }, 'ledger-freeze');
   const owners = useFounderOwners();
   return <LedgerOpsView treasury={treasury} freeze={freeze} readAt={readAt} userId={userId} owners={owners} onRead={() => void read()} />;
 }
