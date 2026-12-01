@@ -146,3 +146,78 @@ for (const path of [
     expect(await page.evaluate(overlapsInPage), `${path} text drawn over other text at 390px`).toEqual([]);
   });
 }
+
+/**
+ * Colours that are no kit role token's value, each once drawn in these rooms on the running stack. Each
+ * visible element in the room is read for every colour it paints (text, background, borders, outline, shadow, SVG fill
+ * and stroke); a match is named with the element and the property.
+ */
+const OFF_TOKEN = [
+  'rgb(184, 184, 184)',
+  'rgb(240, 90, 104)',
+  'oklab(0.788664 0.0402195 0.157251 / 0.15)',
+  'rgb(59, 59, 59)',
+  'rgb(107, 107, 107)',
+  'rgb(38, 38, 38)',
+  'rgb(32, 32, 32)',
+];
+function offTokenColours(wanted) {
+  const props = [
+    'color',
+    'background-color',
+    'background-image',
+    'border-top-color',
+    'border-right-color',
+    'border-bottom-color',
+    'border-left-color',
+    'outline-color',
+    'box-shadow',
+    'text-decoration-color',
+    'fill',
+    'stroke',
+  ];
+  const found = [];
+  for (const el of document.querySelectorAll('main, main *')) {
+    if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
+    const c = getComputedStyle(el);
+    for (const p of props) {
+      const v = c.getPropertyValue(p);
+      const hit = wanted.find((w) => v.includes(w));
+      if (!hit) continue;
+      // A border or outline of no width paints nothing.
+      if (p.startsWith('border-') && parseFloat(c.getPropertyValue(p.replace('-color', '-width'))) === 0) continue;
+      if (p === 'outline-color' && (c.outlineStyle === 'none' || parseFloat(c.outlineWidth) === 0)) continue;
+      const cls = typeof el.className === 'string' && el.className.trim() ? `.${el.className.trim().split(/\s+/).join('.')}` : '';
+      found.push(`${el.tagName.toLowerCase()}${cls} ${p}: ${hit}`);
+    }
+  }
+  return found;
+}
+
+for (const path of [
+  '/bank/loans',
+  '/bank/ramps',
+  '/blueprint/crew',
+  '/help/official-channels',
+  '/market/strategy',
+  '/uc',
+  '/uc/account',
+  '/uc/safe',
+  '/bank/account',
+  '/bank/limits',
+  '/uc/safe/compromised',
+  '/bots',
+  '/trade/bots',
+  '/exchange',
+  '/trade',
+  '/appeal',
+  '/developers',
+  '/academy',
+]) {
+  test(`rooms fit: ${path} paints only the kit's colours`, async ({ page }) => {
+    await page.setViewportSize(COMPUTER);
+    await signIn(page, who);
+    await open(page, path);
+    expect(await page.evaluate(offTokenColours, OFF_TOKEN), `${path} paints a colour that is no kit token`).toEqual([]);
+  });
+}
