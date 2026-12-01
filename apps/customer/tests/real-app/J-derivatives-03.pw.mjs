@@ -393,6 +393,8 @@ test(`${J} #4 attaches a take profit and a stop loss to an entry order: the entr
     await expect(li).toContainText(`triggers at ${p.kind === 'take_profit' ? '3200' : '2850'}, judged on the mark price`);
   }
   await item(dialog, kept[0].clientOrderId).scrollIntoViewIfNeeded();
+  // The sheet's title stays whole in view while its list scrolls to the entry, never scrolled away with it.
+  await expect(dialog.getByRole('heading', { name: `Exit orders for ${SYMBOL}`, exact: true })).toBeInViewport({ ratio: 1 });
   await stepPicture();
 });
 

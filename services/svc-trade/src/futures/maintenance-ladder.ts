@@ -112,7 +112,9 @@
  *   `futuresMarginRelease`, which already exist. Adding a recipe is a
  *   `DIRECTION` §3 carve-out reserved to the owner.
  */
-import { formatAmount, mul, mulBps, recipes, type Amount, type PostRequest } from '@intafaced/ledger-client';
+import { formatAmount, mul, mulBps, type Amount } from '@intafaced/ledger-client';
+import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { futuresLossCall, futuresReleaseCall } from './close-calls.js';
 import type { LiquidationPosition } from './liquidation-planner.js';
 
 const SCALE = 10n ** 18n;
@@ -582,7 +584,7 @@ export function healthRatioBps(equity: Amount, maintenanceRequired: Amount): num
   return bps > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(bps);
 }
 
-// ── Rung → ledger recipes ────────────────────────────────────────────────────
+// ── Rung → ledger door calls ──────────────────────────────────────────────────
 
 export interface LadderPlan {
   readonly liquidate: true;
@@ -597,7 +599,8 @@ export interface LadderPlan {
   readonly residualRelease: Amount;
   /** What `margin_current` becomes for the remainder. Zero on a closing rung. */
   readonly marginRemaining: Amount;
-  readonly recipes: readonly PostRequest[];
+  /** The rung's ledger legs, named on the ledger's `postRecipe` door: the ledger builds each post. */
+  readonly calls: readonly PostRecipeCall[];
   readonly reason: string;
 }
 
@@ -619,7 +622,7 @@ export interface LadderPlanInput extends LadderInput {
 }
 
 /**
- * Plan one rung, all the way to postable recipes.
+ * Plan one rung, all the way to the ledger door calls it posts.
  *
  * NO NEW RECIPE. A partial rung is `futuresRealizeLoss` on the tranche and
  * nothing else; a closing rung adds `futuresMarginRelease` for whatever margin
@@ -655,7 +658,7 @@ export function planLadderLiquidation(input: LadderPlanInput): LadderDecision {
   const residualRelease = rung.closesPosition ? marginAfterLoss : 0n;
   const marginRemaining = rung.closesPosition ? 0n : marginAfterLoss;
 
-  const posts: PostRequest[] = [];
+  const calls: PostRecipeCall[] = [];
   if (fromMargin > 0n || fromInsurance > 0n) {
     /**
      * LOSS ID MUST BE UNIQUE PER RUNG. A stable lifecycle liquidationId
@@ -670,8 +673,8 @@ export function planLadderLiquidation(input: LadderPlanInput): LadderDecision {
         : rung.closesPosition
           ? `${input.liquidationId}:loss`
           : `${input.liquidationId}:loss:partial:${formatAmount(sizeClosed)}:${formatAmount(position.size)}`;
-    posts.push(
-      recipes.futuresRealizeLoss({
+    calls.push(
+      futuresLossCall({
         positionId: position.positionId,
         userId: position.userId,
         assetId: position.marginAsset,
@@ -682,19 +685,16 @@ export function planLadderLiquidation(input: LadderPlanInput): LadderDecision {
     );
   }
   if (residualRelease > 0n) {
-    const release = recipes.futuresMarginRelease({
-      positionId: position.positionId,
-      userId: position.userId,
-      assetId: position.marginAsset,
-      amount: residualRelease,
-      sequence: 1,
-    });
-    // The recipe keys a release by (position, sequence). A rung's release is that
-    // rung's own fact, so the rung id replaces the sequence in the key.
-    posts.push(
-      input.rungId === undefined
-        ? release
-        : { ...release, idempotencyKey: `futures.margin.release:${position.positionId}:rung:${input.rungId}` },
+    // A rung's release is that rung's own fact, so the rung id names it in the key
+    // (`futures.margin.release:{positionId}:rung:{rungId}`); without one, sequence 1.
+    calls.push(
+      futuresReleaseCall({
+        positionId: position.positionId,
+        userId: position.userId,
+        assetId: position.marginAsset,
+        amount: residualRelease,
+        releaseId: input.rungId === undefined ? 1 : `rung:${input.rungId}`,
+      }),
     );
   }
 
@@ -708,7 +708,7 @@ export function planLadderLiquidation(input: LadderPlanInput): LadderDecision {
     fromInsurance,
     residualRelease,
     marginRemaining,
-    recipes: posts,
+    calls,
     reason: rung.bankrupt ? 'bankrupt_full_close' : rung.closesPosition ? 'ladder_full_close' : 'ladder_partial',
   };
 }

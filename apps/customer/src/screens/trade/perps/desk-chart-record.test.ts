@@ -1,10 +1,12 @@
-// The perp desk chart's comparisons and drawings, kept per market in the account's desk settings record: what the desk
-// writes is what the account's door accepts, and reading it back gives the same comparisons and drawings.
+// @vitest-environment happy-dom
+// The perp desk chart's settings, comparisons and drawings, kept in the account's desk settings record: what the desk
+// writes is what the account's door accepts, and reading it back gives the same settings, comparisons and drawings.
 import { describe, expect, it } from 'vitest';
 import { DESK_SETTINGS_NAMESPACE, deskSettingsValueSchema } from '@intafaced/contracts/desk-settings-preferences';
 import { deskSettingsPreferenceSchema } from '@intafaced/contracts/desk-settings-preferences';
 import { EMPTY_DOC, type DrawingDoc } from '../../charts/drawings/model';
-import { comparisonsOf, drawingsOf, withComparisons, withDrawings } from './desk-chart-record';
+import { chartSwitchesOf, comparisonsOf, drawingsOf, withChartSwitches, withComparisons, withDrawings } from './desk-chart-record';
+import { CHART_SETTING_KEYS, DEFAULT_CHART_SETTINGS, chartSettingsKey, readDeviceChartSettings } from '../../charts/chart-settings';
 
 /** Through the wire and the door's own check, as a second device reads it. */
 const stored = (value: unknown) => {
@@ -89,5 +91,44 @@ describe("the perp desk chart's saved drawings", () => {
   it('is refused by the door with a field the chart does not keep', () => {
     const bad = { ...DOC, drawings: [{ ...DOC.drawings[0]!, colour: 'red' }] };
     expect(deskSettingsValueSchema.safeParse({ chart: { drawings: { 'BTC-PERP': bad } } }).success).toBe(false);
+  });
+});
+
+describe("the perp desk chart's settings, moved from the device to the account", () => {
+  for (const key of CHART_SETTING_KEYS) {
+    it(`round-trips ${key} through the account, the others kept`, () => {
+      const flipped = { ...DEFAULT_CHART_SETTINGS, [key]: !DEFAULT_CHART_SETTINGS[key] };
+      const value = stored(withChartSwitches({ orders: { perpetual: { timeInForce: 'GTC' } } }, flipped));
+      expect(chartSwitchesOf(value, {})).toEqual(flipped);
+      expect(value.orders).toEqual({ perpetual: { timeInForce: 'GTC' } });
+    });
+  }
+
+  it('keeps the chart’s comparisons and drawings when the switches are written', () => {
+    const value = stored(
+      withChartSwitches(withDrawings(withComparisons({}, 'BTC-PERP', ['ETH-PERP']), 'BTC-PERP', DOC), DEFAULT_CHART_SETTINGS),
+    );
+    expect(comparisonsOf(value, 'BTC-PERP')).toEqual(['ETH-PERP']);
+    expect(drawingsOf(value, 'BTC-PERP')).toEqual(DOC);
+  });
+
+  it('carries this device’s value over where the account has none; the account’s wins where it has one', () => {
+    const device = { gridLines: false, logScale: true, showTime: false };
+    const fresh = chartSwitchesOf({}, device);
+    expect(fresh).toEqual({ ...DEFAULT_CHART_SETTINGS, gridLines: false, logScale: true, showTime: false });
+    // The first write keeps what was carried over, so the account holds it from then on.
+    const written = stored(withChartSwitches({}, { ...fresh, priceScale: false }));
+    expect(chartSwitchesOf(written, {})).toEqual({ ...fresh, priceScale: false });
+    expect(chartSwitchesOf(stored({ chart: { gridLines: true } }), device).gridLines).toBe(true);
+  });
+
+  it('reads only the booleans this device stored for this person, under the full chart’s key', () => {
+    localStorage.setItem(chartSettingsKey('u-1'), JSON.stringify({ gridLines: false, logScale: 'yes', other: true }));
+    localStorage.setItem(chartSettingsKey('u-2'), JSON.stringify({ timeScale: false }));
+    expect(readDeviceChartSettings('u-1')).toEqual({ gridLines: false });
+    expect(readDeviceChartSettings('u-3')).toEqual({});
+    localStorage.setItem(chartSettingsKey('u-3'), '{not json');
+    expect(readDeviceChartSettings('u-3')).toEqual({});
+    localStorage.clear();
   });
 });

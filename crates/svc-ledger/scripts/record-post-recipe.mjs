@@ -28,8 +28,11 @@
 // - `tests/fixtures/post-recipe-trade.golden.jsonl`: the same for svc-trade's builder fees, own-funds sweep, copy fee
 //   share, house-maker quotes, futures insurance top-up, futures payout and futures close legs (`TRADE_RECIPES`), recorded for svc-trade and for callers with no grant for them.
 // - `tests/fixtures/post-recipe-trade-2.golden.jsonl`: the same for svc-trade's futures margin (`TRADE_RECIPES_2`: a
-//   position's lock and top-ups, an order's hold, fill and release), kept apart so neither file's first line outgrows
-//   what one review reads.
+//   position's lock and top-ups, an order's hold, fill and release) and funding (a period's payment between two
+//   positions), kept apart so neither file's first line outgrows what one review reads.
+// - `tests/fixtures/post-recipe-trade-3.golden.jsonl`: the same for svc-trade's spot holds (`TRADE_RECIPES_3`: the token
+//   buyback's hold and its release) and for a call's `attribution` (the session and API key ids the door writes into the
+//   post's meta) on the spot holds and on another recipe.
 //
 // The door is `handleS2sPostRecipe` as the deleted service ran it up to `ledger.post` (read it in git history:
 // `git show 653924e16^:services/svc-ledger/src/s2s-http.ts`), over this package's own record, gate and recipes. Before
@@ -211,7 +214,10 @@ const TRADE_RECIPES_2 = [
   'futuresOrderMarginHold',
   'futuresOrderMarginRelease',
   'futuresOrderMarginApply',
+  'futuresFundingPay',
 ];
+// svc-trade's spot holds, recorded below in a file of its own.
+const TRADE_RECIPES_3 = ['buybackOrderHold', 'buybackOrderHoldRelease'];
 // A frozen body that names one of svc-bank's recipes (the deleted service did not post `deposit`) is held by svc-bank's
 // recording instead: the frozen answer was the door before it took the recipe.
 const SUPERSEDED = [];
@@ -238,6 +244,7 @@ const FROZEN = `${CRATE}tests/fixtures/post-recipe.golden.jsonl`;
         ...MARKET_RECIPES,
         ...TRADE_RECIPES,
         ...TRADE_RECIPES_2,
+        ...TRADE_RECIPES_3,
       ].includes(body.recipe)
     ) {
       SUPERSEDED.push(body);
@@ -1591,7 +1598,36 @@ TRADE_BODIES_2.push(
   { recipe: 'futuresOrderMarginRelease', input: FUT_HOLD },
   { recipe: 'futuresOrderMarginApply', input: FUT_HOLD },
 );
+// svc-trade's funding (`funding-settlement.ts`): one period's payment from a payer position's pot to the payee's
+// available, keyed on `<periodId>:<payerPositionId>:<payeePositionId>`.
+const PAYEE_POSITION = '5b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e';
+const FUNDING = {
+  fundingId: `BTC-PERP:2026-09-03T00:00:00.000Z:${PROFIT.positionId}:${PAYEE_POSITION}`,
+  payerUserId: USER,
+  payerPositionId: PROFIT.positionId,
+  payeeUserId: PAYEE,
+  payeePositionId: PAYEE_POSITION,
+  assetId: 'USDT',
+  amount: '2.5',
+};
+FIELDS.futuresFundingPay = {
+  fundingId: ['x', 'f'.repeat(184), 'f'.repeat(185), 'a b', '', 7, null],
+  payerUserId: ORDER_IDS,
+  payerPositionId: POSITION_IDS,
+  payeeUserId: ORDER_IDS,
+  payeePositionId: POSITION_IDS,
+  assetId: ASSETS,
+  amount: SOME_AMOUNTS,
+};
+TRADE_BODIES_2.push(
+  // A payment to oneself, the longest funding id, and another recipe's inputs under its name and its own under another's.
+  { recipe: 'futuresFundingPay', input: { ...FUNDING, payeeUserId: USER } },
+  { recipe: 'futuresFundingPay', input: { ...FUNDING, fundingId: 'f'.repeat(184), payerPositionId: 'p'.repeat(128) } },
+  { recipe: 'futuresFundingPay', input: MARGIN_LOCK },
+  { recipe: 'futuresMarginLock', input: FUNDING },
+);
 for (const [recipe, base] of [
+  ['futuresFundingPay', FUNDING],
   ['futuresMarginLock', MARGIN_LOCK],
   ['futuresMarginAdd', MARGIN_ADD],
   ['futuresOrderMarginHold', FUT_HOLD],
@@ -1600,6 +1636,72 @@ for (const [recipe, base] of [
 ]) {
   fuzz(TRADE_BODIES_2, recipe, base);
 }
+
+// svc-trade's spot holds (`spot/trade-service/`): the token buyback's IOC order holds the rewards engine's quote in its
+// own hold and returns what did not fill, keyed on the order id; and the session and API key ids a call names, which the
+// door writes into the post's meta as svc-trade stamped a post it built (`auth-attribution.ts`).
+const BUYBACK_HOLD = { orderId: TAKER_ORDER, quoteAsset: 'USDT', amount: '100' };
+const BUYBACK_RELEASE = { ...BUYBACK_HOLD, amount: '12.5', sequence: 0 };
+FIELDS.buybackOrderHold = { orderId: ORDER_IDS, quoteAsset: ASSETS, amount: SOME_AMOUNTS };
+FIELDS.buybackOrderHoldRelease = { ...FIELDS.buybackOrderHold, sequence: SEQUENCES };
+const SESSION = '6c6d6e6f-7071-4273-8475-767778797a7b';
+const ATTRIBUTIONS = [
+  { sessionId: SESSION, apiKeyId: null },
+  { sessionId: null, apiKeyId: 'house-buyback' },
+  { sessionId: SESSION, apiKeyId: 'k'.repeat(256) },
+  { sessionId: null, apiKeyId: null },
+  { sessionId: SESSION },
+  { apiKeyId: 'house-mm' },
+  { sessionId: SESSION, apiKeyId: null, extra: 1 },
+  { sessionId: '', apiKeyId: 'house-mm' },
+  { sessionId: null, apiKeyId: 'k'.repeat(257) },
+  { sessionId: ' x', apiKeyId: null },
+  { sessionId: 7, apiKeyId: null },
+  {},
+  null,
+  'house-mm',
+];
+const TRADE_BODIES_3 = [
+  // A later release, the largest sequence, and the smallest and largest amounts the book takes.
+  { recipe: 'buybackOrderHoldRelease', input: { ...BUYBACK_RELEASE, sequence: 7 } },
+  { recipe: 'buybackOrderHoldRelease', input: { ...BUYBACK_RELEASE, sequence: 2_147_483_647 } },
+  { recipe: 'buybackOrderHold', input: { ...BUYBACK_HOLD, amount: MAX } },
+  { recipe: 'buybackOrderHold', input: { ...BUYBACK_HOLD, amount: '0.000000000000000001' } },
+  // One recipe's inputs under another's name.
+  { recipe: 'buybackOrderHold', input: ORDER_HOLD },
+  { recipe: 'orderHold', input: BUYBACK_HOLD },
+  { recipe: 'buybackOrderHoldRelease', input: BUYBACK_HOLD },
+];
+for (const [recipe, base] of [
+  ['buybackOrderHold', BUYBACK_HOLD],
+  ['buybackOrderHoldRelease', BUYBACK_RELEASE],
+]) {
+  fuzz(TRADE_BODIES_3, recipe, base);
+}
+// Every attribution on the spot holds, and the first three on a recipe from each other recording.
+for (const attribution of ATTRIBUTIONS) {
+  for (const [recipe, input] of [
+    ['orderHold', ORDER_HOLD],
+    ['orderHoldRelease', ORDER_RELEASE],
+    ['buybackOrderHold', BUYBACK_HOLD],
+    ['buybackOrderHoldRelease', BUYBACK_RELEASE],
+  ]) {
+    TRADE_BODIES_3.push({ recipe, input, attribution });
+  }
+}
+for (const attribution of ATTRIBUTIONS.slice(0, 3)) {
+  TRADE_BODIES_3.push(
+    { recipe: 'marketMakerMakerFill', input: MM_FILL, attribution },
+    { recipe: 'futuresMarginLock', input: MARGIN_LOCK, attribution },
+    { recipe: 'escrowLock', input: ESCROW, attribution },
+    { recipe: 'bankTransfer', input: TRANSFER, attribution },
+  );
+}
+// An attribution on a body the recipe refuses, and an attribution named before the recipe.
+TRADE_BODIES_3.push(
+  { recipe: 'buybackOrderHold', input: { ...BUYBACK_HOLD, amount: '0' }, attribution: ATTRIBUTIONS[0] },
+  { attribution: ATTRIBUTIONS[1], recipe: 'orderHold', input: ORDER_HOLD },
+);
 
 /** Each distinct body's answer for each caller; every recipe must book for the first caller at least once. */
 function recording(recipes, bodies, callers = CALLERS) {
@@ -1637,6 +1739,7 @@ const p2p = recording(P2P_RECIPES, P2P_BODIES, P2P_CALLERS);
 const market = recording(MARKET_RECIPES, MARKET_BODIES, MARKET_CALLERS);
 const trade = recording(TRADE_RECIPES, TRADE_BODIES, TRADE_CALLERS);
 const trade2 = recording(TRADE_RECIPES_2, TRADE_BODIES_2, TRADE_CALLERS);
+const trade3 = recording(TRADE_RECIPES_3, TRADE_BODIES_3, TRADE_CALLERS);
 
 // ── The record's schemas, in the door's tree ───────────────────────────────────────────────────────────────────────
 
@@ -1853,6 +1956,7 @@ const outputs = [
   [`${CRATE}tests/fixtures/post-recipe-market.golden.jsonl`, market.text],
   [`${CRATE}tests/fixtures/post-recipe-trade.golden.jsonl`, trade.text],
   [`${CRATE}tests/fixtures/post-recipe-trade-2.golden.jsonl`, trade2.text],
+  [`${CRATE}tests/fixtures/post-recipe-trade-3.golden.jsonl`, trade3.text],
 ];
 let stale = 0;
 for (const [file, text] of outputs) {
@@ -1868,6 +1972,6 @@ for (const [file, text] of outputs) {
   } else writeFileSync(file, text);
 }
 console.log(
-  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} + ${trade2.cases} svc-trade bodies (${trade.posts} + ${trade2.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
+  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} + ${trade2.cases} + ${trade3.cases} svc-trade bodies (${trade.posts} + ${trade2.posts} + ${trade3.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
 );
 if (stale) process.exit(1);

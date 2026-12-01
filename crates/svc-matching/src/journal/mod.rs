@@ -24,7 +24,6 @@ use std::fmt;
 use std::path::PathBuf;
 
 pub use codec::{EncodeError, encode};
-pub use gaps::{GatewayStamp, JOURNAL_GAP, JournalGap, reconstruct_transitions, seq_gap};
 pub use io::{EngineJournal, FileJournal, MemoryJournal, decode_all};
 pub use record::{JournalCommand, JournalRecord};
 

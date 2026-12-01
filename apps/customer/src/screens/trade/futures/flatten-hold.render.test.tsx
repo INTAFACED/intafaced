@@ -14,6 +14,7 @@ const venueReads = vi.hoisted(() => ({
   positions: [] as unknown[],
   orders: [] as unknown[],
   byClientId: null as unknown,
+  protections: [] as unknown[],
   asOf: '2026-11-28T05:00:00.000Z',
 }));
 vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
@@ -24,6 +25,7 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
       positions: () => Promise.resolve({ ok: true, data: { asOf: venueReads.asOf, value: venueReads.positions } }),
       openOrders: () => Promise.resolve({ ok: true, data: { asOf: venueReads.asOf, value: venueReads.orders } }),
       orderByClientId: () => Promise.resolve({ ok: true, data: { asOf: venueReads.asOf, value: venueReads.byClientId } }),
+      protections: () => Promise.resolve({ ok: true, data: { protections: venueReads.protections } }),
     }),
   };
 });
@@ -72,6 +74,7 @@ beforeEach(() => {
   venueReads.positions = [];
   venueReads.orders = [];
   venueReads.byClientId = null;
+  venueReads.protections = [];
 });
 afterEach(() => {
   act(() => root.unmount());
@@ -90,7 +93,13 @@ const hold = async () => {
 const verdict = () => host.querySelector('[data-testid="venue-flatten-verdict"]');
 const lines = () => [...host.querySelectorAll('[data-testid="venue-flatten-legs"] li')];
 
-function render(run: RunAction, positions: VenuePosition[], orders: VenueOrder[] = [], onSettled = vi.fn()) {
+function render(
+  run: RunAction,
+  positions: VenuePosition[],
+  orders: VenueOrder[] = [],
+  onSettled = vi.fn(),
+  cancelsPerAction: number | null = 20,
+) {
   venueReads.positions = positions;
   venueReads.orders = orders;
   act(() =>
@@ -103,7 +112,7 @@ function render(run: RunAction, positions: VenuePosition[], orders: VenueOrder[]
         run={run}
         closeSlippageBps={1000}
         closeWorst={closeWorstPrice}
-        cancelsPerAction={20}
+        cancelsPerAction={cancelsPerAction}
         heldKey={() => undefined}
         venueName="TEST venue"
         onSettled={onSettled}
@@ -228,6 +237,56 @@ describe('Flatten everything (J-derivatives-33)', () => {
     await hold();
     expect(run).toHaveBeenCalledTimes(2);
     expect(keyOf(run.mock.calls[0]![0])).toBe(keyOf(run.mock.calls[1]![0]));
+  });
+
+  it('#2 #3 cancels the exits attached to an entry by the key our door placed them under, on a venue with no batch cancel (#12195)', async () => {
+    // A long with its stop and target attached (J-derivatives-03 #4): each exit rests on the venue as a protection our
+    // door placed, so this browser holds no key for it under the order's own id, and this venue takes no batch cancel.
+    const exit = (kind: string, id: string) => ({
+      id: `p-${id}`,
+      kind,
+      restsOn: 'venue',
+      symbol: 'ETH-PERP',
+      status: 'armed',
+      venueClientOrderId: id,
+      clientOrderId: `c${id.slice(2)}`,
+      actionKey: `protection:${OWNER}:${kind}:c${id.slice(2)}`,
+    });
+    venueReads.protections = [exit('stop_loss', '0xe1'), exit('take_profit', '0xe2')];
+    const run = vi.fn<RunAction>(async (intent) => {
+      if (intent.kind === 'cancel_order') {
+        venueReads.orders = (venueReads.orders as VenueOrder[]).filter(
+          (o) => !intent.clientOrderKey.endsWith(o.venueClientOrderId!.slice(2)),
+        );
+        return cancelled;
+      }
+      venueReads.positions = [];
+      return filled;
+    });
+    render(run, [position('ETH-PERP', 'long', '1')], [order('ETH-PERP', '0xe1'), order('ETH-PERP', '0xe2')], vi.fn(), null);
+    await hold();
+    expect(run.mock.calls.map((c) => c[0])).toMatchObject([
+      { kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: `protection:${OWNER}:stop_loss:ce1` },
+      { kind: 'cancel_order', symbol: 'ETH-PERP', clientOrderKey: `protection:${OWNER}:take_profit:ce2` },
+      { kind: 'place_order', symbol: 'ETH-PERP', side: 'sell', reduceOnly: true },
+    ]);
+    expect(lines().map((l) => l.getAttribute('data-state'))).toEqual(['done', 'done', 'done']);
+    expect(verdict()?.getAttribute('data-verdict')).toBe('clear');
+    expect([...host.querySelectorAll('button')].filter((b) => b.textContent?.startsWith('Retry'))).toHaveLength(0);
+  });
+
+  it('#3 a cancel that failed on an order the venue then reads as gone is not left failed beside All clear (#12195)', async () => {
+    // The venue takes no cancel for an order this browser did not place, and drops it when its position closes.
+    const run = vi.fn<RunAction>(async () => {
+      venueReads.positions = [];
+      venueReads.orders = [];
+      return filled;
+    });
+    render(run, [position('ETH-PERP', 'long', '1')], [order('ETH-PERP', '0xf1')], vi.fn(), null);
+    await hold();
+    expect(verdict()?.getAttribute('data-verdict')).toBe('clear');
+    expect(lines().map((l) => l.getAttribute('data-state'))).toEqual(['done', 'done']);
+    expect([...host.querySelectorAll('button')].filter((b) => b.textContent?.startsWith('Retry'))).toHaveLength(0);
   });
 
   it('is not shown with no position and no order', () => {

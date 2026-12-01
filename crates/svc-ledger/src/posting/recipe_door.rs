@@ -32,7 +32,9 @@
 //! `futuresMarginRelease` (svc-trade's futures close legs: a loss into the clearing pot and the margin pot's release), and
 //! `futuresMarginLock`, `futuresMarginAdd`, `futuresOrderMarginHold`, `futuresOrderMarginRelease` and
 //! `futuresOrderMarginApply` (svc-trade's futures margin: a position's lock and top-ups, an order's hold, fill and release),
-//! held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
+//! and `futuresFundingPay` (svc-trade's funding: one period's payment from a payer position's pot to a payee's available),
+//! and `buyback.ts`'s `buybackOrderHold` and `buybackOrderHoldRelease` (the token buyback's hold and its release), and a
+//! call's `attribution` (the session and API key ids written into the post's meta), held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
 //! caller).
 
 use service_kit::json::Json;
@@ -47,7 +49,7 @@ use crate::posting::Posting;
 use crate::posting::gate::{Caller, grant_for};
 
 /// `POST_RECIPE_NAMES`: the recipes the door posts, in the record's order.
-pub const NAMES: [&str; 70] = [
+pub const NAMES: [&str; 73] = [
     "academyPurchase",
     "academyPurchaseRefund",
     "feeCharge",
@@ -118,6 +120,9 @@ pub const NAMES: [&str; 70] = [
     "futuresOrderMarginHold",
     "futuresOrderMarginRelease",
     "futuresOrderMarginApply",
+    "futuresFundingPay",
+    "buybackOrderHold",
+    "buybackOrderHoldRelease",
 ];
 
 /// `ACADEMY_PURCHASE_MODULE`.
@@ -203,6 +208,7 @@ pub fn prepare(caller: Option<&Caller>, body: Option<&Json>) -> Result<Prepared,
         "feeShareOwe" => fee_share_owe(&fields)?,
         _ => build(named, &fields).map_err(|why| input_invalid(named, &why))?,
     };
+    let request = attributed(request, input.get("attribution"));
     if let (Some(Caller::Bound(service)), Some(module)) = (caller, grant)
         && module != request.module
     {
@@ -227,6 +233,23 @@ pub fn prepare(caller: Option<&Caller>, body: Option<&Json>) -> Result<Prepared,
         module: request.module,
         reason: request.reason,
     })
+}
+
+/// `postRecipeRequest`'s stamp: a call's `attribution` (the record took a session id, an API key id or both, the other
+/// null) written into the built post's meta as `{ ...meta, sessionId, apiKeyId }`, a key the recipe already wrote kept in
+/// its place. Nothing else of the post changes.
+fn attributed(mut request: Request, attribution: Option<&Json>) -> Request {
+    let Some(stamp @ Json::Object(_)) = attribution else {
+        return request;
+    };
+    for key in ["sessionId", "apiKeyId"] {
+        let value = stamp.get(key).cloned().unwrap_or(Json::Null);
+        match request.meta.iter_mut().find(|(k, _)| k == key) {
+            Some((_, at)) => *at = value,
+            None => request.meta.push((key.to_owned(), value)),
+        }
+    }
+    request
 }
 
 /// `handleS2sPostRecipe`: the post booked through `post`'s pipeline, and the receipt the record names.
@@ -375,6 +398,9 @@ fn build(named: &str, input: &Json) -> Result<Request, String> {
         "builderFeeEarn" | "builderFeeReceive" => return builder_fee(named, input),
         "ownFundsMove" => return own_funds_move(input),
         "orderHold" | "orderHoldRelease" => return order_hold(named, input),
+        "buybackOrderHold" | "buybackOrderHoldRelease" => {
+            return buyback_order_hold(named, input);
+        }
         "marketMakerOrderHold" | "marketMakerOrderHoldRelease" => {
             return market_maker_order_hold(named, input);
         }
@@ -388,6 +414,7 @@ fn build(named: &str, input: &Json) -> Result<Request, String> {
             return futures_order_margin_hold(named, input);
         }
         "futuresOrderMarginApply" => return futures_order_margin_apply(input),
+        "futuresFundingPay" => return futures_funding_pay(input),
         _ => {}
     }
     // `parseAmount(i.amount)` runs before the recipe, so a figure the book cannot hold is refused first.
@@ -3037,6 +3064,56 @@ fn order_hold(named: &str, input: &Json) -> Result<Request, String> {
     })
 }
 
+/// `buybackOrderHold` (the rewards engine's available into its own hold for one buyback IOC order, keyed
+/// `order.hold.buyback:<orderId>`) and `buybackOrderHoldRelease` (back out, keyed
+/// `order.release.buyback:<orderId>:<sequence>`). The record took the order id as a lowercase UUID and the asset with no
+/// space, so only the amount remains for the recipe to refuse.
+fn buyback_order_hold(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let release = named == "buybackOrderHoldRelease";
+    require_positive(
+        if release {
+            "buyback order release amount"
+        } else {
+            "buyback order hold amount"
+        },
+        amount,
+    )?;
+    let order_id = field(input, "orderId");
+    let asset_id = field(input, "quoteAsset");
+    let meta = vec![
+        ("orderId".to_owned(), Json::str(order_id)),
+        ("house".to_owned(), Json::str("buyback")),
+    ];
+    let engine = rewards_engine(asset_id);
+    let hold = purposed(
+        "house",
+        "rewards-engine",
+        asset_id,
+        "hold",
+        &format!("order:{order_id}"),
+    );
+    if release {
+        return Ok(Request {
+            idempotency_key: format!(
+                "order.release.buyback:{order_id}:{}",
+                count(input, "sequence").compact()
+            ),
+            module: "trade".to_owned(),
+            reason: "order.hold.buyback.released".to_owned(),
+            meta,
+            entries: vec![leg(hold, "credit", amount), leg(engine, "debit", amount)],
+        });
+    }
+    Ok(Request {
+        idempotency_key: format!("order.hold.buyback:{order_id}"),
+        module: "trade".to_owned(),
+        reason: "order.hold.buyback".to_owned(),
+        meta,
+        entries: vec![leg(engine, "credit", amount), leg(hold, "debit", amount)],
+    })
+}
+
 /// `marketMakerOrderHold` (the house maker's available into the hold for one of its orders, keyed
 /// `order.hold.mm:<orderId>`) and `marketMakerOrderHoldRelease` (back out, keyed `order.release.mm:<orderId>:<sequence>`).
 fn market_maker_order_hold(named: &str, input: &Json) -> Result<Request, String> {
@@ -3500,5 +3577,40 @@ fn futures_order_margin_apply(input: &Json) -> Result<Request, String> {
         reason: "futures.order.margin.applied".to_owned(),
         meta,
         entries,
+    })
+}
+
+// ── svc-trade's funding (`recipes/index.ts` `futuresFundingPay`) ──────────────────────────────────────────────────────
+
+/// `futuresFundingPay`: one funding period's payment out of the payer position's pot into the payee's available, keyed
+/// `futures.funding:<fundingId>`.
+fn futures_funding_pay(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    require_positive("futures funding amount", amount)?;
+    let funding_id = field(input, "fundingId");
+    let payer_position_id = field(input, "payerPositionId");
+    let payee_position_id = field(input, "payeePositionId");
+    let asset_id = field(input, "assetId");
+    Ok(Request {
+        idempotency_key: format!("futures.funding:{funding_id}"),
+        module: "trade".to_owned(),
+        reason: "futures.funding.paid".to_owned(),
+        meta: vec![
+            ("fundingId".to_owned(), Json::str(funding_id)),
+            ("payerPositionId".to_owned(), Json::str(payer_position_id)),
+            ("payeePositionId".to_owned(), Json::str(payee_position_id)),
+        ],
+        entries: vec![
+            leg(
+                position_collateral(field(input, "payerUserId"), asset_id, payer_position_id),
+                "credit",
+                amount,
+            ),
+            leg(
+                available("user", field(input, "payeeUserId"), asset_id),
+                "debit",
+                amount,
+            ),
+        ],
     })
 }

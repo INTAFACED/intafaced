@@ -12,7 +12,6 @@ use service_kit::schema::js_trim;
 
 use super::{
     begin, cell, exec, first, int, iso, iso_or_null, ms, opt_str, query, refuse, serializable,
-    with_client,
 };
 use crate::curriculum::spine;
 use crate::errors::Refusal;
@@ -380,11 +379,6 @@ pub fn item_rules_in<C: GenericClient>(c: &mut C, course_id: &str) -> Result<Jso
             ),
         ),
     ]))
-}
-
-/// `courseItemRules.adminView(courseId)`.
-pub fn item_rules(pool: &Store, course_id: &str) -> Result<Json, Refusal> {
-    with_client(pool, |c| item_rules_in(c, course_id))
 }
 
 /// `courseItemRules.grantExtension(input)`: a learner's own later due date on an assignment of the course.

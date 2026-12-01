@@ -1,11 +1,11 @@
 /**
- * The perp desk chart's comparisons and drawings, kept per market in the account's desk settings record
- * (`trade.desk.settings`, beside the order defaults and chart settings) so they follow the person to every device. The
- * desk reads the record once (`useDeskSettingsRecord`); these give and set one market's part of it, every other field
- * kept as read.
+ * The perp desk chart's switches, and per market its comparisons and drawings, kept in the account's desk settings
+ * record (`trade.desk.settings`, beside the order defaults) so they follow the person to every device. The desk reads
+ * the record once (`useDeskSettingsRecord`); these give and set one part of it, every other field kept as read.
  */
 import type { DeskDrawingDoc, DeskSettingsValue } from '@intafaced/contracts/desk-settings-preferences';
 import { EMPTY_DOC, parseDoc, type DrawingDoc } from '../../charts/drawings/model';
+import { CHART_SETTING_KEYS, DEFAULT_CHART_SETTINGS, type ChartSettings } from '../../charts/chart-settings';
 
 /** The markets compared on this market's desk chart, in the order they were added. */
 export const comparisonsOf = (value: DeskSettingsValue, symbol: string): string[] => [...(value.chart?.compare?.[symbol] ?? [])];
@@ -28,4 +28,21 @@ export function withDrawings(value: DeskSettingsValue, symbol: string, doc: Draw
   const empty = doc.drawings.length === 0 && doc.groups.length === 0 && !doc.hiddenAll;
   const drawings = empty ? others : { ...others, [symbol]: doc as DeskDrawingDoc };
   return { ...value, chart: { ...value.chart, drawings } };
+}
+
+/**
+ * The chart's nine switches as the desk draws them: the account's choice for each, else this device's (carried over on
+ * the first read, so a person who set them on this device finds them on the desk), else the chart's default.
+ */
+export function chartSwitchesOf(value: DeskSettingsValue, device: Partial<ChartSettings>): ChartSettings {
+  const out = { ...DEFAULT_CHART_SETTINGS };
+  for (const key of CHART_SETTING_KEYS) out[key] = value.chart?.[key] ?? device[key] ?? DEFAULT_CHART_SETTINGS[key];
+  return out;
+}
+
+/** The record with all nine switches set as given, so what the desk drew is what the account keeps; the chart's other fields kept. */
+export function withChartSwitches(value: DeskSettingsValue, switches: ChartSettings): DeskSettingsValue {
+  const picked: Partial<ChartSettings> = {};
+  for (const key of CHART_SETTING_KEYS) picked[key] = switches[key];
+  return { ...value, chart: { ...value.chart, ...picked } };
 }

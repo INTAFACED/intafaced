@@ -90,7 +90,7 @@
 </header>
 <main id="main" tabindex="-1">
 <div class="legacy-room">
-<div lang="en" style="display: contents;">
+<div lang="en" class="more-density">
 <div class="more-feature">
 <div data-testid="page" class="page">
 <header data-testid="page-heading" class="page-heading">
@@ -121,23 +121,20 @@
 <strong>Preview · sample data</strong>
 </p>
 <div class="more-columns">
-<section class="if-panel" data-live="false" aria-label="Files">
-<header class="if-panel__header">
-<h2 class="if-panel__title">Files</h2>
-</header>
-<div class="if-panel__body">
+<section aria-label="Files" class="lt-panel" data-live="false">
+<div class="lt-panel-head" data-part="panel-head">
+<h2 class="lt-panel-title">Files</h2>
+</div>
 <ul role="tree" aria-label="Files">
 <li role="treeitem" aria-selected="true">TEST strategies/two-averages.js</li>
 <li role="treeitem" aria-selected="false">TEST strategies/breakout.js</li>
 <li role="treeitem" aria-selected="false">TEST lib/indicators.js</li>
 </ul>
-</div>
 </section>
-<section class="if-panel" data-live="false" aria-label="Editor">
-<header class="if-panel__header">
-<h2 class="if-panel__title">Editor</h2>
-</header>
-<div class="if-panel__body">
+<section aria-label="Editor" class="lt-panel" data-live="false">
+<div class="lt-panel-head" data-part="panel-head">
+<h2 class="lt-panel-title">Editor</h2>
+</div>
 <ol class="preview-code" lang="zxx">
 <li data-line="1">
 <button type="button" class="preview-gutter" aria-label="Breakpoint on line 1" aria-pressed="false">
@@ -209,15 +206,13 @@
 <code>}</code>
 </li>
 </ol>
-</div>
 </section>
 </div>
 <div class="more-columns">
-<section class="if-panel" data-live="false" aria-label="Compile">
-<header class="if-panel__header">
-<h2 class="if-panel__title">Compile</h2>
-</header>
-<div class="if-panel__body">
+<section aria-label="Compile" class="lt-panel" data-live="false">
+<div class="lt-panel-head" data-part="panel-head">
+<h2 class="lt-panel-title">Compile</h2>
+</div>
 <button type="button" class="button button--primary ">Compile</button>
 <div data-testid="preview-engine" data-blurred="true" aria-label="Compile: sample data, not a result" class="preview-engine" style="filter: blur(0.125rem);">
 <p class="lt-muted">Sample build log (TEST), not a result of this code</p>
@@ -227,13 +222,11 @@
 </ul>
 </div>
 <a class="lt-link" href="/quant">Open the working sandbox</a>
-</div>
 </section>
-<section class="if-panel" data-live="false" aria-label="Debugger">
-<header class="if-panel__header">
-<h2 class="if-panel__title">Debugger</h2>
-</header>
-<div class="if-panel__body">
+<section aria-label="Debugger" class="lt-panel" data-live="false">
+<div class="lt-panel-head" data-part="panel-head">
+<h2 class="lt-panel-title">Debugger</h2>
+</div>
 <button type="button" class="button button--secondary ">Debug</button>
 <div data-testid="preview-engine" data-blurred="true" aria-label="Debugger: sample data, not a result" class="preview-engine" style="filter: blur(0.125rem);">
 <p class="lt-muted">Sample variables (TEST)</p>
@@ -242,20 +235,17 @@
 <li>TEST slow = 99.8</li>
 </ul>
 </div>
-</div>
 </section>
-<section class="if-panel" data-live="false" aria-label="Profiler">
-<header class="if-panel__header">
-<h2 class="if-panel__title">Profiler</h2>
-</header>
-<div class="if-panel__body">
+<section aria-label="Profiler" class="lt-panel" data-live="false">
+<div class="lt-panel-head" data-part="panel-head">
+<h2 class="lt-panel-title">Profiler</h2>
+</div>
 <div data-testid="preview-engine" data-blurred="true" aria-label="Profiler: sample data, not a result" class="preview-engine" style="filter: blur(0.125rem);">
 <p class="lt-muted">Sample timings (TEST)</p>
 <ul lang="zxx">
 <li>TEST onBar 0.12 ms</li>
 <li>TEST sma 0.04 ms</li>
 </ul>
-</div>
 </div>
 </section>
 </div>
