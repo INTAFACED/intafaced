@@ -334,6 +334,7 @@ jobs:
       full: ${{ steps.cls.outputs.full }}
       affected: ${{ steps.cls.outputs.affected }}
       rust: ${{ steps.cls.outputs.rust }}
+      rust_crates: ${{ steps.cls.outputs.rust_crates }}
       look: ${{ steps.cls.outputs.look }}
       shards: ${{ steps.cls.outputs.shards }}
     steps:
@@ -428,6 +429,10 @@ jobs:
   # The Rust workspace (Cargo.toml, crates/): format, clippy with warnings as errors, and tests, by the same command a
   # builder runs (`pnpm rust:check`). It runs when the change reaches Rust (ci-affected.mjs `rust`: a Rust file, the
   # TypeScript service a crate replaces and whose recorded answers its tests read, this file or the root package.json) and on every run-everything run; the seal then needs it green, skipped or not.
+  # It builds and tests only the crates the change touched and every crate that depends on them (ci-affected.mjs
+  # rustScope, widened from `cargo metadata` by tooling/ci/rust-scope.mjs into RUST_SCOPE, which `rust:check` reads); a
+  # change to crates/service-kit, the lock file, the workspace config or anything outside one crate's folder, and every
+  # run-everything run, takes the whole workspace (#12185: a one-crate change paid for all eight, about 20 min, twice).
   # The runner's rustup installs the toolchain rust-toolchain.toml pins; no third-party action is involved.
   rust:
     name: Rust
@@ -462,6 +467,13 @@ jobs:
           node-version-file: .node-version
       - name: Install the pinned toolchain
         run: rustup toolchain install && rustc --version && cargo clippy --version
+      - name: Which crates
+        env:
+          RUST_CRATES: ${{ needs.changes.outputs.rust_crates }}
+        run: |
+          scope=$(node tooling/ci/rust-scope.mjs $RUST_CRATES)
+          echo "RUST_SCOPE=$scope" >> "$GITHUB_ENV"
+          echo "touched: ${RUST_CRATES:-none}; builds and tests: $scope"
       # The service database is thrown away with the job, so it skips crash durability (fsync, synchronous_commit,
       # full_page_writes), which no test exercises: a test can't crash the server. Each database test makes and migrates
       # its own database, and those writes waited on the disk: locally svc-ledger's freeze_pg took 61s with it, 2.6s without.
@@ -471,13 +483,14 @@ jobs:
       # suites below take their 5 to 10 (the pre-push hook ran rust:check before each push until 22 Nov, project-state
       # #3676). rust:check then runs everything, reusing what this step built.
       - name: Format, clippy and unit tests first
-        run: cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked --lib --bins
+        run: cargo fmt --all --check && cargo clippy $RUST_SCOPE --all-targets --locked -- -D warnings && cargo test $RUST_SCOPE --locked --lib --bins
       - name: rust:check
         run: pnpm rust:check
       # Every run also proves the check can fail: rust:check must fail, for the planted reason, on a clippy warning
       # (warnings are errors) and on a failing test, each planted in an untracked test file and removed after. The
       # failing-test run appends a name filter (pnpm passes it to the script's last command, `cargo test --workspace`),
       # so it runs only the planted test, not the whole Postgres suite the step above just passed (5-6 min each time).
+      # The plants live in svc-tax, so this step checks svc-tax whatever the change touched (RUST_SCOPE below).
       # A crate's test files are modules of its one test binary, tests/it.rs (tooling/scripts/rust-test-roots.mjs), so
       # each plant is listed there first; the third is left unlisted, and the root's own test must refuse it.
       - name: rust:check fails on a planted clippy warning, a planted failing test and an unlisted test file
@@ -485,7 +498,7 @@ jobs:
           plant() {
             printf '%s\n' "$2" > crates/svc-tax/tests/planted.rs
             [ -n "$5" ] || node tooling/scripts/rust-test-roots.mjs
-            if pnpm -s rust:check ${4:+"$4"} > "$RUNNER_TEMP/planted-$1.log" 2>&1; then
+            if RUST_SCOPE='-p svc-tax' pnpm -s rust:check ${4:+"$4"} > "$RUNNER_TEMP/planted-$1.log" 2>&1; then
               cat "$RUNNER_TEMP/planted-$1.log"; echo "::error::rust:check passed a planted $1"; exit 1
             fi
             if ! grep -q "$3" "$RUNNER_TEMP/planted-$1.log"; then
@@ -539,17 +552,25 @@ jobs:
           node-version-file: .node-version
       - name: Install the pinned toolchain
         run: rustup toolchain install && rustc --version
+      # The same crates as `rust` (tooling/ci/rust-scope.mjs).
+      - name: Which crates
+        env:
+          RUST_CRATES: ${{ needs.changes.outputs.rust_crates }}
+        run: |
+          scope=$(node tooling/ci/rust-scope.mjs $RUST_CRATES)
+          echo "RUST_SCOPE=$scope" >> "$GITHUB_ENV"
+          echo "touched: ${RUST_CRATES:-none}; builds and tests: $scope"
       - name: Postgres a year ahead
         run: bash tooling/ci/postgres-ahead.sh intafaced_test
       - name: Test Postgres skips crash durability
         run: bash tooling/ci/postgres-skip-durability.sh "$TEST_DATABASE_URL"
       - name: Build the tests on the real clock
-        run: cargo test --workspace --locked --no-run
+        run: cargo test $RUST_SCOPE --locked --no-run
       - name: Run the tests a year ahead
         env:
           CLOCK_AHEAD_SYSTEM: '1'
           CLOCK_AHEAD_WITH: shift
-        run: bash tooling/ci/clock-ahead.sh cargo test --workspace --locked --no-fail-fast
+        run: bash tooling/ci/clock-ahead.sh cargo test $RUST_SCOPE --locked --no-fail-fast
 
   build:
     name: Typecheck & build
