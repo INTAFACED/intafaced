@@ -3,7 +3,7 @@
 // measured with every answer held (a return visit: the Get started list was closed last time), and every block's box
 // must match within TOLERANCE. Section heads and the label row are text-wide in Home, so only their top and height count.
 import { expect, test } from '@playwright/test';
-import { trpc } from '../screens/home/home.fixtures.mjs';
+import { trpc } from '../shared/wire.fixtures.mjs';
 
 const TOLERANCE = 4;
 const USER = '11111111-1111-4111-8111-111111111111';
