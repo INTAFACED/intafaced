@@ -17,11 +17,13 @@ import { betaHides, betaRoomList, setBetaAccess } from '../../src/app/beta-volt.
 //
 // The hosted beta: steps 1 to 4 and 7 test only the doors, More
 // tiles and search results the hosted beta shows; the parked and blocked rooms are J-home-ia-13's. The beta's build differs
-// from the stack's in one value: vite.config.ts `betaVolt` defines `__BETA_VOLT_ROOMS__`, the rooms list made by
+// from the stack's in two ways: vite.config.ts `betaVolt` defines `__BETA_VOLT_ROOMS__`, the rooms list made by
 // `betaRoomList(beta-screens.json's rooms, the route table)`, and every menu, More tile, search result and room route reads
 // it at run time (apps/customer/src/app/beta-volt.ts `betaRooms`). Each page here is given that same value, made the same
 // way from the same files, before the app loads, so the app in the browser draws the beta's own doors, rows, tiles and
-// search and opens "Not in this beta" for a room the beta hides, exactly as the hosted beta does.
+// search and opens "Not in this beta" for a room the beta hides, as the hosted beta does. The other difference, the beta's JSX
+// runtime that drops in-room links to hidden rooms (beta-links.ts), is not applied: a room here may still draw such a
+// link, so a press on one would open "Not in this beta" and fail, which makes these steps stricter than the beta.
 const J = 'J-home-ia-02';
 const RUN = Date.now().toString(36);
 // A published help article in the platform's own catalogue (svc-support kb-catalog, kb-account-access).

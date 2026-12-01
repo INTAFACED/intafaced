@@ -328,9 +328,15 @@ test(`${J} #4 typing "chain" lists the parked room with the words that it opens 
   const row = panel.getByRole('option').filter({ hasText: 'More > Chain' });
   await expect(row).toBeVisible();
   await expect(row).toContainText('Opens to its blockers');
+  // The first row is Chain; Enter opens the active row.
+  await expect(panel.getByRole('option').first()).toContainText('More > Chain');
   await stepPicture();
-  await row.click();
+  await page.getByRole('combobox', { name: 'Search markets', exact: true }).press('Enter');
   await expect(page).toHaveURL(/\/chain$/);
+  // /chain names what it waits for: it is not INTACHAIN and not audited, and it is never "coming soon".
+  await expect(page.locator('main h1')).toHaveText('Chain');
+  await expect(page.locator('main')).toContainText('Not INTACHAIN · not audited');
+  await expect(page.locator('main')).not.toContainText(/coming soon/i);
 });
 
 /** One authenticated call through Edge as `who`; the answer's data, or an error naming the refusal. */
@@ -440,6 +446,9 @@ test(`${J} #5 in Business mode a merchant payment id finds the payment and opens
     await stepPicture(owner);
     await row.click();
     await expect(owner).toHaveURL(new RegExp(payment.id));
+    // It opens that payment's own record: its id and its TEST amount.
+    await expect(owner.locator('main')).toContainText(payment.id);
+    await expect(owner.locator('main')).toContainText('12.00');
   } finally {
     await context.close();
   }
