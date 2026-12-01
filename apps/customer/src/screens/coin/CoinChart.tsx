@@ -181,7 +181,6 @@ export function CoinChart({ candles, resetKey, tickSize, direction, timeZone, la
         line.current.applyOptions({ color: direction === 'down' ? c.down : c.up });
       },
     },
-    // The chart is created once per mount.
     useRestart([]),
     useRestart([direction, upColor, ready]),
   );
@@ -189,7 +188,7 @@ export function CoinChart({ candles, resetKey, tickSize, direction, timeZone, la
   // The tick size can change when the quote does.
   useChartOptionsInPlace(line, ready, { priceFormat: priceFormat(tickSize) }, tickSize);
 
-  // Candles: `update` for the newest ones, a full reset only when the window moved; fitted once per `resetKey`.
+  // Candles: `update` for the newest ones, a full reset only when the window moved.
   useMainSeriesBars(chart, line, ready, candles, {
     key: resetKey,
     fitKey: resetKey,

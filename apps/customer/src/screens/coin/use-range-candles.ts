@@ -18,7 +18,6 @@ export function useRangeCandles(
   const spec = ladder[index]!;
   const loaded = useChartCandles(symbol, spec.interval, spec.limit);
   const thin = loaded.status === 'ready' && loaded.data.length < 2 && index < ladder.length - 1;
-  // Too few candles: the next finer interval is read instead, from this render on.
   if (thin) setStep({ key, index: index + 1 });
   return { candles: thin ? { status: 'loading' } : loaded, interval: spec.interval, limit: spec.limit };
 }

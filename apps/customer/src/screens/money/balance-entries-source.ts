@@ -43,7 +43,6 @@ export function useBalanceEntries(assetId: string, accountId: string | null): Ba
     });
   const first = useResource(() => ask(null), `balance-entries:${userId}:${assetId}:${accountId ?? ''}`);
   const page = first.resource.status === 'ready' ? first.resource.data : null;
-  // Later pages belong to the first page they follow: another coin, account or person, or a new start, drops them.
   const [more, setMore] = useState<More | null>(null);
   const following = useRef(page);
   following.current = page;

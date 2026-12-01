@@ -41,7 +41,6 @@ function Blocks({ card, stored }: { card: CardRecord; stored: CardControls }) {
   const [failure, setFailure] = useState<Failed | null>(null);
   const [merchant, setMerchant] = useState('');
   const [country, setCountry] = useState('');
-  // A new read of the stored controls replaces what this panel last showed.
   const [storedSeen, setStoredSeen] = useState(stored);
   if (stored !== storedSeen) {
     setStoredSeen(stored);

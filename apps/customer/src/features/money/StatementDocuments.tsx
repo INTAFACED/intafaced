@@ -33,8 +33,7 @@ export function StatementDocuments({ version }: { version: number }) {
   const { api } = useSession();
   const [said, setSaid] = useState<{ words: string; code: string | null; ok: boolean } | null>(null);
 
-  // Reads can overlap (the watch, a new request, Refresh): only the latest one asked for may set the list, and the
-  // last answer stays on screen while the next is read.
+  // Reads can overlap (the watch, a new request, Refresh): only the latest one asked for may set the list.
   const list = useResource(() => api.call(BANK_STATEMENTS_JOBS_LIST, undefined), `statement-jobs:${version}`);
   const read = list.reload;
   const answer = useKept(list.resource.status === 'loading' ? null : list.resource);

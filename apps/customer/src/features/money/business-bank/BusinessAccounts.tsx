@@ -182,7 +182,6 @@ function Approvals({
 }) {
   const { t } = businessCopy.useCopy();
   const { api, userId } = useSession();
-  // The person's own handle, kept once read: an approval they raised is named as theirs.
   const me = useResource<string | null>(
     (signal) => fetchMe(api, signal).then((read) => ({ ok: true as const, data: read.kind === 'ok' ? read.handle : null })),
     `business-me:${userId}`,

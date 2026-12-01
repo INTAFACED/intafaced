@@ -219,7 +219,6 @@ export function useStartedTile(
   const steps = useGetStarted(on);
   const { complete, settled } = progress(steps);
   const lastOpen = useMemo(() => readLastOpen(userId), [userId]);
-  // This device remembers whether the list was open, each time a settled read changes it.
   useWhenSet(on && settled ? `${userId}:${complete}` : null, () => writeLastOpen(userId, !complete));
   // until every step is read, draw the list only if it was open last time (readLastOpen)
   return { show: on && !complete && (settled || lastOpen), steps, hide };

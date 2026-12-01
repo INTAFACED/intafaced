@@ -86,7 +86,6 @@ export function useHomeLayout(): HomeLayout {
     [api, userId, adopt],
   );
 
-  // Another person starts from this device's copy of their own layout, until their account answers.
   const [person, setPerson] = useState(userId);
   if (userId !== person) {
     setPerson(userId);

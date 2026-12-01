@@ -74,13 +74,11 @@ function MoneyRooms({ path }: { path: string }) {
   };
   useEventListener(window, 'popstate', departed);
   useEventListener(window, 'hashchange', departed);
-  // A new context retires an action opened in the old one, in the render that shows the new context.
   const [contextSeen, setContextSeen] = useState(context);
   if (context !== contextSeen) {
     setContextSeen(context);
     if (original.current && !original.current.context.current()) discard();
   }
-  // This person's journaled originals are read back once per context; the rooms start again once they are.
   const restore = useResource(
     (): Promise<ApiResult<null>> =>
       userId

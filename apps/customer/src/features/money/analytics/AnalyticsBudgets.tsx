@@ -82,7 +82,6 @@ export function AnalyticsBudgets({ assetId }: { assetId: string }) {
 
   const answer = budgets.resource.status === 'ready' ? budgets.resource.data : null;
   const rows = answer ?? [];
-  // Each answer that arrives with a new alert records it as shown, once per budget and period in this visit.
   useWhenSet(answer, (arrived) => {
     for (const b of arrived) {
       if (b.alert !== 'new' || told.current.has(`${b.category}:${b.period}`)) continue;

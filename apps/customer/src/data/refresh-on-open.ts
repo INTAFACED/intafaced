@@ -4,9 +4,9 @@
  * again whenever the key or the client changes. `null` asks for nothing.
  */
 import { useEffect } from 'react';
-import type { DataEnv } from './queries';
+import type { Poller } from './poll';
 
-export function useRefreshOnOpen(env: Pick<DataEnv, 'poller'>, key: string | null): void {
+export function useRefreshOnOpen(env: { poller: Pick<Poller, 'refresh'> }, key: string | null): void {
   useEffect(() => {
     if (key !== null) env.poller.refresh(key);
   }, [env, key]);

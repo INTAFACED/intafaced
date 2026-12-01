@@ -55,7 +55,6 @@ function ReminderPanel({
   const [choice, setChoice] = useState<string>(rule?.leadHours ? String(rule.leadHours) : 'off');
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
-  // A new answer for the rule (another lead time, a new revision) shows what is stored.
   const stored = `${rule?.leadHours}:${rule?.revision}`;
   const [storedSeen, setStoredSeen] = useState(stored);
   if (stored !== storedSeen) {

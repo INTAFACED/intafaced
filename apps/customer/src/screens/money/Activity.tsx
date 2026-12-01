@@ -1,5 +1,6 @@
 // volt-room: /money/activity
 import { useMemo, useRef, useState } from 'react';
+import { useRestart } from '../../shared/chart-binding';
 import { useWhenSet } from '../../shared/outside';
 import { useDebouncedValue } from '../../shared/use-debounced';
 import {
@@ -323,7 +324,6 @@ function ExportButton({ feed, rows, copy, sort }: { feed: ActivityFeed; rows: Ac
     }
   }
 
-  // While the export reads, each new page of the feed moves it on: the next page, the file, or the failure.
   useWhenSet(state === 'loading' ? feed : null, (feed) => {
     if (feed.moreFailed) {
       setState('failed');
@@ -531,15 +531,12 @@ function Body({
   const everyLine = tab === 'all' || tab === 'ledger';
 
   // The server has no kind filter, so a narrow tab may be thin: look further back a few pages, then ask.
-  // Another tab, coin or filter starts the count of pages looked through again.
   const [narrowed, setNarrowed] = useState({ tab, asset, filters });
   if (narrowed.tab !== tab || narrowed.asset !== asset || narrowed.filters !== filters) {
     setNarrowed({ tab, asset, filters });
     pages.current = 0;
   }
-  // Looked at again whenever what it reads changes.
-  const looked = useMemo(() => ({}), [tab, everyLine, asset, filtered, rows.length, feed]);
-  useWhenSet(looked, () => {
+  useWhenSet(useRestart([tab, everyLine, asset, filtered, rows.length, feed]), () => {
     if ((everyLine && !asset && !filtered) || !feed.hasMore || feed.loadingMore || feed.moreFailed) return;
     if (rows.length >= WANT_ROWS || pages.current >= AUTO_PAGES) return;
     pages.current += 1;

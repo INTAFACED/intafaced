@@ -2,7 +2,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Poller } from './poll';
 import { useRefreshOnOpen } from './refresh-on-open';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -22,7 +21,7 @@ afterEach(() => {
 describe('useRefreshOnOpen', () => {
   it('asks once when the screen opens, again for a new key, and never for null', () => {
     const refresh = vi.fn();
-    const env = { poller: { refresh } as unknown as Poller };
+    const env = { poller: { refresh } };
     function Screen({ asked }: { asked: string | null }) {
       useRefreshOnOpen(env, asked);
       return null;

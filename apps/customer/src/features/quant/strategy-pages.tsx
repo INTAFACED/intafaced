@@ -28,7 +28,6 @@ export function useStrategyPages<T>(name: string, read: StrategyPageRead<T>, rel
   const [later, setLater] = useState<{ rows: T[]; cursor: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failed | null>(null);
-  // A new first read (or a new read under way) starts the later pages again.
   const answer: unknown =
     first.resource.status === 'ready' ? first.resource.data : first.resource.status === 'failed' ? first.resource.failure : 'loading';
   const [firstSeen, setFirstSeen] = useState(answer);
