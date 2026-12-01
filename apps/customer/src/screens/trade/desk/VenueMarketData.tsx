@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { TIMEFRAME_MS } from '@intafaced/exchange-contract/schemas';
 import { BookLadder, Button, StateBlock, TradeTape } from '@intafaced/ui/lit';
 import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
@@ -88,6 +88,7 @@ export function VenueMarketPanel({
   chartLines,
   onPickPrice,
   collapsibleBookTape = false,
+  bookTapeStartsOpen = true,
 }: {
   market: VenueMarket;
   test: boolean;
@@ -104,6 +105,8 @@ export function VenueMarketPanel({
   chartLines?: readonly ChartOrderLine[];
   /** The book and tape column collapses beside the chart and reopens (the futures desk, J-derivatives-32 #1). */
   collapsibleBookTape?: boolean;
+  /** Whether the book and tape column starts open beside the chart; a narrow chart (the perp desk's Two charts) starts it closed. */
+  bookTapeStartsOpen?: boolean;
 }) {
   const { t } = spotVenueCopy.useCopy();
   const d = deskCopy.useCopy().t;
@@ -122,7 +125,8 @@ export function VenueMarketPanel({
   };
   const printTime = (iso: string) => localeTime(new Date(iso), { timeZone: zoneName(timeZone), hourCycle: 'h23' }, 'en-GB');
   const [tab, setTab] = useState<'book' | 'tape'>('book');
-  const [bookTapeOpen, setBookTapeOpen] = useState(true);
+  const [bookTapeOpen, setBookTapeOpen] = useState(bookTapeStartsOpen);
+  const bookTapeId = `venue-book-tape${useId()}`;
   const [interval, setChartInterval] = useState<ChartInterval>('15m');
   const [host, setHost] = useState<ChartOrderHost | null>(null);
   const book = useVenueRead((signal) => venue.book(market.symbol, BOOK_DEPTH, signal), `venue-book:${market.symbol}`, VENUE_POLL_MS);
@@ -205,7 +209,7 @@ export function VenueMarketPanel({
             tone="secondary"
             size="sm"
             aria-expanded={bookTapeOpen}
-            aria-controls="venue-book-tape-column"
+            aria-controls={`${bookTapeId}-column`}
             data-testid="venue-book-tape-toggle"
             onClick={() => setBookTapeOpen((open) => !open)}
           >
@@ -259,9 +263,9 @@ export function VenueMarketPanel({
           {chartOrders?.(chart !== null && chart.length > 0 ? host : null)}
         </div>
 
-        <div className="xd-book-tape" data-testid="venue-book-tape" id="venue-book-tape-column" hidden={!bookTapeOpen}>
+        <div className="xd-book-tape" data-testid="venue-book-tape" id={`${bookTapeId}-column`} hidden={!bookTapeOpen}>
           <Tabs
-            id="venue-book-tape"
+            id={bookTapeId}
             items={[
               { value: 'book', label: t('Order book') },
               { value: 'tape', label: t('Last trades') },
@@ -269,7 +273,7 @@ export function VenueMarketPanel({
             value={tab}
             onChange={(x) => setTab(x as typeof tab)}
           />
-          <TabPanel id="venue-book-tape" value="book" current={tab}>
+          <TabPanel id={bookTapeId} value="book" current={tab}>
             {book.data ? (
               <BookLadder
                 {...withDepth(book.data.value.asks, book.data.value.bids)}
@@ -294,7 +298,7 @@ export function VenueMarketPanel({
               </p>
             )}
           </TabPanel>
-          <TabPanel id="venue-book-tape" value="tape" current={tab}>
+          <TabPanel id={bookTapeId} value="tape" current={tab}>
             {tape.data && tape.data.value.length === 0 ? (
               <p className="lt-note">{t('No print')}</p>
             ) : tape.data ? (
