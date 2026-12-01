@@ -536,7 +536,10 @@ function Body({
     setNarrowed({ tab, asset, filters });
     pages.current = 0;
   }
-  useWhenSet(useRestart([tab, everyLine, asset, filtered, rows.length, feed]), () => {
+  const lookedFor = useRef(0);
+  useWhenSet(useRestart([tab, everyLine, asset, filtered, rows.length, feed]), (generation) => {
+    if (lookedFor.current === generation) return;
+    lookedFor.current = generation;
     if ((everyLine && !asset && !filtered) || !feed.hasMore || feed.loadingMore || feed.moreFailed) return;
     if (rows.length >= WANT_ROWS || pages.current >= AUTO_PAGES) return;
     pages.current += 1;
