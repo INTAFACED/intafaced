@@ -334,7 +334,6 @@ export function QuoteCountdown({
 }) {
   const { t } = p2pDepth.useCopy();
   const end = new Date(endsAt);
-  // Read again each second.
   const [, tick] = useReducer((n: number) => n + 1, 0);
   useInterval(tick, 1000);
   const left = Math.max(0, end.getTime() - now());
@@ -417,7 +416,6 @@ function TakeOfferForm({ offer, pay, userId }: { offer: Offer; pay: PersonalPayA
   const traders = useTraders(pay, own ? [] : [offer.makerId]);
   const requestKey = request.ok ? `${request.request.offerId}|${request.request.amount}|${request.request.method}` : null;
   const reviewToken = useRef(0);
-  // This ad for this person: a review still open for another one is let go.
   const mounted = useLifetime(
     () => {
       reviewToken.current++;

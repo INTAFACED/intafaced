@@ -32,7 +32,6 @@ export function Steps({ items }: { items: readonly string[] }) {
 export function useSources(): { pay: PersonalPayApi; sources: Source[]; state: 'loading' | 'error' | 'ready' } {
   const { api, userId } = useSession();
   const pay = useMemo(() => createPersonalPayApi(api, userId), [api, userId]);
-  // The balances of the person signed in now; a renewed sign-in reads them again while the last answer stays.
   const read = useReadFor(`${userId}`, keyOf(pay), async (signal) => {
     const result = await pay.spaces(signal);
     return result.ok ? sourcesFrom(result.data, Date.now()) : ('error' as const);

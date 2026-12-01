@@ -114,8 +114,6 @@ export function ChatView({
   const stuck = useRef(true);
   const count = state.messages.length + state.pending.length;
   const own = state.pending.length;
-  // A new message keeps the thread at the bottom while the person is there; a message they just sent always brings it
-  // there. A ref callback, not an effect: React calls it again when either count changes.
   const placed = useRef<{ count: number; own: number } | null>(null);
   const thread = useCallback(
     (node: HTMLDivElement | null) => {
@@ -340,7 +338,6 @@ export function OrderChat({ pay, trade, userId }: { pay: PersonalPayApi; trade: 
       }),
     [pay, trade.id, userId],
   );
-  // The thread is read while the room is on screen and paused while the tab is hidden or the conversation scrolled away.
   useEventListener(typeof document === 'undefined' ? null : document, 'visibilitychange', () => store.visibilityChanged());
   useInView(
     frame,

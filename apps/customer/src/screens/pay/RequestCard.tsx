@@ -45,7 +45,6 @@ export function RequestCard({ identity }: { identity: IdentityState }) {
   const { t } = personalCopy.useCopy();
   const [attempt, setAttempt] = useState(0);
   const [revision, setRevision] = useState(0);
-  // The balances of the person signed in now, for this try: a retry shows loading, a renewed sign-in keeps them.
   const assets = useReadFor(`${userId}:${attempt}`, keyOf(pay), async (signal) => {
     const result = await pay.spaces(signal);
     if (result.ok) return receivableAssets(result.data);

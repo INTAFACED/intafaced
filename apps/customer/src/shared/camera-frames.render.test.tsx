@@ -11,6 +11,7 @@ const stops: string[] = [];
 const devices = (getUserMedia: unknown) =>
   Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true });
 beforeEach(() => {
+  vi.useFakeTimers();
   stops.length = 0;
   host = document.createElement('div');
   document.body.append(host);
@@ -23,6 +24,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 function Probe({ on, frames, failures }: { on: boolean; frames: Array<HTMLVideoElement>; failures: unknown[] }) {
@@ -37,7 +39,7 @@ function Probe({ on, frames, failures }: { on: boolean; frames: Array<HTMLVideoE
   });
   return <video ref={video} />;
 }
-const flush = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+const flush = () => act(async () => vi.advanceTimersByTimeAsync(20));
 
 describe('useCameraFrames', () => {
   it('asks for the camera only while on, reads frames until done, and lets the camera go when turned off', async () => {

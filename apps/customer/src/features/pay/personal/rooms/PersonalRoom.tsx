@@ -166,7 +166,6 @@ function ScanRoom({ slice }: { slice: string }) {
     }
   };
 
-  // The camera reads frames for a pay code while it is on; the code last seen is said once.
   const last = useRef('');
   useCameraFrames(video, camera, {
     everyMs: FRAME_MS,

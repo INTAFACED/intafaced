@@ -216,7 +216,6 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
   });
   const returnTarget = useRef<HTMLElement | null>(null),
     marketHeading = useRef<HTMLDivElement | null>(null);
-  // Back on the board from an offer opened by its address, the person lands on the board's heading.
   const arrivedAs = useRef(userId);
   const placeMarketHeading = useCallback((node: HTMLDivElement | null) => {
     marketHeading.current = node;
@@ -240,7 +239,6 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
       return;
     }
     flushSync(() => setSelected(null));
-    // Back on the board, the person lands on the offer they opened, or on the board's heading when it has gone.
     const target = returnTarget.current?.isConnected ? returnTarget.current : marketHeading.current;
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: 'nearest' });
@@ -582,7 +580,6 @@ function OfferInspector({
   const { Copy, t } = offerCopy.useCopy();
   const query = useResource((signal) => pay.offer(offerId, signal), `pay:offer:${userId}:${offerId}`);
   const key = `${userId}:offer:${offerId}`;
-  // The offer's heading takes focus as it opens; an answer that leaves the original open brings the person to it.
   const heading = useFocusOn<HTMLHeadingElement>(1);
   const attempt = useRef<object | null>(null);
   const mounted = useLifetime(() => {

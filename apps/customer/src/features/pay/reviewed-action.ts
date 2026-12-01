@@ -30,7 +30,6 @@ export function useReviewedAction<T>({
   const asking = useRef(false);
   const lifetime = useRef({ opened, disabled, ready, review: 0 });
   const reviewId = lifetime.current.review;
-  // What this render shows, for an answer that lands later to check against.
   lifetime.current.opened = opened;
   lifetime.current.disabled = disabled;
   lifetime.current.ready = ready;

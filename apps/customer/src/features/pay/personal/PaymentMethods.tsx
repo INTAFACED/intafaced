@@ -248,7 +248,6 @@ function RemoveMethod({ pay, instrumentId, onRemoved }: { pay: PersonalPayApi; i
 
 /** Reads what the removal does to the person's ads each time the review opens, and shows it. */
 function ImpactRead({ pay, instrumentId, onRead }: { pay: PersonalPayApi; instrumentId: string; onRead: (impact: Impact | null) => void }) {
-  // The review holds no figures while they are read again, then the ones this read showed.
   const impact = useResource(async (signal) => {
     onRead(null);
     const result = await pay.methodRemovalImpact(instrumentId, signal);

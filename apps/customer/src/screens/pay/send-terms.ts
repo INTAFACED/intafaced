@@ -56,7 +56,6 @@ const DEBOUNCE_MS = 300;
 export function useSendTerms(pay: PersonalPayApi, assetId: string | null, amount: string | null): [SendTerms, () => void] {
   const key = assetId && amount ? `${assetId}:${amount}` : '';
   const [attempt, retry] = useReducer((n: number) => n + 1, 0);
-  // Read a moment after the asset or amount stops changing; a retry reads the same one again and keeps its answer meanwhile.
   const asked = useDebouncedValue(key, DEBOUNCE_MS);
   const answer = useReadFor(asked && asked === key ? asked : null, `${keyOf(pay)}:${attempt}`, async (signal): Promise<SendTerms> => {
     const result = await pay.quote({ assetId: assetId!, amount: amount! }, signal);

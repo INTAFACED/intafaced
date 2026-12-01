@@ -28,7 +28,6 @@ export function useIdentity(api: ApiClient, userId: string | null): IdentityStat
       return outcome.userId === userId ? ({ status: 'handles', handle: outcome.handle } as const) : ('error' as const);
     return outcome.kind === 'unavailable' ? ({ status: 'accountId' } as const) : ('error' as const);
   });
-  // A rename the service answered shows until the next read lands.
   const [value, setValue] = useWrittenOver(answer, answer?.value ?? null);
   if (!userId || !answer || value === null) return { status: 'loading' };
   if (value === 'error') return { status: 'error', retry: () => setRevision((n) => n + 1) };

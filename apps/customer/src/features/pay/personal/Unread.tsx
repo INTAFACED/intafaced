@@ -30,7 +30,6 @@ export function useUnreadCounts(
 ): Record<string, UnreadCount> {
   const { all, open } = unreadTargets(trades);
   const [counts, setCounts] = useState<Record<string, UnreadCount>>({});
-  // Round 0 reads every order shown; each round after it, on the timer while the page is visible, only the open ones.
   const shown = `${keyOf(pay)}|${all}|${open}`;
   const [round, setRound] = useState({ shown, n: 0 });
   if (round.shown !== shown) setRound({ shown, n: 0 });

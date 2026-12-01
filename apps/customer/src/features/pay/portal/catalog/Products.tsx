@@ -1,6 +1,7 @@
 // volt-room: /pay/products/new
 // volt-room: portal:product-new
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useState, type ChangeEvent } from 'react';
+import { useBlobUrlLifetime } from '../../../../shared/object-url';
 import { Button, Field } from '@intafaced/ui/lit';
 import { PRODUCT_TYPES, type ProductImageRules } from '@intafaced/contracts/merchant-catalog';
 import { navigate } from '../../../../app/location';
@@ -176,7 +177,7 @@ function ImagePicker({
   const [busy, setBusyState] = useState(false);
   // The picked file shows from the browser's own copy; nothing is fetched back to preview it.
   const [preview, setPreview] = useState<string | null>(null);
-  useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
+  useBlobUrlLifetime(preview);
   const setBusy = (value: boolean) => {
     setBusyState(value);
     onBusy(value);

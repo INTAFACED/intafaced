@@ -113,7 +113,7 @@ type DisputesProps = {
 /** The disputes page's regions, each a slot of the record-list template: the totals, the filters and the list. */
 function useDisputesSlots({ portal, summary, list, filters, due, setDue, loadMore, retry }: DisputesProps): RecordListSlots {
   const { t } = portalCopy.useCopy();
-  const now = useNow();
+  const now = useNow(30_000);
   // If the dispute reads are not live, say so once; do not paint empty tiles. The failure becomes the not-live card when unmounted.
   const notLive = list.status === 'failed' && summary.status === 'failed';
   if (notLive) return { list: <Failure result={list.failure} retry={retry} /> };

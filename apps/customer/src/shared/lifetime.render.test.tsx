@@ -38,7 +38,7 @@ describe('useLifetime', () => {
     expect(left).toEqual(['b']);
   });
 
-  it('runs onLeave for the old key when the key changes, and stays true for the new one', () => {
+  it("runs the old key's onLeave when the key changes, and stays true for the new one", () => {
     let alive: RefObject<boolean> | null = null;
     const left: string[] = [];
     function Probe({ order }: { order: string }) {
@@ -49,7 +49,7 @@ describe('useLifetime', () => {
     act(() => root.render(<Probe order="a" />));
     expect(left).toEqual([]);
     act(() => root.render(<Probe order="b" />));
-    expect(left).toEqual(['b']);
+    expect(left).toEqual(['a']);
     expect(alive!.current).toBe(true);
   });
 });

@@ -109,7 +109,6 @@ export function P2POrder({
   const [busy, setBusy] = useState(false);
   const [arrival, setArrival] = useState(0);
   const attempt = useRef<object | null>(null);
-  // This order on this device: a check still running for another order or client is let go.
   const mounted = useLifetime(
     () => {
       attempt.current = null;
@@ -118,7 +117,6 @@ export function P2POrder({
   );
   const locked = Boolean(pay.guard.status(key));
   useJournalRestore(pay.guard, key);
-  // An answer that leaves the original open brings the person to it, unless a dialog holds them.
   const heading = useFocusOn<HTMLHeadingElement>(arrival, { unlessDialog: true });
   const outcome = (result: Outcome) => {
     if (!mounted.current || (!result.ok && result.reason === 'aborted')) return;

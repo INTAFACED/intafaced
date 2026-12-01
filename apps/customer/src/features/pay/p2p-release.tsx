@@ -47,8 +47,6 @@ export function ReleaseAction({
   const [checks, setChecks] = useState<Record<Check, boolean>>(unticked);
   // undefined: not confirmed yet; null: no factor on the account, so the release goes without one and svc-p2p decides.
   const [approval, setApproval] = useState<string | null | undefined>(undefined);
-  // A confirmation names one order: another order on the same page asks again unless the window covers it, and starts
-  // unticked.
   const [order, setOrder] = useState(trade.id);
   if (order !== trade.id) {
     setOrder(trade.id);
@@ -73,7 +71,6 @@ export function ReleaseAction({
       title={t('release')}
       variant="primary"
       description={t('releaseWhy')}
-      // The review opens unticked: each fact is ticked again for this release.
       onOpen={() => setChecks(unticked())}
       review={
         <div className="lt-stack" data-testid="order-release-review">

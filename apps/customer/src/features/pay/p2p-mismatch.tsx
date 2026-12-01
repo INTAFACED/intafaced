@@ -21,7 +21,6 @@ export function ReportMismatch({ trade, pay, onReported }: { trade: Trade; pay: 
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [answered, setAnswered] = useState<TradeMismatch | null>(null);
-  // What svc-p2p answered to this page's own report stands until the order or its report is read again.
   const [order, setOrder] = useState({ id: trade.id, mismatch: trade.mismatch });
   if (order.id !== trade.id || order.mismatch !== trade.mismatch) {
     setOrder({ id: trade.id, mismatch: trade.mismatch });

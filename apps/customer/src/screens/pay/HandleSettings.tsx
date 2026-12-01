@@ -27,7 +27,7 @@ export function HandleSettings({ handle, onRenamed }: { handle: string; onRename
   const { api } = useSession();
   const toast = useToast();
   // The service's answer wins over the handle the screen first read: a change made in another tab shows here, and the
-  // next change names the handle that is really there. Each answer that names another handle tells the screen at once.
+  // next change names the handle that is really there.
   const shownHandle = useRef(handle);
   shownHandle.current = handle;
   const renamedIn = (settings: Settings) => {

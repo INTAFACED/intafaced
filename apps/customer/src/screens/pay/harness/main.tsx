@@ -19,7 +19,6 @@ import Pay from '../index';
 function SignedIn({ children }: { children: ReactNode }) {
   const { session, commit } = useSession();
   const signedOut = new URLSearchParams(location.search).has('signedout');
-  // Signed in once, as the page opens, unless the page asked to stay signed out.
   useWhenSet(signedOut ? null : 'harness', () =>
     commit({
       accessToken: 'harness-token',

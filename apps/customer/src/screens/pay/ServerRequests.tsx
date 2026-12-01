@@ -259,7 +259,6 @@ export function RequestLists({ revision }: { revision: number }) {
   const { api } = useSession();
   const requests = useMemo(() => createRequestsApi(api), [api]);
   const { t } = requestsCopy.useCopy();
-  // The lists keep showing while they are read again.
   const [attempt, setAttempt] = useState(0);
   const read = useResource(
     async (signal): Promise<ApiResult<{ incoming: ServerRequest[]; outgoing: ServerRequest[] } | 'error'>> => {
@@ -348,8 +347,6 @@ export function ServerRequestRoom({ id, onMissing }: { id: string; onMissing?: (
   const confirmingCode = useRef(false);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
-  // The request keeps showing while it is read again. What the payer's safety check or the asker's reminders say is read
-  // after it, and a request the bank does not know tells the page at once.
   const read = useResource(
     async (signal): Promise<ApiResult<Load>> => {
       const result = await requests.get(id, signal);

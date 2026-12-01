@@ -65,7 +65,6 @@ export function receiveRefusalText(code: ReceiveContactCode | 'failed', max: num
  */
 export function ReceiveContacts() {
   const { api } = useSession();
-  // The list keeps showing while it is read again; a change the bank answered shows until the next read lands.
   const read = useResource(
     async (signal): Promise<ApiResult<Loaded>> => {
       const outcome = await fetchReceiveContacts(api, signal);

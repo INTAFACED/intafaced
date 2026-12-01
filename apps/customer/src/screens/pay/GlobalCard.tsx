@@ -93,7 +93,6 @@ function HoldPanel({
   onCancelled: () => void;
 }) {
   const { t: g } = globalCopy.useCopy();
-  // The hold keeps showing while it is read again; an upload's answer, or a fresh read after one, shows until the next.
   const holdRead = useResource(
     async (signal): Promise<ApiResult<Load<GlobalHold>>> => ({ ok: true, data: settle(await global.hold(sendId, signal)) }),
     `pay:global-hold:${keyOf(global)}:${sendId}`,
@@ -334,7 +333,6 @@ export function GlobalCard() {
   const { sources } = useSources();
   const global = useMemo(() => createGlobalApi(api), [api]);
 
-  // Each list keeps showing while it is read again (a renewed sign-in); a list read again after a change replaces it.
   const corridorsRead = useResource(
     async (signal): Promise<ApiResult<Load<Corridor[]>>> => ({ ok: true, data: settle(await global.corridors(signal)) }),
     `pay:global-corridors:${keyOf(global)}`,

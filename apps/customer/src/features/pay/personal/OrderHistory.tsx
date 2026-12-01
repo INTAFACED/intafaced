@@ -131,7 +131,6 @@ function PageUnread({
   rows: Row[];
   onCounts: (merge: (current: Record<string, UnreadCount>) => Record<string, UnreadCount>) => void;
 }) {
-  // Each count read for this page goes straight to the list.
   useUnreadCounts(pay, rows, (tradeId, count) => onCounts((current) => ({ ...current, [tradeId]: count })));
   return null;
 }

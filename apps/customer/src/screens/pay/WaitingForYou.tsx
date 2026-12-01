@@ -23,7 +23,6 @@ type Loaded = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; 
 export function WaitingForYou() {
   const { api } = useSession();
   const { hideBalances: hidden } = usePreferences();
-  // The list keeps showing while it is read again.
   const read = useResource(
     async (signal): Promise<ApiResult<Loaded>> => {
       const outcome = await fetchWaitingPayments(api, signal);
@@ -38,7 +37,6 @@ export function WaitingForYou() {
   const [problem, setProblem] = useState<{ transferId: string; text: string } | null>(null);
   const titleId = useId();
 
-  // A payment just sent from this device may be one waiting here: read the list again.
   useEventListener(typeof window === 'undefined' ? null : window, PAY_SENT_EVENT, read.reload);
 
   async function answer(hold: ReceivedHold, choice: 'accept' | 'deny') {

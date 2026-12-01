@@ -28,7 +28,6 @@ export function useTraders(pay: PersonalPayApi, makerIds: readonly string[]): Tr
     ]),
   );
   const [records, setRecords] = useState<TraderRecords>({});
-  // Each record shows as it lands; one already read stays while the board changes.
   useResource(
     async (signal) => {
       await Promise.all(

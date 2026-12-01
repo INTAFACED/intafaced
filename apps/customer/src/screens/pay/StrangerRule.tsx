@@ -17,7 +17,6 @@ type Loaded = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; 
  */
 export function StrangerRule() {
   const { api } = useSession();
-  // The read keeps showing its last answer while it runs again; a choice the bank stored shows until the next read lands.
   const read = useResource(
     async (signal): Promise<ApiResult<Loaded>> => {
       const outcome = await fetchReceiveRule(api, signal);
