@@ -245,3 +245,70 @@ test('desk at 1440x900: + opens the new-layout chooser over the desk, every opti
   const layouts = page.getByRole('navigation', { name: 'Layouts' });
   await expect(layouts.getByRole('button', { name: 'Two charts 2', exact: true })).toHaveAttribute('aria-current', 'true');
 });
+
+// The positions panel at a 1440x900 computer, as the desk opens: the open position's close controls (its percentage
+// field and its Close key) lie wholly inside the positions table's visible box, with nothing scrolled sideways.
+test('desk at 1440x900: the open position shows its Close key and its percentage field with nothing scrolled', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const positions = page.getByTestId('perps-blotter').getByTestId('venue-positions');
+  const row = positions.getByRole('row').filter({ hasText: 'BTC-PERP' }).first();
+  await expect(row).toBeVisible();
+  const close = row.getByTestId('venue-close');
+  await expect(close.getByRole('button', { name: /^Close \d+%$/ })).toBeVisible();
+
+  const fit = await positions.evaluate((panel) => {
+    const region = panel.querySelector('.lt-table-scroll') ?? panel;
+    const r = region.getBoundingClientRect();
+    const control = panel.querySelector('tr[data-symbol="BTC-PERP"] [data-testid="venue-close"]');
+    const box = (el) => {
+      const b = el.getBoundingClientRect();
+      return { start: b.left, end: b.right };
+    };
+    return {
+      scrolled: region.scrollLeft,
+      regionStart: r.left,
+      regionEnd: r.right,
+      field: box(control.querySelector('input')),
+      key: box(control.querySelector('button')),
+    };
+  });
+  expect(fit.scrolled).toBe(0);
+  for (const [name, part] of [
+    ['percentage field', fit.field],
+    ['Close key', fit.key],
+  ]) {
+    expect(part.start, `${name} starts in view: ${JSON.stringify(fit)}`).toBeGreaterThanOrEqual(fit.regionStart - 0.5);
+    expect(part.end, `${name} ends in view: ${JSON.stringify(fit)}`).toBeLessThanOrEqual(fit.regionEnd + 0.5);
+  }
+});
+
+// On a phone the positions stack as cards, and a card's close percent stays on one row with its Close key: the desk's
+// stacked close controls are for the computer's table only, so the card's keys never run onto the next card.
+test('desk at 390x844: a position card keeps its percentage field and its Close key on one row', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const close = page.getByTestId('perps-blotter').locator('tr[data-symbol="BTC-PERP"] [data-testid="venue-close"]');
+  await expect(close.getByRole('button', { name: /^Close \d+%$/ })).toBeVisible();
+  const field = await close.locator('input').boundingBox();
+  const key = await close.getByRole('button', { name: /^Close \d+%$/ }).boundingBox();
+  // Side by side: the key starts after the field ends, and the two overlap in height.
+  expect(key.x, JSON.stringify({ field, key })).toBeGreaterThanOrEqual(field.x + field.width - 0.5);
+  expect(Math.min(field.y + field.height, key.y + key.height) - Math.max(field.y, key.y)).toBeGreaterThan(0);
+});
