@@ -689,6 +689,24 @@
       justify-content: flex-start;
       overflow-x: visible;
     }
+    /* On a phone the OHLC and change legend wraps to two lines, too wide to lie over the plot: it sits in flow above the
+       chart, which takes the stage's height under it, so it never covers the price axis or the chart's top edge. */
+    .wc-stage {
+      display: flex;
+      flex-direction: column;
+    }
+    .wc-legend {
+      position: static;
+      padding-block: var(--if-space-1);
+      padding-inline: var(--if-space-2);
+    }
+    .wc-host {
+      position: relative;
+      inset: auto;
+      flex: 1 1 0;
+      min-height: 0;
+      overflow: hidden;
+    }
   }
 }
 
