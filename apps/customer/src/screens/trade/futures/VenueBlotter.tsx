@@ -81,6 +81,7 @@ export function closeWorstPrice(position: VenuePosition, tick: string, closeSlip
 export function Blotter({
   status,
   market,
+  perps,
   owner,
   account,
   run,
@@ -89,6 +90,8 @@ export function Blotter({
 }: {
   status: VenueUp;
   market: VenueMarket;
+  /** Every listed contract: a position row closes on its own contract's lot and asset, whichever one the desk shows. */
+  perps: readonly VenueMarket[];
   owner: string;
   account: VenueAccount;
   run: RunAction;
@@ -137,6 +140,7 @@ export function Blotter({
         <PositionsTable
           positions={positions}
           market={market}
+          perps={perps}
           owner={owner}
           run={run}
           test={status.test}
@@ -225,6 +229,7 @@ export function Blotter({
 function PositionsTable({
   positions,
   market,
+  perps,
   owner,
   run,
   test,
@@ -237,6 +242,7 @@ function PositionsTable({
 }: {
   positions: AsOf<VenuePosition[]> | null;
   market: VenueMarket;
+  perps: readonly VenueMarket[];
   owner: string;
   run: RunAction;
   test: boolean;
@@ -270,7 +276,7 @@ function PositionsTable({
               <tr>
                 <th scope="col">{v('Market')}</th>
                 <th scope="col">{v('Side')}</th>
-                <th scope="col">{t('Size', { asset: market.baseAsset })}</th>
+                <th scope="col">{t('Size column')}</th>
                 <th scope="col">{t('Entry')}</th>
                 <th scope="col">{t('Mark')}</th>
                 <th scope="col">{t('Unrealised')}</th>
@@ -309,7 +315,7 @@ function PositionsTable({
                   <td>
                     <CloseControl
                       position={row}
-                      market={market}
+                      market={perps.find((m) => m.symbol === row.symbol) ?? null}
                       owner={owner}
                       run={run}
                       closeSlippageBps={closeSlippageBps}
@@ -384,7 +390,8 @@ function CloseControl({
   onDone,
 }: {
   position: VenuePosition;
-  market: VenueMarket;
+  /** The position's own contract; null while the venue's list does not name it, and then nothing is sent. */
+  market: VenueMarket | null;
   owner: string;
   run: RunAction;
   closeSlippageBps: number | null;
@@ -394,7 +401,7 @@ function CloseControl({
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const [percent, setPercent] = useState('40');
-  const [result, setResult] = useState<{ amount: string; result: ActionResult } | null>(null);
+  const [result, setResult] = useState<{ amount: string; asset: string; result: ActionResult } | null>(null);
   // The worst price is read once per close id, so a double press sends the same close at the same price.
   const draft = useRef<{ percent: string; size: string; id: string; price: Promise<string> } | null>(null);
   // The client id of a not-definite close the venue's own record has since settled.
@@ -403,7 +410,7 @@ function CloseControl({
   const unknown = read && read.clientOrderId !== settledId ? read : null;
 
   async function close() {
-    if (unknown) return;
+    if (unknown || !market) return;
     const p = Number(percent);
     if (!Number.isInteger(p) || p < 1 || p > 100) return;
     // One close id per (percent, size) until a definite answer: a second press is the same close.
@@ -436,7 +443,7 @@ function CloseControl({
       builderFee: null,
     });
     if (!keepsDraft(answer)) draft.current = null;
-    setResult({ amount, result: answer });
+    setResult({ amount, asset: market.baseAsset, result: answer });
     onDone();
   }
 
@@ -449,12 +456,17 @@ function CloseControl({
         value={percent}
         onChange={setPercent}
       />
-      <Button tone="secondary" disabled={unknown !== null} onClick={() => void close()}>
+      <Button tone="secondary" disabled={unknown !== null || market === null} onClick={() => void close()}>
         {t('Close button', { percent })}
       </Button>
+      {market === null ? (
+        <p className="lt-quiet" data-testid="venue-close-unlisted">
+          {t('Close unlisted', { symbol: position.symbol })}
+        </p>
+      ) : null}
       {result ? (
         <p role="status" data-testid="venue-close-outcome">
-          {t('Close sent', { amount: displayAmount(result.amount), asset: market.baseAsset, outcome: outcomeText(v, result.result) })}
+          {t('Close sent', { amount: displayAmount(result.amount), asset: result.asset, outcome: outcomeText(v, result.result) })}
         </p>
       ) : null}
       {read?.clientOrderId ? (
