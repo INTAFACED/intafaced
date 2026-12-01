@@ -1,7 +1,9 @@
 import type { OtcMakers, RfqBoard as Board, RfqBoardStatus } from '../rooms/api';
 import { roomWords } from '../rooms/refusals';
 import { Refusal } from '../rooms/RoomNotices';
-import { Badge, Button, Skeleton, fmtAmount, fmtPrice, type Loadable } from '../rooms/ui';
+import { Button, Tag } from '@intafaced/ui/lit';
+import { Skeleton } from '@intafaced/ui/lit/templates';
+import { fmtAmount, fmtPrice, type Loadable } from '../rooms/ui';
 import { otcCopy } from './copy';
 
 const GROUP_WORD: Record<RfqBoardStatus, 'Board open' | 'Board accepted' | 'Board settled' | 'Board expired'> = {
@@ -24,12 +26,16 @@ export function RfqBoard({ board, makers }: { board: Loadable<Board>; makers: Lo
     <section aria-label={t('Your requests')} className="flex flex-col gap-3 rounded-md border border-line bg-panel p-3">
       <h2 className="m-0 text-md font-medium text-fg">{t('Your requests')}</h2>
       <p className="lt-hint">{t('Board lead')}</p>
-      {board.status === 'loading' ? <Skeleton className="h-24 w-full" aria-label={t('Board loading')} /> : null}
+      {board.status === 'loading' ? (
+        <div role="status" aria-label={t('Board loading')}>
+          <Skeleton shape="rows" count={3} />
+        </div>
+      ) : null}
       {board.status === 'refused' ? <Refusal words={roomWords({ code: board.code })} size="inline" /> : null}
       {board.status === 'error' ? (
         <div className="flex items-center gap-3 text-sm text-fg-2">
           {t('Board unreadable')}
-          <Button variant="secondary" size={28} onClick={board.retry}>
+          <Button size="sm" onClick={board.retry}>
             {t('Try again')}
           </Button>
         </div>
@@ -69,16 +75,8 @@ export function RfqBoard({ board, makers }: { board: Loadable<Board>; makers: Lo
                               asset: request.quoteAsset,
                             })}
                           </span>
-                          {quote.best ? (
-                            <Badge tone="lime" variant="outline" density="dense">
-                              {t('Board best')}
-                            </Badge>
-                          ) : null}
-                          {quote.test ? (
-                            <Badge tone="warn" density="dense">
-                              {t('Board test')}
-                            </Badge>
-                          ) : null}
+                          {quote.best ? <Tag tone="accent">{t('Board best')}</Tag> : null}
+                          {quote.test ? <Tag tone="warn">{t('Board test')}</Tag> : null}
                         </li>
                       ))}
                     </ol>

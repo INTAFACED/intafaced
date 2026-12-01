@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WatchlistsValue } from '@intafaced/contracts/watchlists-preferences';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { DeskMarkets } from './DeskMarkets';
+import { HIDDEN_MASK } from '@intafaced/ui/lit';
+import { DeskViewProvider } from '../futures/desk-view';
 import { AccountChip, HotkeysEntry, todayChange } from './DeskAccount';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -119,8 +121,9 @@ function render(node: React.ReactElement) {
 const column = (selected = BTC) => (
   <DeskMarkets status={STATUS} listing={LISTING} perps={PERPS} market={selected} choose={(s) => chosen.push(s)} />
 );
-const $ = <T extends Element = HTMLElement>(css: string) => host.querySelector<T>(css);
-const $$ = (css: string) => [...host.querySelectorAll<HTMLElement>(css)];
+// The page, not the column's host: the market search is the kit's popover, drawn in a portal over the workspace.
+const $ = <T extends Element = HTMLElement>(css: string) => document.body.querySelector<T>(css);
+const $$ = (css: string) => [...document.body.querySelectorAll<HTMLElement>(css)];
 const button = (name: string) => $$('button, a').find((b) => b.getAttribute('aria-label') === name || b.textContent?.trim() === name);
 const click = (el: Element | null | undefined) => {
   if (!el) throw new Error('nothing to click');
@@ -268,6 +271,8 @@ describe('the market search', () => {
     localStorage.setItem('intafaced.customer.perps.recent.v1', JSON.stringify(['ETH-PERP']));
     render(column());
     open();
+    // Drawn outside the column, so a column narrower than the search never clips it.
+    expect(host.contains(search())).toBe(false);
     expect(search().getAttribute('role')).toBe('dialog');
     expect(search().getAttribute('aria-label')).toBe('Search markets');
     expect(search().querySelector('input')?.labels?.[0]?.textContent).toBe('Search markets');
@@ -413,6 +418,28 @@ describe('the account chip', () => {
     click(button('One month'));
     expect($('[data-testid="perps-account-panel"] figure')?.textContent).toBe('The venue publishes no account value for this range.');
     expect($('[data-testid="perps-account-panel"] [role="alert"]')).toBeNull();
+  });
+
+  it('privacy mode masks the equity on the chip and in its panel, today’s change and the value readout (#12224)', () => {
+    state.polled[`perps-account-summary:${OWNER}`] = summary;
+    state.polled[`perps-account-history:${OWNER}:day`] = history('day', ['1700', '1769.417'], ['-13240.583', '-13171.166']);
+    render(
+      <DeskViewProvider value={{ hideBalances: true }}>
+        <AccountChip status={STATUS} owner={OWNER} />
+      </DeskViewProvider>,
+    );
+    const chip = $('[data-testid="perps-account-chip"]')!;
+    expect(chip.textContent).toBe(`${HIDDEN_MASK} USDC`);
+    expect(chip.getAttribute('aria-label')).toBe(`Venue account, equity ${HIDDEN_MASK} USDC`);
+    click(chip);
+    expect($('[data-testid="perps-account-equity"]')?.textContent).toBe(`${HIDDEN_MASK} USDC`);
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe(`${HIDDEN_MASK} USDC today`);
+    const plot = $('[data-testid="perps-account-panel"] .lt-timeline-plot')!;
+    act(() => plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true })));
+    const readout = $('[data-testid="perps-account-panel"] .lt-timeline-readout')!;
+    expect(readout.textContent).toContain(HIDDEN_MASK);
+    const text = $('[data-testid="perps-account-panel"]')!.textContent ?? '';
+    for (const figure of ['1,769.417', '1769.417', '69.417', '1,700', '1700']) expect(text).not.toContain(figure);
   });
 
   it('with no wallet the chip says Account and its panel says what would show', () => {

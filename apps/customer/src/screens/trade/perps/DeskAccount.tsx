@@ -7,6 +7,7 @@ import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueUp } from '../../../features/trade/venue-api';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { displayAmount } from '../../../shared/money';
+import { useBalance } from '../futures/desk-view';
 import { deskMarketsCopy } from './markets-copy';
 import { ShortcutsDialog } from './DeskShortcuts';
 
@@ -21,7 +22,8 @@ const RANGE_NAME = { day: 'Range day name', week: 'Range week name', month: 'Ran
  * The top bar's account chip: with a wallet, the venue account's equity on the chip, which opens the account summary in
  * the redesign's account panel style (the equity large, today's change, the value over a range with 1D, 1W, 1M and All).
  * Every figure is the venue's own (its account summary and its account history); one it doesn't publish says so. With no
- * wallet the chip opens the same panel, saying what would show.
+ * wallet the chip opens the same panel, saying what would show. Privacy mode masks every figure: the equity, today's change
+ * and the value readout (the line keeps its shape, no figure).
  */
 export function AccountChip({ status, owner }: { status: VenueUp; owner: string | null }) {
   const { t } = deskMarketsCopy.useCopy();
@@ -33,6 +35,7 @@ export function AccountChip({ status, owner }: { status: VenueUp; owner: string 
     VENUE_POLL_MS,
   );
   const equity = summary.data?.value ?? null;
+  const shown = useBalance();
   return (
     <div className="pdx-anchor">
       <Button
@@ -41,14 +44,14 @@ export function AccountChip({ status, owner }: { status: VenueUp; owner: string 
         className="pdx-chip"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={equity ? t('Account chip', { value: displayAmount(equity.equity, 2), asset: equity.asset }) : t('Account')}
+        aria-label={equity ? t('Account chip', { value: shown(displayAmount(equity.equity, 2)), asset: equity.asset }) : t('Account')}
         onClick={() => setOpen((was) => !was)}
         data-testid="perps-account-chip"
       >
         <UserRound aria-hidden="true" />
         {equity ? (
           <>
-            <span className="lt-num">{displayAmount(equity.equity, 2)}</span> <span>{equity.asset}</span>
+            <span className="lt-num">{shown(displayAmount(equity.equity, 2))}</span> <span>{equity.asset}</span>
           </>
         ) : null}
       </Button>
@@ -101,6 +104,7 @@ function Summary({
 }) {
   const { t } = deskMarketsCopy.useCopy();
   const venue = useVenueApi();
+  const shown = useBalance();
   const [range, setRange] = useState<Range>('day');
   const day = useVenueRead((signal) => venue.accountHistory(owner, 'day', signal), `perps-account-history:${owner}:day`, VENUE_POLL_MS);
   const ranged = useVenueRead(
@@ -117,7 +121,7 @@ function Summary({
       <ReadProblem failure={failure} venueName={status.venue.displayName} />
       <p className="pdx-label">{t('Equity')}</p>
       <p className="pdx-equity lt-num" data-testid="perps-account-equity">
-        {equity ? `${displayAmount(equity.equity, 2)} ${equity.asset}` : '—'}
+        {equity ? `${shown(displayAmount(equity.equity, 2))} ${equity.asset}` : '—'}
       </p>
       {today === null ? (
         <p className="pdx-note" data-testid="perps-account-today">
@@ -125,7 +129,7 @@ function Summary({
         </p>
       ) : (
         <p className="pdx-today lt-num" data-testid="perps-account-today" data-sign={today.startsWith('-') ? 'down' : 'up'}>
-          {today.startsWith('-') ? today : `+${today}`} {asset} {t('Today')}
+          {shown(today.startsWith('-') ? today : `+${today}`)} {asset} {t('Today')}
         </p>
       )}
       <ReadProblem failure={ranged.failure?.code === NOT_OFFERED ? null : ranged.failure} venueName={status.venue.displayName} />
@@ -134,7 +138,7 @@ function Summary({
         points={points}
         keys={t('Value keys')}
         empty={t('Value empty')}
-        readout={(p) => t('Value point', { value: p.value === null ? '—' : displayAmount(p.value, 2), asset, time: timeText(p.at) })}
+        readout={(p) => t('Value point', { value: p.value === null ? '—' : shown(displayAmount(p.value, 2)), asset, time: timeText(p.at) })}
         marks={{ 'data-testid': 'perps-account-chart' }}
       />
       <Segmented<Range>
