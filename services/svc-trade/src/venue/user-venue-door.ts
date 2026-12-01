@@ -14,6 +14,7 @@ import type { StepUpCheck } from '@intafaced/contracts';
 import { upcomingMaintenanceFor } from '@intafaced/contracts/market-maintenance';
 import type { VenueTickerRow } from '@intafaced/contracts/trade-venue-door';
 import { venueBoundPrice } from './venue-price.js';
+import { perpFactsOf } from './perp-facts.js';
 import {
   annualisedFundingRate,
   OWNER_ONLY_INTENTS,
@@ -1404,6 +1405,7 @@ export class UserVenueDoor {
           zoneOrderCap: m.zoneOrderCap ?? null,
           assetClass: m.assetClass ?? null,
           ...(m.upcomingMaintenance ? { upcomingMaintenance: m.upcomingMaintenance } : {}),
+          ...(m.kind === 'perpetual' ? perpFactsOf(m) : {}),
         })),
         test,
         ...(test ? { label: 'TEST' } : {}),
