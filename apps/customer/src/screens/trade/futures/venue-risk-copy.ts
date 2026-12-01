@@ -27,8 +27,6 @@ export const venueRiskCopy = defineCopy('trade.futures.venue.risk', {
   'Collateral not published': '{venue} publishes no list of what it takes as margin on {symbol}.',
   'Margin not taken':
     '{venue} does not take {asset} as margin on {symbol}: it takes {taken}. Nothing was sent, and buying power is unchanged.',
-  'Exits not rested':
-    '{venue} rests no take profit or stop loss on {symbol}: it judges no trigger order there. Clear them to open without one. Nothing was sent.',
   'Room left': 'Room left under the cap: {room} {base}, as the venue reports it.',
   // J-derivatives-02 #5, #6, #8: price band, price correction, order cap & split, slippage cap, tier crossing.
   'Price band': 'Price band',

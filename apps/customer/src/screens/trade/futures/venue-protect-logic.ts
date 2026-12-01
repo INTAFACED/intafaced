@@ -30,16 +30,6 @@ export function whereItRests(
   return 'none';
 }
 
-/**
- * The price a ticket's take profit and stop loss are judged on, each resting on the venue as its own trigger order: the
- * mark where the venue judges triggers on it, else the one price it does; null where the venue rests no trigger order on
- * the market at all, so an order carrying either is refused before it is sent.
- */
-export function exitSource(triggerSources: readonly ('mark' | 'last')[] | undefined): 'mark' | 'last' | null {
-  const sources = triggerSources ?? [];
-  return sources.includes('mark') ? 'mark' : (sources[0] ?? null);
-}
-
 /** How much of a position a protection's size covers: all of it, or a part and the rest it leaves; null when unreadable. */
 export type Coverage = { whole: true } | { whole: false; covers: string; of: string; rest: string };
 
