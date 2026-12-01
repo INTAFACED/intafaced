@@ -46,6 +46,17 @@ test('turbo lets the preload through to every task, so the vitest workers read t
     assert.ok(turbo.globalPassThroughEnv.includes(name), `turbo.json globalPassThroughEnv lacks ${name}`);
 });
 
+test("the machine's /tmp cleaner is held before the shift goes system-wide, and started again after", () => {
+  // Under the shift systemd-tmpfiles-clean reads every file in /tmp as a year old and deletes it mid-run (job 142460712138).
+  const script = readFileSync(SCRIPT, 'utf8');
+  assert.match(script, /^timer=systemd-tmpfiles-clean\.timer$/m);
+  const hold = script.search(/^  sudo systemctl stop "\$timer"$/m);
+  const preload = script.search(/^printf '%s\\n' "\$lib" \| sudo tee \/etc\/ld\.so\.preload/m);
+  assert.ok(hold > 0, 'clock-ahead.sh stops systemd-tmpfiles-clean.timer');
+  assert.ok(preload > hold, 'the timer is stopped before /etc/ld.so.preload is written');
+  assert.match(script, /restore\(\) \{[^}]*sudo systemctl start "\$timer"/, 'restore starts the timer again');
+});
+
 const LIB = process.env.CLOCK_AHEAD_LIB ?? '/usr/lib/x86_64-linux-gnu/faketime/libfaketimeMT.so.1';
 const hasCc = spawnSync('cc', ['--version']).status === 0;
 const SHIFT_LIB = join(mkdtempSync(join(tmpdir(), 'clock-shift-')), 'clock-shift.so');
