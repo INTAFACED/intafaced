@@ -1,37 +1,57 @@
 // @vitest-environment happy-dom
 import { act, type RefObject } from 'react';
-import { createRoot } from 'react-dom/client';
-import { describe, expect, it } from 'vitest';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it } from 'vitest';
 import { useRouteDeparture } from './route-departure';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+let host: HTMLDivElement;
+let root: Root;
+let mounted = false;
 
-describe('useRouteDeparture', () => {
-  it('tells the room each time the address moves, with the latest callback, and once more when it goes', () => {
-    const told: string[] = [];
-    let shown: RefObject<boolean> | null = null;
-    const during: boolean[] = [];
-    function Probe({ label }: { label: string }) {
-      shown = useRouteDeparture(
-        () => told.push(`depart:${label}`),
-        () => told.push(`gone:${label}`),
-      );
-      during.push(shown.current);
-      return null;
-    }
-    const host = document.createElement('div');
-    const root = createRoot(host);
-    act(() => root.render(<Probe label="a" />));
-    expect(during[0]).toBe(true);
-    act(() => history.pushState(null, '', '/somewhere-else'));
-    act(() => root.render(<Probe label="b" />));
-    act(() => history.replaceState(null, '', '/somewhere-else#x'));
-    expect(told).toEqual(['depart:a', 'depart:b']);
-    act(() => root.unmount());
-    expect(told).toEqual(['depart:a', 'depart:b', 'gone:b']);
-    expect(shown!.current).toBe(false);
-    // Gone, it hears no more departures.
-    act(() => history.pushState(null, '', '/later'));
-    expect(told).toHaveLength(3);
-  });
+beforeEach(() => {
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  mounted = true;
+});
+afterEach(() => {
+  if (mounted) act(() => root.unmount());
+  host.remove();
+});
+function unmount() {
+  act(() => root.unmount());
+  mounted = false;
+}
+
+it('calls the latest departure callback at each URL departure, and the leave callback once when the room goes', () => {
+  const seen: string[] = [];
+  function Probe({ label }: { label: string }) {
+    useRouteDeparture(
+      () => seen.push(`departed:${label}`),
+      () => seen.push(`left:${label}`),
+    );
+    return null;
+  }
+  act(() => root.render(<Probe label="a" />));
+  act(() => history.pushState(null, '', '/one'));
+  act(() => root.render(<Probe label="b" />));
+  act(() => history.pushState(null, '', '/two'));
+  unmount();
+  act(() => history.pushState(null, '', '/three'));
+  expect(seen).toEqual(['departed:a', 'departed:b', 'left:b']);
+});
+
+it('says the room is shown from its first render until it goes', () => {
+  let shown: RefObject<boolean> | null = null;
+  const during: boolean[] = [];
+  function Probe() {
+    shown = useRouteDeparture(() => undefined);
+    during.push(shown.current);
+    return null;
+  }
+  act(() => root.render(<Probe />));
+  expect(during[0]).toBe(true);
+  unmount();
+  expect(shown?.current).toBe(false);
 });

@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import {
   CHOICE_WORD,
   CHOICES,
@@ -129,9 +130,7 @@ export function AgentsAlertsDesk({ csrf }: { csrf: string }) {
     if (desk.ok && baseline.ok) setProblem(null);
   }, [post]);
 
-  useEffect(() => {
-    void read();
-  }, [read]);
+  useResource(() => read(), `agents-alerts:${csrf}`);
 
   async function saveRule() {
     setRuleNotice(null);

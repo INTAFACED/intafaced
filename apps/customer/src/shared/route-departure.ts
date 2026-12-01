@@ -1,23 +1,24 @@
+/**
+ * The address leaving the page a room captured (route-watch), kept in step with a room that holds private answers for
+ * one route (garden/no-effect-in-product): from the room's first layout, before paint, `onDeparture` runs at every URL
+ * departure, A→B→A in one batch included; `onLeave` runs once when the room goes, before the watch is released. Both
+ * callbacks are read fresh each time, so a room passes new closures every render. The ref it returns is true from the
+ * room's first render until it goes, so a reply that lands later can tell it is no longer wanted.
+ */
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { subscribeRoute } from './route-watch';
 
-/**
- * A room's hold on the address it was opened at (route-watch.ts): `onDepart` runs the moment the address moves (a
- * push, a replace, back or forward, a hash), and `onGone` when the room leaves the screen. The ref it returns is true
- * from the room's first render until it goes, so a reply that lands later can tell it is no longer wanted. The latest
- * callbacks run. A room calls this instead of writing its own effect (garden/no-effect-in-product).
- */
-export function useRouteDeparture(onDepart: () => void, onGone: () => void): RefObject<boolean> {
+export function useRouteDeparture(onDeparture: () => void, onLeave?: () => void): RefObject<boolean> {
   const shown = useRef(true);
-  const latest = useRef({ onDepart, onGone });
-  latest.current = { onDepart, onGone };
+  const latest = useRef({ onDeparture, onLeave });
+  latest.current = { onDeparture, onLeave };
   useLayoutEffect(() => {
     shown.current = true;
-    const release = subscribeRoute(() => latest.current.onDepart());
+    const release = subscribeRoute(() => latest.current.onDeparture());
     return () => {
       shown.current = false;
+      latest.current.onLeave?.();
       release();
-      latest.current.onGone();
     };
   }, []);
   return shown;

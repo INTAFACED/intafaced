@@ -2109,3 +2109,15 @@ test('the beta lane, planted faults through the verdict itself: outside the beta
     'what the proof count reads is the same with the lane and without it',
   );
 });
+
+test("#11213: the proof count counts the beta's charts workbench once a beta check showed it working (project-state decision PR #4122)", () => {
+  const held = JSON.parse(readFileSync(new URL('./beta-proof-held.json', import.meta.url), 'utf8'));
+  const shown = JSON.parse(readFileSync(new URL('../../apps/customer/src/app/beta-screens.json', import.meta.url), 'utf8'));
+  // The beta serves the workbench at /charts/:symbol, which J-charts-desk-01 and J-charts-desk-07 open.
+  assert.ok(shown.rooms.includes('/charts/:symbol'));
+  // The owner's decision lets out /charts and /charts/:symbol, and only those: every other frozen room stays held.
+  assert.ok(!held.rooms.includes('/charts'), '/charts is still held off the proof count');
+  assert.ok(!held.rooms.includes('/charts/:symbol'), '/charts/:symbol is still held off the proof count');
+  assert.equal(held.rooms.length, 41);
+  assert.match(held.why, /project-state#4121/);
+});

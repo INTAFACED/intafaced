@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { RECOVERY_LABEL_MAX, recoveryViewSchema, type RecoveryKeyChange, type RecoveryView } from '@intafaced/contracts/identity-recovery';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
@@ -18,6 +18,7 @@ import {
   IDENTITY_RECOVERY_KEYS_REVOKE,
 } from '@intafaced/contracts/identity-recovery-procedures';
 import { callAs, type AppProcedure } from '../../shared/api';
+import { useMounted } from '../../shared/outside';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 /** One change on its way: sent once without a confirmation, so a refusal costs none, then again with one. */
@@ -57,21 +58,17 @@ export function RecoveryKeys() {
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [view, setView] = useState<RecoveryView | null>(null);
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const form = useRef<HTMLFormElement | null>(null);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   const { resource, reload } = useResource(
     (signal) => (userId ? api.call(IDENTITY_RECOVERY_KEYS_LIST, {}, { signal }) : Promise.resolve({ ok: true as const, data: null })),
     `recovery-keys:${userId}`,
   );
-  useEffect(() => {
-    if (resource.status === 'ready') setView(resource.data);
-  }, [resource]);
+  const [seenReady, setSeenReady] = useState<typeof resource | null>(null);
+  if (resource.status === 'ready' && resource !== seenReady) {
+    setSeenReady(resource);
+    setView(resource.data);
+  }
 
   const clear = () => (setFailure(null), setProblem(null), setNote(null));
   const send = (change: Change, stepUpApprovalId?: string) =>

@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import { formatAsOf } from '@/lib/as-of';
 import { fetchCustomerCard } from '@/lib/support/browser';
 import type { SupportCustomerView } from '@/lib/support/types';
@@ -48,9 +49,7 @@ export function CustomerCard({ ticketId }: { ticketId: string }) {
     }
   }, [ticketId]);
 
-  useEffect(() => {
-    void read();
-  }, [read]);
+  useResource(() => read(), `support-customer:${ticketId}`);
 
   const words = accountWords(view);
   const related = orderWords(view);
