@@ -140,6 +140,8 @@ describe('borders', () => {
     expect(panel(moveBorder(trade, 'a', -5), 'markets').grid.w).toBe(MIN_CELLS);
     expect(moveBorder(trade, '', 19)).toBe(trade);
     expect(moveBorder(trade, 'zz', 3)).toBe(trade);
+    expect(moveBorder(trade, '', Number.NaN)).toBe(trade);
+    expect(moveBorder(trade, '', Number.POSITIVE_INFINITY)).toBe(trade);
     for (const to of [-10, 0, 7, 12, 30]) expect(drawable(moveBorder(trade, '', to))).toBe(true);
   });
 
