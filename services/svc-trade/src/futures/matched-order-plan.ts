@@ -23,9 +23,11 @@
  * initial margin; a fill at a better price than its limit owes less than the hold, and the rest is released when
  * the order is finished.
  */
-import { SCALE, parseAmount, recipes, type Amount, type PostRequest } from '@intafaced/ledger-client';
+import { SCALE, parseAmount, type Amount } from '@intafaced/ledger-client';
 import type { OwnerFeeSchedule } from '../spot/fee-schedule.js';
 import { ratesForFill } from '../spot/fees.js';
+import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { futuresLossCall, futuresReleaseCall } from './close-calls.js';
 import { proportionalCloseFigures } from './desk-quantity.js';
 import { initialMargin } from './initial-margin.js';
 
@@ -435,13 +437,13 @@ export function reduceFillRoot(fillKey: string): string {
 }
 
 /**
- * The loss and release legs of a reduce fill, as recipes. The profit leg goes through the payout bound
- * (`payOrOweProfit`) under `reduceFillProfitId`, so it is not built here.
+ * The loss and release legs of a reduce fill, as calls on the ledger's `postRecipe` door. The profit leg goes through the
+ * payout bound (`payOrOweProfit`) under `reduceFillProfitId`, so it is not built here.
  *
- * `futuresMarginRelease` keys a release by (position, sequence); a fill's release is that fill's own fact, so
- * the fill key replaces the sequence, exactly as a liquidation rung's release does (`maintenance-ladder.ts`).
+ * A fill's release is that fill's own fact, so it is keyed by the fill's root (`<root>:release`) rather than a sequence,
+ * exactly as a liquidation rung's release is (`maintenance-ladder.ts`).
  */
-export function reduceFillRecipes(input: {
+export function reduceFillCalls(input: {
   fillKey: string;
   positionId: string;
   userId: string;
@@ -449,11 +451,11 @@ export function reduceFillRecipes(input: {
   plan: Pick<ReduceFillPlan, 'fromMargin' | 'fromInsurance' | 'release'>;
   /** The fill's trading fee, already taken out of `plan.release`: it leaves the pot in the release posting. */
   fee?: Amount;
-}): { loss: PostRequest | null; release: PostRequest | null } {
+}): { loss: PostRecipeCall | null; release: PostRecipeCall | null } {
   const root = reduceFillRoot(input.fillKey);
   const loss =
     input.plan.fromMargin > 0n || input.plan.fromInsurance > 0n
-      ? recipes.futuresRealizeLoss({
+      ? futuresLossCall({
           positionId: input.positionId,
           userId: input.userId,
           assetId: input.assetId,
@@ -462,18 +464,18 @@ export function reduceFillRecipes(input: {
           lossId: `${root}:loss`,
         })
       : null;
-  let release: PostRequest | null = null;
   const fee = input.fee ?? 0n;
-  if (input.plan.release > 0n || fee > 0n) {
-    const base = recipes.futuresMarginRelease({
-      positionId: input.positionId,
-      userId: input.userId,
-      assetId: input.assetId,
-      amount: input.plan.release,
-      ...(fee > 0n ? { fee } : {}),
-    });
-    release = { ...base, idempotencyKey: `futures.margin.release:${input.positionId}:${root}:release` };
-  }
+  const release =
+    input.plan.release > 0n || fee > 0n
+      ? futuresReleaseCall({
+          releaseId: `${root}:release`,
+          positionId: input.positionId,
+          userId: input.userId,
+          assetId: input.assetId,
+          amount: input.plan.release,
+          fee,
+        })
+      : null;
   return { loss, release };
 }
 
