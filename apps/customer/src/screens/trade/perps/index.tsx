@@ -9,6 +9,7 @@ import { DeskSettingsProvider, useDeskSettings } from './desk-settings';
 import { PerpsFrame } from './PerpsFrame';
 import { perpsCopy } from './copy';
 import './perps.css';
+import './blotter.css';
 import './ticket.css';
 
 /**

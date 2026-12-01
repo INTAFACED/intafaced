@@ -309,6 +309,10 @@ function Contracts({
     setSide(s);
     ticketRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
+  const toTicketField = () => {
+    ticketRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    ticketRef.current?.querySelector<HTMLElement>('input:not([disabled]), button:not([disabled])')?.focus({ preventScroll: true });
+  };
   const topRow = {
     status,
     perps,
@@ -414,6 +418,7 @@ function Contracts({
           run={run}
           onBreakeven={(symbol) => void breakeven.run(symbol)}
           breakevenBusy={breakeven.busy}
+          desk={frame ? { onTrade: toTicketField } : undefined}
         />
       ) : null}
       {owner && status.routes ? <PrimaryLeverageRoutes symbol={market.symbol} owner={owner} side={side} run={run} /> : null}
