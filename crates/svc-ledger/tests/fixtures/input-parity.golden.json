@@ -563,7 +563,7 @@
     "issues [{\"code\":\"invalid_type\",\"expected\":\"object\",\"path\":[],\"message\":\"Invalid input: expected object, received number\"}]",
     "issues [{\"code\":\"invalid_type\",\"expected\":\"object\",\"path\":[],\"message\":\"Invalid input: expected object, received string\"}]",
     "issues [{\"code\":\"invalid_type\",\"expected\":\"object\",\"path\":[],\"message\":\"Invalid input: expected object, received array\"}]",
-    "issues [{\"code\":\"invalid_union\",\"errors\":[],\"note\":\"No matching discriminator\",\"discriminator\":\"recipe\",\"options\":[\"academyPurchase\",\"academyPurchaseRefund\",\"feeCharge\",\"chargeEarn\",\"chargeCollect\",\"bankTransfer\",\"payReceivedHold\",\"payReceivedRelease\",\"payReceivedReturn\",\"earnDeposit\",\"earnWithdraw\",\"earnPoolFund\",\"earnInterest\",\"loanCollateralLock\",\"loanCollateralRelease\",\"loanDraw\",\"loanRepay\",\"loanReserveFund\",\"loanLiquidate\",\"loanBadDebt\",\"businessApprovalHold\",\"businessApprovalRelease\",\"businessApprovalSettle\",\"businessPayroll\",\"deposit\",\"withdrawHold\",\"withdrawSettle\",\"withdrawReverse\",\"rewardPay\",\"sweepFeesToRewards\",\"staffHoldPlace\",\"staffHoldRelease\",\"staffHoldConfirm\",\"stake\",\"unstake\",\"burn\",\"mintEmission\",\"campaignRewardLock\",\"campaignRewardUnlock\",\"campaignRewardForfeit\",\"campaignBudgetFund\",\"rewardOwe\",\"rewardPayOut\",\"rewardReclaim\",\"escrowLock\",\"escrowRelease\",\"escrowRefund\",\"marketPurchase\",\"marketPurchaseHold\",\"marketPurchaseRefund\",\"marketPurchaseRelease\",\"builderFeeEarn\",\"builderFeeReceive\",\"ownFundsMove\",\"feeShareBudgetFund\",\"feeShareOwe\",\"orderHold\",\"orderHoldRelease\",\"marketMakerOrderHold\",\"marketMakerOrderHoldRelease\",\"marketMakerMakerFill\",\"futuresInsuranceTopup\",\"futuresRealizeProfit\",\"futuresRealizeLoss\",\"futuresMarginRelease\",\"futuresMarginLock\",\"futuresMarginAdd\",\"futuresOrderMarginHold\",\"futuresOrderMarginRelease\",\"futuresOrderMarginApply\",\"futuresFundingPay\"],\"path\":[\"recipe\"],\"message\":\"Invalid discriminator value. Expected 'academyPurchase' | 'academyPurchaseRefund' | 'feeCharge' | 'chargeEarn' | 'chargeCollect' | 'bankTransfer' | 'payReceivedHold' | 'payReceivedRelease' | 'payReceivedReturn' | 'earnDeposit' | 'earnWithdraw' | 'earnPoolFund' | 'earnInterest' | 'loanCollateralLock' | 'loanCollateralRelease' | 'loanDraw' | 'loanRepay' | 'loanReserveFund' | 'loanLiquidate' | 'loanBadDebt' | 'businessApprovalHold' | 'businessApprovalRelease' | 'businessApprovalSettle' | 'businessPayroll' | 'deposit' | 'withdrawHold' | 'withdrawSettle' | 'withdrawReverse' | 'rewardPay' | 'sweepFeesToRewards' | 'staffHoldPlace' | 'staffHoldRelease' | 'staffHoldConfirm' | 'stake' | 'unstake' | 'burn' | 'mintEmission' | 'campaignRewardLock' | 'campaignRewardUnlock' | 'campaignRewardForfeit' | 'campaignBudgetFund' | 'rewardOwe' | 'rewardPayOut' | 'rewardReclaim' | 'escrowLock' | 'escrowRelease' | 'escrowRefund' | 'marketPurchase' | 'marketPurchaseHold' | 'marketPurchaseRefund' | 'marketPurchaseRelease' | 'builderFeeEarn' | 'builderFeeReceive' | 'ownFundsMove' | 'feeShareBudgetFund' | 'feeShareOwe' | 'orderHold' | 'orderHoldRelease' | 'marketMakerOrderHold' | 'marketMakerOrderHoldRelease' | 'marketMakerMakerFill' | 'futuresInsuranceTopup' | 'futuresRealizeProfit' | 'futuresRealizeLoss' | 'futuresMarginRelease' | 'futuresMarginLock' | 'futuresMarginAdd' | 'futuresOrderMarginHold' | 'futuresOrderMarginRelease' | 'futuresOrderMarginApply' | 'futuresFundingPay'\"}]",
+    "issues [{\"code\":\"invalid_union\",\"errors\":[],\"note\":\"No matching discriminator\",\"discriminator\":\"recipe\",\"options\":[\"academyPurchase\",\"academyPurchaseRefund\",\"feeCharge\",\"chargeEarn\",\"chargeCollect\",\"bankTransfer\",\"payReceivedHold\",\"payReceivedRelease\",\"payReceivedReturn\",\"earnDeposit\",\"earnWithdraw\",\"earnPoolFund\",\"earnInterest\",\"loanCollateralLock\",\"loanCollateralRelease\",\"loanDraw\",\"loanRepay\",\"loanReserveFund\",\"loanLiquidate\",\"loanBadDebt\",\"businessApprovalHold\",\"businessApprovalRelease\",\"businessApprovalSettle\",\"businessPayroll\",\"deposit\",\"withdrawHold\",\"withdrawSettle\",\"withdrawReverse\",\"rewardPay\",\"sweepFeesToRewards\",\"staffHoldPlace\",\"staffHoldRelease\",\"staffHoldConfirm\",\"stake\",\"unstake\",\"burn\",\"mintEmission\",\"campaignRewardLock\",\"campaignRewardUnlock\",\"campaignRewardForfeit\",\"campaignBudgetFund\",\"rewardOwe\",\"rewardPayOut\",\"rewardReclaim\",\"escrowLock\",\"escrowRelease\",\"escrowRefund\",\"marketPurchase\",\"marketPurchaseHold\",\"marketPurchaseRefund\",\"marketPurchaseRelease\",\"builderFeeEarn\",\"builderFeeReceive\",\"ownFundsMove\",\"feeShareBudgetFund\",\"feeShareOwe\",\"orderHold\",\"orderHoldRelease\",\"marketMakerOrderHold\",\"marketMakerOrderHoldRelease\",\"marketMakerMakerFill\",\"futuresInsuranceTopup\",\"futuresRealizeProfit\",\"futuresRealizeLoss\",\"futuresMarginRelease\",\"futuresMarginLock\",\"futuresMarginAdd\",\"futuresOrderMarginHold\",\"futuresOrderMarginRelease\",\"futuresOrderMarginApply\",\"futuresFundingPay\",\"buybackOrderHold\",\"buybackOrderHoldRelease\",\"tradeFill\",\"tradeFillMakerRebate\",\"buybackTakerFill\"],\"path\":[\"recipe\"],\"message\":\"Invalid discriminator value. Expected 'academyPurchase' | 'academyPurchaseRefund' | 'feeCharge' | 'chargeEarn' | 'chargeCollect' | 'bankTransfer' | 'payReceivedHold' | 'payReceivedRelease' | 'payReceivedReturn' | 'earnDeposit' | 'earnWithdraw' | 'earnPoolFund' | 'earnInterest' | 'loanCollateralLock' | 'loanCollateralRelease' | 'loanDraw' | 'loanRepay' | 'loanReserveFund' | 'loanLiquidate' | 'loanBadDebt' | 'businessApprovalHold' | 'businessApprovalRelease' | 'businessApprovalSettle' | 'businessPayroll' | 'deposit' | 'withdrawHold' | 'withdrawSettle' | 'withdrawReverse' | 'rewardPay' | 'sweepFeesToRewards' | 'staffHoldPlace' | 'staffHoldRelease' | 'staffHoldConfirm' | 'stake' | 'unstake' | 'burn' | 'mintEmission' | 'campaignRewardLock' | 'campaignRewardUnlock' | 'campaignRewardForfeit' | 'campaignBudgetFund' | 'rewardOwe' | 'rewardPayOut' | 'rewardReclaim' | 'escrowLock' | 'escrowRelease' | 'escrowRefund' | 'marketPurchase' | 'marketPurchaseHold' | 'marketPurchaseRefund' | 'marketPurchaseRelease' | 'builderFeeEarn' | 'builderFeeReceive' | 'ownFundsMove' | 'feeShareBudgetFund' | 'feeShareOwe' | 'orderHold' | 'orderHoldRelease' | 'marketMakerOrderHold' | 'marketMakerOrderHoldRelease' | 'marketMakerMakerFill' | 'futuresInsuranceTopup' | 'futuresRealizeProfit' | 'futuresRealizeLoss' | 'futuresMarginRelease' | 'futuresMarginLock' | 'futuresMarginAdd' | 'futuresOrderMarginHold' | 'futuresOrderMarginRelease' | 'futuresOrderMarginApply' | 'futuresFundingPay' | 'buybackOrderHold' | 'buybackOrderHoldRelease' | 'tradeFill' | 'tradeFillMakerRebate' | 'buybackTakerFill'\"}]",
     "ok {\"recipe\":\"academyPurchase\",\"input\":{\"course\":\"perps-101\",\"userId\":\"22222222-2222-4222-8222-222222222222\",\"n\":\"1\",\"assetId\":\"USDC\",\"amount\":\"2.5\",\"paymentId\":\"0xabababababababababababababababababababababababababababababababab\",\"to\":{\"kind\":\"treasury-wallet\",\"walletId\":\"0x00000000000000000000000000000000000000aa\"}}}",
     "ok {\"recipe\":\"academyPurchase\",\"input\":{\"course\":\"perps-101\",\"userId\":\"11111111-1111-4111-8111-111111111111\",\"n\":\"1\",\"assetId\":\"USDC\",\"amount\":\"2.5\",\"paymentId\":\"0xabababababababababababababababababababababababababababababababab\",\"to\":{\"kind\":\"treasury-wallet\",\"walletId\":\"0x00000000000000000000000000000000000000aa\"}}}",
     "ok {\"recipe\":\"academyPurchaseRefund\",\"input\":{\"course\":\"perps-101\",\"userId\":\"11111111-1111-4111-8111-111111111111\",\"n\":\"12\",\"assetId\":\"USDC\",\"amount\":\"0.000000000000000001\",\"paymentId\":\"0xabababababababababababababababababababababababababababababababab\",\"from\":{\"kind\":\"partner-reserve\",\"partnerId\":\"reserve-a\"}}}",
@@ -1019,6 +1019,7 @@
     "issues [{\"code\":\"unrecognized_keys\",\"keys\":[\"fee\"],\"path\":[\"input\"],\"message\":\"Unrecognized key: \\\"fee\\\"\"}]",
     "issues [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"regex\",\"pattern\":\"/^[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)*$/\",\"path\":[\"input\",\"rail\"],\"message\":\"Invalid string: must match pattern /^[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)*$/\"}]",
     "issues [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"regex\",\"pattern\":\"/^[a-z0-9][a-z0-9._-]*$/\",\"path\":[\"input\",\"reason\"],\"message\":\"Invalid string: must match pattern /^[a-z0-9][a-z0-9._-]*$/\"}]",
+    "issues [{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"input\",\"fillId\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"input\",\"makerId\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"input\",\"takerId\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"input\",\"makerOrderId\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"input\",\"takerOrderId\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"input\",\"baseAsset\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"input\",\"quoteAsset\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"input\",\"qty\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"input\",\"quoteAmount\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"code\":\"invalid_value\",\"values\":[\"buy\",\"sell\"],\"path\":[\"input\",\"takerSide\"],\"message\":\"Invalid option: expected one of \\\"buy\\\"|\\\"sell\\\"\"},{\"expected\":\"number\",\"code\":\"invalid_type\",\"path\":[\"input\",\"makerFeeBps\"],\"message\":\"Invalid input: expected number, received undefined\"},{\"expected\":\"number\",\"code\":\"invalid_type\",\"path\":[\"input\",\"takerFeeBps\"],\"message\":\"Invalid input: expected number, received undefined\"},{\"code\":\"unrecognized_keys\",\"keys\":[\"course\",\"userId\",\"n\",\"assetId\",\"amount\",\"to\",\"paymentId\"],\"path\":[\"input\"],\"message\":\"Unrecognized keys: \\\"course\\\", \\\"userId\\\", \\\"n\\\", \\\"assetId\\\", \\\"amount\\\", \\\"to\\\", \\\"paymentId\\\"\"}]",
     "issues [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"regex\",\"pattern\":\"/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/\",\"path\":[\"originalTxId\"],\"message\":\"Invalid string: must match pattern /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/\"}]",
     "issues [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"regex\",\"pattern\":\"/^[1-9][0-9]{0,18}$/\",\"path\":[\"ordinal\"],\"message\":\"Invalid string: must match pattern /^[1-9][0-9]{0,18}$/\"}]",
     "issues [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"regex\",\"pattern\":\"/\\\\S/\",\"path\":[\"reason\"],\"message\":\"Invalid string: must match pattern /\\\\S/\"}]",
@@ -1062,7 +1063,13 @@
     "issues [{\"expected\":\"number\",\"code\":\"invalid_type\",\"path\":[\"input\",\"sequence\"],\"message\":\"Invalid input: expected number, received undefined\"}]",
     "issues [{\"origin\":\"number\",\"code\":\"too_big\",\"maximum\":9999,\"inclusive\":true,\"path\":[\"input\",\"takerFeeBps\"],\"message\":\"Too big: expected number to be <=9999\"}]",
     "issues [{\"code\":\"invalid_value\",\"values\":[\"convert\"],\"path\":[\"input\",\"product\"],\"message\":\"Invalid input: expected \\\"convert\\\"\"}]",
-    "issues [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"regex\",\"pattern\":\"/^[^\\\\s]+$/\",\"path\":[\"input\",\"topupId\"],\"message\":\"Invalid string: must match pattern /^[^\\\\s]+$/\"}]"
+    "issues [{\"origin\":\"string\",\"code\":\"invalid_format\",\"format\":\"regex\",\"pattern\":\"/^[^\\\\s]+$/\",\"path\":[\"input\",\"topupId\"],\"message\":\"Invalid string: must match pattern /^[^\\\\s]+$/\"}]",
+    "issues [{\"code\":\"invalid_union\",\"errors\":[[{\"code\":\"invalid_union\",\"errors\":[[{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"sessionId\"],\"message\":\"Invalid input: expected string, received null\"}],[{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"apiKeyId\"],\"message\":\"Invalid input: expected string, received null\"}]],\"path\":[],\"message\":\"Invalid input\"}],[{\"code\":\"invalid_union\",\"errors\":[[{\"expected\":\"object\",\"code\":\"invalid_type\",\"path\":[],\"message\":\"Invalid input: expected object, received undefined\"}],[{\"expected\":\"object\",\"code\":\"invalid_type\",\"path\":[],\"message\":\"Invalid input: expected object, received undefined\"}]],\"path\":[\"maker\"],\"message\":\"Invalid input\"},{\"code\":\"invalid_union\",\"errors\":[[{\"expected\":\"object\",\"code\":\"invalid_type\",\"path\":[],\"message\":\"Invalid input: expected object, received undefined\"}],[{\"expected\":\"object\",\"code\":\"invalid_type\",\"path\":[],\"message\":\"Invalid input: expected object, received undefined\"}]],\"path\":[\"taker\"],\"message\":\"Invalid input\"},{\"code\":\"unrecognized_keys\",\"keys\":[\"sessionId\",\"apiKeyId\"],\"path\":[],\"message\":\"Unrecognized keys: \\\"sessionId\\\", \\\"apiKeyId\\\"\"}]],\"path\":[\"attribution\"],\"message\":\"Invalid input\"}]",
+    "ok {\"recipe\":\"tradeFill\",\"input\":{\"fillId\":\"2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"makerId\":\"33333333-3333-4333-8333-333333333333\",\"takerId\":\"11111111-1111-4111-8111-111111111111\",\"makerOrderId\":\"1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"takerOrderId\":\"0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"baseAsset\":\"BTC\",\"quoteAsset\":\"USDT\",\"qty\":\"0.001\",\"quoteAmount\":\"100\",\"takerSide\":\"buy\",\"makerFeeBps\":0,\"takerFeeBps\":0},\"attribution\":{\"maker\":{\"sessionId\":\"11111111-1111-4111-8111-111111111111\",\"apiKeyId\":null},\"taker\":{\"sessionId\":null,\"apiKeyId\":\"k1\"}}}",
+    "ok {\"recipe\":\"tradeFillMakerRebate\",\"input\":{\"fillId\":\"2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"makerId\":\"33333333-3333-4333-8333-333333333333\",\"takerId\":\"11111111-1111-4111-8111-111111111111\",\"makerOrderId\":\"1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"takerOrderId\":\"0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"baseAsset\":\"BTC\",\"quoteAsset\":\"USDT\",\"qty\":\"0.001\",\"quoteAmount\":\"100\",\"takerSide\":\"buy\",\"makerFeeBps\":0,\"takerFeeBps\":10,\"makerRebateBps\":2}}",
+    "issues [{\"code\":\"invalid_union\",\"errors\":[[{\"code\":\"invalid_union\",\"errors\":[[{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"sessionId\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"apiKeyId\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"code\":\"unrecognized_keys\",\"keys\":[\"maker\"],\"path\":[],\"message\":\"Unrecognized key: \\\"maker\\\"\"}],[{\"code\":\"invalid_value\",\"values\":[null],\"path\":[\"sessionId\"],\"message\":\"Invalid input: expected null\"},{\"expected\":\"string\",\"code\":\"invalid_type\",\"path\":[\"apiKeyId\"],\"message\":\"Invalid input: expected string, received undefined\"},{\"code\":\"unrecognized_keys\",\"keys\":[\"maker\"],\"path\":[],\"message\":\"Unrecognized key: \\\"maker\\\"\"}]],\"path\":[],\"message\":\"Invalid input\"}],[{\"code\":\"invalid_union\",\"errors\":[[{\"expected\":\"object\",\"code\":\"invalid_type\",\"path\":[],\"message\":\"Invalid input: expected object, received undefined\"}],[{\"expected\":\"object\",\"code\":\"invalid_type\",\"path\":[],\"message\":\"Invalid input: expected object, received undefined\"}]],\"path\":[\"taker\"],\"message\":\"Invalid input\"}]],\"path\":[\"attribution\"],\"message\":\"Invalid input\"}]",
+    "ok {\"recipe\":\"tradeFillMakerRebate\",\"input\":{\"fillId\":\"2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"makerId\":\"33333333-3333-4333-8333-333333333333\",\"takerId\":\"11111111-1111-4111-8111-111111111111\",\"makerOrderId\":\"1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"takerOrderId\":\"0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"baseAsset\":\"BTC\",\"quoteAsset\":\"USDT\",\"qty\":\"0.001\",\"quoteAmount\":\"100\",\"takerSide\":\"buy\",\"makerFeeBps\":0,\"takerFeeBps\":2,\"makerRebateBps\":2}}",
+    "issues [{\"origin\":\"number\",\"code\":\"too_big\",\"maximum\":9999,\"inclusive\":true,\"path\":[\"input\",\"makerRebateBps\"],\"message\":\"Too big: expected number to be <=9999\"}]"
   ],
   "cases": [
     ["post", null, 0],
@@ -10040,7 +10047,7 @@
     [
       "postRecipe",
       "{\"recipe\":\"tradeFill\",\"input\":{\"course\":\"perps-101\",\"userId\":\"11111111-1111-4111-8111-111111111111\",\"n\":\"1\",\"assetId\":\"USDC\",\"amount\":\"2.5\",\"to\":{\"kind\":\"treasury-wallet\",\"walletId\":\"0x00000000000000000000000000000000000000aa\"},\"paymentId\":\"0xabababababababababababababababababababababababababababababababab\"}}",
-      563
+      1019
     ],
     [
       "operatorReverse",
@@ -10052,43 +10059,43 @@
       "{\"originalTxId\":\"AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA\",\"ordinal\":\"1234567890123456789\",\"reason\":\"x\",\"caseRef\":\"c\"}",
       6
     ],
-    ["operatorReverse", "{\"originalTxId\":\"not-a-uuid\",\"ordinal\":\"1\",\"reason\":\"r\",\"caseRef\":\"c\"}", 1019],
+    ["operatorReverse", "{\"originalTxId\":\"not-a-uuid\",\"ordinal\":\"1\",\"reason\":\"r\",\"caseRef\":\"c\"}", 1020],
     [
       "operatorReverse",
       "{\"originalTxId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"ordinal\":\"0\",\"reason\":\"r\",\"caseRef\":\"c\"}",
-      1020
-    ],
-    [
-      "operatorReverse",
-      "{\"originalTxId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"ordinal\":\"1.5\",\"reason\":\"r\",\"caseRef\":\"c\"}",
-      1020
-    ],
-    [
-      "operatorReverse",
-      "{\"originalTxId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"ordinal\":\"1\",\"reason\":\"   \",\"caseRef\":\"c\"}",
       1021
     ],
     [
       "operatorReverse",
-      "{\"originalTxId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"ordinal\":\"1\",\"reason\":\"r\",\"caseRef\":\"\"}",
+      "{\"originalTxId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"ordinal\":\"1.5\",\"reason\":\"r\",\"caseRef\":\"c\"}",
+      1021
+    ],
+    [
+      "operatorReverse",
+      "{\"originalTxId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"ordinal\":\"1\",\"reason\":\"   \",\"caseRef\":\"c\"}",
       1022
     ],
     [
       "operatorReverse",
-      "{\"originalTxId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"ordinal\":\"1\",\"reason\":\"r\",\"caseRef\":\"c\",\"entries\":[]}",
+      "{\"originalTxId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"ordinal\":\"1\",\"reason\":\"r\",\"caseRef\":\"\"}",
       1023
     ],
+    [
+      "operatorReverse",
+      "{\"originalTxId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"ordinal\":\"1\",\"reason\":\"r\",\"caseRef\":\"c\",\"entries\":[]}",
+      1024
+    ],
     ["operatorReverse", "null", 1],
-    ["operatorReverse", "{}", 1024],
+    ["operatorReverse", "{}", 1025],
     [
       "operatorReverse",
       "{\"originalTxId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"ordinal\":\"12345678901234567890\",\"reason\":\"LOCAL TEST\",\"caseRef\":\"case-1\"}",
-      1020
+      1021
     ],
     [
       "operatorReverse",
       "{\"originalTxId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"ordinal\":1,\"reason\":\"LOCAL TEST\",\"caseRef\":\"case-1\"}",
-      1025
+      1026
     ],
     [
       "operatorReverse",
@@ -10103,12 +10110,12 @@
     [
       "operatorReverse",
       "{\"originalTxId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"ordinal\":\"1\",\"reason\":\"LOCAL TEST\",\"caseRef\":\"ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\"}",
-      1026
+      1027
     ],
     [
       "operatorReverse",
       "{\"originalTxId\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa0\",\"ordinal\":\"1\",\"reason\":\"LOCAL TEST\",\"caseRef\":\"case-1\"}",
-      1019
+      1020
     ],
     [
       "operatorReverseReply",
@@ -10118,17 +10125,17 @@
     [
       "operatorReverseReply",
       "{\"txId\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"idempotencyKey\":\"ops:reversal:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:1\",\"postedAt\":\"2026-11-24T00:00:00.000Z\",\"reverses\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\",\"extra\":1}",
-      1027
-    ],
-    [
-      "operatorReverseReply",
-      "{\"txId\":\"BBBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB\",\"idempotencyKey\":\"ops:reversal:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:1\",\"postedAt\":\"2026-11-24T00:00:00.000Z\",\"reverses\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\"}",
       1028
     ],
     [
       "operatorReverseReply",
-      "{\"txId\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"idempotencyKey\":\"deposit:x:1\",\"postedAt\":\"2026-11-24T00:00:00.000Z\",\"reverses\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\"}",
+      "{\"txId\":\"BBBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB\",\"idempotencyKey\":\"ops:reversal:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:1\",\"postedAt\":\"2026-11-24T00:00:00.000Z\",\"reverses\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\"}",
       1029
+    ],
+    [
+      "operatorReverseReply",
+      "{\"txId\":\"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb\",\"idempotencyKey\":\"deposit:x:1\",\"postedAt\":\"2026-11-24T00:00:00.000Z\",\"reverses\":\"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa\"}",
+      1030
     ],
     [
       "postRecipe",
@@ -10138,12 +10145,12 @@
     [
       "postRecipe",
       "{\"recipe\":\"sweepFeesToRewards\",\"input\":{\"windowId\":\"bank.card:2026-11\",\"sourceModule\":\"Trade\",\"assetId\":\"USDC\",\"amount\":\"10\"}}",
-      1030
+      1031
     ],
     [
       "postRecipe",
       "{\"recipe\":\"sweepFeesToRewards\",\"input\":{\"windowId\":\"bank.card:2026-11\",\"sourceModule\":\"mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm\",\"assetId\":\"USDC\",\"amount\":\"10\"}}",
-      1030
+      1031
     ],
     [
       "postRecipe",
@@ -10168,22 +10175,22 @@
     [
       "postRecipe",
       "{\"recipe\":\"staffHoldPlace\",\"input\":{\"holdNo\":\"0\",\"userId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDC\",\"amount\":\"25\"}}",
-      1031
-    ],
-    [
-      "postRecipe",
-      "{\"recipe\":\"staffHoldPlace\",\"input\":{\"holdNo\":7,\"userId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDC\",\"amount\":\"25\"}}",
       1032
     ],
     [
       "postRecipe",
-      "{\"recipe\":\"staffHoldRelease\",\"input\":{\"holdNo\":\"7\",\"userId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDC\",\"amount\":\"25\",\"releaseNo\":\"1\",\"cause\":{\"kind\":\"founder\"}}}",
+      "{\"recipe\":\"staffHoldPlace\",\"input\":{\"holdNo\":7,\"userId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDC\",\"amount\":\"25\"}}",
       1033
     ],
     [
       "postRecipe",
-      "{\"recipe\":\"staffHoldConfirm\",\"input\":{\"holdNo\":\"7\",\"userId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDC\",\"amount\":\"25\",\"attempt\":\"1\",\"approvalId\":\"22222222-2222-4222-8222-222222222222\",\"confirmAccount\":\"ops-review\"}}",
+      "{\"recipe\":\"staffHoldRelease\",\"input\":{\"holdNo\":\"7\",\"userId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDC\",\"amount\":\"25\",\"releaseNo\":\"1\",\"cause\":{\"kind\":\"founder\"}}}",
       1034
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"staffHoldConfirm\",\"input\":{\"holdNo\":\"7\",\"userId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDC\",\"amount\":\"25\",\"attempt\":\"1\",\"approvalId\":\"22222222-2222-4222-8222-222222222222\",\"confirmAccount\":\"ops-review\"}}",
+      1035
     ],
     [
       "postRecipe",
@@ -10204,19 +10211,19 @@
     [
       "postRecipe",
       "{\"recipe\":\"stake\",\"input\":{\"stakeId\":\"55555555-5555-4555-8555-555555555555\",\"userId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"IFC\",\"amount\":\"1000\",\"tier\":\"m6\"}}",
-      1035
+      1036
     ],
     [
       "postRecipe",
       "{\"recipe\":\"unstake\",\"input\":{\"stakeId\":\"stake 1\",\"userId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"IFC\",\"amount\":\"1000\",\"tier\":\"flex\"}}",
-      1036
+      1037
     ],
     [
       "postRecipe",
       "{\"recipe\":\"burn\",\"input\":{\"runId\":\"r1\",\"assetId\":\"IFC\",\"amount\":\"1\",\"from\":{\"ownerType\":\"user\",\"ownerId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDC\",\"kind\":\"available\"}}}",
       1003
     ],
-    ["postRecipe", "{\"recipe\":\"mintEmission\",\"input\":{\"epoch\":\"0\",\"assetId\":\"IFC\",\"amount\":\"1\"}}", 1037],
+    ["postRecipe", "{\"recipe\":\"mintEmission\",\"input\":{\"epoch\":\"0\",\"assetId\":\"IFC\",\"amount\":\"1\"}}", 1038],
     [
       "postRecipe",
       "{\"recipe\":\"campaignRewardLock\",\"input\":{\"rewardKey\":\"task:77777777-7777-4777-8777-777777777777:11111111-1111-4111-8111-111111111111:once\",\"userId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDC\",\"amount\":\"5\"}}",
@@ -10260,22 +10267,22 @@
     [
       "postRecipe",
       "{\"recipe\":\"rewardOwe\",\"input\":{\"campaignId\":\"77777777-7777-4777-8777-777777777777\",\"rewardId\":\"campaign:77777777-7777-4777-8777-777777777777:task-77777777-7777-4777-8777-777777777777-11111111-1111-4111-8111-111111111111-once\",\"userId\":\"11111111-1111-4111-8111-111111111111\",\"kind\":\"reward\",\"assetId\":\"USDT\",\"amount\":\"5\",\"ceiling\":{\"perCampaign\":\"1000\",\"total\":\"10000\"},\"owedSoFar\":{\"campaign\":\"0\",\"total\":\"0\"}}}",
-      1038
-    ],
-    [
-      "postRecipe",
-      "{\"recipe\":\"rewardOwe\",\"input\":{\"campaignId\":\"77777777-7777-4777-8777-777777777777\",\"rewardId\":\"campaign:77777777-7777-4777-8777-777777777777:task-77777777-7777-4777-8777-777777777777-11111111-1111-4111-8111-111111111111-once\",\"userId\":\"11111111-1111-4111-8111-111111111111\",\"kind\":\"reward\",\"assetId\":\"USDC\",\"amount\":\"5\",\"ceiling\":{\"perCampaign\":\"1000\"},\"owedSoFar\":{\"campaign\":\"0\",\"total\":\"0\"}}}",
       1039
     ],
     [
       "postRecipe",
-      "{\"recipe\":\"campaignRewardLock\",\"input\":{\"rewardKey\":\"task 1\",\"userId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDC\",\"amount\":\"5\"}}",
+      "{\"recipe\":\"rewardOwe\",\"input\":{\"campaignId\":\"77777777-7777-4777-8777-777777777777\",\"rewardId\":\"campaign:77777777-7777-4777-8777-777777777777:task-77777777-7777-4777-8777-777777777777-11111111-1111-4111-8111-111111111111-once\",\"userId\":\"11111111-1111-4111-8111-111111111111\",\"kind\":\"reward\",\"assetId\":\"USDC\",\"amount\":\"5\",\"ceiling\":{\"perCampaign\":\"1000\"},\"owedSoFar\":{\"campaign\":\"0\",\"total\":\"0\"}}}",
       1040
     ],
     [
       "postRecipe",
-      "{\"recipe\":\"rewardPayOut\",\"input\":{\"rewardId\":\"campaign:77777777-7777-4777-8777-777777777777:task-77777777-7777-4777-8777-777777777777-11111111-1111-4111-8111-111111111111-once\",\"from\":{\"kind\":\"treasury-wallet\",\"walletId\":\"base:ops\"},\"toWallet\":\"0x1\",\"chainTx\":\"c\",\"assetId\":\"USDC\",\"amount\":\"5\"}}",
+      "{\"recipe\":\"campaignRewardLock\",\"input\":{\"rewardKey\":\"task 1\",\"userId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDC\",\"amount\":\"5\"}}",
       1041
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"rewardPayOut\",\"input\":{\"rewardId\":\"campaign:77777777-7777-4777-8777-777777777777:task-77777777-7777-4777-8777-777777777777-11111111-1111-4111-8111-111111111111-once\",\"from\":{\"kind\":\"treasury-wallet\",\"walletId\":\"base:ops\"},\"toWallet\":\"0x1\",\"chainTx\":\"c\",\"assetId\":\"USDC\",\"amount\":\"5\"}}",
+      1042
     ],
     [
       "postRecipe",
@@ -10295,22 +10302,22 @@
     [
       "postRecipe",
       "{\"recipe\":\"escrowLock\",\"input\":{\"tradeId\":\"trade-1\",\"sellerId\":\"11111111-1111-4111-8111-111111111111\",\"buyerId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"amount\":\"100\"}}",
-      1042
-    ],
-    [
-      "postRecipe",
-      "{\"recipe\":\"escrowRelease\",\"input\":{\"tradeId\":\"55555555-5555-4555-8555-555555555555\",\"sellerId\":\"11111111-1111-4111-8111-111111111111\",\"buyerId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"amount\":\"100\"}}",
       1043
     ],
     [
       "postRecipe",
-      "{\"recipe\":\"escrowRelease\",\"input\":{\"tradeId\":\"55555555-5555-4555-8555-555555555555\",\"sellerId\":\"11111111-1111-4111-8111-111111111111\",\"buyerId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"amount\":\"100\",\"feeBps\":10000}}",
+      "{\"recipe\":\"escrowRelease\",\"input\":{\"tradeId\":\"55555555-5555-4555-8555-555555555555\",\"sellerId\":\"11111111-1111-4111-8111-111111111111\",\"buyerId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"amount\":\"100\"}}",
       1044
     ],
     [
       "postRecipe",
-      "{\"recipe\":\"escrowRefund\",\"input\":{\"tradeId\":\"55555555-5555-4555-8555-555555555555\",\"sellerId\":\"11111111-1111-4111-8111-111111111111\",\"buyerId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"amount\":\"100\",\"resolution\":\"seller.cancelled\",\"ruling\":{}}}",
+      "{\"recipe\":\"escrowRelease\",\"input\":{\"tradeId\":\"55555555-5555-4555-8555-555555555555\",\"sellerId\":\"11111111-1111-4111-8111-111111111111\",\"buyerId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"amount\":\"100\",\"feeBps\":10000}}",
       1045
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"escrowRefund\",\"input\":{\"tradeId\":\"55555555-5555-4555-8555-555555555555\",\"sellerId\":\"11111111-1111-4111-8111-111111111111\",\"buyerId\":\"33333333-3333-4333-8333-333333333333\",\"assetId\":\"USDT\",\"amount\":\"100\",\"resolution\":\"seller.cancelled\",\"ruling\":{}}}",
+      1046
     ],
     [
       "postRecipe",
@@ -10335,27 +10342,27 @@
     [
       "postRecipe",
       "{\"recipe\":\"marketPurchase\",\"input\":{\"purchaseId\":\"55555555-5555-4555-8555-555555555555\",\"listingId\":\"77777777-7777-4777-8777-777777777777\",\"buyerId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDC\",\"vendorUserId\":\"33333333-3333-4333-8333-333333333333\",\"price\":\"25\"}}",
-      1046
-    ],
-    [
-      "postRecipe",
-      "{\"recipe\":\"marketPurchase\",\"input\":{\"purchaseId\":\"55555555-5555-4555-8555-555555555555\",\"listingId\":\"77777777-7777-4777-8777-777777777777\",\"buyerId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDC\",\"vendorUserId\":\"33333333-3333-4333-8333-333333333333\",\"price\":25,\"commissionBps\":500}}",
       1047
     ],
     [
       "postRecipe",
-      "{\"recipe\":\"marketPurchaseHold\",\"input\":{\"purchaseId\":\"p-1\",\"listingId\":\"77777777-7777-4777-8777-777777777777\",\"buyerId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDC\",\"amount\":\"25\"}}",
+      "{\"recipe\":\"marketPurchase\",\"input\":{\"purchaseId\":\"55555555-5555-4555-8555-555555555555\",\"listingId\":\"77777777-7777-4777-8777-777777777777\",\"buyerId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDC\",\"vendorUserId\":\"33333333-3333-4333-8333-333333333333\",\"price\":25,\"commissionBps\":500}}",
       1048
     ],
     [
       "postRecipe",
-      "{\"recipe\":\"marketPurchaseRefund\",\"input\":{\"purchaseId\":\"55555555-5555-4555-8555-555555555555\",\"listingId\":\"77777777-7777-4777-8777-777777777777\",\"buyerId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDC\",\"amount\":\"25\",\"refundNo\":0}}",
+      "{\"recipe\":\"marketPurchaseHold\",\"input\":{\"purchaseId\":\"p-1\",\"listingId\":\"77777777-7777-4777-8777-777777777777\",\"buyerId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDC\",\"amount\":\"25\"}}",
       1049
     ],
     [
       "postRecipe",
-      "{\"recipe\":\"marketPurchaseRelease\",\"input\":{\"purchaseId\":\"55555555-5555-4555-8555-555555555555\",\"listingId\":\"77777777-7777-4777-8777-777777777777\",\"buyerId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDC\",\"amount\":\"25\",\"heldAmount\":\"25\",\"vendorUserId\":\"33333333-3333-4333-8333-333333333333\",\"commissionBps\":500}}",
+      "{\"recipe\":\"marketPurchaseRefund\",\"input\":{\"purchaseId\":\"55555555-5555-4555-8555-555555555555\",\"listingId\":\"77777777-7777-4777-8777-777777777777\",\"buyerId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDC\",\"amount\":\"25\",\"refundNo\":0}}",
       1050
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"marketPurchaseRelease\",\"input\":{\"purchaseId\":\"55555555-5555-4555-8555-555555555555\",\"listingId\":\"77777777-7777-4777-8777-777777777777\",\"buyerId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDC\",\"amount\":\"25\",\"heldAmount\":\"25\",\"vendorUserId\":\"33333333-3333-4333-8333-333333333333\",\"commissionBps\":500}}",
+      1051
     ],
     [
       "postRecipe",
@@ -10375,12 +10382,12 @@
     [
       "postRecipe",
       "{\"recipe\":\"builderFeeEarn\",\"input\":{\"venueId\":\"test-venue-sim\",\"venueAccount\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"fillId\":\"fill:1\",\"assetId\":\"USDC\",\"amount\":\"0.25\",\"userId\":\"11111111-1111-4111-8111-111111111111\"}}",
-      1051
+      1052
     ],
     [
       "postRecipe",
       "{\"recipe\":\"builderFeeEarn\",\"input\":{\"venueId\":\"Test-Venue\",\"venueAccount\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"fillId\":\"9001\",\"assetId\":\"USDC\",\"amount\":\"0.25\",\"userId\":\"11111111-1111-4111-8111-111111111111\"}}",
-      1052
+      1053
     ],
     [
       "postRecipe",
@@ -10390,12 +10397,12 @@
     [
       "postRecipe",
       "{\"recipe\":\"ownFundsMove\",\"input\":{\"from\":{\"kind\":\"venue-builder-account\",\"venueId\":\"test-venue-sim\"},\"to\":{\"kind\":\"treasury-wallet\",\"walletId\":\"base:ops\"},\"assetId\":\"USDC\",\"amount\":\"9.5\",\"reference\":\"two words\",\"costs\":[{\"kind\":\"venue-withdrawal-fee\",\"paidTo\":\"test-venue-sim\",\"amount\":\"0.5\"}]}}",
-      1053
+      1054
     ],
     [
       "postRecipe",
       "{\"recipe\":\"ownFundsMove\",\"input\":{\"from\":{\"kind\":\"venue-builder-account\",\"venueId\":\"test-venue-sim\"},\"to\":{\"kind\":\"treasury-wallet\",\"walletId\":\"base:ops\"},\"assetId\":\"USDC\",\"amount\":\"9.5\",\"reference\":\"0xabababababababababababababababababababababababababababababababab\",\"costs\":[{\"kind\":\"gas\",\"paidTo\":\"base\",\"amount\":\"0.1\"}]}}",
-      1054
+      1055
     ],
     [
       "postRecipe",
@@ -10415,17 +10422,17 @@
     [
       "postRecipe",
       "{\"recipe\":\"feeShareBudgetFund\",\"input\":{\"venueId\":\"test-venue-sim\",\"claimId\":\"claim:1\",\"assetId\":\"USDC\",\"claimAmount\":\"0.25\",\"amount\":\"0.1\"}}",
-      1055
-    ],
-    [
-      "postRecipe",
-      "{\"recipe\":\"feeShareOwe\",\"input\":{\"venueId\":\"test-venue-sim\",\"venueAccount\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"fillId\":\"9001\",\"recipient\":{\"kind\":\"lead-trader\",\"userId\":\"11111111-1111-4111-8111-111111111111\"},\"assetId\":\"USDC\",\"feeEarned\":\"0.25\",\"rate\":{\"bps\":10001},\"amount\":\"0.05\",\"sharedSoFarOnFill\":\"0\"}}",
       1056
     ],
     [
       "postRecipe",
-      "{\"recipe\":\"feeShareOwe\",\"input\":{\"venueId\":\"test-venue-sim\",\"venueAccount\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"fillId\":\"9001\",\"recipient\":{\"kind\":\"follower\",\"userId\":\"11111111-1111-4111-8111-111111111111\"},\"assetId\":\"USDC\",\"feeEarned\":\"0.25\",\"rate\":{\"bps\":2000},\"amount\":\"0.05\",\"sharedSoFarOnFill\":\"0\"}}",
+      "{\"recipe\":\"feeShareOwe\",\"input\":{\"venueId\":\"test-venue-sim\",\"venueAccount\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"fillId\":\"9001\",\"recipient\":{\"kind\":\"lead-trader\",\"userId\":\"11111111-1111-4111-8111-111111111111\"},\"assetId\":\"USDC\",\"feeEarned\":\"0.25\",\"rate\":{\"bps\":10001},\"amount\":\"0.05\",\"sharedSoFarOnFill\":\"0\"}}",
       1057
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"feeShareOwe\",\"input\":{\"venueId\":\"test-venue-sim\",\"venueAccount\":\"0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"fillId\":\"9001\",\"recipient\":{\"kind\":\"follower\",\"userId\":\"11111111-1111-4111-8111-111111111111\"},\"assetId\":\"USDC\",\"feeEarned\":\"0.25\",\"rate\":{\"bps\":2000},\"amount\":\"0.05\",\"sharedSoFarOnFill\":\"0\"}}",
+      1058
     ],
     [
       "postRecipe",
@@ -10455,22 +10462,22 @@
     [
       "postRecipe",
       "{\"recipe\":\"orderHold\",\"input\":{\"orderId\":\"order-1\",\"userId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDT\",\"amount\":\"100\"}}",
-      1058
-    ],
-    [
-      "postRecipe",
-      "{\"recipe\":\"marketMakerOrderHoldRelease\",\"input\":{\"orderId\":\"1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"assetId\":\"BTC\",\"amount\":\"0.001\"}}",
       1059
     ],
     [
       "postRecipe",
-      "{\"recipe\":\"marketMakerMakerFill\",\"input\":{\"fillId\":\"2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"takerId\":\"11111111-1111-4111-8111-111111111111\",\"makerOrderId\":\"1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"takerOrderId\":\"0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"baseAsset\":\"BTC\",\"quoteAsset\":\"USDT\",\"qty\":\"0.001\",\"quoteAmount\":\"100\",\"takerSide\":\"buy\",\"makerFeeBps\":0,\"takerFeeBps\":10000}}",
+      "{\"recipe\":\"marketMakerOrderHoldRelease\",\"input\":{\"orderId\":\"1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"assetId\":\"BTC\",\"amount\":\"0.001\"}}",
       1060
     ],
     [
       "postRecipe",
-      "{\"recipe\":\"marketMakerMakerFill\",\"input\":{\"fillId\":\"2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"takerId\":\"11111111-1111-4111-8111-111111111111\",\"makerOrderId\":\"1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"takerOrderId\":\"0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"baseAsset\":\"BTC\",\"quoteAsset\":\"USDT\",\"qty\":\"0.001\",\"quoteAmount\":\"100\",\"takerSide\":\"buy\",\"makerFeeBps\":0,\"takerFeeBps\":0,\"product\":\"otc\"}}",
+      "{\"recipe\":\"marketMakerMakerFill\",\"input\":{\"fillId\":\"2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"takerId\":\"11111111-1111-4111-8111-111111111111\",\"makerOrderId\":\"1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"takerOrderId\":\"0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"baseAsset\":\"BTC\",\"quoteAsset\":\"USDT\",\"qty\":\"0.001\",\"quoteAmount\":\"100\",\"takerSide\":\"buy\",\"makerFeeBps\":0,\"takerFeeBps\":10000}}",
       1061
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"marketMakerMakerFill\",\"input\":{\"fillId\":\"2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"takerId\":\"11111111-1111-4111-8111-111111111111\",\"makerOrderId\":\"1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"takerOrderId\":\"0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"baseAsset\":\"BTC\",\"quoteAsset\":\"USDT\",\"qty\":\"0.001\",\"quoteAmount\":\"100\",\"takerSide\":\"buy\",\"makerFeeBps\":0,\"takerFeeBps\":0,\"product\":\"otc\"}}",
+      1062
     ],
     [
       "postRecipe",
@@ -10480,13 +10487,13 @@
     [
       "postRecipe",
       "{\"recipe\":\"orderHoldRelease\",\"input\":{\"orderId\":\"0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"userId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDT\",\"amount\":\"100\"}}",
-      1059
+      1060
     ],
     ["postRecipe", "{\"recipe\":\"futuresInsuranceTopup\",\"input\":{\"topupId\":\"topup-1\",\"assetId\":\"USDT\",\"amount\":\"250\"}}", 6],
     [
       "postRecipe",
       "{\"recipe\":\"futuresInsuranceTopup\",\"input\":{\"topupId\":\"top up 1\",\"assetId\":\"USDT\",\"amount\":\"250\"}}",
-      1062
+      1063
     ],
     [
       "postRecipe",
@@ -10497,6 +10504,66 @@
       "postRecipe",
       "{\"recipe\":\"futuresRealizeProfit\",\"input\":{\"profitId\":\"close-7f3c:profit\",\"positionId\":\"3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"userId\":\"u1\",\"assetId\":\"USDT\",\"amount\":\"42.5\"}}",
       577
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"orderHold\",\"input\":{\"orderId\":\"0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"userId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDT\",\"amount\":\"100\"},\"attribution\":{\"sessionId\":\"11111111-1111-4111-8111-111111111111\",\"apiKeyId\":null}}",
+      6
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"buybackOrderHold\",\"input\":{\"orderId\":\"0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"quoteAsset\":\"USDT\",\"amount\":\"100\"},\"attribution\":{\"sessionId\":null,\"apiKeyId\":\"house-buyback\"}}",
+      6
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"buybackOrderHoldRelease\",\"input\":{\"orderId\":\"0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"quoteAsset\":\"USDT\",\"amount\":\"1\",\"sequence\":0}}",
+      6
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"orderHold\",\"input\":{\"orderId\":\"0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"userId\":\"11111111-1111-4111-8111-111111111111\",\"assetId\":\"USDT\",\"amount\":\"100\"},\"attribution\":{\"sessionId\":null,\"apiKeyId\":null}}",
+      1064
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"buybackOrderHold\",\"input\":{\"orderId\":\"0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"quoteAsset\":\"USDT\",\"amount\":\"0\"}}",
+      6
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"buybackOrderHold\",\"input\":{\"orderId\":\"buyback-1\",\"quoteAsset\":\"USDT\",\"amount\":\"100\"}}",
+      1059
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"tradeFill\",\"input\":{\"fillId\":\"2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"takerId\":\"11111111-1111-4111-8111-111111111111\",\"makerOrderId\":\"1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"takerOrderId\":\"0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"baseAsset\":\"BTC\",\"quoteAsset\":\"USDT\",\"qty\":\"0.001\",\"quoteAmount\":\"100\",\"takerSide\":\"buy\",\"makerFeeBps\":0,\"takerFeeBps\":0,\"makerId\":\"33333333-3333-4333-8333-333333333333\"},\"attribution\":{\"maker\":{\"sessionId\":\"11111111-1111-4111-8111-111111111111\",\"apiKeyId\":null},\"taker\":{\"sessionId\":null,\"apiKeyId\":\"k1\"}}}",
+      1065
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"tradeFillMakerRebate\",\"input\":{\"fillId\":\"2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"takerId\":\"11111111-1111-4111-8111-111111111111\",\"makerOrderId\":\"1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"takerOrderId\":\"0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"baseAsset\":\"BTC\",\"quoteAsset\":\"USDT\",\"qty\":\"0.001\",\"quoteAmount\":\"100\",\"takerSide\":\"buy\",\"makerFeeBps\":0,\"takerFeeBps\":10,\"makerId\":\"33333333-3333-4333-8333-333333333333\",\"makerRebateBps\":2}}",
+      1066
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"buybackTakerFill\",\"input\":{\"fillId\":\"2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"makerId\":\"11111111-1111-4111-8111-111111111111\",\"makerOrderId\":\"1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"takerOrderId\":\"0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"baseAsset\":\"IFC\",\"quoteAsset\":\"USDT\",\"qty\":\"5\",\"quoteAmount\":\"100\",\"makerFeeBps\":10}}",
+      6
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"tradeFill\",\"input\":{\"fillId\":\"2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"takerId\":\"11111111-1111-4111-8111-111111111111\",\"makerOrderId\":\"1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"takerOrderId\":\"0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"baseAsset\":\"BTC\",\"quoteAsset\":\"USDT\",\"qty\":\"0.001\",\"quoteAmount\":\"100\",\"takerSide\":\"buy\",\"makerFeeBps\":0,\"takerFeeBps\":0,\"makerId\":\"33333333-3333-4333-8333-333333333333\"},\"attribution\":{\"maker\":{\"sessionId\":\"11111111-1111-4111-8111-111111111111\",\"apiKeyId\":null}}}",
+      1067
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"tradeFillMakerRebate\",\"input\":{\"fillId\":\"2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"takerId\":\"11111111-1111-4111-8111-111111111111\",\"makerOrderId\":\"1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"takerOrderId\":\"0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"baseAsset\":\"BTC\",\"quoteAsset\":\"USDT\",\"qty\":\"0.001\",\"quoteAmount\":\"100\",\"takerSide\":\"buy\",\"makerFeeBps\":0,\"takerFeeBps\":2,\"makerId\":\"33333333-3333-4333-8333-333333333333\",\"makerRebateBps\":2}}",
+      1068
+    ],
+    [
+      "postRecipe",
+      "{\"recipe\":\"tradeFillMakerRebate\",\"input\":{\"fillId\":\"2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"takerId\":\"11111111-1111-4111-8111-111111111111\",\"makerOrderId\":\"1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"takerOrderId\":\"0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d\",\"baseAsset\":\"BTC\",\"quoteAsset\":\"USDT\",\"qty\":\"0.001\",\"quoteAmount\":\"100\",\"takerSide\":\"buy\",\"makerFeeBps\":0,\"takerFeeBps\":10,\"makerId\":\"33333333-3333-4333-8333-333333333333\",\"makerRebateBps\":10000}}",
+      1069
     ]
   ]
 }

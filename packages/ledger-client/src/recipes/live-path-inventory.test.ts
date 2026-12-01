@@ -64,10 +64,12 @@ function scanProductionRecipeCallers(): Map<string, string[]> {
         .replace(/\/\/.*$/gm, '');
       const rel = relative(repoRoot, full).replace(/\\/g, '/');
       // A recipe built in the caller (`recipes.<name>`), or named on svc-ledger's postRecipe door, which runs it: in a
-      // `postRecipe({ recipe: '<name>'` call, or in any `{ recipe: '<name>'` call a file importing the door builds.
-      const door = src.includes("'@intafaced/ledger-client/post-recipe'")
-        ? /\brecipes\.([A-Za-z][A-Za-z0-9]*)\b|\{\s*recipe:\s*'([A-Za-z][A-Za-z0-9]*)'/g
-        : /\brecipes\.([A-Za-z][A-Za-z0-9]*)\b|\bpostRecipe\(\{\s*recipe:\s*'([A-Za-z][A-Za-z0-9]*)'/g;
+      // `postRecipe({ recipe: '<name>'` call, or in any `{ recipe: '<name>'` call a file importing or calling the door
+      // builds (the custody check's rule, `tooling/ci/custody-layer-check.mjs`).
+      const door =
+        src.includes("'@intafaced/ledger-client/post-recipe'") || src.includes('postRecipe(')
+          ? /\brecipes\.([A-Za-z][A-Za-z0-9]*)\b|\{\s*recipe:\s*'([A-Za-z][A-Za-z0-9]*)'/g
+          : /\brecipes\.([A-Za-z][A-Za-z0-9]*)\b|\bpostRecipe\(\{\s*recipe:\s*'([A-Za-z][A-Za-z0-9]*)'/g;
       for (const match of src.matchAll(door)) {
         const name = (match[1] ?? match[2])!;
         if (name === 'length' || name === 'has') continue;

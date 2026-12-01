@@ -3,6 +3,7 @@
  * person's other open orders on the market, each named and drawn as the chart look says (which order kinds, whether
  * open positions show, and the open P&L as an amount or a percent of the entry value).
  */
+import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 import { displayAmount, parseAmount } from '../../../shared/money';
 import { drawsOrderKind, orderKindOf, pnlPercentOf, type ChartLook, type PnlUnit } from '../../charts/chart-look';
@@ -49,8 +50,14 @@ export function openOrderLines(
   });
 }
 
-export function chartLineOf(line: PositionLine, t: T, position: VenuePosition | undefined, pnlUnit: PnlUnit = 'amount'): ChartOrderLine {
-  const signed = (v: string | null) => (v === null ? '' : `${v.startsWith('-') ? '' : '+'}${displayAmount(v, 2)}`);
+export function chartLineOf(
+  line: PositionLine,
+  t: T,
+  position: VenuePosition | undefined,
+  pnlUnit: PnlUnit = 'amount',
+  hidden = false,
+): ChartOrderLine {
+  const signed = (v: string | null) => (hidden ? HIDDEN_MASK : v === null ? '' : `${v.startsWith('-') ? '' : '+'}${displayAmount(v, 2)}`);
   const side = position?.side === 'short' ? 'sell' : 'buy';
   if (line.kind === 'entry') {
     const percent = pnlUnit === 'percent' && position ? pnlPercentOf(line.result, position.entryPrice, position.size) : null;
@@ -62,7 +69,13 @@ export function chartLineOf(line: PositionLine, t: T, position: VenuePosition | 
       title: t(pnlUnit === 'percent' ? 'Line entry percent' : 'Line entry', {
         side: t(position?.side === 'short' ? 'side_short' : 'side_long'),
         size: position?.size ?? '',
-        result: pnlUnit === 'percent' ? (percent === null ? '' : `${percent.startsWith('-') ? '' : '+'}${percent}`) : signed(line.result),
+        result: hidden
+          ? HIDDEN_MASK
+          : pnlUnit === 'percent'
+            ? percent === null
+              ? ''
+              : `${percent.startsWith('-') ? '' : '+'}${percent}`
+            : signed(line.result),
       }),
     };
   }

@@ -6,6 +6,7 @@
  */
 import type { Principal } from '@intafaced/auth';
 import type { PostRequest } from '@intafaced/ledger-client';
+import type { PostRecipeAttribution, PostRecipeCall, PostRecipeFillAttribution } from '@intafaced/ledger-client/post-recipe';
 import { TradeError } from './types.js';
 
 export const AUTH_ATTRIBUTION_MISSING = 'trade.auth_attribution_missing' as const;
@@ -78,17 +79,30 @@ export function withLedgerAttribution(post: PostRequest, stamp: AuthAttribution)
   };
 }
 
-export function withFillLedgerAttribution(post: PostRequest, maker: AuthAttribution, taker: AuthAttribution): PostRequest {
-  const makerStamp = requireAuthAttribution(maker);
-  const takerStamp = requireAuthAttribution(taker);
-  return {
-    ...post,
-    meta: {
-      ...post.meta,
-      makerSessionId: makerStamp.sessionId,
-      makerApiKeyId: makerStamp.apiKeyId,
-      takerSessionId: takerStamp.sessionId,
-      takerApiKeyId: takerStamp.apiKeyId,
-    },
-  };
+/**
+ * A door call stamped with who placed it: the ledger writes both ids into the post's meta, as `withLedgerAttribution`
+ * stamps a post the caller built. Refuses `trade.auth_attribution_missing` when the stamp names neither.
+ */
+export function withCallAttribution<C extends PostRecipeCall>(call: C, stamp: AuthAttribution): C & { attribution: PostRecipeAttribution } {
+  return { ...call, attribution: doorStamp(stamp) };
+}
+
+/**
+ * A fill's door call stamped with who placed each side: the ledger writes `makerSessionId`, `makerApiKeyId`,
+ * `takerSessionId` and `takerApiKeyId` into the post's meta. Refuses `trade.auth_attribution_missing` when either stamp
+ * names neither id.
+ */
+export function withFillCallAttribution<C extends PostRecipeCall>(
+  call: C,
+  maker: AuthAttribution,
+  taker: AuthAttribution,
+): C & { attribution: PostRecipeFillAttribution } {
+  return { ...call, attribution: { maker: doorStamp(maker), taker: doorStamp(taker) } };
+}
+
+function doorStamp(stamp: AuthAttribution): PostRecipeAttribution {
+  const { sessionId, apiKeyId } = stamp;
+  if (sessionId !== null) return { sessionId, apiKeyId };
+  if (apiKeyId !== null) return { sessionId: null, apiKeyId };
+  throw new TradeError(AUTH_ATTRIBUTION_MISSING_MESSAGE, AUTH_ATTRIBUTION_MISSING);
 }
