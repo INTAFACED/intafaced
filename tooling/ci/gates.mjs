@@ -501,7 +501,8 @@ export function gatesToRun(gates, changed) {
  * say (no origin/main, not a repo), so the caller runs everything rather than guessing a diff is product-only.
  */
 export function changedSinceMain(cwd = ROOT, base = 'origin/main') {
-  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+  const git = (...args) =>
+    execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
   try {
     const mergeBase = git('merge-base', 'HEAD', base).trim();
     const tracked = git('diff', '--name-only', '--no-renames', mergeBase);

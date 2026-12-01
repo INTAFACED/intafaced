@@ -181,7 +181,11 @@ test('journeyTouch: the most demanding path decides; a removed journey file runs
 });
 
 test('every SHARED_SETUP path is full, and RUN_FILE never takes a shared helper', () => {
-  for (const f of execFileSync('git', ['ls-files', 'apps/customer/tests/real-app', 'tooling/scripts'], { cwd: ROOT, encoding: 'utf8' })
+  for (const f of execFileSync('git', ['ls-files', 'apps/customer/tests/real-app', 'tooling/scripts'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  })
     .split('\n')
     .filter(Boolean)) {
     if (isSharedSetup(f)) assert.equal(pathKind(f).kind, 'full', f);
@@ -197,7 +201,7 @@ test('every SHARED_SETUP path is full, and RUN_FILE never takes a shared helper'
  */
 function journeysRunSurface() {
   const ls = (...p) =>
-    execFileSync('git', ['ls-files', ...p], { cwd: ROOT, encoding: 'utf8' })
+    execFileSync('git', ['ls-files', ...p], { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
       .split('\n')
       .filter(Boolean);
   const wf = readFileSync(join(ROOT, JOURNEYS_WORKFLOW), 'utf8');
@@ -952,7 +956,7 @@ test('STACK_HELPERS holds every helper that code outside the journey files names
   const dir = 'apps/customer/tests/real-app';
   const helpers = readdirSync(join(ROOT, dir)).filter((f) => f.endsWith('.mjs') && !f.endsWith('.pw.mjs'));
   assert.ok(helpers.includes('venue-reads.mjs') && helpers.includes('journey.mjs'), 'sanity');
-  const outside = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1e8 })
+  const outside = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
     .split('\n')
     .filter(Boolean)
     // What runs: not docs, Markdown, unit tests, the reach map's data, or a CI check outside the journeys run.
@@ -1353,7 +1357,10 @@ test('root Markdown runs no journeys because nothing the journeys run executes r
   // journey files, followed through their relative imports. If any of them reads a root Markdown file (a read call
   // and the file's name on one line of code, not a comment), a change to that file could break a journey, and the rule
   // that root Markdown runs none would be wrong. A name in a message or a path list is not a read.
-  const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1e8 }).split('\n').filter(Boolean);
+  const git = (...a) =>
+    execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+      .split('\n')
+      .filter(Boolean);
   const rootMd = git('ls-files').filter((f) => /^[^/]+\.md$/.test(f));
   assert.ok(rootMd.includes('AGENTS.md') && rootMd.includes('README.md'), 'the root Markdown files are listed');
   const WORKFLOW = '.github/workflows/real-app-journeys.yml';
@@ -1386,7 +1393,10 @@ test('DOCS_READ holds every doc the journeys run, the stack or a service names b
   // What the journeys run executes or the stack serves: its workflow and actions, the scripts it runs and the journey files
   // (followed through their relative imports), and every non-test source under apps/, services/ and packages/. A doc
   // named in code (not a comment), as a path or as a call's 'docs' argument (join(…, 'docs', '<folder>', …)), must be in DOCS_READ.
-  const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1e8 }).split('\n').filter(Boolean);
+  const git = (...a) =>
+    execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+      .split('\n')
+      .filter(Boolean);
   const WORKFLOW = '.github/workflows/real-app-journeys.yml';
   const workflow = readFileSync(join(ROOT, WORKFLOW), 'utf8');
   const scripts = [...workflow.matchAll(/\b((?:tooling|apps|services|packages)\/[\w./-]+\.(?:mjs|cjs|js|ts))\b/g)].map((m) => m[1]);
@@ -2087,6 +2097,7 @@ test("the lint config, the lint plugins and the agents' files run no journeys; a
     {
       cwd: ROOT,
       encoding: 'utf8',
+      maxBuffer: 256 * 1024 * 1024,
     },
   )
     .split('\n')

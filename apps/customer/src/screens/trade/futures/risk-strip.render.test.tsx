@@ -61,4 +61,31 @@ describe('RiskStrip', () => {
     expect(text('venue-risk-stops')).toBe('No stop on ETH-PERP');
     expect(host.textContent).toContain('After the venue’s fee and ours, in and out');
   });
+
+  it('open P&L is netted at the mark after fees, and says not known when a fee is missing (#12032)', () => {
+    act(() =>
+      root.render(
+        <RiskStrip positions={[position]} orders={[]} quote="USDC" netAt={(p, price) => str(sub(dec(net(p, price))!, dec('2.5')!))} />,
+      ),
+    );
+    expect(text('venue-risk-open')).toBe('+497.50 USDC');
+    act(() => root.render(<RiskStrip positions={[position]} orders={[]} quote="USDC" netAt={() => null} />));
+    expect(text('venue-risk-open')).toBe('Not known: a fee isn’t published');
+  });
+
+  it('a position whose opening fills the venue history no longer covers says the opening fees are not known (#12053)', () => {
+    const target = { ...stop, side: 'sell', trigger: { ...stop.trigger!, price: '98500', role: 'take_profit' } } as VenueOrder;
+    act(() =>
+      root.render(
+        <RiskStrip positions={[position]} orders={[stop, target]} quote="USDC" netAt={() => null} whyUnknown={() => 'history'} />,
+      ),
+    );
+    for (const id of ['venue-risk-open', 'venue-risk-stops', 'venue-risk-targets'])
+      expect(text(id)).toBe('Not known: the opening fees aren’t in the venue’s fill history');
+    act(() =>
+      root.render(<RiskStrip positions={[position]} orders={[stop, target]} quote="USDC" netAt={() => null} whyUnknown={() => 'fees'} />),
+    );
+    for (const id of ['venue-risk-open', 'venue-risk-stops', 'venue-risk-targets'])
+      expect(text(id)).toBe('Not known: a fee isn’t published');
+  });
 });

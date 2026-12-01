@@ -7,8 +7,12 @@ import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-ap
 // positions, fills and resting trigger orders. A position with no stop resting is named in place of a loss total.
 
 export interface RiskTotals {
-  /** The venue's own open result on every position, as it reports it. */
-  readonly open: string;
+  /**
+   * What every position would net if it closed whole at its mark now, after the venue's fee and ours in and out (the
+   * opening fills' fees paid, the close's still to pay); null when a figure it rests on is not known (`feesUnknown`).
+   * Never the venue’s own open result, which is before fees.
+   */
+  readonly open: string | null;
   /**
    * What every stop would make or lose if it filled at its trigger, after the venue's fee and ours in and out; null when
    * a position has no stop (named in `noStop`) or a figure it rests on is not known (`feesUnknown`).
@@ -21,6 +25,11 @@ export interface RiskTotals {
   readonly noTarget: readonly string[];
   /** True when the venue's fee, our fee or a position's opening fees are not known, so no total after fees is shown. */
   readonly feesUnknown: boolean;
+  /**
+   * Why each figure is not known, null where it is: `fees` when a fee on a position in it is not published, else
+   * `history` when a position's opening fills are no longer in the venue's fill history.
+   */
+  readonly unknownBecause: { readonly open: Unknown | null; readonly ifStops: Unknown | null; readonly ifTargets: Unknown | null };
   readonly count: number;
 }
 
@@ -45,42 +54,65 @@ function resultAt(p: VenuePosition, price: Scaled): Scaled {
 /** What closing the whole position at a price nets after fees (`exit-figures.ts` netAt); null when not known. */
 export type NetAt = (position: VenuePosition, price: string) => string | null;
 
-export function riskOf(positions: readonly VenuePosition[], orders: readonly VenueOrder[], netAt: NetAt): RiskTotals {
-  let open = ZERO;
+/** What a position's after-fee figures lack (`exit-figures.ts` feeBasis): a published fee, or its opening fills' history. */
+export type Unknown = 'fees' | 'history';
+/** Why a position's after-fee figures are not known; null or absent is read as a fee not published. */
+export type WhyUnknown = (position: VenuePosition) => Unknown | null;
+
+/** A figure's cause: a fee not published on any position in it wins, since no history would make that figure known. */
+const worse = (was: Unknown | null, now: Unknown): Unknown => (was === 'fees' || now === 'fees' ? 'fees' : 'history');
+
+export function riskOf(
+  positions: readonly VenuePosition[],
+  orders: readonly VenueOrder[],
+  netAt: NetAt,
+  whyUnknown?: WhyUnknown,
+): RiskTotals {
+  let open: Scaled | null = ZERO;
   let ifStops: Scaled | null = ZERO;
   let ifTargets: Scaled | null = ZERO;
   let anyTarget = false;
   let feesUnknown = false;
+  const because: { open: Unknown | null; ifStops: Unknown | null; ifTargets: Unknown | null } = {
+    open: null,
+    ifStops: null,
+    ifTargets: null,
+  };
   const noStop: string[] = [];
   const noTarget: string[] = [];
-  const at = (p: VenuePosition, price: string): Scaled | null => {
+  const at = (p: VenuePosition, price: string, figure: keyof typeof because): Scaled | null => {
     const v = dec(netAt(p, price));
-    if (v === null) feesUnknown = true;
+    if (v === null) {
+      feesUnknown = true;
+      because[figure] = worse(because[figure], whyUnknown?.(p) ?? 'fees');
+    }
     return v;
   };
   for (const p of positions) {
-    open = add(open, num(p.unrealisedPnl));
+    const now = at(p, p.markPrice, 'open');
+    open = open === null || now === null ? null : add(open, now);
     const mine = orders.filter((o) => closes(o, p));
     const stop = mine.find(isStop);
     const target = mine.find(isTarget);
     // No stop: there is no loss total to give, only the position named, so a total never looks safer than it is.
     if (stop?.trigger) {
-      const v = at(p, stop.trigger.price);
+      const v = at(p, stop.trigger.price, 'ifStops');
       ifStops = ifStops === null || v === null ? null : add(ifStops, v);
     } else noStop.push(p.symbol);
     if (target?.trigger) {
       anyTarget = true;
-      const v = at(p, target.trigger.price);
+      const v = at(p, target.trigger.price, 'ifTargets');
       ifTargets = ifTargets === null || v === null ? null : add(ifTargets, v);
     } else noTarget.push(p.symbol);
   }
   return {
-    open: str(open),
+    open: open === null ? null : str(open),
     ifStops: noStop.length > 0 || ifStops === null ? null : str(ifStops),
     ifTargets: !anyTarget || ifTargets === null ? null : str(ifTargets),
     noStop,
     noTarget,
     feesUnknown,
+    unknownBecause: because,
     count: positions.length,
   };
 }

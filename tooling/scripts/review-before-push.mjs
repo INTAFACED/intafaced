@@ -178,7 +178,7 @@ async function sizeStep() {
 async function main() {
   if (process.argv[2] === '--size') return sizeStep();
   const dir = process.argv[2] ?? join(tmpdir(), 'review-before-push');
-  const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
+  const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).trim();
   const top = git('rev-parse', '--show-toplevel');
   const head = git('rev-parse', 'HEAD');
   const base = git('merge-base', 'origin/main', head);

@@ -1121,6 +1121,7 @@ function importsLit(folder) {
       execFileSync('git', ['grep', '-l', '-E', "from '@intafaced/ui/lit|from '@intafaced/ui/src/lit", '--', folder], {
         cwd: ROOT,
         encoding: 'utf8',
+        maxBuffer: 256 * 1024 * 1024,
       }).trim().length > 0
     );
   } catch {
@@ -1389,7 +1390,8 @@ async function prMain(opts) {
     if (!existsSync(join(dir, 'index.html'))) throw new Error(`no Customer build for the ${side} side in ${dir}`);
   // X^'s build, on main-bisect's revert (look-pr.yml): read only once revertParent has proven it is X^'s.
   if (opts.parent) sides.parent = opts.parent;
-  const git = (args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const git = (args) =>
+    execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
   if (!existsSync(join(ROOT, I18N_FIXTURES)))
     throw new Error(`no @intafaced/i18n build for the 130% copy pass (${I18N_FIXTURES}): pnpm --filter @intafaced/i18n build`);
   const [k, n] = opts.shard;

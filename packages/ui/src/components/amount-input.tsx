@@ -3,7 +3,7 @@
 import * as React from 'react';
 import { Field } from '@base-ui/react/field';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { cn, focusRing } from './cn.js';
+import { cn, fieldBox, focusRing } from './cn.js';
 import { parsePasted, parseTyped, stepDecimal, toDisplay, type DecimalSeparator } from './amount-input-logic.js';
 
 export interface AmountInputProps {
@@ -172,9 +172,7 @@ export function AmountInput({
       <div
         className={cn(
           'flex items-center gap-2',
-          hero
-            ? 'min-h-14 justify-center'
-            : 'h-10 rounded-sm bg-field px-3 transition-colors duration-(--if-t-fast) ease-if hover:bg-raised',
+          hero ? 'min-h-14 justify-center' : cn('h-10 px-3 hover:bg-raised', fieldBox),
           'has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus',
           error && 'outline-1 -outline-offset-1 outline-down-text',
           disabled && 'opacity-40',

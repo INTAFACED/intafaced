@@ -372,7 +372,11 @@ export function consumersOf({ dirs, deps }) {
  * change there reaches every journey.
  */
 export function harnessImports(root = ROOT, ws = workspace(root)) {
-  const queue = execFileSync('git', ['ls-files', 'tooling/scripts', REAL_APP], { cwd: root, encoding: 'utf8' })
+  const queue = execFileSync('git', ['ls-files', 'tooling/scripts', REAL_APP], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  })
     .split('\n')
     .filter((f) => SCRIPT.test(f) && !/\.(test|spec)\./.test(f));
   const seen = new Set(queue);
@@ -739,7 +743,7 @@ export async function subscribesVia(path, read, cap = 400) {
 
 /** The services that subscribe to bus events, from their own non-test sources. */
 export function subscribers(root = ROOT) {
-  const files = execFileSync('git', ['ls-files', 'services'], { cwd: root, encoding: 'utf8' })
+  const files = execFileSync('git', ['ls-files', 'services'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
     .split('\n')
     .filter((f) => /\/src\/.*\.[cm]?[jt]sx?$/.test(f) && !/\.(test|spec)\./.test(f));
   const out = new Set();
@@ -1171,7 +1175,7 @@ const gh = (args) => {
 /** The journey files at a commit, from git (the commit must be fetched). */
 export const filesAt = (sha, root = ROOT) =>
   new Set(
-    execFileSync('git', ['ls-tree', '--name-only', `${sha}:${REAL_APP}`], { cwd: root, encoding: 'utf8' })
+    execFileSync('git', ['ls-tree', '--name-only', `${sha}:${REAL_APP}`], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
       .split('\n')
       .filter((f) => JOURNEY_FILE.test(f)),
   );

@@ -60,6 +60,27 @@ describe('riskOf (J-derivatives-32 #1)', () => {
     const r = riskOf([position({})], [trigger({ at: '95000', role: 'stop_loss' })], unknown);
     expect(r).toMatchObject({ ifStops: null, feesUnknown: true });
   });
+  it("open P&L is the close at the mark after fees in and out, never the venue's before-fee figure (#12032)", () => {
+    // The desk walk's fill: 0.01 BTC-PERP long at 60,010, mark 60,010; the venue reports 0 open, yet 0.300050 of
+    // opening fees are paid and the close at the mark pays 0.01 × 60,010 × 5.5 bps = 0.330055 more.
+    const fresh = position({ size: '0.01', entryPrice: '60010', markPrice: '60010', unrealisedPnl: '0' });
+    const afterFees = (p: VenuePosition, price: string) => {
+      const close = times(dec(price)!, dec(p.size)!);
+      return str(sub(sub(dec(gross(p, price))!, dec('0.30005')!), (close * 55n) / 100_000n));
+    };
+    expect(riskOf([fresh], [], afterFees).open).toBe('-0.630105');
+    expect(riskOf([fresh], [], unknown)).toMatchObject({ open: null, feesUnknown: true });
+  });
+  it('names why a figure is not known: a fee unpublished on any position in it, else opening fills out of history (#12053)', () => {
+    const eth = position({ symbol: 'ETH-PERP', entryPrice: '3000', size: '1', markPrice: '3010' });
+    const ethStop = trigger({ symbol: 'ETH-PERP', at: '2900', role: 'stop_loss' });
+    const orders = [trigger({ at: '95000', role: 'stop_loss' }), trigger({ at: '98500', role: 'take_profit' }), ethStop];
+    const why = (p: VenuePosition): 'fees' | 'history' => (p.symbol === 'ETH-PERP' ? 'fees' : 'history');
+    const r = riskOf([position({}), eth], orders, unknown, why);
+    expect(r.unknownBecause).toEqual({ open: 'fees', ifStops: 'fees', ifTargets: 'history' });
+    expect(riskOf([position({})], orders, gross, why).unknownBecause).toEqual({ open: null, ifStops: null, ifTargets: null });
+    expect(riskOf([position({})], orders, unknown).unknownBecause).toEqual({ open: 'fees', ifStops: 'fees', ifTargets: 'fees' });
+  });
 });
 
 describe('sizeFromRisk', () => {
