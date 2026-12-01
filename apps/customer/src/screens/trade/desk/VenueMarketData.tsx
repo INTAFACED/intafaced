@@ -5,7 +5,7 @@ import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
 import { fractionDigits } from '../../../data/decimal';
 import { usePreferences } from '../../../shared/preferences';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import type { VenueCandle, VenueMarket, VenuePrint } from '../../../features/trade/venue-api';
 import { ReadProblem, TestMark, VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { forwardFill, type OhlcvRow } from '../../../data/derive';
@@ -125,9 +125,9 @@ export function VenueMarketPanel({
   const [bookTapeOpen, setBookTapeOpen] = useState(true);
   const [interval, setChartInterval] = useState<ChartInterval>('15m');
   const [host, setHost] = useState<ChartOrderHost | null>(null);
-  const book = usePolled((signal) => venue.book(market.symbol, BOOK_DEPTH, signal), `venue-book:${market.symbol}`, VENUE_POLL_MS);
-  const tape = usePolled((signal) => venue.trades(market.symbol, TAPE_ROWS, signal), `venue-tape:${market.symbol}`, VENUE_POLL_MS);
-  const candles = usePolled(
+  const book = useVenueRead((signal) => venue.book(market.symbol, BOOK_DEPTH, signal), `venue-book:${market.symbol}`, VENUE_POLL_MS);
+  const tape = useVenueRead((signal) => venue.trades(market.symbol, TAPE_ROWS, signal), `venue-tape:${market.symbol}`, VENUE_POLL_MS);
+  const candles = useVenueRead(
     (signal) => venue.candles(market.symbol, interval, CANDLE_LIMIT, signal),
     `venue-candles:${market.symbol}:${interval}`,
     VENUE_POLL_MS,

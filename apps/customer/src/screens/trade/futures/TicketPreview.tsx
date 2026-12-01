@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button, ButtonLink, Field, Segmented } from '@intafaced/ui/lit';
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { useWallet } from '../../../features/protocol';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import { VENUE_POLL_MS, useVenueApi } from '../../../features/trade/venue/VenueKit';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { displayAmount } from '../../../shared/money';
@@ -31,7 +31,7 @@ export function TicketPreview({
   const p = ticketPreviewCopy.useCopy().t;
   const wallet = useWallet();
   const venue = useVenueApi();
-  const best = usePolled((signal) => venue.bestPrices(market.symbol, signal), `best:${market.symbol}`, VENUE_POLL_MS);
+  const best = useVenueRead((signal) => venue.bestPrices(market.symbol, signal), `best:${market.symbol}`, VENUE_POLL_MS);
   const [size, setSize] = useState('');
   const [leverage, setLeverage] = useState('');
   const max = market.maxLeverageBps === null ? null : market.maxLeverageBps / 10_000;
