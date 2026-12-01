@@ -7,7 +7,7 @@ import '../../../../app/shell.css';
 import './harness-tokens.css';
 import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { HideBalancesProvider, TooltipProvider } from '@intafaced/ui';
+import { HideBalancesProvider, TooltipProvider } from '@intafaced/ui/lit';
 import { SessionProvider, useSession } from '../../../session';
 import { usePreferences } from '../../../../shared/preferences';
 import { useLocation } from '../../../../app/location';

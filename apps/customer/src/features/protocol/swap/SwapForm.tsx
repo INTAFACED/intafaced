@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState } from 'react';
-import { formatAsOf } from '@intafaced/ui';
+import { formatAsOf } from '@intafaced/ui/lit';
 import {
   PRICE_SETTINGS_UNSET,
   type ProtocolFeeSwapOrder,

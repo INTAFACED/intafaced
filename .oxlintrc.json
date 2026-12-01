@@ -50,6 +50,7 @@
     "garden/no-runtime-swap": "error",
     "garden/no-raw-ledger-post": "error",
     "garden/no-raw-stream": "error",
+    "garden/no-old-kit": "error",
     "garden/no-switch-router": "error",
     "garden/no-bank-list": "error",
     "garden/no-cross-feature-import": "error",
