@@ -1540,7 +1540,7 @@ button.lt-tab:focus-visible {
   color: var(--lit-text-1);
   border: 1px solid var(--lit-glass-rim);
   box-shadow: var(--lit-glass-shadow);
-  border-radius: 0.75rem;
+  border-radius: calc(var(--if-r-sm) * 1.5);
   padding: var(--lit-pad-panel);
   font-size: var(--lit-type-label-size);
   line-height: var(--lit-type-label-line);
@@ -1583,9 +1583,10 @@ button.lt-tab:focus-visible {
 
 /* The close key in a sheet's or a dialog's head: a quiet square on the head's line, not a pill. */
 .lt-sheet-head > .lt-button {
+  box-sizing: border-box;
   flex: none;
-  min-inline-size: 2.75rem;
-  padding-inline: 0.625rem;
+  min-inline-size: var(--if-ctl-h);
+  padding-inline: var(--if-space-2-5);
   border-color: transparent;
   border-radius: var(--if-r-sm);
   background: none;
@@ -1607,10 +1608,10 @@ button.lt-tab:focus-visible {
 
 @media (min-width: 40rem) {
   .lt-sheet-head > .lt-button {
-    min-block-size: 1.75rem;
+    min-block-size: var(--if-space-7);
   }
   .lt-dialog .lt-sheet-head > .lt-button {
-    min-inline-size: 1.75rem;
+    min-inline-size: var(--if-space-7);
   }
 }
 
@@ -1626,7 +1627,7 @@ button.lt-tab:focus-visible {
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
   border: 1px solid var(--lit-line-strong);
-  border-radius: 0.75rem;
+  border-radius: calc(var(--if-r-sm) * 1.5);
   box-shadow: var(--lit-glass-shadow);
   padding: var(--lit-pad-panel);
   font-size: var(--lit-type-label-size);
@@ -3288,74 +3289,13 @@ button.lt-tab:focus-visible {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 0.5rem;
+  gap: var(--if-space-2);
   margin-block-start: var(--lit-pad-panel);
 }
 
 .lt-menu-layer {
   z-index: 50;
   outline: none;
-}
-
-/* The menu in the new look's overlay measure (redesign, 1 Dec): an 8px panel with 5px above and below, full-bleed 13px
-   rows 34px tall from a computer's width up (40px on a phone, today's touch size), 12px sides, a 10px gap; it drops in
-   3px while it fades, over the quick duration (0ms under reduced motion). */
-.lt-menu {
-  display: flex;
-  flex-direction: column;
-  min-inline-size: 12rem;
-  max-inline-size: min(26rem, calc(100vw - 2rem));
-  max-block-size: var(--available-height);
-  overflow-y: auto;
-  padding-block: 0.3125rem;
-  background: var(--lit-solid-bg-raised);
-  border: 1px solid var(--lit-line-strong);
-  border-radius: var(--if-r-sm);
-  box-shadow: var(--lit-glass-shadow);
-  font-size: var(--lit-type-label-size);
-  line-height: var(--lit-type-label-line);
-  outline: none;
-  transition:
-    opacity var(--lit-t-quick) var(--lit-ease),
-    translate var(--lit-t-quick) var(--lit-ease);
-}
-
-.lt-menu:is([data-starting-style], [data-ending-style]) {
-  opacity: 0;
-  translate: 0 -0.1875rem;
-}
-
-.lt-menu > .lt-note {
-  padding-block: 0.375rem 0.25rem;
-  padding-inline: 0.75rem;
-}
-
-.lt-menu-item {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
-  min-inline-size: 0;
-  min-block-size: 2.5rem;
-  padding-block: 0.3125rem;
-  padding-inline: 0.75rem;
-  color: var(--lit-text-1);
-  cursor: pointer;
-  outline: none;
-}
-
-@media (min-width: 40rem) {
-  .lt-menu-item {
-    min-block-size: 2.125rem;
-  }
-}
-
-.lt-menu-item[data-highlighted] {
-  background: color-mix(in srgb, var(--lit-text-1) 8%, var(--lit-solid-bg-raised));
-}
-
-.lt-menu-item[data-disabled] {
-  color: var(--lit-text-disabled);
-  cursor: not-allowed;
 }
 
 /* A dense desk select: the shorter control and the label type size. */
@@ -3507,7 +3447,7 @@ button.lt-tab:focus-visible {
   align-items: center;
   justify-content: space-between;
   inline-size: 100%;
-  min-block-size: 2.75rem;
+  min-block-size: var(--if-ctl-h);
   padding-inline: 0;
   border: 0;
   background: none;
