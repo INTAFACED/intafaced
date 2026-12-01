@@ -1,5 +1,5 @@
 /*
- * The wallet's design round (#12072): layouts b and c of Assets, behind `?look=` on a test build
+ * The wallet's design round: layouts b and c of Assets, behind `?look=` on a test build
  * (`shared/look-variant.ts`). Layout a, today's, sets no attribute and nothing here reaches it. Arrangement and emphasis
  * only: the same regions in the same order, with the same words, roles and names; role tokens only, dark first.
  * The keep-one follow-up after the owner's pick deletes the layouts he did not pick.

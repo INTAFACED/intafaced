@@ -20,11 +20,7 @@ export function readLookVariant(search: string, testBuild: boolean, store: Pick<
   if (!testBuild) return 'a';
   const asked = new URLSearchParams(search).get('look')?.toLowerCase();
   if (isVariant(asked)) {
-    try {
-      store?.setItem(KEY, asked);
-    } catch {
-      // storage refused (private mode): the address still decides this page
-    }
+    keep(store, asked);
     return asked;
   }
   let kept: string | null = null;
@@ -34,6 +30,15 @@ export function readLookVariant(search: string, testBuild: boolean, store: Pick<
     kept = null;
   }
   return isVariant(kept) ? kept : 'a';
+}
+
+/** Keeps the pick for the session; storage that refuses (private mode) leaves the address to decide this page alone. */
+function keep(store: Pick<Storage, 'setItem'> | undefined, variant: LookVariant) {
+  try {
+    store?.setItem(KEY, variant);
+  } catch {
+    return;
+  }
 }
 
 const subscribe = (listener: () => void) => {

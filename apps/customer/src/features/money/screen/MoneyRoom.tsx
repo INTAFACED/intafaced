@@ -55,7 +55,7 @@ export function MoneyOverview({ state = { kind: 'ready' }, ...props }: MoneyOver
  * addresses, the connected wallet, emergency), 8 to 4; one column under 64rem. The room's name stays the page's one
  * heading for assistive tech, off the face (`titleHidden`), where the total line opens the page.
  * On a test build `?look=b` (one reading column, the watching panels in a row under it) and `?look=c` (a desk of three
- * docked columns) arrange the same regions in the same order, for the owner's pick (#12072).
+ * docked columns) arrange the same regions in the same order (wallet-looks.css), for the owner's pick; a sets nothing.
  */
 export function AssetsPage({
   title,
@@ -74,7 +74,6 @@ export function AssetsPage({
   sections?: ReactNode;
   watching?: ReactNode;
 }) {
-  // The design round's switch (#12072): b and c rearrange the same regions in wallet-looks.css; a sets nothing.
   const look = useLookVariant();
   return (
     <PageGrid layout="split" data-template="assets" data-wallet-look={look === 'a' ? undefined : look}>
