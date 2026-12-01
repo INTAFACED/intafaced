@@ -7,13 +7,14 @@
  * TradingView attribution stays on: `layout.attributionLogo: true` draws the logo link the licence asks for.
  * Colours come from the app's tokens at mount (`--if-*`), never from literals here.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { chartValue } from '../../../shared/chart-value';
 import { usePreferences } from '../../../shared/preferences';
 import { useChartOptionsInPlace } from '../../../shared/chart-stage';
 import type { Candle } from '../../../data/types';
 import type { ChartInterval } from './candles';
 import type { ChartApi, ChartHost, ChartSeries } from '../../charts/chart-host';
+import { ChartLookContext, chartLookOptions, mainSeriesLook } from '../../charts/chart-look';
 import {
   fillMarkers,
   legendValues,
@@ -395,16 +396,28 @@ export function PriceChart({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [upColor]);
 
+  const look = useContext(ChartLookContext);
+  const lookKey = JSON.stringify(look);
   const { priceScale, timeScale: timeScaleOn, logScale, gridLines } = view;
+  const lookOptions = chartLookOptions(look, gridLines, mode === 'line' ? 'line' : 'bars');
   useChartOptionsInPlace(
     chart,
     ready > 0,
     {
+      ...lookOptions,
       rightPriceScale: { visible: priceScale, mode: logScale ? 1 : 0 },
-      timeScale: { visible: timeScaleOn },
-      grid: { vertLines: { visible: gridLines }, horzLines: { visible: gridLines } },
+      timeScale: { visible: timeScaleOn, ...(lookOptions.timeScale as Record<string, unknown>) },
     },
-    JSON.stringify([priceScale, timeScaleOn, logScale, gridLines]),
+    JSON.stringify([priceScale, timeScaleOn, logScale, gridLines, mode, lookKey]),
+  );
+  useChartOptionsInPlace(
+    main,
+    ready > 0,
+    () => {
+      const c = readColors(host.current);
+      return mainSeriesLook(look, symbol, mode === 'candles' ? { up: c.up, down: c.down } : null);
+    },
+    JSON.stringify([ready, mode, symbol, upColor, lookKey]),
   );
 
   const byTime = useMemo(() => new Map(candles.map((c) => [Math.floor(c.t / 1000), c])), [candles]);
