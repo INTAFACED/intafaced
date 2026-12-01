@@ -1,6 +1,6 @@
 /**
- * Volt overlay parts a desk needs: a menu and a headline figure with its freshness (a decimal box, the checkbox and the
- * modal dialog are `DecimalInput`, `Checkbox` and `Sheet` in `./b2-basics.tsx`; a text field is `Field`, in
+ * Volt overlay parts a desk needs: a menu and a headline figure with its freshness (a decimal box and the modal dialog
+ * are `DecimalInput` and `Sheet` in `./b2-basics.tsx`; a text field is `Field` and the checkbox `Checkbox`, in
  * `./index.tsx`). Behaviour is the old kit's (Base UI for focus and Escape); the look is only `--lit-*` roles, in
  * `./components.css` (`lt-menu`).
  */

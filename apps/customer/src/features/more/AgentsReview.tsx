@@ -4,8 +4,7 @@ import { useApi, useSession } from '../session';
 import { useResource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
 import { usePreferences } from '../../shared/preferences';
-import { Button, Field } from '@intafaced/ui/lit';
-import { Checkbox } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox, Field } from '@intafaced/ui/lit';
 import { refusalWords } from './AgentsCatalogue';
 import { ACTION_LOG_HEADER, actionLogRows } from './agents-catalogue';
 import { downloadCsv, toCsv } from './depth-csv';
@@ -68,7 +67,9 @@ export function AgentsDashboard() {
       >
         <Field label={t('from')} value={from} onChange={(e) => setFrom(e.target.value)} maxLength={32} inputMode="numeric" />
         <Field label={t('to')} value={to} onChange={(e) => setTo(e.target.value)} maxLength={32} inputMode="numeric" />
-        <Checkbox label={t('includeTest')} checked={includeTest} onChange={(e) => setIncludeTest(e.target.checked)} />
+        <Checkbox checked={includeTest} onCheckedChange={(checked) => setIncludeTest(checked)}>
+          {t('includeTest')}
+        </Checkbox>
         <Button tone="primary" type="submit">
           {t('show')}
         </Button>

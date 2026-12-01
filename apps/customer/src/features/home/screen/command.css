@@ -221,30 +221,21 @@
   }
 }
 
-/* Pill tabs on a sunken track (Home A's range and view switches), until the kit's own land. */
-.hm .lt-segmented {
+/* Home A's range and view switches: the kit's Segmented in its look, at Home's compact size (the boot frame in
+   index.html draws them at this size), each as wide as its words and wrapping in a narrow column. */
+.hm .lit-segmented {
   display: inline-flex;
   flex-wrap: wrap;
   max-inline-size: 100%;
   gap: 0.125rem;
   padding: 0.1875rem;
-  border: 0;
-  border-radius: 62rem;
-  background: var(--lit-solid-bg-sunken);
-  box-shadow: inset 0 0 0 1px var(--lit-line);
 }
-.hm .lt-segment {
+.hm .lit-segmented button {
   flex: none;
   min-block-size: 0;
   padding: 0.375rem 0.75rem;
-  border: 0;
-  border-radius: 62rem;
   font-size: var(--lit-type-label-size);
   line-height: 1.25;
-}
-.hm .lt-segment[aria-checked='true'] {
-  background: var(--lit-solid-bg-raised);
-  box-shadow: var(--lit-solid-lip);
 }
 
 /* A balance the bank refuses (not verified yet): the step itself, large, where the figure would be. */
