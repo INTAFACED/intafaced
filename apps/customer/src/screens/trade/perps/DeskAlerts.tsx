@@ -307,6 +307,10 @@ function AlertDialog({
   const onDesk = symbol.trim() === market.symbol;
   const mark = onDesk ? deskMark : null;
   const tick = onDesk ? market.tickSize : null;
+  function editPrice(next: string) {
+    setPrice(next);
+    if (invalid === 'price') setInvalid(null);
+  }
   async function save() {
     const name = symbol.trim();
     const target = price.trim();
@@ -358,7 +362,10 @@ function AlertDialog({
           readOnly={editing !== null}
           autoComplete="off"
           spellCheck={false}
-          onChange={(event) => setSymbol(event.target.value)}
+          onChange={(event) => {
+            setSymbol(event.target.value);
+            if (invalid === 'market') setInvalid(null);
+          }}
           error={invalid === 'market' ? t('Market required', { symbol: market.symbol }) : undefined}
         />
         <Select
@@ -373,25 +380,20 @@ function AlertDialog({
           inputMode="decimal"
           autoComplete="off"
           value={price}
-          onChange={(event) => setPrice(event.target.value)}
+          onChange={(event) => editPrice(event.target.value)}
           hint={mark ? t('Mark', { price: mark }) : t('Mark unknown')}
           error={invalid === 'price' ? t('Price invalid') : undefined}
           after={
             tick ? (
               <span className="pda-steps">
-                <Button
-                  tone="quiet"
-                  size="sm"
-                  aria-label={t('Increase target price')}
-                  onClick={() => setPrice((p) => stepPrice(p, tick, 1))}
-                >
+                <Button tone="quiet" size="sm" aria-label={t('Increase target price')} onClick={() => editPrice(stepPrice(price, tick, 1))}>
                   +
                 </Button>
                 <Button
                   tone="quiet"
                   size="sm"
                   aria-label={t('Decrease target price')}
-                  onClick={() => setPrice((p) => stepPrice(p, tick, -1))}
+                  onClick={() => editPrice(stepPrice(price, tick, -1))}
                 >
                   −
                 </Button>
