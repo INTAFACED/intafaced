@@ -338,7 +338,7 @@ describe('an entry that partly fills when placed and then rests is protected on 
         .mockReset()
         .mockResolvedValueOnce({ ok: false, code: 'trade.protection_above_entry_fill', message: '0.8 is more than the entry filled (0.5)' })
         .mockResolvedValue({ ok: true, data: { restsOn: 'engine' } });
-      orderByClientId.mockResolvedValue(read('filled', '0.8'));
+      orderByClientId.mockResolvedValueOnce(read('partially_filled', '0.5')).mockResolvedValue(read('filled', '0.8'));
       await placeRestingLong();
       await settle();
       expect(calls()).toEqual([
@@ -357,7 +357,7 @@ describe('an entry that partly fills when placed and then rests is protected on 
       ]);
       expect(line()).toBe('Take profit and stop loss set on the 0.8 this order filled');
       for (let i = 0; i < 5; i++) await poll();
-      expect(orderByClientId).toHaveBeenCalledTimes(1);
+      expect(orderByClientId).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
     }
