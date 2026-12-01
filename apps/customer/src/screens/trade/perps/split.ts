@@ -7,7 +7,7 @@ export type Shares = readonly [number, number];
 /** The smallest share either side keeps, as a fraction of the two together. */
 export const FLOOR = 0.12;
 /** One arrow key's step, as a fraction of the two together. */
-export const STEP = 0.02;
+const STEP = 0.02;
 
 /**
  * The shares after the border moved `delta` CSS pixels toward the end side (right, or down), in a track of `size` pixels.
