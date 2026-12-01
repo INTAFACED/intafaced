@@ -168,7 +168,6 @@ export const roles = {
   'gap-item': 'Between items in a list or grid',
   'pad-panel': 'Inside a panel',
   'row-h': 'List and table row height',
-  'table-row-h': "A data table's row (the redesign's 40 px, 1 Dec)",
   'table-head-h': "A data table's header row (the redesign's 30 px, 1 Dec)",
   'control-h': 'Control height',
 

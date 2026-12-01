@@ -1084,7 +1084,7 @@ pre.lt-code {
   justify-content: space-between;
   column-gap: var(--lit-gap-item);
   row-gap: 0;
-  min-block-size: var(--lit-table-row-h);
+  min-block-size: var(--lit-row-h);
   align-items: center;
   font-size: var(--lit-type-label-size);
   border-block-end: 1px solid var(--lit-line);
@@ -1421,9 +1421,9 @@ pre.lt-code {
   position: absolute;
   inset-inline: 0;
   inset-block-end: 0;
-  block-size: 2px;
-  border-start-start-radius: 2px;
-  border-start-end-radius: 2px;
+  block-size: 0.125rem;
+  border-start-start-radius: 0.125rem;
+  border-start-end-radius: 0.125rem;
   background: var(--lit-text-1);
 }
 
@@ -1644,10 +1644,11 @@ button.lt-tab:focus-visible {
   border-block-end: 1px solid var(--lit-line-strong);
 }
 
-/* The redesign's data rows (1 Dec): 13 px figures in a 40 px row. */
+/* The redesign's data rows (1 Dec): 13 px figures; the row keeps the kit's row height (40 px in Pro, as the redesign's
+   desk draws it; Simple's taller rows hold two-line entries). */
 .lt-table td {
   padding-inline: var(--lit-gap-item);
-  block-size: var(--lit-table-row-h);
+  block-size: var(--lit-row-h);
   font-size: var(--lit-type-label-size);
   border-block-end: 1px solid var(--lit-line);
 }
