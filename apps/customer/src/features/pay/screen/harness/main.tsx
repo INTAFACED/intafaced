@@ -9,7 +9,7 @@ import '../../../../app/lit-look-styles';
 import './harness-tokens.css';
 import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui';
+import { HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui/lit';
 import { SessionProvider, useSession } from '../../../session';
 import { usePreferences } from '../../../../shared/preferences';
 import { useLocation } from '../../../../app/location';
@@ -36,7 +36,7 @@ function Page() {
   return (
     <HideBalancesProvider hidden={hideBalances}>
       <TooltipProvider>
-        <ToastProvider>
+        <ToastProvider closeLabel="Dismiss">
           <div className="if-app">
             <nav data-testid="harness-bar" className="harness-bar" aria-label="Harness stand-in for the top bar">
               <a href="/home">intafaced</a>

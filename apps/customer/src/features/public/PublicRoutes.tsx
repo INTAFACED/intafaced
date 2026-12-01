@@ -1,5 +1,5 @@
 import { Suspense, type ComponentType } from 'react';
-import { BrandLockup, BrandWordmark } from '@intafaced/ui';
+import { BrandLockup, BrandWordmark } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { Page, EmptyState } from '../../shared/ui';
 import { AuthForm } from './AuthForm';
