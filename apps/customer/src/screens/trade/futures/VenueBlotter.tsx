@@ -134,7 +134,11 @@ export function Blotter({
   const empty = (kind: DeskEmptyKind, text: string) =>
     desk ? { empty: <DeskEmpty kind={kind} text={text} asset={market.baseAsset} onTrade={desk.onTrade} /> } : undefined;
   return (
-    <section className={desk ? 'lt-panel pd-blotter' : 'lt-panel'} data-testid="venue-blotter">
+    <section
+      className={desk ? 'lt-panel pd-blotter' : 'lt-panel'}
+      data-testid="venue-blotter"
+      data-lit-segmented={desk ? 'tabs' : undefined}
+    >
       <Segmented
         options={[
           { value: 'positions', label: t('Positions') },
@@ -360,7 +364,7 @@ function PositionsTable({
     { key: 'actions', label: '', cell: actions, cellMarks: () => ({ 'data-cell': 'actions' }) },
   ];
   return (
-    <div data-testid="venue-positions">
+    <div data-testid="venue-positions" data-lit-keys="row">
       <TestMark test={test} />
       {rows.length === 0 ? (
         (desk?.empty ?? <p className="lt-quiet">{t('No positions')}</p>)

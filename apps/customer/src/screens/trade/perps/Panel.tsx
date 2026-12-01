@@ -45,8 +45,14 @@ export function Panel({
   const { t } = perpsCopy.useCopy();
   const symbol = head.market.symbol;
   return (
-    <section className="pd-panel" aria-label={name} data-testid={testId} data-type={type}>
-      <header className="pd-panel-head">
+    <section
+      className="pd-panel"
+      aria-label={name}
+      data-testid={testId}
+      data-type={type}
+      data-lit-ticket={type === 'order-entry' ? 'dense' : undefined}
+    >
+      <header className="pd-panel-head" data-lit-keys="head">
         <span
           className="pd-link"
           role="img"

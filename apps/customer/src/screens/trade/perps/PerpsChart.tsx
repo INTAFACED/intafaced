@@ -279,7 +279,7 @@ export function PerpsChart({
               />
             </div>
             {layers.orders?.(chart !== null && chart.length > 0 ? host : null)}
-            <div className="pdc-foot" data-testid="perps-chart-foot">
+            <div className="pdc-foot" data-testid="perps-chart-foot" data-lit-segmented="fit">
               <Segmented
                 label={t('Ranges')}
                 value={range ?? ('' as ChartRange)}

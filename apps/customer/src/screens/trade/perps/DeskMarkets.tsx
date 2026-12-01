@@ -236,7 +236,14 @@ function ListMenu({
   const here = typeof location === 'undefined' ? '/trade/perps' : location.pathname + location.search;
   const items = [{ id: PERPS_LIST, name: t('Perpetuals') }, ...(lists.status === 'ready' ? lists.value : [])];
   return (
-    <div className="pdm-menu" role="menu" aria-label={t('Watchlists')} data-testid="perps-watchlist-menu" onKeyDown={escape(close)}>
+    <div
+      className="pdm-menu"
+      data-lit-keys="menu"
+      role="menu"
+      aria-label={t('Watchlists')}
+      data-testid="perps-watchlist-menu"
+      onKeyDown={escape(close)}
+    >
       {items.map((item, i) => (
         <Button
           key={item.id}
@@ -351,7 +358,7 @@ function MarketSearch({
       data-testid="perps-market-search"
       onKeyDown={escape(close)}
     >
-      <div className="pdm-search-field">
+      <div className="pdm-search-field" data-lit-fields="fill">
         <SearchField
           label={t('Search markets')}
           icon={<Search aria-hidden="true" />}

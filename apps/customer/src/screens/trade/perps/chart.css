@@ -123,9 +123,6 @@
   padding-inline: 0.75rem;
   border-block-start: 1px solid var(--lit-grid-line);
 }
-.pdc-foot .lit-segmented button {
-  flex: 0 0 auto;
-}
 .pdc-interval {
   display: inline-flex;
   align-items: center;

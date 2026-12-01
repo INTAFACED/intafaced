@@ -57,9 +57,6 @@
   background: var(--lit-solid-bg-raised);
   box-shadow: var(--lit-solid-shadow);
 }
-.pdm-menu > .lit-button {
-  justify-content: flex-start;
-}
 .pdm-menu > [aria-checked='true'] {
   background: var(--lit-solid-bg-raised);
 }
@@ -153,10 +150,6 @@
   align-items: center;
   gap: 0.25rem;
   margin: 0.7rem;
-}
-.pdm-search-field > .lit-field-control {
-  flex: 1;
-  min-inline-size: 0;
 }
 .pdm-chips {
   padding-inline: 0.7rem;
