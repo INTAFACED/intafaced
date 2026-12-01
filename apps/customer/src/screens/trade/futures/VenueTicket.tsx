@@ -925,7 +925,7 @@ export function Ticket({
             <div className="lt-row lt-row-between">
               <span className="lt-strong">{t('Estimated cost')}</span>
               <span className="lt-num lt-strong" data-testid="perps-ticket-cost" data-value={marginPlusOpeningFee ?? undefined}>
-                {quoted(marginPlusOpeningFee)}
+                {marginPlusOpeningFee === null ? quoted(null) : balance(quoted(marginPlusOpeningFee))}
               </span>
             </div>
             <p className="lt-note" data-testid="perps-ticket-available" data-value={free ?? undefined}>
@@ -942,7 +942,7 @@ export function Ticket({
                 { label: t('Order value'), value: quoted(summary.value) },
                 {
                   label: summary.leverage ? t('Margin at', { times: summary.leverage }) : t('Margin'),
-                  value: quoted(summary.margin),
+                  value: summary.margin === null ? quoted(null) : balance(quoted(summary.margin)),
                 },
                 {
                   label:
