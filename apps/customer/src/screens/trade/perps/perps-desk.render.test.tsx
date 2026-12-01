@@ -109,10 +109,14 @@ vi.mock('../../charts/owner-values', async (original) => ({
 }));
 vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
 vi.mock('../../../features/trade/use-venue-mode', () => ({ useVenueMode: () => mockState.mode }));
+// One session for every render, as the app's is: a new api object per render would re-run every store's first read.
 // A read the desk's chart parts start (a study's venue funding) is asked and never answered.
-const { UNANSWERED_API } = vi.hoisted(() => ({ UNANSWERED_API: { rest: () => new Promise(() => undefined) } }));
-vi.mock('../../../features/session', () => ({ useApi: () => ({}), useSession: () => ({ api: UNANSWERED_API, userId: null }) }));
-vi.mock('../../../features/session/session', () => ({ useSession: () => ({ api: UNANSWERED_API, userId: null }) }));
+const { session, plainApi } = vi.hoisted(() => ({
+  session: { api: { rest: () => new Promise(() => undefined) }, userId: null },
+  plainApi: {},
+}));
+vi.mock('../../../features/session', () => ({ useApi: () => plainApi, useSession: () => session }));
+vi.mock('../../../features/session/session', () => ({ useSession: () => session }));
 // The account's desk settings as the desk reads them: ready, with what each test sets.
 const deskState: { value: import('./desk-settings').DeskSettingsValue } = { value: {} };
 vi.mock('./desk-settings', async (original) => ({

@@ -1,12 +1,14 @@
 import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
-import { Bell, BellPlus, Maximize, Minimize, UserRound } from 'lucide-react';
-import { Button, ButtonLink, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
+import { Bell, BellPlus, Maximize, Minimize } from 'lucide-react';
+import { Button, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
 import { RoomFrame, Tabs } from '@intafaced/ui/lit/templates';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { perpsCopy } from './copy';
 import { DeskSettingsKey } from './DeskSettings';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
+import { AccountChip, HotkeysEntry } from './DeskAccount';
+import { DeskMarkets } from './DeskMarkets';
 import { Panel } from './Panel';
 import { PerpsChart } from './PerpsChart';
 import { moved, stepped, type Shares } from './split';
@@ -63,7 +65,13 @@ export function PerpsFrame(parts: DeskParts) {
             <SplitGrid className="pd-main" cols={side} rows={[1]}>
               <SplitCell col={0} row={0}>
                 <Panel name={t('Markets')} head={head} testId="perps-markets">
-                  {parts.markets}
+                  <DeskMarkets
+                    status={parts.status}
+                    listing={parts.listing}
+                    perps={parts.perps}
+                    market={parts.market}
+                    choose={parts.choose}
+                  />
                   {parts.header}
                 </Panel>
               </SplitCell>
@@ -189,8 +197,9 @@ function Border({
 }
 
 /**
- * The desk's top bar: the layout tabs (one preset today), the market status in the middle, and at the right the alerts
- * panel's bell, the settings key (its menu and dialog, DeskSettings.tsx), full screen and the account.
+ * The desk's top bar: the layout tabs (one preset today), the venue and its network in the middle (the venue's own name,
+ * TEST on a test stack), and at the end the alerts panel's bell, the Hotkeys entry, the settings key (its menu and
+ * dialog, DeskSettings.tsx), full screen and the account chip.
  */
 function TopBar({
   parts,
@@ -230,6 +239,7 @@ function TopBar({
         >
           <Bell aria-hidden="true" />
         </Button>
+        <HotkeysEntry />
         <DeskSettingsKey container={layer} />
         <Button
           tone="quiet"
@@ -240,9 +250,7 @@ function TopBar({
         >
           {full ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
         </Button>
-        <ButtonLink tone="quiet" size="sm" href="/uc/account" aria-label={t('Account')} title={t('Account')}>
-          <UserRound aria-hidden="true" />
-        </ButtonLink>
+        <AccountChip status={parts.status} owner={parts.owner} />
       </div>
     </div>
   );

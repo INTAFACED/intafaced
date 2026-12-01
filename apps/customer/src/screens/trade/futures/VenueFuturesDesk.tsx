@@ -58,7 +58,7 @@ import { VenueAccount as VenueAccountPanel } from './VenueAccount';
 import { Ticket } from './VenueTicket';
 import { useDeskView } from './desk-view';
 import { Blotter } from './VenueBlotter';
-import { VenueContractList, VenueRiskRow, VenueTopRow } from './VenueTopRow';
+import { VenueRiskRow, VenueTopRow } from './VenueTopRow';
 import { ContractStrip, MarketRules } from './VenueContractRules';
 
 export { percentOf, totalToCommit } from './VenueTicket';
@@ -81,8 +81,10 @@ export interface DeskParts {
   header: React.ReactNode;
   /** The action limit warning and a markets read problem, above the desk. */
   alerts: React.ReactNode;
-  /** The contracts to pick from (VenueContractList). */
-  markets: React.ReactNode;
+  /** Every market the venue lists, spot included (the new desk's market search and watchlists). */
+  listing: VenueMarket[];
+  /** The connected wallet the venue account belongs to, or null with none. */
+  owner: string | null;
   /** The risk strip, the breakeven note and the flatten hold (VenueRiskRow): the totals strip. */
   totals: React.ReactNode;
   chart: React.ReactNode;
@@ -166,7 +168,16 @@ function Desk({
   if (markets.data && perps.length > 0)
     return (
       <div data-testid="if-futures" className="xd" data-venue="on">
-        <Contracts status={status} perps={perps} requested={requested} head={head} header={header} alerts={alerts} frame={frame} />
+        <Contracts
+          status={status}
+          listing={markets.data.value}
+          perps={perps}
+          requested={requested}
+          head={head}
+          header={header}
+          alerts={alerts}
+          frame={frame}
+        />
       </div>
     );
   return (
@@ -241,6 +252,7 @@ function GatedList({ status }: { status: VenueUp }) {
  */
 function Contracts({
   status,
+  listing,
   perps,
   requested,
   head,
@@ -249,6 +261,7 @@ function Contracts({
   frame,
 }: {
   status: VenueUp;
+  listing: VenueMarket[];
   perps: VenueMarket[];
   requested: string | null;
   head: React.ReactNode;
@@ -462,7 +475,8 @@ function Contracts({
           choose,
           header,
           alerts,
-          markets: <VenueContractList {...topRow} />,
+          listing,
+          owner,
           totals: <VenueRiskRow {...topRow} />,
           chart,
           chartLayers: {
