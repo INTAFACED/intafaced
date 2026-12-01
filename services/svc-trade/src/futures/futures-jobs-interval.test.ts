@@ -12,6 +12,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { tradeEnvWith } from './testing/doors.js';
 import { startFuturesJobs } from './futures-jobs.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 describe('funding interval is not an invented 8h', () => {
   it('env.ts does not default TRADE_FUTURES_FUNDING_INTERVAL_MS to 8h', () => {
@@ -25,7 +26,7 @@ describe('funding interval is not an invented 8h', () => {
   it('enabled with markets but null interval schedules liquidation only', () => {
     const handle = startFuturesJobs({
       sql: {} as never,
-      ledger: { post: vi.fn(), balance: vi.fn() },
+      ledger: tradeLedgerOver({ post: vi.fn(), balance: vi.fn() }),
       matching: { depth: vi.fn() } as never,
       bus: null,
       config: {

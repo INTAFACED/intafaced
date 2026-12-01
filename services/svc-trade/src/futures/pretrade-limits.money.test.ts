@@ -165,7 +165,7 @@ describe('owner pre-trade limits (#4725, PG-hard)', () => {
       convertQuoteTtlMs: 60_000,
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
     });
-    positions = new LayeredPositionService(sql, ledger, {
+    positions = new LayeredPositionService(sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -434,7 +434,7 @@ describe('owner pre-trade limits (#4725, PG-hard)', () => {
       setLimits({ order: BIG, position: BIG, loss: BIG });
       // TEST fixture values: 10 BTC of open interest, 10% (1 BTC) per account.
       let oi: { limit: bigint; shareBps: number } | null = { limit: amt('10'), shareBps: 1_000 };
-      positions = new LayeredPositionService(sql, ledger, {
+      positions = new LayeredPositionService(sql, tradeLedgerOver(ledger), {
         marks: marks.source(),
         profitSource: profitSourceFromConfig(PROFIT_SOURCE),
         maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,

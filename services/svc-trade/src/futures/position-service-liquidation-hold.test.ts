@@ -30,6 +30,7 @@ import { LIQUIDATION_IN_PROGRESS, POSITION_UNDER_REVIEW } from './position-servi
 import { sqlLiquidationRungStore } from './tick-stores.js';
 import { sqlDatedSettlementPositionLoader, sqlLiquidationPositionLoader } from './position-loaders.js';
 import type { FuturesLadderPolicy } from './maintenance-ladder.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -84,7 +85,7 @@ describe('position-service: liquidation hold (Postgres)', () => {
   const PROFIT_SOURCE = formatAccountRef(recipeProfitFundingAccount('USDT'));
   const feed = (price: string) => marks.set({ marketId: MARKET, price, quality: 'mid', asOfMs: NOW.getTime() });
   const build = (ladder?: ConstructorParameters<typeof PositionService>[2]['ladder']) =>
-    new PositionService(sql, ledger, {
+    new PositionService(sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
