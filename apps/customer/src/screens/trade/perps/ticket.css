@@ -165,12 +165,9 @@
   align-items: flex-start;
 }
 
-/* The foot: the estimate set off by a rule, then Review at the end; it stays in view at the bottom of the column. */
+/* The foot: the estimate set off by a rule, then Review at the end. It stays in the ticket's flow, never pinned over
+   it: pinned, it covered the notes scrolled under it (the look gate read the slippage cap's words over the Review key). */
 .pd [data-testid='perps-ticket'] .xd-ticket-go {
-  position: sticky;
-  /* Past the panel body's own bottom padding, so no field shows through under the foot. */
-  inset-block-end: -0.5rem;
-  z-index: 1;
   display: grid;
   gap: 0.6rem;
   margin-block-start: 0.25rem;
@@ -204,8 +201,5 @@
 @container room (max-width: 1023px) {
   .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-  }
-  .pd [data-testid='perps-ticket'] .xd-ticket-go {
-    position: static;
   }
 }
