@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { recipePosterOver } from '@intafaced/ledger-client/post-recipe';
 import { parseAmount as amt, type PostRequest } from '@intafaced/ledger-client';
 import {
   memoryFundingMarginApplier,
@@ -56,12 +57,12 @@ function recordingLedger() {
   const posts: PostRequest[] = [];
   return {
     posts,
-    ledger: {
+    ledger: recipePosterOver({
       async post(req: PostRequest) {
         posts.push(req);
         return { id: `tx-${posts.length}`, idempotencyKey: req.idempotencyKey } as never;
       },
-    },
+    }),
   };
 }
 
@@ -189,13 +190,13 @@ describe('runFundingTick', () => {
 
     const seen = new Map<string, PostRequest>();
     const attempts: PostRequest[] = [];
-    const ledger = {
+    const ledger = recipePosterOver({
       async post(req: PostRequest) {
         attempts.push(req);
         if (!seen.has(req.idempotencyKey)) seen.set(req.idempotencyKey, req);
         return { id: req.idempotencyKey, idempotencyKey: req.idempotencyKey } as never;
       },
-    };
+    });
     // Real freeze store; settle marker always crashes (post→settle gap).
     const basePeriods = memoryFundingPeriodStore();
     const periods = {
@@ -281,12 +282,12 @@ describe('runFundingTick', () => {
     };
 
     const seen = new Map<string, PostRequest>();
-    const ledger = {
+    const ledger = recipePosterOver({
       async post(req: PostRequest) {
         if (!seen.has(req.idempotencyKey)) seen.set(req.idempotencyKey, req);
         return { id: req.idempotencyKey, idempotencyKey: req.idempotencyKey } as never;
       },
-    };
+    });
 
     let applyCalls = 0;
     const baseMargins = memoryFundingMarginApplier();
@@ -360,13 +361,13 @@ describe('runFundingTick', () => {
     // A ledger that dedupes on idempotencyKey, as PostgresLedger does.
     const seen = new Map<string, PostRequest>();
     const attempts: PostRequest[] = [];
-    const ledger = {
+    const ledger = recipePosterOver({
       async post(req: PostRequest) {
         attempts.push(req);
         if (!seen.has(req.idempotencyKey)) seen.set(req.idempotencyKey, req);
         return { id: req.idempotencyKey, idempotencyKey: req.idempotencyKey } as never;
       },
-    };
+    });
 
     // A period store that never records the settle — the crash gap.
     const neverSettles = {
@@ -459,14 +460,14 @@ describe('runFundingTick', () => {
     // Run 1: the 2nd ledger.post throws once, after leg 1 landed.
     const run1: PostRequest[] = [];
     let calls = 0;
-    const flaky = {
+    const flaky = recipePosterOver({
       async post(req: PostRequest) {
         run1.push(req);
         calls += 1;
         if (calls === 2) throw new Error('ledger 503');
         return { id: req.idempotencyKey, idempotencyKey: req.idempotencyKey } as never;
       },
-    };
+    });
     const periods = memoryFundingPeriodStore();
     const markSettled = vi.spyOn(periods, 'markSettled');
     const margins = memoryFundingMarginApplier();

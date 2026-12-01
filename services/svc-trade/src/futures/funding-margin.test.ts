@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { recipePosterOver } from '@intafaced/ledger-client/post-recipe';
 import { parseAmount as amt, formatAmount } from '@intafaced/ledger-client';
 import {
   memoryFundingMarginApplier,
@@ -50,7 +51,6 @@ describe('netFundingPaid', () => {
         payerPositionId: 'plong',
         payeePositionId: 'pshort',
         amount: amt('5'),
-        recipe: {} as PostRequest,
       },
     ] as FundingLeg[];
     const nets = netFundingPaid(legs);
@@ -92,11 +92,11 @@ describe('a funding wire cannot forget the margin move', () => {
       },
     },
     periods: memoryFundingPeriodStore(),
-    ledger: {
+    ledger: recipePosterOver({
       async post(req: PostRequest) {
         return { id: 'tx', idempotencyKey: req.idempotencyKey } as never;
       },
-    },
+    }),
     maxAbsRate: FIXTURE_FUNDING_MAX_ABS,
   };
 
@@ -153,12 +153,12 @@ describe('runFundingTick applies margin nets after ledger post', () => {
           },
         },
         periods: memoryFundingPeriodStore(),
-        ledger: {
+        ledger: recipePosterOver({
           async post(req) {
             posts.push(req);
             return { id: 'tx', idempotencyKey: req.idempotencyKey } as never;
           },
-        },
+        }),
         margins,
         maxAbsRate: FIXTURE_FUNDING_MAX_ABS,
       },
@@ -200,11 +200,11 @@ describe('runFundingTick applies margin nets after ledger post', () => {
           },
         },
         periods: memoryFundingPeriodStore(),
-        ledger: {
+        ledger: recipePosterOver({
           async post() {
             return undefined as never;
           },
-        },
+        }),
         margins,
         maxAbsRate: FIXTURE_FUNDING_MAX_ABS,
       },
@@ -233,11 +233,11 @@ describe('runFundingTick applies margin nets after ledger post', () => {
           },
         },
         periods: memoryFundingPeriodStore(),
-        ledger: {
+        ledger: recipePosterOver({
           async post() {
             throw new Error('must not post');
           },
-        },
+        }),
         margins,
         maxAbsRate: FIXTURE_FUNDING_MAX_ABS,
       },

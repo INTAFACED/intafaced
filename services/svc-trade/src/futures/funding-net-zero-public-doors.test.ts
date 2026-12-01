@@ -9,6 +9,7 @@
  * peeks published entry → `runFundingTick` quotes the same book. No rate invent.
  */
 import { describe, expect, it } from 'vitest';
+import { recipePosterOver } from '@intafaced/ledger-client/post-recipe';
 import Fastify from 'fastify';
 import { parseAmount as amt, type PostRequest } from '@intafaced/ledger-client';
 import { fakeMarket, registerPublicRest, type PublicRestDeps } from '../public-rest.js';
@@ -118,12 +119,12 @@ describe('D26-P1-T1f public doors — funding accrues, observable, nets zero', (
         periods: memoryFundingPeriodStore(),
         margins,
         maxAbsRate: FIXTURE_FUNDING_MAX_ABS,
-        ledger: {
+        ledger: recipePosterOver({
           async post(req) {
             posts.push(req);
             return { id: req.idempotencyKey, idempotencyKey: req.idempotencyKey } as never;
           },
-        },
+        }),
         now: () => new Date(AT_MS),
       },
       MARKET_ID,
@@ -185,11 +186,11 @@ describe('D26-P1-T1f public doors — funding accrues, observable, nets zero', (
         periods: memoryFundingPeriodStore(),
         margins,
         maxAbsRate: FIXTURE_FUNDING_MAX_ABS,
-        ledger: {
+        ledger: recipePosterOver({
           async post() {
             throw new Error('must not post without a published rate');
           },
-        },
+        }),
         now: () => new Date(AT_MS),
       },
       MARKET_ID,

@@ -1,4 +1,5 @@
 import { PositionService } from '../controls/test-admission.js';
+import { recipePosterOver } from '@intafaced/ledger-client/post-recipe';
 /**
  * Position open/close against real trade schema + MemoryLedger.
  * H8a PG-hard: never skip-green when Postgres is down.
@@ -1700,7 +1701,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
         periods: sqlFundingPeriodStore(sql),
         margins: sqlFundingMarginApplier(sql),
         maxAbsRate: '1', // test fixture only — not product law (D2)
-        ledger,
+        ledger: recipePosterOver(ledger),
         now: () => NOW,
       },
       MARKET,

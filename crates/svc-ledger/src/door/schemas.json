@@ -3376,13 +3376,43 @@
       ],
       "catchall": "strict"
     },
+    { "t": "literal", "values": ["futuresFundingPay"] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 184 },
+        { "k": "regex", "src": "/^[^\\s]+$/" }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["fundingId", 750],
+        ["payerUserId", 274],
+        ["payerPositionId", 514],
+        ["payeeUserId", 274],
+        ["payeePositionId", 514],
+        ["assetId", 425],
+        ["amount", 277]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 749],
+        ["input", 751]
+      ],
+      "catchall": "strict"
+    },
     {
       "t": "dunion",
       "disc": "recipe",
       "options": [
         270, 287, 290, 298, 304, 435, 439, 442, 445, 451, 453, 456, 462, 465, 467, 470, 473, 476, 483, 486, 489, 491, 494, 500, 504, 507,
         509, 511, 626, 596, 599, 608, 611, 615, 617, 620, 623, 630, 632, 634, 639, 647, 650, 653, 656, 660, 663, 666, 669, 673, 676, 680,
-        683, 690, 693, 701, 704, 719, 707, 710, 716, 722, 726, 730, 735, 738, 741, 743, 745, 748
+        683, 690, 693, 701, 704, 719, 707, 710, 716, 722, 726, 730, 735, 738, 741, 743, 745, 748, 752
       ]
     }
   ],
@@ -3422,7 +3452,7 @@
     "transactionsExist": 259,
     "reconciliationEvaluations": 262,
     "restoreWatermark": 268,
-    "postRecipe": 749,
+    "postRecipe": 753,
     "controlRun": 520,
     "evaluationFeed": 544,
     "postRecipeReply": 448,

@@ -32,6 +32,7 @@
 //! `futuresMarginRelease` (svc-trade's futures close legs: a loss into the clearing pot and the margin pot's release), and
 //! `futuresMarginLock`, `futuresMarginAdd`, `futuresOrderMarginHold`, `futuresOrderMarginRelease` and
 //! `futuresOrderMarginApply` (svc-trade's futures margin: a position's lock and top-ups, an order's hold, fill and release),
+//! and `futuresFundingPay` (svc-trade's funding: one period's payment from a payer position's pot to a payee's available),
 //! held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
 //! caller).
 
@@ -47,7 +48,7 @@ use crate::posting::Posting;
 use crate::posting::gate::{Caller, grant_for};
 
 /// `POST_RECIPE_NAMES`: the recipes the door posts, in the record's order.
-pub const NAMES: [&str; 70] = [
+pub const NAMES: [&str; 71] = [
     "academyPurchase",
     "academyPurchaseRefund",
     "feeCharge",
@@ -118,6 +119,7 @@ pub const NAMES: [&str; 70] = [
     "futuresOrderMarginHold",
     "futuresOrderMarginRelease",
     "futuresOrderMarginApply",
+    "futuresFundingPay",
 ];
 
 /// `ACADEMY_PURCHASE_MODULE`.
@@ -388,6 +390,7 @@ fn build(named: &str, input: &Json) -> Result<Request, String> {
             return futures_order_margin_hold(named, input);
         }
         "futuresOrderMarginApply" => return futures_order_margin_apply(input),
+        "futuresFundingPay" => return futures_funding_pay(input),
         _ => {}
     }
     // `parseAmount(i.amount)` runs before the recipe, so a figure the book cannot hold is refused first.
@@ -3500,5 +3503,40 @@ fn futures_order_margin_apply(input: &Json) -> Result<Request, String> {
         reason: "futures.order.margin.applied".to_owned(),
         meta,
         entries,
+    })
+}
+
+// ── svc-trade's funding (`recipes/index.ts` `futuresFundingPay`) ──────────────────────────────────────────────────────
+
+/// `futuresFundingPay`: one funding period's payment out of the payer position's pot into the payee's available, keyed
+/// `futures.funding:<fundingId>`.
+fn futures_funding_pay(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    require_positive("futures funding amount", amount)?;
+    let funding_id = field(input, "fundingId");
+    let payer_position_id = field(input, "payerPositionId");
+    let payee_position_id = field(input, "payeePositionId");
+    let asset_id = field(input, "assetId");
+    Ok(Request {
+        idempotency_key: format!("futures.funding:{funding_id}"),
+        module: "trade".to_owned(),
+        reason: "futures.funding.paid".to_owned(),
+        meta: vec![
+            ("fundingId".to_owned(), Json::str(funding_id)),
+            ("payerPositionId".to_owned(), Json::str(payer_position_id)),
+            ("payeePositionId".to_owned(), Json::str(payee_position_id)),
+        ],
+        entries: vec![
+            leg(
+                position_collateral(field(input, "payerUserId"), asset_id, payer_position_id),
+                "credit",
+                amount,
+            ),
+            leg(
+                available("user", field(input, "payeeUserId"), asset_id),
+                "debit",
+                amount,
+            ),
+        ],
     })
 }

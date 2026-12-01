@@ -1,9 +1,10 @@
 /**
  * Funding settlement planner (trade.futures residual).
  *
- * PURE: given open positions + an externally supplied funding rate, builds
- * ledger recipe inputs. Does NOT invent rates, does NOT post, does NOT touch
- * mark/oracle. A cron/job supplies rate + posts recipes.futuresFundingPay.
+ * PURE: given open positions + an externally supplied funding rate, names
+ * `futuresFundingPay` and its inputs for the ledger's `postRecipe` door, which
+ * builds the post. Does NOT invent rates, does NOT post, does NOT touch
+ * mark/oracle. A cron/job supplies the rate and posts the calls.
  *
  * Convention: positive rate → longs pay shorts (amount = |rate| * notional).
  * Rate is a decimal string in ABSOLUTE terms for the period (e.g. "0.0001" = 1bp).
@@ -42,7 +43,8 @@
  * depend on it, so a replay after the oracle republished the period at a new
  * rate would re-post leg 1 under the same key with a different amount.
  */
-import { formatAmount, mul, parseAmount, recipes, type Amount, type PostRequest } from '@intafaced/ledger-client';
+import { formatAmount, mul, parseAmount, type Amount } from '@intafaced/ledger-client';
+import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { assertFundingRateWithinBound } from './funding-rate-bound.js';
 
 export interface FundingOpenPosition {
@@ -74,7 +76,10 @@ export interface FundingPlanInput {
 }
 
 export interface FundingLeg {
-  recipe: PostRequest;
+  /** `futuresFundingPay` on the ledger's `postRecipe` door: the ledger builds the post. */
+  call: PostRecipeCall;
+  /** The ledger key the door books it under, `futures.funding:<fundingId>`. */
+  key: string;
   payerPositionId: string;
   payeePositionId: string;
   amount: Amount;
@@ -159,15 +164,19 @@ export function planFundingSettlement(input: FundingPlanInput): FundingLeg[] {
         payerPositionId: payer.positionId,
         payeePositionId: payee.positionId,
         amount: piece,
-        recipe: recipes.futuresFundingPay({
-          fundingId,
-          payerUserId: payer.userId,
-          payerPositionId: payer.positionId,
-          payeeUserId: payee.userId,
-          payeePositionId: payee.positionId,
-          assetId: payer.marginAsset,
-          amount: piece,
-        }),
+        call: {
+          recipe: 'futuresFundingPay',
+          input: {
+            fundingId,
+            payerUserId: payer.userId,
+            payerPositionId: payer.positionId,
+            payeeUserId: payee.userId,
+            payeePositionId: payee.positionId,
+            assetId: payer.marginAsset,
+            amount: formatAmount(piece),
+          },
+        },
+        key: `futures.funding:${fundingId}`,
       });
     }
   }
@@ -183,7 +192,7 @@ export function planFundingSettlement(input: FundingPlanInput): FundingLeg[] {
   // decrements from margin, so the row and the money disagree with no error.
   //
   // Cheaper to refuse the plan than to discover that in a reconcile.
-  const keys = new Set(legs.map((l) => l.recipe.idempotencyKey));
+  const keys = new Set(legs.map((l) => l.key));
   if (keys.size !== legs.length) {
     throw new Error(
       `funding plan for ${input.periodId} produced ${legs.length} legs under ${keys.size} distinct ledger keys — ` +
