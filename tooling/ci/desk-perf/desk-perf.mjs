@@ -232,29 +232,28 @@ async function trial(browser, origin, { plant = false } = {}) {
     await connectDemoWallet(page, { signedIn: true });
     await page.getByTestId('venue-positions').waitFor({ state: 'visible', timeout: 15_000 });
 
-    await page.evaluate((speed) => (window.__deskPerf.speed = speed), SPEED);
-    // oxlint-disable-next-line garden/no-wait-for-timeout -- the warm-up is a span of time: the faster reads reach their pace
-    await page.waitForTimeout(WARM_MS);
-    const from = await page.evaluate(() => {
-      const perf = window.__deskPerf;
-      perf.frames = [];
-      const tick = (t) => {
-        if (!perf.frames) return;
-        perf.frames.push(t);
-        requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-      return performance.now();
-    });
-    // oxlint-disable-next-line garden/no-wait-for-timeout -- the measure is the frames and long tasks of this fixed span
-    await page.waitForTimeout(BUSY_MS);
-    const seen = await page.evaluate((from) => {
-      const perf = window.__deskPerf;
-      const frames = perf.frames;
-      perf.frames = null;
-      const to = performance.now();
-      return { frames, longTasks: perf.longTasks.filter((t) => t.start >= from && t.start < to) };
-    }, from);
+    // In the page, by its own animation frames: the warm-up, then every frame and long task of the busy span.
+    const seen = await page.evaluate(
+      ({ speed, warmMs, busyMs }) =>
+        new Promise((done) => {
+          const perf = window.__deskPerf;
+          perf.speed = speed;
+          const warmEnd = performance.now() + warmMs;
+          const frames = [];
+          let from = null;
+          const tick = (t) => {
+            if (from === null) {
+              if (t >= warmEnd) from = t;
+              else return requestAnimationFrame(tick);
+            }
+            frames.push(t);
+            if (t - from < busyMs) return requestAnimationFrame(tick);
+            done({ frames, longTasks: perf.longTasks.filter((l) => l.start >= from && l.start < t) });
+          };
+          requestAnimationFrame(tick);
+        }),
+      { speed: SPEED, warmMs: WARM_MS, busyMs: BUSY_MS },
+    );
     const gaps = seen.frames.slice(1).map((t, i) => t - seen.frames[i]);
     const busyReads = [...reads.values()].reduce((a, b) => a + b, 0);
     return {
