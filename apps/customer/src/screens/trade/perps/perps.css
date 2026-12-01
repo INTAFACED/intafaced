@@ -94,7 +94,8 @@
 /* A strip longer than its room shows that it continues: a shade over its far end while there is more (the kit's .lt-tabs
    shade), drawn without an animation so reduced motion keeps it. Elsewhere lt-scroll-row's fade stands in. */
 @supports (container-type: scroll-state) {
-  .pd-tabs.lt-scroll-row {
+  .pd-tabs.lt-scroll-row,
+  [dir='rtl'] .pd-tabs.lt-scroll-row {
     container-type: scroll-state;
     animation: none;
   }
