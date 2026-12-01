@@ -33,8 +33,10 @@
 //! `futuresMarginLock`, `futuresMarginAdd`, `futuresOrderMarginHold`, `futuresOrderMarginRelease` and
 //! `futuresOrderMarginApply` (svc-trade's futures margin: a position's lock and top-ups, an order's hold, fill and release),
 //! and `futuresFundingPay` (svc-trade's funding: one period's payment from a payer position's pot to a payee's available),
-//! and `buyback.ts`'s `buybackOrderHold` and `buybackOrderHoldRelease` (the token buyback's hold and its release), and a
-//! call's `attribution` (the session and API key ids written into the post's meta), held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
+//! and `buyback.ts`'s `buybackOrderHold` and `buybackOrderHoldRelease` (the token buyback's hold and its release),
+//! `tradeFill`, `tradeFillMakerRebate` and `buybackTakerFill` (svc-trade's spot fills: two customers matched, the maker's
+//! rebate, and the token buyback taking a resting ask), and a call's `attribution` (the session and API key ids written
+//! into the post's meta; on a fill, the maker's and the taker's), held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
 //! caller).
 
 use service_kit::json::Json;
@@ -49,7 +51,7 @@ use crate::posting::Posting;
 use crate::posting::gate::{Caller, grant_for};
 
 /// `POST_RECIPE_NAMES`: the recipes the door posts, in the record's order.
-pub const NAMES: [&str; 73] = [
+pub const NAMES: [&str; 76] = [
     "academyPurchase",
     "academyPurchaseRefund",
     "feeCharge",
@@ -123,6 +125,9 @@ pub const NAMES: [&str; 73] = [
     "futuresFundingPay",
     "buybackOrderHold",
     "buybackOrderHoldRelease",
+    "tradeFill",
+    "tradeFillMakerRebate",
+    "buybackTakerFill",
 ];
 
 /// `ACADEMY_PURCHASE_MODULE`.
@@ -236,14 +241,29 @@ pub fn prepare(caller: Option<&Caller>, body: Option<&Json>) -> Result<Prepared,
 }
 
 /// `postRecipeRequest`'s stamp: a call's `attribution` (the record took a session id, an API key id or both, the other
-/// null) written into the built post's meta as `{ ...meta, sessionId, apiKeyId }`, a key the recipe already wrote kept in
-/// its place. Nothing else of the post changes.
+/// null) written into the built post's meta as `{ ...meta, sessionId, apiKeyId }`; on a fill (`{ maker, taker }`, one
+/// such stamp each) as `{ ...meta, makerSessionId, makerApiKeyId, takerSessionId, takerApiKeyId }`. A key the recipe
+/// already wrote is kept in its place. Nothing else of the post changes.
 fn attributed(mut request: Request, attribution: Option<&Json>) -> Request {
     let Some(stamp @ Json::Object(_)) = attribution else {
         return request;
     };
-    for key in ["sessionId", "apiKeyId"] {
-        let value = stamp.get(key).cloned().unwrap_or(Json::Null);
+    let id = |side: Option<&Json>, key: &str| {
+        side.and_then(|s| s.get(key)).cloned().unwrap_or(Json::Null)
+    };
+    let written: Vec<(&str, Json)> = match (stamp.get("maker"), stamp.get("taker")) {
+        (Some(maker), Some(taker)) => vec![
+            ("makerSessionId", id(Some(maker), "sessionId")),
+            ("makerApiKeyId", id(Some(maker), "apiKeyId")),
+            ("takerSessionId", id(Some(taker), "sessionId")),
+            ("takerApiKeyId", id(Some(taker), "apiKeyId")),
+        ],
+        _ => vec![
+            ("sessionId", id(Some(stamp), "sessionId")),
+            ("apiKeyId", id(Some(stamp), "apiKeyId")),
+        ],
+    };
+    for (key, value) in written {
         match request.meta.iter_mut().find(|(k, _)| k == key) {
             Some((_, at)) => *at = value,
             None => request.meta.push((key.to_owned(), value)),
@@ -405,6 +425,9 @@ fn build(named: &str, input: &Json) -> Result<Request, String> {
             return market_maker_order_hold(named, input);
         }
         "marketMakerMakerFill" => return market_maker_maker_fill(input),
+        "tradeFill" => return trade_fill(input),
+        "tradeFillMakerRebate" => return trade_fill_maker_rebate(input),
+        "buybackTakerFill" => return buyback_taker_fill(input),
         "futuresInsuranceTopup" => return futures_insurance_topup(input),
         "futuresRealizeProfit" => return futures_realize_profit(input),
         "futuresRealizeLoss" => return futures_realize_loss(input),
@@ -3250,6 +3273,207 @@ fn market_maker_maker_fill(input: &Json) -> Result<Request, String> {
         module: "trade".to_owned(),
         reason: "trade.fill.mm_maker".to_owned(),
         meta,
+        entries,
+    })
+}
+
+// ── svc-trade's spot fills (`recipes/index.ts` `tradeFill`, `fill-rebate.ts`, `buyback.ts` `buybackTakerFill`) ────────────
+
+/// `tradeFill`: two customers' orders matched on the book. What the taker pays leaves the taker order's hold to the
+/// maker, less the maker's fee; what the maker pays leaves the maker order's hold to the taker, less the taker's fee; each
+/// fee rounded up to `trade`'s fee pot, and no fee leg at zero. A fee that leaves a side nothing is refused. Keyed
+/// `trade.fill:<fillId>`.
+fn trade_fill(input: &Json) -> Result<Request, String> {
+    let qty = parse_amount(field(input, "qty"))?;
+    let quote_amount = parse_amount(field(input, "quoteAmount"))?;
+    require_positive("fill qty", qty)?;
+    require_positive("fill quote amount", quote_amount)?;
+    let taker_buys = field(input, "takerSide") == "buy";
+    let base = field(input, "baseAsset");
+    let quote = field(input, "quoteAsset");
+    let (taker_pays_asset, taker_pays) = if taker_buys {
+        (quote, quote_amount)
+    } else {
+        (base, qty)
+    };
+    let (maker_pays_asset, maker_pays) = if taker_buys {
+        (base, qty)
+    } else {
+        (quote, quote_amount)
+    };
+    let (taker_bps, taker_bps_sent) = fill_fee_bps(input, "takerFeeBps")?;
+    let (maker_bps, maker_bps_sent) = fill_fee_bps(input, "makerFeeBps")?;
+    let taker_fee = mul_ratio(maker_pays, taker_bps, 10_000, Rounding::Ceil);
+    let maker_fee = mul_ratio(taker_pays, maker_bps, 10_000, Rounding::Ceil);
+    let taker_receives = maker_pays - taker_fee;
+    let maker_receives = taker_pays - maker_fee;
+    if taker_receives <= Amount::ZERO || maker_receives <= Amount::ZERO {
+        return Err("Fee exceeds fill value — check fee bps configuration".to_owned());
+    }
+    let fill_id = field(input, "fillId");
+    let maker_id = field(input, "makerId");
+    let taker_id = field(input, "takerId");
+    let maker_order_id = field(input, "makerOrderId");
+    let taker_order_id = field(input, "takerOrderId");
+    let mut entries = vec![
+        leg(
+            order_hold_account(taker_id, taker_pays_asset, taker_order_id),
+            "credit",
+            taker_pays,
+        ),
+        leg(
+            available("user", maker_id, taker_pays_asset),
+            "debit",
+            maker_receives,
+        ),
+    ];
+    if maker_fee > Amount::ZERO {
+        entries.push(house_fees("trade", taker_pays_asset, "debit", maker_fee));
+    }
+    entries.push(leg(
+        order_hold_account(maker_id, maker_pays_asset, maker_order_id),
+        "credit",
+        maker_pays,
+    ));
+    entries.push(leg(
+        available("user", taker_id, maker_pays_asset),
+        "debit",
+        taker_receives,
+    ));
+    if taker_fee > Amount::ZERO {
+        entries.push(house_fees("trade", maker_pays_asset, "debit", taker_fee));
+    }
+    Ok(Request {
+        idempotency_key: format!("trade.fill:{fill_id}"),
+        module: "trade".to_owned(),
+        reason: "trade.fill".to_owned(),
+        meta: vec![
+            ("fillId".to_owned(), Json::str(fill_id)),
+            ("takerSide".to_owned(), Json::str(field(input, "takerSide"))),
+            ("makerFeeBps".to_owned(), maker_bps_sent),
+            ("takerFeeBps".to_owned(), taker_bps_sent),
+            ("makerOrderId".to_owned(), Json::str(maker_order_id)),
+            ("takerOrderId".to_owned(), Json::str(taker_order_id)),
+        ],
+        entries,
+    })
+}
+
+/// `tradeFillMakerRebate`: the fill's own inputs and the maker's rebate rate, paid from `trade`'s fee pot to the maker in
+/// the asset the maker paid, rounded down. A rate of 0, a maker fee other than 0, a rate not below the taker fee, or a
+/// rebate that rounds to nothing is refused. Keyed `trade.fill.rebate:<fillId>`; the ledger books it only against the
+/// posted `trade.fill:<fillId>`.
+fn trade_fill_maker_rebate(input: &Json) -> Result<Request, String> {
+    let qty = parse_amount(field(input, "qty"))?;
+    let quote_amount = parse_amount(field(input, "quoteAmount"))?;
+    let (rebate_bps, rebate_bps_sent) = fill_fee_bps(input, "makerRebateBps")?;
+    let (taker_bps, taker_bps_sent) = fill_fee_bps(input, "takerFeeBps")?;
+    let (maker_bps, _) = fill_fee_bps(input, "makerFeeBps")?;
+    if rebate_bps == 0 {
+        return Err("A maker rebate of 0 bps is no rebate".to_owned());
+    }
+    if maker_bps != 0 {
+        return Err("A maker rebate needs a maker fee of 0 bps".to_owned());
+    }
+    if rebate_bps >= taker_bps {
+        return Err("A maker rebate must be below the taker fee on the same fill".to_owned());
+    }
+    if qty <= Amount::ZERO || quote_amount <= Amount::ZERO {
+        return Err("fill qty and quote amount must be positive".to_owned());
+    }
+    let taker_buys = field(input, "takerSide") == "buy";
+    let (asset_id, paid) = if taker_buys {
+        (field(input, "baseAsset"), qty)
+    } else {
+        (field(input, "quoteAsset"), quote_amount)
+    };
+    let rebate = mul_ratio(paid, rebate_bps, 10_000, Rounding::Floor);
+    if rebate <= Amount::ZERO {
+        return Err("This maker rebate rounds to nothing on this fill; post none".to_owned());
+    }
+    let fill_id = field(input, "fillId");
+    let maker_id = field(input, "makerId");
+    Ok(Request {
+        idempotency_key: format!("trade.fill.rebate:{fill_id}"),
+        module: "trade".to_owned(),
+        reason: "trade.fill.rebate".to_owned(),
+        meta: vec![
+            ("fillId".to_owned(), Json::str(fill_id)),
+            (
+                "makerOrderId".to_owned(),
+                Json::str(field(input, "makerOrderId")),
+            ),
+            ("makerRebateBps".to_owned(), rebate_bps_sent),
+            ("takerFeeBps".to_owned(), taker_bps_sent),
+            ("makerRebate".to_owned(), scaled_text(rebate)),
+        ],
+        entries: vec![
+            house_fees("trade", asset_id, "credit", rebate),
+            leg(available("user", maker_id, asset_id), "debit", rebate),
+        ],
+    })
+}
+
+/// `buybackTakerFill`: the token buyback's IOC order takes a customer's resting ask. Quote leaves the buyback order's
+/// hold: the maker receives it less the maker fee (rounded up, to `trade`'s fee pot, no leg at zero). Base leaves the
+/// maker's order hold into the rewards engine in full. Two equal assets, or a fee that leaves the maker nothing, are
+/// refused. Keyed `trade.fill.buyback:<fillId>`.
+fn buyback_taker_fill(input: &Json) -> Result<Request, String> {
+    let qty = parse_amount(field(input, "qty"))?;
+    let quote_amount = parse_amount(field(input, "quoteAmount"))?;
+    require_positive("fill qty", qty)?;
+    require_positive("fill quote amount", quote_amount)?;
+    let (maker_bps, maker_bps_sent) = fill_fee_bps(input, "makerFeeBps")?;
+    let base = field(input, "baseAsset");
+    let quote = field(input, "quoteAsset");
+    if base == quote {
+        return Err("A buyback fill needs two different assets".to_owned());
+    }
+    let maker_fee = mul_ratio(quote_amount, maker_bps, 10_000, Rounding::Ceil);
+    let maker_receives = quote_amount - maker_fee;
+    if maker_receives <= Amount::ZERO {
+        return Err("Fee exceeds fill value — check fee bps configuration".to_owned());
+    }
+    let fill_id = field(input, "fillId");
+    let maker_id = field(input, "makerId");
+    let maker_order_id = field(input, "makerOrderId");
+    let taker_order_id = field(input, "takerOrderId");
+    let mut entries = vec![
+        leg(
+            purposed(
+                "house",
+                "rewards-engine",
+                quote,
+                "hold",
+                &format!("order:{taker_order_id}"),
+            ),
+            "credit",
+            quote_amount,
+        ),
+        leg(available("user", maker_id, quote), "debit", maker_receives),
+    ];
+    if maker_fee > Amount::ZERO {
+        entries.push(house_fees("trade", quote, "debit", maker_fee));
+    }
+    entries.push(leg(
+        order_hold_account(maker_id, base, maker_order_id),
+        "credit",
+        qty,
+    ));
+    entries.push(leg(rewards_engine(base), "debit", qty));
+    Ok(Request {
+        idempotency_key: format!("trade.fill.buyback:{fill_id}"),
+        module: "trade".to_owned(),
+        reason: "trade.fill.buyback".to_owned(),
+        meta: vec![
+            ("fillId".to_owned(), Json::str(fill_id)),
+            ("takerSide".to_owned(), Json::str("buy")),
+            ("makerFeeBps".to_owned(), maker_bps_sent),
+            ("takerFeeBps".to_owned(), Json::Number(0.0)),
+            ("makerOrderId".to_owned(), Json::str(maker_order_id)),
+            ("takerOrderId".to_owned(), Json::str(taker_order_id)),
+            ("house".to_owned(), Json::str("buyback")),
+        ],
         entries,
     })
 }

@@ -9,7 +9,8 @@ import { recipePosterOver, type RecipePoster } from '@intafaced/ledger-client/po
  * `marketMakerMakerFill`), and so does Convert settle (those four and `orderHoldRelease`), and so does the futures
  * insurance top-up (`futuresInsuranceTopup`), and so does the futures payout (`futuresRealizeProfit`), and so do the futures close legs (`futuresRealizeLoss`,
  * `futuresMarginRelease`), and so do the spot holds (`orderHold`, `orderHoldRelease`, `buybackOrderHold`,
- * `buybackOrderHoldRelease`, each naming who placed it); the ledger builds
+ * `buybackOrderHoldRelease`, each naming who placed it), and so do the spot fills (`tradeFill`, `tradeFillMakerRebate`,
+ * `buybackTakerFill` and the house maker's `marketMakerMakerFill`, each naming who placed each side); the ledger builds
  * the post.
  * Their deps take a `RecipePoster`, so a raw post does not compile in them. Kept apart from `ledger-client.ts`, which
  * installs the pre-trade credit check when imported: a test that only wraps a ledger must not change which limits apply.

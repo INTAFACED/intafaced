@@ -40,6 +40,7 @@ use svc_ledger::errors::{
     POST_RECIPE_INPUT_INVALID,
 };
 use svc_ledger::freeze;
+use svc_ledger::posting::bindings::REBATE_UNBOUND;
 
 const USER: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const OPERATOR: &str = "11111111-1111-4111-8111-111111111111";
@@ -3036,4 +3037,248 @@ fn trade_a_buyback_hold_and_release_book_once_with_the_custody_layer_off_and_a_s
         "{}",
         body.compact()
     );
+}
+
+// ── svc-trade's spot fills ───────────────────────────────────────────────────────────────────────────────────────────
+
+const SPOT_MAKER: &str = "33333333-3333-4333-8333-333333333333";
+const SPOT_MAKER_ORDER: &str = "4a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
+
+/// The taker buys `qty` BTC for `quote` USDT from the maker's resting ask; the maker pays no fee, the taker 20 bps.
+fn spot_fill(qty: &str, quote: &str) -> Json {
+    Json::obj([
+        ("fillId", Json::str(QUOTE_FILL)),
+        ("makerId", Json::str(SPOT_MAKER)),
+        ("takerId", Json::str(QUOTE_TAKER)),
+        ("makerOrderId", Json::str(SPOT_MAKER_ORDER)),
+        ("takerOrderId", Json::str(TAKER_ORDER)),
+        ("baseAsset", Json::str("BTC")),
+        ("quoteAsset", Json::str("USDT")),
+        ("qty", Json::str(qty)),
+        ("quoteAmount", Json::str(quote)),
+        ("takerSide", Json::str("buy")),
+        ("makerFeeBps", Json::Number(0.0)),
+        ("takerFeeBps", Json::Number(20.0)),
+    ])
+}
+
+/// The fill's call, with the maker's session and the taker's API key stamped as each side placed its order.
+fn fill_stamped(recipe: &str, input: Json) -> Json {
+    let mut body = call(recipe, input);
+    if let Json::Object(fields) = &mut body {
+        fields.push((
+            "attribution".to_owned(),
+            Json::obj([
+                (
+                    "maker",
+                    Json::obj([
+                        ("sessionId", Json::str(SPOT_SESSION)),
+                        ("apiKeyId", Json::Null),
+                    ]),
+                ),
+                (
+                    "taker",
+                    Json::obj([
+                        ("sessionId", Json::Null),
+                        ("apiKeyId", Json::str("api-key-1")),
+                    ]),
+                ),
+            ]),
+        ));
+    }
+    body
+}
+
+fn with_field(mut input: Json, key: &str, value: Json) -> Json {
+    if let Json::Object(fields) = &mut input {
+        fields.push((key.to_owned(), value));
+    }
+    input
+}
+
+fn maker_hold(amount: &str) -> Json {
+    call(
+        "orderHold",
+        Json::obj([
+            ("orderId", Json::str(SPOT_MAKER_ORDER)),
+            ("userId", Json::str(SPOT_MAKER)),
+            ("assetId", Json::str("BTC")),
+            ("amount", Json::str(amount)),
+        ]),
+    )
+}
+
+#[test]
+fn trade_a_spot_fill_and_its_rebate_book_once_with_both_stamps_and_a_short_hold_or_an_unposted_fill_is_refused()
+ {
+    let Some((_db, k)) = quote_door(true) else {
+        return;
+    };
+    let taker_usdt = quote_account("user", QUOTE_TAKER, "USDT", "");
+    let taker_btc = quote_account("user", QUOTE_TAKER, "BTC", "");
+    let taker_hold = quote_account("user", QUOTE_TAKER, "USDT", TAKER_ORDER);
+    let maker_btc = quote_account("user", SPOT_MAKER, "BTC", "");
+    let maker_usdt = quote_account("user", SPOT_MAKER, "USDT", "");
+    let maker_hold_account = quote_account("user", SPOT_MAKER, "BTC", SPOT_MAKER_ORDER);
+    seed_quote(
+        &k,
+        "deposit:test:fill-taker",
+        taker_usdt.clone(),
+        "USDT",
+        "100",
+    );
+    seed_quote(&k, "deposit:test:fill-maker", maker_btc.clone(), "BTC", "1");
+    booked(trade(
+        &k,
+        &attributed(customer_hold("100"), Some(SPOT_SESSION), None),
+    ));
+    booked(trade(
+        &k,
+        &attributed(maker_hold("1"), Some(SPOT_SESSION), None),
+    ));
+    let fill_key = format!("trade.fill:{QUOTE_FILL}");
+    let rebate_key = format!("trade.fill.rebate:{QUOTE_FILL}");
+    let rebate = fill_stamped(
+        "tradeFillMakerRebate",
+        with_field(spot_fill("1", "100"), "makerRebateBps", Json::Number(5.0)),
+    );
+    // A rebate for a fill the ledger has not booked is refused, with nothing booked.
+    let (status, body) = trade(&k, &rebate);
+    assert_ne!(status, 200, "{}", body.compact());
+    assert_eq!(
+        code(&body).as_deref(),
+        Some(REBATE_UNBOUND),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&rebate_key), 0);
+    // A fill larger than the taker's hold is refused, with nothing booked.
+    let (status, body) = trade(
+        &k,
+        &fill_stamped("tradeFill", spot_fill("1", "100.000000000000000001")),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&fill_key), 0);
+    // The fill books once, both sides' stamps on the book.
+    let fill = fill_stamped("tradeFill", spot_fill("1", "100"));
+    let first = booked(trade(&k, &fill));
+    let again = booked(trade(&k, &fill));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&fill_key), 1);
+    let (_, meta) = k.tx(&fill_key).unwrap();
+    assert_eq!(meta.get("makerSessionId"), Some(&Json::str(SPOT_SESSION)));
+    assert_eq!(meta.get("makerApiKeyId"), Some(&Json::Null));
+    assert_eq!(meta.get("takerSessionId"), Some(&Json::Null));
+    assert_eq!(meta.get("takerApiKeyId"), Some(&Json::str("api-key-1")));
+    assert_eq!(meta.get("makerOrderId"), Some(&Json::str(SPOT_MAKER_ORDER)));
+    // The taker's 20 bps fee is 0.002 BTC; the maker pays none.
+    assert_eq!(
+        (
+            k.bal(&taker_hold),
+            k.bal(&taker_btc),
+            k.bal(&maker_hold_account),
+            k.bal(&maker_usdt)
+        ),
+        (
+            "0".to_owned(),
+            "0.998".to_owned(),
+            "0".to_owned(),
+            "100".to_owned()
+        )
+    );
+    // Now the rebate is bound to that fill: 5 bps of the 1 BTC the maker paid, rounded down, paid once.
+    let first = booked(trade(&k, &rebate));
+    let again = booked(trade(&k, &rebate));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&rebate_key), 1);
+    assert_eq!(k.bal(&maker_btc), "0.0005");
+    let (_, meta) = k.tx(&rebate_key).unwrap();
+    assert_eq!(meta.get("makerRebate"), Some(&Json::str("500000000000000")));
+    // A stamp missing a side never reaches the book.
+    let mut half = call("tradeFill", spot_fill("1", "100"));
+    if let Json::Object(fields) = &mut half {
+        fields.push((
+            "attribution".to_owned(),
+            Json::obj([(
+                "maker",
+                Json::obj([
+                    ("sessionId", Json::str(SPOT_SESSION)),
+                    ("apiKeyId", Json::Null),
+                ]),
+            )]),
+        ));
+    }
+    let (status, body) = trade(&k, &half);
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(POST_RECIPE_INPUT_INVALID)),
+        "{}",
+        body.compact()
+    );
+    // svc-market holds no grant for a spot fill.
+    let (status, body) = market(&k, &fill);
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}
+
+#[test]
+fn trade_a_spot_fill_a_rebate_and_a_buyback_fill_are_refused_with_the_custody_layer_off() {
+    let Some((_db, k)) = quote_door(false) else {
+        return;
+    };
+    let buyback = Json::obj([
+        ("fillId", Json::str(QUOTE_FILL)),
+        ("makerId", Json::str(SPOT_MAKER)),
+        ("makerOrderId", Json::str(SPOT_MAKER_ORDER)),
+        ("takerOrderId", Json::str(BUYBACK_ORDER)),
+        ("baseAsset", Json::str("IFC")),
+        ("quoteAsset", Json::str("USDT")),
+        ("qty", Json::str("5")),
+        ("quoteAmount", Json::str("100")),
+        ("makerFeeBps", Json::Number(10.0)),
+    ]);
+    for (body, key) in [
+        (
+            fill_stamped("tradeFill", spot_fill("1", "100")),
+            format!("trade.fill:{QUOTE_FILL}"),
+        ),
+        (
+            fill_stamped("buybackTakerFill", buyback),
+            format!("trade.fill.buyback:{QUOTE_FILL}"),
+        ),
+    ] {
+        let (status, reply) = trade(&k, &body);
+        assert_eq!(
+            (status, code(&reply).as_deref()),
+            (412, Some(CUSTODY_LAYER_OFF)),
+            "{}",
+            reply.compact()
+        );
+        assert_eq!(k.rows(&key), 0);
+    }
+    // A rebate is bound to its posted fill, which the layer never let book: refused before the layer is asked.
+    let (status, reply) = trade(
+        &k,
+        &fill_stamped(
+            "tradeFillMakerRebate",
+            with_field(spot_fill("1", "100"), "makerRebateBps", Json::Number(5.0)),
+        ),
+    );
+    assert_ne!(status, 200, "{}", reply.compact());
+    assert_eq!(
+        code(&reply).as_deref(),
+        Some(REBATE_UNBOUND),
+        "{}",
+        reply.compact()
+    );
+    assert_eq!(k.rows(&format!("trade.fill.rebate:{QUOTE_FILL}")), 0);
 }
