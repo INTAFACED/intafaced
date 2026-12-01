@@ -1,5 +1,5 @@
 /** The futures desk's venue ticket: direction, type, size (typed or from risk), leverage, exits, the pre-trade checklist and Review. */
-import { useMemo, useRef, useState } from 'react';
+import { useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { limitTimeInForce, useDeskView } from './desk-view';
 import { KeyValue, TextField } from '@intafaced/ui/lit/templates';
 import { Button, Checkbox, Field, Segmented, Select, Switch } from '@intafaced/ui/lit';
@@ -69,6 +69,14 @@ export function percentOf(fraction: string): string {
   return negative && /[1-9]/.test(out) ? `-${out}` : out;
 }
 
+export interface TicketFill {
+  size: string;
+  price?: string;
+}
+export interface TicketHandle {
+  fill(side: 'buy' | 'sell', fill: TicketFill): void;
+}
+
 export function Ticket({
   status,
   market,
@@ -79,6 +87,7 @@ export function Ticket({
   side,
   setSide,
   disabled,
+  handle,
 }: {
   status: VenueUp;
   market: VenueMarket;
@@ -89,6 +98,7 @@ export function Ticket({
   side: 'buy' | 'sell';
   setSide: (s: 'buy' | 'sell') => void;
   disabled: boolean;
+  handle?: Ref<TicketHandle>;
 }) {
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -206,6 +216,8 @@ export function Ticket({
   });
   const quoted = (value: string | null) => (value === null ? t('At review') : `${displayAmount(value)} ${market.quoteAsset}`);
 
+  const now = { side, type, price, size, sized };
+
   function clearChecks() {
     setProblem(null);
     setProblemCode(null);
@@ -216,7 +228,24 @@ export function Ticket({
     setTierAccepted(false);
   }
 
-  async function openReview() {
+  useImperativeHandle(handle, () => ({
+    fill(on, { size: given, price: at }) {
+      setSide(on);
+      setFromRisk(false);
+      setSize(given);
+      clearChecks();
+      if (at === undefined || !offered.includes('limit')) return;
+      setType('limit');
+      setPrice(at);
+      setPriceTyped(true);
+      if (!disabled) void openReview({ side: on, type: 'limit', price: at, size: given, sized: null });
+    },
+  }));
+
+  async function openReview(
+    asked: { side: 'buy' | 'sell'; type: 'limit' | 'market'; price: string; size: string; sized: typeof sized } = now,
+  ) {
+    const { side, type, price, size, sized } = asked;
     clearChecks();
     setResult(null);
     setAttached(null);

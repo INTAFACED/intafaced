@@ -55,7 +55,7 @@ import type { ChartOrderLine } from '../chart/PriceChart';
 import type { ChartOrderHost } from '../../charts/chart-host';
 import { TicketPreview } from './TicketPreview';
 import { VenueAccount as VenueAccountPanel } from './VenueAccount';
-import { Ticket } from './VenueTicket';
+import { Ticket, type TicketFill, type TicketHandle } from './VenueTicket';
 import { Blotter } from './VenueBlotter';
 import { VenueContractList, VenueRiskRow, VenueTopRow } from './VenueTopRow';
 import { ContractStrip, MarketRules } from './VenueContractRules';
@@ -96,7 +96,8 @@ export interface DeskParts {
     owner: string | null;
     position: VenuePosition | null;
     openOrders: number;
-    toTicket: (side: 'buy' | 'sell') => void;
+    /** Brings the ticket up on a side; with a fill, its size too, and with a price, a limit order there in review. */
+    toTicket: (side: 'buy' | 'sell', fill?: TicketFill) => void;
   };
   ticket: React.ReactNode;
   /** The positions, orders and history tabs (Blotter), the routes and the venue account. */
@@ -305,8 +306,10 @@ function Contracts({
   const breakeven = useBreakeven(owner ?? '', account.reload);
   const held = positionsNow.find((p) => p.symbol === market.symbol && parseAmount(p.size) > 0n) ?? null;
   // A phone: the ticket is far below the chart, so Long and Short wait at the bottom and bring it into view.
-  const toTicket = (s: 'buy' | 'sell') => {
+  const ticketHandle = useRef<TicketHandle | null>(null);
+  const toTicket = (s: 'buy' | 'sell', fill?: TicketFill) => {
     setSide(s);
+    if (fill) ticketHandle.current?.fill(s, fill);
     ticketRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
   const toTicketField = () => {
@@ -392,6 +395,7 @@ function Contracts({
           side={side}
           setSide={setSide}
           disabled={needsSession}
+          handle={ticketHandle}
         />
       ) : null}
       {owner ? <WalletBar /> : null}
