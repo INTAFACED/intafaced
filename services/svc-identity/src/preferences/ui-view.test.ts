@@ -19,6 +19,20 @@ describe('ui.view value', () => {
     expect(parseUiView({})).toEqual({});
   });
 
+  it('keeps the two display fields: accessible colours and sounds', () => {
+    const view = { accessibleColours: true, sounds: { loading: false, trading: true } };
+    expect(parseUiView(view)).toEqual(view);
+    expect(parseUiView({ accessibleColours: false })).toEqual({ accessibleColours: false });
+    expect(parseUiView({ sounds: {} })).toEqual({ sounds: {} });
+    expect(parseUiView({ sounds: { trading: false } })).toEqual({ sounds: { trading: false } });
+  });
+
+  it('refuses a wrong type or an unknown sound', () => {
+    for (const bad of [{ accessibleColours: 'on' }, { sounds: true }, { sounds: { loading: 'quiet' } }, { sounds: { alerts: true } }]) {
+      expect(() => parseUiView(bad)).toThrow('identity.preferences_value_invalid');
+    }
+  });
+
   it('refuses an unknown field, a value outside its list, a bad profile and a non-object', () => {
     for (const bad of [
       { layoutMode: 'expert' },

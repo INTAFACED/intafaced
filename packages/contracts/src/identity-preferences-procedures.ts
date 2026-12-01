@@ -7,6 +7,7 @@ import { savedScreensPreferenceSchema, watchlistsPreferenceSchema } from './watc
 import { addressWatchesPreferenceSchema, tokenWatchlistPreferenceSchema } from './protocol-watch-preferences.js';
 import { deskLayoutsPreferenceSchema } from './desk-layouts-preferences.js';
 import { chartTemplatesPreferenceSchema } from './chart-templates-preferences.js';
+import { deskSettingsPreferenceSchema } from './desk-settings-preferences.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 
 // Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
@@ -50,6 +51,7 @@ export const preference = z.union([
   addressWatchesPreferenceSchema,
   deskLayoutsPreferenceSchema,
   chartTemplatesPreferenceSchema,
+  deskSettingsPreferenceSchema,
 ]);
 
 export const IDENTITY_PREFERENCES_GET = defineProcedure({
@@ -120,6 +122,7 @@ export const storedPreference = z.union([
   addressWatchesPreferenceSchema.extend({ outcome: stored }).strict(),
   deskLayoutsPreferenceSchema.extend({ outcome: stored }).strict(),
   chartTemplatesPreferenceSchema.extend({ outcome: stored }).strict(),
+  deskSettingsPreferenceSchema.extend({ outcome: stored }).strict(),
 ]);
 
 export const IDENTITY_PREFERENCES_SET = defineProcedure({
