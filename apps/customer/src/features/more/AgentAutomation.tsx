@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useApi } from '../session';
 import type { ApiResult } from '../../shared/api';
+import { useBackoffPoll } from '../../shared/backoff-poll';
+import { useStillShown } from '../../shared/still-shown';
 import { Button } from '@intafaced/ui/lit';
 import { DataTable, Failure, Field, Panel } from './agent-room/parts';
 import { agentAutomationCopy, hasAutomationWords } from './agent-automation-copy';
@@ -54,21 +56,17 @@ function Answer({ failed }: { failed: Failed }) {
 function usePolled<T>(read: () => Promise<ApiResult<T>>): { data: T | null; failed: Failed | null; reload: () => void } {
   const [data, setData] = useState<T | null>(null);
   const [failed, setFailed] = useState<Failed | null>(null);
-  const reading = useRef(read);
-  reading.current = read;
-  const reload = useCallback(() => {
-    void reading.current().then((res) => {
-      if (res.ok) {
-        setData(res.data);
-        setFailed(null);
-      } else setFailed(res);
-    });
-  }, []);
-  useEffect(() => {
-    reload();
-    const timer = window.setInterval(reload, POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [reload]);
+  const shown = useStillShown();
+  const check = async () => {
+    const res = await read();
+    if (!shown.current) return;
+    if (res.ok) {
+      setData(res.data);
+      setFailed(null);
+    } else setFailed(res);
+  };
+  useBackoffPoll('agents-automation', check, () => POLL_MS);
+  const reload = () => void check();
   return { data, failed, reload };
 }
 

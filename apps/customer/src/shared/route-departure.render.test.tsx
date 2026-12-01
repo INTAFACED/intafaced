@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, type RefObject } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { useRouteDeparture } from './route-departure';
@@ -40,4 +40,19 @@ it('calls the latest departure callback at each URL departure, and the leave cal
   unmount();
   act(() => history.pushState(null, '', '/three'));
   expect(seen).toEqual(['departed:a', 'departed:b', 'left:b']);
+});
+
+it('says the room is shown from its first render until it goes', () => {
+  const held: { shown: RefObject<boolean> | null } = { shown: null };
+  const during: boolean[] = [];
+  function Probe() {
+    const shown = useRouteDeparture(() => undefined);
+    held.shown = shown;
+    during.push(shown.current);
+    return null;
+  }
+  act(() => root.render(<Probe />));
+  expect(during[0]).toBe(true);
+  unmount();
+  expect(held.shown?.current).toBe(false);
 });

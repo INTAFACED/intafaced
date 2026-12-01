@@ -1,5 +1,5 @@
 // volt-room: /academy/rooms/messages/:conversationId
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import {
   ACADEMY_COURSE_MESSAGES_LIST_MAX,
   type AcademyCourseConversation as Conversation,
@@ -7,6 +7,8 @@ import {
 import type { ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
+import { useKept } from '../../shared/kept';
+import { useOpenWrite } from '../../shared/open-write';
 import { useApi, useSession } from '../session';
 import { academyCodeOf, academyRefusalText } from './academy-flows';
 import { academyLmsCopy as copy } from './academy-lms-copy';
@@ -186,29 +188,27 @@ export function AcademyCourseConversation({ conversationId }: { conversationId: 
   const api = useApi();
   const { t } = copy.useCopy();
   const { language } = usePreferences();
-  const [state, setState] = useState<{ kind: 'loading' } | { kind: 'ready'; data: Conversation } | { kind: 'failed'; failure: Failure }>({
-    kind: 'loading',
-  });
-  const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    let live = true;
-    // Opening is a write (it marks the conversation read), so it is a mutation, run once per open or re-read.
-    void api.call(ACADEMY_OPEN_COURSE_CONVERSATION, { conversationId, limit: ACADEMY_COURSE_MESSAGES_LIST_MAX }).then((opened) => {
-      if (!live) return;
-      if (opened.ok) setState({ kind: 'ready', data: opened.data });
-      else setState((prev) => (prev.kind === 'ready' ? prev : { kind: 'failed', failure: opened }));
-    });
-    return () => {
-      live = false;
-    };
-  }, [api, conversationId, revision]);
+  const { userId } = useSession();
+  // Opening is a write (it marks the conversation read), so it is a mutation, run once per open or re-read.
+  const opened = useOpenWrite(
+    () => api.call(ACADEMY_OPEN_COURSE_CONVERSATION, { conversationId, limit: ACADEMY_COURSE_MESSAGES_LIST_MAX }),
+    `academy-course-conversation:${userId}:${conversationId}`,
+  );
+  const answered = useKept(opened.resource.status === 'loading' ? null : opened.resource);
+  const shown = useKept(opened.resource.status === 'ready' ? opened.resource.data : null);
+  const state: { kind: 'loading' } | { kind: 'ready'; data: Conversation } | { kind: 'failed'; failure: Failure } =
+    answered === null
+      ? { kind: 'loading' }
+      : answered.status === 'failed' && !shown
+        ? { kind: 'failed', failure: answered.failure }
+        : { kind: 'ready', data: shown! };
   return (
     <div>
       <a className="lt-link" href={academyMessagesHref()}>
         {t('teamMessagesAll')}
       </a>
       {state.kind === 'loading' && <Waiting />}
-      {state.kind === 'failed' && <AcademyRefusal failure={state.failure} retry={() => setRevision((n) => n + 1)} />}
+      {state.kind === 'failed' && <AcademyRefusal failure={state.failure} retry={opened.retry} />}
       {state.kind === 'ready' && (
         <div data-course-conversation={state.data.id}>
           <Section title={<span lang="und">{state.data.courseTitle}</span>}>
@@ -229,7 +229,7 @@ export function AcademyCourseConversation({ conversationId }: { conversationId: 
               ))}
             </ol>
           </Section>
-          <ConversationReply courseSlug={state.data.courseSlug} onSent={() => setRevision((n) => n + 1)} />
+          <ConversationReply courseSlug={state.data.courseSlug} onSent={opened.retry} />
         </div>
       )}
     </div>
