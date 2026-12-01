@@ -9,6 +9,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueGatedContract, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../../features/trade/venue-api';
 import type { VenueBalance } from '@intafaced/contracts/trade-venue-door';
+import type { ChartOrderLine } from '../chart/PriceChart';
 import { VenueFuturesDesk } from '../futures/VenueFuturesDesk';
 import { savePreferences } from '../../../shared/preferences';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
@@ -33,8 +34,14 @@ const mockState: {
   /** Every venue read the desk asked for, by key (the ticket's best prices are `best:<symbol>`). */
   reads: string[];
   balances: VenueBalance[];
+  /** The venue's candles by market; none unless a test sets them, so the chart reads as loading. */
+  candles: Record<string, unknown[]>;
+  /** The lines each drawn chart was handed, newest render last. */
+  chartLines: Array<readonly ChartOrderLine[]>;
 } = {
   reads: [],
+  candles: {},
+  chartLines: [],
   markets: [],
   gated: [],
   positions: [],
@@ -52,6 +59,9 @@ vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
 vi.mock('../../../features/trade/venue/shared-read', () => ({
   useVenueRead: (_fn: unknown, key: string) => {
     mockState.reads.push(key);
+    const candles = mockState.candles[key.split(':')[1] ?? ''];
+    if (key.startsWith('venue-candles:') && candles)
+      return { data: { asOf: '2026-12-01T04:00:00.000Z', value: candles }, failure: null, reload: vi.fn() };
     if (key === 'venue-markets')
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.markets }, failure: null, reload: vi.fn() };
     if (key === 'venue-gated-list')
@@ -81,6 +91,17 @@ vi.mock('../../../features/trade/venue/shared-read', () => ({
     return { data: null, failure: null, reload: vi.fn() };
   },
 }));
+// The chart as it is, with the lines it is handed kept for the test to read.
+vi.mock('../chart/PriceChart', async (original) => {
+  const real = await original<typeof import('../chart/PriceChart')>();
+  return {
+    ...real,
+    PriceChart: (props: import('../chart/PriceChart').PriceChartProps) => {
+      mockState.chartLines.push(props.orderLines);
+      return <real.PriceChart {...props} />;
+    },
+  };
+});
 vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
   const real = await original<typeof import('../../../features/trade/venue/VenueKit')>();
   return {
@@ -178,6 +199,8 @@ beforeEach(() => {
   document.body.append(host);
   localStorage.clear();
   mockState.reads = [];
+  mockState.candles = {};
+  mockState.chartLines = [];
   mockState.markets = [makePerp('BTC-PERP'), makePerp('ETH-PERP'), makePerp('SOL-PERP')];
   mockState.gated = [
     { symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] },
@@ -832,6 +855,39 @@ const ETH_SHORT: VenuePosition = {
   liquidationPrice: { known: false },
   maintenanceMargin: { known: false },
 };
+
+const candle = (hour: number, open: string, close: string) => ({
+  openAt: `2026-12-01T0${hour}:00:00.000Z`,
+  openPrice: open,
+  highPrice: close,
+  lowPrice: open,
+  closePrice: close,
+  baseVolume: '3',
+});
+
+describe('/trade/perps, the chart', () => {
+  // J-charts-desk-15 #3 "The order shows as a line with its size" (#12223): a resting limit order with no position held.
+  it('draws a resting limit order as a line at its price with its size, with no position held (#12223)', () => {
+    mockState.positions = [];
+    mockState.candles = { 'BTC-PERP': [candle(1, '58000', '58500'), candle(2, '58500', '59000'), candle(3, '59000', '60030')] };
+    mockState.orders = [
+      mockState.orders[0]!,
+      // Another market's order, and a filled one, draw nothing here.
+      { ...mockState.orders[0]!, symbol: 'ETH-PERP', venueOrderId: '8', venueClientOrderId: '0xdef', price: '3000' } as VenueOrder,
+      {
+        ...mockState.orders[0]!,
+        venueOrderId: '9',
+        venueClientOrderId: '0x123',
+        price: '54000',
+        remaining: '0',
+        status: 'filled',
+      } as VenueOrder,
+    ];
+    render(perps());
+    const lines = mockState.chartLines.at(-1);
+    expect(lines).toEqual([{ price: '55000', side: 'buy', title: 'Buy 0.1' }]);
+  });
+});
 
 describe('/trade/perps, the positions, orders and history tabs under the chart', () => {
   it('sorts the positions by a header, money compared as decimals, with the arrow on the sorted header', () => {
