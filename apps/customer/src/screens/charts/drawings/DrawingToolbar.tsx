@@ -1,6 +1,13 @@
 import { useState } from 'react';
-import { Button } from '@intafaced/ui/lit';
-import { Sheet } from '@intafaced/ui/lit/templates';
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Button,
+} from '@intafaced/ui';
 import { drawingsCopy, type drawingsMessages } from './copy';
 import type { DrawingsApi } from './useDrawings';
 import { TOOL_GROUPS, type ToolId } from './tools';
@@ -29,13 +36,13 @@ export function DrawingToolbar({ api }: { api: DrawingsApi }) {
       ))}
 
       <div className="dw-group dw-actions" role="group" aria-label={t('Drawing actions')}>
-        <Button type="button" tone="secondary" size="sm" disabled={!api.canUndo} onClick={api.undo}>
+        <Button type="button" variant="secondary" size={32} disabled={!api.canUndo} onClick={api.undo}>
           {t('Undo')}
         </Button>
-        <Button type="button" tone="secondary" size="sm" disabled={!api.canRedo} onClick={api.redo}>
+        <Button type="button" variant="secondary" size={32} disabled={!api.canRedo} onClick={api.redo}>
           {t('Redo')}
         </Button>
-        <Button type="button" tone="secondary" size="sm" disabled={!api.selected} onClick={api.deleteSelected}>
+        <Button type="button" variant="secondary" size={32} disabled={!api.selected} onClick={api.deleteSelected}>
           {t('Delete selected')}
         </Button>
         <button
@@ -56,10 +63,10 @@ export function DrawingToolbar({ api }: { api: DrawingsApi }) {
         >
           {api.selected?.locked ? t('Unlock selected') : t('Lock selected')}
         </button>
-        <Button type="button" tone="secondary" size="sm" disabled={!hasDrawings} onClick={api.hideAll}>
+        <Button type="button" variant="secondary" size={32} disabled={!hasDrawings} onClick={api.hideAll}>
           {api.hiddenAll ? t('Show all drawings') : t('Hide all drawings')}
         </Button>
-        <Button type="button" tone="secondary" size="sm" disabled={!hasDrawings} onClick={() => setConfirmClear(true)}>
+        <Button type="button" variant="secondary" size={32} disabled={!hasDrawings} onClick={() => setConfirmClear(true)}>
           {t('Clear all drawings')}
         </Button>
       </div>
@@ -110,21 +117,21 @@ export function DrawingToolbar({ api }: { api: DrawingsApi }) {
         </p>
       ) : null}
 
-      {confirmClear ? (
-        <Sheet
-          open
-          role="alertdialog"
-          title={t('Clear all title')}
-          description={t('Clear all body')}
-          onClose={() => setConfirmClear(false)}
-          footer={
-            <>
-              <Button tone="secondary" size="md" onClick={() => setConfirmClear(false)}>
+      <AlertDialog open={confirmClear} onOpenChange={(next) => setConfirmClear(next)}>
+        {confirmClear ? (
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t('Clear all title')}</AlertDialogTitle>
+              <AlertDialogDescription>{t('Clear all body')}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <Button variant="secondary" size={40} onClick={() => setConfirmClear(false)}>
                 {t('Cancel')}
               </Button>
               <Button
-                tone="primary"
-                size="md"
+                variant="primary"
+                shape="pill"
+                size={40}
                 onClick={() => {
                   setConfirmClear(false);
                   api.clearAll();
@@ -132,12 +139,10 @@ export function DrawingToolbar({ api }: { api: DrawingsApi }) {
               >
                 {t('Clear all confirm')}
               </Button>
-            </>
-          }
-        >
-          {null}
-        </Sheet>
-      ) : null}
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        ) : null}
+      </AlertDialog>
     </div>
   );
 }
