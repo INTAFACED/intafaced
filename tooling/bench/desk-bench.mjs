@@ -200,7 +200,7 @@ export function markdown(report) {
           .join(', ') || 'none'
       } |`,
     );
-  lines.push('', '**CPU per order cycle** (ms of CPU each process spent per place-and-cancel)', '');
+  lines.push('', '**CPU per order cycle** (ms of CPU each process spent per place-and-cancel cycle tried)', '');
   const procs = report.orders[0] ? Object.keys(report.orders[0].cpuPerCycleMs) : [];
   lines.push(`| load | ${procs.join(' | ')} |`, `|---|${procs.map(() => '---|').join('')}`);
   for (const o of report.orders) lines.push(`| ${o.load} | ${procs.map((p) => o.cpuPerCycleMs[p] ?? '-').join(' | ')} |`);
@@ -397,16 +397,23 @@ async function makeTester(n, tag) {
   if (!confirm) throw new Error(`no LOCAL-TEST confirm link reached ${who.email}`);
   const confirmed = await call(agent, 'POST', `${EDGE}/api/identity/trpc/auth.confirmEmail`, { body: { token: confirm } });
   if (confirmed.status !== 200) throw new Error(`email confirm ${handle}: ${short(confirmed)}`);
-  const kyc = await call(agent, 'POST', `${EDGE}/api/identity/trpc/kyc.submit`, {
-    body: { tier: 'full', jurisdiction: gates.MARKERS.kycJurisdiction },
-    token,
-  });
+  // A submission that met another's write in Postgres (serialization failure 40001) wrote nothing: it is sent again.
+  let kyc;
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    kyc = await call(agent, 'POST', `${EDGE}/api/identity/trpc/kyc.submit`, {
+      body: { tier: 'full', jurisdiction: gates.MARKERS.kycJurisdiction },
+      token,
+    });
+    if (kyc.body?.error?.data?.cause?.code !== '40001') break;
+    await new Promise((r) => setTimeout(r, 200 * attempt));
+  }
   if (!trpcData(kyc)?.id) throw new Error(`kyc.submit ${handle}: ${short(kyc)}`);
   const key = privateKeyToAccount(`0x${crypto.randomBytes(32).toString('hex')}`);
   return { n, who, agent, key, owner: key.address.toLowerCase() };
 }
 
-/** Signs in again (the new token carries the approved level), credits TEST USDC, approves our TEST builder fee. */
+/** Signs in again (the new token carries the approved level), credits TEST USDC, approves our TEST builder fee and
+ * sets the tester's leverage on the perpetual. */
 async function readyTester(t, chainId) {
   const login = await call(t.agent, 'POST', `${EDGE}/api/identity/trpc/auth.login`, {
     body: { identifier: t.who.email, password: t.who.password, deviceKey: DEVICE_KEY },
@@ -431,6 +438,9 @@ async function readyTester(t, chainId) {
     );
     if (!r.ok) throw new Error(`builder approval ${t.who.handle}: ${r.error}`);
   }
+  // A perpetual takes an order only once the account has set its leverage there: 1x isolated, as the desk's default.
+  const lev = await doorAct(t, { kind: 'update_leverage', symbol: SYMBOL, leverageBps: 10_000, marginMode: 'isolated' });
+  if (!lev.ok) throw new Error(`leverage ${t.who.handle}: ${lev.error}`);
 }
 
 /** One action through our door, signed by the tester's wallet: { ok, ms (door time), error }. */
@@ -719,7 +729,8 @@ async function main(opts) {
     const w = await watched(rootPids, () =>
       orderLoad(testers.slice(0, n), { seconds: opts.seconds, paceMs: opts.paceMs, price, tag: `${tag}-${load}` }),
     );
-    const cyclesOk = Math.max(1, w.result.cancel.n);
+    // CPU per cycle counts every cycle tried, so a load that was refused still reads per attempt, never per nothing.
+    const cyclesOk = Math.max(1, w.result.cycles);
     orders.push({
       load,
       testers: n,
