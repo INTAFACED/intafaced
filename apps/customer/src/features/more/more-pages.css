@@ -1,0 +1,39 @@
+/*
+ * The More pages in the new look (issue 12077, slice 2): the hub's grammar carried onto every page built from the shared
+ * `Section` part. A section's heading is a small panel title; a slot made only of sections draws no panel of its own and
+ * each section is its own dense panel, a gap apart, one column on a phone. A slot that mixes sections with other parts
+ * keeps its one panel, its sections a hairline apart. Colour, type and radius come only from the kit's role tokens.
+ */
+
+.lt-region section[data-more-section] > h2:first-child {
+  margin-block: 0 0.5rem;
+  font-size: var(--lit-type-body-size);
+  line-height: var(--lit-type-body-line);
+  font-weight: var(--lit-type-heading-weight);
+  letter-spacing: 0;
+  color: var(--lit-text-1);
+}
+
+/* A slot whose every block is a section (a polite live line with nothing to say yet aside): each section a panel. */
+.lt-region:not(.lt-grid-settings .lt-region, [data-held], [data-holds-state]):has(> section[data-more-section]):not(
+    :has(> :not(section[data-more-section]):not(:empty))
+  ) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lit-gap-item);
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+
+.lt-region:not(.lt-grid-settings .lt-region, [data-held], [data-holds-state]):not(:has(> :not(section[data-more-section]):not(:empty)))
+  > section[data-more-section] {
+  margin: 0;
+  min-inline-size: 0;
+  padding-block: 1.125rem;
+  padding-inline: 1.375rem;
+  border: 1px solid var(--lit-line);
+  border-radius: var(--lit-radius-tile);
+  background: var(--lit-solid-bg-sunken);
+}
