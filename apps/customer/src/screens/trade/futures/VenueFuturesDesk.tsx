@@ -51,7 +51,7 @@ import { VenueCollateral, VenueTiers } from './VenueRisk';
 import { ExitLines } from './ExitLines';
 import { feeBasis, netAt } from './exit-figures';
 import { useBreakeven } from './use-breakeven';
-import { positionLines, type PositionLine } from './risk-strip';
+import { positionLines, restingLines, type PositionLine } from './risk-strip';
 import type { ChartOrderLine } from '../chart/PriceChart';
 import type { ChartOrderHost } from '../../charts/chart-host';
 import { TicketPreview } from './TicketPreview';
@@ -389,7 +389,14 @@ function Contracts({
       lines: positionLines(position, ordersNow)
         // With a wallet, the stop and target are the draggable lines the venue holds (ExitLines), drawn once.
         .filter((line) => !owner || (line.kind !== 'stop' && line.kind !== 'target'))
-        .map((line) => chartLineOf(line, t, position)),
+        .map((line) => chartLineOf(line, t, position))
+        .concat(
+          restingLines(shown.symbol, ordersNow).map((o) => ({
+            price: o.price,
+            side: o.side,
+            title: t(o.side === 'buy' ? 'Line order buy' : 'Line order sell', { size: o.size }),
+          })),
+        ),
       owner,
       position: heldThere,
       openOrders: ordersNow.filter((o) => o.symbol === shown.symbol).length,
