@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link2, Share2 } from 'lucide-react';
 import { AmountField, AssetIcon, Button, EmptyState, StatusNote, useToast } from '@intafaced/ui/lit';
 import { KeyValue, SelectField, Skeleton, TextField } from '@intafaced/ui/lit/templates';
@@ -27,6 +27,8 @@ import { QrCode } from './QrCode';
 import type { IdentityState } from './identity-state';
 import { AskAPerson, RequestLists } from './ServerRequests';
 import { localeDateTime } from '@intafaced/i18n/display';
+import { keyOf } from '../../shared/object-key';
+import { useReadFor } from '../../shared/read-for';
 
 const DOLLAR_COINS = ['USDT', 'USDC', 'USD'];
 
@@ -41,24 +43,16 @@ export function RequestCard({ identity }: { identity: IdentityState }) {
   const { api, userId } = useSession();
   const pay = useMemo(() => createPersonalPayApi(api, userId), [api, userId]);
   const { t } = personalCopy.useCopy();
-  const [assets, setAssets] = useState<{ owner: string | null; value: 'loading' | 'error' | { refused: string } | string[] }>({
-    owner: null,
-    value: 'loading',
-  });
   const [attempt, setAttempt] = useState(0);
   const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    void pay.spaces(controller.signal).then((result) => {
-      if (controller.signal.aborted) return;
-      if (result.ok) return setAssets({ owner: userId, value: receivableAssets(result.data) });
-      // A refusal (a person not yet verified) is said in its own words; only a read that broke is a failure.
-      const failure = classifyFailure(result);
-      setAssets({ owner: userId, value: failure.kind === 'refused' ? { refused: failure.code } : 'error' });
-    });
-    return () => controller.abort();
-  }, [pay, userId, attempt]);
-  const loaded = assets.owner === userId ? assets.value : 'loading';
+  const assets = useReadFor(`${userId}:${attempt}`, keyOf(pay), async (signal) => {
+    const result = await pay.spaces(signal);
+    if (result.ok) return receivableAssets(result.data);
+    // A refusal (a person not yet verified) is said in its own words; only a read that broke is a failure.
+    const failure = classifyFailure(result);
+    return failure.kind === 'refused' ? { refused: failure.code } : ('error' as const);
+  });
+  const loaded = assets ? assets.value : 'loading';
 
   if (identity.status === 'loading' || loaded === 'loading')
     return (
@@ -80,16 +74,7 @@ export function RequestCard({ identity }: { identity: IdentityState }) {
       <StatusNote
         tone="error"
         title={payCopy.t('Couldn’t load your balances')}
-        actions={
-          <Button
-            onClick={() => {
-              setAssets({ owner: null, value: 'loading' });
-              setAttempt((n) => n + 1);
-            }}
-          >
-            {payCopy.t('Retry')}
-          </Button>
-        }
+        actions={<Button onClick={() => setAttempt((n) => n + 1)}>{payCopy.t('Retry')}</Button>}
       />
     );
   if (!Array.isArray(loaded)) return <SpacesRefused code={loaded.refused} />;
