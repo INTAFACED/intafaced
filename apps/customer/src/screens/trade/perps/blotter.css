@@ -1,0 +1,78 @@
+/*
+ * The new perp desk's positions, orders and history tabs under the chart (the redesign's tables in Lime A):
+ * the tabs as a flat row with the chosen one underlined, sortable headers with their arrow, sides in the up and down
+ * colours, a cancelled order as an outlined chip, and an empty list as one icon, one sentence and one small key.
+ * Every colour is a role token; the desk's root re-values them to Lime A.
+ */
+
+/* Headers: small, quiet words; a sortable one is a key with its arrow, the sorted one in the first text colour. */
+.pd-blotter .lt-table thead th {
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-micro-size);
+  white-space: nowrap;
+}
+.pd-blotter .lt-table thead th[aria-sort='ascending'] .lt-sort,
+.pd-blotter .lt-table thead th[aria-sort='descending'] .lt-sort {
+  color: var(--lit-text-1);
+}
+.pd-blotter .lt-sort-mark {
+  inline-size: 0.6rem;
+  color: var(--lit-text-3);
+}
+
+/* The side in the market's colours, with its word (never colour alone). */
+.pd-blotter td[data-side='long'],
+.pd-blotter td[data-side='buy'] {
+  color: var(--lit-up-text);
+}
+.pd-blotter td[data-side='short'],
+.pd-blotter td[data-side='sell'] {
+  color: var(--lit-down-text);
+}
+
+/* A cancelled order: an outlined chip in the quiet text colour (colour stays for prices and sides); every other status
+   stays plain words. */
+.pd-blotter td[data-status='canceled'] > bdi {
+  display: inline-block;
+  padding-block: 0.05rem;
+  padding-inline: 0.5rem;
+  border: 1px solid var(--lit-line-strong);
+  border-radius: 999rem;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-micro-size);
+  line-height: var(--lit-type-micro-line);
+}
+
+/* A position's row actions wrap inside their cell, so on a phone's stacked rows none runs past the edge. */
+.pd-blotter td[data-cell='actions'] {
+  white-space: normal;
+}
+.pd-blotter td[data-cell='actions'] > bdi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* An empty list: one icon, one sentence and one small key, centred in the tab. */
+.pd-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding-block: 1.5rem 2rem;
+  padding-inline: 1.5rem;
+  text-align: center;
+}
+.pd-empty-icon {
+  inline-size: 1.6rem;
+  block-size: 1.6rem;
+  color: var(--lit-text-3);
+}
+.pd-empty-text {
+  max-inline-size: 16rem;
+  margin: 0;
+  color: var(--lit-text-3);
+  font-size: 0.929rem;
+}

@@ -3068,6 +3068,35 @@ a.lit-button {
 [data-lit-segmented='fit'] .lit-segmented button {
   flex: 0 0 auto;
 }
+/* A panel's own row of choices drawn as flat tabs (the perps desk's positions, orders and history): words on one line,
+   the chosen one in the first text colour over the accent's underline. Only the row that is the panel's own child. */
+[data-lit-segmented='tabs'] > .lit-segmented {
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-block-end: 1px solid var(--lit-grid-line);
+  border-radius: 0;
+  background: transparent;
+}
+[data-lit-segmented='tabs'] > .lit-segmented > button {
+  flex: 0 0 auto;
+  padding-block: 0.4rem;
+  padding-inline: 0.75rem;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--lit-text-3);
+  font-size: 0.857rem;
+  min-block-size: 0;
+  box-shadow: none;
+}
+[data-lit-segmented='tabs'] > .lit-segmented > button[aria-pressed='true'] {
+  background: transparent;
+  box-shadow: none;
+  border-block-end-color: var(--lit-accent-fill);
+  color: var(--lit-text-1);
+}
 /* Fields with their words beside the control: the words in a 9rem column, the control filling the rest, the hint under
    the words, an error across both. */
 [data-lit-fields='beside'] .lit-field-control {
