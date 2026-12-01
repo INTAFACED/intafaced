@@ -1,8 +1,8 @@
 import { useVenueRead } from './shared-read';
-import { createContext, useCallback, useContext, useRef, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { EmailProofNotice } from '../../account';
 import { Button, Tag } from '@intafaced/ui/lit';
-import { Checkbox, Table, type Column } from '@intafaced/ui/lit/templates';
+import { Checkbox, Table, sortRows, type Column, type SortState, type SortType } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
 import { WalletProvider, signWithSessionKey, useWallet } from '../../protocol';
 import {
@@ -463,7 +463,47 @@ export function BalancesPanel({ balances, test }: { balances: AsOf<VenueBalance[
   );
 }
 
+/**
+ * The new perp desk's look for a venue table (screens/trade/perps, design #11374): its headers sort the rows, and its
+ * own empty state stands in for the quiet line. Absent, the table is today's.
+ */
+export interface DeskTableLook {
+  empty: ReactNode;
+}
+
+/** A table's sortable columns, by column key: how each compares, and the value it compares. */
+export type DeskSortKeys<Row> = Readonly<Record<string, { type: SortType; value: (row: Row) => string | null }>>;
+
+/**
+ * Sorting for a desk table: off, the rows and columns as given; on, the rows in the header's order (money compared as
+ * decimals, never floats) and each listed column given its header button.
+ */
+export function useDeskSort<Row>(rows: readonly Row[], keys: DeskSortKeys<Row>, on: boolean) {
+  const [sort, setSort] = useState<SortState | null>(null);
+  const sorted = on
+    ? sortRows(
+        rows,
+        Object.entries(keys).map(([id, k]) => ({ id, sortType: k.type, value: k.value })),
+        sort,
+      )
+    : rows;
+  const columns = (cols: readonly Column<Row>[]): Column<Row>[] =>
+    cols.map((c) => (on && keys[c.key] ? { ...c, sortType: keys[c.key]!.type } : c));
+  return { rows: sorted, columns, sortProps: on ? { sort, onSort: setSort } : {} };
+}
+
 type FillTableRow = { kind: 'fill'; fill: VenueFill; ofOrder: string | null } | { kind: 'order'; group: VenueFillGroup; first: VenueFill };
+
+const fillOf = (r: FillTableRow): VenueFill => (r.kind === 'fill' ? r.fill : r.first);
+/** The fills table's sortable columns on the new perp desk. */
+const FILL_SORT: DeskSortKeys<FillTableRow> = {
+  time: { type: 'text', value: (r) => fillOf(r).filledAt },
+  market: { type: 'text', value: (r) => fillOf(r).symbol },
+  side: { type: 'text', value: (r) => fillOf(r).side },
+  price: { type: 'decimal', value: (r) => fillOf(r).price },
+  amount: { type: 'decimal', value: (r) => fillOf(r).amount },
+  realised: { type: 'decimal', value: (r) => fillOf(r).realisedPnl },
+};
 
 export function FillsTable({
   fills,
@@ -473,6 +513,7 @@ export function FillsTable({
   withTotal = false,
   orders,
   groupByOrder = false,
+  desk,
 }: {
   fills: AsOf<VenueFill[]> | null;
   test: boolean;
@@ -485,6 +526,8 @@ export function FillsTable({
   orders?: ReadonlyMap<string, VenueOrder>;
   /** When true, orders that filled in parts sit under one order header row with their fills grouped beneath (J-portfolio-03 #5). */
   groupByOrder?: boolean;
+  /** The new perp desk's look (never with `groupByOrder`, whose order rows a sort would split from their fills). */
+  desk?: DeskTableLook;
 }) {
   const { t } = venueCopy.useCopy();
   const asOfText = useAsOfText();
@@ -506,24 +549,31 @@ export function FillsTable({
         ];
       })
     : rows.map((fill): FillTableRow => ({ kind: 'fill', fill, ofOrder: null }));
+  const sorting = useDeskSort(tableRows, FILL_SORT, Boolean(desk) && !groupByOrder);
   return (
     <div data-testid="venue-fills">
       <TestMark test={test} />
       {tableRows.length === 0 ? (
-        <p className="lt-quiet">{t('No fills')}</p>
+        (desk?.empty ?? <p className="lt-quiet">{t('No fills')}</p>)
       ) : (
         <Table
           caption={t('Trade history')}
           dense
           scroll
-          columns={[
+          {...sorting.sortProps}
+          columns={sorting.columns([
             {
               key: 'time',
               label: t('Time'),
               cell: (r: FillTableRow) => asOfText(r.kind === 'fill' ? r.fill.filledAt : r.first.filledAt),
             },
             { key: 'market', label: t('Market'), cell: (r) => (r.kind === 'fill' ? r.fill.symbol : r.first.symbol) },
-            { key: 'side', label: t('Side'), cell: (r) => word(t, 'side', r.kind === 'fill' ? r.fill.side : r.first.side) },
+            {
+              key: 'side',
+              label: t('Side'),
+              cell: (r) => word(t, 'side', r.kind === 'fill' ? r.fill.side : r.first.side),
+              cellMarks: (r) => ({ 'data-side': r.kind === 'fill' ? r.fill.side : r.first.side }),
+            },
             ...(showType
               ? [
                   {
@@ -627,8 +677,8 @@ export function FillsTable({
                   } satisfies Column<FillTableRow>,
                 ]
               : []),
-          ]}
-          rows={tableRows}
+          ])}
+          rows={sorting.rows}
           rowKey={(r) => (r.kind === 'fill' ? r.fill.fillId : `order:${r.group.order}`)}
           rowMarks={(r) =>
             r.kind === 'fill'
@@ -667,6 +717,17 @@ function VenueFeeCell({ amount }: { amount: string }) {
   return <>{amount}</>;
 }
 
+/** The orders table's sortable columns on the new perp desk. */
+const ORDER_SORT: DeskSortKeys<VenueOrder> = {
+  market: { type: 'text', value: (o) => o.symbol },
+  side: { type: 'text', value: (o) => o.side },
+  type: { type: 'text', value: (o) => o.type },
+  price: { type: 'decimal', value: (o) => o.price },
+  amount: { type: 'decimal', value: (o) => o.amount },
+  filled: { type: 'decimal', value: (o) => o.filled },
+  status: { type: 'text', value: (o) => o.status },
+};
+
 /**
  * The open orders the venue lists, and the orders this page cancelled (read back by client id), each with Cancel. A
  * repeated cancel uses the same key, so it is the same action and reports the venue's first answer. An order this page
@@ -681,6 +742,7 @@ export function OrdersTable({
   tagOf,
   onEdit,
   select,
+  desk,
 }: {
   orders: AsOf<VenueOrder[]> | null;
   test: boolean;
@@ -693,23 +755,27 @@ export function OrdersTable({
   onEdit?: (order: VenueOrder) => void;
   /** Given, the table has a Select column for a batch cancel (J-cex-spot-05 #6), by client id. */
   select?: { selected: ReadonlySet<string>; onToggle: (clientOrderId: string) => void; label: (id: string) => string; header: string };
+  /** The new perp desk's look. */
+  desk?: DeskTableLook;
 }) {
   const { t } = venueCopy.useCopy();
   const open = orders?.value ?? [];
   const listed = (o: VenueOrder, rows: VenueOrder[]) => rows.some((r) => r.venueClientOrderId === o.venueClientOrderId);
   const rows = [...open, ...cancelled.filter((c) => !listed(c, open))];
   rows.push(...filled.filter((f) => f.status === 'filled' && !listed(f, rows)));
+  const sorting = useDeskSort(rows, ORDER_SORT, Boolean(desk));
   return (
     <div data-testid="venue-open-orders">
       <TestMark test={test} />
       {rows.length === 0 ? (
-        <p className="lt-quiet">{t('No open orders')}</p>
+        (desk?.empty ?? <p className="lt-quiet">{t('No open orders')}</p>)
       ) : (
         <Table
           caption={t('Open orders')}
           dense
           scroll
-          columns={[
+          {...sorting.sortProps}
+          columns={sorting.columns([
             ...(select
               ? [
                   {
@@ -739,7 +805,12 @@ export function OrdersTable({
                   o.symbol
                 ),
             },
-            { key: 'side', label: t('Side'), cell: (o) => word(t, 'side', o.side) },
+            {
+              key: 'side',
+              label: t('Side'),
+              cell: (o) => word(t, 'side', o.side),
+              cellMarks: (o) => ({ 'data-side': o.side }),
+            },
             { key: 'type', label: t('Type'), cell: (o) => word(t, 'type', o.type) },
             {
               key: 'tif',
@@ -775,7 +846,13 @@ export function OrdersTable({
               cell: (o) => `${displayAmount(o.locked)} ${o.lockedAsset}`,
               cellMarks: () => ({ 'data-cell': 'locked' }),
             },
-            { key: 'status', label: t('Status'), cell: (o) => word(t, 'status', o.status), cellMarks: () => ({ 'data-cell': 'status' }) },
+            {
+              key: 'status',
+              label: t('Status'),
+              // The status in its own span, so the new perp desk can draw a cancelled one as an outlined chip.
+              cell: (o) => <span data-status={o.status}>{word(t, 'status', o.status)}</span>,
+              cellMarks: () => ({ 'data-cell': 'status' }),
+            },
             ...(tagOf
               ? [
                   {
@@ -806,8 +883,8 @@ export function OrdersTable({
                 </>
               ),
             },
-          ]}
-          rows={rows}
+          ])}
+          rows={sorting.rows}
           rowKey={(o) => o.venueClientOrderId ?? o.venueOrderId ?? `${o.symbol}:${o.price}`}
           rowMarks={(o) => ({ 'data-client-order-id': o.venueClientOrderId ?? '' })}
         />
