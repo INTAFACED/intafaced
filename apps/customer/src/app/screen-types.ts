@@ -12,6 +12,7 @@ export type ScreenId =
   | 'trade/terminal'
   | 'trade/otc'
   | 'trade/futures'
+  | 'trade/perps'
   | 'trade/margin'
   | 'charts'
   | 'pay'
