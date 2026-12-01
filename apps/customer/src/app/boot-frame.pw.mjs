@@ -16,12 +16,12 @@ const BLOCKS = [
   ['figure', '.bf-total > *', '[data-testid="home-total"] > *'],
   ['figure bar', '.bf-total .lt-ghost-item', '[data-testid="home-total"] .lt-ghost-item'],
   ['change', '.bf-change > *', '[data-testid="home-change"] > *'],
-  ['ranges', '.bf-ranges', '.hm-hero .lt-segmented'],
+  ['ranges', '.bf-ranges', '.hm-hero .lit-segmented'],
   ['chart', '.hm-chart', '.hm-chart'],
   ['keys tray', '.bf-keys', '[data-testid="home-actions"]'],
   ['key', '.bf-keys .lt-ghost-item', '[data-testid="home-actions"] .lt-ghost-item', true],
   // the markets panel's head: its title is for screen readers only, so the view switch is what it draws
-  ['markets view', '.bf-markets-view', '.hm-markets > .lt-panel-head .lt-segmented'],
+  ['markets view', '.bf-markets-view', '.hm-markets > .lt-panel-head .lit-segmented'],
   // the rail's sections, each one's visible title and its loading bars (the frame draws no words, so a title is a bar)
   ['side section', '.bf-side > .hm-rail-sec', '[data-testid="home-side"] > .hm-rail-sec', true],
   ['side head', '.bf-side-head', '[data-testid="home-side"] > .hm-rail-sec h2:not([data-sr-only])', true],

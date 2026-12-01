@@ -334,7 +334,7 @@ export const components = {
   RoomBar:
     "(B2) A room's own bar (an asset's name, price and sections), drawn first by the frame and staying under the top bar's measured bottom edge as the page scrolls",
   Disclosure: '(B2) Sections that fold: a heading button each, the open body a region named by it',
-  Checkbox: '(B2) A tick with its words on one row',
+  Checkbox: 'A tick with its words on one row, the one tick box of the kit',
   LineChart: '(B2) Price or value over time',
   AreaChart: '(B2) Value over time with a lit fill',
   Sparkline: '(B2) A small trend line for a card or a row, named for a screen reader; nothing from fewer than two points',

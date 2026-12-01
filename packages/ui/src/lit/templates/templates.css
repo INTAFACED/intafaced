@@ -442,14 +442,19 @@
   counter-reset: step;
 }
 
+/* The new look's measure (redesign, 1 Dec): a 2px bar per step over its name, the current step's bar and name in the
+   text colour, semibold. */
 .lt-stepper li {
   flex: 1;
   min-inline-size: 0;
-  border-block-start: 0.1875rem solid var(--lit-line-strong);
-  padding-block-start: calc(var(--lit-gap-item) / 2);
+  border-block-start: 2px solid var(--lit-line-strong);
+  padding-block-start: var(--if-space-2);
   color: var(--lit-text-3);
   font-size: var(--lit-type-label-size);
   overflow-wrap: anywhere;
+  transition:
+    border-color var(--lit-t-quick) var(--lit-ease),
+    color var(--lit-t-quick) var(--lit-ease);
 }
 
 .lt-stepper li[data-step='done'] {
@@ -458,7 +463,7 @@
 }
 
 .lt-stepper li[data-step='current'] {
-  border-color: var(--lit-accent);
+  border-color: var(--lit-text-1);
   color: var(--lit-text-1);
   font-weight: 600;
 }
@@ -769,7 +774,9 @@
   font-size: var(--lit-type-micro-size);
 }
 
-/* ---- buttons (stand-ins until the component sheet lands; same roles) ---- */
+/* ---- buttons (the templates' own; the kit's Button draws the same look in components.css) ----
+   The new look's control measure (redesign, 1 Dec): 4px corners, semibold words, a 1px edge on the secondary and
+   equal buttons, and a hover lift over the quick duration (0ms under reduced motion). */
 
 .lt-button {
   display: inline-flex;
@@ -777,13 +784,17 @@
   justify-content: center;
   min-block-size: max(2.75rem, var(--lit-control-h, 2.75rem));
   padding-inline: var(--lit-pad-panel);
-  border-radius: 999px; /* look-drift-allow: a full pill at any height; no radius role is fully round */
+  border-radius: var(--if-r-xs);
   border: 1px solid transparent;
   font: inherit;
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
-  transition: transform var(--lit-t-quick) var(--lit-ease);
+  transition:
+    transform var(--lit-t-quick) var(--lit-ease),
+    background-color var(--lit-t-quick) var(--lit-ease),
+    border-color var(--lit-t-quick) var(--lit-ease),
+    color var(--lit-t-quick) var(--lit-ease);
 }
 
 .lt-button-primary {
@@ -798,6 +809,15 @@
   color: var(--lit-secondary-fg);
   box-shadow: var(--lit-secondary-shadow);
   border-color: var(--lit-line-strong);
+}
+
+.lt-button-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--lit-primary-bg) 88%, var(--lit-text-1));
+}
+
+:is(.lt-button-secondary, .lt-button-equal):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--lit-text-1) 8%, var(--lit-secondary-bg));
+  border-color: var(--if-line-stronger);
 }
 
 .lt-button:focus-visible,
@@ -1484,7 +1504,9 @@ button.lt-tab:focus-visible {
   outline-offset: 2px;
 }
 
-/* ---- select: a button that opens a list ---- */
+/* ---- select: a button that opens a list ----
+   The trigger is the new look's field box (redesign, 1 Dec), the same as the native select's in a field: 6px corners on
+   the raised fill, a clear edge that lifts on hover and draws the stronger line while the list is open. */
 .lt-select {
   position: relative;
   min-inline-size: 0;
@@ -1498,13 +1520,24 @@ button.lt-tab:focus-visible {
   inline-size: 100%;
   min-block-size: var(--lit-control-h);
   padding-inline: var(--lit-gap-item);
-  border: 1px solid var(--lit-line-strong);
-  border-radius: var(--lit-radius-control);
+  border: 1px solid transparent;
+  border-radius: calc(var(--if-r-xs) + var(--if-r-2xs));
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
   font: inherit;
   text-align: start;
   cursor: pointer;
+  transition:
+    background-color var(--lit-t-quick) var(--lit-ease),
+    border-color var(--lit-t-quick) var(--lit-ease);
+}
+
+.lt-select-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--lit-text-1) 5%, var(--lit-solid-bg-raised));
+}
+
+.lt-select-button[aria-expanded='true'] {
+  border-color: var(--if-line-stronger);
 }
 
 .lt-select-button:focus-visible {
@@ -1537,17 +1570,22 @@ button.lt-tab:focus-visible {
   max-block-size: 16rem;
   overflow-y: auto;
   border: 1px solid var(--lit-line-strong);
-  border-radius: var(--lit-radius-control);
+  border-radius: var(--if-r-sm);
   background: var(--lit-solid-bg-raised);
-  box-shadow: var(--lit-solid-shadow);
+  box-shadow: var(--lit-glass-shadow);
 }
 
 .lt-select-list [role='option'] {
   padding-block: 0.5rem;
   padding-inline: var(--lit-gap-item);
-  border-radius: calc(var(--lit-radius-control) - 0.25rem);
+  border-radius: var(--if-r-xs);
   color: var(--lit-text-2);
   cursor: pointer;
+}
+
+.lt-select-list [role='option'][aria-disabled='true'] {
+  color: var(--lit-text-disabled);
+  cursor: not-allowed;
 }
 
 .lt-select-list [role='option'][aria-selected='true'] {
@@ -1556,7 +1594,7 @@ button.lt-tab:focus-visible {
 }
 
 .lt-select-list [role='option'][data-active] {
-  background: var(--lit-solid-bg);
+  background: color-mix(in srgb, var(--lit-text-1) 8%, transparent);
   color: var(--lit-text-1);
 }
 
@@ -2413,50 +2451,14 @@ button.lt-tab:focus-visible {
   text-align: right; /* look-drift-allow: the page's start in RTL; plaintext would resolve start from the words */
 }
 
-/* ---- segmented switch (Buy or Sell) ---- */
-
-/* A segmented control sets its own type, so it reads the same in a panel's title slot as anywhere else (the landing's
-   board tabs grew to the 20px heading when headings did). */
-.lt-segmented {
-  display: flex;
-  font-size: var(--lit-type-body-size);
-  line-height: var(--lit-type-body-line);
-  font-weight: var(--lit-type-body-weight);
-  letter-spacing: normal;
-  padding: 0.25rem;
-  gap: 0.25rem;
-  border: 1px solid var(--lit-line);
-  border-radius: var(--lit-radius-control);
-  background: var(--lit-solid-bg-raised);
-}
-
-.lt-segment {
-  flex: 1 1 0;
-  min-block-size: var(--lit-control-h);
-  border: 1px solid transparent;
-  border-radius: calc(var(--lit-radius-control) - 0.25rem);
-  background: none;
-  color: var(--lit-text-2);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.lt-segment[aria-checked='true'] {
-  background: var(--lit-secondary-bg);
-  color: var(--lit-text-1);
-  border-color: var(--lit-line-strong);
-}
-
-.lt-segment:focus-visible {
-  outline: 2px solid var(--lit-focus);
-  outline-offset: 2px;
-}
+/* ---- fields: the new look's field box (redesign, 1 Dec) ----
+   A field's words in regular weight over its box; the box has 6px corners on the raised fill behind a 1px edge that is
+   clear at rest, lifts on hover and draws the stronger line in focus (the keyboard ring stays the focus rule's). */
 
 .lt-field {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--if-space-2);
   min-inline-size: 0;
 }
 
@@ -2475,17 +2477,37 @@ button.lt-tab:focus-visible {
   min-inline-size: 0;
   min-block-size: var(--lit-control-h);
   padding-inline: var(--lit-gap-item);
-  border: 1px solid var(--lit-line-strong);
-  border-radius: var(--lit-radius-control);
+  border: 1px solid transparent;
+  border-radius: calc(var(--if-r-xs) + var(--if-r-2xs));
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
   font: inherit;
+  transition:
+    background-color var(--lit-t-quick) var(--lit-ease),
+    border-color var(--lit-t-quick) var(--lit-ease);
 }
 
-/* A box of several lines keeps the tile's corners: the control's pill radius turns a tall box into an oval. */
+.lt-field :is(input:not([type='checkbox'], [type='radio'], [type='file']), select, textarea):hover:not(:disabled, :read-only) {
+  background: color-mix(in srgb, var(--lit-text-1) 5%, var(--lit-solid-bg-raised));
+}
+
+/* A select is never read-only to :read-only, so its own hover. */
+.lt-field select:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--lit-text-1) 5%, var(--lit-solid-bg-raised));
+}
+
+.lt-field :is(input:not([type='checkbox'], [type='radio'], [type='file']), select, textarea):focus {
+  border-color: var(--if-line-stronger);
+}
+
+.lt-field :is(input:not([type='checkbox'], [type='radio'], [type='file']), select, textarea):disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* A box of several lines. */
 .lt-field textarea {
   padding-block: 0.5rem;
-  border-radius: var(--lit-radius-tile);
 }
 
 .lt-field :is(input, select, textarea):focus-visible {
@@ -2493,7 +2515,8 @@ button.lt-tab:focus-visible {
   outline-offset: 2px;
 }
 
-.lt-field [aria-invalid='true'] {
+.lt-field [aria-invalid='true'],
+.lt-field [aria-invalid='true']:focus {
   border-color: var(--lit-down);
 }
 
@@ -2526,30 +2549,40 @@ button.lt-tab:focus-visible {
   display: inline-grid;
   place-content: center;
   flex: none;
-  inline-size: 1.125rem;
-  block-size: 1.125rem;
+  inline-size: var(--if-space-4);
+  block-size: var(--if-space-4);
   margin: 0;
-  border: 1px solid var(--lit-line-strong);
-  border-radius: 0.3125rem;
+  border: 1px solid var(--if-line-stronger);
+  border-radius: var(--if-r-xs);
   background: var(--lit-solid-bg-raised);
   vertical-align: middle;
   cursor: pointer;
+  transition: border-color var(--lit-t-quick) var(--lit-ease);
+}
+
+/* The new look's tick box and round button (redesign, 1 Dec): 16px, the box with 4px corners; the edge lifts on
+   hover; chosen, the box keeps its dark fill and draws its tick or dot in the text colour inside a text-coloured edge
+   (never lime: lime is the screen's one main action). */
+:where([data-look='lit']) :where(.if-app, [data-slot]) input:is([type='checkbox'], [type='radio']):hover:not(:disabled) {
+  border-color: var(--lit-control-rim);
 }
 
 :where([data-look='lit']) :where(.if-app, [data-slot]) input[type='radio'] {
+  border-width: 1.5px;
   border-radius: 50%;
+  background: none;
 }
 
 :where([data-look='lit']) :where(.if-app, [data-slot]) input:is([type='checkbox'], [type='radio']):is(:checked, :indeterminate) {
-  border-color: transparent;
-  background: var(--lit-accent);
+  border-color: var(--lit-text-1);
+  background: var(--lit-page);
 }
 
 :where([data-look='lit']) :where(.if-app, [data-slot]) input:is([type='checkbox'], [type='radio'])::before {
   content: '';
-  inline-size: 0.625rem;
-  block-size: 0.625rem;
-  background: var(--lit-on-accent);
+  inline-size: var(--if-space-2-5);
+  block-size: var(--if-space-2-5);
+  background: var(--lit-text-1);
   transform: scale(0);
 }
 
@@ -2564,8 +2597,8 @@ button.lt-tab:focus-visible {
 }
 
 :where([data-look='lit']) :where(.if-app, [data-slot]) input[type='radio']::before {
-  inline-size: 0.5rem;
-  block-size: 0.5rem;
+  inline-size: var(--if-space-1-5);
+  block-size: var(--if-space-1-5);
   border-radius: 50%;
 }
 
@@ -3276,26 +3309,49 @@ button.lt-tab:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
+  inline-size: var(--if-space-7);
+  block-size: var(--if-space-7);
   padding: 0;
   border: 0;
+  border-radius: var(--if-r-xs);
   background: none;
   color: var(--lit-text-2);
   cursor: pointer;
+  transition:
+    background-color var(--lit-t-quick) var(--lit-ease),
+    color var(--lit-t-quick) var(--lit-ease);
+}
+
+.lt-field-steps > button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--lit-text-1) 8%, transparent);
+  color: var(--lit-text-1);
+}
+
+.lt-field-steps > button:disabled {
+  color: var(--lit-text-disabled);
+  cursor: not-allowed;
 }
 
 .lt-field-key {
   flex: none;
-  min-block-size: 24px; /* look-drift-allow: WCAG 2.5.8 counts 24 CSS pixels; a rem is smaller at the root here */
+  min-block-size: var(--if-space-6);
   padding-inline: 0.625rem;
-  border: 0;
-  border-radius: var(--lit-radius-key);
-  background: var(--lit-solid-bg-sunken);
+  border: 1px solid var(--lit-line-strong);
+  border-radius: var(--if-r-xs);
+  background: none;
   color: var(--lit-text-2);
   font: inherit;
   font-size: var(--lit-type-micro-size);
+  font-weight: 600;
   cursor: pointer;
+  transition:
+    border-color var(--lit-t-quick) var(--lit-ease),
+    color var(--lit-t-quick) var(--lit-ease);
+}
+
+.lt-field-key:hover:not(:disabled) {
+  border-color: var(--if-line-stronger);
+  color: var(--lit-text-1);
 }
 
 .lt-field-key:disabled {

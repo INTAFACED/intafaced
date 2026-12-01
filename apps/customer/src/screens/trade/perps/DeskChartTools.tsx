@@ -18,7 +18,8 @@ import { templatesCopy } from '../../charts/templates-copy';
 import type { ChartInterval } from '../chart/candles';
 import type { DeskMarket } from '../desk/market';
 import { perpsChartCopy } from './chart-copy';
-import { comparisonsOf, drawingsOf, useDeskChartRecord, withComparisons, withDrawings } from './desk-chart-record';
+import { comparisonsOf, drawingsOf, withComparisons, withDrawings } from './desk-chart-record';
+import { useDeskSettingsRecord } from './desk-settings';
 
 /** The perp desk's chart parts: the workbench's studies, drawings and templates, on candles (charts-desk-embed-feed-ops-018). */
 export const PERP_DESK = FEATURESETS['perp-desk'];
@@ -60,7 +61,7 @@ export function DeskChartTools({
   const { t: tt } = templatesCopy.useCopy();
   const { userId } = useSession();
   const symbol = market.symbol;
-  const { record, change } = useDeskChartRecord();
+  const { record, change } = useDeskSettingsRecord();
   const owner = useChartOwnerCounts();
   const drawingCap = ownerValue(owner, 'drawingCap');
   const brushCap = ownerValue(owner, 'brushPointCap');

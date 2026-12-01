@@ -1,10 +1,11 @@
 import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
-import { Bell, BellPlus, Maximize, Minimize, Settings, UserRound } from 'lucide-react';
+import { Bell, BellPlus, Maximize, Minimize, UserRound } from 'lucide-react';
 import { Button, ButtonLink, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
 import { RoomFrame, Tabs } from '@intafaced/ui/lit/templates';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { perpsCopy } from './copy';
+import { DeskSettingsKey } from './DeskSettings';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { Panel } from './Panel';
 import { PerpsChart } from './PerpsChart';
@@ -42,7 +43,7 @@ export function PerpsFrame(parts: DeskParts) {
       mode="pro"
       title={t('Perpetuals')}
       state={{ kind: 'ready' }}
-      bar={<TopBar parts={parts} alertsOpen={alertsOpen} toggleAlerts={() => setAlertsOpen((open) => !open)} />}
+      bar={<TopBar parts={parts} alertsOpen={alertsOpen} toggleAlerts={() => setAlertsOpen((open) => !open)} layer={layer} />}
     >
       <div className="pd-room" ref={fit}>
         <DeskAlerts
@@ -189,10 +190,19 @@ function Border({
 
 /**
  * The desk's top bar: the layout tabs (one preset today), the market status in the middle, and at the right the alerts
- * panel's bell,
- * the settings, full screen and the account.
+ * panel's bell, the settings key (its menu and dialog, DeskSettings.tsx), full screen and the account.
  */
-function TopBar({ parts, alertsOpen, toggleAlerts }: { parts: DeskParts; alertsOpen: boolean; toggleAlerts: () => void }) {
+function TopBar({
+  parts,
+  alertsOpen,
+  toggleAlerts,
+  layer,
+}: {
+  parts: DeskParts;
+  alertsOpen: boolean;
+  toggleAlerts: () => void;
+  layer: React.RefObject<HTMLDivElement | null>;
+}) {
   const { t } = perpsCopy.useCopy();
   const full = useSyncExternalStore(onFullscreen, isFullscreen, () => false);
   const toggle = useCallback(() => {
@@ -220,9 +230,7 @@ function TopBar({ parts, alertsOpen, toggleAlerts }: { parts: DeskParts; alertsO
         >
           <Bell aria-hidden="true" />
         </Button>
-        <ButtonLink tone="quiet" size="sm" href="/view" aria-label={t('Settings')} title={t('Settings')}>
-          <Settings aria-hidden="true" />
-        </ButtonLink>
+        <DeskSettingsKey container={layer} />
         <Button
           tone="quiet"
           size="sm"

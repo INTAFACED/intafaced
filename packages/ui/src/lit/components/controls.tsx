@@ -1,6 +1,6 @@
 /**
- * Volt overlay parts a desk needs: a menu and a headline figure with its freshness (a decimal box, the checkbox and the
- * modal dialog are `DecimalInput`, `Checkbox` and `Sheet` in `./b2-basics.tsx`; a text field is `Field`, in
+ * Volt overlay parts a desk needs: a menu and a headline figure with its freshness (a decimal box and the modal dialog
+ * are `DecimalInput` and `Sheet` in `./b2-basics.tsx`; a text field is `Field` and the checkbox `Checkbox`, in
  * `./index.tsx`). Behaviour is the old kit's (Base UI for focus and Escape); the look is only `--lit-*` roles, in
  * `./components.css` (`lt-menu`).
  */
@@ -15,8 +15,30 @@ export interface MenuItemSpec {
   /** Its words; a refused item may add its reason on a second line. */
   label: React.ReactNode;
   disabled?: boolean;
-  onSelect: () => void;
+  /** Called when the item is chosen; an on/off item (`checked` set) is passed its new state. */
+  onSelect: (checked?: boolean) => void;
   testId?: string;
+  /** A small mark before the words. */
+  icon?: React.ReactNode;
+  /** Quiet words at the item's end (its key). */
+  hint?: React.ReactNode;
+  /** An on/off item (role menuitemcheckbox) drawn with a switch at its end; the menu stays open when it is flipped. */
+  checked?: boolean;
+}
+
+function itemBody(item: MenuItemSpec) {
+  return (
+    <>
+      {item.icon ? (
+        <span className="lt-menu-icon" aria-hidden="true">
+          {item.icon}
+        </span>
+      ) : null}
+      <span className="lt-menu-words">{item.label}</span>
+      {item.hint ? <span className="lt-menu-hint">{item.hint}</span> : null}
+      {item.checked !== undefined ? <span className="lit-switch lt-menu-switch" aria-hidden="true" data-on={item.checked} /> : null}
+    </>
+  );
 }
 
 /**
@@ -68,17 +90,30 @@ export function Menu({
                 {note}
               </p>
             ) : null}
-            {items.map((item) => (
-              <MenuPrimitive.Item
-                key={item.key}
-                className="lt-menu-item"
-                disabled={item.disabled}
-                onClick={item.onSelect}
-                data-testid={item.testId}
-              >
-                {item.label}
-              </MenuPrimitive.Item>
-            ))}
+            {items.map((item) =>
+              item.checked !== undefined ? (
+                <MenuPrimitive.CheckboxItem
+                  key={item.key}
+                  className="lt-menu-item"
+                  disabled={item.disabled}
+                  checked={item.checked}
+                  onCheckedChange={(next) => item.onSelect(next)}
+                  data-testid={item.testId}
+                >
+                  {itemBody(item)}
+                </MenuPrimitive.CheckboxItem>
+              ) : (
+                <MenuPrimitive.Item
+                  key={item.key}
+                  className="lt-menu-item"
+                  disabled={item.disabled}
+                  onClick={() => item.onSelect()}
+                  data-testid={item.testId}
+                >
+                  {item.icon || item.hint ? itemBody(item) : item.label}
+                </MenuPrimitive.Item>
+              ),
+            )}
           </MenuPrimitive.Popup>
         </MenuPrimitive.Positioner>
       </MenuPrimitive.Portal>

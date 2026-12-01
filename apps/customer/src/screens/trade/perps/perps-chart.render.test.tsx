@@ -9,6 +9,7 @@ import { BOOK_ROW } from '../../../../../../tooling/ci/desk-perf/desk-perf.mjs';
 import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { PerpsChart } from './PerpsChart';
+import { DeskSettingsProvider } from './desk-settings';
 import { FEATURESETS, describeFeatureset } from '../../charts/featureset';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -157,14 +158,16 @@ const draw = (l: DeskParts['chartLayers']) =>
   act(() =>
     root.render(
       <div data-palette="lime-a">
-        <PerpsChart
-          market={BTC}
-          test
-          venueName="TEST Venue"
-          layers={l}
-          head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
-          alertKey={null}
-        />
+        <DeskSettingsProvider value={{ record: { status: 'signed-out' }, change: vi.fn() }}>
+          <PerpsChart
+            market={BTC}
+            test
+            venueName="TEST Venue"
+            layers={l}
+            head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+            alertKey={null}
+          />
+        </DeskSettingsProvider>
       </div>,
     ),
   );
