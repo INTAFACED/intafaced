@@ -6,6 +6,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   DESK_GRID_COLUMNS,
+  DESK_PERP_PRESET_IDS,
+  DESK_PERP_PRESETS,
+  DESK_PERP_ROWS,
+  deskLayoutSchema,
+  deskWorkspaceV1Schema,
   DESK_PANELS_HARD_MAX,
   defaultLayoutFor,
   deskLayoutsValueSchema,
@@ -166,5 +171,42 @@ describe("today's layouts", () => {
     const v2 = readDeskWorkspace(V1_CLASSIC);
     const stacked = { ...v2, panels: v2.panels.map((panel, i) => (i === 2 ? { ...panel, grid: { ...panel.grid, y: 20 } } : panel)) };
     expect(legacyDeskOf(stacked)).toBeNull();
+  });
+});
+
+describe("the perp desk's three presets", () => {
+  it('each round-trips through a saved layout and JSON unchanged, read as v2 as it is, with no v1 form', () => {
+    expect(DESK_PERP_PRESET_IDS).toEqual(['trade', 'chart-focus', 'two-charts']);
+    for (const id of DESK_PERP_PRESET_IDS) {
+      const desk = DESK_PERP_PRESETS[id];
+      expect(desk.preset).toBe(id);
+      const layout = { id, name: id, symbol: 'BTC-PERP', interval: '1h', desk, savedAt: SAVED_AT };
+      const back = deskLayoutSchema.parse(JSON.parse(JSON.stringify(deskLayoutSchema.parse(layout))));
+      expect(back).toEqual(layout);
+      expect(readDeskWorkspace(back.desk)).toEqual(desk);
+      expect(legacyDeskOf(back.desk)).toBeNull();
+    }
+  });
+
+  it('each tiles the 24 columns and its rows with no gap and no overlap, every panel linked', () => {
+    for (const id of DESK_PERP_PRESET_IDS) {
+      const desk = DESK_PERP_PRESETS[id];
+      const cells = new Map<string, string>();
+      for (const panel of desk.panels)
+        for (let x = panel.grid.x; x < panel.grid.x + panel.grid.w; x += 1)
+          for (let y = panel.grid.y; y < panel.grid.y + panel.grid.h; y += 1) cells.set(`${x}:${y}`, panel.id);
+      expect(cells.size, id).toBe(DESK_GRID_COLUMNS * DESK_PERP_ROWS);
+      expect(Object.keys(desk.links?.members ?? {}).sort(), id).toEqual(desk.panels.map((p) => p.id).sort());
+      expect(
+        desk.panels.filter((p) => p.type === 'order-entry'),
+        id,
+      ).toHaveLength(1);
+    }
+  });
+
+  it("a v1 desk may still name only the spot desk's two presets", () => {
+    const v1 = { v: 1, order: ['markets', 'chart'], widths: { markets: 13.5 } };
+    expect(deskWorkspaceV1Schema.safeParse({ ...v1, preset: 'classic' }).success).toBe(true);
+    expect(deskWorkspaceV1Schema.safeParse({ ...v1, preset: 'trade' }).success).toBe(false);
   });
 });
