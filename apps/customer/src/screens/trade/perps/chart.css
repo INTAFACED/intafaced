@@ -21,12 +21,17 @@
 }
 
 /* The head: the last price and the change beside the market, the tools pushed to its end. */
+/* The head wraps rather than run past a narrow panel: large text on a phone puts the tools on a second row. */
+[data-testid='perps-chart'] > .pd-panel-head {
+  flex-wrap: wrap;
+  padding-block: 0.15rem;
+}
 .pdc-figures {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 0.6rem;
+  gap: 0.2rem 0.6rem;
   min-inline-size: 0;
-  white-space: nowrap;
 }
 .pdc-price {
   color: var(--lit-text-1);
@@ -37,6 +42,7 @@
 }
 .pdc-tools {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.05rem;
   margin-inline-start: auto;
@@ -80,6 +86,7 @@
 }
 /* The OHLC readout, small and quiet at the plot's top start, colour only on the change. */
 .pdc-body [data-testid='pc-legend'] {
+  flex-wrap: wrap;
   gap: 0.6rem;
   padding-block: 0.25rem;
   padding-inline: 0.75rem;
