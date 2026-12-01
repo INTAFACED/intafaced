@@ -413,6 +413,7 @@ function Contracts({
         <Blotter
           status={status}
           market={market}
+          perps={perps}
           owner={owner}
           account={account}
           run={run}
