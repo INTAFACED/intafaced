@@ -101,6 +101,8 @@
   --lit-gap-item: var(--if-space-3);
   --lit-pad-panel: var(--if-space-4);
   --lit-row-h: var(--if-row-h);
+  --lit-table-row-h: var(--if-table-row-h);
+  --lit-table-head-h: var(--if-table-head-h);
   --lit-control-h: var(--if-ctl-h);
   --lit-legal-band-min-h: 44px;
   --lit-topbar-h: var(--if-topbar-h);
@@ -235,6 +237,8 @@
   --lit-gap-item: 12px;
   --lit-pad-panel: 20px;
   --lit-row-h: 60px;
+  --lit-table-row-h: 40px;
+  --lit-table-head-h: 30px;
   --lit-control-h: 48px;
   --lit-legal-band-min-h: 44px;
   --lit-topbar-h: 56px;
