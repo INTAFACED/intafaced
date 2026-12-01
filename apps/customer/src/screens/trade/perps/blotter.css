@@ -126,6 +126,10 @@
   .pd-blotter .lt-table-scroll .lt-table-dense td {
     vertical-align: top;
   }
+  /* A two-line header keeps clear of the header row's rule beneath it. */
+  .pd-blotter [data-testid='venue-positions'] .lt-table th {
+    padding-block: 0.125rem;
+  }
 }
 
 /* The positions' cells take a quarter-rem each side, the markets column's spacing (issue 12263), so with the chart and
