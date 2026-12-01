@@ -7,7 +7,7 @@ import '../../../../app/lit-look-styles';
 import './harness-tokens.css';
 import { StrictMode, type MouseEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { TooltipProvider } from '@intafaced/ui';
+import { TooltipProvider } from '@intafaced/ui/lit';
 import { SessionProvider } from '../../../session';
 import { navigate, useLocation } from '../../../../app/location';
 import More from '../index';

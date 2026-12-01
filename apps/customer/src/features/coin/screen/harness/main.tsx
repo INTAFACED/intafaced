@@ -9,7 +9,7 @@ import '../../../../app/lit-look-styles';
 import './harness-tokens.css';
 import { StrictMode, useSyncExternalStore, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui';
+import { HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui/lit';
 import { SessionProvider, useSession } from '../../../session';
 import { usePreferences } from '../../../../shared/preferences';
 import { useHarnessSignIn } from '../../../../shared/harness-sign-in';
@@ -38,7 +38,7 @@ function Page() {
   return (
     <HideBalancesProvider hidden={hideBalances}>
       <TooltipProvider>
-        <ToastProvider>
+        <ToastProvider closeLabel="Dismiss">
           <div className="if-app">
             <TopBar door="Trade" path={path} onSignOut={() => undefined} />
             <main id="main">

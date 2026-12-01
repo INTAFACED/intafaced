@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { SegmentedControl } from '@intafaced/ui';
+import { Segmented } from '@intafaced/ui/lit';
 import { IDENTITY_ME } from '@intafaced/contracts/identity-handles';
 import { handleNamed } from '../data/identity';
 import { useAccountViewStatus } from '../features/account/ViewSync';
@@ -136,12 +136,11 @@ function ModeRow() {
   return (
     <li className="tb-account-mode min-[1000px]:hidden">
       <span className="tb-account-mode__label">{tp('Switch name')}</span>
-      <SegmentedControl
-        size={28}
-        aria-label={tp('Switch name')}
+      <Segmented
+        label={tp('Switch name')}
         value={layoutMode}
-        onValueChange={(value) => savePreferences({ layoutMode: value === 'pro' ? 'pro' : 'simple' })}
-        items={[
+        onChange={(value) => savePreferences({ layoutMode: value })}
+        options={[
           { value: 'simple', label: t('Simple') },
           { value: 'pro', label: t('Pro') },
         ]}
