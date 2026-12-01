@@ -233,6 +233,7 @@ async function trial(browser, origin, { plant = false } = {}) {
     await page.getByTestId('venue-positions').waitFor({ state: 'visible', timeout: 15_000 });
 
     await page.evaluate((speed) => (window.__deskPerf.speed = speed), SPEED);
+    // oxlint-disable-next-line garden/no-wait-for-timeout -- the warm-up is a span of time: the faster reads reach their pace
     await page.waitForTimeout(WARM_MS);
     const from = await page.evaluate(() => {
       const perf = window.__deskPerf;
@@ -245,6 +246,7 @@ async function trial(browser, origin, { plant = false } = {}) {
       requestAnimationFrame(tick);
       return performance.now();
     });
+    // oxlint-disable-next-line garden/no-wait-for-timeout -- the measure is the frames and long tasks of this fixed span
     await page.waitForTimeout(BUSY_MS);
     const seen = await page.evaluate((from) => {
       const perf = window.__deskPerf;
