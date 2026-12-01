@@ -126,8 +126,7 @@
     align-items: center;
     gap: 0.125rem;
   }
-  .cw-chips button,
-  .cw-more {
+  .cw-chips button {
     block-size: 1.75rem;
     padding-block: 0;
     padding-inline: 0.5rem;
@@ -141,12 +140,10 @@
     cursor: pointer;
     white-space: nowrap;
   }
-  .cw-chips button:hover,
-  .cw-more:hover {
+  .cw-chips button:hover {
     color: var(--lit-text-1);
   }
-  .cw-chips button[aria-pressed='true'],
-  .cw-more[data-active] {
+  .cw-chips button[aria-pressed='true'] {
     background: var(--lit-solid-bg-sunken);
     color: var(--lit-accent-text);
   }
@@ -158,11 +155,6 @@
   }
   .cw-canvas > [data-slot='state-block'] {
     height: 100%;
-  }
-  .cw-skeleton {
-    width: 100%;
-    height: 100%;
-    border-radius: 0;
   }
   .cw-feed {
     margin: 0;

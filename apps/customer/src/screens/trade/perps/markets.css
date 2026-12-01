@@ -57,9 +57,6 @@
   background: var(--lit-solid-bg-raised);
   box-shadow: var(--lit-solid-shadow);
 }
-.pdm-menu > .lit-button {
-  justify-content: flex-start;
-}
 .pdm-menu > [aria-checked='true'] {
   background: var(--lit-solid-bg-raised);
 }
@@ -153,10 +150,6 @@
   align-items: center;
   gap: 0.25rem;
   margin: 0.7rem;
-}
-.pdm-search-field > .lit-field-control {
-  flex: 1;
-  min-inline-size: 0;
 }
 .pdm-chips {
   padding-inline: 0.7rem;
@@ -263,8 +256,7 @@
   gap: 0.4rem;
 }
 .pdx-label,
-.pdx-note,
-.pdx-keys-title {
+.pdx-note {
   margin: 0;
   color: var(--lit-text-2);
   font-size: 0.857rem;
@@ -284,33 +276,4 @@
 }
 .pdx-today[data-sign='down'] {
   color: var(--lit-down-text);
-}
-
-/* The Hotkeys dialog's list: the keys, then what each does. */
-.pdx-keys {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  margin: 0;
-}
-.pdx-key-row {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-.pdx-key-row dt {
-  display: flex;
-  gap: 0.25rem;
-  min-inline-size: 5rem;
-}
-.pdx-key-row dd {
-  margin: 0;
-  color: var(--lit-text-2);
-}
-.pdx-key-row kbd {
-  padding-inline: 0.4rem;
-  border: 1px solid var(--lit-line);
-  border-radius: var(--lit-radius-key);
-  background: var(--lit-solid-bg);
-  font-family: inherit;
 }

@@ -26,7 +26,14 @@ export default function PerpsScreen({ search }: ScreenProps) {
   const settings = useDeskSettings();
   const orders = settings.record.status === 'ready' ? (settings.record.value.orders?.perpetual ?? {}) : {};
   return (
-    <div data-screen="perps" data-palette="lime-a" className="pd" data-accessible-colours={accessibleColours ? 'on' : undefined}>
+    <div
+      data-screen="perps"
+      data-palette="lime-a"
+      data-lit-segmented="fold"
+      data-lit-down="dark"
+      className="pd"
+      data-accessible-colours={accessibleColours ? 'on' : undefined}
+    >
       <DeskSettingsProvider value={settings}>
         <DeskViewProvider value={{ hideBalances, orders }}>
           {venue.mode === 'checking' ? (

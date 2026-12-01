@@ -28,8 +28,8 @@
 // - `tests/fixtures/post-recipe-trade.golden.jsonl`: the same for svc-trade's builder fees, own-funds sweep, copy fee
 //   share, house-maker quotes, futures insurance top-up, futures payout and futures close legs (`TRADE_RECIPES`), recorded for svc-trade and for callers with no grant for them.
 // - `tests/fixtures/post-recipe-trade-2.golden.jsonl`: the same for svc-trade's futures margin (`TRADE_RECIPES_2`: a
-//   position's lock and top-ups, an order's hold, fill and release), kept apart so neither file's first line outgrows
-//   what one review reads.
+//   position's lock and top-ups, an order's hold, fill and release) and funding (a period's payment between two
+//   positions), kept apart so neither file's first line outgrows what one review reads.
 //
 // The door is `handleS2sPostRecipe` as the deleted service ran it up to `ledger.post` (read it in git history:
 // `git show 653924e16^:services/svc-ledger/src/s2s-http.ts`), over this package's own record, gate and recipes. Before
@@ -211,6 +211,7 @@ const TRADE_RECIPES_2 = [
   'futuresOrderMarginHold',
   'futuresOrderMarginRelease',
   'futuresOrderMarginApply',
+  'futuresFundingPay',
 ];
 // A frozen body that names one of svc-bank's recipes (the deleted service did not post `deposit`) is held by svc-bank's
 // recording instead: the frozen answer was the door before it took the recipe.
@@ -1591,7 +1592,36 @@ TRADE_BODIES_2.push(
   { recipe: 'futuresOrderMarginRelease', input: FUT_HOLD },
   { recipe: 'futuresOrderMarginApply', input: FUT_HOLD },
 );
+// svc-trade's funding (`funding-settlement.ts`): one period's payment from a payer position's pot to the payee's
+// available, keyed on `<periodId>:<payerPositionId>:<payeePositionId>`.
+const PAYEE_POSITION = '5b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e';
+const FUNDING = {
+  fundingId: `BTC-PERP:2026-09-03T00:00:00.000Z:${PROFIT.positionId}:${PAYEE_POSITION}`,
+  payerUserId: USER,
+  payerPositionId: PROFIT.positionId,
+  payeeUserId: PAYEE,
+  payeePositionId: PAYEE_POSITION,
+  assetId: 'USDT',
+  amount: '2.5',
+};
+FIELDS.futuresFundingPay = {
+  fundingId: ['x', 'f'.repeat(184), 'f'.repeat(185), 'a b', '', 7, null],
+  payerUserId: ORDER_IDS,
+  payerPositionId: POSITION_IDS,
+  payeeUserId: ORDER_IDS,
+  payeePositionId: POSITION_IDS,
+  assetId: ASSETS,
+  amount: SOME_AMOUNTS,
+};
+TRADE_BODIES_2.push(
+  // A payment to oneself, the longest funding id, and another recipe's inputs under its name and its own under another's.
+  { recipe: 'futuresFundingPay', input: { ...FUNDING, payeeUserId: USER } },
+  { recipe: 'futuresFundingPay', input: { ...FUNDING, fundingId: 'f'.repeat(184), payerPositionId: 'p'.repeat(128) } },
+  { recipe: 'futuresFundingPay', input: MARGIN_LOCK },
+  { recipe: 'futuresMarginLock', input: FUNDING },
+);
 for (const [recipe, base] of [
+  ['futuresFundingPay', FUNDING],
   ['futuresMarginLock', MARGIN_LOCK],
   ['futuresMarginAdd', MARGIN_ADD],
   ['futuresOrderMarginHold', FUT_HOLD],

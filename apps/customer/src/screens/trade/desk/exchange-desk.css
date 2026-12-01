@@ -458,11 +458,6 @@
   inline-size: 3.5rem;
   min-block-size: 2rem;
 }
-.xd [data-testid='venue-positions'] :is(.lt-button, .lit-button) {
-  min-block-size: 2rem;
-  padding-inline: 0.75rem;
-  white-space: nowrap;
-}
 
 /* Desk A's ticket: its summary and primary button under the fields, set off by a rule. */
 @container room (min-width: 1024px) {

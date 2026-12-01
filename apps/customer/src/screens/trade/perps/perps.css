@@ -246,10 +246,6 @@
   inline-size: 0.85rem;
   block-size: 0.85rem;
 }
-.pd-panel-head .lit-button svg {
-  inline-size: 1rem;
-  block-size: 1rem;
-}
 .pd-link {
   inline-size: 0.7rem;
   block-size: 0.7rem;
@@ -287,20 +283,6 @@
   background: transparent;
   box-shadow: none;
   padding-inline: 0;
-}
-
-/* Lime A's down key reads its words in the dark text on a key: light words on its red fall under 4.5:1. */
-.pd .lit-button[data-tone='down']:not(:disabled) {
-  color: var(--lit-primary-fg);
-}
-
-/* A row of choices too long for its panel folds onto a second row, and a long word breaks inside its own key. */
-.pd .lit-segmented {
-  flex-wrap: wrap;
-}
-.pd .lit-segmented button {
-  flex: 1 1 auto;
-  overflow-wrap: anywhere;
 }
 
 /* The totals strip keeps its figures and the flatten hold on one centred line. */

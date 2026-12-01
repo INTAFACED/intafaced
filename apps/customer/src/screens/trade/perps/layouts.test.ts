@@ -48,7 +48,7 @@ const ok = <T>(value: T | string): T => {
   return value;
 };
 
-/** The tree as text: `cols@19(cols@4(markets,rows@16(chart,positions)),order)`. */
+/** The tree as text: `cols@19(cols@6(markets,rows@16(chart,positions)),order)`. */
 function shape(tree: Tree | null): string {
   if (!tree) return 'none';
   if (tree.kind === 'panel') return tree.panel.id;
@@ -59,18 +59,18 @@ const panel = (desk: (typeof DESK_PERP_PRESETS)['trade'], id: string) => desk.pa
 
 describe("the perp desk's presets as docked columns", () => {
   it('each preset is a tree of borders that run the whole length of what they divide', () => {
-    expect(shape(treeOf(DESK_PERP_PRESETS.trade))).toBe('cols@19(cols@4(markets,rows@16(chart,positions)),order)');
+    expect(shape(treeOf(DESK_PERP_PRESETS.trade))).toBe('cols@19(cols@6(markets,rows@16(chart,positions)),order)');
     expect(shape(treeOf(DESK_PERP_PRESETS['chart-focus']))).toBe('cols@19(rows@19(chart,positions),order)');
     expect(shape(treeOf(DESK_PERP_PRESETS['two-charts']))).toBe('cols@19(rows@18(cols@10(chart,chart-2),positions),order)');
     for (const id of DESK_PERP_PRESET_IDS) expect(drawable(DESK_PERP_PRESETS[id]), id).toBe(true);
   });
 
-  it("maps Desk 1's docked columns onto the 24-column grid without loss: each split's shares are whole grid cells that sum to its part", () => {
+  it("maps the desk's docked columns onto the 24-column grid without loss: each split's shares are whole grid cells that sum to its part", () => {
     const tree = treeOf(DESK_PERP_PRESETS.trade)!;
     if (tree.kind !== 'split' || tree.a.kind !== 'split' || tree.a.b.kind !== 'split') throw new Error('shape');
     // The ticket's column beside the rest, the markets beside the centre, the chart over the positions.
     expect(sharesOf(tree)).toEqual([19, 5]);
-    expect(sharesOf(tree.a)).toEqual([4, 15]);
+    expect(sharesOf(tree.a)).toEqual([6, 13]);
     expect(sharesOf(tree.a.b)).toEqual([16, 8]);
     // Drawn and stored are the same numbers: each panel's grid is exactly the cells its split shares give it.
     expect(panel(DESK_PERP_PRESETS.trade, 'order').grid).toEqual({ x: 19, y: 0, w: 5, h: DESK_PERP_ROWS });
@@ -124,13 +124,13 @@ describe('borders', () => {
   it('move in whole grid steps: the panels ending on the border grow, the ones starting on it move with it, nothing else', () => {
     const moved = moveBorder(trade, '', 18);
     expect(panel(moved, 'order').grid).toEqual({ x: 18, y: 0, w: 6, h: 24 });
-    expect(panel(moved, 'chart').grid).toEqual({ x: 4, y: 0, w: 14, h: 16 });
-    expect(panel(moved, 'positions').grid).toEqual({ x: 4, y: 16, w: 14, h: 8 });
+    expect(panel(moved, 'chart').grid).toEqual({ x: 6, y: 0, w: 12, h: 16 });
+    expect(panel(moved, 'positions').grid).toEqual({ x: 6, y: 16, w: 12, h: 8 });
     expect(panel(moved, 'markets').grid).toEqual(panel(trade, 'markets').grid);
     // A drag lands on the nearest grid line.
     expect(panel(moveBorder(trade, '', 17.6), 'order').grid.x).toBe(18);
     // The rows border, inside the centre.
-    expect(panel(moveBorder(trade, 'ab', 12), 'positions').grid).toEqual({ x: 4, y: 12, w: 15, h: 12 });
+    expect(panel(moveBorder(trade, 'ab', 12), 'positions').grid).toEqual({ x: 6, y: 12, w: 13, h: 12 });
   });
 
   it('never leave a panel under its least size, and a border that goes nowhere changes nothing', () => {

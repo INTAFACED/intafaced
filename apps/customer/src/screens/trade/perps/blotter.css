@@ -5,35 +5,6 @@
  * Every colour is a role token; the desk's root re-values them to Lime A.
  */
 
-/* The tabs: flat words on one line, the chosen one in the first text colour over Lime A's key underline. */
-.pd .pd-blotter > .lit-segmented {
-  gap: 0;
-  padding: 0;
-  border: 0;
-  border-block-end: 1px solid var(--lit-grid-line);
-  border-radius: 0;
-  background: transparent;
-}
-.pd .pd-blotter > .lit-segmented > button {
-  flex: 0 0 auto;
-  padding-block: 0.4rem;
-  padding-inline: 0.75rem;
-  border: 0;
-  border-block-end: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--lit-text-3);
-  font-size: 0.857rem;
-  min-block-size: 0;
-  box-shadow: none;
-}
-.pd .pd-blotter > .lit-segmented > button[aria-pressed='true'] {
-  background: transparent;
-  box-shadow: none;
-  border-block-end-color: var(--lit-accent-fill);
-  color: var(--lit-text-1);
-}
-
 /* Headers: small, quiet words; a sortable one is a key with its arrow, the sorted one in the first text colour. */
 .pd-blotter .lt-table thead th {
   color: var(--lit-text-3);

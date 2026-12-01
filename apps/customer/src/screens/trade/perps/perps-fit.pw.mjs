@@ -147,6 +147,53 @@ test('desk at 390x844: the positions can be sorted by Size with a tap (a real po
   await expect(head.locator('.lt-arrow-down')).toHaveCount(1);
 });
 
+// The markets column at a 1440x900 computer, as the desk opens, shows its headers whole: Market, Mark, Funding and
+// Open interest each lie inside the column's visible box with nothing scrolled, and no header's words are cut.
+test('desk at 1440x900: the markets column shows Market, Mark, Funding and Open interest whole', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const markets = page.getByTestId('venue-contract-list');
+  const table = markets.getByRole('grid', { name: 'Markets' });
+  await expect(table.getByRole('row').nth(1)).toBeVisible();
+
+  const heads = await markets.evaluate((column) => {
+    const region = column.querySelector('.lt-table-scroll') ?? column;
+    const r = region.getBoundingClientRect();
+    return {
+      scrolled: region.scrollLeft,
+      regionStart: r.left,
+      regionEnd: r.right,
+      cells: [...column.querySelectorAll('thead th')].map((th) => {
+        const box = th.getBoundingClientRect();
+        // The header's words, measured as drawn: a range over its text, so a sort button's own clipping counts too.
+        const range = document.createRange();
+        range.selectNodeContents(th);
+        const words = range.getBoundingClientRect();
+        const clipped = [th, ...th.querySelectorAll('*')].some((el) => el.scrollWidth > el.clientWidth + 0.5);
+        return { text: th.textContent.trim(), start: box.left, end: box.right, wordsEnd: words.right, clipped };
+      }),
+    };
+  });
+  const named = (text) => heads.cells.find((c) => c.text.startsWith(text));
+  expect(heads.scrolled).toBe(0);
+  for (const text of ['Market', 'Mark', 'Funding', 'Open interest']) {
+    const cell = named(text);
+    expect(cell, `${text} header: ${JSON.stringify(heads)}`).toBeTruthy();
+    expect(cell.clipped, `${text} header's words cut: ${JSON.stringify(heads)}`).toBe(false);
+    expect(cell.start, `${text} header starts in view: ${JSON.stringify(heads)}`).toBeGreaterThanOrEqual(heads.regionStart - 0.5);
+    expect(cell.end, `${text} header ends in view: ${JSON.stringify(heads)}`).toBeLessThanOrEqual(heads.regionEnd + 0.5);
+    expect(cell.wordsEnd, `${text} header's words end in view: ${JSON.stringify(heads)}`).toBeLessThanOrEqual(heads.regionEnd + 0.5);
+  }
+});
+
 // A 390 px phone: the layout strip shows all it holds. Every tab, its menu key and + lie wholly inside the strip
 // and the window, so nothing is cut off or hidden past the edge with no sign that more is there.
 test('desk at 390x844: every layout tab, its menu key and + show whole, none past the strip or the window', async ({ page }) => {

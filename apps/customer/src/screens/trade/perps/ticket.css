@@ -1,4 +1,7 @@
 /*
+ * The ticket's keys and its Long/Short switch are the kit's dense ticket (data-lit-ticket='dense' on the panel,
+ * components.css); its --pdt-* measures match the kit's. This file draws only the ticket's own rows.
+ *
  * The new perp desk's order ticket (/trade/perps), in the redesign's order-ticket layout (S13) and Lime A's colours:
  * the Long/Short switch at the top with the chosen side tinted in its own colour, then one row per field with its words
  * at the start and its control at the end, small keys, and the summary and Review at the foot. Only the look changes:
@@ -33,34 +36,6 @@
   white-space: nowrap;
 }
 
-/* Long and Short: two equal keys at the top; the chosen one tinted in its side's colour, the other quiet. */
-.pd [data-testid='venue-ticket'] > .lit-segmented {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.25rem;
-  padding: 0;
-  background: none;
-  box-shadow: none;
-}
-.pd [data-testid='venue-ticket'] > .lit-segmented button {
-  min-block-size: var(--pdt-control-h);
-  border-radius: var(--pdt-radius);
-  background: var(--lit-solid-bg-raised);
-  color: var(--lit-text-2);
-  font-weight: 600;
-  box-shadow: none;
-}
-.pd [data-testid='venue-ticket'] > .lit-segmented button:first-child[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--lit-up) 16%, var(--lit-solid-bg));
-  color: var(--lit-up-text);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lit-up) 45%, transparent);
-}
-.pd [data-testid='venue-ticket'] > .lit-segmented button:last-child[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--lit-down) 16%, var(--lit-solid-bg));
-  color: var(--lit-down-text);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lit-down) 45%, transparent);
-}
-
 /* The order types: one small segmented row at the end; the types the venue doesn't offer fold under it, quiet. */
 .pd [data-testid='venue-order-types'] {
   display: flex;
@@ -69,20 +44,9 @@
   align-items: center;
   gap: 0.25rem;
 }
-.pd [data-testid='venue-order-types'] > .lit-button {
-  min-block-size: 1.85rem;
-  padding-inline: 0.75rem;
-  border-radius: var(--pdt-radius);
-  font-size: var(--pdt-size);
-}
 .pd [data-testid='venue-order-types'] > .xd-not-offered {
   flex-basis: 100%;
   justify-content: flex-end;
-  font-size: var(--pdt-small);
-}
-.pd [data-testid='venue-order-types'] > .xd-not-offered > .lit-button {
-  min-block-size: 0;
-  padding-inline: 0.25rem;
   font-size: var(--pdt-small);
 }
 
@@ -154,17 +118,6 @@
   font-size: var(--pdt-size);
 }
 
-/* Small keys throughout: the checklist settings and the ticket's own buttons. */
-.pd [data-testid='perps-ticket'] .lit-button[data-size='md'] {
-  min-block-size: var(--pdt-control-h);
-  padding-inline: 0.85rem;
-  border-radius: var(--pdt-radius);
-  font-size: var(--pdt-size);
-}
-.pd [data-testid='venue-ticket'] > .lt-stack-tight:has(> .lit-button[aria-expanded]) {
-  align-items: flex-start;
-}
-
 /* The foot: the estimate set off by a rule, then Review at the end. It stays in the ticket's flow, never pinned over
    it: pinned, it covered the notes scrolled under it (the look gate read the slippage cap's words over the Review key). */
 .pd [data-testid='perps-ticket'] .xd-ticket-go {
@@ -185,12 +138,6 @@
   color: var(--lit-text-1);
   font-variant-numeric: tabular-nums;
 }
-.pd [data-testid='perps-ticket'] .xd-ticket-go > .lit-button {
-  justify-self: end;
-  min-inline-size: 8rem;
-  font-weight: 600;
-}
-
 /* A refusal or error under the foot reads in the down colour, its words plain. */
 .pd [data-testid='venue-ticket'] > .lt-callout-bad {
   margin: 0;

@@ -117,12 +117,11 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 0.5rem 1.25rem;
-  padding-block: 0.35rem;
+  /* Clear space under the ranges and the interval key, so they stay apart from the drag border below the chart (24 px
+     target spacing, WCAG 2.5.8). */
+  padding-block: 0.35rem 0.75rem;
   padding-inline: 0.75rem;
   border-block-start: 1px solid var(--lit-grid-line);
-}
-.pdc-foot .lit-segmented button {
-  flex: 0 0 auto;
 }
 .pdc-interval {
   display: inline-flex;
@@ -178,8 +177,23 @@
 }
 .pdc-sides {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 0.4rem;
+  align-items: center;
+}
+/* The ladder's order size in its own row under Long and Short, so the narrow column keeps both keys: minus, the size, plus. */
+.pdc-size {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.2rem;
+}
+.pdc-size input {
+  inline-size: 100%;
+  min-inline-size: 0;
+  text-align: center;
 }
 /* Prices sit in the ladder's middle, on either side of the spread. */
 .pdc-book [data-testid='perps-book-price'] {
