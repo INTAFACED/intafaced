@@ -464,7 +464,7 @@ export function BalancesPanel({ balances, test }: { balances: AsOf<VenueBalance[
 }
 
 /**
- * The new perp desk's look for a venue table (screens/trade/perps, design #11374): its headers sort the rows, and its
+ * The new perp desk's look for a venue table (screens/trade/perps): its headers sort the rows, and its
  * own empty state stands in for the quiet line. Absent, the table is today's.
  */
 export interface DeskTableLook {
@@ -849,7 +849,6 @@ export function OrdersTable({
             {
               key: 'status',
               label: t('Status'),
-              // The status in its own span, so the new perp desk can draw a cancelled one as an outlined chip.
               cell: (o) => <span data-status={o.status}>{word(t, 'status', o.status)}</span>,
               cellMarks: () => ({ 'data-cell': 'status' }),
             },

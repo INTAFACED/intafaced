@@ -433,7 +433,7 @@ describe('/trade/perps, the new perp desk', () => {
   });
 });
 
-// ---- The tabs under the chart in the redesign's tables (#11374)
+// ---- The tabs under the chart in the redesign's tables
 
 const blotter = () => host.querySelector<HTMLElement>('[data-testid="perps-blotter"] [data-testid="venue-blotter"]')!;
 const tabTo = (name: string) =>

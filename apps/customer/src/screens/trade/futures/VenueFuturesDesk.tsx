@@ -292,7 +292,6 @@ function Contracts({
     setSide(s);
     ticketRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
-  // The new desk's empty list key ("Trade BTC"): the ticket in view, its first field in focus, the side as chosen.
   const toTicketField = () => {
     ticketRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
     ticketRef.current?.querySelector<HTMLElement>('input:not([disabled]), button:not([disabled])')?.focus({ preventScroll: true });

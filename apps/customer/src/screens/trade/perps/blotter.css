@@ -1,5 +1,5 @@
 /*
- * The new perp desk's positions, orders and history tabs under the chart (design #11374, the redesign's tables in Lime A):
+ * The new perp desk's positions, orders and history tabs under the chart (the redesign's tables in Lime A):
  * the tabs as a flat row with the chosen one underlined, sortable headers with their arrow, sides in the up and down
  * colours, a cancelled order as an outlined chip, and an empty list as one icon, one sentence and one small key.
  * Every colour is a role token; the desk's root re-values them to Lime A.

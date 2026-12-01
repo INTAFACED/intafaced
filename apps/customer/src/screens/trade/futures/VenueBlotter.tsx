@@ -54,7 +54,7 @@ import { VenueFunding } from './VenueFunding';
 import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
 
 /**
- * The new perp desk's look for the blotter (screens/trade/perps, design #11374): sortable headers, sides in the up and
+ * The new perp desk's look for the blotter (screens/trade/perps): sortable headers, sides in the up and
  * down colours, a cancelled order as an outlined chip, and an empty list as one icon, one sentence and a key to the
  * ticket. Absent, the blotter is today's.
  */
@@ -305,7 +305,6 @@ function PositionsTable({
       ) : null}
     </>
   );
-  // The new perp desk's table: the kit's, so its headers sort; the same cells and marks as today's.
   const deskColumns: Column<VenuePosition>[] = [
     { key: 'market', label: v('Market'), cell: (row) => row.symbol },
     { key: 'side', label: v('Side'), cell: (row) => word(v, 'side', row.side), cellMarks: (row) => ({ 'data-side': row.side }) },
