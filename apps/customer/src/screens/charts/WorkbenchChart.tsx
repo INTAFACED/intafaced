@@ -305,7 +305,7 @@ export function WorkbenchChart({
           ref={element}
           data-testid="wc-host"
           className="wc-host"
-          role="img"
+          role="application"
           tabIndex={0}
           aria-label={labels.chart}
           aria-description={labels.keys}

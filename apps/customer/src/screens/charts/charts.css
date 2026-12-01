@@ -323,6 +323,8 @@
     pointer-events: none;
     font: 400 var(--if-text-xs)/var(--if-leading-xs) var(--if-font-mono);
     color: var(--if-fg-2);
+    /* The chart's own background behind the figures, so a candle under them never takes their contrast. */
+    background: var(--if-bg);
   }
   .wc-legend b {
     font-weight: 500;
