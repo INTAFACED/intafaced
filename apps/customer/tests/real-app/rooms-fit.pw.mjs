@@ -101,6 +101,15 @@ function overlapsInPage() {
   const name = (el) =>
     `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className.trim() ? `.${el.className.trim().split(/\s+/)[0]}` : ''}`;
   const at = (r) => `@${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`;
+  // Each box's ancestors up to the room, with their width and wrapping, so a failure says which one holds it wide.
+  const chain = (el) => {
+    const out = [];
+    for (let a = el; a && a.tagName !== 'MAIN' && out.length < 8; a = a.parentElement) {
+      const c = getComputedStyle(a);
+      out.push(`${name(a)} w${Math.round(a.getBoundingClientRect().width)} ${c.display} ws:${c.whiteSpace}`);
+    }
+    return out.join(' < ');
+  };
   const found = [];
   for (let i = 0; i < texts.length; i++) {
     for (let j = i + 1; j < texts.length; j++) {
@@ -110,7 +119,7 @@ function overlapsInPage() {
       const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
       if (w > 2 && h > 2 && w * h > 0.2 * Math.min(a.r.width * a.r.height, b.r.width * b.r.height))
         found.push(
-          `${name(a.el)} "${a.el.textContent.trim().slice(0, 30)}" ${at(a.r)} × ${name(b.el)} "${b.el.textContent.trim().slice(0, 30)}" ${at(b.r)}`,
+          `${name(a.el)} "${a.el.textContent.trim().slice(0, 30)}" ${at(a.r)} × ${name(b.el)} "${b.el.textContent.trim().slice(0, 30)}" ${at(b.r)} [${chain(a.el)}]`,
         );
     }
   }
