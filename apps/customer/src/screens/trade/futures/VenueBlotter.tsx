@@ -9,7 +9,6 @@ import {
   keys,
   leverageTimes,
   partOf,
-  sumDecimals,
   type AsOf,
   type VenueFill,
   type VenueBestPrices,
@@ -38,6 +37,7 @@ import {
   type RunAction,
   type VenueAccount,
 } from '../../../features/trade/venue/VenueKit';
+import { closedPositionsOf } from './venue-history-logic';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { slippageLimit } from '../desk/venue-desk';
@@ -474,17 +474,14 @@ function CloseControl({
   );
 }
 
-/** History: the closed positions' realised result and fees, summed from the venue's fills, then every fill. */
+/** History: each closed position's realised result and fees, from the venue's fills, then every fill. */
 function History({ fills, test }: { fills: AsOf<VenueFill[]> | null; test: boolean }) {
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
-  const closing = (fills?.value ?? []).filter((f) => f.realisedPnl !== null);
-  const bySymbol = new Map<string, VenueFill[]>();
-  for (const f of fills?.value ?? [])
-    if (closing.some((c) => c.symbol === f.symbol)) bySymbol.set(f.symbol, [...(bySymbol.get(f.symbol) ?? []), f]);
+  const closed = useMemo(() => closedPositionsOf(fills?.value ?? []), [fills]);
   return (
     <div data-testid="venue-history">
-      {bySymbol.size > 0 ? (
+      {closed.length > 0 ? (
         <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={t('Closed positions')}>
           <table className="lt-table lt-table-dense">
             <thead>
@@ -496,17 +493,17 @@ function History({ fills, test }: { fills: AsOf<VenueFill[]> | null; test: boole
               </tr>
             </thead>
             <tbody>
-              {[...bySymbol.entries()].map(([symbol, list]) => (
-                <tr key={symbol} data-closed={symbol}>
-                  <td>{symbol}</td>
+              {closed.map((c) => (
+                <tr key={`${c.symbol}:${c.closedAt}`} data-closed={c.symbol} data-closed-at={c.closedAt}>
+                  <td>{c.symbol}</td>
                   <td className="lt-num" data-cell="realised">
-                    {sumSigned(list.filter((f) => f.realisedPnl !== null).map((f) => f.realisedPnl!))}
+                    {c.realised}
                   </td>
                   <td className="lt-num" data-cell="venue-fees">
-                    {sumSigned(list.map((f) => f.venueFee))}
+                    {c.venueFee}
                   </td>
                   <td className="lt-num" data-cell="builder-fees">
-                    {sumDecimals(list.map((f) => f.builderFee))}
+                    {c.builderFee}
                   </td>
                 </tr>
               ))}
@@ -580,5 +577,3 @@ function Settlements({ owner, test }: { owner: string; test: boolean }) {
     </div>
   );
 }
-
-const sumSigned = (values: string[]) => formatAmount(values.reduce((total, x) => total + parseAmount(x), 0n));
