@@ -305,6 +305,10 @@ function Contracts({
     positions: positionsNow,
     orders: ordersNow,
     netAt: netFor,
+    whyUnknown: (p: VenuePosition) => {
+      const basis = basisOf(p);
+      return basis.ok ? null : basis.missing;
+    },
     breakevenNote: breakeven.note,
     run,
     heldKey: (id: string) => flattenKeys?.get(id),
