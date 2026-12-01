@@ -72,6 +72,17 @@
   line-height: var(--lit-type-micro-line);
 }
 
+/* A position's row actions wrap inside their cell, so on a phone's stacked rows none runs past the edge. */
+.pd-blotter td[data-cell='actions'] {
+  white-space: normal;
+}
+.pd-blotter td[data-cell='actions'] > bdi {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
 /* An empty list: one icon, one sentence and one small key, centred in the tab. */
 .pd-empty {
   display: flex;

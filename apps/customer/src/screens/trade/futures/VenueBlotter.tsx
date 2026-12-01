@@ -339,7 +339,7 @@ function PositionsTable({
       cell: (row) => <Known value={row.liquidationPrice} render={(x) => x} />,
       cellMarks: () => ({ 'data-cell': 'liquidation' }),
     },
-    { key: 'actions', label: '', cell: actions },
+    { key: 'actions', label: '', cell: actions, cellMarks: () => ({ 'data-cell': 'actions' }) },
   ];
   return (
     <div data-testid="venue-positions">
