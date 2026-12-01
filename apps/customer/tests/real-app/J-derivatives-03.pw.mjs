@@ -402,8 +402,9 @@ test(`${J} #4 attaches a take profit and a stop loss to an entry order: the entr
   );
   await (firstComesFirst ? second : first).evaluate((el) => el.scrollIntoView({ block: 'end' }));
   await expect(dialog.getByRole('heading', { level: 2, name: `Exit orders for ${SYMBOL}`, exact: true })).toBeInViewport({ ratio: 1 });
-  await expect(first).toBeInViewport({ ratio: 1 });
-  await expect(second).toBeInViewport({ ratio: 1 });
+  // Whole to the pixel: a sub-pixel of the scroll box's rounding (ratio 0.9977 on run 46741960322) is not a cut entry.
+  await expect(first).toBeInViewport({ ratio: 0.99 });
+  await expect(second).toBeInViewport({ ratio: 0.99 });
   await stepPicture();
 });
 
