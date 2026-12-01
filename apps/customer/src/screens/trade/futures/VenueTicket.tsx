@@ -258,7 +258,13 @@ export function Ticket({
       setFromRisk(false);
       setSize(given);
       clearChecks();
-      if (at === undefined) return;
+      if (at === undefined) {
+        if (offered.includes('market')) {
+          setType('market');
+          resetPrice(marketBound(on) ?? '');
+        } else if (type === 'limit') resetPrice('');
+        return;
+      }
       if (!offered.includes('limit')) {
         setProblemCode('trade.venue.not_offered');
         return setProblem(t('Ladder price no limit', { venue: status.venue.displayName, symbol: market.symbol, price: at }));

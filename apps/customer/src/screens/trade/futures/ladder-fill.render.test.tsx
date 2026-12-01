@@ -2,7 +2,7 @@
 // The perp desk's book ladder trades through the ticket (J-charts-desk-14 #4): a price picked on the ladder fills
 // the ticket as a limit order at that price, on the side it meets (an ask buys, a bid sells), at the ladder's size, and
 // opens the ticket's own review; nothing is prepared, signed or sent before the review's confirm. Long and Short with the
-// ladder's size fill the side and size only and open no review.
+// ladder's size are its market-buy and market-short: they fill the side and size on a market ticket and open no review.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -248,6 +248,19 @@ describe('a price picked on the perp desk’s book ladder', () => {
     expect(field('Worst price (slippage limit)').value).toBe('89541');
     expect(field('Size (BTC)').value).toBe('0.003');
     expect(button(ticket(), 'Review short')).toBeTruthy();
+    expect(preview).not.toHaveBeenCalled();
+    expect(review()).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('Long on a contract whose venue takes no market order keeps the limit ticket with its price blank; nothing is sent', async () => {
+    mockState.markets = [{ ...BTC, orderTypes: ['limit'] }];
+    render();
+    type(field('Price'), '61000');
+    await toTicket('buy', { size: '0.002' });
+    expect(button(typesGroup(), 'Limit').getAttribute('aria-pressed')).toBe('true');
+    expect(field('Price').value).toBe('');
+    expect(field('Size (BTC)').value).toBe('0.002');
     expect(preview).not.toHaveBeenCalled();
     expect(review()).toBeNull();
     expect(run).not.toHaveBeenCalled();
