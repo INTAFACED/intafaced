@@ -129,9 +129,9 @@
   --if-gutter: 24px;
   --if-ctl-h: 44px;
   --if-ctl-h-dense: 32px;
-  --if-table-row-h: 44px;
+  --if-table-row-h: 40px;
   --if-table-row-h-dense: 32px;
-  --if-table-head-h: 39px;
+  --if-table-head-h: 30px;
   --if-table-head-h-dense: 28px;
   --if-shadow-menu: 0 8px 24px rgba(0, 0, 0, 0.5);
   --if-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
