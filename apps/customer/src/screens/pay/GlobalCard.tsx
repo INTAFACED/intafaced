@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useId, useMemo, useReducer, useRef, useState, type FormEvent } from 'react';
 import { AmountField, Button, EmptyState, StatusNote } from '@intafaced/ui/lit';
 import { FileField, SelectField, TextAreaField, TextField } from '@intafaced/ui/lit/templates';
 import { AccountDetailsByCurrency, confirmWithStepUp, refusalCopy, useSession } from './deps';
@@ -8,6 +8,12 @@ import { personalCopy } from './personal-copy';
 import { globalCopy } from './global-copy';
 import { Reason, sourceLabel, Steps, useSources } from './journey';
 import { createGlobalApi } from './global-api';
+import { useKept } from '../../shared/kept';
+import { useLifetime } from '../../shared/lifetime';
+import { keyOf } from '../../shared/object-key';
+import { useInterval } from '../../shared/outside';
+import { useResource } from '../../shared/resource';
+import { useWrittenOver } from '../../shared/written-over';
 import {
   amountProblem,
   askedField,
@@ -87,19 +93,16 @@ function HoldPanel({
   onCancelled: () => void;
 }) {
   const { t: g } = globalCopy.useCopy();
-  const [hold, setHold] = useState<Load<GlobalHold>>(loading);
+  const holdRead = useResource(
+    async (signal): Promise<ApiResult<Load<GlobalHold>>> => ({ ok: true, data: settle(await global.hold(sendId, signal)) }),
+    `pay:global-hold:${keyOf(global)}:${sendId}`,
+  );
+  const lastHold = useKept(holdRead.resource.status === 'ready' ? holdRead.resource.data : null);
+  const [hold, setHold] = useWrittenOver<Load<GlobalHold> | null, Load<GlobalHold>>(lastHold, lastHold ?? loading);
   const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [problem, setProblem] = useState<Say | string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    void global.hold(sendId, controller.signal).then((result) => {
-      if (!controller.signal.aborted) setHold(settle(result));
-    });
-    return () => controller.abort();
-  }, [global, sendId]);
-
   async function choose(input: HTMLInputElement, limits: GlobalHold['proofLimits']) {
     const file = input.files?.[0];
     input.value = '';
@@ -330,42 +333,41 @@ export function GlobalCard() {
   const { sources } = useSources();
   const global = useMemo(() => createGlobalApi(api), [api]);
 
-  const [corridors, setCorridors] = useState<Load<Corridor[]>>(loading);
-  const [recipients, setRecipients] = useState<Load<Recipient[]>>(loading);
-  const [history, setHistory] = useState<Load<GlobalSend[]>>(loading);
-  const loadHistory = useCallback(
-    (signal?: AbortSignal) =>
-      global.sends(signal).then((result) => {
-        if (!signal?.aborted) setHistory(settle(result.ok ? { ok: true, data: result.data.items } : result));
-        return result.ok ? result.data.items : null;
-      }),
-    [global],
+  const corridorsRead = useResource(
+    async (signal): Promise<ApiResult<Load<Corridor[]>>> => ({ ok: true, data: settle(await global.corridors(signal)) }),
+    `pay:global-corridors:${keyOf(global)}`,
   );
-  const loadRecipients = useCallback(
-    (signal?: AbortSignal) =>
-      global.recipients(signal).then((result) => {
-        if (!signal?.aborted) setRecipients(settle(result));
-      }),
-    [global],
+  const corridors = useKept(corridorsRead.resource.status === 'ready' ? corridorsRead.resource.data : null) ?? loading;
+  const recipientsRead = useResource(
+    async (signal): Promise<ApiResult<Load<Recipient[]>>> => ({ ok: true, data: settle(await global.recipients(signal)) }),
+    `pay:global-recipients:${keyOf(global)}`,
   );
+  const lastRecipients = useKept(recipientsRead.resource.status === 'ready' ? recipientsRead.resource.data : null);
+  const [recipients, setRecipients] = useWrittenOver<Load<Recipient[]> | null, Load<Recipient[]>>(
+    lastRecipients,
+    lastRecipients ?? loading,
+  );
+  const historyRead = useResource(
+    async (signal): Promise<ApiResult<Load<GlobalSend[]>>> => {
+      const result = await global.sends(signal);
+      return { ok: true, data: settle(result.ok ? { ok: true, data: result.data.items } : result) };
+    },
+    `pay:global-sends:${keyOf(global)}`,
+  );
+  const lastHistory = useKept(historyRead.resource.status === 'ready' ? historyRead.resource.data : null);
+  const [history, setHistory] = useWrittenOver<Load<GlobalSend[]> | null, Load<GlobalSend[]>>(lastHistory, lastHistory ?? loading);
+  const loadHistory = () =>
+    global.sends().then((result) => {
+      setHistory(settle(result.ok ? { ok: true, data: result.data.items } : result));
+      return result.ok ? result.data.items : null;
+    });
+  const loadRecipients = () =>
+    global.recipients().then((result) => {
+      setRecipients(settle(result));
+    });
   // A TEST stand-in's label goes beside every number it gives; a failed read shows no label rather than a guess.
-  const [standIn, setStandIn] = useState<string | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    void global.partner(controller.signal).then((result) => {
-      if (!controller.signal.aborted && result.ok) setStandIn(result.data.standIn);
-    });
-    return () => controller.abort();
-  }, [global]);
-  useEffect(() => {
-    const controller = new AbortController();
-    void global.corridors(controller.signal).then((result) => {
-      if (!controller.signal.aborted) setCorridors(settle(result));
-    });
-    void loadRecipients(controller.signal);
-    void loadHistory(controller.signal);
-    return () => controller.abort();
-  }, [global, loadRecipients, loadHistory]);
+  const partner = useResource((signal) => global.partner(signal), `pay:global-partner:${keyOf(global)}`);
+  const standIn = useKept(partner.resource.status === 'ready' ? partner.resource.data : null)?.standIn ?? null;
 
   const destinations = useMemo(() => (corridors.state === 'ready' ? destinationsFrom(corridors.data) : []), [corridors]);
   const [destKey, setDestKey] = useState('');
@@ -399,18 +401,10 @@ export function GlobalCard() {
   const deadline = quote && quote !== 'busy' && quote.for === quoteKey && 'data' in quote ? quote.deadline : Number.NaN;
   const quoteFailed = quote && quote !== 'busy' && quote.for === quoteKey && 'failed' in quote ? quote.failed : null;
   // The lock counts down each second while a quote is shown; once it runs out, only a new quote can be sent on.
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    setNow(Date.now());
-    if (!liveQuote || !(deadline > Date.now())) return;
-    // It stops on the tick that reaches the end: nothing re-renders for a lock that has run out.
-    const timer = window.setInterval(() => {
-      const tick = Date.now();
-      setNow(tick);
-      if (tick >= deadline) window.clearInterval(timer);
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [liveQuote, deadline]);
+  const [, tick] = useReducer((n: number) => n + 1, 0);
+  const now = Date.now();
+  // It stops on the tick that reaches the end: nothing re-renders for a lock that has run out.
+  useInterval(tick, liveQuote && deadline > now ? 1000 : null);
   const lockText = liveQuote ? lockLeft(deadline, now) : null;
 
   const [asked, setAsked] = useState<readonly ComplianceField[]>([]);
@@ -423,13 +417,7 @@ export function GlobalCard() {
   // True after an answer we could not read: the same send may have gone through, so only a confirm of it is allowed.
   const [unsettled, setUnsettled] = useState(false);
   const [sent, setSent] = useState<GlobalSend | null>(null);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
+  const alive = useLifetime();
 
   const problemWith = amount === '' ? null : amountProblem(amount, destination?.corridor ?? null);
   const need =

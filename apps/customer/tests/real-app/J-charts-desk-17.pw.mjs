@@ -15,7 +15,7 @@ import { answerAfterNavigation } from './navigation.mjs';
 const J = 'J-charts-desk-17';
 const CHART = '/charts/BTC-USDT';
 
-const canvas = (page) => page.getByRole('img', { name: 'Price chart of BTC/USDT' }).first();
+const canvas = (page) => page.getByRole('application', { name: 'Price chart of BTC/USDT' }).first();
 const tools = (page) => page.getByRole('group', { name: 'Compare and share' }).first();
 
 async function openChart(page, path = CHART) {

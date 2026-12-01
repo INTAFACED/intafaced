@@ -1,4 +1,5 @@
 import { OtcDeskService } from '../controls/test-admission.js';
+import { tradeLedgerOver } from '../ledger-client.js';
 import { randomUUID } from 'node:crypto';
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
@@ -170,7 +171,7 @@ async function buildDesk(
     mount?: boolean;
   } = {},
 ) {
-  const ledger = new RecordingLedger();
+  const ledger = tradeLedgerOver(new RecordingLedger());
   let now = new Date('2026-08-10T12:00:00.000Z');
 
   const otc =
