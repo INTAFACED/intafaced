@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CircleHelp, EyeOff, Keyboard, Settings } from 'lucide-react';
-import { Button, Menu, Switch } from '@intafaced/ui/lit';
-import { Checkbox, Dialog, SelectField } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox, Menu, Switch } from '@intafaced/ui/lit';
+import { Dialog, SelectField } from '@intafaced/ui/lit/templates';
 import { DESK_MARKET_KINDS, type DeskMarketKind } from '@intafaced/contracts/desk-settings-preferences';
 import { timeInForce, type VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import { navigate } from '../../../app/location';
@@ -161,17 +161,19 @@ function DisplayPage() {
       <fieldset className="pds-group">
         <legend className="pds-title">{t('Sounds')}</legend>
         <Checkbox
-          label={t('Sound loading')}
           checked={view.soundLoading}
-          onChange={(e) => savePreferences({ soundLoading: e.target.checked })}
+          onCheckedChange={(checked) => savePreferences({ soundLoading: checked })}
           data-testid="perps-settings-sound-loading"
-        />
+        >
+          {t('Sound loading')}
+        </Checkbox>
         <Checkbox
-          label={t('Sound trading')}
           checked={view.soundTrading}
-          onChange={(e) => savePreferences({ soundTrading: e.target.checked })}
+          onCheckedChange={(checked) => savePreferences({ soundTrading: checked })}
           data-testid="perps-settings-sound-trading"
-        />
+        >
+          {t('Sound trading')}
+        </Checkbox>
         <p className="lt-note">{t('Sounds note')}</p>
       </fieldset>
       <div className="pds-reset">
