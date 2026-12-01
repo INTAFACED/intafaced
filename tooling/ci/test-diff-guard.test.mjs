@@ -96,7 +96,7 @@ test('checks 2-4: fewer assertions, a weaker matcher, a deleted test whose sourc
 test("journey step files are the test judge's except a focus; browser tests, harnesses and tolerances stay the guard's", () => {
   // Browser tests and harnesses outside the judged paths (a room's look sweep): the guard still holds them.
   const pw = (c) =>
-    judge([{ path: 'apps/customer/src/screens/home/home.pw.mjs', status: 'M', removed: [], added: [], sourceExists: true, ...c }]);
+    judge([{ path: 'apps/customer/src/features/home/screen/home.pw.mjs', status: 'M', removed: [], added: [], sourceExists: true, ...c }]);
   // A journey step file changed on a pull request the judge runs for is the judge's (judged-paths.mjs leftToJudge).
   const runs = { judgeRuns: true };
   const jf = (c, opts = runs, path = 'apps/customer/tests/real-app/J-x-01.pw.mjs') =>
@@ -172,7 +172,8 @@ test("journey step files are the test judge's except a focus; browser tests, har
     'visible → attached',
   );
   eq(
-    judge([{ path: 'apps/customer/src/screens/home/home.pw.mjs', status: 'D', removed: [], added: [], sourceExists: false }]).length,
+    judge([{ path: 'apps/customer/src/features/home/screen/home.pw.mjs', status: 'D', removed: [], added: [], sourceExists: false }])
+      .length,
     1,
     'harness deleted',
   );
@@ -201,8 +202,9 @@ test("journey step files are the test judge's except a focus; browser tests, har
     'a new file may set its tolerance',
   );
   eq(
-    judge([{ path: 'apps/customer/src/screens/home/stack.mjs', status: 'M', removed: ['expect(a)'], added: [], sourceExists: true }])
-      .length,
+    judge([
+      { path: 'apps/customer/src/features/home/screen/stack.mjs', status: 'M', removed: ['expect(a)'], added: [], sourceExists: true },
+    ]).length,
     0,
     'helper ignored',
   );
@@ -310,7 +312,7 @@ test('checks 2 and 3 hold for every test: money, sign-in, permissions, harnesses
   const del = (path) => [{ path, status: 'D', removed: [], added: [], sourceExists: true }];
   const fewer = (path) => [{ path, status: 'M', removed: ["  it('x', () => { expect(a).toBe(1); });"], added: [], sourceExists: true }];
   // Planted: a placeholder test deleted, or a case removed, fails as before; its Test-change line names what still guards it.
-  eq(blocking(del('apps/customer/src/screens/home/home-card.test.tsx')), 1, 'placeholder file deleted: fails as before');
+  eq(blocking(del('apps/customer/src/features/home/screen/home-card.test.tsx')), 1, 'placeholder file deleted: fails as before');
   eq(blocking(fewer('packages/i18n/src/keys.test.ts')), 1, 'a case removed: fails as before');
   eq(blocking(fewer('services/svc-academy/src/paper/real-money-ban.money.test.ts')), 1, 'a *.money.test.ts case removed: fails as today');
   eq(blocking(del('services/svc-academy/src/paper/real-money-ban.money.test.ts')), 1, 'a *.money.test.ts file deleted: fails as today');
@@ -358,11 +360,11 @@ test('checks 2 and 3 hold for every test: money, sign-in, permissions, harnesses
     eq(blocking(fewer(path)), 1, `${path}: fails as today`);
     eq(blocking(del(path)), 1, `${path}: deleted, fails as today`);
   }
-  eq(blocking(fewer('apps/customer/src/screens/home/clock.test.ts')), 1, 'an ordinary screen test: fails as before');
+  eq(blocking(fewer('apps/customer/src/features/home/screen/clock.test.ts')), 1, 'an ordinary screen test: fails as before');
   eq(blocking(fewer('apps/admin/src/lib/operator-access.test.ts')), 1, 'a permissions test by name: fails as today');
   eq(blocking(fewer('apps/admin/src/lib/custody-ops/model.test.ts')), 1, 'a custody test by folder: fails as today');
   eq(blocking(fewer('apps/customer/src/features/protocol/wallet/SessionKeysPanel.test.tsx')), 1, 'camelCase split: SessionKeys');
-  eq(blocking(del('apps/customer/src/screens/home/home.pw.mjs')), 1, 'a harness deleted: fails as today');
+  eq(blocking(del('apps/customer/src/features/home/screen/home.pw.mjs')), 1, 'a harness deleted: fails as today');
   eq(
     blocking([
       {

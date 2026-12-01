@@ -5,28 +5,12 @@ import { TestMark, type RunAction } from '../../../features/trade/venue/VenueKit
 import { futuresVenueCopy } from './venue-copy';
 import { FlattenHold } from './VenueFlatten';
 import { RiskStrip } from './RiskStrip';
-import type { NetAt } from './risk-strip';
+import type { NetAt, WhyUnknown } from './risk-strip';
 import type { BreakevenNote } from './use-breakeven';
 import { closeWorstPrice } from './VenueBlotter';
 
-/**
- * The perps desk's top row: the contracts to pick from, each with its mark, then the risk strip with the breakeven note
- * and the flatten hold beside it.
- */
-export function VenueTopRow({
-  status,
-  perps,
-  market,
-  onChoose,
-  owner,
-  positions,
-  orders,
-  netAt,
-  breakevenNote,
-  run,
-  heldKey,
-  onSettled,
-}: {
+/** What the top row takes; its contract list and its risk row each read their own part of it. */
+export interface VenueTopRowProps {
   status: VenueUp;
   perps: VenueMarket[];
   market: VenueMarket;
@@ -35,62 +19,97 @@ export function VenueTopRow({
   positions: VenuePosition[];
   orders: VenueOrder[];
   netAt: NetAt;
+  whyUnknown: WhyUnknown;
   breakevenNote: BreakevenNote | null;
   run: RunAction;
   heldKey: (venueClientOrderId: string) => string | undefined;
   onSettled: () => void;
-}) {
-  const { t } = futuresVenueCopy.useCopy();
+}
+
+/**
+ * The perps desk's top row: the contracts to pick from, each with its mark, then the risk strip with the breakeven note
+ * and the flatten hold beside it. The new perp desk (/trade/perps) docks the two halves apart: the contracts in its
+ * markets column, the risk row as its totals strip.
+ */
+export function VenueTopRow(props: VenueTopRowProps) {
   return (
     <div className="xd-top">
-      <ul className="xd-contracts" aria-label={t('Contracts')} data-testid="venue-contract-list">
-        {perps.map((m) => (
-          <li key={m.symbol}>
-            <Button
-              tone="secondary"
-              aria-pressed={m.symbol === market.symbol}
-              aria-label={t('Contract on venue', { symbol: m.symbol, venue: status.venue.displayName })}
-              onClick={() => onChoose(m.symbol)}
-            >
-              <span className="xd-tile-symbol">{m.symbol}</span>
-              <span className="lt-num xd-tile-price">{m.mark.known ? displayAmount(m.mark.value) : '—'}</span>
-            </Button>
-          </li>
-        ))}
-        {/* One TEST mark for the whole list, not one per contract. */}
-        <li>
-          <TestMark test={status.test} />
-        </li>
-      </ul>
-      <div className="xd-risk-row">
-        <RiskStrip positions={positions} orders={orders} quote={market.quoteAsset} netAt={netAt} />
-        {breakevenNote ? (
-          <p
-            className={breakevenNote.tone === 'good' ? 'lt-note lt-note-good' : 'lt-note lt-note-bad'}
-            role="status"
-            data-testid="breakeven-note"
-            data-tone={breakevenNote.tone}
-            data-code={breakevenNote.code ?? undefined}
+      <VenueContractList {...props} />
+      <VenueRiskRow {...props} />
+    </div>
+  );
+}
+
+/** The contracts to pick from, each with its mark, and one TEST mark for the list. */
+export function VenueContractList({ status, perps, market, onChoose }: VenueTopRowProps) {
+  const { t } = futuresVenueCopy.useCopy();
+  return (
+    <ul className="xd-contracts" aria-label={t('Contracts')} data-testid="venue-contract-list">
+      {perps.map((m) => (
+        <li key={m.symbol}>
+          <Button
+            tone="secondary"
+            aria-pressed={m.symbol === market.symbol}
+            aria-label={t('Contract on venue', { symbol: m.symbol, venue: status.venue.displayName })}
+            onClick={() => onChoose(m.symbol)}
           >
-            {breakevenNote.text}
-          </p>
-        ) : null}
-        {owner ? (
-          <FlattenHold
-            positions={positions}
-            orders={orders}
-            markets={perps}
-            owner={owner}
-            run={run}
-            closeSlippageBps={status.closeSlippageBps ?? null}
-            closeWorst={closeWorstPrice}
-            cancelsPerAction={status.cancelsPerAction ?? null}
-            heldKey={heldKey}
-            venueName={status.venue.displayName}
-            onSettled={onSettled}
-          />
-        ) : null}
-      </div>
+            <span className="xd-tile-symbol">{m.symbol}</span>
+            <span className="lt-num xd-tile-price">{m.mark.known ? displayAmount(m.mark.value) : '—'}</span>
+          </Button>
+        </li>
+      ))}
+      {/* One TEST mark for the whole list, not one per contract. */}
+      <li>
+        <TestMark test={status.test} />
+      </li>
+    </ul>
+  );
+}
+
+/** The risk strip, the breakeven note and the flatten hold. */
+export function VenueRiskRow({
+  status,
+  perps,
+  market,
+  owner,
+  positions,
+  orders,
+  netAt,
+  whyUnknown,
+  breakevenNote,
+  run,
+  heldKey,
+  onSettled,
+}: VenueTopRowProps) {
+  return (
+    <div className="xd-risk-row">
+      <RiskStrip positions={positions} orders={orders} quote={market.quoteAsset} netAt={netAt} whyUnknown={whyUnknown} />
+      {breakevenNote ? (
+        <p
+          className={breakevenNote.tone === 'good' ? 'lt-note lt-note-good' : 'lt-note lt-note-bad'}
+          role="status"
+          data-testid="breakeven-note"
+          data-tone={breakevenNote.tone}
+          data-code={breakevenNote.code ?? undefined}
+        >
+          {breakevenNote.text}
+        </p>
+      ) : null}
+      {owner ? (
+        <FlattenHold
+          positions={positions}
+          orders={orders}
+          markets={perps}
+          owner={owner}
+          run={run}
+          closeSlippageBps={status.closeSlippageBps ?? null}
+          closeWorst={closeWorstPrice}
+          cancelsPerAction={status.cancelsPerAction ?? null}
+          heldKey={heldKey}
+          venueName={status.venue.displayName}
+          onSettled={onSettled}
+        />
+      ) : null}
     </div>
   );
 }

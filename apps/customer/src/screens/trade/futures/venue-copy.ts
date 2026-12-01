@@ -69,6 +69,8 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Order value': 'Order value',
   'Margin at': 'Margin at {times}x',
   'Opening fee': 'Opening fee',
+  'Opening fee maker': 'Opening fee, as maker',
+  'Opening fee taker': 'Opening fee, as taker',
   'At review': 'At review',
   'Line entry': '{side} {size} · {result}',
   'Line stop': 'Stop {result}',
@@ -109,6 +111,14 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   risk_size_stop_buy_entry: 'Refused: a long’s stop must sit below its entry, {price} {asset}. Nothing was sent.',
   risk_size_stop_sell_mark: 'Refused: a short’s stop must sit above the mark, {price} {asset}. Nothing was sent.',
   risk_size_stop_sell_entry: 'Refused: a short’s stop must sit above its entry, {price} {asset}. Nothing was sent.',
+  exit_wrong_side_buy_stop_loss:
+    'Refused: a long’s stop loss must sit below the mark, {price} {asset}, or it could never arm. Nothing was sent.',
+  exit_wrong_side_buy_take_profit:
+    'Refused: a long’s take profit must sit above the mark, {price} {asset}, or it could never arm. Nothing was sent.',
+  exit_wrong_side_sell_stop_loss:
+    'Refused: a short’s stop loss must sit above the mark, {price} {asset}, or it could never arm. Nothing was sent.',
+  exit_wrong_side_sell_take_profit:
+    'Refused: a short’s take profit must sit below the mark, {price} {asset}, or it could never arm. Nothing was sent.',
   risk_size_below_lot:
     'Refused: {size} {base} is under the venue’s smallest order, one step of {minSize} {base}. It would need {minSize} {base}, which loses {minLoss} {asset} at this stop. Nothing was sent.',
   risk_size_below_value:
@@ -121,6 +131,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'If every target hits': 'If every target hits',
   'After fees': 'After the venue’s fee and ours, in and out',
   'After fees unknown': 'Not known: a fee isn’t published',
+  'After fees unknown history': 'Not known: the opening fees aren’t in the venue’s fill history',
   'None set': 'None set',
   'No stop named': 'No stop on {symbols}',
   'Positions open': '{count} open',

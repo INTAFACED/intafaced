@@ -33,6 +33,7 @@ import { memoryMarkBook } from './mark-source.js';
 import { FuturesError, type OpenPositionInput } from './position-service.js';
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
 import { doorHeaders, privateRestDoor, tradeRouterPaths } from './testing/doors.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -157,7 +158,7 @@ describe('svc-trade portfolio-margin-refuse (H8a PG-hard)', () => {
     }
 
     function build() {
-      return new PositionService(sql, ledger, {
+      return new PositionService(sql, tradeLedgerOver(ledger), {
         marks: marks.source(),
         profitSource: profitSourceFromConfig(PROFIT_SOURCE),
         maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,

@@ -41,6 +41,7 @@ import { orderFeeReserve, orderHoldAmount } from './matched-order-plan.js';
 import { unrealizedPnl } from './liquidation-planner.js';
 import { runPayoutTick } from './futures-payouts.js';
 import { sqlFundingPositionLoader } from './position-loaders.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -174,7 +175,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
   function build(overrides: Partial<MatchedOrdersDeps> = {}, ledgerImpl: LedgerClient = ledger): MatchedFuturesOrders {
     return new MatchedFuturesOrders({
       sql,
-      ledger: ledgerImpl,
+      ledger: tradeLedgerOver(ledgerImpl),
       matching: engine as unknown as MatchingClient,
       enabled: true,
       priceBand: A('0.05'),
@@ -532,11 +533,11 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
       await assertBooksAgree();
       await assertPotIdentity(mark);
 
-      const tick = await runPayoutTick({ sql, ledger });
+      const tick = await runPayoutTick({ sql, ledger: tradeLedgerOver(ledger) });
       expect(tick.paid).toEqual([owed!.profit_id]);
       expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000') - A('20') + A('10') + A('2'));
       expect(await bal(POT)).toBe(0n);
-      expect((await runPayoutTick({ sql, ledger })).paid).toEqual([]);
+      expect((await runPayoutTick({ sql, ledger: tradeLedgerOver(ledger) })).paid).toEqual([]);
       expect(reducePosts().filter((k) => k.startsWith('futures.profit:'))).toHaveLength(1);
       await assertPotIdentity(mark);
     });
@@ -609,7 +610,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
       mark = A('104');
       await settle(aR, bR, A('104'), A('1.5'));
       expect((await positionRow(alice.id)).status).toBe('closed');
-      const positions = new PositionService(sql, ledger, {
+      const positions = new PositionService(sql, tradeLedgerOver(ledger), {
         marks: memoryMarkBook().source(),
         profitSource: null,
         maxLeverage: A('10'),
@@ -714,7 +715,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
 
     // The redelivered fill finishes both sides; the profit is paid once, by whichever gets there first.
     await build().settleFill(fill);
-    await runPayoutTick({ sql, ledger });
+    await runPayoutTick({ sql, ledger: tradeLedgerOver(ledger) });
     expect(reducePosts().filter((k) => k.startsWith('futures.profit:'))).toHaveLength(1);
     expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000') - A('20') + A('10') + A('2'));
     expect((await payouts()).map((p) => p.state)).toEqual(['paid']);
@@ -769,7 +770,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
 
     it('taking margin out or changing leverage refuses while a reduce-only order may still fill, and adding margin does not', async () => {
       const { alice, aR } = await aliceReducingAgainstCarol();
-      const positions = new PositionService(sql, ledger, {
+      const positions = new PositionService(sql, tradeLedgerOver(ledger), {
         marks: memoryMarkBook().source(),
         profitSource: null,
         maxLeverage: A('10'),
@@ -881,7 +882,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
         code: 'trade.futures_fill_in_progress',
         status: 409,
       });
-      const positions = new PositionService(sql, ledger, {
+      const positions = new PositionService(sql, tradeLedgerOver(ledger), {
         marks: memoryMarkBook().source(),
         profitSource: null,
         maxLeverage: A('10'),
@@ -961,7 +962,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
   describe('the at-mark close is retired while matching is on', () => {
     it('close, partial close, close-all and a reduce-only open all refuse; nothing moves', async () => {
       const { alice } = await aliceLongBobShort();
-      const positions = new PositionService(sql, ledger, {
+      const positions = new PositionService(sql, tradeLedgerOver(ledger), {
         marks: memoryMarkBook().source(),
         profitSource: null,
         maxLeverage: A('10'),
@@ -1008,7 +1009,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
     }
 
     function positions(): PositionService {
-      return new PositionService(sql, ledger, {
+      return new PositionService(sql, tradeLedgerOver(ledger), {
         marks: memoryMarkBook().source(),
         profitSource: null,
         maxLeverage: A('10'),
@@ -1237,7 +1238,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
         DELETE FROM trade.futures_order_fills
          WHERE position_id = ${alice.id} AND kind = 'reduce' AND qty = ${'0.5'}::numeric
       `;
-      const positions = new PositionService(sql, ledger, {
+      const positions = new PositionService(sql, tradeLedgerOver(ledger), {
         marks: memoryMarkBook().source(),
         profitSource: null,
         maxLeverage: A('10'),
@@ -1258,7 +1259,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
       await settle(aR, bR, A('104'), A('1.5'));
       // As if the position had opened before orders went through the book: no opening fill on record.
       await sql`DELETE FROM trade.futures_order_fills WHERE position_id = ${alice.id} AND kind = 'open'`;
-      const positions = new PositionService(sql, ledger, {
+      const positions = new PositionService(sql, tradeLedgerOver(ledger), {
         marks: memoryMarkBook().source(),
         profitSource: null,
         maxLeverage: A('10'),
@@ -1331,7 +1332,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
         await assertBooksAgree();
         await assertPotIdentity(mark);
       }
-      await runPayoutTick({ sql, ledger });
+      await runPayoutTick({ sql, ledger: tradeLedgerOver(ledger) });
       await assertPotIdentity(mark);
       expect(reduces).toBeGreaterThan(5);
       expect(opens).toBeGreaterThan(5);

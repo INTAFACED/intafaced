@@ -44,6 +44,7 @@ import {
   type Amount,
   type LedgerClient,
 } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import type { Sql, TransactionSql } from 'postgres';
 import type { AdlBankruptPosition, AdlCandidate, AdlReducePort } from './adl-last-resort.js';
 import { unrealizedPnl } from './liquidation-planner.js';
@@ -206,7 +207,7 @@ export interface AdlPairReducer extends AdlReducePort {
  * The ADL reducer on Postgres and the ledger: plan the pair under both row
  * locks, post its legs, then apply both rows. See the header.
  */
-export function sqlAdlPairReducer(sql: Sql, ledger: Pick<LedgerClient, 'post' | 'balance' | 'getTxByKey'>): AdlPairReducer {
+export function sqlAdlPairReducer(sql: Sql, ledger: Pick<LedgerClient, 'post' | 'balance' | 'getTxByKey'> & RecipePoster): AdlPairReducer {
   async function lockPair(tx: TransactionSql, a: string, b: string): Promise<Map<string, PositionRow>> {
     await tx`SELECT p.id FROM trade.positions p WHERE p.id IN (${a}, ${b}) ORDER BY p.id FOR UPDATE OF p`;
     // Read the rows and their holds in a second statement, after the locks. Under READ COMMITTED a statement's

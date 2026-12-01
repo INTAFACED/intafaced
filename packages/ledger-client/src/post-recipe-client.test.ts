@@ -1058,10 +1058,13 @@ describe("postRecipeRequest: svc-trade's house-maker quotes are the registry's, 
     quoteAmount: parseAmount(f.quoteAmount),
   });
 
-  it('a customer hold, a house hold, its release and the house-maker fill are exactly the registry recipes, under their keys', () => {
+  it('a customer hold and its release, a house hold and its release and the house-maker fill are exactly the registry recipes, under their keys', () => {
     const hold = postRecipeRequest({ recipe: 'orderHold', input: HOLD }).request;
     expect(hold).toEqual(recipes.orderHold({ ...HOLD, amount: parseAmount('100') }));
     expect(hold.idempotencyKey).toBe(`order.hold:${ORDER}`);
+    const holdRelease = postRecipeRequest({ recipe: 'orderHoldRelease', input: { ...HOLD, sequence: 0 } }).request;
+    expect(holdRelease).toEqual(recipes.orderHoldRelease({ ...HOLD, amount: parseAmount('100') }));
+    expect(holdRelease.idempotencyKey).toBe(`order.release:${ORDER}:0`);
     const mmHold = postRecipeRequest({ recipe: 'marketMakerOrderHold', input: MM_HOLD }).request;
     expect(mmHold).toEqual(recipes.marketMakerOrderHold({ ...MM_HOLD, amount: parseAmount('0.001') }));
     expect(mmHold.idempotencyKey).toBe(`order.hold.mm:${MM_ORDER}`);
@@ -1093,6 +1096,9 @@ describe("postRecipeRequest: svc-trade's house-maker quotes are the registry's, 
     refusesInput({ recipe: 'orderHold', input: { ...HOLD, amount: '0' } });
     refusesInput({ recipe: 'orderHold', input: { ...HOLD, orderId: 'order-1' } });
     refusesInput({ recipe: 'orderHold', input: { ...HOLD, userId: TAKER.toUpperCase() } });
+    refusesInput({ recipe: 'orderHoldRelease', input: HOLD });
+    refusesInput({ recipe: 'orderHoldRelease', input: { ...HOLD, sequence: -1 } });
+    refusesInput({ recipe: 'orderHoldRelease', input: { ...HOLD, amount: '0', sequence: 0 } });
     refusesInput({ recipe: 'marketMakerOrderHold', input: { ...MM_HOLD, amount: '0' } });
     refusesInput({ recipe: 'marketMakerOrderHold', input: { ...MM_HOLD, assetId: 'B TC' } });
     refusesInput({ recipe: 'marketMakerOrderHoldRelease', input: MM_HOLD });
@@ -1108,8 +1114,62 @@ describe("postRecipeRequest: svc-trade's house-maker quotes are the registry's, 
 
   it('svc-trade holds a grant for each house-maker recipe it names on the door', () => {
     const grants = LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>;
-    for (const name of ['orderHold', 'marketMakerOrderHold', 'marketMakerOrderHoldRelease', 'marketMakerMakerFill']) {
+    for (const name of ['orderHold', 'orderHoldRelease', 'marketMakerOrderHold', 'marketMakerOrderHoldRelease', 'marketMakerMakerFill']) {
       expect(grants[name]).toBeDefined();
     }
+  });
+});
+
+describe("postRecipeRequest: svc-trade's futures insurance top-up is the registry's", () => {
+  const TOPUP = { topupId: 'ops-topup-1', assetId: 'USDT', amount: '250' };
+
+  it("is exactly the registry recipe, under the operator's request id", () => {
+    const topup = postRecipeRequest({ recipe: 'futuresInsuranceTopup', input: TOPUP }).request;
+    expect(topup).toEqual(recipes.futuresInsuranceTopup({ ...TOPUP, amount: parseAmount('250') }));
+    expect(topup.idempotencyKey).toBe('futures.insurance.topup:ops-topup-1');
+  });
+
+  it('refuses a zero amount, an id with a space or past 128, and an asset the ledger cannot name', () => {
+    refusesInput({ recipe: 'futuresInsuranceTopup', input: { ...TOPUP, amount: '0' } });
+    refusesInput({ recipe: 'futuresInsuranceTopup', input: { ...TOPUP, topupId: 'ops topup' } });
+    refusesInput({ recipe: 'futuresInsuranceTopup', input: { ...TOPUP, topupId: 't'.repeat(129) } });
+    refusesInput({ recipe: 'futuresInsuranceTopup', input: { ...TOPUP, assetId: 'U'.repeat(17) } });
+  });
+
+  it('svc-trade holds the grant for it', () => {
+    expect((LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>).futuresInsuranceTopup).toBeDefined();
+  });
+});
+
+describe("postRecipeRequest: svc-trade's futures payout is the registry's", () => {
+  const PROFIT = {
+    profitId: 'fill:0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d:profit',
+    positionId: '3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d',
+    userId: '11111111-1111-4111-8111-111111111111',
+    assetId: 'USDT',
+    amount: '42.5',
+  };
+
+  it('is exactly the registry recipe, under the profit id', () => {
+    const profit = postRecipeRequest({ recipe: 'futuresRealizeProfit', input: PROFIT }).request;
+    expect(profit).toEqual(recipes.futuresRealizeProfit({ ...PROFIT, amount: parseAmount('42.5') }));
+    expect(profit.idempotencyKey).toBe('futures.profit:fill:0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d:profit');
+  });
+
+  it('refuses a zero amount, a user that is not a UUID, an id with a space or past its length', () => {
+    refusesInput({ recipe: 'futuresRealizeProfit', input: { ...PROFIT, amount: '0' } });
+    refusesInput({ recipe: 'futuresRealizeProfit', input: { ...PROFIT, userId: 'u1' } });
+    refusesInput({ recipe: 'futuresRealizeProfit', input: { ...PROFIT, profitId: 'a b:profit' } });
+    refusesInput({ recipe: 'futuresRealizeProfit', input: { ...PROFIT, profitId: 'p'.repeat(186) } });
+    refusesInput({ recipe: 'futuresRealizeProfit', input: { ...PROFIT, positionId: 'p'.repeat(129) } });
+  });
+
+  it('the longest profit id still fits the ledger key', () => {
+    const profit = postRecipeRequest({ recipe: 'futuresRealizeProfit', input: { ...PROFIT, profitId: 'p'.repeat(185) } }).request;
+    expect(profit.idempotencyKey.length).toBe(200);
+  });
+
+  it('svc-trade holds the grant for it', () => {
+    expect((LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>).futuresRealizeProfit).toBeDefined();
   });
 });

@@ -14,6 +14,7 @@ import { TradeService } from '../controls/test-admission.js';
 import { decideMarketAction, type MarketLifecyclePort } from '../market-lifecycle.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from './testing.js';
 import type { Market } from './types.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -60,7 +61,7 @@ describe('order tag (PG-hard)', () => {
   async function setup(lifecycle: MarketLifecyclePort) {
     await db.sql`TRUNCATE trade.order_replace_requests, trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
     const ledger = new MemoryLedger();
-    const trade = new TradeService(db.sql, ledger, new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
+    const trade = new TradeService(db.sql, tradeLedgerOver(ledger), new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: lifecycle,
       spotEnabled: true,

@@ -23,6 +23,7 @@ import { installPreTradeCredit, withPreTradeCreditPlace, withPreTradeCreditOpen 
 import type { Market } from '../spot/types.js';
 import type { PlaceOrderInput } from '../spot/trade-service.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from '../spot/testing.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 // The admission check keeps its real code; each call is recorded.
 vi.mock('./pretrade-limits.js', async (importOriginal) => {
@@ -109,14 +110,14 @@ describe('owner pre-trade limits never block reducing risk (#4725, PG-hard)', ()
     const bus = new MemoryEventBus('svc-trade');
     matching = new StubMatching();
     marks = memoryMarkBook();
-    trade = new LayeredTradeService(sql, ledger, matching, new StubPerks(), bus, {
+    trade = new LayeredTradeService(sql, tradeLedgerOver(ledger), matching, new StubPerks(), bus, {
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
       seedPlaceEnabled: true,
       marketSlippageCapBps: 150,
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
     });
-    positions = new LayeredPositionService(sql, ledger, {
+    positions = new LayeredPositionService(sql, tradeLedgerOver(ledger), {
       marks: marks.source(),
       profitSource: profitSourceFromConfig(PROFIT_SOURCE),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,

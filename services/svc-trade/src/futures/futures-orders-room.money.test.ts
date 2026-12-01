@@ -20,6 +20,7 @@ import { MatchedFuturesOrders, type MatchedOrdersDeps, type PlaceMatchedOrderInp
 import type { FeeRates } from './matched-order-plan.js';
 import { decodeExecutionCursor, listFuturesExecutions } from './futures-executions.js';
 import { readListQuery } from './matched-orders-rest.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -146,7 +147,7 @@ describe('svc-trade futures orders room: origin, label, pages and executions (PG
   function build(overrides: Partial<MatchedOrdersDeps> = {}): MatchedFuturesOrders {
     return new MatchedFuturesOrders({
       sql,
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       matching: engine as unknown as MatchingClient,
       enabled: true,
       priceBand: A('0.05'),

@@ -4,7 +4,7 @@ import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
 import { Button, Field } from '@intafaced/ui/lit';
 import { Failure, Loading } from './kit-parts';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { securityLockCopy as copy } from './security-lock-copy';
 import { lockStage, securityLockRefusal, unlockStepUp, type SecurityLockRefusal } from './security-lock';

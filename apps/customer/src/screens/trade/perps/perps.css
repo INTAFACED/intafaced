@@ -1,0 +1,246 @@
+/*
+ * The new perp desk (/trade/perps): Desk 1's docked columns with the redesign's flat panels. Every colour is a role
+ * token; the root's data-palette='lime-a' re-values them to Lime A for everything inside, dialogs included (the kit's
+ * dialogs are native <dialog> elements drawn in place, so they keep the scope).
+ */
+
+/* The frame fills the window below where it starts, less the space the page keeps under it (PerpsFrame's fitToWindow sets
+   --pd-top and --pd-below); each panel scrolls alone. */
+.pd-room {
+  position: relative;
+  background: var(--lit-page);
+  color: var(--lit-text-1);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  block-size: calc(100dvh - var(--pd-top, 0rem) - var(--pd-below, 0rem));
+  min-block-size: 36rem;
+}
+.pd-frame {
+  flex: 1;
+  min-block-size: 0;
+}
+.pd-frame .lt-split,
+.pd-frame .lt-split-cell {
+  min-block-size: 0;
+}
+.pd-frame .lt-split-cell {
+  overflow: hidden;
+}
+
+/* The top bar: the layout tabs at the start, the market status in the middle, the keys at the end. */
+.pd-bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 0.75rem;
+  padding-block: 0.25rem;
+  padding-inline: 0.5rem;
+  border-block-end: 1px solid var(--lit-line);
+}
+.pd-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  padding-block: 0.2rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--lit-line);
+  border-radius: 999rem;
+  background: var(--lit-solid-bg);
+  color: var(--lit-text-2);
+  font-size: 0.857rem;
+}
+.pd-dot {
+  inline-size: 0.45rem;
+  block-size: 0.45rem;
+  border-radius: 50%;
+  background: var(--lit-up);
+}
+.pd-keys {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
+.pd-keys svg {
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+}
+
+/* The totals strip under the bar. */
+.pd-totals {
+  padding-block: 0.25rem;
+  padding-inline: 0.5rem;
+}
+
+/* A flat panel: no rounded card, a thin header row, tight gutters, its body scrolling on its own. */
+.pd-panel {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  min-block-size: 0;
+  background: var(--lit-solid-bg);
+  border: 1px solid var(--lit-grid-line);
+}
+.pd-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 2rem;
+  padding-inline: 0.6rem;
+  border-block-end: 1px solid var(--lit-grid-line);
+  background: var(--lit-header-tint);
+  color: var(--lit-text-2);
+  font-size: 0.857rem;
+}
+.pd-panel-name {
+  color: var(--lit-text-1);
+  font-weight: 600;
+}
+/* The header's market search: a short box at the row's end, before the ⋮ key; on a narrow panel or large text the box
+   shrinks rather than pushing the row past the screen. Its field is a full 24 px target: 1.75rem, as the desk's root
+   text is 14 px. */
+.pd-panel-head {
+  padding-block: 0.15rem;
+}
+.pd-panel-head > :not(.pd-panel-search) {
+  flex: none;
+}
+.pd-panel-search {
+  margin-inline-start: auto;
+  flex: 0 1 9rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.pd .pd-panel-search [data-part='box'] {
+  min-block-size: 1.75rem;
+  padding-inline: 0.4rem 0.25rem;
+  gap: 0.3rem;
+}
+.pd .pd-panel-search [data-part='box'] input {
+  min-block-size: 1.75rem;
+  inline-size: 100%;
+}
+.pd-panel-search svg {
+  inline-size: 0.85rem;
+  block-size: 0.85rem;
+}
+.pd-panel-head .lit-button svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+.pd-link {
+  inline-size: 0.7rem;
+  block-size: 0.7rem;
+  border-radius: 0.15rem;
+  background: var(--lit-link-1);
+}
+.pd-panel-body {
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+  padding: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* The widgets' own cards lie flat in their panel: the panel is the box, so no card sits inside another. */
+.pd-panel-body > .lt-panel,
+.pd-panel-body > .lt-stack > .lt-panel {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  padding-inline: 0;
+}
+
+/* Lime A's down key reads its words in the dark text on a key: light words on its red fall under 4.5:1. */
+.pd .lit-button[data-tone='down']:not(:disabled) {
+  color: var(--lit-primary-fg);
+}
+
+/* A row of choices too long for its panel folds onto a second row, and a long word breaks inside its own key. */
+.pd .lit-segmented {
+  flex-wrap: wrap;
+}
+.pd .lit-segmented button {
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+}
+
+/* The totals strip keeps its figures and the flatten hold on one centred line. */
+.pd-totals .xd-risk-row {
+  align-items: center;
+}
+
+/* Markets: the contracts as one column of rows, not tiles. */
+.pd [data-testid='perps-markets'] .xd-contracts {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  overflow: visible;
+}
+.pd [data-testid='perps-markets'] .xd-contracts > li > button {
+  inline-size: 100%;
+  justify-content: space-between;
+}
+
+/* Docked, the totals strip stays one line. The chart panel fills its own height (chart.css). */
+@container room (min-width: 1024px) {
+  /* The totals strip stays one line: the flatten hold's words sit before its key, not stacked under it. */
+  .pd-totals .xd-risk-row {
+    flex-wrap: nowrap;
+  }
+  .pd-totals .xd-flatten {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.25rem 0.75rem;
+    flex: 0 1 36rem;
+    max-inline-size: 36rem;
+  }
+  .pd-totals .xd-flatten > .xd-risk-note {
+    flex: 1 1 0;
+    order: -1;
+    text-align: end;
+  }
+  .pd-totals .xd-flatten > ol.xd-risk-note {
+    flex-basis: 100%;
+    order: 1;
+  }
+}
+
+/* A phone, or a narrow window: the panels stack and the page scrolls. */
+@container room (max-width: 1023px) {
+  .pd-room {
+    block-size: auto;
+  }
+  .pd-frame,
+  .pd-main,
+  .pd-centre {
+    display: flex !important;
+    flex-direction: column;
+  }
+  .pd-frame .lt-split-border {
+    display: none;
+  }
+  /* Stacked, each panel shows all it holds and the page scrolls: a wide table scrolls in its own box, as on today's desk. */
+  .pd-frame .lt-split-cell,
+  .pd-panel-body {
+    display: block;
+    overflow: visible;
+  }
+  .pd-panel-body > * + * {
+    margin-block-start: 0.5rem;
+  }
+  .pd-panel-head {
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+  }
+  .pd-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+}

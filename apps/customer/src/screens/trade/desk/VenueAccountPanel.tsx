@@ -9,7 +9,7 @@ import { withdrawStepUpCopy } from '../../../features/money/withdraw-step-up-cop
 import { useWallet } from '../../../features/protocol/wallet/WalletProvider';
 import { WalletAccountLink } from '../../../features/protocol';
 import { isHiddenPath } from './deps';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
   canonicalDecimal,
   draftId,
@@ -476,7 +476,7 @@ export function WithdrawDialog({
 /** The venue's withdrawal by its nonce: pending, then done, with its fee or "not known", and the venue's as-of time. */
 export function WithdrawalTracker({ owner, nonce }: { owner: string; nonce: string }) {
   const venue = useVenueApi();
-  const tracked = usePolled((signal) => venue.withdrawal(owner, nonce, signal), `w:${owner}:${nonce}`, VENUE_POLL_MS);
+  const tracked = useVenueRead((signal) => venue.withdrawal(owner, nonce, signal), `w:${owner}:${nonce}`, VENUE_POLL_MS);
   const value = tracked.data?.value ?? null;
   if (!value || !tracked.data) return null;
   return <WithdrawalLine withdrawal={value} asOf={tracked.data.asOf} />;

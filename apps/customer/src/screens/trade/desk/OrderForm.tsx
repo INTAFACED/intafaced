@@ -910,7 +910,7 @@ function SideForm({
           <dd className="lt-num">{signedIn && max !== null ? `${fmtAmount(max, { places: amountPlaces })} ${market.base}` : '—'}</dd>
         </div>
       </dl>
-      <p data-testid="dk-fees" className="lt-row lt-row-between lt-small lt-num">
+      <p data-testid="dk-fees" className="lt-row lt-row-between lt-small">
         <span>
           {live.state === 'ok' && feeRate(live.preview) !== null
             ? live.preview.feeRole === 'maker'

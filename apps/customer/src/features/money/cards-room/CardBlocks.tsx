@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { BANK_CARDS_CONTROLS_GET, BANK_CARDS_CONTROLS_BLOCK, BANK_CARDS_CONTROLS_LIFT } from '@intafaced/contracts/bank-cards-procedures';
 import type { z } from 'zod';
 import type { ApiResult } from '../../../shared/api';
@@ -41,7 +41,11 @@ function Blocks({ card, stored }: { card: CardRecord; stored: CardControls }) {
   const [failure, setFailure] = useState<Failed | null>(null);
   const [merchant, setMerchant] = useState('');
   const [country, setCountry] = useState('');
-  useEffect(() => setControls(stored), [stored]);
+  const [storedSeen, setStoredSeen] = useState(stored);
+  if (stored !== storedSeen) {
+    setStoredSeen(stored);
+    setControls(stored);
+  }
   const closed = card.status === 'closed';
 
   async function send(call: () => Promise<ApiResult<CardControls>>) {

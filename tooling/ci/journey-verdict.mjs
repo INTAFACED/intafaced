@@ -118,7 +118,7 @@ const byStep = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 
 /**
  * Each journey step in a Playwright JSON report: { states: { step: "passed"|"flaky"|"failed"|"skipped" }, files: { step: file },
- * ran: [every journey file the report has a step from], retried }. `files` keeps one file a step, so it can't say which
+ * ran: [every journey file the report has a step from, and every look sweep whose tests all passed], retried }. `files` keeps one file a step, so it can't say which
  * files ran when two share a step id (J-wallet-04 #7 is in J-wallet-04.pw.mjs and J-wallet-04-security-lock.pw.mjs);
  * `ran` does.
  * Main trust's rule (post-merge-trust.mjs stepStates): a step with any test that did not end expected or flaky failed,
@@ -138,6 +138,8 @@ export const passedAfterFailing = (t) => {
 export const testPassed = (t) => t.status === 'expected' || (t.status === 'flaky' && passedAfterFailing(t));
 /** A journey test file, as the real-app folder names them. */
 const PARTIAL_JOURNEY_FILE = /^J-[a-z0-9-]+\.pw\.mjs$/;
+/** Any run file in the real-app folder, a journey's or a look sweep's. */
+const RUN_FILE_NAME = /^[A-Za-z0-9._-]+\.pw\.mjs$/;
 /**
  * The key of a test with no step title in a journey file: `J-x-NN#test <file> › <title>`. Its journey (the title's
  * leading id, else the file's) comes before the `#`, as a step's does, so readers that take a step's journey from its
@@ -179,12 +181,16 @@ export function readReport(report) {
         // state. Its file still ran: listed only when every such test in it passed, so a failing one is never "ran"
         // and the seal's touched-journeys check fails closed on it. Without this a file with no whole-step test was
         // never listed, and every pull request the map sends to it was held for good (#7750's seal, run 42743957395).
-        // Journey files only: another spec in the report (the look sweep) stays off the list, as before.
+        // Another run file (a look sweep, `*.pw.mjs`) is listed the same way, so a pull request that changes it and runs
+        // it (journey-touch.mjs pullPick) is sealed only once every test in it passed; it has no step or test key.
         const tests = spec.tests ?? [];
         const f = String(spec.file ?? here ?? '')
           .split('/')
           .pop();
-        if (!PARTIAL_JOURNEY_FILE.test(f)) continue;
+        if (!PARTIAL_JOURNEY_FILE.test(f)) {
+          if (RUN_FILE_NAME.test(f)) (tests.length && tests.every(testPassed) ? partial : partialFailed).add(f);
+          continue;
+        }
         if (tests.length && tests.every(testPassed)) partial.add(f);
         else partialFailed.add(f);
         const k = testKey(f, spec.title);

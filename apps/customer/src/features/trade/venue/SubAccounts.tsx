@@ -1,6 +1,6 @@
+import { useVenueRead } from './shared-read';
 import { useRef, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
-import { usePolled } from '../../protocol';
 import { canonicalDecimal, draftId, keys, type AsOf, type VenueBalance } from '../venue-api';
 import {
   AsOfLine,
@@ -36,7 +36,7 @@ export function SubAccountsPanel({
 }) {
   const { t } = venueCopy.useCopy();
   const venue = useVenueApi();
-  const subs = usePolled((signal) => venue.subAccounts(owner, signal), `subs:${owner}`, VENUE_POLL_MS);
+  const subs = useVenueRead((signal) => venue.subAccounts(owner, signal), `subs:${owner}`, VENUE_POLL_MS);
   const [name, setName] = useState('');
   const [chosen, setChosen] = useState('');
   const coins = (balances?.value ?? []).filter((b) => !/^0(\.0*)?$/.test(b.free));
@@ -152,7 +152,7 @@ export function SubAccountsPanel({
 function SubAccountBalances({ owner, subAccount, name }: { owner: string; subAccount: string; name: string }) {
   const { t } = venueCopy.useCopy();
   const venue = useVenueApi();
-  const read = usePolled((signal) => venue.balances(owner, signal, subAccount), `sb:${owner}:${subAccount}`, VENUE_POLL_MS);
+  const read = useVenueRead((signal) => venue.balances(owner, signal, subAccount), `sb:${owner}:${subAccount}`, VENUE_POLL_MS);
   const rows = read.data?.value ?? [];
   return (
     <div data-testid="venue-sub-account" data-sub-account={subAccount}>

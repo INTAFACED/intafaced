@@ -10,6 +10,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MemoryLedger, parseAmount, recipes, userAvailable, formatAmount, type PostRequest } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { classifyHoldPostError } from './spot/hold-outcome.js';
 import { acceptConvertQuote, buildFirmConvertQuote, estimateConvert } from './convert/quote.js';
 import { planConvertSettle, postConvertSettle } from './convert/settle.js';
@@ -58,17 +59,13 @@ function ledgerDoorOver(ledger: MemoryLedger, calls: string[]) {
           : { found: false },
       );
     }
-    if (path === '/trpc/post') {
-      const request = body as Omit<PostRequest, 'entries'> & {
-        entries: Array<{ account: never; direction: 'debit' | 'credit'; amount: string }>;
-      };
+    // What svc-ledger answers for a booked post; the `postRecipe` door also names the key, module and reason it booked.
+    const posted = async (request: PostRequest, named: boolean) => {
       try {
-        const tx = await ledger.post({
-          ...request,
-          entries: request.entries.map((e) => ({ account: e.account, direction: e.direction, amount: parseAmount(e.amount) })),
-        });
+        const tx = await ledger.post(request);
         return json({
           txId: tx.id,
+          ...(named ? { idempotencyKey: tx.idempotencyKey, module: tx.module, reason: tx.reason } : {}),
           hash: tx.hash,
           postedAt: tx.postedAt.toISOString(),
           entries: tx.entries.map((e) => ({
@@ -84,6 +81,22 @@ function ledgerDoorOver(ledger: MemoryLedger, calls: string[]) {
       } catch (err) {
         return json({ message: (err as Error).message, code: (err as { code?: string }).code }, 400);
       }
+    };
+    if (path === '/trpc/post') {
+      const request = body as Omit<PostRequest, 'entries'> & {
+        entries: Array<{ account: never; direction: 'debit' | 'credit'; amount: string }>;
+      };
+      return posted(
+        {
+          ...request,
+          entries: request.entries.map((e) => ({ account: e.account, direction: e.direction, amount: parseAmount(e.amount) })),
+        },
+        false,
+      );
+    }
+    if (path === '/trpc/postRecipe') {
+      // The door builds the post from the named recipe with the same builder svc-ledger runs.
+      return posted(postRecipeRequest(body as PostRecipeCall).request, true);
     }
     return json({ message: `no route ${path}` }, 404);
   });

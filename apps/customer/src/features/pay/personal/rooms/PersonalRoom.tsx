@@ -7,8 +7,8 @@ import { Button, EmptyState, StatusNote } from '@intafaced/ui/lit';
 import { FileField, FlowTemplate, KeyValue, RefusalBox } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../../app/location';
 import { usePreferences } from '../../../../shared/preferences';
+import { stamp } from '../../../../shared/time';
 import { useCameraFrames } from '../../../../shared/camera-frames';
-import { stamp } from '../../../../screens/money/time';
 import { useSession } from '../../../session';
 import { readRequests, removeRequest } from '../personal-model';
 import { cameraRefusal, payTarget, readCode, scanImage, ScanError, type ScanRefusal } from '../scan';
@@ -16,8 +16,8 @@ import { decodedSegment, type PersonalRoomMatch } from './rooms';
 import { roomsCopy } from './rooms-copy';
 import { SETTINGS_ROOM_IDS, SettingsRoom } from './SettingsRooms';
 import { isServerRequestId } from '../requests';
-import { ServerRequestRoom } from '../../../../screens/pay/ServerRequests';
-import { PersonalRecordRoom } from '../../../../screens/pay/PersonalRecordRooms';
+import { ServerRequestRoom } from '../../screen/ServerRequests';
+import { PersonalRecordRoom } from '../../screen/PersonalRecordRooms';
 
 /** The room on the flow template: its title and line, the body in the flow's main slot, and the way back to Pay under it. */
 function Frame({ title, line, children }: { title: string; line: string; children: ReactNode }) {

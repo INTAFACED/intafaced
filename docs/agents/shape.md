@@ -9,7 +9,7 @@ Every call from the app to a service, or from one service to another, is written
 1. Write the record with `defineProcedure` (`packages/contracts/src/procedure.ts`) in the service's records file in `packages/contracts/src/`. Copy `packages/contracts/src/tax-procedures.ts`: `name`, `service`, `module`, `transport`, `kind`, `path`, `access`, `refusals`, `input`, `output`, `samples` (at least one `accept` and one `refuse`).
 2. Run `pnpm --filter @intafaced/contracts procedures:write`. It writes `packages/contracts/src/procedure-registry.ts` and one `packages/contracts/procedures/<service>.schema.json` per service; never edit them by hand.
 3. The service mounts it: a service whose router is made from records adds one handler to its `mountRecords` call (copy `exampleRouter` in `packages/contracts/src/procedure-mount.test.ts`; a Rust service mounts its records the way `crates/svc-tax/src/wire.rs` does); in a router not made from records yet, the one call is `mountRecord(RECORD, handler, refusalOf)` from `@intafaced/contracts/procedure-mount`, in place of a hand-written `scopedProcedure(...)`. `refusalOf` reads the service's own error type, written once per service (copy `exampleRefusal` in `packages/contracts/src/procedure-mount.test.ts`).
-4. The app calls `api.call(RECORD, input)`, importing the record from its `@intafaced/contracts/<file>` subpath (copy `apps/customer/src/screens/money/pnl-source.ts`). A check every caller needs on the reply goes in the record's `accept`; one only this caller needs goes in `api.call`'s `accept` option.
+4. The app calls `api.call(RECORD, input)`, importing the record from its `@intafaced/contracts/<file>` subpath (copy `apps/customer/src/features/money/screen/pnl-source.ts`). A check every caller needs on the reply goes in the record's `accept`; one only this caller needs goes in `api.call`'s `accept` option.
 
 Never call by name (`api.query('bank', 'spaces.list', ...)`, `api.mutate(...)`), and never write a second schema for a call's input or reply.
 
@@ -17,9 +17,9 @@ What fails the other way: `apps/customer/src/app/recorded-calls.test.ts` (a reco
 
 ## 2. A feature: one folder, one entry
 
-A screen goes in `apps/customer/src/screens/<id>/index.tsx` when its id is in `apps/customer/src/app/screens.ts`; every other room goes in `apps/customer/src/features/<area>/`, with its screens, calls and words together. Other code imports a feature only through its entry, `apps/customer/src/features/<area>/index.ts` (copy `apps/customer/src/features/pay/index.ts`), never a file inside it.
+Every room goes in `apps/customer/src/features/<area>/`, with its screens, calls and words together; a screen whose id is in `apps/customer/src/app/screens.ts` is that feature's `screen/` folder (`apps/customer/src/features/<id>/screen/index.tsx`). The screens `tooling/shape/feature-folders.mjs` lists as waiting stay in `apps/customer/src/screens/` until what it names lands. Other code imports a feature only through its entry, `apps/customer/src/features/<area>/index.ts` (copy `apps/customer/src/features/pay/index.ts`), never a file inside it.
 
-What fails the other way: `garden/no-cross-feature-import` (an import that reaches a file inside another feature, in the customer app or the console).
+What fails the other way: `garden/no-cross-feature-import` (an import that reaches a file inside another feature, in the customer app or the console), `apps/customer/src/feature-folders.test.ts` (a customer file outside `features/`, `app/`, `data/` and `shared/`, the waiting screens aside), and `garden/entry-only-reexports` (an entry holding anything but re-exports, types and lazy loaders: the build treats an entry as free of side effects).
 
 ## 3. Each piece of state: one owner
 

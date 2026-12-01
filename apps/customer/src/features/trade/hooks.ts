@@ -1,16 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useResource } from '../../shared/resource';
-import type { ApiResult } from '../../shared/api';
 import type { TradeApi } from './trade-api';
 
-export function usePolled<T>(load: (signal: AbortSignal) => Promise<ApiResult<T>>, key: string, seconds = 15) {
-  const result = useResource(load, key);
-  useEffect(() => {
-    const timer = setInterval(result.reload, seconds * 1000);
-    return () => clearInterval(timer);
-  }, [key, seconds]);
-  return result;
-}
 export function useDeviceSetting<T>(key: string, initial: T, validate: (value: unknown) => value is T) {
   const read = (k: string): T => {
     try {

@@ -3,8 +3,7 @@ import { NAVIGATOR_ONCHAIN_TEST_CHAIN_ID, type NavigatorOnchainBinding } from '@
 import type { ProtocolSessionKey, ProtocolSessionsList } from '@intafaced/contracts/protocol-sessions';
 import { Button, Field, Select, Tag } from '@intafaced/ui/lit';
 import { useResource } from '../../shared/resource';
-import { useTimeout, useWhenSet } from '../../shared/outside';
-import { useStillShown } from '../../shared/still-shown';
+import { useMounted, useTimeout, useWhenSet } from '../../shared/outside';
 import { ServiceOffNotice } from '../../shared/service-off';
 import { useApi } from '../session';
 import {
@@ -371,7 +370,7 @@ function OnChainControls({
   }
 
   // A sent call is followed until it is mined; then the chain is read again until its block reaches the call's.
-  const shown = useStillShown();
+  const shown = useMounted(true);
   const followed = useRef<string | undefined>(undefined);
   followed.current = pending?.hash;
   async function follow(hash: string) {

@@ -21,13 +21,13 @@ import {
   type RevokeMarker,
   type StoredRevoke,
 } from './identity-session-guards';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { callAs } from '../../shared/api';
 import { IDENTITY_LIST_SESSIONS } from '@intafaced/contracts/identity-list-sessions-procedures';
 import { IDENTITY_REVOKE_SESSION } from '@intafaced/contracts/identity-revoke-session-procedures';
 import { useMounted, useEventListener } from '../../shared/outside';
-import { useAbortOnLeave } from '../../shared/abort-on-leave';
+import { useLifetime } from '../../shared/lifetime';
 export type { PrivateSessionSource } from './identity-session-guards';
 type Review = { owner: string; seat: IdentitySeat; limit: number; client: ApiClient };
 type Response = { original: Review; marker?: RevokeMarker; answer: ApiResult<{ userId: string; sessionId: string; revoked: boolean }> };
@@ -69,7 +69,7 @@ export function IdentitySessions() {
     running = useRef(false),
     controller = useRef<AbortController | null>(null);
   const mounted = useMounted();
-  useAbortOnLeave(controller, userId);
+  useLifetime(() => controller.current?.abort(), userId);
   current.current = { userId, api };
   useEventListener<StorageEvent>(window, 'storage', (event) => {
     if (userId && (event.key === sessionRevokeKey(userId) || event.key === null)) setStored({ owner: userId, value: readRevoke(userId) });

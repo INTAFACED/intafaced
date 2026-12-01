@@ -3172,13 +3172,79 @@
       ],
       "catchall": "strict"
     },
+    { "t": "literal", "values": ["orderHoldRelease"] },
+    {
+      "t": "object",
+      "shape": [
+        ["orderId", 274],
+        ["userId", 274],
+        ["assetId", 425],
+        ["amount", 277],
+        ["sequence", 424]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 717],
+        ["input", 718]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["futuresInsuranceTopup"] },
+    {
+      "t": "object",
+      "shape": [
+        ["topupId", 514],
+        ["assetId", 425],
+        ["amount", 277]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 720],
+        ["input", 721]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["futuresRealizeProfit"] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 185 },
+        { "k": "regex", "src": "/^[^\\s]+$/" }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["profitId", 724],
+        ["positionId", 514],
+        ["userId", 274],
+        ["assetId", 425],
+        ["amount", 277]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 723],
+        ["input", 725]
+      ],
+      "catchall": "strict"
+    },
     {
       "t": "dunion",
       "disc": "recipe",
       "options": [
         270, 287, 290, 298, 304, 435, 439, 442, 445, 451, 453, 456, 462, 465, 467, 470, 473, 476, 483, 486, 489, 491, 494, 500, 504, 507,
         509, 511, 626, 596, 599, 608, 611, 615, 617, 620, 623, 630, 632, 634, 639, 647, 650, 653, 656, 660, 663, 666, 669, 673, 676, 680,
-        683, 690, 693, 701, 704, 707, 710, 716
+        683, 690, 693, 701, 704, 719, 707, 710, 716, 722, 726
       ]
     }
   ],
@@ -3218,7 +3284,7 @@
     "transactionsExist": 259,
     "reconciliationEvaluations": 262,
     "restoreWatermark": 268,
-    "postRecipe": 717,
+    "postRecipe": 727,
     "controlRun": 520,
     "evaluationFeed": 544,
     "postRecipeReply": 448,

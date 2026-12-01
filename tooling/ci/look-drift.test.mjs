@@ -127,8 +127,8 @@ test('judgeFile: scope, changed lines and what is not judged', () => {
   eq(f('packages/ui/src/lit/components/key.css', '.k { margin-left: var(--lit-gap); }'), 1, 'a lit component may not use physical sides');
   eq(f('packages/ui/src/lit/components/key.css', '.k { color: #fff; }'), 1, 'a lit component may not use raw colours');
   eq(f('packages/ui/src/lit/components/key.tsx', `<i className="border-l" />`), 1, 'a lit component may not use a Tailwind physical side');
-  eq(f('apps/customer/src/screens/home/home.test.tsx', `expect(x).toBe('#fff')`), 0, 'tests not judged');
-  eq(f('apps/customer/src/screens/home/home.fixtures.mjs', `const c = '#fff';`), 0, 'fixtures not judged');
+  eq(f('apps/customer/src/features/home/screen/home.test.tsx', `expect(x).toBe('#fff')`), 0, 'tests not judged');
+  eq(f('apps/customer/src/shared/wire.fixtures.mjs', `const c = '#fff';`), 0, 'fixtures not judged');
   eq(f('services/svc-bank/src/x.ts', `const c = '#fff';`), 0, 'out of scope');
   eq(
     f('apps/customer/src/x.css', '@media (max-width: 600px) {\n  a { padding: 4px; }\n}\nb { padding: 4px; }'),
@@ -186,10 +186,10 @@ test('judgeFile: scope, changed lines and what is not judged', () => {
 
 test('judgeFile and blockSides: migrated rooms', () => {
   const eq = counter();
-  const rooms = new Set(['apps/customer/src/screens/home']);
+  const rooms = new Set(['apps/customer/src/features/home']);
   const b = (path, text) => judgeFile(path, text, null, rooms).findings.map((x) => x.rule);
-  eq(b('apps/customer/src/screens/home/home.css', '.h { margin-top: 0; }'), ['top or bottom side'], 'a migrated room');
-  eq(b('apps/customer/src/screens/money/money.css', '.m { margin-top: 0; }'), [], 'a room not migrated');
+  eq(b('apps/customer/src/features/home/screen/home.css', '.h { margin-top: 0; }'), ['top or bottom side'], 'a migrated room');
+  eq(b('apps/customer/src/features/money/screen/money.css', '.m { margin-top: 0; }'), [], 'a room not migrated');
   eq(b('packages/ui/src/lit/components/key.css', '.k { padding-bottom: 0; }'), ['top or bottom side'], 'the lit kit');
   eq(
     b('apps/customer/src/app/App.tsx', "import { X } from '@intafaced/ui/lit';\nconst s = { marginTop: 4 };"),

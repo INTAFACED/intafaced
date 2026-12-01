@@ -7,7 +7,7 @@ import { changeIssue, changeReducer, initialChange } from './change-password';
 import { changePasswordCopy } from './change-password-copy';
 import { IDENTITY_AUTH_CHANGE_PASSWORD } from '@intafaced/contracts/identity-auth-procedures';
 import { useMounted } from '../../shared/outside';
-import { useAbortOnLeave } from '../../shared/abort-on-leave';
+import { useLifetime } from '../../shared/lifetime';
 
 /**
  * The change-password card in Security. Passwords are read from the form when it is sent and cleared straight
@@ -23,7 +23,7 @@ export function ChangePassword({ onChanged }: { onChanged?: () => void }) {
   const owner = useRef(userId);
   const mounted = useMounted();
   const abort = useRef<AbortController | null>(null);
-  useAbortOnLeave(abort);
+  useLifetime(() => abort.current?.abort());
   owner.current = userId;
 
   function wipe(...names: string[]) {

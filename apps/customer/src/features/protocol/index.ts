@@ -9,12 +9,13 @@ export {
   withDomainTypes,
   type VenueDepositRoute,
   type VenueWithdrawal,
+  type VenueWithdrawalTerms,
 } from './venue-wallet/venue-account-api';
 export { WalletAccountLink } from './venue-wallet/AccountLink';
 export { APP_CHAIN_ID, refuseReason, shortAddress, type Eip1193Provider, type TypedDataDocument } from './wallet/eip1193';
 export { TabList } from './tokens/TabList';
 export { RepresentationPanel } from './wallet/RepresentationPanel';
-export { transferCalldata } from './wallet/transfer';
+export { transferCalldata, nativeCurrency } from './wallet/transfer';
 export { usePolled } from './wallet/use-polled';
 export { useWallet, waitMined, WalletProvider, type MinedOutcome, type SequenceResult } from './wallet/WalletProvider';
 export { isFactoryUnset, toWei, utcTime } from './wallet/wallet-text';
@@ -37,3 +38,6 @@ export {
   type TradingSessionApi,
 } from './embedded-wallet/trading-session';
 export type { SignResult } from './wallet/eip1193';
+export { createExplorerApi } from './explorer/explorer-api';
+export { exactUnits } from './tokens/format';
+export { networkLabel, roomStandingBlockers, type Slug } from './blockers';

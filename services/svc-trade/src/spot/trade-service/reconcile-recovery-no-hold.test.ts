@@ -5,6 +5,7 @@ import { reconcileOrder } from './reconcile.js';
 import { StubMatching, SubmitUnknownThenAbsentMatching } from '../testing.js';
 import type { OrderRecord } from '../types.js';
 import type { TradeServiceInternal } from '../trade-service.js';
+import { tradeLedgerOver } from '../../trade-ledger.js';
 
 describe('reconcileOrder: recovery_required + live on engine + zero hold', () => {
   it('cancels the live unfunded order on the matching engine instead of leaving free book risk (#10044)', async () => {
@@ -36,7 +37,7 @@ describe('reconcileOrder: recovery_required + live on engine + zero hold', () =>
       createdAt: new Date('2026-11-20T00:00:00Z'),
     });
 
-    const ledger = new MemoryLedger();
+    const ledger = tradeLedgerOver(new MemoryLedger());
     const matching = new StubMatching().scriptLive(orderId, marketId, '2', 1, userId);
 
     let finalizedStatus: string | null = null;
@@ -88,7 +89,7 @@ describe('reconcileOrder: zero hold + live on engine + the engine refuses the ca
       const finalized: string[] = [];
       const svc = partial<TradeServiceInternal>({
         sql: fakeSql<TradeServiceInternal['sql']>(),
-        ledger: new MemoryLedger(),
+        ledger: tradeLedgerOver(new MemoryLedger()),
         matching,
         findOrder: async () => order,
         finalize: async (_id, s) => {

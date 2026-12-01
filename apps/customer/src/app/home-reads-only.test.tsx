@@ -10,8 +10,8 @@ vi.mock('../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
-import { TotalFigure, TotalUnitNote } from '../screens/home/TotalFigure';
-import { fromServer, toHomePortfolio, type ServerSummary } from '../screens/money/portfolio-source';
+import { TotalFigure, TotalUnitNote } from '../features/home/screen/TotalFigure';
+import { fromServer, toHomePortfolio, type ServerSummary } from '../features/money/screen/portfolio-source';
 
 // HM-dashboard-01, ORD-007: Home reads money and never writes or keeps it. The custody scan walks Protocol Plane services
 // only, so this file is what fails when the customer app reaches for a ledger write recipe or turns a money string into a
@@ -37,7 +37,7 @@ describe('the customer app reads money only', () => {
   });
 
   it('never turns a figure on Home into a float', () => {
-    const offenders = sources(path.join(SRC, 'screens/home'))
+    const offenders = sources(path.join(SRC, 'features/home/screen'))
       .filter((file) => !/\.(test|pw|config)\.|\.config\.|harness|fixtures/.test(path.basename(file)))
       .flatMap((file) =>
         readFileSync(file, 'utf8')

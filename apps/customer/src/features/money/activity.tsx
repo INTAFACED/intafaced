@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useWhenSet } from '../../shared/outside';
 import { z } from 'zod';
 import { Button, Page, Tabs } from '../../shared/ui';
 import { useSession } from '../session';
@@ -100,12 +101,10 @@ function ActivitySource({ source, asset }: { source: Source; asset?: string }) {
   const all = query.resource.status === 'ready' ? query.resource.data : [];
   const rows = asset ? all.filter((row) => row.assetId === asset) : all;
   const row = rows.find((record) => record.id === selected);
-  useEffect(() => {
-    if (selected) {
-      heading.current?.focus({ preventScroll: true });
-      heading.current?.scrollIntoView({ block: 'nearest' });
-    }
-  }, [selected]);
+  useWhenSet(selected, () => {
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView({ block: 'nearest' });
+  });
   return (
     <div className="money-activity-layout">
       <Section

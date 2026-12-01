@@ -27,6 +27,7 @@ import { TradeService, readyTestAdmission } from '../controls/test-admission.js'
 import type { TradingAdmissionPort } from '../controls/trading-controls.js';
 import { PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor } from '../spot/testing.js';
 import { LIMIT_CONVERT_LIST_SIZE, rateReached } from '../spot/trade-service/limit-convert.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -75,7 +76,7 @@ describe('limit convert (PG-hard)', () => {
   const alice = () => principalFor(ALICE, ['trade:read', 'trade:write']);
 
   function service(sweepMs: number | null = 2_000) {
-    return new TradeService(db.sql, ledger, matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    return new TradeService(db.sql, tradeLedgerOver(ledger), matching, new StubPerks(), new MemoryEventBus('svc-trade'), {
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,
       convertEnabled: true,
@@ -141,6 +142,8 @@ describe('limit convert (PG-hard)', () => {
     expect(limit.status).toBe('waiting');
     expect(await free(ALICE, 'USDT')).toBe(amt('80'));
     expect(await held(ALICE, 'USDT', limit.id)).toBe(amt('20'));
+    // The hold's business key, the one a recovery reads back.
+    expect(await ledger.getTxByKey(`order.hold:${limit.id}`)).not.toBeNull();
 
     // Not reached: the quote's own rate (ask plus spread) is above 99.
     expect(await trade.sweepLimitConverts()).toMatchObject({ examined: 1, filled: 0 });
@@ -267,6 +270,8 @@ describe('limit convert (PG-hard)', () => {
     const cancelled = await trade.cancelLimitConvert(alice(), limit.id);
     expect(cancelled.status).toBe('cancelled');
     expect(await free(ALICE, 'USDT')).toBe(amt('100'));
+    // The one release, under its business key: a replay of the cancel names the same one.
+    expect(await ledger.getTxByKey(`order.release:${limit.id}:0`)).not.toBeNull();
     expect((await trade.cancelLimitConvert(alice(), limit.id)).status).toBe('cancelled');
     expect(await free(ALICE, 'USDT')).toBe(amt('100'));
     matching.asks = [['90', '5']];

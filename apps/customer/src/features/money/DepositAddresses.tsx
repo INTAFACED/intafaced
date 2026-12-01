@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button } from '../../shared/ui';
 import { useResource, type Resource } from '../../shared/resource';
 import { useSession } from '../session';
-import { CopyButton } from '../../screens/account/CopyButton';
+import { CopyButton } from '../account';
 import { depositAddressesCopy } from './deposit-addresses-copy';
 import { createDepositReads, type DepositAddressItem, type DepositAddressList, type DepositNetworkView } from './deposit-reads';
 import { dateTimeFormatter } from '@intafaced/i18n/display';

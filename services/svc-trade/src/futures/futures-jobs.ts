@@ -12,6 +12,7 @@
  */
 import type { Sql } from 'postgres';
 import { formatAmount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import type { EventBus } from '@intafaced/events';
 import type { MatchingClient } from '../spot/matching-client.js';
 import { createJobHost, type JobHost } from './job-host.js';
@@ -112,7 +113,7 @@ export interface FuturesJobsConfig {
 
 export interface FuturesJobsDeps {
   sql: Sql;
-  ledger: Pick<LedgerClient, 'post' | 'balance'>;
+  ledger: Pick<LedgerClient, 'post' | 'balance'> & RecipePoster;
   matching: MatchingClient;
   bus: EventBus | null;
   config: FuturesJobsConfig;

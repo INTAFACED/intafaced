@@ -33,6 +33,7 @@ import { PositionService } from '../controls/test-admission.js';
 import { memoryMarkBook } from './mark-source.js';
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
 import { TEST_MAX_LEVERAGE_AMOUNT } from './initial-margin.test-harness.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -113,7 +114,7 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
   function adlDeps(
     over: { ledger?: Pick<LedgerClient, 'post' | 'balance' | 'getTxByKey'>; ranking?: typeof TEST_ADL_RANKING | null } = {},
   ) {
-    const reducer = sqlAdlPairReducer(sql, over.ledger ?? ledger);
+    const reducer = sqlAdlPairReducer(sql, tradeLedgerOver(over.ledger ?? ledger));
     return {
       reducer,
       deps: {
@@ -167,7 +168,7 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
   }
 
   const positionService = () =>
-    new PositionService(sql, ledger, {
+    new PositionService(sql, tradeLedgerOver(ledger), {
       marks: memoryMarkBook().source(),
       profitSource: profitSourceFromConfig(formatAccountRef(recipeProfitFundingAccount('USDT'))),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -313,7 +314,7 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
     expect(planned?.state).toBe('planned');
 
     // Bob cannot close or take margin out from under it.
-    const service = new PositionService(sql, ledger, {
+    const service = new PositionService(sql, tradeLedgerOver(ledger), {
       marks: memoryMarkBook().source(),
       profitSource: profitSourceFromConfig(formatAccountRef(recipeProfitFundingAccount('USDT'))),
       maxLeverage: TEST_MAX_LEVERAGE_AMOUNT,
@@ -323,8 +324,8 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
     await expect(service.close(BOB, bob)).rejects.toMatchObject({ code: 'trade.liquidation_in_progress' });
 
     // The next tick drives it from the stored plan, posting nothing twice.
-    expect(await sqlAdlPairReducer(sql, ledger).replayPlanned(bob)).toBe(true);
-    expect(await sqlAdlPairReducer(sql, ledger).replayPlanned(bob)).toBe(false);
+    expect(await sqlAdlPairReducer(sql, tradeLedgerOver(ledger)).replayPlanned(bob)).toBe(true);
+    expect(await sqlAdlPairReducer(sql, tradeLedgerOver(ledger)).replayPlanned(bob)).toBe(false);
     expect((await row(alice)).status).toBe('closed');
     expect((await row(bob)).status).toBe('closed');
     expect(await bal(userAvailable(BOB, 'USDT'))).toBe('10000');
@@ -346,7 +347,7 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
       ).rejects.toMatchObject({ code: 'trade.liquidation_in_progress', addMarginAllowed: false });
     }
 
-    expect(await sqlAdlPairReducer(sql, ledger).replayPlanned(bob)).toBe(true);
+    expect(await sqlAdlPairReducer(sql, tradeLedgerOver(ledger)).replayPlanned(bob)).toBe(true);
     expect(await row(bob)).toMatchObject({ status: 'closed', margin_current: '5000.000000000000000000' });
     expect(await bal(positionCollateralAccount(BOB, 'USDT', bob))).toBe('0');
     expect(await bal(positionCollateralAccount(ALICE, 'USDT', alice))).toBe('0');
@@ -364,7 +365,7 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
     const listed = (await sqlLiquidationPositionLoader(sql).listOpen()).map((p) => p.positionId);
     expect(listed).toEqual(expect.arrayContaining([alice, bob]));
 
-    expect(await sqlAdlPairReducer(sql, ledger).replayPlanned(alice)).toBe(true);
+    expect(await sqlAdlPairReducer(sql, tradeLedgerOver(ledger)).replayPlanned(alice)).toBe(true);
     expect((await row(bob)).status).toBe('closed');
     expect(await sqlLiquidationPositionLoader(sql).listOpen()).toEqual([]);
   });
@@ -392,7 +393,7 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
       await held;
     });
     await isLocked;
-    const reduced = sqlAdlPairReducer(sql, ledger).reduce({
+    const reduced = sqlAdlPairReducer(sql, tradeLedgerOver(ledger)).reduce({
       positionId: bob,
       bankruptPositionId: alice,
       sizeClosed: amt('1'),
@@ -421,7 +422,7 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
     await charge(ALICE, alice, '10', 1);
 
     // Every replay used to throw insufficient funds here and leave the pair planned for good.
-    expect(await sqlAdlPairReducer(sql, ledger).replayPlanned(alice)).toBe(true);
+    expect(await sqlAdlPairReducer(sql, tradeLedgerOver(ledger)).replayPlanned(alice)).toBe(true);
     const states = await sql<{ state: string }[]>`SELECT state FROM trade.futures_adl_pairs ORDER BY ordinal`;
     expect(states.map((r) => r.state)).toEqual(['abandoned']);
     expect(await pot()).toBe('0');
@@ -444,7 +445,7 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
     const { alice, bob } = await plannedPair('futures.margin.release');
     await charge(BOB, bob, '10', 2);
 
-    expect(await sqlAdlPairReducer(sql, ledger).replayPlanned(bob)).toBe(true);
+    expect(await sqlAdlPairReducer(sql, tradeLedgerOver(ledger)).replayPlanned(bob)).toBe(true);
     expect((await row(alice)).status).toBe('closed');
     expect((await row(bob)).status).toBe('closed');
     expect(await bal(positionCollateralAccount(BOB, 'USDT', bob))).toBe('0');
@@ -462,13 +463,15 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
     await charge(BOB, bob, '10', 3);
 
     // This run posts the adjusted 4990 release, then the profit leg times out and its row writes roll back.
-    await expect(sqlAdlPairReducer(sql, failOnce('futures.profit.realized')).replayPlanned(bob)).rejects.toThrow('ledger timeout');
+    await expect(sqlAdlPairReducer(sql, tradeLedgerOver(failOnce('futures.profit.realized'))).replayPlanned(bob)).rejects.toThrow(
+      'ledger timeout',
+    );
     const [mid] = await sql<{ state: string; released: string }[]>`
       SELECT state, candidate_margin_released::text AS released FROM trade.futures_adl_pairs`;
     expect(mid).toMatchObject({ state: 'planned', released: '5000.000000000000000000' });
 
     // The replay takes 4990 from the posted release, not the stale column, and applies.
-    expect(await sqlAdlPairReducer(sql, ledger).replayPlanned(bob)).toBe(true);
+    expect(await sqlAdlPairReducer(sql, tradeLedgerOver(ledger)).replayPlanned(bob)).toBe(true);
     expect((await row(alice)).status).toBe('closed');
     expect((await row(bob)).status).toBe('closed');
     expect(await bal(userAvailable(BOB, 'USDT'))).toBe('10000');
@@ -503,7 +506,7 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
       },
     };
 
-    expect(await sqlAdlPairReducer(sql, racing).replayPlanned(alice)).toBe(true);
+    expect(await sqlAdlPairReducer(sql, tradeLedgerOver(racing)).replayPlanned(alice)).toBe(true);
     const states = await sql<{ state: string }[]>`SELECT state FROM trade.futures_adl_pairs`;
     expect(states.map((r) => r.state)).toEqual(['applied']);
     expect((await row(alice)).status).toBe('closed');

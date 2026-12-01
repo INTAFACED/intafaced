@@ -30,7 +30,7 @@ import { createRequire } from 'node:module';
 const REPO = resolve(new URL('../../..', import.meta.url).pathname);
 const here = (f) => join(REPO, 'tooling/codemod/call-records', f);
 const sh = (cmd, args, opts = {}) => execFileSync(cmd, args, { cwd: REPO, stdio: ['ignore', 'inherit', 'inherit'], ...opts });
-const out = (cmd, args) => execFileSync(cmd, args, { cwd: REPO, encoding: 'utf8' });
+const out = (cmd, args) => execFileSync(cmd, args, { cwd: REPO, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 // A step handed the changed record files does nothing when none changed (a re-run on a branch whose records already
 // exist), and the run goes on: prettier given no paths fails, and the others would read nothing.
 const prettier = (files) => files.length && sh(join(REPO, 'node_modules/.bin/prettier'), ['--write', '--log-level', 'warn', ...files]);
