@@ -42,16 +42,6 @@ pub struct Terms {
     pub reason: String,
 }
 
-/// The fields the four-eyes approval binds.
-pub fn approval_fields(t: &Terms) -> Json {
-    Json::obj([
-        ("loanId", Json::str(t.loan_id.clone())),
-        ("adjustmentId", Json::str(t.adjustment_id.clone())),
-        ("amount", Json::str(t.amount.clone())),
-        ("reason", Json::str(t.reason.clone())),
-    ])
-}
-
 fn invalid(message: &str) -> Refusal {
     refuse("bank.correction_invalid", message)
 }
@@ -100,24 +90,7 @@ pub struct Adjustment {
     pub reason: String,
     pub proposed_by: String,
     pub approved_by: String,
-    pub approval_id: String,
     pub created_at: Instant,
-}
-
-impl Adjustment {
-    pub fn json(&self) -> Json {
-        Json::obj([
-            ("id", Json::str(self.id.clone())),
-            ("loanId", Json::str(self.loan_id.clone())),
-            ("kind", Json::str("interest_correction")),
-            ("amount", Json::str(format_amount(self.amount))),
-            ("reason", Json::str(self.reason.clone())),
-            ("proposedBy", Json::str(self.proposed_by.clone())),
-            ("approvedBy", Json::str(self.approved_by.clone())),
-            ("approvalId", Json::str(self.approval_id.clone())),
-            ("createdAt", Json::str(self.created_at.iso())),
-        ])
-    }
 }
 
 fn adjustment_cols() -> String {
@@ -136,7 +109,6 @@ fn adjustment_of(r: &postgres::Row) -> Result<Adjustment, Refusal> {
         reason: g(3)?,
         proposed_by: g(4)?,
         approved_by: g(5)?,
-        approval_id: g(6)?,
         created_at: Instant(r.try_get(7).map_err(|e| pg(&e))?),
     })
 }

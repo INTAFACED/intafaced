@@ -245,9 +245,6 @@ pub struct EdgeKey {
     pub limits: Limits,
 }
 
-/// `EDGE_PRINCIPAL_LIMITS_REQUIRED`.
-pub const EDGE_PRINCIPAL_LIMITS_REQUIRED: &str = "EDGE_PRINCIPAL_LIMITS_REQUIRED";
-
 impl EdgeKey {
     /// `createEdgeContext`'s boot checks for the asymmetric form: a raw 32-byte key, base64url, and both limits
     /// (`edgeTrustFromEnv` leaves them out unless both are set). The error is `EdgeTrustError`'s message.

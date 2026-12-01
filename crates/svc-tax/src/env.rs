@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-pub use service_kit::env::{EnvError, js_number};
+pub use service_kit::env::EnvError;
 use service_kit::env::{Fields, ServiceName, coerce_int, one_of, url_field};
 
 pub const TAX_DATABASE_POOL_MAX_UNSET: &str = "tax.database_pool_max_unset";
