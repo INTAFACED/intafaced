@@ -27,7 +27,8 @@ async function contrast(page) {
   return violations.flatMap((v) => v.nodes.map((n) => `${n.target.join(' ')}: ${n.failureSummary?.split('\n').pop()?.trim()}`));
 }
 
-test.describe.configure({ mode: 'serial' });
+// Each room is its own check: one room's failure leaves the others measured.
+test.describe.configure({ mode: 'default' });
 let who;
 
 test.beforeAll(async ({ browser }) => {
@@ -99,6 +100,7 @@ function overlapsInPage() {
   }
   const name = (el) =>
     `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className.trim() ? `.${el.className.trim().split(/\s+/)[0]}` : ''}`;
+  const at = (r) => `@${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`;
   const found = [];
   for (let i = 0; i < texts.length; i++) {
     for (let j = i + 1; j < texts.length; j++) {
@@ -107,7 +109,9 @@ function overlapsInPage() {
       const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
       const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
       if (w > 2 && h > 2 && w * h > 0.2 * Math.min(a.r.width * a.r.height, b.r.width * b.r.height))
-        found.push(`${name(a.el)} "${a.el.textContent.trim().slice(0, 30)}" × ${name(b.el)} "${b.el.textContent.trim().slice(0, 30)}"`);
+        found.push(
+          `${name(a.el)} "${a.el.textContent.trim().slice(0, 30)}" ${at(a.r)} × ${name(b.el)} "${b.el.textContent.trim().slice(0, 30)}" ${at(b.r)}`,
+        );
     }
   }
   return found;
