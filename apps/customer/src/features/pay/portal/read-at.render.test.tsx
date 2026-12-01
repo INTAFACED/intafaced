@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiResult } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
 import { useReadAt } from './hooks';
@@ -15,6 +15,7 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(() => {
+  vi.useRealTimers();
   act(() => root.unmount());
   host.remove();
 });
@@ -63,7 +64,8 @@ describe('useReadAt', () => {
     expect(first).toEqual(expect.any(String));
     await act(async () => root.render(<Probe ready signal={answers[0]!} />));
     expect(seen.at(-1)).toBe(first);
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + 5_000);
     await act(async () => root.render(<Probe ready signal={answers[1]!} />));
     expect(seen.at(-1)).toEqual(expect.any(String));
     expect(seen.at(-1)).not.toBe(first);
