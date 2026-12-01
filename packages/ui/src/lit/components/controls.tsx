@@ -15,8 +15,30 @@ export interface MenuItemSpec {
   /** Its words; a refused item may add its reason on a second line. */
   label: React.ReactNode;
   disabled?: boolean;
-  onSelect: () => void;
+  /** Called when the item is chosen; an on/off item (`checked` set) is passed its new state. */
+  onSelect: (checked?: boolean) => void;
   testId?: string;
+  /** A small mark before the words. */
+  icon?: React.ReactNode;
+  /** Quiet words at the item's end (its key). */
+  hint?: React.ReactNode;
+  /** An on/off item (role menuitemcheckbox) drawn with a switch at its end; the menu stays open when it is flipped. */
+  checked?: boolean;
+}
+
+function itemBody(item: MenuItemSpec) {
+  return (
+    <>
+      {item.icon ? (
+        <span className="lt-menu-icon" aria-hidden="true">
+          {item.icon}
+        </span>
+      ) : null}
+      <span className="lt-menu-words">{item.label}</span>
+      {item.hint ? <span className="lt-menu-hint">{item.hint}</span> : null}
+      {item.checked !== undefined ? <span className="lit-switch lt-menu-switch" aria-hidden="true" data-on={item.checked} /> : null}
+    </>
+  );
 }
 
 /**
@@ -31,6 +53,8 @@ export function Menu({
   note,
   active = false,
   size = 'md',
+  tone = 'secondary',
+  inPlace = false,
   testId,
 }: {
   label: React.ReactNode;
@@ -42,16 +66,34 @@ export function Menu({
   active?: boolean;
   /** sm: a dense desk control. */
   size?: 'sm' | 'md';
+  /** quiet: a key in a bar of keys (an icon trigger named by `triggerLabel`). */
+  tone?: 'secondary' | 'quiet';
+  /**
+   * Draw the list beside its trigger instead of at the end of the page, so it stays inside the part of the page that
+   * re-values the look (a desk's own palette, `[data-palette]`), as the kit's dialogs do.
+   */
+  inPlace?: boolean;
   testId?: string;
 }) {
+  const holder = React.useRef<HTMLSpanElement>(null);
   return (
     <MenuPrimitive.Root>
       <MenuPrimitive.Trigger
-        render={<Button tone="secondary" size={size} aria-label={triggerLabel} data-testid={testId} data-active={active || undefined} />}
+        render={
+          <Button
+            tone={tone}
+            size={size}
+            title={tone === 'quiet' ? triggerLabel : undefined}
+            aria-label={triggerLabel}
+            data-testid={testId}
+            data-active={active || undefined}
+          />
+        }
       >
         {label}
       </MenuPrimitive.Trigger>
-      <MenuPrimitive.Portal>
+      {inPlace ? <span ref={holder} className="lt-menu-holder" /> : null}
+      <MenuPrimitive.Portal container={inPlace ? holder : undefined}>
         <MenuPrimitive.Positioner side="bottom" sideOffset={8} align={align} className="lt-menu-layer">
           <MenuPrimitive.Popup className="lt-menu">
             {note ? (
@@ -59,17 +101,30 @@ export function Menu({
                 {note}
               </p>
             ) : null}
-            {items.map((item) => (
-              <MenuPrimitive.Item
-                key={item.key}
-                className="lt-menu-item"
-                disabled={item.disabled}
-                onClick={item.onSelect}
-                data-testid={item.testId}
-              >
-                {item.label}
-              </MenuPrimitive.Item>
-            ))}
+            {items.map((item) =>
+              item.checked !== undefined ? (
+                <MenuPrimitive.CheckboxItem
+                  key={item.key}
+                  className="lt-menu-item"
+                  disabled={item.disabled}
+                  checked={item.checked}
+                  onCheckedChange={(next) => item.onSelect(next)}
+                  data-testid={item.testId}
+                >
+                  {itemBody(item)}
+                </MenuPrimitive.CheckboxItem>
+              ) : (
+                <MenuPrimitive.Item
+                  key={item.key}
+                  className="lt-menu-item"
+                  disabled={item.disabled}
+                  onClick={() => item.onSelect()}
+                  data-testid={item.testId}
+                >
+                  {item.icon || item.hint ? itemBody(item) : item.label}
+                </MenuPrimitive.Item>
+              ),
+            )}
           </MenuPrimitive.Popup>
         </MenuPrimitive.Positioner>
       </MenuPrimitive.Portal>

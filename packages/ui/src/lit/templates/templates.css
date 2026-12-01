@@ -3271,6 +3271,46 @@ button.lt-tab:focus-visible {
   cursor: not-allowed;
 }
 
+/* A menu item's mark, its words, its quiet hint (a key) and, on an on/off item, a small switch at its end. */
+.lt-menu-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--lit-text-2);
+}
+.lt-menu-icon svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+.lt-menu-words {
+  flex: 1;
+  min-inline-size: 0;
+}
+.lt-menu-hint {
+  color: var(--lit-text-3);
+  font-size: var(--lit-type-label-size);
+  white-space: nowrap;
+}
+.lit-switch.lt-menu-switch {
+  flex: none;
+  inline-size: 1.75rem;
+  block-size: 1rem;
+  cursor: inherit;
+}
+.lit-switch.lt-menu-switch::after {
+  inset-block-start: 0.1875rem;
+  inset-inline-start: 0.1875rem;
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+}
+.lit-switch.lt-menu-switch[data-on='true']::after {
+  transform: translateX(0.75rem);
+  background: var(--lit-accent);
+  box-shadow: none;
+}
+.lit-switch.lt-menu-switch[data-on='true']:dir(rtl)::after {
+  transform: translateX(-0.75rem);
+}
+
 /* A dense desk select: the shorter control and the label type size. */
 .lt-select-button[data-size='sm'] {
   min-block-size: 2rem;

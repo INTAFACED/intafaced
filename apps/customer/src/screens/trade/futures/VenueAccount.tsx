@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useBalance } from './desk-view';
 import { Segmented } from '@intafaced/ui/lit';
 import { usePolled } from '../../../features/protocol/wallet/use-polled';
 import type { VenueFeeRates, VenueMarket, VenueOtherFee, VenuePublicFees, VenueUp } from '../../../features/trade/venue-api';
@@ -280,7 +281,12 @@ function AccountPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
           <SummaryLine name="free" label={t('Summary free')} value={`${s.free} ${s.asset}`} />
           <SummaryLine name="used" label={t('Used margin')} value={`${s.usedMargin} ${s.asset}`} />
           <SummaryLine name="maintenance" label={t('Maintenance margin')} value={`${s.maintenanceMargin} ${s.asset}`} />
-          <SummaryLine name="ratio" label={t('Margin ratio')} value={s.marginRatio.known ? s.marginRatio.value : t('Not reported')} />
+          <SummaryLine
+            name="ratio"
+            balance={false}
+            label={t('Margin ratio')}
+            value={s.marginRatio.known ? s.marginRatio.value : t('Not reported')}
+          />
         </dl>
       ) : null}
       <h4 className="lt-panel-title">{t('Config title')}</h4>
@@ -307,12 +313,13 @@ function AccountPanel({ venue, owner }: { venue: VenueRef; owner: string }) {
   );
 }
 
-function SummaryLine({ name, label, value }: { name: string; label: string; value: string }) {
+function SummaryLine({ name, label, value, balance = true }: { name: string; label: string; value: string; balance?: boolean }) {
+  const shown = useBalance();
   return (
     <div>
       <dt>{label}</dt>
       <dd className="lt-num" data-line={name}>
-        {value}
+        {balance ? shown(value) : value}
       </dd>
     </div>
   );

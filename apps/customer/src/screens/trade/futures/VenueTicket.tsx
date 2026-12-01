@@ -1,5 +1,6 @@
 /** The futures desk's venue ticket: direction, type, size (typed or from risk), leverage, exits, the pre-trade checklist and Review. */
 import { useMemo, useRef, useState } from 'react';
+import { limitTimeInForce, useDeskView } from './desk-view';
 import { KeyValue, TextField } from '@intafaced/ui/lit/templates';
 import { Button, Checkbox, Field, Segmented, Select, Switch } from '@intafaced/ui/lit';
 import { displayAmount, parseAmount } from '../../../shared/money';
@@ -92,6 +93,8 @@ export function Ticket({
   const { t } = futuresVenueCopy.useCopy();
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
+  const view = useDeskView();
+  const limitTif = limitTimeInForce(view.orders, market.timeInForce);
   const [routed, setRouted] = useState<{ intent: OrderIntent; route: RoutePreview } | null>(null);
   const [type, setType] = useState<'limit' | 'market'>(market.orderTypes.includes('market') ? 'market' : 'limit');
   const [typedSize, setSize] = useState('');
@@ -304,7 +307,7 @@ export function Ticket({
       type,
       amount: askedSize,
       price: effectivePrice,
-      timeInForce: type === 'market' ? 'IOC' : (market.timeInForce[0] ?? 'GTC'),
+      timeInForce: type === 'market' ? 'IOC' : limitTif,
       reduceOnly,
       clientOrderKey: keys.order(owner, market.symbol, draftId(Date.now(), counter.current++)),
       builderFee: null,
@@ -358,7 +361,7 @@ export function Ticket({
       type,
       amount: part,
       price: splitOffer.price,
-      timeInForce: type === 'market' ? 'IOC' : (market.timeInForce[0] ?? 'GTC'),
+      timeInForce: type === 'market' ? 'IOC' : limitTif,
       reduceOnly,
       clientOrderKey: `${actionKey}:${i + 1}`,
       builderFee: null,
@@ -597,6 +600,11 @@ export function Ticket({
           clearChecks();
         }}
       />
+      {type === 'limit' && view.orders ? (
+        <p className="lt-note" data-testid="venue-ticket-tif" data-value={limitTif}>
+          {t('Ticket time in force', { tif: t(`tif_${limitTif}`) })}
+        </p>
+      ) : null}
       {type === 'limit' ? (
         <div className="lt-stack-tight" data-testid="venue-price-band">
           <p className="lt-note">

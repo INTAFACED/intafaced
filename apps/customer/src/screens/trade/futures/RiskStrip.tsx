@@ -1,4 +1,5 @@
 import { displayAmount } from '../../../shared/money';
+import { useBalance } from './desk-view';
 import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 import { futuresVenueCopy } from './venue-copy';
 import { riskOf, type NetAt } from './risk-strip';
@@ -22,10 +23,10 @@ export function RiskStrip({
   const { t } = futuresVenueCopy.useCopy();
   if (positions.length === 0) return null;
   const r = riskOf(positions, orders, netAt);
+  const shown = useBalance();
   const figure = (value: string, testid: string) => (
     <dd data-testid={testid} data-value={value} data-sign={value.startsWith('-') ? 'down' : value === '0' ? 'flat' : 'up'}>
-      {value.startsWith('-') || value === '0' ? '' : '+'}
-      {displayAmount(value, 2)} {quote}
+      {shown(`${value.startsWith('-') || value === '0' ? '' : '+'}${displayAmount(value, 2)} ${quote}`)}
     </dd>
   );
   const unknown = (testid: string) => (

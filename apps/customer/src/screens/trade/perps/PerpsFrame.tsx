@@ -1,10 +1,11 @@
 import { useCallback, useState, useSyncExternalStore } from 'react';
-import { Bell, Maximize, Minimize, Settings, UserRound } from 'lucide-react';
+import { Bell, Maximize, Minimize, UserRound } from 'lucide-react';
 import { Button, ButtonLink, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
 import { RoomFrame, Tabs } from '@intafaced/ui/lit/templates';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { perpsCopy } from './copy';
+import { DeskSettingsKey } from './DeskSettings';
 import { moved, stepped, type Shares } from './split';
 
 /**
@@ -152,7 +153,7 @@ function Border({
 
 /**
  * The desk's top bar: the layout tabs (one preset today), the market status in the middle, and at the right the alerts,
- * the settings, full screen and the account.
+ * the settings key (its menu and dialog, DeskSettings.tsx), full screen and the account.
  */
 function TopBar({ parts }: { parts: DeskParts }) {
   const { t } = perpsCopy.useCopy();
@@ -173,9 +174,7 @@ function TopBar({ parts }: { parts: DeskParts }) {
         <ButtonLink tone="quiet" size="sm" href="/notifications" aria-label={t('Alerts')} title={t('Alerts')}>
           <Bell aria-hidden="true" />
         </ButtonLink>
-        <ButtonLink tone="quiet" size="sm" href="/view" aria-label={t('Settings')} title={t('Settings')}>
-          <Settings aria-hidden="true" />
-        </ButtonLink>
+        <DeskSettingsKey />
         <Button
           tone="quiet"
           size="sm"

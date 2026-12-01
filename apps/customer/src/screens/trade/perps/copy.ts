@@ -8,7 +8,6 @@ export const perpsCopy = defineCopy('trade.perps', {
   'Market status': 'Market status',
   'Venue live': '{venue}',
   Alerts: 'Alerts',
-  Settings: 'Settings',
   'Full screen': 'Full screen',
   'Leave full screen': 'Leave full screen',
   Account: 'Account',

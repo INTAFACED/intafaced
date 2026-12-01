@@ -1,4 +1,5 @@
 import { venueBound } from '@intafaced/contracts/venue-price';
+import { useBalance } from './desk-view';
 import { useMemo, useRef, useState } from 'react';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { TextField } from '@intafaced/ui/lit/templates';
@@ -250,6 +251,7 @@ function PositionsTable({
   breakevenBusy: boolean;
 }) {
   const { t } = futuresVenueCopy.useCopy();
+  const shown = useBalance();
   const v = venueCopy.useCopy().t;
   const p = venueProtectCopy.useCopy().t;
   const x = exitLinesCopy.useCopy().t;
@@ -295,10 +297,10 @@ function PositionsTable({
                     {row.markPrice}
                   </td>
                   <td className="lt-num" data-cell="unrealised">
-                    {row.unrealisedPnl}
+                    {shown(row.unrealisedPnl)}
                   </td>
                   <td className="lt-num" data-cell="margin">
-                    {row.margin}
+                    {shown(row.margin)}
                   </td>
                   <td className="lt-num" data-cell="leverage">
                     {`${leverageTimes(row.leverageBps)}x ${t(`mode_${row.marginMode}`)}`}
@@ -477,6 +479,7 @@ function CloseControl({
 /** History: the closed positions' realised result and fees, summed from the venue's fills, then every fill. */
 function History({ fills, test }: { fills: AsOf<VenueFill[]> | null; test: boolean }) {
   const { t } = futuresVenueCopy.useCopy();
+  const shown = useBalance();
   const v = venueCopy.useCopy().t;
   const closing = (fills?.value ?? []).filter((f) => f.realisedPnl !== null);
   const bySymbol = new Map<string, VenueFill[]>();
@@ -500,7 +503,7 @@ function History({ fills, test }: { fills: AsOf<VenueFill[]> | null; test: boole
                 <tr key={symbol} data-closed={symbol}>
                   <td>{symbol}</td>
                   <td className="lt-num" data-cell="realised">
-                    {sumSigned(list.filter((f) => f.realisedPnl !== null).map((f) => f.realisedPnl!))}
+                    {shown(sumSigned(list.filter((f) => f.realisedPnl !== null).map((f) => f.realisedPnl!)))}
                   </td>
                   <td className="lt-num" data-cell="venue-fees">
                     {sumSigned(list.map((f) => f.venueFee))}
@@ -528,6 +531,7 @@ const SETTLEMENTS_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
  */
 function Settlements({ owner, test }: { owner: string; test: boolean }) {
   const { t } = futuresVenueCopy.useCopy();
+  const shown = useBalance();
   const venue = useVenueApi();
   const since = useMemo(() => new Date(Date.now() - SETTLEMENTS_WINDOW_MS).toISOString(), []);
   const read = usePolled((signal) => venue.settlements(owner, since, signal), `settlements:${owner}`, VENUE_POLL_MS);
@@ -564,7 +568,7 @@ function Settlements({ owner, test }: { owner: string; test: boolean }) {
                   {s.price}
                 </td>
                 <td className="lt-num" data-cell="realised">
-                  {s.realisedPnl}
+                  {shown(s.realisedPnl)}
                 </td>
                 <td className="lt-num" data-cell="cancelled">
                   {String(s.cancelledOrders.length)}
