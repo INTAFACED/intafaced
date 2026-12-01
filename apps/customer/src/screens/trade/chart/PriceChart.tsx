@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { chartValue } from '../../../shared/chart-value';
 import { usePreferences } from '../../../shared/preferences';
+import { useChartOptionsInPlace } from '../../../shared/chart-stage';
 import type { Candle } from '../../../data/types';
 import type { ChartInterval } from './candles';
 import type { ChartApi, ChartHost, ChartSeries } from '../../charts/chart-host';
@@ -121,7 +122,22 @@ export interface PriceChartProps {
   onHost?: (host: ChartHost | null) => void;
   /** The market drawn, handed on with the host to the add-ons that key their state by it. */
   symbol?: string;
+  /**
+   * The chart settings this chart draws (the perp desk's, held with the account): the legend's time and change, the
+   * price and time scales, log scale and grid lines. Absent, everything shows on a linear scale, as before.
+   */
+  view?: ChartView;
 }
+
+export interface ChartView {
+  showTime: boolean;
+  showChange: boolean;
+  priceScale: boolean;
+  timeScale: boolean;
+  logScale: boolean;
+  gridLines: boolean;
+}
+const SHOW_ALL: ChartView = { showTime: true, showChange: true, priceScale: true, timeScale: true, logScale: false, gridLines: true };
 
 const MA_PERIODS = [5, 10, 20] as const;
 
@@ -158,6 +174,7 @@ export function PriceChart({
   labels,
   onHost,
   symbol = '',
+  view = SHOW_ALL,
 }: PriceChartProps) {
   const { upColor, language } = usePreferences();
   const host = useRef<HTMLDivElement>(null);
@@ -378,6 +395,18 @@ export function PriceChart({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [upColor]);
 
+  const { priceScale, timeScale: timeScaleOn, logScale, gridLines } = view;
+  useChartOptionsInPlace(
+    chart,
+    ready > 0,
+    {
+      rightPriceScale: { visible: priceScale, mode: logScale ? 1 : 0 },
+      timeScale: { visible: timeScaleOn },
+      grid: { vertLines: { visible: gridLines }, horzLines: { visible: gridLines } },
+    },
+    JSON.stringify([priceScale, timeScaleOn, logScale, gridLines]),
+  );
+
   const byTime = useMemo(() => new Map(candles.map((c) => [Math.floor(c.t / 1000), c])), [candles]);
   const focus = (hover !== null ? byTime.get(hover) : undefined) ?? candles[candles.length - 1];
   const legend = focus ? legendValues(focus, tickSize, language) : null;
@@ -389,7 +418,7 @@ export function PriceChart({
       <div role="img" aria-label={labels.chart}>
         {legend && focus ? (
           <div data-testid="pc-legend" className="lt-row lt-note lt-num" aria-hidden="true">
-            <span>{formatTime(Math.floor(focus.t / 1000))}</span>
+            {view.showTime ? <span>{formatTime(Math.floor(focus.t / 1000))}</span> : null}
             <span data-testid="pc-ohlc">
               {labels.open} <b>{legend.open}</b>
             </span>
@@ -405,9 +434,11 @@ export function PriceChart({
             <span data-testid="pc-volume">
               {labels.volume} <b>{legend.volume}</b>
             </span>
-            <span className="lt-signed" data-direction={legend.direction}>
-              {labels.change} {legend.change}
-            </span>
+            {view.showChange ? (
+              <span className="lt-signed" data-direction={legend.direction}>
+                {labels.change} {legend.change}
+              </span>
+            ) : null}
             {mode === 'candles' ? (
               <span className="lt-line-key">
                 {MA_PERIODS.map((p, i) => (

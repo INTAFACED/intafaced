@@ -133,18 +133,6 @@ impl Posting {
         }
     }
 
-    /// `callerBindingCount(reason, service)`: how many violations of this kind this process has seen.
-    pub fn binding_count(&self, why: Why, service: Option<&str>) -> u64 {
-        let c = self
-            .counts
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        c.counts
-            .get(&(why.as_str(), service.unwrap_or("").to_owned()))
-            .copied()
-            .unwrap_or(0)
-    }
-
     /// `callerBindingCounts()`: every violation count this process holds, as `(reason, service, count)`, the service
     /// blank when none was named.
     pub fn binding_counts(&self) -> Vec<(&'static str, String, u64)> {

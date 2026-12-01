@@ -41,7 +41,6 @@ use crate::status::{self, OperationLatency};
 /// The slices the door's calls are cut into (`README.md`): which module serves a call past the door.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Slice {
-    Journal,
     Book,
     Serve,
     Triggers,
@@ -53,22 +52,9 @@ pub enum Slice {
 }
 
 impl Slice {
-    pub const ALL: [Slice; 9] = [
-        Slice::Journal,
-        Slice::Book,
-        Slice::Serve,
-        Slice::Triggers,
-        Slice::Liquidity,
-        Slice::Venue,
-        Slice::Spreads,
-        Slice::Rulebook,
-        Slice::Operator,
-    ];
-
     /// The slice's name in `PORT.md`.
     pub fn name(self) -> &'static str {
         match self {
-            Slice::Journal => "journal",
             Slice::Book => "book",
             Slice::Serve => "serve",
             Slice::Triggers => "triggers",
@@ -691,11 +677,6 @@ impl MatchingDoor {
     pub fn with_service_name(mut self, service: &str) -> MatchingDoor {
         service.clone_into(&mut self.service);
         self
-    }
-
-    /// The name `/health` and the scrape carry.
-    pub fn service_name(&self) -> &str {
-        &self.service
     }
 
     /// The scrape's registry.

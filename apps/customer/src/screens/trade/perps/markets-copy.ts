@@ -1,6 +1,6 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/** English source only. The perp desk's markets column (watchlists and market search) and its top bar's account chip and Hotkeys entry. */
+/** English source only. The perp desk's markets column (watchlists and market search) and its top bar’s account chip and Hotkeys entry. */
 export const deskMarketsCopy = defineCopy('trade.perps.markets', {
   Markets: 'Markets',
   'Search markets': 'Search markets',
@@ -65,10 +65,4 @@ export const deskMarketsCopy = defineCopy('trade.perps.markets', {
   'Value point': '{value} {asset} at {time}',
   'No wallet': 'Connect the wallet your venue account belongs to, and its equity shows here.',
   Hotkeys: 'Hotkeys',
-  'Keyboard shortcuts': 'Keyboard shortcuts',
-  'Chart keys': 'Chart',
-  'Chart keys note': 'With the chart in focus.',
-  'Key pan': 'Move the chart ten bars back or forward',
-  'Key zoom': 'Zoom in or out',
-  'Key home': 'Show the newest bars again',
 });

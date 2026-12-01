@@ -5,8 +5,6 @@
 //! Numbers keep JavaScript's meaning: a score is an integer, a count or threshold passed in is a JS number (`f64`, so a
 //! NaN or an infinity refuses where the TypeScript refuses it), and an average is the float JavaScript computes.
 
-use std::cmp::Ordering;
-
 use service_kit::env::js_number;
 use service_kit::json::js_number_string;
 use service_kit::schema::{Value, js_trim};
@@ -259,11 +257,6 @@ impl PageOptions {
             limit: Some(limit),
         }
     }
-}
-
-/// A JS `limit` value as the asserts read it: only a number is a number.
-pub fn number_of(v: &Value) -> Option<f64> {
-    v.as_number()
 }
 
 /// `StandingsPage`.
@@ -1372,11 +1365,6 @@ pub fn clamp_standings_page_size(rows: &[StandingRecord], page_size: f64) -> usi
 /// `scoreSpreadAtMost`.
 pub fn score_spread_at_most(rows: &[StandingRecord], threshold: f64) -> bool {
     threshold.is_finite() && score_spread(rows).is_some_and(|s| num(s) <= threshold)
-}
-
-/// Orders two JS numbers the way a comparator returning `a - b` would.
-pub fn cmp_f64(a: f64, b: f64) -> Ordering {
-    a.partial_cmp(&b).unwrap_or(Ordering::Equal)
 }
 
 #[cfg(test)]

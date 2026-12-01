@@ -318,7 +318,8 @@ describe('the trigger field', () => {
     const longest = 12 + 0.75 + 1.75;
     const dialog = rem(block('.pda-dialog', css.indexOf('/* The dialog: 25rem')), 'inline-size')[0]!;
     const [, inlineStart, inlineEnd] = [0, ...rem(block('.pda-form'), 'padding-inline')];
-    const field = block('.pda-form .lit-field-control,\n.pda-form .lt-field');
+    // The trigger is the older kit's select field; the kit's own fields take the same row from data-lit-fields='beside'.
+    const field = block('.pda-form .lt-field');
     const words = Number(/grid-template-columns: ([\d.]+)rem minmax\(0, 1fr\);/.exec(field)?.[1]);
     const gap = rem(field, 'column-gap')[0]!;
     const select = dialog - inlineStart! - inlineEnd! - words - gap;
@@ -328,6 +329,6 @@ describe('the trigger field', () => {
   it("on a phone, stacks each field so the select takes the dialog's whole width", () => {
     const narrow = css.indexOf('@container room (max-width: 1023px)');
     expect(narrow).toBeGreaterThanOrEqual(0);
-    expect(block('.pda-form .lit-field-control,\n  .pda-form .lt-field', narrow)).toMatch(/grid-template-columns: minmax\(0, 1fr\);/);
+    expect(block('.pda-form .lt-field', narrow)).toMatch(/grid-template-columns: minmax\(0, 1fr\);/);
   });
 });

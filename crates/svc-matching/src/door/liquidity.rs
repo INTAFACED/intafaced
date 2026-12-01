@@ -90,7 +90,6 @@ pub fn serve(
             let cmd = MassQuote {
                 set_id: text(body.get("setId")),
                 market_id: param("marketId"),
-                account_id: text(body.get("accountId")),
                 one_sided: is_true(body.get("oneSided")),
                 bid,
                 ask,

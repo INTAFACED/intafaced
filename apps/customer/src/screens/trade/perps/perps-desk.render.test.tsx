@@ -536,6 +536,22 @@ describe('/trade/perps, the new perp desk', () => {
     expect(ticketMarket()).toBe('BTC-PERP');
   });
 
+  it('a market chosen in Markets shows on the chart at the interval the chart already has (#12227)', () => {
+    history.replaceState(null, '', '/trade/perps?symbol=ETH-PERP');
+    render(<PerpsScreen path={location.pathname} search={location.search} params={{}} />);
+    const interval = () => host.querySelector<HTMLElement>('[data-testid="perps-chart"] [data-testid="perps-chart-interval"]')!;
+    act(() => interval().click());
+    act(() => document.querySelector<HTMLElement>('[data-testid="perps-chart-interval-1h"]')!.click());
+    expect(interval().textContent).toContain('1h');
+    const tile = host.querySelector<HTMLButtonElement>('[data-testid="venue-contract-list"] button[aria-label^="BTC-PERP "]')!;
+    mockState.reads.length = 0;
+    act(() => tile.click());
+    expect(host.querySelector<HTMLInputElement>('[data-testid="perps-chart"] .pd-panel-search input')?.value).toBe('BTC-PERP');
+    expect(interval().textContent).toContain('1h');
+    expect(mockState.reads).toContain('venue-candles:BTC-PERP:1h');
+    expect(mockState.reads.filter((key) => key.startsWith('venue-candles:BTC-PERP:15m'))).toEqual([]);
+  });
+
   // Back to the bare address is the default market, as a reload of that address draws it.
   it('Back to the bare /trade/perps address moves the chart and ticket back to the default market', () => {
     history.replaceState(null, '', '/trade/perps');

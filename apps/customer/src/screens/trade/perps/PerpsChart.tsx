@@ -46,6 +46,7 @@ import { perpsChartCopy } from './chart-copy';
 import { perpsCopy } from './copy';
 import { Panel, type PanelHead } from './Panel';
 import { DeskChartTools, PERP_DESK, type DeskChartMenu } from './DeskChartTools';
+import { useDeskChartSwitches } from './desk-chart-switches';
 import './chart.css';
 
 const NO_MARKETS: readonly DeskMarket[] = [];
@@ -71,6 +72,19 @@ function deskMarketOf(market: VenueMarket, listed: readonly DeskMarket[]): DeskM
 /** The account's day P&L changes slowly: read it far less often than the book. */
 const HISTORY_POLL_MS = 30_000;
 
+/** The chart's interval as picked and the range, when one is picked, that reads its own interval. */
+export interface ChartView {
+  range: ChartRange | null;
+  picked: ChartInterval;
+}
+export type ChartViewState = readonly [ChartView, (next: ChartView) => void];
+const FIRST_VIEW: ChartView = { range: null, picked: '15m' };
+
+/** A chart's view, held where it is called: the layout panel holds it across the markets its chart shows. */
+export function useChartView(): ChartViewState {
+  return useState<ChartView>(FIRST_VIEW);
+}
+
 /**
  * The perp desk's chart panel, in the redesign's chrome: a head with the market, its last price and the change over the
  * chart, the chart's tools at the end; the candles with their OHLC readout at the top; a foot with the ranges, the
@@ -89,6 +103,7 @@ export function PerpsChart({
   name,
   testId = 'perps-chart',
   bookStartsOpen = true,
+  view: heldView,
 }: {
   market: VenueMarket;
   test: boolean;
@@ -103,18 +118,24 @@ export function PerpsChart({
   testId?: string;
   /** Whether the book and trades column starts open: a half-width chart (Two charts) starts it closed. */
   bookStartsOpen?: boolean;
+  /**
+   * The interval and range, held by the panel around the chart: the chart mounts afresh on each market, and a market
+   * picked keeps the interval the panel already has. Absent, the chart holds its own.
+   */
+  view?: ChartViewState;
 }) {
   const p = perpsCopy.useCopy().t;
   const { t } = perpsChartCopy.useCopy();
   const venue = useVenueApi();
   const { timeZone } = usePreferences();
-  const [range, setRange] = useState<ChartRange | null>(null);
-  const [picked, setPicked] = useState<ChartInterval>('15m');
+  const ownView = useChartView();
+  const [{ range, picked }, setView] = heldView ?? ownView;
   const [bookOpen, setBookOpen] = useState(bookStartsOpen);
   const bookId = useId();
   const menuId = useId();
   const [host, setHost] = useState<ChartHost | null>(null);
   const [menu, setMenu] = useState<DeskChartMenu | null>(null);
+  const { switches } = useDeskChartSwitches();
   const menuKeys = useRef<Partial<Record<DeskChartMenu, HTMLButtonElement | null>>>({});
   const closeMenu = () => {
     const key = menu ? menuKeys.current[menu] : null;
@@ -261,6 +282,7 @@ export function PerpsChart({
                   labels={labels}
                   onHost={setHost}
                   symbol={symbol}
+                  view={switches}
                 />
               )}
               <DeskChartTools
@@ -276,11 +298,11 @@ export function PerpsChart({
               />
             </div>
             {layers.orders?.(chart !== null && chart.length > 0 ? host : null)}
-            <div className="pdc-foot" data-testid="perps-chart-foot">
+            <div className="pdc-foot" data-testid="perps-chart-foot" data-lit-segmented="fit">
               <Segmented
                 label={t('Ranges')}
                 value={range ?? ('' as ChartRange)}
-                onChange={(next) => setRange(next)}
+                onChange={(next) => setView({ range: next, picked })}
                 options={CHART_RANGES.map((id) => ({ value: id, label: id, name: t(`Range ${id}`) }))}
                 marks={{ 'data-testid': 'perps-chart-ranges' }}
               />
@@ -297,10 +319,7 @@ export function PerpsChart({
                     key: id,
                     label: intervalLabel(id),
                     testId: `perps-chart-interval-${id}`,
-                    onSelect: () => {
-                      setRange(null);
-                      setPicked(id);
-                    },
+                    onSelect: () => setView({ range: null, picked: id }),
                   }))}
                 />
               </span>

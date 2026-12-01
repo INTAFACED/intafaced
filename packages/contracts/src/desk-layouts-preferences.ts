@@ -293,9 +293,10 @@ export function legacyDeskOf(desk: DeskWorkspace): DeskWorkspaceV1 | null {
 }
 
 /**
- * The perp desk's three presets on the 24-column grid, each 24 rows high: docked columns, as Desk 1 measures them at 1440
- * wide (markets 4 columns, the order ticket 5, the chart over the positions 2 to 1; Two charts' halves keep a little more of
- * the height, as each one's figures take two rows). Every panel of the order's group
+ * The perp desk's three presets on the 24-column grid, each 24 rows high: docked columns. Markets take 6 columns, a quarter
+ * of the desk as the redesign's workspace gives its watchlist, so at 1440 wide Market, Mark, Funding and Open interest show
+ * whole; the order ticket 5 and the chart over the positions 2 to 1, as Desk 1 measures them (Two charts' halves keep a
+ * little more of the height, as each one's figures take two rows). Every panel of the order's group
  * (the markets list, the positions and the ticket) is in green, the first link colour; the second chart of Two charts is in blue, on its own
  * market. A group's market here is a placeholder the desk replaces with the market it is on when the preset is opened.
  */
@@ -307,9 +308,9 @@ export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
     columns: DESK_GRID_COLUMNS,
     preset: 'trade',
     panels: [
-      { id: 'markets', type: 'watchlist', settings: {}, grid: { x: 0, y: 0, w: 4, h: 24 } },
-      { id: 'chart', type: 'chart', settings: {}, grid: { x: 4, y: 0, w: 15, h: 16 } },
-      { id: 'positions', type: 'positions', settings: {}, grid: { x: 4, y: 16, w: 15, h: 8 } },
+      { id: 'markets', type: 'watchlist', settings: {}, grid: { x: 0, y: 0, w: 6, h: 24 } },
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 6, y: 0, w: 13, h: 16 } },
+      { id: 'positions', type: 'positions', settings: {}, grid: { x: 6, y: 16, w: 13, h: 8 } },
       { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: 24 } },
     ],
     links: {

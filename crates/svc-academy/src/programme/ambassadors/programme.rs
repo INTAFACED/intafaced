@@ -279,17 +279,6 @@ pub fn appoint_ambassador(
     }
 }
 
-/// `freezeAmbassador`: the reason is checked before any query; a lost race never overwrites the winner's reason.
-pub fn freeze_ambassador(
-    c: &mut Client,
-    user_id: &str,
-    operator_id: &str,
-    reason: &str,
-) -> Result<AmbassadorRecord, Refusal> {
-    let reason = assert_freeze_reason(reason)?;
-    freeze_checked(c, user_id, operator_id, &reason)
-}
-
 /// The freeze after its reason passed (`freezeAmbassador` past `assertFreezeReason`).
 pub fn freeze_checked(
     c: &mut Client,
