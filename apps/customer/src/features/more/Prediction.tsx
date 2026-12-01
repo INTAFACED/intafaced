@@ -26,7 +26,6 @@ export function usePredictionRoom() {
   const markets = useResource((signal) => api.rest('/outcomes/markets', predictionCatalogueSchema, { signal }), 'outcome-markets');
   const market = markets.resource.status === 'ready' ? markets.resource.data.find((m) => m.id === selected) : undefined,
     instrument = market?.instruments.find((i) => i.outcome === outcome.toLowerCase());
-  const terms = market ? JSON.stringify(market) : '';
   const sequence = useRef<{ symbol: string; nonce: number | null }>({ symbol: '', nonce: null });
   const book = useResource<z.infer<typeof orderBookSchema> | null>(async (signal) => {
     if (!instrument) return { ok: true as const, data: null };
