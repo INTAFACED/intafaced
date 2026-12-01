@@ -28,12 +28,14 @@ const mockState: {
   mode: unknown;
   positions: VenuePosition[];
   orders: VenueOrder[];
+  recent: Array<{ order: VenueOrder; placedAt: string }>;
   balances: VenueBalance[];
 } = {
   markets: [],
   gated: [],
   positions: [],
   orders: [],
+  recent: [],
   balances: [],
   owner: '0x1111111111111111111111111111111111111111',
   mode: { mode: 'checking' },
@@ -49,6 +51,8 @@ vi.mock('../../../features/trade/venue/shared-read', () => ({
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.markets }, failure: null, reload: vi.fn() };
     if (key === 'venue-gated-list')
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.gated }, failure: null, reload: vi.fn() };
+    if (key.startsWith('venue-recent-orders:'))
+      return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.recent }, failure: null, reload: vi.fn() };
     if (key.startsWith('venue-history:') && key.endsWith(':day'))
       return {
         data: {
@@ -176,6 +180,7 @@ beforeEach(() => {
   mockState.mode = { mode: 'on', status: STATUS, reload: vi.fn() };
   deskState.value = {};
   mockState.balances = [];
+  mockState.recent = [];
   savePreferences({ hideBalances: false, accessibleColours: false });
   // A held long and a resting order, so the positions and orders tabs draw their rows and row actions.
   mockState.positions = [
@@ -715,6 +720,30 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     expect(css).toMatch(
       /\.pd-blotter td\[data-status='canceled'\] > bdi \{[^}]*border: 1px solid var\(--lit-line-strong\);[^}]*border-radius: 999rem;/,
     );
+  });
+
+  it('lists a cancelled limit order in History’s recent orders, as an outlined Cancelled chip (#12197)', () => {
+    const cancelled = {
+      ...mockState.orders[0]!,
+      symbol: 'ETH-PERP',
+      venueOrderId: '9',
+      venueClientOrderId: '0xc0ffee',
+      type: 'limit',
+      status: 'canceled',
+    } as VenueOrder;
+    mockState.orders = [];
+    mockState.recent = [{ order: cancelled, placedAt: '2026-11-24T10:00:00Z' }];
+    render(perps());
+    tabTo('History');
+    const recent = blotter().querySelector('[data-testid="venue-recent-orders"]')!;
+    expect(recent).not.toBeNull();
+    const row = recent.querySelector('tr[data-client-order-id="0xc0ffee"]')!;
+    expect(row).not.toBeNull();
+    expect(row.textContent).toContain('ETH-PERP');
+    const chip = row.querySelector('td[data-cell="status"][data-status="canceled"] > bdi');
+    expect(chip?.textContent).toBe('Cancelled');
+    // History is a record: a finished order there has no Cancel key.
+    expect([...row.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Cancel again');
   });
 
   it('shows an empty tab as one icon, one sentence and one small key that takes the person to the ticket', () => {
