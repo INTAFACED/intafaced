@@ -1,16 +1,18 @@
 // volt-room: /status/manage
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
+import { held, useResource } from '../../shared/resource';
+import { keyOf } from '../../shared/resource-key';
 import {
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_GET,
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UNSUBSCRIBE,
   NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_UPDATE,
 } from '@intafaced/contracts/notify-status-page-procedures';
-import { useLinkToken } from './status-link-token';
+import { useLinkToken } from '../../shared/link-token';
 import { Button, Checkbox, Field, Radio } from '@intafaced/ui/lit';
 import { KeyValue, SettingsTemplate, type RoomState } from '@intafaced/ui/lit/templates';
 import { useDataEnv } from '../../data/hooks';
 import type { ProcedureOutput } from '@intafaced/contracts/procedure';
-import type { ApiResult } from '../../shared/api';
+import { authoredRefusal, type ApiResult } from '../../shared/api';
 import { statusPageFetcher, type StatusPage } from './status';
 import { statusSubscribeCopy } from './status-subscribe-copy';
 
@@ -30,15 +32,15 @@ export function StatusManageRoom() {
   const { api } = useDataEnv();
   const token = useLinkToken();
   const manageToken = token || null;
-  const [view, setView] = useState<View | null>(null);
-  const [refusal, setRefusal] = useState<Refusal | null>(null);
-
-  useEffect(() => {
-    if (!manageToken) return;
-    void api
-      .call(NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_GET, { token: manageToken })
-      .then((answer) => (answer.ok ? setView(answer.data) : setRefusal(answer)));
-  }, [api, manageToken]);
+  const readKey = `status-manage:${keyOf(api, manageToken)}`;
+  const { resource } = useResource(
+    (): Promise<ApiResult<View>> => (manageToken ? api.call(NOTIFY_STATUS_PAGE_SUBSCRIPTIONS_GET, { token: manageToken }) : held()),
+    readKey,
+  );
+  const [changed, setChanged] = useState<{ key: string; view: View } | null>(null);
+  const view = changed?.key === readKey ? changed.view : resource.status === 'ready' ? resource.data : null;
+  const refusal: Refusal | null = resource.status === 'failed' ? resource.failure : null;
+  const setView = (next: View) => setChanged({ key: readKey, view: next });
 
   const dead = !token || DEAD.has(refusal?.code ?? '');
   let state: RoomState = { kind: 'ready' };
@@ -78,22 +80,23 @@ export function StatusManageRoom() {
   );
 }
 
+const NONE: StatusPage['components'] = [];
+
 /** One subscription: its address and state, what it covers, its webhook, Save and Unsubscribe. */
 export function ManageSubscription({ token, view, onChange, t }: { token: string; view: View; onChange: (view: View) => void; t: T }) {
   const { api } = useDataEnv();
-  const [components, setComponents] = useState<StatusPage['components']>([]);
+  const componentsRead = useResource(
+    (signal): Promise<ApiResult<StatusPage>> =>
+      statusPageFetcher(api)(signal).then((answer) => (answer.ok ? answer : authoredRefusal('error', { key: 'loadFailed' }))),
+    `status-manage-components:${keyOf(api)}`,
+  ).resource;
+  const components: StatusPage['components'] = componentsRead.status === 'ready' ? componentsRead.data.components : NONE;
   const [all, setAll] = useState(view.componentIds === null);
   const [picked, setPicked] = useState<string[]>(view.componentIds ?? []);
   const [webhook, setWebhook] = useState(view.webhookUrl ?? '');
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void statusPageFetcher(api)(controller.signal).then((answer) => answer.ok && setComponents(answer.data.components));
-    return () => controller.abort();
-  }, [api]);
 
   async function save(event: FormEvent) {
     event.preventDefault();
