@@ -1,6 +1,7 @@
-import { useCallback, useState, useSyncExternalStore } from 'react';
-import { Bell, BellPlus, Maximize, Minimize, Settings, UserRound } from 'lucide-react';
-import { Button, ButtonLink, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
+import { useCallback, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { Bell, BellPlus, EllipsisVertical, Maximize, Minimize, Search, Settings, UserRound } from 'lucide-react';
+import { Button, ButtonLink, Menu, SearchField, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
+import type { VenueMarket } from '../../../features/trade/venue-api';
 import { RoomFrame, Tabs } from '@intafaced/ui/lit/templates';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
@@ -25,6 +26,17 @@ export function PerpsFrame(parts: DeskParts) {
   const [alertsOpen, setAlertsOpen] = useState(false);
   const [alertDialog, setAlertDialog] = useState<AlertDialogState | null>(null);
   const symbol = parts.market.symbol;
+  const layer = useRef<HTMLDivElement | null>(null);
+  const fit = useCallback((el: HTMLDivElement | null) => {
+    layer.current = el;
+    return fitToWindow(el);
+  }, []);
+  const restore = useCallback(() => {
+    setSide(SIDE);
+    setCentre(CENTRE);
+    setUnder(UNDER);
+  }, []);
+  const head = { market: parts.market, perps: parts.perps, choose: parts.choose, restore, layer };
   return (
     <RoomFrame
       template="desk"
@@ -33,7 +45,7 @@ export function PerpsFrame(parts: DeskParts) {
       state={{ kind: 'ready' }}
       bar={<TopBar parts={parts} alertsOpen={alertsOpen} toggleAlerts={() => setAlertsOpen((open) => !open)} />}
     >
-      <div className="pd-room" ref={fitToWindow}>
+      <div className="pd-room" ref={fit}>
         <DeskAlerts
           market={parts.market}
           panel={alertsOpen}
@@ -49,7 +61,7 @@ export function PerpsFrame(parts: DeskParts) {
           <SplitCell col={0} row={0}>
             <SplitGrid className="pd-main" cols={side} rows={[1]}>
               <SplitCell col={0} row={0}>
-                <Panel name={t('Markets')} symbol={symbol} testId="perps-markets">
+                <Panel name={t('Markets')} head={head} testId="perps-markets">
                   {parts.markets}
                   {parts.header}
                 </Panel>
@@ -63,6 +75,7 @@ export function PerpsFrame(parts: DeskParts) {
                       test={parts.status.test}
                       venueName={parts.status.venue.displayName}
                       layers={parts.chartLayers}
+                      head={head}
                       alertKey={
                         <Button
                           tone="quiet"
@@ -79,7 +92,7 @@ export function PerpsFrame(parts: DeskParts) {
                   </SplitCell>
                   <Border axis="rows" label={t('Chart border')} shares={under} set={setUnder} reset={UNDER} />
                   <SplitCell col={0} row={1}>
-                    <Panel name={t('Positions and orders')} symbol={symbol} testId="perps-blotter">
+                    <Panel name={t('Positions and orders')} head={head} testId="perps-blotter">
                       {parts.blotter}
                       {parts.specs}
                     </Panel>
@@ -90,7 +103,7 @@ export function PerpsFrame(parts: DeskParts) {
           </SplitCell>
           <Border axis="cols" label={t('Ticket border')} shares={centre} set={setCentre} reset={CENTRE} />
           <SplitCell col={1} row={0}>
-            <Panel name={t('Order')} symbol={symbol} testId="perps-ticket">
+            <Panel name={t('Order')} head={head} testId="perps-ticket">
               {parts.ticket}
             </Panel>
           </SplitCell>

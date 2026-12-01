@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ChartCandlestick, ChartSpline, Maximize2, PanelRightClose, PanelRightOpen, PenLine, ZoomIn, ZoomOut } from 'lucide-react';
 import { BookLadder, Button, ButtonLink, Menu, Segmented, StateBlock, TradeTape } from '@intafaced/ui/lit';
 import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
@@ -27,7 +27,7 @@ import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { BOOK_ZOOM, CHART_RANGES, RANGE_READ, changeBetween, dayPnl, type ChartRange } from './chart-ranges';
 import { perpsChartCopy } from './chart-copy';
 import { perpsCopy } from './copy';
-import { Panel } from './Panel';
+import { Panel, type PanelHead } from './Panel';
 import './chart.css';
 
 /** The account's day P&L changes slowly: read it far less often than the book. */
@@ -46,12 +46,15 @@ export function PerpsChart({
   test,
   venueName,
   layers,
+  head,
   alertKey,
 }: {
   market: VenueMarket;
   test: boolean;
   venueName: string;
   layers: DeskParts['chartLayers'];
+  /** The panel header's market search and menu, shared with the desk's other panels. */
+  head: PanelHead;
   /** The frame's own key in the head (a price alert on this market). */
   alertKey: ReactNode;
 }) {
@@ -63,7 +66,6 @@ export function PerpsChart({
   const [picked, setPicked] = useState<ChartInterval>('15m');
   const [bookOpen, setBookOpen] = useState(true);
   const [host, setHost] = useState<ChartOrderHost | null>(null);
-  const scope = useRef<HTMLElement | null>(null);
   const symbol = market.symbol;
   const { interval, limit } = range ? RANGE_READ[range] : { interval: picked, limit: CANDLE_LIMIT };
   const candleKey = `venue-candles:${symbol}:${interval}${limit === CANDLE_LIMIT ? '' : `:${limit}`}`;
@@ -141,16 +143,8 @@ export function PerpsChart({
   );
 
   return (
-    <Panel name={p('Chart')} symbol={symbol} testId="perps-chart" figures={figures} tools={tools}>
-      <div
-        className="pdc"
-        data-book={bookOpen ? 'open' : 'closed'}
-        data-market={symbol}
-        data-testid="venue-market"
-        ref={(el) => {
-          scope.current = el?.closest<HTMLElement>('[data-palette]') ?? el;
-        }}
-      >
+    <Panel name={p('Chart')} head={head} testId="perps-chart" figures={figures} tools={tools}>
+      <div className="pdc" data-book={bookOpen ? 'open' : 'closed'} data-market={symbol} data-testid="venue-market">
         <div className="pdc-main" data-testid="venue-chart">
           <ReadProblem failure={candles.failure ?? tape.failure} venueName={venueName} />
           <div className="pdc-body">
@@ -194,7 +188,7 @@ export function PerpsChart({
                 label={intervalLabel(interval)}
                 triggerLabel={t('Interval menu', { interval: intervalLabel(interval) })}
                 testId="perps-chart-interval"
-                container={scope}
+                container={head.layer}
                 items={CHART_INTERVALS.map((id) => ({
                   key: id,
                   label: intervalLabel(id),

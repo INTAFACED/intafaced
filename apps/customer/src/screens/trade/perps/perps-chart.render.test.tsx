@@ -129,7 +129,14 @@ const draw = (l: DeskParts['chartLayers']) =>
   act(() =>
     root.render(
       <div data-palette="lime-a">
-        <PerpsChart market={BTC} test venueName="TEST Venue" layers={l} alertKey={null} />
+        <PerpsChart
+          market={BTC}
+          test
+          venueName="TEST Venue"
+          layers={l}
+          head={{ market: BTC, perps: [BTC], choose: vi.fn(), restore: vi.fn(), layer: { current: null } }}
+          alertKey={null}
+        />
       </div>,
     ),
   );

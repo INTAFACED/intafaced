@@ -97,9 +97,37 @@
   color: var(--lit-text-1);
   font-weight: 600;
 }
-.pd-panel-market {
+/* The header's market search: a short box at the row's end, before the ⋮ key; on a narrow panel or large text the box
+   shrinks rather than pushing the row past the screen. Its field is a full 24 px target: 1.75rem, as the desk's root
+   text is 14 px. */
+.pd-panel-head {
+  padding-block: 0.15rem;
+}
+.pd-panel-head > :not(.pd-panel-search) {
+  flex: none;
+}
+.pd-panel-search {
   margin-inline-start: auto;
-  color: var(--lit-text-3);
+  flex: 0 1 9rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.pd .pd-panel-search [data-part='box'] {
+  min-block-size: 1.75rem;
+  padding-inline: 0.4rem 0.25rem;
+  gap: 0.3rem;
+}
+.pd .pd-panel-search [data-part='box'] input {
+  min-block-size: 1.75rem;
+  inline-size: 100%;
+}
+.pd-panel-search svg {
+  inline-size: 0.85rem;
+  block-size: 0.85rem;
+}
+.pd-panel-head .lit-button svg {
+  inline-size: 1rem;
+  block-size: 1rem;
 }
 .pd-link {
   inline-size: 0.7rem;
@@ -179,6 +207,10 @@
   }
   .pd-panel-body > * + * {
     margin-block-start: 0.5rem;
+  }
+  .pd-panel-head {
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
   }
   .pd-bar {
     display: flex;

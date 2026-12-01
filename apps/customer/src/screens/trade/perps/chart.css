@@ -53,12 +53,6 @@
   inline-size: 1rem;
   block-size: 1rem;
 }
-/* The market's figures sit with its symbol at the head's start, not pushed to the end. */
-[data-testid='perps-chart'] .pd-panel-market {
-  margin-inline-start: 0;
-  color: var(--lit-text-1);
-  font-weight: 600;
-}
 
 /* The chart column: the plot takes what the exit lines' notes and the foot leave. */
 .pdc-main {
