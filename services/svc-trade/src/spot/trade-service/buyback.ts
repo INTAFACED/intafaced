@@ -13,12 +13,13 @@
  *     `trade.buyback_in_flight`; it never resubmits;
  *   · after the engine: fills settle on the submit result or on the fill events, and the IOC remainder is released.
  */
-import { buybackOrderHoldAccount, formatAmount, parseAmount, recipes, type Amount } from '@intafaced/ledger-client';
+import { buybackOrderHoldAccount, formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { classifyHoldPostError } from '../hold-outcome.js';
 import { orderIdFor } from '../ids.js';
 import { REGULAR_FEE_TIER } from '../fee-schedule.js';
 import { assertMarketOpen, assertNotional, assertPrice, assertQty, assertSettlementRails, assertTradable, holdFor } from '../risk.js';
-import { withLedgerAttribution } from '../auth-attribution.js';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { withCallAttribution } from '../auth-attribution.js';
 import {
   BUYBACK_BOOK_UNREADABLE,
   BUYBACK_CONFLICT,
@@ -154,9 +155,12 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
   }
 
   // ── 3 · THE HOLD: rewards engine → this order's house hold ────────────────
-  const holdPost = recipes.buybackOrderHold({ orderId, quoteAsset: hold.assetId, amount: hold.amount });
+  const holdCall = {
+    recipe: 'buybackOrderHold',
+    input: { orderId, quoteAsset: hold.assetId, amount: formatAmount(hold.amount) },
+  } as const satisfies PostRecipeCall;
   try {
-    await svc.ledger.post(withLedgerAttribution(holdPost, attribution));
+    await svc.ledger.postRecipe(withCallAttribution(holdCall, attribution));
   } catch (err) {
     const outcome = classifyHoldPostError(err);
     if (outcome === 'refused' || outcome === 'unsent') {
@@ -168,7 +172,7 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
     // reconcile reads the hold account after the in-flight bound and deletes or releases from what it finds.
     let read: 'present' | 'absent' | 'unknown';
     try {
-      read = (await svc.ledger.getTxByKey(holdPost.idempotencyKey)) ? 'present' : 'absent';
+      read = (await svc.ledger.getTxByKey(postRecipeRequest(holdCall).request.idempotencyKey)) ? 'present' : 'absent';
     } catch {
       read = 'unknown';
     }

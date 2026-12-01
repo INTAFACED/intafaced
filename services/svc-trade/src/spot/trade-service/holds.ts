@@ -5,7 +5,7 @@
  * function here, which passes itself as `svc`.
  */
 import { transaction, type Queryable } from '@intafaced/db';
-import { formatAmount, parseAmount, recipes, sub, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
 import { appendOrderEvent, parentIdFromClientOrder } from '../../orders/order-events.js';
 import { FeeScheduleError, REGULAR_FEE_TIER, fundedMakerRebateBps, makerRebateBpsFor, type OwnerFeeSchedule } from '../fee-schedule.js';
 import { fillPayAmounts, fillReceivablesSurviveFees, ratesForFill as feeRatesForFill } from '../fees.js';
@@ -23,8 +23,9 @@ import {
 import { toOrder, type OrderRow } from '../rows.js';
 import { holdLeft } from '../order-holds.js';
 import { type EngineSubmitRequest, type EngineSubmitResult } from '../matching-client.js';
-import { attributionFromOrder, withLedgerAttribution } from '../auth-attribution.js';
-import { buybackReleasePost, holdAccountOf, isBuybackUser } from '../buyback-order.js';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { attributionFromOrder, withCallAttribution } from '../auth-attribution.js';
+import { buybackReleaseCall, holdAccountOf, isBuybackUser } from '../buyback-order.js';
 import { TradeError, type Market, type OrderRecord, type OrderStatus, type RecoveryReason } from '../types.js';
 import type { PlaceOrderInput, TradeServiceInternal } from '../trade-service.js';
 import { fillsProveNoFill } from './internal.js';
@@ -375,7 +376,7 @@ export async function finalize(
       // booked amount (post it again as a no-op); cap only a fresh release.
       // A buyback order's release is its own recipe and key (`buyback-order.ts`).
       const buyback = isBuybackUser(order.userId);
-      const terminalKey = buyback ? buybackReleasePost(order, 1n).idempotencyKey : `order.release:${orderId}:0`;
+      const terminalKey = buyback ? postRecipeRequest(buybackReleaseCall(order, 1n)).request.idempotencyKey : `order.release:${orderId}:0`;
       const booked = await svc.ledger.getTxByKey(terminalKey);
       let releasable: Amount;
       if (booked) {
@@ -387,16 +388,13 @@ export async function finalize(
       }
       if (releasable > 0n) {
         // ── 6 · THE RELEASE ────────────────────────────────────────────────
-        const release = buyback
-          ? buybackReleasePost(order, releasable)
-          : recipes.orderHoldRelease({
-              orderId,
-              userId: order.userId,
-              assetId: order.holdAsset,
-              amount: releasable,
-              sequence: 0,
-            });
-        await svc.ledger.post(withLedgerAttribution(release, attributionFromOrder(order)));
+        const release: PostRecipeCall = buyback
+          ? buybackReleaseCall(order, releasable)
+          : {
+              recipe: 'orderHoldRelease',
+              input: { orderId, userId: order.userId, assetId: order.holdAsset, amount: formatAmount(releasable), sequence: 0 },
+            };
+        await svc.ledger.postRecipe(withCallAttribution(release, attributionFromOrder(order)));
       }
 
       const finalStatus: OrderStatus = order.filledQty > 0n && order.filledQty >= order.qty ? 'filled' : status;
@@ -612,14 +610,12 @@ export async function repostAbsentHold(svc: TradeServiceInternal, order: OrderRe
     throw new TradeError(`order ${order.id} vanished during hold resolution`, 'trade.order_not_found');
   }
   try {
-    await svc.ledger.post(
-      withLedgerAttribution(
-        recipes.orderHold({
-          orderId: order.id,
-          userId: order.userId,
-          assetId: order.holdAsset,
-          amount: order.holdAmount,
-        }),
+    await svc.ledger.postRecipe(
+      withCallAttribution(
+        {
+          recipe: 'orderHold',
+          input: { orderId: order.id, userId: order.userId, assetId: order.holdAsset, amount: formatAmount(order.holdAmount) },
+        },
         attributionFromOrder(order),
       ),
     );

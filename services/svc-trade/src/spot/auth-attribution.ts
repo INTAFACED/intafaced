@@ -6,6 +6,7 @@
  */
 import type { Principal } from '@intafaced/auth';
 import type { PostRequest } from '@intafaced/ledger-client';
+import type { PostRecipeAttribution, PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { TradeError } from './types.js';
 
 export const AUTH_ATTRIBUTION_MISSING = 'trade.auth_attribution_missing' as const;
@@ -76,6 +77,17 @@ export function withLedgerAttribution(post: PostRequest, stamp: AuthAttribution)
       apiKeyId: attributed.apiKeyId,
     },
   };
+}
+
+/**
+ * A door call stamped with who placed it: the ledger writes both ids into the post's meta, as `withLedgerAttribution`
+ * stamps a post the caller built. Refuses `trade.auth_attribution_missing` when the stamp names neither.
+ */
+export function withCallAttribution<C extends PostRecipeCall>(call: C, stamp: AuthAttribution): C & { attribution: PostRecipeAttribution } {
+  const { sessionId, apiKeyId } = stamp;
+  if (sessionId !== null) return { ...call, attribution: { sessionId, apiKeyId } };
+  if (apiKeyId !== null) return { ...call, attribution: { sessionId: null, apiKeyId } };
+  throw new TradeError(AUTH_ATTRIBUTION_MISSING_MESSAGE, AUTH_ATTRIBUTION_MISSING);
 }
 
 export function withFillLedgerAttribution(post: PostRequest, maker: AuthAttribution, taker: AuthAttribution): PostRequest {

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { customerRecipeCalls, judgeCustodyLayer, runCustodyLayerCheck, switchDefaultProblems } from './custody-layer-check.mjs';
 
-const CUSTOMER = ['deposit', 'feeCharge', 'rewardPay'];
+const CUSTOMER = ['deposit', 'feeCharge', 'orderHold', 'rewardPay'];
 const ROOT = process.cwd();
 
 test('finds a recipe posted through recipes., an alias, a named import and a dynamic call; ignores platform recipes', () => {
@@ -57,6 +57,17 @@ test('finds a customer-balance recipe in a postRecipe call through any client ty
       CUSTOMER,
     ),
     ['feeCharge', 'rewardPay'],
+  );
+});
+
+test('finds a customer-balance recipe named in a file that calls postRecipe, however the call reaches the door', () => {
+  // svc-trade's spot holds pass the call through `withCallAttribution` before the door: a posting all the same.
+  assert.deepEqual(
+    customerRecipeCalls(
+      `await svc.ledger.postRecipe(\n  withCallAttribution(\n    { recipe: 'orderHold', input },\n    attribution,\n  ),\n);`,
+      CUSTOMER,
+    ),
+    ['orderHold'],
   );
 });
 
