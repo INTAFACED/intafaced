@@ -323,7 +323,7 @@ function Moving({ lines, t }: { lines: Line[]; t: T }) {
   return (
     <section className="ld-moving" aria-labelledby="ld-moving-title">
       <PanelHead title={<span id="ld-moving-title">{t('movingTitle')}</span>} aside={<span className="ld-aside">{t('movingNote')}</span>} />
-      <TileRow>
+      <TileRow label={t('movingTitle')}>
         {movers.map((line) => (
           <MoverTile
             key={line.market.symbol}

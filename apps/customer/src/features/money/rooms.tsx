@@ -129,8 +129,10 @@ function BankPage({
         ) : undefined
       }
     >
-      <BankTabs where={false} />
-      {children}
+      <div className="lt-stack">
+        <BankTabs where={false} />
+        {children}
+      </div>
     </Page>
   );
 }
