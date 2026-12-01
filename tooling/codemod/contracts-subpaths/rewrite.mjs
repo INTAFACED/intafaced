@@ -82,6 +82,7 @@ async function main() {
   const files = execFileSync('git', ['grep', '-l', `'${PKG}'`, '--', 'services/*/src/**.ts', 'packages/*/src/**.ts'], {
     cwd: REPO,
     encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
   })
     .split('\n')
     .filter((f) => f && !TEST.test(f) && !f.startsWith('packages/contracts/'));
