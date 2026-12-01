@@ -29,7 +29,10 @@
 //! `orderHoldRelease` (Convert's release of the customer's hold when the house cannot cover its side), and
 //! `futuresInsuranceTopup` (svc-trade's operator top-up of the futures insurance fund from its trade fees), and
 //! `futuresRealizeProfit` (svc-trade's futures payout: a winner paid from the clearing pot), and `futuresRealizeLoss` and
-//! `futuresMarginRelease` (svc-trade's futures close legs: a loss into the clearing pot and the margin pot's release),
+//! `futuresMarginRelease` (svc-trade's futures close legs: a loss into the clearing pot and the margin pot's release), and
+//! `futuresMarginLock`, `futuresMarginAdd`, `futuresOrderMarginHold`, `futuresOrderMarginRelease` and
+//! `futuresOrderMarginApply` (svc-trade's futures margin: a position's lock and top-ups, an order's hold, fill and release),
+//! and `futuresFundingPay` (svc-trade's funding: one period's payment from a payer position's pot to a payee's available),
 //! held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
 //! caller).
 
@@ -45,7 +48,7 @@ use crate::posting::Posting;
 use crate::posting::gate::{Caller, grant_for};
 
 /// `POST_RECIPE_NAMES`: the recipes the door posts, in the record's order.
-pub const NAMES: [&str; 65] = [
+pub const NAMES: [&str; 71] = [
     "academyPurchase",
     "academyPurchaseRefund",
     "feeCharge",
@@ -111,6 +114,12 @@ pub const NAMES: [&str; 65] = [
     "futuresRealizeProfit",
     "futuresRealizeLoss",
     "futuresMarginRelease",
+    "futuresMarginLock",
+    "futuresMarginAdd",
+    "futuresOrderMarginHold",
+    "futuresOrderMarginRelease",
+    "futuresOrderMarginApply",
+    "futuresFundingPay",
 ];
 
 /// `ACADEMY_PURCHASE_MODULE`.
@@ -376,6 +385,12 @@ fn build(named: &str, input: &Json) -> Result<Request, String> {
         "futuresRealizeProfit" => return futures_realize_profit(input),
         "futuresRealizeLoss" => return futures_realize_loss(input),
         "futuresMarginRelease" => return futures_margin_release(input),
+        "futuresMarginLock" | "futuresMarginAdd" => return futures_margin_lock(named, input),
+        "futuresOrderMarginHold" | "futuresOrderMarginRelease" => {
+            return futures_order_margin_hold(named, input);
+        }
+        "futuresOrderMarginApply" => return futures_order_margin_apply(input),
+        "futuresFundingPay" => return futures_funding_pay(input),
         _ => {}
     }
     // `parseAmount(i.amount)` runs before the recipe, so a figure the book cannot hold is refused first.
@@ -3329,5 +3344,199 @@ fn futures_margin_release(input: &Json) -> Result<Request, String> {
         reason: "futures.margin.release".to_owned(),
         meta,
         entries,
+    })
+}
+
+// ── svc-trade's futures margin (`recipes/index.ts` `futuresMarginLock`, `futuresMarginAdd`; `futures-order-margin.ts`) ──
+
+/// `futuresMarginLock` (the owner's available into the position's pot, keyed `futures.margin.lock:<positionId>`) and
+/// `futuresMarginAdd` (the same pot topped up, keyed `futures.margin.add:<positionId>:<sequence>`, the sequence at least 1).
+fn futures_margin_lock(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let add = named == "futuresMarginAdd";
+    require_positive(
+        if add {
+            "futures margin add amount"
+        } else {
+            "futures margin lock amount"
+        },
+        amount,
+    )?;
+    let position_id = field(input, "positionId");
+    let user_id = field(input, "userId");
+    let asset_id = field(input, "assetId");
+    let entries = vec![
+        leg(available("user", user_id, asset_id), "credit", amount),
+        leg(
+            position_collateral(user_id, asset_id, position_id),
+            "debit",
+            amount,
+        ),
+    ];
+    let mut meta = vec![("positionId".to_owned(), Json::str(position_id))];
+    let (key, reason) = if add {
+        let sequence = count(input, "sequence");
+        if !matches!(sequence, Json::Number(n) if n >= 1.0) {
+            return Err("futures margin add sequence must be >= 1".to_owned());
+        }
+        let key = format!("futures.margin.add:{position_id}:{}", sequence.compact());
+        meta.push(("sequence".to_owned(), sequence));
+        (key, "futures.margin.add")
+    } else {
+        (
+            format!("futures.margin.lock:{position_id}"),
+            "futures.margin.lock",
+        )
+    };
+    Ok(Request {
+        idempotency_key: key,
+        module: "trade".to_owned(),
+        reason: reason.to_owned(),
+        meta,
+        entries,
+    })
+}
+
+/// `futuresOrderMarginAccount(userId, assetId, orderId)`: the owner's own `hold`, purpose `futures-order:<id>`.
+fn futures_order_margin_account(user_id: &str, asset_id: &str, order_id: &str) -> Json {
+    purposed(
+        "user",
+        user_id,
+        asset_id,
+        "hold",
+        &format!("futures-order:{order_id}"),
+    )
+}
+
+/// `futuresOrderMarginHold` (available into the order's hold, keyed `futures.order.margin.hold:<orderId>`) and
+/// `futuresOrderMarginRelease` (back out, keyed `futures.order.margin.release:<orderId>:<sequence>`).
+fn futures_order_margin_hold(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let release = named == "futuresOrderMarginRelease";
+    require_positive(
+        if release {
+            "futures order margin release amount"
+        } else {
+            "futures order margin hold amount"
+        },
+        amount,
+    )?;
+    let order_id = field(input, "orderId");
+    let user_id = field(input, "userId");
+    let asset_id = field(input, "assetId");
+    let customer = available("user", user_id, asset_id);
+    let hold = futures_order_margin_account(user_id, asset_id, order_id);
+    let mut meta = vec![("orderId".to_owned(), Json::str(order_id))];
+    if release {
+        let sequence = count(input, "sequence");
+        meta.push(("sequence".to_owned(), sequence.clone()));
+        return Ok(Request {
+            idempotency_key: format!(
+                "futures.order.margin.release:{order_id}:{}",
+                sequence.compact()
+            ),
+            module: "trade".to_owned(),
+            reason: "futures.order.margin.release".to_owned(),
+            meta,
+            entries: vec![leg(hold, "credit", amount), leg(customer, "debit", amount)],
+        });
+    }
+    Ok(Request {
+        idempotency_key: format!("futures.order.margin.hold:{order_id}"),
+        module: "trade".to_owned(),
+        reason: "futures.order.margin.hold".to_owned(),
+        meta,
+        entries: vec![leg(customer, "credit", amount), leg(hold, "debit", amount)],
+    })
+}
+
+/// `futuresOrderMarginApply`: one fill's margin drawn from the order's hold through the owner's available into the
+/// position's pot, and the fill's fee, if any, from the hold to `trade`'s fee pot, in one post keyed `futures.fill:<fillId>`.
+/// The meta's amounts are the recipe's bigints as text; the door returns no unused part of the hold, so `released` is 0.
+fn futures_order_margin_apply(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let fee = match input.get("fee") {
+        Some(Json::String(s)) => parse_amount(s)?,
+        _ => Amount::ZERO,
+    };
+    require_positive("futures order margin apply amount", amount)?;
+    if fee < Amount::ZERO {
+        return Err("futures order margin apply fee must not be negative".to_owned());
+    }
+    let order_id = field(input, "orderId");
+    let user_id = field(input, "userId");
+    let asset_id = field(input, "assetId");
+    let position_id = field(input, "positionId");
+    let fill_id = field(input, "fillId");
+    let customer = available("user", user_id, asset_id);
+    let mut meta = vec![
+        ("orderId".to_owned(), Json::str(order_id)),
+        ("positionId".to_owned(), Json::str(position_id)),
+        ("fillId".to_owned(), Json::str(fill_id)),
+        ("amount".to_owned(), scaled_text(amount)),
+        ("released".to_owned(), Json::str("0")),
+    ];
+    if fee > Amount::ZERO {
+        meta.push(("fee".to_owned(), scaled_text(fee)));
+    }
+    let mut entries = vec![
+        leg(
+            futures_order_margin_account(user_id, asset_id, order_id),
+            "credit",
+            // Past the book, `post`'s own input refuses it, as it does the recipe's bigint sum.
+            amount.saturating_add(fee),
+        ),
+        leg(customer.clone(), "debit", amount),
+        leg(customer, "credit", amount),
+        leg(
+            position_collateral(user_id, asset_id, position_id),
+            "debit",
+            amount,
+        ),
+    ];
+    if fee > Amount::ZERO {
+        entries.push(house_fees("trade", asset_id, "debit", fee));
+    }
+    Ok(Request {
+        idempotency_key: format!("futures.fill:{fill_id}"),
+        module: "trade".to_owned(),
+        reason: "futures.order.margin.applied".to_owned(),
+        meta,
+        entries,
+    })
+}
+
+// ── svc-trade's funding (`recipes/index.ts` `futuresFundingPay`) ──────────────────────────────────────────────────────
+
+/// `futuresFundingPay`: one funding period's payment out of the payer position's pot into the payee's available, keyed
+/// `futures.funding:<fundingId>`.
+fn futures_funding_pay(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    require_positive("futures funding amount", amount)?;
+    let funding_id = field(input, "fundingId");
+    let payer_position_id = field(input, "payerPositionId");
+    let payee_position_id = field(input, "payeePositionId");
+    let asset_id = field(input, "assetId");
+    Ok(Request {
+        idempotency_key: format!("futures.funding:{funding_id}"),
+        module: "trade".to_owned(),
+        reason: "futures.funding.paid".to_owned(),
+        meta: vec![
+            ("fundingId".to_owned(), Json::str(funding_id)),
+            ("payerPositionId".to_owned(), Json::str(payer_position_id)),
+            ("payeePositionId".to_owned(), Json::str(payee_position_id)),
+        ],
+        entries: vec![
+            leg(
+                position_collateral(field(input, "payerUserId"), asset_id, payer_position_id),
+                "credit",
+                amount,
+            ),
+            leg(
+                available("user", field(input, "payeeUserId"), asset_id),
+                "debit",
+                amount,
+            ),
+        ],
     })
 }

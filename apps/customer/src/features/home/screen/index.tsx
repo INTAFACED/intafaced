@@ -46,6 +46,8 @@ import { shownTiles, type HomeTileId } from './tiles';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
 import { TestBuildTag } from './TestBuildTag';
 import { useSession } from '../../session';
+import { useLookVariant } from '../../../shared/look-variant';
+import './home-looks.css';
 
 // Pro Home carries Trade's client; Simple Home (the default) does not load it.
 const HomePro = lazy(() => import('./HomePro').then((module) => ({ default: module.HomePro })));
@@ -218,7 +220,11 @@ function Balance({ portfolio, hidden }: { portfolio: Loadable<HomePortfolio>; hi
   );
 }
 
-/** Simple Home (UI-SPEC 5.1): the owner's Home A as picked on 25 Nov 2026. Pro mode draws `HomePro` instead; see `Home` below. */
+/**
+ * Simple Home (UI-SPEC 5.1): the owner's Home A as picked on 25 Nov 2026. Pro mode draws `HomePro` instead; see `Home`
+ * below. On a test build `?look=b` (one reading column, the rail as cards under it) and `?look=c` (a desk of docked
+ * panels) arrange the same parts in the same order (home-looks.css), for the owner's pick; a sets nothing.
+ */
 function HomeSimple() {
   const { t } = homeCopy.useCopy();
   const command = commandCopy.useCopy();
@@ -289,6 +295,7 @@ function HomeSimple() {
   const [range, setRange] = useValueRange();
   const shown = new Set<HomeTileId>([...main, ...side]);
   const [needsYou, setNeedsYou] = useNeedsYou(shown.has('work'));
+  const look = useLookVariant();
 
   // The total, its label and the value over time: the panel Home A leads with. The eye, the key to "How this is worked
   // out" and Assets stay beside the label (J-home-ia-01).
@@ -355,10 +362,10 @@ function HomeSimple() {
 
   return (
     <StandingScope status={launch}>
-      <div data-testid="if-home" className="hm">
+      <div data-testid="if-home" className="hm" data-lit-segmented="compact">
         {/* The room's name for screen readers and the page outline: Home A draws no title row. */}
         <h1 data-sr-only="">{t('Home')}</h1>
-        <PageGrid layout="split">
+        <PageGrid layout="split" data-home-look={look === 'a' ? undefined : look}>
           <PageColumn span="all" className="hm-band">
             <HomeNotices />
             <HomeInbox needsYou={needsYou} />

@@ -336,4 +336,187 @@
       grid-template-columns: minmax(0, 1fr) !important;
     }
   }
+
+  /*
+   * The design round: three arrangements of the same sub-nav and the same rooms, chosen by `?look=` on a test
+   * or beta build (shared/look-variant.ts; a real-money build draws a). They move only this screen's own frame (the
+   * sub-nav and the column the rooms sit in); the rooms' kit parts keep their own look. New sizes are in rem and sides
+   * are logical, so the legacy 14 px root is not involved here.
+   */
+
+  /* a, the rail: a dense side rail of grouped links beside a wide column, so a room's sections and its "What this
+     means" column sit side by side on a computer. */
+  .acct[data-layout='a'] {
+    grid-template-columns: 13.75rem minmax(0, 60rem);
+    gap: var(--lit-gap-section);
+  }
+  .acct[data-layout='a'] .acct-nav {
+    padding-block: var(--if-space-2);
+    border-inline-end: 1px solid var(--lit-line);
+  }
+  .acct[data-layout='a'] .acct-nav__title {
+    margin-block-end: var(--if-space-2);
+    font: var(--lit-type-label-weight) var(--lit-type-label-size) / var(--lit-type-label-line) var(--lit-font-ui);
+    color: var(--lit-text-3);
+  }
+  .acct[data-layout='a'] .acct-nav ul {
+    padding-inline-end: var(--if-space-3);
+  }
+  .acct[data-layout='a'] .acct-nav a {
+    height: 2.25rem;
+    border-inline-start: 2px solid transparent;
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+    font: var(--lit-type-body-weight) var(--lit-type-body-size) / var(--lit-type-body-line) var(--lit-font-ui);
+  }
+  .acct[data-layout='a'] .acct-nav a[aria-current='page'] {
+    background: var(--lit-field);
+    color: var(--lit-text-1);
+    border-inline-start-color: var(--lit-accent);
+    font-weight: var(--lit-type-label-weight);
+  }
+
+  /* b, the tabs: the sections as one tab row under the title, across the whole width, and the room below it at full
+     width, so the explanation column has room beside the sections. */
+  .acct[data-layout='b'] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--lit-gap-section);
+    width: min(var(--if-container-max), calc(100% - 3.5rem));
+  }
+  /* The room below keeps the page frame's gutter (app/volt.css), so the title and tabs take the same inset and the
+     three share one left edge. */
+  .acct[data-layout='b'] .acct-nav {
+    position: static;
+    padding-inline: var(--if-gutter);
+    border-block-end: 1px solid var(--lit-line);
+  }
+  .acct[data-layout='b'] .acct-nav__title {
+    display: block;
+    margin-block-end: var(--if-space-3);
+    padding-inline: 0;
+    font: var(--lit-type-title-weight) var(--lit-type-title-size) / var(--lit-type-title-line) var(--lit-font-ui);
+    letter-spacing: var(--lit-type-title-tracking);
+    color: var(--lit-text-1);
+  }
+  .acct[data-layout='b'] .acct-nav ul {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: var(--if-space-6);
+  }
+  .acct[data-layout='b'] .acct-nav a {
+    height: 2.75rem;
+    padding-inline: 0;
+    border-radius: 0;
+    border-block-end: 2px solid transparent;
+    margin-block-end: -1px;
+    white-space: nowrap;
+  }
+  .acct[data-layout='b'] .acct-nav a:hover {
+    background: none;
+  }
+  .acct[data-layout='b'] .acct-nav a[aria-current='page'] {
+    background: none;
+    color: var(--lit-text-1);
+    border-block-end-color: var(--lit-accent);
+  }
+
+  /* c, the docked panel: the whole screen is one settings panel, as on a trading desk: a header bar with the title,
+     the rail inside on the left behind a hairline, and the room beside it. */
+  .acct[data-layout='c'] {
+    grid-template-columns: 13.75rem minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 0;
+    width: min(var(--if-container-max), calc(100% - 3.5rem));
+    margin-block: var(--if-space-6) var(--if-space-16);
+    padding: 0;
+    border: 1px solid var(--lit-line);
+    border-radius: var(--lit-radius-panel);
+    overflow: clip;
+  }
+  .acct[data-layout='c'] .acct-nav {
+    display: contents;
+  }
+  .acct[data-layout='c'] .acct-nav__title {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: var(--if-space-3) var(--if-space-5);
+    border-block-end: 1px solid var(--lit-line);
+    background: var(--lit-header-tint);
+    font: var(--lit-type-heading-weight) var(--lit-type-heading-size) / var(--lit-type-heading-line) var(--lit-font-ui);
+    color: var(--lit-text-1);
+  }
+  .acct[data-layout='c'] .acct-nav ul {
+    padding: var(--if-space-3);
+    border-inline-end: 1px solid var(--lit-line);
+  }
+  .acct[data-layout='c'] .acct-nav a {
+    height: 2.25rem;
+    border-inline-start: 2px solid transparent;
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
+  .acct[data-layout='c'] .acct-nav a[aria-current='page'] {
+    background: var(--lit-field);
+    color: var(--lit-text-1);
+    border-inline-start-color: var(--lit-accent);
+  }
+  .acct[data-layout='c'] .acct-body {
+    padding: var(--if-space-6);
+  }
+
+  /* Phone and narrow windows, each layout keeps its own shape: a, a wrapped row of pills; b, the tab row; c, the panel
+     with its sections as a row under the header bar. Every section stays in sight. */
+  @media (max-width: 1023px) {
+    .acct[data-layout='a'] {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .acct[data-layout='a'] .acct-nav {
+      padding-block: 0;
+      border-inline-end: 0;
+    }
+    .acct[data-layout='a'] .acct-nav ul {
+      padding-inline-end: 0;
+    }
+    .acct[data-layout='a'] .acct-nav a {
+      border: 1px solid var(--lit-line);
+      border-radius: var(--if-r-pill);
+    }
+    .acct[data-layout='a'] .acct-nav a[aria-current='page'] {
+      border-color: var(--lit-accent);
+    }
+    .acct[data-layout='b'] {
+      width: calc(100% - 2rem);
+    }
+    .acct[data-layout='b'] .acct-nav__title {
+      display: block;
+    }
+    .acct[data-layout='b'] .acct-nav ul {
+      gap: var(--if-space-1) var(--if-space-4);
+    }
+    .acct[data-layout='c'] {
+      grid-template-columns: minmax(0, 1fr);
+      width: calc(100% - 1rem);
+      margin-block-start: var(--if-space-2);
+    }
+    .acct[data-layout='c'] .acct-nav__title {
+      display: block;
+    }
+    .acct[data-layout='c'] .acct-nav ul {
+      padding: var(--if-space-2) var(--if-space-3);
+      border-inline-end: 0;
+      border-block-end: 1px solid var(--lit-line);
+    }
+    .acct[data-layout='c'] .acct-nav a {
+      border-inline-start: 0;
+      border-block-end: 2px solid transparent;
+      border-radius: 0;
+    }
+    .acct[data-layout='c'] .acct-nav a[aria-current='page'] {
+      background: none;
+      border-block-end-color: var(--lit-accent);
+    }
+    .acct[data-layout='c'] .acct-body {
+      padding: var(--if-space-4) var(--if-space-1);
+    }
+  }
 }

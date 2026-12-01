@@ -26,7 +26,13 @@ export const DESK_LAYOUTS_DELETED_HARD_MAX = 200;
 export const DESK_DEFAULTS_HARD_MAX = 32;
 
 export const DESK_WIDGET_IDS = ['markets', 'chart', 'book', 'trades'] as const;
-export const DESK_PRESET_IDS = ['classic', 'advanced'] as const;
+/** Today's spot desk's two presets: the only ones a v1 desk may name. */
+export const DESK_V1_PRESET_IDS = ['classic', 'advanced'] as const;
+/** The perp desk's three presets (/trade/perps), each a v2 workspace (`DESK_PERP_PRESETS`). */
+export const DESK_PERP_PRESET_IDS = ['trade', 'chart-focus', 'two-charts'] as const;
+export type DeskPerpPresetId = (typeof DESK_PERP_PRESET_IDS)[number];
+/** Every preset a layout may name: a v1 desk only today's spot desk's, a v2 workspace any of them. */
+export const DESK_PRESET_IDS = [...DESK_V1_PRESET_IDS, ...DESK_PERP_PRESET_IDS] as const;
 /** The chart intervals a layout may name: the desk chart's own list. */
 export const DESK_LAYOUT_INTERVALS = ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '6h', '12h', '1d', '1w'] as const;
 
@@ -91,7 +97,7 @@ export type DeskLinks = z.infer<typeof deskLinksSchema>;
 export const deskWorkspaceV1Schema = z
   .object({
     v: z.literal(1),
-    preset: z.enum(DESK_PRESET_IDS),
+    preset: z.enum(DESK_V1_PRESET_IDS),
     order: z.array(z.enum(DESK_WIDGET_IDS)).min(1).max(DESK_WIDGET_IDS.length),
     widths: z
       .object({
@@ -213,7 +219,7 @@ export type DeskWorkspace = z.infer<typeof deskWorkspaceSchema>;
 const V1_PANEL_TYPE = { markets: 'watchlist', chart: 'chart', book: 'depth', trades: 'tape' } as const;
 type V1Widget = (typeof DESK_WIDGET_IDS)[number];
 type V1Sized = Exclude<V1Widget, 'chart'>;
-const V1_PRESET_WIDGETS: Record<(typeof DESK_PRESET_IDS)[number], readonly V1Widget[]> = {
+const V1_PRESET_WIDGETS: Record<(typeof DESK_V1_PRESET_IDS)[number], readonly V1Widget[]> = {
   classic: ['markets', 'chart', 'book'],
   advanced: ['markets', 'chart', 'book', 'trades'],
 };
@@ -251,12 +257,15 @@ export function readDeskWorkspace(desk: DeskWorkspace): DeskWorkspaceV2 {
   return { v: 2, columns: DESK_GRID_COLUMNS, preset: desk.preset, panels, ...(links ? { links } : {}) };
 }
 
+const isV1Preset = (preset: string): preset is (typeof DESK_V1_PRESET_IDS)[number] => DESK_V1_PRESET_IDS.some((known) => known === preset);
+
 const V1_OF_TYPE = new Map<string, V1Widget>(DESK_WIDGET_IDS.map((widget) => [V1_PANEL_TYPE[widget], widget]));
 
 /** A v2 workspace as today's v1 desk, when that desk can draw all of it; else null. Nothing is dropped to make it fit. */
 export function legacyDeskOf(desk: DeskWorkspace): DeskWorkspaceV1 | null {
   if (desk.v === 1) return desk;
-  if (!desk.preset) return null;
+  const preset = desk.preset;
+  if (!preset || !isV1Preset(preset)) return null;
   const row = [...desk.panels].sort((a, b) => a.grid.x - b.grid.x);
   let x = 0;
   const order: V1Widget[] = [];
@@ -276,12 +285,66 @@ export function legacyDeskOf(desk: DeskWorkspace): DeskWorkspaceV1 | null {
     order.push(widget);
   }
   if (x !== DESK_GRID_COLUMNS) return null;
-  const expected = V1_PRESET_WIDGETS[desk.preset];
+  const expected = V1_PRESET_WIDGETS[preset];
   if (order.length !== expected.length || !expected.every((widget) => order.includes(widget))) return null;
   const links = desk.links ? { members: { ...desk.links.members }, groups: { ...desk.links.groups } } : undefined;
-  const parsed = deskWorkspaceV1Schema.safeParse({ v: 1, preset: desk.preset, order, widths, ...(links ? { links } : {}) });
+  const parsed = deskWorkspaceV1Schema.safeParse({ v: 1, preset, order, widths, ...(links ? { links } : {}) });
   return parsed.success ? parsed.data : null;
 }
+
+/**
+ * The perp desk's three presets on the 24-column grid, each 24 rows high: docked columns. Markets take 6 columns, a quarter
+ * of the desk as the redesign's workspace gives its watchlist, so at 1440 wide Market, Mark, Funding and Open interest show
+ * whole; the order ticket 5 and the chart over the positions 2 to 1, as Desk 1 measures them (Two charts' halves keep a
+ * little more of the height, as each one's figures take two rows). Every panel of the order's group
+ * (the markets list, the positions and the ticket) is in green, the first link colour; the second chart of Two charts is in blue, on its own
+ * market. A group's market here is a placeholder the desk replaces with the market it is on when the preset is opened.
+ */
+export const DESK_PERP_ROWS = 24;
+const perpGroup = (symbol: string): DeskLinkContext => ({ symbol, venue: 'venue', kind: 'perpetual' });
+export const DESK_PERP_PRESETS: Record<DeskPerpPresetId, DeskWorkspaceV2> = {
+  trade: {
+    v: 2,
+    columns: DESK_GRID_COLUMNS,
+    preset: 'trade',
+    panels: [
+      { id: 'markets', type: 'watchlist', settings: {}, grid: { x: 0, y: 0, w: 6, h: 24 } },
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 6, y: 0, w: 13, h: 16 } },
+      { id: 'positions', type: 'positions', settings: {}, grid: { x: 6, y: 16, w: 13, h: 8 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: 24 } },
+    ],
+    links: {
+      members: { markets: 'green', chart: 'green', positions: 'green', order: 'green' },
+      groups: { green: perpGroup('BTC-PERP') },
+    },
+  },
+  'chart-focus': {
+    v: 2,
+    columns: DESK_GRID_COLUMNS,
+    preset: 'chart-focus',
+    panels: [
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 0, y: 0, w: 19, h: 19 } },
+      { id: 'positions', type: 'positions', settings: {}, grid: { x: 0, y: 19, w: 19, h: 5 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: 24 } },
+    ],
+    links: { members: { chart: 'green', positions: 'green', order: 'green' }, groups: { green: perpGroup('BTC-PERP') } },
+  },
+  'two-charts': {
+    v: 2,
+    columns: DESK_GRID_COLUMNS,
+    preset: 'two-charts',
+    panels: [
+      { id: 'chart', type: 'chart', settings: {}, grid: { x: 0, y: 0, w: 10, h: 18 } },
+      { id: 'chart-2', type: 'chart', settings: {}, grid: { x: 10, y: 0, w: 9, h: 18 } },
+      { id: 'positions', type: 'positions', settings: {}, grid: { x: 0, y: 18, w: 19, h: 6 } },
+      { id: 'order', type: 'order-entry', settings: {}, grid: { x: 19, y: 0, w: 5, h: 24 } },
+    ],
+    links: {
+      members: { chart: 'green', 'chart-2': 'blue', positions: 'green', order: 'green' },
+      groups: { green: perpGroup('BTC-PERP'), blue: perpGroup('ETH-PERP') },
+    },
+  },
+};
 
 export const deskLayoutSchema = z
   .object({

@@ -226,6 +226,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Close unlisted': 'Close waits for {symbol} in the venue’s contract list, which does not name it now. Nothing is sent.',
   'Close sent': 'Close of {amount} {asset}: {outcome}',
   'Closed positions': 'Closed positions',
+  'Recent orders': 'Recent orders',
   'Closed fees': 'Venue fees {venue}; our builder fees {builder}',
   Settlements: 'Settled by the venue',
   'Settlement market': 'Market',

@@ -5,35 +5,6 @@
  * Every colour is a role token; the desk's root re-values them to Lime A.
  */
 
-/* The tabs: flat words on one line, the chosen one in the first text colour over Lime A's key underline. */
-.pd .pd-blotter > .lit-segmented {
-  gap: 0;
-  padding: 0;
-  border: 0;
-  border-block-end: 1px solid var(--lit-grid-line);
-  border-radius: 0;
-  background: transparent;
-}
-.pd .pd-blotter > .lit-segmented > button {
-  flex: 0 0 auto;
-  padding-block: 0.4rem;
-  padding-inline: 0.75rem;
-  border: 0;
-  border-block-end: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--lit-text-3);
-  font-size: 0.857rem;
-  min-block-size: 0;
-  box-shadow: none;
-}
-.pd .pd-blotter > .lit-segmented > button[aria-pressed='true'] {
-  background: transparent;
-  box-shadow: none;
-  border-block-end-color: var(--lit-accent-fill);
-  color: var(--lit-text-1);
-}
-
 /* Headers: small, quiet words; a sortable one is a key with its arrow, the sorted one in the first text colour. */
 .pd-blotter .lt-table thead th {
   color: var(--lit-text-3);
@@ -47,6 +18,43 @@
 .pd-blotter .lt-sort-mark {
   inline-size: 0.6rem;
   color: var(--lit-text-3);
+}
+
+/* A phone stacks each row as a card and the kit hides the header row, so the sort keys come back as one row of small
+   keys above the cards, each a finger can reach; a header with no sort stays hidden, its name still on every card. */
+@container room (max-width: 599px) {
+  .pd-blotter .lt-table thead:has(.lt-sort) {
+    position: static;
+    display: block;
+    inline-size: auto;
+    block-size: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+  .pd-blotter .lt-table thead:has(.lt-sort) tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+    padding-block: 0.25rem;
+    border-block-end: 1px solid var(--lit-grid-line);
+  }
+  .pd-blotter .lt-table thead:has(.lt-sort) th {
+    display: block;
+    block-size: auto;
+    padding: 0;
+    border: 0;
+  }
+  .pd-blotter .lt-table thead:has(.lt-sort) th:not(:has(.lt-sort)) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .pd-blotter .lt-table thead .lt-sort {
+    min-block-size: 2.75rem;
+    padding-inline: 0.25rem;
+  }
 }
 
 /* The side in the market's colours, with its word (never colour alone). */

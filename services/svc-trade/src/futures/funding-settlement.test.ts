@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 import { parseAmount as amt, formatAmount } from '@intafaced/ledger-client';
 import { fundingAmount, notionalQuote, planFundingSettlement, summarizeFundingPlan } from './funding-settlement.js';
 
@@ -29,7 +30,7 @@ describe('funding-settlement planner', () => {
       positions: [pos('L1', 'long'), pos('L2', 'long'), pos('S1', 'short', B), pos('S2', 'short', B)],
     });
     expect(legs).toHaveLength(4);
-    expect(new Set(legs.map((l) => l.recipe.idempotencyKey)).size).toBe(4);
+    expect(new Set(legs.map((l) => l.key)).size).toBe(4);
   });
 
   it('the key does not depend on row order — a reordered book plans identically', () => {
@@ -40,7 +41,7 @@ describe('funding-settlement planner', () => {
     const forward = planFundingSettlement({ ...input, positions: [pos('L1', 'long'), pos('S1', 'short', B), pos('S2', 'short', B)] });
     const reversed = planFundingSettlement({ ...input, positions: [pos('S2', 'short', B), pos('S1', 'short', B), pos('L1', 'long')] });
 
-    expect(new Set(forward.map((l) => l.recipe.idempotencyKey))).toEqual(new Set(reversed.map((l) => l.recipe.idempotencyKey)));
+    expect(new Set(forward.map((l) => l.key))).toEqual(new Set(reversed.map((l) => l.key)));
   });
 
   it('refuses a plan whose legs would dedupe against each other', () => {
@@ -88,13 +89,11 @@ describe('funding-settlement planner', () => {
     });
     expect(first).toHaveLength(1);
     expect(afterOpen.length).toBeGreaterThan(first.length);
-    const firstKeys = new Set(first.map((l) => l.recipe.idempotencyKey));
-    const newKeys = afterOpen.map((l) => l.recipe.idempotencyKey).filter((k) => !firstKeys.has(k));
+    const firstKeys = new Set(first.map((l) => l.key));
+    const newKeys = afterOpen.map((l) => l.key).filter((k) => !firstKeys.has(k));
     expect(newKeys.length).toBeGreaterThan(0);
     // Original pair still present under the same key (replay-safe for that leg).
-    expect(firstKeys.has(afterOpen.find((l) => l.payerPositionId === 'L1' && l.payeePositionId === 'S1')!.recipe.idempotencyKey)).toBe(
-      true,
-    );
+    expect(firstKeys.has(afterOpen.find((l) => l.payerPositionId === 'L1' && l.payeePositionId === 'S1')!.key)).toBe(true);
   });
 
   it('zero rate → no legs', () => {
@@ -154,7 +153,7 @@ describe('funding-settlement planner', () => {
     expect(legs[0]!.payerPositionId).toBe('plong');
     expect(legs[0]!.payeePositionId).toBe('pshort');
     expect(formatAmount(legs[0]!.amount)).toBe('5');
-    expect(legs[0]!.recipe.reason).toBe('futures.funding.paid');
+    expect(postRecipeRequest(legs[0]!.call).request.reason).toBe('futures.funding.paid');
     expect(summarizeFundingPlan(legs)).toContain('1 leg');
   });
 

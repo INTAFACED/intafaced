@@ -11,7 +11,8 @@
  * Wire a real rate source + setInterval/cron in ops when ready — this file
  * only proves the tick cannot invent money.
  */
-import type { Amount, LedgerClient, PostRequest } from '@intafaced/ledger-client';
+import type { Amount } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { planFundingSettlement, summarizeFundingPlan, type FundingOpenPosition, type FundingLeg } from './funding-settlement.js';
 import { assertFundingRateWithinBound } from './funding-rate-bound.js';
@@ -144,7 +145,8 @@ export interface FundingTickDeps {
   rates: FundingRateSource;
   positions: FundingPositionLoader;
   periods: FundingPeriodStore;
-  ledger: Pick<LedgerClient, 'post'>;
+  /** The ledger's `postRecipe` door: the tick names `futuresFundingPay` and its inputs, and the ledger builds the post. */
+  ledger: RecipePoster;
   /**
    * REQUIRED, and the requirement is the fix.
    *
@@ -302,9 +304,9 @@ export async function runFundingTick(deps: FundingTickDeps, marketId: string): P
   };
 }
 
-async function postLegs(ledger: Pick<LedgerClient, 'post'>, legs: readonly FundingLeg[]): Promise<void> {
+async function postLegs(ledger: RecipePoster, legs: readonly FundingLeg[]): Promise<void> {
   for (const leg of legs) {
-    await ledger.post(leg.recipe as PostRequest);
+    await ledger.postRecipe(leg.call);
   }
 }
 

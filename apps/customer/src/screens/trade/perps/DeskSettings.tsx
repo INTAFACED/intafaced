@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CircleHelp, EyeOff, Keyboard, Settings } from 'lucide-react';
-import { Button, Menu, Switch } from '@intafaced/ui/lit';
-import { Checkbox, Dialog, SelectField } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox, Menu, Switch } from '@intafaced/ui/lit';
+import { Dialog, SelectField } from '@intafaced/ui/lit/templates';
 import { DESK_MARKET_KINDS, type DeskMarketKind } from '@intafaced/contracts/desk-settings-preferences';
 import { timeInForce, type VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 import { navigate } from '../../../app/location';
@@ -15,14 +15,17 @@ import {
   type DeskSettingsValue,
 } from './desk-settings';
 import { perpsSettingsCopy } from './settings-copy';
+import { ChartSettingsPage, type ChartPage } from './DeskChartSettings';
+import { ShortcutsDialog } from './DeskShortcuts';
 import './desk-settings.css';
 
-type Page = 'display' | 'orders';
+type Page = 'display' | 'orders' | ChartPage;
 
 /**
  * The top bar's settings key: a small menu (Settings, Privacy mode, Keyboard shortcuts, Help) and the settings dialog
- * it opens, a list of pages at the start and the chosen page beside it. Display and privacy live in the account's view
- * record (`ui.view`, kept in step by AccountViewSync); the order defaults in its desk settings (`trade.desk.settings`).
+ * it opens, a list of pages at the start and the chosen page beside it, and the keyboard shortcuts. Display and privacy
+ * live in the account's view record (`ui.view`, kept in step by AccountViewSync); the order defaults and the chart's
+ * settings in its desk settings (`trade.desk.settings`).
  */
 /** `container`: the desk's own layer, so the menu keeps the desk's palette. */
 export function DeskSettingsKey({ container }: { container?: React.RefObject<HTMLElement | null> }) {
@@ -30,6 +33,7 @@ export function DeskSettingsKey({ container }: { container?: React.RefObject<HTM
   const { t } = perpsSettingsCopy.useCopy();
   const { hideBalances } = usePreferences();
   const [open, setOpen] = useState<Page | null>(null);
+  const [shortcuts, setShortcuts] = useState(false);
   return (
     <>
       <Menu
@@ -58,25 +62,21 @@ export function DeskSettingsKey({ container }: { container?: React.RefObject<HTM
           {
             key: 'shortcuts',
             icon: <Keyboard />,
-            disabled: true,
-            label: (
-              <span className="lt-stack-tight">
-                <span>{t('Menu shortcuts')}</span>
-                <span className="lt-note">{t('Menu shortcuts off')}</span>
-              </span>
-            ),
-            onSelect: () => undefined,
+            label: t('Menu shortcuts'),
+            onSelect: () => setShortcuts(true),
             testId: 'perps-menu-shortcuts',
           },
           { key: 'help', icon: <CircleHelp />, label: t('Menu help'), onSelect: () => navigate('/support'), testId: 'perps-menu-help' },
         ]}
       />
       {open ? <SettingsDialog page={open} setPage={setOpen} onClose={() => setOpen(null)} record={record} /> : null}
+      {shortcuts ? <ShortcutsDialog onClose={() => setShortcuts(false)} /> : null}
     </>
   );
 }
 
-const PAGES: readonly { group: 'Group app'; items: readonly { id: Page; label: 'Page display' | 'Page orders' }[] }[] = [
+type PageLabel = 'Page display' | 'Page orders' | 'Page chart display' | 'Page chart price' | 'Page chart data' | 'Page chart trading';
+const PAGES: readonly { group: 'Group app' | 'Group chart'; items: readonly { id: Page; label: PageLabel }[] }[] = [
   {
     group: 'Group app',
     items: [
@@ -84,7 +84,17 @@ const PAGES: readonly { group: 'Group app'; items: readonly { id: Page; label: '
       { id: 'orders', label: 'Page orders' },
     ],
   },
+  {
+    group: 'Group chart',
+    items: [
+      { id: 'chart-display', label: 'Page chart display' },
+      { id: 'chart-price', label: 'Page chart price' },
+      { id: 'chart-data', label: 'Page chart data' },
+      { id: 'chart-trading', label: 'Page chart trading' },
+    ],
+  },
 ];
+const labelOf = (page: Page): PageLabel => PAGES.flatMap((group) => group.items).find((item) => item.id === page)!.label;
 
 function SettingsDialog({
   page,
@@ -120,8 +130,8 @@ function SettingsDialog({
             </div>
           ))}
         </nav>
-        <section className="pds-content" aria-label={t(page === 'display' ? 'Page display' : 'Page orders')}>
-          {page === 'display' ? <DisplayPage /> : <OrdersPage record={record} />}
+        <section className="pds-content" aria-label={t(labelOf(page))}>
+          {page === 'display' ? <DisplayPage /> : page === 'orders' ? <OrdersPage record={record} /> : <ChartSettingsPage page={page} />}
         </section>
       </div>
     </Dialog>
@@ -161,17 +171,19 @@ function DisplayPage() {
       <fieldset className="pds-group">
         <legend className="pds-title">{t('Sounds')}</legend>
         <Checkbox
-          label={t('Sound loading')}
           checked={view.soundLoading}
-          onChange={(e) => savePreferences({ soundLoading: e.target.checked })}
+          onCheckedChange={(checked) => savePreferences({ soundLoading: checked })}
           data-testid="perps-settings-sound-loading"
-        />
+        >
+          {t('Sound loading')}
+        </Checkbox>
         <Checkbox
-          label={t('Sound trading')}
           checked={view.soundTrading}
-          onChange={(e) => savePreferences({ soundTrading: e.target.checked })}
+          onCheckedChange={(checked) => savePreferences({ soundTrading: checked })}
           data-testid="perps-settings-sound-trading"
-        />
+        >
+          {t('Sound trading')}
+        </Checkbox>
         <p className="lt-note">{t('Sounds note')}</p>
       </fieldset>
       <div className="pds-reset">

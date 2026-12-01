@@ -3,6 +3,7 @@
  * Every figure here is a TEST fixture. None is an owner number.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { recipePosterOver } from '@intafaced/ledger-client/post-recipe';
 import type { TestDatabase } from '@intafaced/db';
 import { parseAmount as amt, type PostRequest } from '@intafaced/ledger-client';
 import {
@@ -142,20 +143,34 @@ describe('funding rate computer', () => {
 
     const posts: PostRequest[] = [];
     const longShort: FundingOpenPosition[] = [
-      { positionId: 'pl', userId: 'u1', side: 'long', size: amt('1'), entryPrice: amt('100'), marginAsset: 'USDT' },
-      { positionId: 'ps', userId: 'u2', side: 'short', size: amt('1'), entryPrice: amt('100'), marginAsset: 'USDT' },
+      {
+        positionId: 'pl',
+        userId: '11111111-1111-4111-8111-111111111111',
+        side: 'long',
+        size: amt('1'),
+        entryPrice: amt('100'),
+        marginAsset: 'USDT',
+      },
+      {
+        positionId: 'ps',
+        userId: '22222222-2222-4222-8222-222222222222',
+        side: 'short',
+        size: amt('1'),
+        entryPrice: amt('100'),
+        marginAsset: 'USDT',
+      },
     ];
     const tick = await runFundingTick(
       {
         rates: book.source(),
         positions: { listOpenForMarket: async () => longShort },
         periods: memoryFundingPeriodStore(),
-        ledger: {
+        ledger: recipePosterOver({
           async post(req: PostRequest) {
             posts.push(req);
             return { id: 'tx' } as never;
           },
-        },
+        }),
         margins: memoryFundingMarginApplier(),
         maxAbsRate: '1',
         now: () => NOW,
@@ -174,20 +189,34 @@ describe('funding rate computer', () => {
 
     const posts: PostRequest[] = [];
     const longShort: FundingOpenPosition[] = [
-      { positionId: 'pl', userId: 'u1', side: 'long', size: amt('1'), entryPrice: amt('100'), marginAsset: 'USDT' },
-      { positionId: 'ps', userId: 'u2', side: 'short', size: amt('1'), entryPrice: amt('100'), marginAsset: 'USDT' },
+      {
+        positionId: 'pl',
+        userId: '11111111-1111-4111-8111-111111111111',
+        side: 'long',
+        size: amt('1'),
+        entryPrice: amt('100'),
+        marginAsset: 'USDT',
+      },
+      {
+        positionId: 'ps',
+        userId: '22222222-2222-4222-8222-222222222222',
+        side: 'short',
+        size: amt('1'),
+        entryPrice: amt('100'),
+        marginAsset: 'USDT',
+      },
     ];
     const tick = await runFundingTick(
       {
         rates: book.source(),
         positions: { listOpenForMarket: async () => longShort },
         periods: memoryFundingPeriodStore(),
-        ledger: {
+        ledger: recipePosterOver({
           async post(req: PostRequest) {
             posts.push(req);
             return { id: 'tx' } as never;
           },
-        },
+        }),
         margins: memoryFundingMarginApplier(),
         maxAbsRate: '1',
         now: () => NOW,

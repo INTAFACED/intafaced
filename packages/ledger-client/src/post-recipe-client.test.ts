@@ -1236,3 +1236,104 @@ describe("postRecipeRequest: svc-trade's futures close legs are the registry's",
     expect(grants.futuresMarginRelease).toBeDefined();
   });
 });
+
+describe("postRecipeRequest: svc-trade's futures margin is the registry's", () => {
+  const POSITION = '3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
+  const ORDER = '4a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
+  const USER = '11111111-1111-4111-8111-111111111111';
+  const LOCK = { positionId: POSITION, userId: USER, assetId: 'USDT', amount: '40' };
+  const HOLD = { orderId: ORDER, userId: USER, assetId: 'USDT', amount: '41' };
+  const APPLY = { ...HOLD, amount: '40', positionId: POSITION, fillId: `${ORDER}:7:${POSITION}`, fee: '0.25' };
+
+  it('the lock and each top-up are exactly the registry recipes, under their keys', () => {
+    const lock = postRecipeRequest({ recipe: 'futuresMarginLock', input: LOCK }).request;
+    expect(lock).toEqual(recipes.futuresMarginLock({ ...LOCK, amount: parseAmount('40') }));
+    expect(lock.idempotencyKey).toBe(`futures.margin.lock:${POSITION}`);
+    const add = postRecipeRequest({ recipe: 'futuresMarginAdd', input: { ...LOCK, amount: '5', sequence: 2 } }).request;
+    expect(add).toEqual(recipes.futuresMarginAdd({ ...LOCK, amount: parseAmount('5'), sequence: 2 }));
+    expect(add.idempotencyKey).toBe(`futures.margin.add:${POSITION}:2`);
+  });
+
+  it("the order's hold, release and fill are exactly the registry recipes, under their keys, with and without a fee", () => {
+    const hold = postRecipeRequest({ recipe: 'futuresOrderMarginHold', input: HOLD }).request;
+    expect(hold).toEqual(recipes.futuresOrderMarginHold({ ...HOLD, amount: parseAmount('41') }));
+    expect(hold.idempotencyKey).toBe(`futures.order.margin.hold:${ORDER}`);
+    const release = postRecipeRequest({ recipe: 'futuresOrderMarginRelease', input: { ...HOLD, amount: '1', sequence: 0 } }).request;
+    expect(release).toEqual(recipes.futuresOrderMarginRelease({ ...HOLD, amount: parseAmount('1'), sequence: 0 }));
+    expect(release.idempotencyKey).toBe(`futures.order.margin.release:${ORDER}:0`);
+    const apply = postRecipeRequest({ recipe: 'futuresOrderMarginApply', input: APPLY }).request;
+    expect(apply).toEqual(recipes.futuresOrderMarginApply({ ...APPLY, amount: parseAmount('40'), fee: parseAmount('0.25') }));
+    expect(apply.idempotencyKey).toBe(`futures.fill:${ORDER}:7:${POSITION}`);
+    const { fee: _fee, ...noFee } = APPLY;
+    const plain = postRecipeRequest({ recipe: 'futuresOrderMarginApply', input: noFee }).request;
+    expect(plain).toEqual(recipes.futuresOrderMarginApply({ ...noFee, amount: parseAmount('40') }));
+  });
+
+  it('refuses a zero amount, a top-up sequence below 1, a user or order that is not a UUID, or an id with a space or past its length', () => {
+    refusesInput({ recipe: 'futuresMarginLock', input: { ...LOCK, amount: '0' } });
+    refusesInput({ recipe: 'futuresMarginLock', input: { ...LOCK, userId: 'u1' } });
+    refusesInput({ recipe: 'futuresMarginLock', input: { ...LOCK, positionId: 'p'.repeat(129) } });
+    refusesInput({ recipe: 'futuresMarginAdd', input: { ...LOCK, sequence: 0 } });
+    refusesInput({ recipe: 'futuresOrderMarginHold', input: { ...HOLD, orderId: 'order-1' } });
+    refusesInput({ recipe: 'futuresOrderMarginRelease', input: { ...HOLD, amount: '0', sequence: 0 } });
+    refusesInput({ recipe: 'futuresOrderMarginApply', input: { ...APPLY, amount: '0' } });
+    refusesInput({ recipe: 'futuresOrderMarginApply', input: { ...APPLY, fillId: 'a b' } });
+    refusesInput({ recipe: 'futuresOrderMarginApply', input: { ...APPLY, fillId: 'f'.repeat(188) } });
+  });
+
+  it('the longest fill id still fits the ledger key', () => {
+    const apply = postRecipeRequest({ recipe: 'futuresOrderMarginApply', input: { ...APPLY, fillId: 'f'.repeat(187) } }).request;
+    expect(apply.idempotencyKey.length).toBe(200);
+  });
+
+  it('svc-trade holds the grant for all five', () => {
+    const grants = LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>;
+    for (const name of [
+      'futuresMarginLock',
+      'futuresMarginAdd',
+      'futuresOrderMarginHold',
+      'futuresOrderMarginRelease',
+      'futuresOrderMarginApply',
+    ]) {
+      expect(grants[name]).toBeDefined();
+    }
+  });
+});
+
+describe("postRecipeRequest: svc-trade's funding is the registry's", () => {
+  const PAYER_POSITION = '3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
+  const PAYEE_POSITION = '5b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e';
+  const FUNDING = {
+    fundingId: `BTC-PERP:2026-09-03T00:00:00.000Z:${PAYER_POSITION}:${PAYEE_POSITION}`,
+    payerUserId: '11111111-1111-4111-8111-111111111111',
+    payerPositionId: PAYER_POSITION,
+    payeeUserId: '22222222-2222-4222-8222-222222222222',
+    payeePositionId: PAYEE_POSITION,
+    assetId: 'USDT',
+    amount: '2.5',
+  };
+
+  it('a period payment is exactly the registry recipe, under its key', () => {
+    const pay = postRecipeRequest({ recipe: 'futuresFundingPay', input: FUNDING }).request;
+    expect(pay).toEqual(recipes.futuresFundingPay({ ...FUNDING, amount: parseAmount('2.5') }));
+    expect(pay.idempotencyKey).toBe(`futures.funding:${FUNDING.fundingId}`);
+  });
+
+  it('refuses a zero amount, a user that is not a UUID, or an id with a space or past its length', () => {
+    refusesInput({ recipe: 'futuresFundingPay', input: { ...FUNDING, amount: '0' } });
+    refusesInput({ recipe: 'futuresFundingPay', input: { ...FUNDING, payerUserId: 'u1' } });
+    refusesInput({ recipe: 'futuresFundingPay', input: { ...FUNDING, payeeUserId: 'u2' } });
+    refusesInput({ recipe: 'futuresFundingPay', input: { ...FUNDING, payeePositionId: 'p'.repeat(129) } });
+    refusesInput({ recipe: 'futuresFundingPay', input: { ...FUNDING, fundingId: 'a b' } });
+    refusesInput({ recipe: 'futuresFundingPay', input: { ...FUNDING, fundingId: 'f'.repeat(185) } });
+  });
+
+  it('the longest funding id still fits the ledger key', () => {
+    const pay = postRecipeRequest({ recipe: 'futuresFundingPay', input: { ...FUNDING, fundingId: 'f'.repeat(184) } }).request;
+    expect(pay.idempotencyKey.length).toBe(200);
+  });
+
+  it('svc-trade holds the grant', () => {
+    expect((LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>).futuresFundingPay).toBeDefined();
+  });
+});

@@ -64,3 +64,132 @@ test('desk at 1440x900: the whole chart plot and its time axis show above the po
   expect(fit.plotBottom).toBeLessThanOrEqual(fit.windowBottom);
   expect(fit.plotHeight).toBeGreaterThanOrEqual(LEAST_PLOT);
 });
+
+// Each of the three presets, switched from its layout tab: every panel it names is drawn, inside the window, beside its
+// neighbours with none on another's cells, and a picture of it is kept for the review (PERPS_FIT_SHOTS, when set).
+const PRESETS = [
+  { tab: 'Trade', panels: ['perps-markets', 'perps-chart', 'perps-blotter', 'perps-ticket'] },
+  { tab: 'Chart focus', panels: ['perps-chart', 'perps-blotter', 'perps-ticket'] },
+  { tab: 'Two charts', panels: ['perps-chart', 'perps-chart-2', 'perps-blotter', 'perps-ticket'] },
+];
+
+test('desk at 1440x900: each preset draws its panels inside the window, none on another, every chart with a whole plot', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+  const layouts = page.getByRole('navigation', { name: 'Layouts' });
+  for (const preset of PRESETS) {
+    await layouts.getByRole('button', { name: preset.tab, exact: true }).click();
+    await expect(layouts.getByRole('button', { name: preset.tab, exact: true })).toHaveAttribute('aria-current', 'true');
+    const frame = page.getByTestId('perps-frame');
+    const shown = await frame.locator('section.pd-panel').evaluateAll((els) => els.map((el) => el.getAttribute('data-testid')));
+    expect(shown).toEqual(preset.panels);
+    const boxes = [];
+    for (const id of preset.panels) {
+      const box = await page.getByTestId(id).boundingBox();
+      expect(box, id).not.toBeNull();
+      expect(box.width, id).toBeGreaterThan(100);
+      expect(box.height, id).toBeGreaterThan(100);
+      expect(box.y + box.height, id).toBeLessThanOrEqual(900 + 0.5);
+      expect(box.x + box.width, id).toBeLessThanOrEqual(1440 + 0.5);
+      boxes.push({ id, ...box });
+    }
+    for (const a of boxes)
+      for (const b of boxes) {
+        if (a === b) continue;
+        const across = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+        const down = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+        expect(across > 1 && down > 1, `${a.id} on ${b.id}`).toBe(false);
+      }
+    // Every chart in the preset draws a plot at least the kit's short canvas high.
+    for (const id of preset.panels.filter((one) => one.startsWith('perps-chart'))) {
+      const plot = await page.getByTestId(id).getByTestId('pc-host').boundingBox();
+      expect(plot?.height ?? 0, id).toBeGreaterThanOrEqual(LEAST_PLOT);
+    }
+    if (process.env.PERPS_FIT_SHOTS)
+      await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${preset.tab.toLowerCase().replace(/ /g, '-')}-1440.png` });
+  }
+});
+
+// On a phone the positions stack as cards, and the headers they hide must still leave a sort key a finger can
+// reach: the Size key is drawn on screen, a real tap (no force) lands on it, and the column turns sorted with its arrow.
+test('desk at 390x844: the positions can be sorted by Size with a tap (a real pointer click, no force)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const positions = page.getByTestId('perps-blotter').getByTestId('venue-positions');
+  await expect(positions.getByRole('row').filter({ hasText: 'BTC-PERP' }).first()).toBeVisible();
+  const size = positions.locator('thead').getByRole('button', { name: /^Size/ });
+  await size.scrollIntoViewIfNeeded();
+  const box = await size.boundingBox();
+  expect(box, 'the Size sort key has a box on screen').not.toBeNull();
+  // A key a finger can find: not clipped to nothing.
+  expect(box.width).toBeGreaterThanOrEqual(16);
+  expect(box.height).toBeGreaterThanOrEqual(16);
+  await size.click({ timeout: 5_000 });
+  const head = positions.locator('thead th').filter({ has: page.getByRole('button', { name: /^Size/ }) });
+  await expect(head).toHaveAttribute('aria-sort', 'descending');
+  await expect(head.locator('.lt-arrow-down')).toHaveCount(1);
+});
+
+// The markets column at a 1440x900 computer, as the desk opens, shows its headers whole: Market, Mark, Funding and
+// Open interest each lie inside the column's visible box with nothing scrolled, and no header's words are cut.
+test('desk at 1440x900: the markets column shows Market, Mark, Funding and Open interest whole', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const markets = page.getByTestId('venue-contract-list');
+  const table = markets.getByRole('grid', { name: 'Markets' });
+  await expect(table.getByRole('row').nth(1)).toBeVisible();
+
+  const heads = await markets.evaluate((column) => {
+    const region = column.querySelector('.lt-table-scroll') ?? column;
+    const r = region.getBoundingClientRect();
+    return {
+      scrolled: region.scrollLeft,
+      regionStart: r.left,
+      regionEnd: r.right,
+      cells: [...column.querySelectorAll('thead th')].map((th) => {
+        const box = th.getBoundingClientRect();
+        // The header's words, measured as drawn: a range over its text, so a sort button's own clipping counts too.
+        const range = document.createRange();
+        range.selectNodeContents(th);
+        const words = range.getBoundingClientRect();
+        const clipped = [th, ...th.querySelectorAll('*')].some((el) => el.scrollWidth > el.clientWidth + 0.5);
+        return { text: th.textContent.trim(), start: box.left, end: box.right, wordsEnd: words.right, clipped };
+      }),
+    };
+  });
+  const named = (text) => heads.cells.find((c) => c.text.startsWith(text));
+  expect(heads.scrolled).toBe(0);
+  for (const text of ['Market', 'Mark', 'Funding', 'Open interest']) {
+    const cell = named(text);
+    expect(cell, `${text} header: ${JSON.stringify(heads)}`).toBeTruthy();
+    expect(cell.clipped, `${text} header's words cut: ${JSON.stringify(heads)}`).toBe(false);
+    expect(cell.start, `${text} header starts in view: ${JSON.stringify(heads)}`).toBeGreaterThanOrEqual(heads.regionStart - 0.5);
+    expect(cell.end, `${text} header ends in view: ${JSON.stringify(heads)}`).toBeLessThanOrEqual(heads.regionEnd + 0.5);
+    expect(cell.wordsEnd, `${text} header's words end in view: ${JSON.stringify(heads)}`).toBeLessThanOrEqual(heads.regionEnd + 0.5);
+  }
+});

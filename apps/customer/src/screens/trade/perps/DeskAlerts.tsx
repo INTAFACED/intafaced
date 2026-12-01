@@ -384,6 +384,7 @@ function AlertDialog({
       </header>
       <form
         className="pda-form"
+        data-lit-fields="beside"
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
@@ -421,7 +422,7 @@ function AlertDialog({
           error={invalid === 'price' ? t('Price invalid') : undefined}
           after={
             tick ? (
-              <span className="pda-steps">
+              <span className="pda-steps" data-lit-keys="step">
                 <Button
                   tone="quiet"
                   size="sm"

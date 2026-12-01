@@ -2519,3 +2519,299 @@ fn trade_a_futures_close_legs_with_the_custody_layer_off_are_refused() {
         assert_eq!(k.rows(&key), 0);
     }
 }
+
+const MARGIN_ORDER: &str = "4a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
+const MARGIN_FILL: &str =
+    "4a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d:7:3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
+
+/// `TRADE_USER`'s hold for `MARGIN_ORDER`: `hold`, purpose `futures-order:<id>`.
+fn order_margin_pot() -> Json {
+    Json::obj([
+        ("ownerType", Json::str("user")),
+        ("ownerId", Json::str(TRADE_USER)),
+        ("assetId", Json::str("USDT")),
+        ("kind", Json::str("hold")),
+        (
+            "purpose",
+            Json::str(format!("futures-order:{MARGIN_ORDER}")),
+        ),
+    ])
+}
+
+/// `futuresOrderMarginHold` (no sequence) or `futuresOrderMarginRelease` (`sequence`) of `amount` USDT on `MARGIN_ORDER`.
+fn futures_order_margin(recipe: &str, amount: &str, sequence: Option<f64>) -> Json {
+    let mut input = vec![
+        ("orderId", Json::str(MARGIN_ORDER)),
+        ("userId", Json::str(TRADE_USER)),
+        ("assetId", Json::str("USDT")),
+        ("amount", Json::str(amount)),
+    ];
+    if let Some(n) = sequence {
+        input.push(("sequence", Json::Number(n)));
+    }
+    call(
+        recipe,
+        Json::Object(input.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()),
+    )
+}
+
+/// `futuresOrderMarginApply` of `amount` USDT into `CLOSE_POSITION`'s pot, with the fill's fee `fee`, under `MARGIN_FILL`.
+fn futures_apply(amount: &str, fee: &str) -> Json {
+    call(
+        "futuresOrderMarginApply",
+        Json::obj([
+            ("orderId", Json::str(MARGIN_ORDER)),
+            ("userId", Json::str(TRADE_USER)),
+            ("assetId", Json::str("USDT")),
+            ("positionId", Json::str(CLOSE_POSITION)),
+            ("fillId", Json::str(MARGIN_FILL)),
+            ("amount", Json::str(amount)),
+            ("fee", Json::str(fee)),
+        ]),
+    )
+}
+
+/// `futuresMarginLock` (no sequence) or `futuresMarginAdd` (`sequence`) of `amount` USDT into `CLOSE_POSITION`'s pot.
+fn futures_position_margin(recipe: &str, amount: &str, sequence: Option<f64>) -> Json {
+    let mut input = vec![
+        ("positionId", Json::str(CLOSE_POSITION)),
+        ("userId", Json::str(TRADE_USER)),
+        ("assetId", Json::str("USDT")),
+        ("amount", Json::str(amount)),
+    ];
+    if let Some(n) = sequence {
+        input.push(("sequence", Json::Number(n)));
+    }
+    call(
+        recipe,
+        Json::Object(input.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()),
+    )
+}
+
+#[test]
+fn trade_a_futures_margin_books_once_and_a_short_balance_or_hold_is_refused() {
+    let Some((_db, k)) = quote_door(true) else {
+        return;
+    };
+    let owner = usdt("user", TRADE_USER, "");
+    let hold = order_margin_pot();
+    let pot = position_pot();
+    let fees = usdt("house", "fees:trade", "");
+    seed_quote(
+        &k,
+        "deposit:test:margin-owner",
+        owner.clone(),
+        "USDT",
+        "100",
+    );
+    let refused = |body: &Json, key: &str| {
+        let (status, reply) = trade(&k, body);
+        assert_eq!(
+            (status, code(&reply).as_deref()),
+            (400, Some(INSUFFICIENT_FUNDS)),
+            "{}",
+            reply.compact()
+        );
+        assert_eq!(k.rows(key), 0);
+    };
+    let once = |body: &Json, key: &str| {
+        let first = booked(trade(&k, body));
+        let again = booked(trade(&k, body));
+        assert_eq!(s(&first, "txId"), s(&again, "txId"));
+        assert_eq!(k.rows(key), 1);
+    };
+    let hold_key = format!("futures.order.margin.hold:{MARGIN_ORDER}");
+    let fill_key = format!("futures.fill:{MARGIN_FILL}");
+    let release_key = format!("futures.order.margin.release:{MARGIN_ORDER}:0");
+    let lock_key = format!("futures.margin.lock:{CLOSE_POSITION}");
+    let add_key = format!("futures.margin.add:{CLOSE_POSITION}:2");
+    // An order's hold past what its owner has is refused; within it, it books once.
+    refused(
+        &futures_order_margin("futuresOrderMarginHold", "100.000000000000000001", None),
+        &hold_key,
+    );
+    once(
+        &futures_order_margin("futuresOrderMarginHold", "41", None),
+        &hold_key,
+    );
+    // A fill drawing past the hold is refused; the fill's margin into the position's pot and its fee book once.
+    refused(&futures_apply("40.75", "0.250000000000000001"), &fill_key);
+    once(&futures_apply("40", "0.25"), &fill_key);
+    // A release past what the hold has left is refused; the rest goes back once.
+    refused(
+        &futures_order_margin(
+            "futuresOrderMarginRelease",
+            "0.750000000000000001",
+            Some(0.0),
+        ),
+        &release_key,
+    );
+    once(
+        &futures_order_margin("futuresOrderMarginRelease", "0.75", Some(0.0)),
+        &release_key,
+    );
+    // A position's lock and top-up past what the owner has are refused; within it, each books once.
+    refused(
+        &futures_position_margin("futuresMarginLock", "59.750000000000000001", None),
+        &lock_key,
+    );
+    once(
+        &futures_position_margin("futuresMarginLock", "50", None),
+        &lock_key,
+    );
+    refused(
+        &futures_position_margin("futuresMarginAdd", "9.750000000000000001", Some(2.0)),
+        &add_key,
+    );
+    once(
+        &futures_position_margin("futuresMarginAdd", "9.75", Some(2.0)),
+        &add_key,
+    );
+    assert_eq!(
+        (k.bal(&owner), k.bal(&hold), k.bal(&pot), k.bal(&fees)),
+        (
+            "0".to_owned(),
+            "0".to_owned(),
+            "99.75".to_owned(),
+            "0.25".to_owned()
+        )
+    );
+    // svc-market holds no grant for any of them.
+    for body in [
+        futures_order_margin("futuresOrderMarginHold", "1", None),
+        futures_apply("1", "0"),
+        futures_order_margin("futuresOrderMarginRelease", "1", Some(1.0)),
+        futures_position_margin("futuresMarginLock", "1", None),
+        futures_position_margin("futuresMarginAdd", "1", Some(3.0)),
+    ] {
+        let (status, body) = market(&k, &body);
+        assert_eq!(
+            (status, code(&body).as_deref()),
+            (403, Some(CALLER_FORBIDDEN)),
+            "{}",
+            body.compact()
+        );
+    }
+}
+
+#[test]
+fn trade_a_futures_margin_with_the_custody_layer_off_is_refused() {
+    let Some((_db, k)) = quote_door(false) else {
+        return;
+    };
+    // Each moves a customer's balance: refused 412, nothing booked.
+    for (body, key) in [
+        (
+            futures_order_margin("futuresOrderMarginHold", "1", None),
+            format!("futures.order.margin.hold:{MARGIN_ORDER}"),
+        ),
+        (
+            futures_apply("1", "0"),
+            format!("futures.fill:{MARGIN_FILL}"),
+        ),
+        (
+            futures_order_margin("futuresOrderMarginRelease", "1", Some(0.0)),
+            format!("futures.order.margin.release:{MARGIN_ORDER}:0"),
+        ),
+        (
+            futures_position_margin("futuresMarginLock", "1", None),
+            format!("futures.margin.lock:{CLOSE_POSITION}"),
+        ),
+        (
+            futures_position_margin("futuresMarginAdd", "1", Some(2.0)),
+            format!("futures.margin.add:{CLOSE_POSITION}:2"),
+        ),
+    ] {
+        let (status, body) = trade(&k, &body);
+        assert_eq!(
+            (status, code(&body).as_deref()),
+            (412, Some(CUSTODY_LAYER_OFF)),
+            "{}",
+            body.compact()
+        );
+        assert_eq!(k.rows(&key), 0);
+    }
+}
+
+const FUNDING_PAYEE_POSITION: &str = "5b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e";
+const FUNDING_ID: &str = "BTC-PERP:2026-09-03T00:00:00.000Z:3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d:5b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e";
+
+/// `futuresFundingPay` of `amount` USDT from `CLOSE_POSITION`'s pot (`TRADE_USER`) to `USER`'s available.
+fn futures_funding(amount: &str) -> Json {
+    call(
+        "futuresFundingPay",
+        Json::obj([
+            ("fundingId", Json::str(FUNDING_ID)),
+            ("payerUserId", Json::str(TRADE_USER)),
+            ("payerPositionId", Json::str(CLOSE_POSITION)),
+            ("payeeUserId", Json::str(USER)),
+            ("payeePositionId", Json::str(FUNDING_PAYEE_POSITION)),
+            ("assetId", Json::str("USDT")),
+            ("amount", Json::str(amount)),
+        ]),
+    )
+}
+
+#[test]
+fn trade_a_futures_funding_books_once_and_a_short_pot_is_refused() {
+    let Some((_db, k)) = quote_door(true) else {
+        return;
+    };
+    let pot = position_pot();
+    let payee = usdt("user", USER, "");
+    // The payer's pot holds 10: deposited to its owner, then locked into the position.
+    seed_quote(
+        &k,
+        "deposit:test:funding-owner",
+        usdt("user", TRADE_USER, ""),
+        "USDT",
+        "10",
+    );
+    booked(trade(
+        &k,
+        &futures_position_margin("futuresMarginLock", "10", None),
+    ));
+    let key = format!("futures.funding:{FUNDING_ID}");
+    // A payment past what the payer's pot holds is refused, with nothing booked.
+    let (status, reply) = trade(&k, &futures_funding("10.000000000000000001"));
+    assert_eq!(
+        (status, code(&reply).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        reply.compact()
+    );
+    assert_eq!(k.rows(&key), 0);
+    // Within it, it books once: a retry is the same transaction.
+    let first = booked(trade(&k, &futures_funding("2.5")));
+    let again = booked(trade(&k, &futures_funding("2.5")));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&key), 1);
+    assert_eq!(
+        (k.bal(&pot), k.bal(&payee)),
+        ("7.5".to_owned(), "2.5".to_owned())
+    );
+    // svc-market holds no grant for it.
+    let (status, body) = market(&k, &futures_funding("1"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}
+
+#[test]
+fn trade_a_futures_funding_with_the_custody_layer_off_is_refused() {
+    let Some((_db, k)) = quote_door(false) else {
+        return;
+    };
+    // It moves a customer's balance: refused 412, nothing booked.
+    let (status, body) = trade(&k, &futures_funding("1"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (412, Some(CUSTODY_LAYER_OFF)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("futures.funding:{FUNDING_ID}")), 0);
+}

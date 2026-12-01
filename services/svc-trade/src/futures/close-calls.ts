@@ -2,10 +2,29 @@ import { formatAmount, type Amount } from '@intafaced/ledger-client';
 import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 
 /**
- * A futures close's loss and margin release, named on the ledger's `postRecipe` door (`futuresRealizeLoss`,
- * `futuresMarginRelease`): the ledger builds the post. The ids are business keys: the close's, the fill's, the tranche's
- * or the ADL pair's root, or the release's sequence.
+ * A futures close's profit, loss and margin release, named on the ledger's `postRecipe` door (`futuresRealizeProfit`,
+ * `futuresRealizeLoss`, `futuresMarginRelease`): the ledger builds the post. The ids are business keys: the close's, the
+ * fill's, the tranche's or the ADL pair's root, or the release's sequence.
  */
+export function futuresProfitCall(input: {
+  profitId: string;
+  positionId: string;
+  userId: string;
+  assetId: string;
+  amount: Amount;
+}): PostRecipeCall {
+  return {
+    recipe: 'futuresRealizeProfit',
+    input: {
+      profitId: input.profitId,
+      positionId: input.positionId,
+      userId: input.userId,
+      assetId: input.assetId,
+      amount: formatAmount(input.amount),
+    },
+  };
+}
+
 export function futuresLossCall(input: {
   lossId: string;
   positionId: string;
