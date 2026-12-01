@@ -1,0 +1,360 @@
+// @vitest-environment happy-dom
+// The perp desk's trading keys: B and S at market, Shift+B a limit at the ask, Shift+S a limit at the bid, each
+// only fills the ticket and opens its review: the order call is made only by the review's confirm. Shift+Q puts focus on
+// the size field. F starts the same 0.65 s hold as the Flatten button and letting go ends it. Typed inside a field, or
+// with a dialog open, a key changes nothing.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
+import { VenueFuturesDesk, type DeskParts } from '../futures/VenueFuturesDesk';
+import { useTradingKeys } from './trading-keys';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const { ASOF, mockState, preview, bestPrices, run, held } = vi.hoisted(() => ({
+  ASOF: '2026-11-25T00:00:00Z',
+  mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] } as {
+    markets: VenueMarket[];
+    best: { bid: string | null; ask: string | null };
+    /** Contracts whose best-price poll has not answered yet: only the fresh read at review knows their price. */
+    unpolled: string[];
+  },
+  preview: vi.fn(),
+  bestPrices: vi.fn(),
+  run: vi.fn(),
+  held: { positions: [] as unknown[] },
+}));
+
+// ETH-PERP's book sits far from BTC-PERP's, so a worst price carried over from the other contract shows.
+const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
+
+// The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
+vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/risk/daily-loss-source')>()),
+  useDailyLoss: () => ({ status: 'empty' }),
+}));
+vi.mock('../../../features/trade/venue/shared-read', () => ({
+  useVenueRead: (_fn: unknown, key: string) => {
+    if (key === 'venue-markets') return { data: { asOf: ASOF, value: mockState.markets }, failure: null, reload: vi.fn() };
+    if (key === 'venue-gated-list')
+      return {
+        data: { asOf: ASOF, value: [{ symbol: 'BTC-PERP', open: true, code: null, message: null, blockers: [] }] },
+        failure: null,
+        reload: vi.fn(),
+      };
+    if (key.startsWith('best:') && !mockState.unpolled.includes(key.slice('best:'.length)))
+      return {
+        data: {
+          asOf: ASOF,
+          value: { symbol: key.slice('best:'.length), ...bestOf(key.slice('best:'.length)) },
+          slippageCapBps: { known: true, value: '50' },
+        },
+        failure: null,
+        reload: vi.fn(),
+      };
+    return { data: null, failure: null, reload: vi.fn() };
+  },
+}));
+
+vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
+  const real = await original<typeof import('../../../features/trade/venue/VenueKit')>();
+  const empty = { data: { asOf: ASOF, value: [] }, failure: null, reload: vi.fn() };
+  return {
+    ...real,
+    VenueFrame: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    WalletBar: () => <div data-testid="venue-wallet" />,
+    useOwner: () => '0x1111111111111111111111111111111111111111',
+    useVenueAccount: () => ({
+      balances: empty,
+      positions: { ...empty, data: { asOf: ASOF, value: held.positions } },
+      openOrders: empty,
+      fills: empty,
+      reload: vi.fn(),
+    }),
+    useVenueActions: () => ({ run, resend: vi.fn() }),
+    useVenueApi: () => ({
+      preview,
+      bestPrices,
+      markets: async () => ({ ok: true, data: { asOf: ASOF, value: mockState.markets } }),
+      positions: async () => ({ ok: true, data: { asOf: ASOF, value: held.positions } }),
+      openOrders: async () => ({ ok: true, data: { asOf: ASOF, value: [] } }),
+      protections: async () => ({ ok: true, data: { protections: [] } }),
+    }),
+  };
+});
+vi.mock('../../../features/trade', () => ({ ActionLimitWarning: () => null }));
+vi.mock('../../../features/session', () => ({ useApi: () => ({}), useSession: () => ({ api: {}, userId: null }) }));
+vi.mock('../../../shared/resource', () => ({ useResource: () => ({ resource: { status: 'loading' }, reload: vi.fn() }) }));
+vi.mock('../futures/VenueAccount', () => ({ VenueAccount: () => null }));
+vi.mock('../futures/VenueFunding', () => ({ VenueFunding: () => null }));
+vi.mock('../futures/VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
+vi.mock('../futures/VenueRoutes', () => ({ RoutedReview: () => null, VenueRoutes: () => null }));
+
+const STATUS: VenueUp = {
+  enabled: true,
+  available: true,
+  venue: { id: 'hyperliquid', displayName: 'TEST Venue', proofLevel: 'simulator' },
+  chainId: 84532,
+  builder: null,
+  test: true,
+  routes: false,
+};
+
+const BTC: VenueMarket = {
+  symbol: 'BTC-PERP',
+  kind: 'perpetual',
+  baseAsset: 'BTC',
+  quoteAsset: 'USDC',
+  orderTypes: ['market', 'limit'],
+  timeInForce: ['GTC', 'IOC'],
+  marginModes: ['isolated'],
+  maxLeverageBps: 100000,
+  tickSize: '1',
+  lotSize: '0.001',
+  makerFeeBps: { known: true, value: '1' },
+  takerFeeBps: { known: true, value: '3' },
+  listedBy: { known: true, value: { kind: 'venue', name: 'TEST Venue' } },
+  oracleRule: { known: false },
+  markRule: { known: false },
+  tradingHours: { known: true, value: '24/7' },
+  feed: { known: false },
+  session: { known: false },
+  contractSize: { known: true, value: '1' },
+  mark: { known: true, value: '90000' },
+  funding: { known: false },
+};
+
+let host: HTMLDivElement;
+let root: Root | null = null;
+
+beforeEach(() => {
+  host = document.createElement('div');
+  document.body.append(host);
+  mockState.markets = [BTC];
+  mockState.best = { bid: '89990', ask: '90000' };
+  mockState.unpolled = [];
+  held.positions = [];
+  preview.mockReset();
+  run.mockReset();
+  // The review reads the best price fresh: here it answers as the poll does.
+  bestPrices.mockReset();
+  bestPrices.mockImplementation(async (symbol: string) => ({
+    ok: true,
+    data: { asOf: ASOF, value: { symbol, ...bestOf(symbol) }, slippageCapBps: { known: true, value: '50' } },
+  }));
+  preview.mockResolvedValue({
+    ok: true,
+    data: {
+      asOf: ASOF,
+      value: {
+        symbol: 'BTC-PERP',
+        kind: 'perpetual',
+        lock: { asset: 'USDC', amount: '9.045' },
+        role: 'taker',
+        venueFee: { known: true, value: { asset: 'USDC', amount: '0.027' } },
+        builderFee: { known: true, value: { asset: 'USDC', amount: '0' } },
+        perpetual: {
+          leverageBps: 100000,
+          marginMode: 'isolated',
+          initialMargin: { known: true, value: '9.045' },
+          liquidationPrice: { known: false },
+        },
+      },
+    },
+  });
+});
+
+afterEach(() => {
+  if (root) {
+    const mounted = root;
+    root = null;
+    act(() => mounted.unmount());
+  }
+  host.remove();
+});
+
+// A TEST position the venue holds, for the flatten hold to have something to hold over.
+const LONG = {
+  symbol: 'BTC-PERP',
+  side: 'long',
+  size: '0.01',
+  entryPrice: '89000',
+  markPrice: '90000',
+  unrealisedPnl: '10',
+  liquidationPrice: { known: false },
+};
+
+function Frame({ parts }: { parts: DeskParts }) {
+  useTradingKeys(parts.keys);
+  return (
+    <>
+      {parts.totals}
+      {parts.ticket}
+    </>
+  );
+}
+
+function render() {
+  root = createRoot(host);
+  const mounted = root;
+  // The desk's frame as /trade/perps wires it (PerpsFrame): the trading keys on the window, the totals and the ticket.
+  const frame = (p: DeskParts) => <Frame parts={p} />;
+  act(() => mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={frame} />));
+}
+
+const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
+const field = (label: string) => ticket().querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+const size = () => field('Size (BTC)');
+const button = (scope: ParentNode, text: string) =>
+  [...scope.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text);
+const review = () => document.querySelector<HTMLElement>('[data-testid="venue-review"]');
+const typesGroup = () => ticket().querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
+const flatten = () => host.querySelector<HTMLElement>('[data-testid="venue-flatten"] button')!;
+
+async function type(value: string) {
+  const input = size();
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    set.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+async function key(code: string, opts: { shift?: boolean; on?: EventTarget; up?: boolean } = {}) {
+  await act(async () => {
+    const e = new KeyboardEvent(opts.up ? 'keyup' : 'keydown', {
+      code,
+      key: code.slice(3).toLowerCase(),
+      shiftKey: opts.shift ?? false,
+      bubbles: true,
+      cancelable: true,
+    });
+    (opts.on ?? document.body).dispatchEvent(e);
+  });
+}
+
+async function confirm(label: string) {
+  await act(async () => {
+    button(review()!, label)!.click();
+  });
+}
+
+describe('the perp desk’s trading keys fill the ticket and open its review, never send', () => {
+  it('B fills a market buy at the size typed and opens its review; only the review’s confirm sends', async () => {
+    render();
+    await type('0.002');
+    await key('KeyB');
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(preview.mock.calls[0]![1]).toMatchObject({ symbol: 'BTC-PERP', side: 'buy', type: 'market', amount: '0.002' });
+    expect(button(typesGroup(), 'Market')!.getAttribute('aria-pressed')).toBe('true');
+    expect(review()).not.toBeNull();
+    expect(run).not.toHaveBeenCalled();
+    run.mockResolvedValue({ kind: 'rejected', reason: 'TEST: not sent on' });
+    await confirm('Open long');
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run.mock.calls[0]![0]).toMatchObject({ kind: 'place_order', side: 'buy', type: 'market', amount: '0.002' });
+  });
+
+  it('S fills a market sell and opens its review; nothing is sent', async () => {
+    render();
+    await type('0.003');
+    await key('KeyS');
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'sell', type: 'market', amount: '0.003' });
+    expect(review()).not.toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('Shift+B fills a limit buy at the ask and opens its review; nothing is sent', async () => {
+    render();
+    await type('0.002');
+    await key('KeyB', { shift: true });
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'buy', type: 'limit', price: '90000', amount: '0.002' });
+    expect(field('Price').value).toBe('90000');
+    expect(button(typesGroup(), 'Limit')!.getAttribute('aria-pressed')).toBe('true');
+    expect(review()).not.toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('Shift+S fills a limit sell at the bid and opens its review; nothing is sent', async () => {
+    render();
+    await type('0.004');
+    await key('KeyS', { shift: true });
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(preview.mock.calls[0]![1]).toMatchObject({ side: 'sell', type: 'limit', price: '89990', amount: '0.004' });
+    expect(field('Price').value).toBe('89990');
+    expect(review()).not.toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('Shift+B with no ask on the book names it and asks nothing of the venue', async () => {
+    mockState.best = { bid: '89990', ask: null };
+    render();
+    await type('0.002');
+    await key('KeyB', { shift: true });
+    expect(ticket().textContent).toContain('There is no ask on the book to buy at. Enter a price.');
+    expect(preview).not.toHaveBeenCalled();
+    expect(review()).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('Shift+Q puts focus on the size field and fills nothing', async () => {
+    render();
+    await key('KeyQ', { shift: true });
+    expect(document.activeElement).toBe(size());
+    expect(preview).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('B, S and F typed inside the size field change nothing', async () => {
+    held.positions = [LONG];
+    render();
+    await type('0.002');
+    vi.useFakeTimers();
+    try {
+      for (const code of ['KeyB', 'KeyS', 'KeyF']) {
+        await key(code, { on: size() });
+        await key(code, { on: size(), shift: true });
+      }
+      expect(flatten().hasAttribute('data-holding')).toBe(false);
+      await act(async () => void vi.advanceTimersByTime(2000));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(size().value).toBe('0.002');
+    expect(button(ticket(), 'Review long')).toBeTruthy();
+    expect(preview).not.toHaveBeenCalled();
+    expect(review()).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('a key does nothing while a dialog is open', async () => {
+    render();
+    await type('0.002');
+    await key('KeyB');
+    expect(review()).not.toBeNull();
+    await key('KeyS', { shift: true });
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('F starts the Flatten button’s own hold; let go before 0.65 s and nothing is sent', async () => {
+    held.positions = [LONG];
+    render();
+    vi.useFakeTimers();
+    try {
+      await key('KeyF');
+      expect(flatten().getAttribute('data-holding')).toBe('true');
+      await act(async () => void vi.advanceTimersByTime(600));
+      await key('KeyF', { up: true });
+      expect(flatten().hasAttribute('data-holding')).toBe(false);
+      await act(async () => void vi.advanceTimersByTime(2000));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(run).not.toHaveBeenCalled();
+    expect(preview).not.toHaveBeenCalled();
+  });
+});

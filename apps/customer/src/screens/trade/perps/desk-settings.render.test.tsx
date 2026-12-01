@@ -114,6 +114,21 @@ describe('the perp desk’s settings menu', () => {
     ]);
     act(() => testId('perps-shortcuts-tab-general')!.click());
     expect(titles()).toEqual(['Menus and dialogs']);
+    // The trading keys, under Trading.
+    act(() => testId('perps-shortcuts-tab-trading')!.click());
+    expect(titles()).toEqual(['Orders']);
+    expect(
+      [...dialog.querySelectorAll('.pks-row')].map(
+        (row) => `${row.querySelector('dt')!.textContent}: ${row.querySelector('dd')!.textContent}`,
+      ),
+    ).toEqual([
+      'Buy at market: B',
+      'Sell at market: S',
+      'Buy limit at the ask: ShiftB',
+      'Sell limit at the bid: ShiftS',
+      'Edit the size: ShiftQ',
+      'Hold to flatten everything, as the Flatten button: F',
+    ]);
     act(() => q<HTMLButtonElement>('[aria-label="Close keyboard shortcuts"]')!.click());
     expect(testId('perps-shortcuts')).toBeNull();
   });
