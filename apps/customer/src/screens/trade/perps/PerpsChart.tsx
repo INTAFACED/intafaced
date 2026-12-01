@@ -1,6 +1,6 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { ChartCandlestick, ChartSpline, Maximize2, PanelRightClose, PanelRightOpen, PenLine, ZoomIn, ZoomOut } from 'lucide-react';
-import { BookLadder, Button, Menu, Segmented, StateBlock, TradeTape } from '@intafaced/ui/lit';
+import { BookLadder, Button, HIDDEN_MASK, Menu, Segmented, StateBlock, TradeTape } from '@intafaced/ui/lit';
 import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
 import { dateTimeFormatter, localeTime } from '@intafaced/i18n/display';
 import { displayAmount } from '../../../shared/money';
@@ -27,6 +27,7 @@ import {
 } from '../desk/VenueMarketData';
 import { dayTime, zoneName } from '../desk/time';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
+import { useDeskView } from '../futures/desk-view';
 import { BOOK_ZOOM, CHART_RANGES, RANGE_READ, changeBetween, dayPnl, type ChartRange } from './chart-ranges';
 import { perpsChartCopy } from './chart-copy';
 import { perpsCopy } from './copy';
@@ -443,6 +444,7 @@ function BookColumn({
 function PnlHead({ market, layers }: { market: VenueMarket; layers: DeskParts['chartLayers'] }) {
   const { t } = perpsChartCopy.useCopy();
   const venue = useVenueApi();
+  const { hideBalances } = useDeskView();
   const owner = layers.owner;
   const history = useVenueRead(
     (signal) => (owner ? venue.accountHistory(owner, 'day', signal) : Promise.resolve(null)),
@@ -458,8 +460,9 @@ function PnlHead({ market, layers }: { market: VenueMarket; layers: DeskParts['c
   const series = history.data?.value?.pnl;
   const day = series?.known ? dayPnl(series.value) : null;
   const quote = history.data?.value?.asset ?? market.quoteAsset;
-  const money = (v: string) => `${v.startsWith('-') ? '−' : '+'}${displayAmount(v.replace(/^-/, ''), 2)} ${quote}`;
-  const direction = (v: string) => (v.startsWith('-') ? 'down' : /[1-9]/.test(v) ? 'up' : 'flat');
+  const money = (v: string) =>
+    hideBalances ? HIDDEN_MASK : `${v.startsWith('-') ? '−' : '+'}${displayAmount(v.replace(/^-/, ''), 2)} ${quote}`;
+  const direction = (v: string) => (hideBalances ? undefined : v.startsWith('-') ? 'down' : /[1-9]/.test(v) ? 'up' : 'flat');
   const open = layers.position?.unrealisedPnl ?? null;
   return (
     <div className="pdc-pnl" data-testid="perps-book-pnl">

@@ -52,6 +52,71 @@ describe('MarketTable', () => {
   });
 });
 
+describe('MarketTable as a desk watchlist', () => {
+  const eth: MarketRow = { id: 'ETH-USD', symbol: 'ETH', price: '$3,100.00', change: null };
+  const desk = (extra: Partial<React.ComponentProps<typeof MarketTable>> = {}) =>
+    renderToStaticMarkup(
+      <MarketTable
+        labels={{ caption: 'Markets', market: 'Market', price: 'Mark' }}
+        rows={[btc, eth]}
+        numbered="#"
+        columns={[{ key: 'oi', label: 'Open interest', align: 'end', sortType: 'decimal', cell: (r) => `oi-${r.id}` }]}
+        sort={{ columnId: 'oi', direction: 'desc' }}
+        onSort={() => undefined}
+        selected="ETH-USD"
+        onSelect={() => undefined}
+        pickLabel={(r) => `${r.id} · TEST venue`}
+        dense
+        {...extra}
+      />,
+    );
+
+  it('numbers its rows, adds the extra columns, and leaves out the change with no label for it', () => {
+    const html = desk();
+    expect(html).toContain('<span class="lt-market-rank">1</span>');
+    expect(html).toContain('<span class="lt-market-rank">2</span>');
+    expect(html).toContain('oi-BTC-USD');
+    expect(html).not.toContain('data-label="24h"');
+    expect(html).not.toContain('+1.84%');
+  });
+
+  it('marks a numbered table and whether it has a change, so the phone layout places its cells one later', () => {
+    expect(desk()).toMatch(/class="lt-market-table" data-numbered="true">/);
+    expect(desk({ labels: { caption: 'Markets', market: 'Market', price: 'Mark', change: '24h' } })).toContain(
+      'data-numbered="true" data-change="true"',
+    );
+    const plain = renderToStaticMarkup(<MarketTable labels={labels} rows={[btc]} />);
+    expect(plain).not.toContain('data-numbered');
+    expect(plain).not.toContain('data-change');
+  });
+
+  it('is a grid named by its caption, its picked row marked, each market a pressed-or-not key with its own name', () => {
+    const html = desk();
+    expect(html).toContain('role="grid"');
+    expect(html).toMatch(/<tr[^>]*data-selected="true"[^>]*aria-selected="true"/);
+    expect(html).toContain('aria-pressed="true" aria-label="ETH-USD · TEST venue"');
+    expect(html).toContain('aria-pressed="false" aria-label="BTC-USD · TEST venue"');
+  });
+
+  it('sorts by its market, mark and extra headers, the one in force marked', () => {
+    const html = desk();
+    expect(html.match(/class="lt-sort"/g)).toHaveLength(3);
+    expect(html).toContain('aria-sort="descending"');
+    // Without onSort no header is a key.
+    expect(desk({ onSort: undefined })).not.toContain('class="lt-sort"');
+  });
+
+  it('scrolls sideways in its own labelled region when asked, never widening the page', () => {
+    expect(desk({ scroll: true })).toContain('class="lt-table-scroll" tabindex="0" role="region" aria-label="Markets"');
+    expect(desk()).not.toContain('lt-table-scroll');
+  });
+
+  it('draws no pick key while it loads or without onSelect', () => {
+    expect(desk({ rows: [], loadingRows: 3 })).not.toContain('lt-market-pick');
+    expect(desk({ onSelect: undefined })).not.toContain('lt-market-pick');
+  });
+});
+
 describe('MoverTile', () => {
   it('draws a mover as a link with its change toned by its sign', () => {
     const html = renderToStaticMarkup(<MoverTile symbol="DOGE" price="0.38120" change="−4.94%" trend={['2', '1']} href="/m/DOGE" />);

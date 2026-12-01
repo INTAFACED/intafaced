@@ -5,7 +5,7 @@
  * no alert.
  */
 import { useState } from 'react';
-import { Dialog } from './deps';
+import { Dialog, DialogContent, DialogTitle } from './deps';
 import { chartsCopy } from './copy';
 import type { ChartSettings as Settings } from './chart-settings';
 import { pairOf } from '../trade/desk/market';
@@ -65,9 +65,10 @@ export function ChartSettingsDialog({
   const { t } = chartsCopy.useCopy();
   const [section, setSection] = useState<Section>('symbol');
   const pair = pairOf(symbol);
-  return open ? (
-    <Dialog title={t('Chart settings')} closeLabel={t('Close settings')} onClose={() => onOpenChange(false)}>
-      <div className="cw-settings">
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="cw-settings" closeLabel={t('Close settings')}>
+        <DialogTitle>{t('Chart settings')}</DialogTitle>
         <div className="cw-settings-tabs" role="tablist" aria-label={t('Settings sections')}>
           {SECTIONS.map((id) => (
             <button
@@ -119,7 +120,7 @@ export function ChartSettingsDialog({
           ))}
           <p className="cw-settings-note">{t('Settings saved here')}</p>
         </div>
-      </div>
+      </DialogContent>
     </Dialog>
-  ) : null;
+  );
 }
