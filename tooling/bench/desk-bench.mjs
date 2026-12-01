@@ -439,7 +439,11 @@ async function readyTester(t, chainId) {
     if (!r.ok) throw new Error(`builder approval ${t.who.handle}: ${r.error}`);
   }
   // A perpetual takes an order only once the account has set its leverage there: 1x isolated, as the desk's default.
-  const lev = await doorAct(t, { kind: 'update_leverage', symbol: SYMBOL, leverageBps: 10_000, marginMode: 'isolated' });
+  const lev = await doorAct(
+    t,
+    { kind: 'update_leverage', symbol: SYMBOL, leverageBps: 10_000, marginMode: 'isolated' },
+    `leverage:${t.owner}:${SYMBOL}-1x-bench`,
+  );
   if (!lev.ok) throw new Error(`leverage ${t.who.handle}: ${lev.error}`);
 }
 
