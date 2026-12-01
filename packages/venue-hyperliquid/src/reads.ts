@@ -7,6 +7,9 @@ import {
   type VenueAccountMode,
   type UserVenueAgent,
   type UserVenueAccountSummary,
+  type UserVenueAccountHistory,
+  type UserVenueHistoryPoint,
+  type UserVenueHistoryRange,
   type UserVenueBalance,
   type UserVenueFill,
   type UserVenueLeverage,
@@ -59,6 +62,14 @@ import {
 import { rateToBps, tenthsToBps, unit, PERP_MAX_DECIMALS, SPOT_MAX_DECIMALS } from './wire.js';
 
 /** The venue's `userAbstraction` answers, as our account modes. */
+/** The `portfolio` read's perp-account series for each range. */
+const PORTFOLIO_RANGE: Record<UserVenueHistoryRange, string> = {
+  day: 'perpDay',
+  week: 'perpWeek',
+  month: 'perpMonth',
+  all: 'perpAllTime',
+};
+
 const ABSTRACTION_MODE: Readonly<Record<string, VenueAccountMode>> = {
   default: 'standard',
   disabled: 'standard',
@@ -433,6 +444,31 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       },
       typeof p.time === 'number' ? p.time : undefined,
     );
+  }
+
+  /**
+   * The perp account's value and P&L over `range`, from the venue's `portfolio` read: its `perpDay`, `perpWeek`,
+   * `perpMonth` and `perpAllTime` series, the same perp account `accountSummary` reads its equity from. A series the
+   * answer leaves out is not published (`known: false`), never a zero.
+   */
+  async accountHistory(account: UserVenueAccount, range: UserVenueHistoryRange): Promise<AsOf<UserVenueAccountHistory>> {
+    const answer = arr(await this.info({ type: 'portfolio', user: this.user(account) }), 'portfolio');
+    const key = PORTFOLIO_RANGE[range];
+    let found: { [key: string]: Json } | null = null;
+    for (const row of answer) {
+      const pair = arr(row, 'portfolio row');
+      if (pair[0] === key) found = obj(pair[1], `portfolio ${key}`);
+    }
+    const series = (field: string): MaybeKnown<readonly UserVenueHistoryPoint[]> => {
+      const raw = found?.[field];
+      if (raw === undefined) return { known: false };
+      const points = arr(raw, `portfolio ${key} ${field}`).map((p): UserVenueHistoryPoint => {
+        const [at, value] = arr(p, `portfolio ${key} ${field} point`);
+        return { at: new Date(int(at, `portfolio ${key} ${field} time`)), value: amt(value, `portfolio ${key} ${field} value`) };
+      });
+      return { known: true, value: points.sort((a, b) => a.at.getTime() - b.at.getTime()) };
+    };
+    return this.asOf({ range, asset: PERP_COLLATERAL_ASSET, accountValue: series('accountValueHistory'), pnl: series('pnlHistory') });
   }
 
   private async toOrder(
