@@ -87,6 +87,8 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Line stop': 'Stop {result}',
   'Line target': 'Target {result}',
   'Line liquidation': 'Liquidation, est.',
+  'Line order buy': 'Buy {size}',
+  'Line order sell': 'Sell {size}',
   Flatten: 'Flatten everything',
   Flattening: 'Flattening…',
   'Flatten how':

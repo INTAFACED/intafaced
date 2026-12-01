@@ -61,16 +61,6 @@ impl Refused {
     }
 }
 
-/// Whether a call reads an input at all.
-pub fn has_schema(path: &str) -> Result<bool, String> {
-    Ok(inputs()?.roots.contains_key(path))
-}
-
-/// The number of parts in the recorded tree (each schema's parts once).
-pub fn part_count() -> Result<usize, String> {
-    Ok(inputs()?.schema.len())
-}
-
 /// `procedure.input(schema)` as tRPC runs it: the parsed input (`undefined` for a call with no schema), or why not.
 /// `Err(String)` only when the recorded tree itself cannot be read.
 pub fn parse(path: &str, input: Option<&Json>) -> Result<Result<Value, Refused>, String> {
@@ -80,15 +70,6 @@ pub fn parse(path: &str, input: Option<&Json>) -> Result<Result<Value, Refused>,
         return Ok(Ok(value));
     };
     Ok(match inputs.schema.parse(*root, value, &AgentsRefines) {
-        Ok(Outcome::Ok(v)) => Ok(v),
-        Ok(Outcome::Issues(i)) => Err(Refused::Issues(i)),
-        Err(t) => Err(Refused::Thrown(t.0)),
-    })
-}
-
-/// `schema.safeParse(value)` for one recorded part.
-pub fn parse_part(part: usize, value: Value) -> Result<Result<Value, Refused>, String> {
-    Ok(match inputs()?.schema.parse(part, value, &AgentsRefines) {
         Ok(Outcome::Ok(v)) => Ok(v),
         Ok(Outcome::Issues(i)) => Err(Refused::Issues(i)),
         Err(t) => Err(Refused::Thrown(t.0)),

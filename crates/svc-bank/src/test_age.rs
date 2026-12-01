@@ -18,8 +18,6 @@ use crate::refines::BankRefines;
 
 pub const PATH: &str = "/internal/test/age";
 pub const ENV: &str = "TEST_AGE_DOOR";
-/// The longest a record is aged at once (`TEST_AGE_MAX_MS`): a day.
-pub const MAX_MS: i64 = 86_400_000;
 /// The subjects, in the order `index.ts` names them.
 pub const SUBJECTS: [&str; 5] = [
     "shared-pot-invite",

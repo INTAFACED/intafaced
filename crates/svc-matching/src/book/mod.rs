@@ -9,6 +9,4 @@ pub mod triggers;
 pub mod types;
 pub mod wire;
 
-pub use order_book::{
-    AmendTarget, Ladder, LiveOrder, OrderBook, QueueLevel, QueueOrder, StateError, TrailingStop,
-};
+pub use order_book::{OrderBook, QueueLevel};

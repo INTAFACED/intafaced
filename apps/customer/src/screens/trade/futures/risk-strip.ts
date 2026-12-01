@@ -232,3 +232,22 @@ export function positionLines(position: VenuePosition | undefined, orders: reado
   if (position.liquidationPrice.known) lines.push({ kind: 'liquidation', price: position.liquidationPrice.value, result: null });
   return lines;
 }
+
+/** A resting order on the chart: where it rests, its side and what is left of it to fill. */
+export interface RestingLine {
+  readonly price: string;
+  readonly side: 'buy' | 'sell';
+  readonly size: string;
+}
+
+const RESTING = new Set(['open', 'partially_filled']);
+
+/**
+ * The person's resting limit orders on `symbol`, each a line at its price with what is left of it (J-charts-desk-15 #3).
+ * A trigger order is a stop or target, drawn as one; an order the venue no longer holds open draws nothing.
+ */
+export function restingLines(symbol: string, orders: readonly VenueOrder[]): RestingLine[] {
+  return orders
+    .filter((o) => o.symbol === symbol && !o.trigger && RESTING.has(o.status) && num(o.remaining) > 0n)
+    .map((o) => ({ price: o.price, side: o.side, size: o.remaining }));
+}
