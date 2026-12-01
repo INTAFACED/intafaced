@@ -109,6 +109,29 @@
   }
 }
 
+/* The positions panel is the box, so its tabs start at the panel's top; the positions' TEST mark sits at the end of the
+   tabs' row rather than on a line of its own, and at a computer's size a row's figures sit on its first line, beside
+   the Close key, so at 1440x900 the first position's figures and its Close key show with nothing scrolled (issue
+   12302). */
+.pd-panel-body > .lt-stack > .pd-blotter {
+  position: relative;
+  padding-block: 0;
+}
+@container room (min-width: 600px) {
+  .pd-blotter [data-testid='venue-positions'] > [data-testid='venue-test'] {
+    position: absolute;
+    inset-block-start: 0.3125rem;
+    inset-inline-end: 0;
+  }
+  .pd-blotter .lt-table-scroll .lt-table-dense td {
+    vertical-align: top;
+  }
+  /* A two-line header keeps clear of the header row's rule beneath it. */
+  .pd-blotter [data-testid='venue-positions'] .lt-table th {
+    padding-block: 0.125rem;
+  }
+}
+
 /* The positions' cells take a quarter-rem each side, the markets column's spacing (issue 12263), so with the chart and
    positions at 12 of the desk's 24 columns a position's Close key still shows with nothing scrolled at 1440px (issue
    12286). The table's width only: a phone's stacked card keeps its own spacing. */

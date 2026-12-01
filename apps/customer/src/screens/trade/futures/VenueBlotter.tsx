@@ -317,11 +317,19 @@ function PositionsTable({
       </Button>{' '}
       {row.symbol === market.symbol ? (
         <>
-          <Button tone="secondary" onClick={() => setOpen({ kind: 'protect', position: row })}>
-            {p('Protect button', { symbol: row.symbol })}
+          <Button
+            tone="secondary"
+            aria-label={desk ? p('Protect button', { symbol: row.symbol }) : undefined}
+            onClick={() => setOpen({ kind: 'protect', position: row })}
+          >
+            {desk ? p('Protect key') : p('Protect button', { symbol: row.symbol })}
           </Button>{' '}
-          <Button tone="secondary" onClick={() => setOpen({ kind: 'reverse', position: row })}>
-            {p('Reverse button', { symbol: row.symbol })}
+          <Button
+            tone="secondary"
+            aria-label={desk ? p('Reverse button', { symbol: row.symbol }) : undefined}
+            onClick={() => setOpen({ kind: 'reverse', position: row })}
+          >
+            {desk ? p('Reverse key') : p('Reverse button', { symbol: row.symbol })}
           </Button>
         </>
       ) : null}
