@@ -3,13 +3,11 @@
  * token; the root's data-palette='lime-a' re-values them to Lime A for everything inside, dialogs included (the kit's
  * dialogs are native <dialog> elements drawn in place, so they keep the scope).
  */
-.pd {
-  background: var(--lit-page);
-  color: var(--lit-text-1);
-}
 
 /* The frame fills the window below where it starts (PerpsFrame's fitToWindow sets --pd-top); each panel scrolls alone. */
 .pd-room {
+  background: var(--lit-page);
+  color: var(--lit-text-1);
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
