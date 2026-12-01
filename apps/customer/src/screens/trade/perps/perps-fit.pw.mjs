@@ -3,6 +3,8 @@
 // holds a BTC-PERP long and a resting order, so the totals strip, the flatten hold and the position lines are all drawn.
 import { expect, test } from '@playwright/test';
 import { connectDemoWallet, LOADING, prepareDemoPage, startDemoNode } from '../../../../tests/demo-world/page.mjs';
+import { DEMO_NOW, demoAnswer } from '../../../../tests/demo-world/index.mjs';
+import { overlapsInPage } from '../../../../tests/real-app/overlaps.mjs';
 
 /** The least plot height that still reads as a chart: the kit's short canvas (templates.css, .lt-canvas-short, 12rem). */
 const LEAST_PLOT = 12 * 16;
@@ -145,4 +147,57 @@ test('desk at 390x844: the positions can be sorted by Size with a tap (a real po
   const head = positions.locator('thead th').filter({ has: page.getByRole('button', { name: /^Size/ }) });
   await expect(head).toHaveAttribute('aria-sort', 'descending');
   await expect(head.locator('.lt-arrow-down')).toHaveCount(1);
+});
+
+/** The demo venue's own listing and market states, each perpetual's entry copied under TEST symbols to make `total`. */
+async function listMorePerps(page, total) {
+  const widen = (list) => {
+    const perps = list.filter((m) => m.kind === 'perpetual');
+    const extra = Array.from({ length: Math.max(0, total - perps.length) }, (_, i) => {
+      const base = `TST${String(i + 1).padStart(2, '0')}`;
+      return { ...perps[i % perps.length], symbol: `${base}-PERP`, baseAsset: base };
+    });
+    return [...list, ...extra];
+  };
+  for (const [path, at] of [
+    ['/api/v1/venue/markets', (json, f) => ({ ...json, value: f(json.value) })],
+    ['/api/v1/venue/market-states', (json, f) => ({ ...json, value: { ...json.value, markets: f(json.value.markets) } })],
+  ])
+    await page.route(
+      (url) => url.pathname === path,
+      (route) => {
+        const r = route.request();
+        const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
+        return route.fulfill({ status: answer.status, contentType: 'application/json', body: JSON.stringify(at(answer.json, widen)) });
+      },
+    );
+}
+
+// The default desk's Markets panel at a computer, with more perpetuals listed than it shows at once: every perpetual a
+// distinct numbered row, "+ Add" below the list and the venue's information below that, no text drawn over other text.
+test('desk at 1440x900: the Markets rows, + Add and the venue information are drawn apart', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await listMorePerps(page, 16);
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const panel = page.getByTestId('perps-markets');
+  const grid = panel.getByRole('grid', { name: 'Markets' });
+  const rows = grid.getByRole('row').filter({ has: page.getByRole('gridcell') });
+  await expect(rows.first()).toBeVisible();
+  const count = await rows.count();
+  expect(count, 'every perpetual listed is a row').toBe(16);
+  for (let i = 0; i < count; i++) await expect(rows.nth(i).getByRole('gridcell').first()).toHaveText(String(i + 1));
+
+  const add = panel.getByTestId('perps-watchlist-add');
+  const list = await panel.getByTestId('venue-contract-list').boundingBox();
+  const addBox = await add.boundingBox();
+  expect(addBox.y, '+ Add starts below the list').toBeGreaterThanOrEqual(list.y + list.height - 0.5);
+  expect(await page.evaluate(overlapsInPage, '[data-testid="perps-markets"]'), 'Markets panel text drawn over other text').toEqual([]);
 });
