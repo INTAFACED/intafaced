@@ -247,8 +247,7 @@ function Contracts({
   const [addressed, setAddressed] = useState(requested);
   if (addressed !== requested) {
     setAddressed(requested);
-    const named = listed(requested);
-    if (named) setChosen(named);
+    setChosen(listed(requested) ?? perps[0]!.symbol);
   }
   const choose = (symbol: string) => {
     setChosen(symbol);
