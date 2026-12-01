@@ -81,7 +81,8 @@ test('More at 1440x900 and 1280x800: sections, tile sizes, words, no dead links'
   ]) {
     await page.setViewportSize(size);
     await page.waitForTimeout(120);
-    // The overview template: one column of rows, each tile as wide as its section's list, its icon 24.
+    // Two columns of panels on a computer: each tile as wide as its panel's list and a whole tap target; down each
+    // column the tiles run in order.
     const rows = await page.getByTestId('more-tile').evaluateAll((nodes) =>
       nodes.map((node) => {
         const box = node.getBoundingClientRect();
@@ -92,8 +93,13 @@ test('More at 1440x900 and 1280x800: sections, tile sizes, words, no dead links'
     );
     for (const row of rows) expect(row.width).toBe(row.list);
     for (const row of rows) expect(row.height).toBeGreaterThanOrEqual(44); // each row is a whole tap target
-    expect(new Set(rows.map((row) => row.left)).size).toBe(1); // every tile starts on one edge: a single column
-    for (let i = 1; i < rows.length; i += 1) expect(rows[i].top).toBeGreaterThan(rows[i - 1].top);
+    const edges = [...new Set(rows.map((row) => row.left))].sort((a, b) => a - b);
+    expect(edges).toHaveLength(2); // two columns of panels
+    for (const edge of edges) {
+      const column = rows.filter((row) => row.left === edge);
+      for (let i = 1; i < column.length; i += 1) expect(column[i].top).toBeGreaterThan(column[i - 1].top);
+    }
+    expect(rows.findIndex((row) => row.left === edges[1])).toBeGreaterThan(rows.findLastIndex((row) => row.left === edges[0]));
     // The Web3 tiles' blocker lines are read whole, never cut off with an ellipsis.
     for (const id of ['dex', 'chain', 'protocol']) {
       const fits = await page
@@ -108,13 +114,21 @@ test('More at 1440x900 and 1280x800: sections, tile sizes, words, no dead links'
         .locator('svg')
         .first()
         .evaluate((node) => node.getAttribute('width')),
-    ).toBe('24');
+    ).toBe('18');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.screenshot({ path: join(shots, `more-loaded-${size.width}.png`) });
+    await page.screenshot({ path: join(shots, `more-loaded-${size.width}.png`), fullPage: true });
   }
   await page.setViewportSize({ width: 390, height: 844 });
+  // A phone: one column of panels, so every tile starts on one edge.
+  await expect
+    .poll(() =>
+      page
+        .getByTestId('more-tile')
+        .evaluateAll((nodes) => new Set(nodes.map((node) => Math.round(node.getBoundingClientRect().left))).size),
+    )
+    .toBe(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({ path: join(shots, 'more-loaded-390.png') });
+  await page.screenshot({ path: join(shots, 'more-loaded-390.png'), fullPage: true });
   await page.setViewportSize({ width: 1440, height: 900 });
 
   // More's own words: the tiles. All services below lists each page by its own title from the route table ("My fee tier").
