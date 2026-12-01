@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChartCandlestick, ChartSpline, Maximize2, PanelRightClose, PanelRightOpen, PenLine, ZoomIn, ZoomOut } from 'lucide-react';
 import { BookLadder, Button, ButtonLink, Menu, Segmented, StateBlock, TradeTape } from '@intafaced/ui/lit';
 import { TabPanel, Tabs } from '@intafaced/ui/lit/templates';
@@ -63,6 +63,7 @@ export function PerpsChart({
   const [picked, setPicked] = useState<ChartInterval>('15m');
   const [bookOpen, setBookOpen] = useState(true);
   const [host, setHost] = useState<ChartOrderHost | null>(null);
+  const scope = useRef<HTMLElement | null>(null);
   const symbol = market.symbol;
   const { interval, limit } = range ? RANGE_READ[range] : { interval: picked, limit: CANDLE_LIMIT };
   const candleKey = `venue-candles:${symbol}:${interval}${limit === CANDLE_LIMIT ? '' : `:${limit}`}`;
@@ -130,7 +131,7 @@ export function PerpsChart({
         title={t(bookOpen ? 'Hide book' : 'Show book')}
         aria-expanded={bookOpen}
         aria-controls="perps-book-column"
-        data-testid="perps-book-toggle"
+        data-testid="venue-book-tape-toggle"
         onClick={() => setBookOpen((open) => !open)}
       >
         {bookOpen ? <PanelRightClose aria-hidden="true" /> : <PanelRightOpen aria-hidden="true" />}
@@ -141,8 +142,16 @@ export function PerpsChart({
 
   return (
     <Panel name={p('Chart')} symbol={symbol} testId="perps-chart" figures={figures} tools={tools}>
-      <div className="pdc" data-book={bookOpen ? 'open' : 'closed'} data-market={symbol}>
-        <div className="pdc-main" data-testid="perps-chart-main">
+      <div
+        className="pdc"
+        data-book={bookOpen ? 'open' : 'closed'}
+        data-market={symbol}
+        data-testid="venue-market"
+        ref={(el) => {
+          scope.current = el?.closest<HTMLElement>('[data-palette]') ?? el;
+        }}
+      >
+        <div className="pdc-main" data-testid="venue-chart">
           <ReadProblem failure={candles.failure ?? tape.failure} venueName={venueName} />
           <div className="pdc-body">
             {chart === null && candles.failure ? (
@@ -185,6 +194,7 @@ export function PerpsChart({
                 label={intervalLabel(interval)}
                 triggerLabel={t('Interval menu', { interval: intervalLabel(interval) })}
                 testId="perps-chart-interval"
+                container={scope}
                 items={CHART_INTERVALS.map((id) => ({
                   key: id,
                   label: intervalLabel(id),
@@ -256,7 +266,7 @@ function BookColumn({
     }
   };
   return (
-    <aside className="pdc-book" id="perps-book-column" aria-label={t('Book and trades')} data-testid="perps-book-column" hidden={hidden}>
+    <aside className="pdc-book" id="perps-book-column" aria-label={t('Book and trades')} data-testid="venue-book-tape" hidden={hidden}>
       <PnlHead market={market} layers={layers} />
       <div className="pdc-sides" role="group" aria-label={t('Book and trades')}>
         <Button

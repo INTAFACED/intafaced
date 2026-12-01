@@ -1,0 +1,212 @@
+// @vitest-environment happy-dom
+// The perp desk's chart panel (#11373): the head's last price and change, a range asking the venue for exactly that
+// span, the book column that collapses, Long and Short that only set the ticket's side, the P&L head from the venue's
+// own figures (never a zero for one it did not publish), and the book's zoom.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
+import type { DeskParts } from '../futures/VenueFuturesDesk';
+import { PerpsChart } from './PerpsChart';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const OWNER = '0x1111111111111111111111111111111111111111';
+const AS_OF = '2026-12-01T08:00:00.000Z';
+const BTC: VenueMarket = {
+  symbol: 'BTC-PERP',
+  kind: 'perpetual',
+  baseAsset: 'BTC',
+  quoteAsset: 'USDC',
+  orderTypes: ['market', 'limit'],
+  timeInForce: ['GTC', 'IOC'],
+  marginModes: ['isolated'],
+  maxLeverageBps: 100000,
+  tickSize: '0.1',
+  lotSize: '0.01',
+  makerFeeBps: { known: true, value: '1' },
+  takerFeeBps: { known: true, value: '3' },
+  listedBy: { known: true, value: { kind: 'venue', name: 'TEST Venue' } },
+  oracleRule: { known: false },
+  markRule: { known: false },
+  tradingHours: { known: true, value: '24/7' },
+  feed: { known: false },
+  session: { known: false },
+  contractSize: { known: true, value: '1' },
+  mark: { known: true, value: '60000' },
+  funding: { known: false },
+};
+const LONG: VenuePosition = {
+  symbol: 'BTC-PERP',
+  side: 'long',
+  size: '0.5',
+  entryPrice: '59000',
+  markPrice: '60000',
+  unrealisedPnl: '500.25',
+  marginMode: 'isolated',
+  margin: '3000',
+  leverageBps: 100000,
+  liquidationPrice: { known: false },
+};
+const level = (price: string) => ({ price, amount: '1.5' });
+const candle = (hour: number, open: string, close: string) => ({
+  openAt: `2026-12-01T0${hour}:00:00.000Z`,
+  openPrice: open,
+  highPrice: close,
+  lowPrice: open,
+  closePrice: close,
+  baseVolume: '3',
+});
+
+let reads: Record<string, unknown>;
+let asked: string[];
+vi.mock('../../../features/trade/venue/shared-read', () => ({
+  useVenueRead: (_load: unknown, key: string) => {
+    asked.push(key);
+    const value = Object.entries(reads).find(([prefix]) => key.startsWith(prefix))?.[1];
+    return { data: value === undefined ? null : { asOf: AS_OF, value }, failure: null, reload: vi.fn() };
+  },
+}));
+const sent = vi.fn();
+vi.mock('../../../features/trade/venue/VenueKit', async (original) => ({
+  ...(await original<typeof import('../../../features/trade/venue/VenueKit')>()),
+  // Any call to the venue at all is recorded: the panel's own keys must send nothing.
+  useVenueApi: () =>
+    new Proxy(
+      {},
+      {
+        get:
+          (_, name) =>
+          (...args: unknown[]) => (sent(name, ...args), new Promise(() => undefined)),
+      },
+    ),
+}));
+
+let host: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  asked = [];
+  sent.mockReset();
+  reads = {
+    'venue-candles:BTC-PERP': [candle(1, '58000', '58500'), candle(2, '58500', '59000'), candle(3, '59000', '60030')],
+    'venue-tape:BTC-PERP': [{ tradeId: 't1', symbol: 'BTC-PERP', price: '60030', amount: '0.2', takerSide: 'buy', tradedAt: AS_OF }],
+    'venue-book:BTC-PERP': {
+      asks: ['60031', '60032', '60033', '60034', '60035', '60036', '60037', '60038', '60039', '60040'].map(level),
+      bids: ['60029', '60028', '60027', '60026', '60025', '60024', '60023', '60022', '60021', '60020'].map(level),
+    },
+    [`venue-history:${OWNER}:day`]: {
+      range: 'day',
+      asset: 'USDC',
+      accountValue: { known: false },
+      pnl: {
+        known: true,
+        value: [
+          { at: AS_OF, value: '0' },
+          { at: AS_OF, value: '-12.5' },
+        ],
+      },
+    },
+  };
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+const layers = (patch: Partial<DeskParts['chartLayers']> = {}): DeskParts['chartLayers'] => ({
+  orders: undefined,
+  lines: [],
+  owner: OWNER,
+  position: LONG,
+  openOrders: 2,
+  toTicket: vi.fn(),
+  ...patch,
+});
+const draw = (l: DeskParts['chartLayers']) =>
+  act(() =>
+    root.render(
+      <div data-palette="lime-a">
+        <PerpsChart market={BTC} test venueName="TEST Venue" layers={l} alertKey={null} />
+      </div>,
+    ),
+  );
+const byId = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`)!;
+const press = (el: Element) => act(() => (el as HTMLElement).click());
+
+describe('the perp chart panel', () => {
+  it("heads the panel with the venue's last price and the change from the chart's first open to its last close", () => {
+    draw(layers());
+    expect(byId('perps-chart-last').textContent).toBe('60,030');
+    expect(byId('perps-chart-change').textContent).toBe('+2,030 (+3.50%)');
+    expect(byId('perps-chart-change').dataset.direction).toBe('up');
+  });
+
+  it('asks the venue for exactly the range picked, at the interval that spans it', () => {
+    draw(layers());
+    expect(asked).toContain('venue-candles:BTC-PERP:15m');
+    const week = [...byId('perps-chart-ranges').querySelectorAll('button')].find((b) => b.textContent === '1W')!;
+    press(week);
+    expect(week.getAttribute('aria-pressed')).toBe('true');
+    expect(asked).toContain('venue-candles:BTC-PERP:1h:168');
+    expect(byId('perps-chart-interval').textContent).toContain('1h');
+  });
+
+  it('collapses the book and trades column and opens it again', () => {
+    draw(layers());
+    const toggle = byId('venue-book-tape-toggle');
+    expect(byId('venue-book-tape').hidden).toBe(false);
+    press(toggle);
+    expect(byId('venue-book-tape').hidden).toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    press(toggle);
+    expect(byId('venue-book-tape').hidden).toBe(false);
+  });
+
+  it("Long and Short only set the ticket's side: nothing goes to the venue", () => {
+    const l = layers();
+    draw(l);
+    press(byId('perps-book-long'));
+    press(byId('perps-book-short'));
+    expect(l.toTicket).toHaveBeenNthCalledWith(1, 'buy');
+    expect(l.toTicket).toHaveBeenNthCalledWith(2, 'sell');
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it("shows the position's open P&L and the account's day P&L, each the venue's own", () => {
+    draw(layers());
+    expect(byId('perps-book-open-pnl').textContent).toBe('+500.25 USDC');
+    expect(byId('perps-book-day-pnl').textContent).toBe('−12.50 USDC');
+    expect(byId('perps-book-day-pnl').dataset.direction).toBe('down');
+    expect(byId('perps-book-orders').textContent).toContain('2 open orders');
+  });
+
+  it('says a day P&L the venue did not publish is not published, never zero; with no position, none', () => {
+    reads[`venue-history:${OWNER}:day`] = { range: 'day', asset: 'USDC', accountValue: { known: false }, pnl: { known: false } };
+    draw(layers({ position: null }));
+    expect(byId('perps-book-day-pnl').textContent).toBe('Not published');
+    expect(byId('perps-book-open-pnl').textContent).toBe('—');
+    expect(byId('perps-book-orders').textContent).toContain('No position');
+  });
+
+  it('with no wallet, says so in place of the P&L', () => {
+    draw(layers({ owner: null, position: null }));
+    expect(byId('perps-book-pnl').textContent).toBe('Connect a wallet to see your P&L here.');
+  });
+
+  it('zooms the book in to fewer levels and back out to the ten the desk reads', () => {
+    draw(layers());
+    const rows = () => host.querySelectorAll('[data-testid="perps-book-row"]').length;
+    expect(rows()).toBe(20);
+    expect((byId('perps-book-zoom-out') as HTMLButtonElement).disabled).toBe(true);
+    press(byId('perps-book-zoom-in'));
+    expect(rows()).toBe(10);
+    press(byId('perps-book-zoom-in'));
+    expect(rows()).toBe(6);
+    expect((byId('perps-book-zoom-in') as HTMLButtonElement).disabled).toBe(true);
+    press(byId('perps-book-zoom-out'));
+    expect(rows()).toBe(10);
+  });
+});

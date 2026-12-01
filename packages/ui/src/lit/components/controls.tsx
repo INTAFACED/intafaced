@@ -32,6 +32,7 @@ export function Menu({
   active = false,
   size = 'md',
   testId,
+  container,
 }: {
   label: React.ReactNode;
   /** The trigger's spoken name, when it differs from its words. */
@@ -43,6 +44,8 @@ export function Menu({
   /** sm: a dense desk control. */
   size?: 'sm' | 'md';
   testId?: string;
+  /** Where the list is drawn: a room whose palette is scoped to its own box passes that box, so the list keeps it. */
+  container?: React.RefObject<HTMLElement | null>;
 }) {
   return (
     <MenuPrimitive.Root>
@@ -51,7 +54,7 @@ export function Menu({
       >
         {label}
       </MenuPrimitive.Trigger>
-      <MenuPrimitive.Portal>
+      <MenuPrimitive.Portal container={container}>
         <MenuPrimitive.Positioner side="bottom" sideOffset={8} align={align} className="lt-menu-layer">
           <MenuPrimitive.Popup className="lt-menu">
             {note ? (
