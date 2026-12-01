@@ -28,9 +28,6 @@ import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { futuresLossCall, futuresReleaseCall } from './close-calls.js';
 import type { LedgerClient } from '@intafaced/ledger-client';
 
-/** The tick's ledger, as this test drives it: its door posts through this `post`. */
-type LedgerWithPost = LiquidationTickDeps['ledger'] & Pick<LedgerClient, 'post' | 'getTxByKey'>;
-
 /** The tick line that called the gate: the frame below `postGuarded`, which is the first liquidation-tick frame. */
 function callSite(stack: string | undefined): string {
   const frames = (stack ?? '').split('\n').filter((l) => l.includes('/futures/liquidation-tick.ts:'));

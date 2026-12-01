@@ -254,7 +254,7 @@ export const RUNG_BODY_NOT_A_CALL = 'trade.liquidation_rung_body_not_a_call' as 
 
 export function encodeRungPlan(plan: RungPlan): EncodedRungPlan {
   return {
-    calls: plan.calls.map((c) => ({ recipe: c.recipe, input: { ...c.input } }) as PostRecipeCall),
+    calls: [...plan.calls],
     ...(plan.bodiesNotCalls?.length ? { bodiesNotCalls: [...plan.bodiesNotCalls] } : {}),
     sizeClosed: plan.sizeClosed.toString(),
     marginRemaining: plan.marginRemaining.toString(),
@@ -303,7 +303,7 @@ function canonical(body: StoredBody | PostRequest): string {
         ? v.map(sorted)
         : v !== null && typeof v === 'object'
           ? Object.fromEntries(
-              Object.entries(v as Record<string, unknown>)
+              Object.entries(v)
                 .filter(([, x]) => x !== undefined)
                 .sort(([a], [b]) => a.localeCompare(b))
                 .map(([k, x]) => [k, sorted(x)]),

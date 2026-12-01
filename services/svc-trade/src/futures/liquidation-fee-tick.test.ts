@@ -36,9 +36,6 @@ import { memoryLiquidationRungStore, type RungRowBook } from './liquidation-rung
 import { tradeLedgerOver } from '../trade-ledger.js';
 import type { LedgerClient } from '@intafaced/ledger-client';
 
-/** The tick's ledger, as this test drives it: its door posts through this `post`. */
-type LedgerWithPost = LiquidationTickDeps['ledger'] & Pick<LedgerClient, 'post' | 'getTxByKey'>;
-
 const USER = '11111111-1111-4111-8111-111111111111';
 const AT = new Date('2026-08-12T14:00:00.000Z');
 const WIDE_POLICY = {
