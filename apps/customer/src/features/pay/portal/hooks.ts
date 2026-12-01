@@ -37,11 +37,20 @@ export function useUrlParam(name: string, fallback = ''): [string, (value: strin
 /**
  * The moment a read finished, kept so the page can say how old its numbers are (B12). It changes only when a new
  * answer arrives, not on every render. `null` while loading or after a refusal.
+ *
+ * Only a ready answer is stamped and kept: while a read is loading, `useResource` hands back a new loading object on
+ * every render, and keeping that one in state would set state on every render and never settle (a room that reloads
+ * after a write would stop rendering).
  */
 export function useReadAt(ready: boolean, signal: unknown): string | null {
-  const [read, setRead] = useState(() => ({ ready, signal, at: ready ? new Date().toISOString() : null }));
-  if (read.ready !== ready || read.signal !== signal) {
-    const next = { ready, signal, at: ready ? new Date().toISOString() : null };
+  const [read, setRead] = useState<{ signal: unknown; at: string } | null>(() => (ready ? { signal, at: new Date().toISOString() } : null));
+  if (!ready) {
+    // Forget the stamp once, so the same answer ready again is stamped anew, as main's effect did.
+    if (read !== null) setRead(null);
+    return null;
+  }
+  if (read === null || read.signal !== signal) {
+    const next = { signal, at: new Date().toISOString() };
     setRead(next);
     return next.at;
   }
