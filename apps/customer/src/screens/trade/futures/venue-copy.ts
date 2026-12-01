@@ -244,4 +244,6 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Settlement time': 'When',
   side_long: 'Long',
   side_short: 'Short',
+  'Ladder price no limit':
+    '{venue} takes no limit order on {symbol}, so the price {price} picked on the book was not used. Nothing was sent.',
 });
