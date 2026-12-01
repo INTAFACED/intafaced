@@ -37,7 +37,6 @@ const messages = {
   'Dividend records': 'Dividend records',
   'Not signed out yet. Reloading would sign you back in.': 'Not signed out yet. Reloading would sign you back in.',
   Retry: 'Retry',
-  // The close key of a confirmation toast.
   Dismiss: 'Dismiss',
   'You were signed out because your sign-in was used elsewhere.': 'You were signed out because your sign-in was used elsewhere.',
   'You were signed out because this device was not used for longer than its idle sign-out.':
