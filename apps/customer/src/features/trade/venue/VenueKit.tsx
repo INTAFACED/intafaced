@@ -1,7 +1,7 @@
 import { useVenueRead } from './shared-read';
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { EmailProofNotice } from '../../account';
-import { Button, Checkbox, Tag } from '@intafaced/ui/lit';
+import { Button, Checkbox, HIDDEN_MASK, Tag } from '@intafaced/ui/lit';
 import { Table, sortRows, type Column, type SortState, type SortType } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
 import { WalletProvider, signWithSessionKey, useWallet } from '../../protocol';
@@ -425,9 +425,13 @@ export function ReadProblem({ failure, venueName }: { failure: { message: string
   );
 }
 
-/** Free, used and total per asset, as the venue reads them; each row and figure marked for the room's tests. */
-export function BalanceTable({ label, rows }: { label: string; rows: readonly VenueBalance[] }) {
+/**
+ * Free, used and total per asset, as the venue reads them; each row and figure marked for the room's tests. `hidden`
+ * (a desk's privacy mode) draws each figure as the mask, the asset still named.
+ */
+export function BalanceTable({ label, rows, hidden = false }: { label: string; rows: readonly VenueBalance[]; hidden?: boolean }) {
   const { t } = venueCopy.useCopy();
+  const amount = (v: string) => (hidden ? HIDDEN_MASK : displayAmount(v));
   return (
     <Table
       caption={label}
@@ -435,9 +439,9 @@ export function BalanceTable({ label, rows }: { label: string; rows: readonly Ve
       scroll
       columns={[
         { key: 'asset', label: t('Asset'), cell: (b) => b.asset },
-        { key: 'free', label: t('Free'), align: 'end', cell: (b) => displayAmount(b.free), cellMarks: () => ({ 'data-cell': 'free' }) },
-        { key: 'used', label: t('Used'), align: 'end', cell: (b) => displayAmount(b.locked), cellMarks: () => ({ 'data-cell': 'used' }) },
-        { key: 'total', label: t('Total'), align: 'end', cell: (b) => displayAmount(b.total), cellMarks: () => ({ 'data-cell': 'total' }) },
+        { key: 'free', label: t('Free'), align: 'end', cell: (b) => amount(b.free), cellMarks: () => ({ 'data-cell': 'free' }) },
+        { key: 'used', label: t('Used'), align: 'end', cell: (b) => amount(b.locked), cellMarks: () => ({ 'data-cell': 'used' }) },
+        { key: 'total', label: t('Total'), align: 'end', cell: (b) => amount(b.total), cellMarks: () => ({ 'data-cell': 'total' }) },
       ]}
       rows={rows}
       rowKey={(b) => b.asset}
@@ -446,7 +450,15 @@ export function BalanceTable({ label, rows }: { label: string; rows: readonly Ve
   );
 }
 
-export function BalancesPanel({ balances, test }: { balances: AsOf<VenueBalance[]> | null; test: boolean }) {
+export function BalancesPanel({
+  balances,
+  test,
+  hidden = false,
+}: {
+  balances: AsOf<VenueBalance[]> | null;
+  test: boolean;
+  hidden?: boolean;
+}) {
   const { t } = venueCopy.useCopy();
   return (
     <section className="lt-panel" aria-label={t('Balances')} data-testid="venue-balances">
@@ -454,7 +466,7 @@ export function BalancesPanel({ balances, test }: { balances: AsOf<VenueBalance[
         {t('Balances')} <TestMark test={test} />
       </h2>
       {balances && balances.value.length > 0 ? (
-        <BalanceTable label={t('Balances')} rows={balances.value} />
+        <BalanceTable label={t('Balances')} rows={balances.value} hidden={hidden} />
       ) : balances ? (
         <p className="lt-quiet">{t('No balances')}</p>
       ) : null}
