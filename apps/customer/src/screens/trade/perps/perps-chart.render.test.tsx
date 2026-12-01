@@ -5,6 +5,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BOOK_ROW } from '../../../../../../tooling/ci/desk-perf/desk-perf.mjs';
 import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { PerpsChart } from './PerpsChart';
@@ -74,6 +75,11 @@ vi.mock('../../../features/trade/venue/shared-read', () => ({
     return { data: value === undefined ? null : { asOf: AS_OF, value }, failure: null, reload: vi.fn() };
   },
 }));
+// The person's zone is pinned so the change's span reads the same on every machine.
+vi.mock('../../../shared/preferences', async (original) => {
+  const real = await original<typeof import('../../../shared/preferences')>();
+  return { ...real, usePreferences: () => ({ ...real.currentPreferences(), timeZone: 'UTC' }) };
+});
 const sent = vi.fn();
 vi.mock('../../../features/trade/venue/VenueKit', async (original) => ({
   ...(await original<typeof import('../../../features/trade/venue/VenueKit')>()),
@@ -152,10 +158,11 @@ const byId = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id
 const press = (el: Element) => act(() => (el as HTMLElement).click());
 
 describe('the perp chart panel', () => {
-  it("heads the panel with the venue's last price and the change from the chart's first open to its last close", () => {
+  it("heads the panel with the venue's last price and the change from the chart's first open to its last close, naming when it starts", () => {
     draw(layers());
     expect(byId('perps-chart-last').textContent).toBe('60,030');
-    expect(byId('perps-chart-change').textContent).toBe('+2,030 (+3.50%)');
+    // The span shows in the visible words, so the change never reads as the day's move.
+    expect(byId('perps-chart-change').textContent).toBe('+2,030 (+3.50%) since 01 Dec, 01:00 UTC');
     expect(byId('perps-chart-change').dataset.direction).toBe('up');
   });
 
@@ -229,5 +236,11 @@ describe('the perp chart panel', () => {
     expect((byId('perps-book-zoom-in') as HTMLButtonElement).disabled).toBe(true);
     press(byId('perps-book-zoom-out'));
     expect(rows()).toBe(10);
+  });
+
+  it('draws the book row the perp desk speed measure waits for and plants in (#12127)', () => {
+    // The measure (tooling/ci/desk-perf/desk-perf.mjs) is ready only once a row it names is in the perp desk.
+    draw(layers());
+    expect(host.querySelectorAll(`[data-testid="${BOOK_ROW}"]`).length).toBe(20);
   });
 });

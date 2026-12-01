@@ -1,4 +1,5 @@
 import { venueBound } from '@intafaced/contracts/venue-price';
+import { useBalance } from './desk-view';
 import { useMemo, useRef, useState } from 'react';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { Table, TextField, type Column } from '@intafaced/ui/lit/templates';
@@ -9,7 +10,6 @@ import {
   keys,
   leverageTimes,
   partOf,
-  sumDecimals,
   type AsOf,
   type VenueFill,
   type VenueBestPrices,
@@ -40,6 +40,7 @@ import {
   useDeskSort,
   type DeskSortKeys,
 } from '../../../features/trade/venue/VenueKit';
+import { closedPositionsOf, type ClosedPosition } from './venue-history-logic';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { slippageLimit } from '../desk/venue-desk';
@@ -94,6 +95,7 @@ export function closeWorstPrice(position: VenuePosition, tick: string, closeSlip
 export function Blotter({
   status,
   market,
+  perps,
   owner,
   account,
   run,
@@ -103,6 +105,8 @@ export function Blotter({
 }: {
   status: VenueUp;
   market: VenueMarket;
+  /** Every listed contract: a position row closes on its own contract's lot and asset, whichever one the desk shows. */
+  perps: readonly VenueMarket[];
   owner: string;
   account: VenueAccount;
   run: RunAction;
@@ -159,6 +163,7 @@ export function Blotter({
         <PositionsTable
           positions={positions}
           market={market}
+          perps={perps}
           owner={owner}
           run={run}
           test={status.test}
@@ -249,6 +254,7 @@ export function Blotter({
 function PositionsTable({
   positions,
   market,
+  perps,
   owner,
   run,
   test,
@@ -262,6 +268,7 @@ function PositionsTable({
 }: {
   positions: AsOf<VenuePosition[]> | null;
   market: VenueMarket;
+  perps: readonly VenueMarket[];
   owner: string;
   run: RunAction;
   test: boolean;
@@ -277,6 +284,7 @@ function PositionsTable({
   desk?: { empty: React.ReactNode };
 }) {
   const { t } = futuresVenueCopy.useCopy();
+  const shown = useBalance();
   const v = venueCopy.useCopy().t;
   const p = venueProtectCopy.useCopy().t;
   const x = exitLinesCopy.useCopy().t;
@@ -288,7 +296,14 @@ function PositionsTable({
   const sorting = useDeskSort(rows, POSITION_SORT, Boolean(desk));
   const actions = (row: VenuePosition) => (
     <>
-      <CloseControl position={row} market={market} owner={owner} run={run} closeSlippageBps={closeSlippageBps} onDone={onDone} />{' '}
+      <CloseControl
+        position={row}
+        market={perps.find((m) => m.symbol === row.symbol) ?? null}
+        owner={owner}
+        run={run}
+        closeSlippageBps={closeSlippageBps}
+        onDone={onDone}
+      />{' '}
       <Button
         tone="secondary"
         disabled={breakevenBusy}
@@ -314,7 +329,7 @@ function PositionsTable({
     { key: 'side', label: v('Side'), cell: (row) => word(v, 'side', row.side), cellMarks: (row) => ({ 'data-side': row.side }) },
     {
       key: 'size',
-      label: t('Size', { asset: market.baseAsset }),
+      label: t('Size column'),
       align: 'end',
       cell: (row) => row.size,
       cellMarks: () => ({ 'data-cell': 'size' }),
@@ -325,10 +340,10 @@ function PositionsTable({
       key: 'unrealised',
       label: t('Unrealised'),
       align: 'end',
-      cell: (row) => row.unrealisedPnl,
+      cell: (row) => shown(row.unrealisedPnl),
       cellMarks: () => ({ 'data-cell': 'unrealised' }),
     },
-    { key: 'margin', label: t('Margin'), align: 'end', cell: (row) => row.margin, cellMarks: () => ({ 'data-cell': 'margin' }) },
+    { key: 'margin', label: t('Margin'), align: 'end', cell: (row) => shown(row.margin), cellMarks: () => ({ 'data-cell': 'margin' }) },
     {
       key: 'leverage',
       label: t('Leverage'),
@@ -368,7 +383,7 @@ function PositionsTable({
               <tr>
                 <th scope="col">{v('Market')}</th>
                 <th scope="col">{v('Side')}</th>
-                <th scope="col">{t('Size', { asset: market.baseAsset })}</th>
+                <th scope="col">{t('Size column')}</th>
                 <th scope="col">{t('Entry')}</th>
                 <th scope="col">{t('Mark')}</th>
                 <th scope="col">{t('Unrealised')}</th>
@@ -393,10 +408,10 @@ function PositionsTable({
                     {row.markPrice}
                   </td>
                   <td className="lt-num" data-cell="unrealised">
-                    {row.unrealisedPnl}
+                    {shown(row.unrealisedPnl)}
                   </td>
                   <td className="lt-num" data-cell="margin">
-                    {row.margin}
+                    {shown(row.margin)}
                   </td>
                   <td className="lt-num" data-cell="leverage">
                     {`${leverageTimes(row.leverageBps)}x ${t(`mode_${row.marginMode}`)}`}
@@ -467,7 +482,8 @@ function CloseControl({
   onDone,
 }: {
   position: VenuePosition;
-  market: VenueMarket;
+  /** The position's own contract; null while the venue's list does not name it, and then nothing is sent. */
+  market: VenueMarket | null;
   owner: string;
   run: RunAction;
   closeSlippageBps: number | null;
@@ -477,7 +493,7 @@ function CloseControl({
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const [percent, setPercent] = useState('40');
-  const [result, setResult] = useState<{ amount: string; result: ActionResult } | null>(null);
+  const [result, setResult] = useState<{ amount: string; asset: string; result: ActionResult } | null>(null);
   // The worst price is read once per close id, so a double press sends the same close at the same price.
   const draft = useRef<{ percent: string; size: string; id: string; price: Promise<string> } | null>(null);
   // The client id of a not-definite close the venue's own record has since settled.
@@ -486,7 +502,7 @@ function CloseControl({
   const unknown = read && read.clientOrderId !== settledId ? read : null;
 
   async function close() {
-    if (unknown) return;
+    if (unknown || !market) return;
     const p = Number(percent);
     if (!Number.isInteger(p) || p < 1 || p > 100) return;
     // One close id per (percent, size) until a definite answer: a second press is the same close.
@@ -519,7 +535,7 @@ function CloseControl({
       builderFee: null,
     });
     if (!keepsDraft(answer)) draft.current = null;
-    setResult({ amount, result: answer });
+    setResult({ amount, asset: market.baseAsset, result: answer });
     onDone();
   }
 
@@ -532,12 +548,17 @@ function CloseControl({
         value={percent}
         onChange={setPercent}
       />
-      <Button tone="secondary" disabled={unknown !== null} onClick={() => void close()}>
+      <Button tone="secondary" disabled={unknown !== null || market === null} onClick={() => void close()}>
         {t('Close button', { percent })}
       </Button>
+      {market === null ? (
+        <p className="lt-quiet" data-testid="venue-close-unlisted">
+          {t('Close unlisted', { symbol: position.symbol })}
+        </p>
+      ) : null}
       {result ? (
         <p role="status" data-testid="venue-close-outcome">
-          {t('Close sent', { amount: displayAmount(result.amount), asset: market.baseAsset, outcome: outcomeText(v, result.result) })}
+          {t('Close sent', { amount: displayAmount(result.amount), asset: result.asset, outcome: outcomeText(v, result.result) })}
         </p>
       ) : null}
       {read?.clientOrderId ? (
@@ -560,17 +581,9 @@ function CloseControl({
 /** History: the closed positions' realised result and fees, summed from the venue's fills, then every fill. */
 function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test: boolean; desk?: { empty: React.ReactNode } }) {
   const { t } = futuresVenueCopy.useCopy();
+  const shown = useBalance();
   const v = venueCopy.useCopy().t;
-  const closing = (fills?.value ?? []).filter((f) => f.realisedPnl !== null);
-  const bySymbol = new Map<string, VenueFill[]>();
-  for (const f of fills?.value ?? [])
-    if (closing.some((c) => c.symbol === f.symbol)) bySymbol.set(f.symbol, [...(bySymbol.get(f.symbol) ?? []), f]);
-  const closed: ClosedRow[] = [...bySymbol.entries()].map(([symbol, list]) => ({
-    symbol,
-    realised: sumSigned(list.filter((f) => f.realisedPnl !== null).map((f) => f.realisedPnl!)),
-    venueFees: sumSigned(list.map((f) => f.venueFee)),
-    builderFees: sumDecimals(list.map((f) => f.builderFee)),
-  }));
+  const closed: ClosedRow[] = useMemo(() => closedPositionsOf(fills?.value ?? []), [fills]);
   const sorting = useDeskSort(closed, CLOSED_SORT, Boolean(desk));
   return (
     <div data-testid="venue-history">
@@ -586,27 +599,27 @@ function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test:
               key: 'realised',
               label: v('Realised result'),
               align: 'end',
-              cell: (r) => r.realised,
+              cell: (r) => shown(r.realised),
               cellMarks: () => ({ 'data-cell': 'realised' }),
             },
             {
               key: 'venue-fees',
               label: v('Venue fee'),
               align: 'end',
-              cell: (r) => r.venueFees,
+              cell: (r) => r.venueFee,
               cellMarks: () => ({ 'data-cell': 'venue-fees' }),
             },
             {
               key: 'builder-fees',
               label: v('Our builder fee'),
               align: 'end',
-              cell: (r) => r.builderFees,
+              cell: (r) => r.builderFee,
               cellMarks: () => ({ 'data-cell': 'builder-fees' }),
             },
           ])}
           rows={sorting.rows}
-          rowKey={(r) => r.symbol}
-          rowMarks={(r) => ({ 'data-closed': r.symbol })}
+          rowKey={(r) => `${r.symbol}:${r.closedAt}`}
+          rowMarks={(r) => ({ 'data-closed': r.symbol, 'data-closed-at': r.closedAt })}
         />
       ) : closed.length > 0 ? (
         <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={t('Closed positions')}>
@@ -621,16 +634,16 @@ function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test:
             </thead>
             <tbody>
               {closed.map((r) => (
-                <tr key={r.symbol} data-closed={r.symbol}>
+                <tr key={`${r.symbol}:${r.closedAt}`} data-closed={r.symbol} data-closed-at={r.closedAt}>
                   <td>{r.symbol}</td>
                   <td className="lt-num" data-cell="realised">
-                    {r.realised}
+                    {shown(r.realised)}
                   </td>
                   <td className="lt-num" data-cell="venue-fees">
-                    {r.venueFees}
+                    {r.venueFee}
                   </td>
                   <td className="lt-num" data-cell="builder-fees">
-                    {r.builderFees}
+                    {r.builderFee}
                   </td>
                 </tr>
               ))}
@@ -643,15 +656,14 @@ function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test:
   );
 }
 
-/** One closed market's realised result and fees, summed from its fills. */
-type ClosedRow = { symbol: string; realised: string; venueFees: string; builderFees: string };
+type ClosedRow = ClosedPosition;
 
 /** The closed positions' sortable columns on the new perp desk. */
 const CLOSED_SORT: DeskSortKeys<ClosedRow> = {
   market: { type: 'text', value: (r) => r.symbol },
   realised: { type: 'decimal', value: (r) => r.realised },
-  'venue-fees': { type: 'decimal', value: (r) => r.venueFees },
-  'builder-fees': { type: 'decimal', value: (r) => r.builderFees },
+  'venue-fees': { type: 'decimal', value: (r) => r.venueFee },
+  'builder-fees': { type: 'decimal', value: (r) => r.builderFee },
 };
 
 /** How far back the history reads the venue's settlements. */
@@ -663,6 +675,7 @@ const SETTLEMENTS_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
  */
 function Settlements({ owner, test }: { owner: string; test: boolean }) {
   const { t } = futuresVenueCopy.useCopy();
+  const shown = useBalance();
   const venue = useVenueApi();
   const since = useMemo(() => new Date(Date.now() - SETTLEMENTS_WINDOW_MS).toISOString(), []);
   const read = useVenueRead((signal) => venue.settlements(owner, since, signal), `settlements:${owner}`, VENUE_POLL_MS);
@@ -699,7 +712,7 @@ function Settlements({ owner, test }: { owner: string; test: boolean }) {
                   {s.price}
                 </td>
                 <td className="lt-num" data-cell="realised">
-                  {s.realisedPnl}
+                  {shown(s.realisedPnl)}
                 </td>
                 <td className="lt-num" data-cell="cancelled">
                   {String(s.cancelledOrders.length)}
@@ -715,5 +728,3 @@ function Settlements({ owner, test }: { owner: string; test: boolean }) {
     </div>
   );
 }
-
-const sumSigned = (values: string[]) => formatAmount(values.reduce((total, x) => total + parseAmount(x), 0n));

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode, type ButtonHTMLAttributes, type InputHTMLAttributes } from 'react';
-import { BrandIris, Panel } from '@intafaced/ui';
-import { DateOrInput } from '@intafaced/ui/lit';
+import { Panel } from '@intafaced/ui';
+import { BrandIris, DateOrInput } from '@intafaced/ui/lit';
 import { isServiceNotConnected, isVerifyFirst, type ApiResult } from './api';
 import { VerifyFirstNote } from './verify-first';
 import { uiCopy, uiMessage } from './ui-copy';

@@ -37,6 +37,7 @@ const messages = {
   'Dividend records': 'Dividend records',
   'Not signed out yet. Reloading would sign you back in.': 'Not signed out yet. Reloading would sign you back in.',
   Retry: 'Retry',
+  Dismiss: 'Dismiss',
   'You were signed out because your sign-in was used elsewhere.': 'You were signed out because your sign-in was used elsewhere.',
   'You were signed out because this device was not used for longer than its idle sign-out.':
     'You were signed out because this device was not used for longer than its idle sign-out.',
@@ -157,6 +158,7 @@ export const shellCopy: ReturnType<typeof defineCopy<typeof messages>> = defineC
     'Dividend records': 'Registros de dividendos',
     'Not signed out yet. Reloading would sign you back in.': 'Aún no se cerró la sesión. Si recargas, volverás a entrar.',
     Retry: 'Reintentar',
+    Dismiss: 'Descartar',
     'You were signed out because your sign-in was used elsewhere.': 'Se cerró tu sesión porque tu inicio de sesión se usó en otro lugar.',
     'You were signed out because this device was not used for longer than its idle sign-out.':
       'Se cerró tu sesión porque este dispositivo no se usó durante más tiempo que su cierre por inactividad.',
@@ -210,6 +212,7 @@ export const shellCopy: ReturnType<typeof defineCopy<typeof messages>> = defineC
     'Dividend records': 'Registres de dividendes',
     'Not signed out yet. Reloading would sign you back in.': 'Vous n’êtes pas encore déconnecté. Recharger la page vous reconnecterait.',
     Retry: 'Réessayer',
+    Dismiss: 'Fermer',
     'You were signed out because your sign-in was used elsewhere.':
       'Vous avez été déconnecté parce que votre connexion a été utilisée ailleurs.',
     'You were signed out because this device was not used for longer than its idle sign-out.':

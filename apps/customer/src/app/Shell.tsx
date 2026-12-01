@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui';
+import { HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui/lit';
 import { useSession } from '../features/session/session';
 import { usePreferences } from '../shared/preferences';
 import type { Door } from './navigation';
@@ -27,7 +27,7 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
     <HideBalancesProvider hidden={hideBalances}>
       <TooltipProvider>
         {/* The one toast host for the whole app: screens call useToast() and never mount their own. */}
-        <ToastProvider>
+        <ToastProvider closeLabel={t('Dismiss')}>
           <div className={isMerchantArea(path) ? 'if-app pfo-app' : 'if-app'}>
             <a href="#main" className="skip-link">
               {t('Skip to content')}

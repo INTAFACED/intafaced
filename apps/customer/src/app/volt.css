@@ -180,26 +180,7 @@
   background: var(--lit-text-1);
   color: var(--lit-page);
 }
-/* Simple or Pro, and the Exchange switch: a sunken track with a hairline, the chosen side raised with a lip. The track's
-   2px inner edge is the kit thumb's own 2px offset, so the thumb sits evenly. */
-:root .tb-mode [data-slot='segmented-control'] {
-  block-size: 2.8571rem;
-  padding: 0.1429rem;
-  border-radius: 50rem;
-  background: var(--lit-solid-bg-sunken);
-  box-shadow: inset 0 0 0 1px var(--lit-line);
-}
-:root .tb-mode [data-slot='segmented-control'] > span {
-  inset-block: 0.1429rem;
-  border-radius: 50rem;
-  background: var(--lit-solid-bg-raised);
-  box-shadow: var(--lit-solid-lip);
-}
-:root .tb-mode [data-slot='segmented-control'] button {
-  padding-inline: 0.7143rem;
-  font-size: 0.9286rem;
-  font-weight: 600;
-}
+/* The Exchange switch: a sunken track with a hairline, the chosen side raised with a lip. */
 :root .tb .web3-switch {
   block-size: 2.2857rem;
   align-items: stretch;

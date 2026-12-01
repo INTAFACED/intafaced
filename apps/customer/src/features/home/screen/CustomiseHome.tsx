@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, SlidersHorizontal } from 'lucide-react';
-import { Button } from '@intafaced/ui/lit';
-import { Checkbox, Sheet } from '@intafaced/ui/lit/templates';
+import { Button, Checkbox } from '@intafaced/ui/lit';
+import { Sheet } from '@intafaced/ui/lit/templates';
 import { homeCopy } from './copy';
 import type { HomeLayout, SaveOutcome } from './tiles-data';
 import { HOME_TILES, canMove, isHidden, moved, orderedTiles, withHidden, type HomeTileId } from './tiles';
@@ -68,14 +68,11 @@ export function CustomiseHome({ home, mode }: { home: HomeLayout; mode: 'simple'
                     checked={!hidden}
                     disabled={busy}
                     aria-label={t('Show tile', { tile: name })}
-                    onChange={(event) => void store(withHidden(home.layout, id, !event.target.checked))}
-                    label={
-                      <>
-                        {name}
-                        {hidden ? <small>{t('Tile hidden')}</small> : drawn ? null : <small>{t('Tile simple only')}</small>}
-                      </>
-                    }
-                  />
+                    onCheckedChange={(checked) => void store(withHidden(home.layout, id, !checked))}
+                  >
+                    {name}
+                    {hidden ? <small>{t('Tile hidden')}</small> : drawn ? null : <small>{t('Tile simple only')}</small>}
+                  </Checkbox>
                   <span className="lt-actions">
                     <Button
                       tone="quiet"

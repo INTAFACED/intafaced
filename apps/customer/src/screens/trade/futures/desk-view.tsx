@@ -1,0 +1,35 @@
+/**
+ * What a desk around the venue widgets asks of them, set once by the desk that draws them: whether balances are hidden
+ * (privacy mode) and the order defaults the account keeps for perpetuals. Today's /trade/futures sets nothing, so its
+ * widgets draw as they always have; the new perp desk (/trade/perps) provides both.
+ */
+import { createContext, useContext } from 'react';
+import { HIDDEN_MASK } from '@intafaced/ui/lit';
+import type { DeskOrderDefaults } from '@intafaced/contracts/desk-settings-preferences';
+import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
+
+export type DeskView = {
+  /** Privacy mode: every balance, margin and profit or loss figure on the desk is drawn as a mask. */
+  hideBalances: boolean;
+  /** The account's perpetual order defaults; undefined on a desk that offers no choice (the ticket keeps its own). */
+  orders?: DeskOrderDefaults;
+};
+
+const DeskViewContext = createContext<DeskView>({ hideBalances: false });
+export const DeskViewProvider = DeskViewContext.Provider;
+export const useDeskView = () => useContext(DeskViewContext);
+
+/** A balance figure as the desk shows it: the mask while privacy mode is on. */
+export function useBalance(): (text: string) => string {
+  const { hideBalances } = useDeskView();
+  return (text) => (hideBalances ? HIDDEN_MASK : text);
+}
+
+/**
+ * The time in force a limit order starts on: the one the person chose when the market offers it, else the market's own
+ * first (as the ticket did before there was a choice). A market order always goes immediate or cancel.
+ */
+export function limitTimeInForce(chosen: DeskOrderDefaults | undefined, offered: readonly VenueTimeInForce[]): VenueTimeInForce {
+  const pick = chosen?.timeInForce;
+  return pick !== undefined && offered.includes(pick) ? pick : (offered[0] ?? 'GTC');
+}
