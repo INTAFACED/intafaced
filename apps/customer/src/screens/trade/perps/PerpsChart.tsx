@@ -34,6 +34,7 @@ import { perpsChartCopy } from './chart-copy';
 import { perpsCopy } from './copy';
 import { Panel, type PanelHead } from './Panel';
 import { DeskChartTools, PERP_DESK, type DeskChartMenu } from './DeskChartTools';
+import { useDeskChartSwitches } from './desk-chart-switches';
 import './chart.css';
 
 const NO_MARKETS: readonly DeskMarket[] = [];
@@ -103,6 +104,7 @@ export function PerpsChart({
   const menuId = useId();
   const [host, setHost] = useState<ChartHost | null>(null);
   const [menu, setMenu] = useState<DeskChartMenu | null>(null);
+  const { switches } = useDeskChartSwitches();
   const chartMarkets = useVenueChartMarkets();
   const source = chartMarkets.status === 'ready' ? chartMarkets.data : ENGINE_CHART_SOURCE;
   const compareMarkets = chartMarkets.status === 'ready' ? chartMarkets.data.deskMarkets : NO_MARKETS;
@@ -234,6 +236,7 @@ export function PerpsChart({
                   labels={labels}
                   onHost={setHost}
                   symbol={symbol}
+                  view={switches}
                 />
               )}
               <DeskChartTools
