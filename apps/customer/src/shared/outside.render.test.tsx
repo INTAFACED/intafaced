@@ -98,6 +98,23 @@ describe('listeners and observers', () => {
     expect(mounted!.current).toBe(false);
   });
 
+  it('with fromFirstRender, says the room is there while its first render runs, and gone once it is', () => {
+    const during: boolean[] = [];
+    const held: { mounted: RefObject<boolean> | null } = { mounted: null };
+    function Probe({ fromFirstRender }: { fromFirstRender: boolean }) {
+      const mounted = useMounted(fromFirstRender);
+      held.mounted = mounted;
+      during.push(mounted.current);
+      return null;
+    }
+    act(() => root.render(<Probe fromFirstRender={false} />));
+    act(() => root.render(<></>));
+    act(() => root.render(<Probe fromFirstRender />));
+    expect(during).toEqual([false, true]);
+    act(() => root.render(<></>));
+    expect(held.mounted?.current).toBe(false);
+  });
+
   it('observes the element behind a ref and disconnects on unmount', () => {
     const observed: Element[] = [];
     let disconnected = 0;

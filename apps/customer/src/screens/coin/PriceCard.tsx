@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Segmented } from '@intafaced/ui/lit';
 import { ChartBox, Skeleton } from '@intafaced/ui/lit/templates';
 import { CoinChart } from './CoinChart';
@@ -82,7 +82,11 @@ export function PriceCard({
   const range = rangeById(rangeId);
   const { candles, interval, limit } = useRangeCandles(symbol, range);
   const [scrub, setScrub] = useState<Candle | null>(null);
-  useEffect(() => setScrub(null), [rangeId, symbol]);
+  const [shownFor, setShownFor] = useState(`${rangeId}:${symbol}`);
+  if (shownFor !== `${rangeId}:${symbol}`) {
+    setShownFor(`${rangeId}:${symbol}`);
+    setScrub(null);
+  }
 
   const list = candles.status === 'ready' ? candles.data : null;
   const candlesUnread = candles.status === 'loading' || candles.status === 'error' || candles.status === 'refused';

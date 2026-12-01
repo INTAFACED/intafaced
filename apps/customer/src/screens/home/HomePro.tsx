@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { held, useResource } from '../../shared/resource';
 import { ChevronRight, Eye, EyeOff } from 'lucide-react';
 import { AssetIcon, Button } from '@intafaced/ui/lit';
 import { OverviewTemplate, SectionTabs, Skeleton } from '@intafaced/ui/lit/templates';
@@ -45,10 +46,10 @@ import { RecentActivity } from './RecentActivity';
 import { useRecentActivityLimit } from './recent-activity-limit';
 import { HomeStanding, launchStanding, useLaunchVenue } from './HomeStanding';
 import type { VenueUp } from '../../features/trade/venue-api';
-import { WorkList } from './WorkList';
+import { useNeedsYou, WorkList } from './WorkList';
 import { GetStarted } from './GetStarted';
 import { useStartedTile } from './started-data';
-import type { NeedsYouShown } from './work-list';
+
 import { CustomiseHome } from './CustomiseHome';
 import { HomeNotices } from './Notices';
 import { HomeInbox } from './HomeInbox';
@@ -102,23 +103,13 @@ type OpenOrders = { status: 'loading' } | { status: 'ready'; count: number } | {
  */
 function useOpenOrders(): OpenOrders {
   const { api, userId } = useSession();
-  const [state, setState] = useState<OpenOrders>({ status: 'loading' });
-  useEffect(() => {
-    if (!userId) {
-      setState({ status: 'none' });
-      return;
-    }
-    const controller = new AbortController();
-    setState({ status: 'loading' });
-    void createTradeApi(api)
-      .orders('open', undefined, ORDERS_PAGE, controller.signal)
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        setState(result.ok ? { status: 'ready', count: result.data.length } : { status: 'none' });
-      });
-    return () => controller.abort();
-  }, [api, userId]);
-  return state;
+  const { resource } = useResource(
+    (signal) => (userId ? createTradeApi(api).orders('open', undefined, ORDERS_PAGE, signal) : held<never>()),
+    `home-open-orders:${userId}`,
+  );
+  if (!userId) return { status: 'none' };
+  if (resource.status === 'loading') return { status: 'loading' };
+  return resource.status === 'ready' ? { status: 'ready', count: resource.data.length } : { status: 'none' };
 }
 
 function ActionRow({ loading, mode }: { loading: boolean; mode: ActionMode }) {
@@ -584,7 +575,7 @@ export function HomePro() {
   const tiles = shownTiles(home.layout, 'pro');
   const started = useStartedTile(tiles.includes('started'));
   // What "Needs you" shows, so the inbox row is never a notice it already carries.
-  const [needsYou, setNeedsYou] = useState<NeedsYouShown | null>(null);
+  const [needsYou, setNeedsYou] = useNeedsYou(tiles.includes('work'));
 
   const noMarkets = markets.status === 'empty' || (markets.status === 'ready' && !markets.data.some((market) => market.orderable));
   const accountEmpty = portfolio.status === 'empty' || (portfolio.status === 'ready' && portfolio.data.holdings.length === 0);

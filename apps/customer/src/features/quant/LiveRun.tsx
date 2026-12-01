@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useKept } from '../../shared/kept';
 import { z } from 'zod';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -58,11 +59,8 @@ export function LiveRun({ runId }: { runId: string }) {
   const reload = () => setRevision((n) => n + 1);
   // After an action the run is read again; until that answer comes, the room keeps showing the run as last read, so the
   // controls stay mounted and their note ("Stopped…", "Order under sequence…") stays on screen.
-  const [shown, setShown] = useState<Detail | null>(null);
-  const ready = detail.resource.status === 'ready' ? detail.resource.data : null;
-  useEffect(() => {
-    if (ready) setShown(ready);
-  }, [ready]);
+  const ready: Detail | null = detail.resource.status === 'ready' ? detail.resource.data : null;
+  const shown = useKept(ready);
   const current = ready ?? (detail.resource.status === 'loading' ? shown : null);
   return (
     <section aria-label={t('roomTitle')} data-testid="live-run">
