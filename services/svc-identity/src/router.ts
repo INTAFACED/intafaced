@@ -3868,7 +3868,7 @@ export function createIdentityRouter(
         async ({ ctx }) => {
           try {
             const lapse = requireReferralLapse();
-            const [standing, ended] = await Promise.all([lapse.standingOf(ctx.principal.userId), lapse.latestOf(ctx.principal.userId)]);
+            const { standing, ended } = await lapse.viewOf(ctx.principal.userId);
             return {
               state: standing.state,
               periodSeconds: standing.state === 'active' ? standing.periodSeconds : null,
