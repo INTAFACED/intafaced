@@ -22,7 +22,7 @@ import {
   venueChartCandles,
   withDepth,
 } from '../desk/VenueMarketData';
-import { zoneName } from '../desk/time';
+import { dayTime, zoneName } from '../desk/time';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { BOOK_ZOOM, CHART_RANGES, RANGE_READ, changeBetween, dayPnl, type ChartRange } from './chart-ranges';
 import { perpsChartCopy } from './chart-copy';
@@ -92,6 +92,7 @@ export function PerpsChart({
   const first = chart?.[0];
   const latest = chart?.[chart.length - 1];
   const change = first && latest ? changeBetween(first.o, latest.c) : null;
+  const since = first ? dayTime(first.t, timeZone) : '';
   const signed = (v: string) => `${v.startsWith('-') ? '−' : '+'}${displayAmount(v.replace(/^-/, ''))}`;
 
   const figures = (
@@ -107,8 +108,8 @@ export function PerpsChart({
           data-testid="perps-chart-change"
         >
           {change.pct === null
-            ? t('Change no pct', { diff: signed(change.diff) })
-            : t('Change', { diff: signed(change.diff), pct: signed(change.pct) })}
+            ? t('Change no pct', { diff: signed(change.diff), since })
+            : t('Change', { diff: signed(change.diff), pct: signed(change.pct), since })}
         </span>
       ) : null}
       <TestMark test={test} />
