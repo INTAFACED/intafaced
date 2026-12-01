@@ -172,8 +172,12 @@ export function searchMarkets(markets: readonly MarketRow[], query: string, limi
   return [...starts, ...contains].slice(0, limit);
 }
 
-/** The market a typed symbol names, if the listing has it (`btc-usdt`, `BTC/USDT` and `BTC-USDT` all name BTC/USDT). */
+/**
+ * The market a typed symbol names, if the listing has it: a listed symbol exactly as listed (`BTC-PERP`, `xyz:TSLA-PERP`),
+ * else our own market however it is typed (`btc-usdt`, `BTC/USDT` and `BTC-USDT` all name BTC/USDT).
+ */
 export function listedSymbol(markets: readonly MarketRow[], typed: string): MarketRow | undefined {
-  const wanted = typed.trim().toUpperCase().replace('-', '/');
-  return markets.find((market) => market.symbol.toUpperCase() === wanted);
+  const exact = typed.trim();
+  const wanted = exact.toUpperCase().replace('-', '/');
+  return markets.find((market) => market.symbol === exact) ?? markets.find((market) => market.symbol.toUpperCase() === wanted);
 }
