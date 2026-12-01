@@ -105,8 +105,8 @@ test('desk at 1440x900: the ladder keeps its size stepper between Long and Short
   const input = await column
     .getByTestId('perps-book-size')
     .locator('input')
-    .evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
-  expect(input, 'the size shows whole').toBe(true);
+    .evaluate((el) => ({ value: el.value, scroll: el.scrollWidth, client: el.clientWidth }));
+  expect(input.scroll, `the size shows whole: ${JSON.stringify(input)}`).toBeLessThanOrEqual(input.client + 1);
 
   // The last trade sits between the best ask and the best bid, and it is the tape's newest print.
   const last = column.getByTestId('perps-book-last');

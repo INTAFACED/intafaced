@@ -177,22 +177,28 @@
 }
 .pdc-sides {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 0.4rem;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 0.25rem;
   align-items: center;
 }
-/* The ladder's order size in its own row under Long and Short, so the narrow column keeps both keys: minus, the size, plus. */
+/* Long and Short keep their words whole beside the stepper in the narrow column. */
+.pdc-sides > .lit-button {
+  padding-inline: 0.25rem;
+}
+/* The ladder's order size between Long and Short, on their row: minus, the size, plus. */
 .pdc-size {
-  grid-column: 1 / -1;
-  grid-row: 2;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto 4.5rem auto;
   align-items: center;
-  gap: 0.2rem;
+}
+.pdc-size .lit-button {
+  min-inline-size: 1.5rem;
+  padding-inline: 0;
 }
 .pdc-size input {
   inline-size: 100%;
   min-inline-size: 0;
+  padding-inline: 0.125rem;
   text-align: center;
 }
 /* Prices sit in the ladder's middle, on either side of the spread. */

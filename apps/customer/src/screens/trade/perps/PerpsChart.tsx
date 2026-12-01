@@ -488,11 +488,14 @@ function BookColumn({
             formatPrice={onTick}
             formatAmount={onLot}
             spread={spreadText(bids[0]?.price, asks[0]?.price, t)}
+            last={tape.data?.value[0]?.price}
+            lastMarks={{ 'data-testid': 'perps-book-last' }}
             labels={{
               caption: t('Order book'),
               price: t('Price col', { quote: market.quoteAsset }),
               amount: t('Size col', { base: market.baseAsset }),
               spread: t('Spread'),
+              last: t('Last trade'),
               pick: (price) => t('Pick price', { price }),
             }}
             onPick={pick}

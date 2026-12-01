@@ -2788,6 +2788,22 @@ a.lit-button {
 .lt-book-mid th {
   text-align: start;
 }
+/* The last trade, highlighted in the ladder's middle between the asks and the bids. */
+.lt-book-mid .lt-book-last td {
+  border-block-end: 0;
+  font-size: var(--lit-type-label-size);
+}
+.lt-book-last-price {
+  display: inline-block;
+  padding-inline: 0.375rem;
+  border-radius: var(--if-r-sm);
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-1);
+  font-weight: var(--lit-type-figure-weight);
+}
+.lt-book-last-label {
+  text-align: end;
+}
 .lt-tape-row[data-taker='buy'] .lt-tape-price {
   color: var(--lit-up-text);
 }
