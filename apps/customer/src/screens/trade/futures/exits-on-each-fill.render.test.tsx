@@ -286,4 +286,38 @@ describe('a resting entry on a venue that links no exits is protected as each pa
       vi.useRealTimers();
     }
   });
+  it('says later fills get no exits, and how much is protected, when a later part is refused while the entry rests', async () => {
+    vi.useFakeTimers();
+    try {
+      createProtection
+        .mockReset()
+        .mockResolvedValueOnce({
+          ok: false,
+          code: 'trade.attached_entry_unfilled',
+          message: 'TEST Venue links no exit to an entry that has filled nothing',
+        })
+        .mockResolvedValueOnce({ ok: true, data: { restsOn: 'engine' } })
+        .mockResolvedValueOnce({ ok: true, data: { restsOn: 'engine' } })
+        .mockResolvedValueOnce({ ok: false, code: 'venue.signature_refused', message: 'TEST wallet refused the signature' });
+      orderByClientId.mockResolvedValueOnce(read('partially_filled', '0.3')).mockResolvedValue(read('partially_filled', '0.5'));
+      await placeRestingLong();
+      await settle();
+      await poll();
+      expect(sizes()).toEqual([
+        ['stop_loss', '0.3'],
+        ['take_profit', '0.3'],
+        ['stop_loss', '0.2'],
+      ]);
+      const failed = host.querySelector<HTMLElement>('[data-testid="venue-attached-failed"]')!;
+      expect([...failed.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+        'The stop loss was not set: TEST wallet refused the signature',
+        'This order still rests, and parts that fill from now on get no take profit or stop loss. Protected so far: 0.3 of the 0.5 filled.',
+        'Code: venue.signature_refused',
+      ]);
+      for (let i = 0; i < 5; i++) await poll();
+      expect(orderByClientId).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
