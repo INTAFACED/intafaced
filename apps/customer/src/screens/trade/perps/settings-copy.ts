@@ -3,7 +3,6 @@ import { defineCopy } from '../../../shared/i18n';
 /** English source only. The new perp desk's settings menu and its settings dialog (App: Display and Orders). */
 export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Settings key': 'Settings',
-  'Menu name': 'Desk settings',
   'Menu settings': 'Settings',
   'Menu privacy': 'Privacy mode',
   'Menu shortcuts': 'Keyboard shortcuts',
@@ -41,5 +40,4 @@ export const perpsSettingsCopy = defineCopy('trade.perps.settings', {
   'Read failed': 'Your settings could not be read.',
   Retry: 'Try again',
   'Not saved': 'Not saved: {code}. Your last saved choice stands.',
-  'Saved on device': 'Saved on this device; it is sent to your account when it can be.',
 });
