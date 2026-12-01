@@ -682,17 +682,19 @@
   inline-size: 100%;
   block-size: 100%;
 }
+/* The redesign's status pill (1 Dec): 18 px tall, tinted in its own colour, no rim. */
 .lt-status {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-block-size: 20px;
-  padding-inline: 6px;
-  border-radius: 4px;
+  min-block-size: 18px;
+  padding-inline: 8px;
+  border-radius: 999px;
   font-size: var(--lit-type-micro-size);
   line-height: var(--lit-type-micro-line);
+  font-weight: 500;
   white-space: nowrap;
-  border: 1px solid currentColor;
+  background: color-mix(in srgb, currentColor 12%, transparent);
   color: var(--lit-text-2);
 }
 .lt-status[data-status='filled'] {
@@ -710,7 +712,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
   padding: var(--lit-gap-section) var(--lit-gap-item);
   text-align: center;
 }
@@ -721,12 +723,16 @@
 .lt-state-title {
   margin: 0;
   color: var(--lit-text-1);
-  font-size: var(--lit-type-heading-size);
+  font-size: var(--lit-type-body-size);
   font-weight: 500;
 }
+/* The redesign's empty-state text (1 Dec): 13 px, muted, held to a short measure. */
 .lt-state-body {
   margin: 0;
+  max-inline-size: 24rem;
   color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+  line-height: var(--lit-type-label-line);
 }
 .lt-bone {
   display: block;

@@ -17,8 +17,8 @@ export interface SortState {
 export type SortType = 'text' | 'decimal';
 
 /** Row heights in px that the virtualiser needs. tokens.test-style check in table.test.tsx keeps these equal to the --if-table-row-h tokens. */
-export const ROW_PX: Record<Density, number> = { dense: 32, comfortable: 44 };
-export const HEAD_PX: Record<Density, number> = { dense: 28, comfortable: 39 };
+export const ROW_PX: Record<Density, number> = { dense: 32, comfortable: 40 };
+export const HEAD_PX: Record<Density, number> = { dense: 28, comfortable: 30 };
 
 interface ParsedDecimal {
   negative: boolean;
