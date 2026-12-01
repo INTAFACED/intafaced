@@ -13,7 +13,7 @@ const ui = join(here, '../../../../packages/ui/src');
 const NOT_LOADED = new Set([join(ui, 'tokens.css')]);
 
 const KIT_NAME = /--(?:if|lit)-[\w-]+/;
-const DECLARED = new RegExp(`(${KIT_NAME.source})['"]?\\s*:|setProperty\\(\\s*['"](${KIT_NAME.source})['"]`, 'g');
+const DECLARED = new RegExp(`(${KIT_NAME.source})['"]?\\\\s*:|setProperty\\\\(\\\\s*['"](${KIT_NAME.source})['"]`, 'g');
 const READ = new RegExp(`(?:var\\(\\s*|\\()(${KIT_NAME.source})\\s*[,)]|text-\\(${KIT_NAME.source})`, 'g');
 
 function files(dir: string): string[] {
