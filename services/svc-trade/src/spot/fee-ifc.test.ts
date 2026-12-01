@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { InsufficientFundsError, LedgerError, parseAmount as amt, type PostRequest } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { parseFeeScheduleJson } from './fee-schedule.js';
 import {
   PAID_IN_RECEIVED,
@@ -129,11 +130,15 @@ describe('charging one leg', () => {
   };
 
   function ledger(outcome: 'ok' | 'short' | 'short-but-booked' | 'down') {
+    // What the door books for each call, built by the ledger's own builder: the charge is never assembled here.
     const posts: PostRequest[] = [];
+    const calls: PostRecipeCall[] = [];
     return {
       posts,
-      post: async (req: PostRequest) => {
-        posts.push(req);
+      calls,
+      postRecipe: async (call: PostRecipeCall) => {
+        calls.push(call);
+        posts.push(postRecipeRequest(call).request);
         if (outcome === 'ok') return { id: 'tx' };
         if (outcome === 'down') throw new Error('socket hang up');
         throw new InsufficientFundsError('user:test', 'IFC', '80', '10');
@@ -146,6 +151,7 @@ describe('charging one leg', () => {
     const l = ledger('ok');
     expect(await chargeIfcLeg(l, leg)).toEqual({ charged: { tokenAsset: 'IFC', net: amt('80') }, fallback: null });
     expect(l.posts).toHaveLength(1);
+    expect(l.calls[0]).toMatchObject({ recipe: 'feeCharge', input: { mode: 'token', tokenAssetId: 'IFC', grossTokenAmount: '100' } });
     expect(l.posts[0]).toMatchObject({
       idempotencyKey: 'fee:trade:ifc:leg-1',
       module: 'trade',
@@ -170,7 +176,7 @@ describe('charging one leg', () => {
   it('falls back for funds, and names it on the leg', async () => {
     expect(await chargeIfcLeg(ledger('short'), leg)).toEqual({ charged: null, fallback: 'trade.fee_ifc_insufficient' });
     const coded = {
-      post: async () => {
+      postRecipe: async () => {
         throw new LedgerError('short', 'ledger.insufficient_funds');
       },
       getTxByKey: async () => null,
@@ -180,7 +186,7 @@ describe('charging one leg', () => {
 
   it('falls back when the ledger refuses this charge itself, and retries the fill on any other refusal', async () => {
     const refusing = (code: string) => ({
-      post: async () => {
+      postRecipe: async () => {
         throw new LedgerError('refused', code);
       },
       getTxByKey: async () => null,
