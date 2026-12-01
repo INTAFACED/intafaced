@@ -58,10 +58,11 @@ jobs:
           ref: ${{ inputs.after || github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      # A copy from outside the checkout, since it checks out the base it builds.
-      - name: Take the base builder from this commit
+      # A copy from outside the checkout, since it checks out the base it builds, taken from the commit this run is for (the
+      # merge commit, or by hand the branch it was started on: an `after` replayed by hand may predate the script).
+      - name: Take the base builder from this run's commit
         if: matrix.side == 'before'
-        run: cp tooling/ci/look-base.mjs "$RUNNER_TEMP/look-base.mjs"
+        run: git show "$GITHUB_SHA:tooling/ci/look-base.mjs" > "$RUNNER_TEMP/look-base.mjs"
       # The commit the revert names (its head is the merge commit's second parent); the gate uses this build only once
       # autoRevertOf proves the revert and the commit written below is the proven culprit's parent.
       - name: Check out the reverted commit's parent
