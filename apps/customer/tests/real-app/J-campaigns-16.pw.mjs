@@ -346,7 +346,7 @@ test(`${J} #7 sets the time frame, budget and limits and requests activation: ea
   await expect(page.getByTestId('campaign-state')).toHaveText('Draft');
   await builder(page).getByRole('tab', { name: 'Budget and time', exact: true }).click();
   await builder(page).getByLabel('Starts', { exact: true }).fill('2026-11-01T00:00');
-  await builder(page).getByLabel('Ends', { exact: true }).fill('2026-11-30T23:59');
+  await builder(page).getByLabel('Ends', { exact: true }).fill('2099-12-31T23:59');
   await builder(page).getByRole('combobox', { name: 'Time zone', exact: true }).selectOption('UTC');
   await builder(page).getByRole('textbox', { name: 'Budget, USDT', exact: true }).fill('100');
   await builder(page).getByRole('textbox', { name: 'Reward per person', exact: true }).fill('1');
@@ -488,7 +488,7 @@ test(`${J} #10 opens the calendar: all campaigns by time`, async ({ page }) => {
   const entry = calendar.getByTestId('campaign-calendar-entry').filter({ hasText: draftName() });
   await expect(entry.getByRole('gridcell')).toHaveText([
     '1 Nov 2026, 00:00:00 UTC',
-    '30 Nov 2026, 23:59:00 UTC',
+    '31 Dec 2099, 23:59:00 UTC',
     draftName(),
     /Approved|Scheduled|Active/,
   ]);
