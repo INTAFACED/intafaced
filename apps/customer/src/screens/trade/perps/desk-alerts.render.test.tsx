@@ -102,9 +102,10 @@ afterEach(() => {
 });
 
 /** The desk's frame, as far as the alerts need it: the panel open, and the dialog the panel or the chart opens. */
-function Desk({ panel = true, start = null }: { panel?: boolean; start?: AlertDialogState | null }) {
+function Desk({ panel: open = true, start = null }: { panel?: boolean; start?: AlertDialogState | null }) {
   const [dialog, setDialog] = useStateHook<AlertDialogState | null>(start);
-  return <DeskAlerts market={BTC} panel={panel} closePanel={() => undefined} dialog={dialog} setDialog={setDialog} />;
+  const [panel, setPanel] = useStateHook(open);
+  return <DeskAlerts market={BTC} panel={panel} closePanel={() => setPanel(false)} dialog={dialog} setDialog={setDialog} />;
 }
 
 /** Lets each answer's promises run: the fake fetch answers at once, so a few turns of the microtask queue settle it. */
@@ -213,6 +214,27 @@ describe('the perp desk alerts panel', () => {
       { kind: 'price', market: { kind: 'venue', symbol: 'NOPE-PERP' }, direction: 'above', targetPrice: '1.5', condition: 'greater_than' },
     ]);
     expect(q('[data-testid="perps-alert-dialog"] [role="alert"]')?.textContent).toBe('NOPE-PERP is not a market the venue lists.');
+  });
+
+  it('closing the editor with Escape gives the keyboard back to the hub, so the next Escape closes the hub (#12088)', async () => {
+    act(() => root.render(<Desk />));
+    await settle();
+    const add = byText('Add alert')!;
+    act(() => {
+      add.focus();
+      add.click();
+    });
+    const dialog = q('[data-testid="perps-alert-dialog"]')!;
+    expect(document.activeElement).toBe(dialog);
+    const escape = () =>
+      act(() => {
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      });
+    escape();
+    expect(q('[data-testid="perps-alert-dialog"]')).toBeNull();
+    expect(q('[data-testid="perps-alerts"]')!.contains(document.activeElement)).toBe(true);
+    escape();
+    expect(q('[data-testid="perps-alerts"]')).toBeNull();
   });
 
   it('says when no alert can fire', async () => {
