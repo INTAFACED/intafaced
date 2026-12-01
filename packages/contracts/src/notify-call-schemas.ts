@@ -263,8 +263,8 @@ export const priceAlertOutput = z.object({
   id: z.string().guid(),
   userId: z.string(),
   marketId: z.string(),
-  /** The typed market: ours by id, or the venue's by symbol. `marketId` carries the same id or symbol. */
-  market: alertMarketSchema,
+  /** The typed market: ours by id, or the venue's by symbol. `marketId` carries the same id or symbol. Absent: one of ours. */
+  market: alertMarketSchema.optional(),
   kind: z.enum(SOURCED_ALERT_KINDS),
   direction: z.enum(['above', 'below']),
   targetPrice: z.string(),
