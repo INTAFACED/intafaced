@@ -57,7 +57,12 @@ import { LedgerError, type PostRequest } from './types.js';
  * legs: a loss into the clearing pot (`futuresRealizeLoss`) and the margin pot's release (`futuresMarginRelease`). And
  * svc-trade's futures margin: a position's lock and top-ups (`futuresMarginLock`, `futuresMarginAdd`) and an order's hold,
  * fill and release (`futuresOrderMarginHold`, `futuresOrderMarginApply`, `futuresOrderMarginRelease`). And svc-trade's
- * funding: one period's payment from a payer position's pot to a payee's available (`futuresFundingPay`).
+ * funding: one period's payment from a payer position's pot to a payee's available (`futuresFundingPay`). And svc-trade's
+ * spot holds: a customer order's hold and its releases (`orderHold`, `orderHoldRelease`), and the token buyback's hold
+ * and its release (`buybackOrderHold`, `buybackOrderHoldRelease`).
+ *
+ * A call may name who placed it (`attribution`: the session id, the API key id, or both): the door writes them into the
+ * built post's meta and nothing else, so a caller that stamps its posts never edits a post the recipe built.
  */
 
 /** A positive or zero decimal string, at most 18 places: the recipe refuses zero where it must. */
@@ -556,6 +561,10 @@ const orderHoldWire = z.object({ orderId: ORDER_ID, userId: UUID, assetId: ACCOU
 const orderHoldReleaseWire = z
   .object({ orderId: ORDER_ID, userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT, sequence: SEQUENCE })
   .strict();
+/** `buybackOrderHold`: the rewards engine's available into its own hold for one buyback IOC order (`order:<orderId>`). */
+const buybackOrderHoldWire = z.object({ orderId: ORDER_ID, quoteAsset: ACCOUNT_ASSET, amount: AMOUNT }).strict();
+/** `buybackOrderHoldRelease`: back out of that hold to the rewards engine; the sequence names which release it is. */
+const buybackOrderHoldReleaseWire = z.object({ orderId: ORDER_ID, quoteAsset: ACCOUNT_ASSET, amount: AMOUNT, sequence: SEQUENCE }).strict();
 /** `marketMakerOrderHold`: the house maker's available into the hold for one of its orders. */
 const marketMakerOrderHoldWire = z.object({ orderId: ORDER_ID, assetId: ACCOUNT_ASSET, amount: AMOUNT }).strict();
 /** `marketMakerOrderHoldRelease`: back out of that hold; the sequence names which release of the order it is. */
@@ -901,6 +910,10 @@ const RECIPE_DOORS = {
     recipes.futuresOrderMarginApply({ ...i, amount: parseAmount(i.amount), ...(fee === undefined ? {} : { fee: parseAmount(fee) }) }),
   ),
   futuresFundingPay: door(futuresFundingPayWire, (i) => recipes.futuresFundingPay({ ...i, amount: parseAmount(i.amount) })),
+  buybackOrderHold: door(buybackOrderHoldWire, (i) => recipes.buybackOrderHold({ ...i, amount: parseAmount(i.amount) })),
+  buybackOrderHoldRelease: door(buybackOrderHoldReleaseWire, (i) =>
+    recipes.buybackOrderHoldRelease({ ...i, amount: parseAmount(i.amount) }),
+  ),
 } as const satisfies Partial<Record<RecipeName, RecipeDoor>>;
 
 export type PostRecipeName = keyof typeof RECIPE_DOORS;
@@ -916,7 +929,25 @@ export const POST_RECIPE_UNKNOWN = 'ledger.recipe_unknown';
 /** The door's refusal when the inputs are not that recipe's, or the recipe refuses them. Nothing is read or booked. */
 export const POST_RECIPE_INPUT_INVALID = 'ledger.recipe_input_invalid';
 
-const variant = <N extends PostRecipeName>(name: N) => z.object({ recipe: z.literal(name), input: RECIPE_DOORS[name].wire }).strict();
+/** A session or API-key id as svc-trade stamps it (`auth-attribution.ts`): trimmed, never empty. */
+const ATTRIBUTION_ID = z
+  .string()
+  .min(1)
+  .max(256)
+  .regex(/^[^\s]+$/);
+/**
+ * Who placed what the post books: the signed principal's session id, its API key id, or both, never neither. The door
+ * writes both into the post's meta (`sessionId`, `apiKeyId`, a missing one as null), after the recipe's own, exactly as
+ * svc-trade stamped a post it built; it changes no leg, key, module or reason.
+ */
+const ATTRIBUTION = z.union([
+  z.object({ sessionId: ATTRIBUTION_ID, apiKeyId: ATTRIBUTION_ID.nullable() }).strict(),
+  z.object({ sessionId: z.literal(null), apiKeyId: ATTRIBUTION_ID }).strict(),
+]);
+export type PostRecipeAttribution = z.output<typeof ATTRIBUTION>;
+
+const variant = <N extends PostRecipeName>(name: N) =>
+  z.object({ recipe: z.literal(name), input: RECIPE_DOORS[name].wire, attribution: ATTRIBUTION.optional() }).strict();
 const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('academyPurchase'),
   variant('academyPurchaseRefund'),
@@ -989,6 +1020,8 @@ const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('futuresOrderMarginRelease'),
   variant('futuresOrderMarginApply'),
   variant('futuresFundingPay'),
+  variant('buybackOrderHold'),
+  variant('buybackOrderHoldRelease'),
 ]);
 
 const postedEntry = z.object({
@@ -1377,12 +1410,36 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     },
     { verdict: 'accept', input: { recipe: 'orderHold', input: sampleOrderHold } },
     { verdict: 'accept', input: { recipe: 'orderHoldRelease', input: { ...sampleOrderHold, sequence: 0 } } },
+    {
+      verdict: 'accept',
+      input: { recipe: 'orderHold', input: sampleOrderHold, attribution: { sessionId: SAMPLE_USER, apiKeyId: null } },
+    },
+    {
+      verdict: 'accept',
+      input: {
+        recipe: 'buybackOrderHold',
+        input: { orderId: SAMPLE_ORDER, quoteAsset: 'USDT', amount: '100' },
+        attribution: { sessionId: null, apiKeyId: 'house-buyback' },
+      },
+    },
+    {
+      verdict: 'accept',
+      input: { recipe: 'buybackOrderHoldRelease', input: { orderId: SAMPLE_ORDER, quoteAsset: 'USDT', amount: '1', sequence: 0 } },
+    },
     { verdict: 'accept', input: { recipe: 'marketMakerOrderHold', input: sampleMmHold } },
     { verdict: 'accept', input: { recipe: 'marketMakerOrderHoldRelease', input: { ...sampleMmHold, sequence: 0 } } },
     { verdict: 'accept', input: { recipe: 'marketMakerMakerFill', input: sampleMmFill } },
     { verdict: 'accept', input: { recipe: 'marketMakerMakerFill', input: { ...sampleMmFill, takerSide: 'sell', product: 'convert' } } },
     { verdict: 'refuse', input: { recipe: 'orderHold', input: { ...sampleOrderHold, orderId: 'order-1' } } },
     { verdict: 'refuse', input: { recipe: 'orderHoldRelease', input: sampleOrderHold } },
+    {
+      verdict: 'refuse',
+      input: { recipe: 'orderHold', input: sampleOrderHold, attribution: { sessionId: null, apiKeyId: null } },
+    },
+    {
+      verdict: 'refuse',
+      input: { recipe: 'buybackOrderHold', input: { orderId: 'buyback-1', quoteAsset: 'USDT', amount: '100' } },
+    },
     { verdict: 'refuse', input: { recipe: 'marketMakerOrderHoldRelease', input: sampleMmHold } },
     { verdict: 'refuse', input: { recipe: 'marketMakerMakerFill', input: { ...sampleMmFill, takerFeeBps: 10_000 } } },
     { verdict: 'refuse', input: { recipe: 'marketMakerMakerFill', input: { ...sampleMmFill, product: 'otc' } } },
@@ -1539,7 +1596,12 @@ export function postRecipeRequest(body: unknown): { readonly recipe: PostRecipeN
     );
   }
   try {
-    return { recipe: named, request: RECIPE_DOORS[named].run(parsed.data.input) };
+    const request = RECIPE_DOORS[named].run(parsed.data.input);
+    const stamp = parsed.data.attribution;
+    return {
+      recipe: named,
+      request: stamp ? { ...request, meta: { ...request.meta, sessionId: stamp.sessionId, apiKeyId: stamp.apiKeyId } } : request,
+    };
   } catch (err) {
     // The recipe's own refusal (`InvalidEntryError`) or an amount the book cannot hold (`MoneyError`): the caller's inputs.
     if (err instanceof MoneyError || (err instanceof LedgerError && err.code === 'ledger.invalid_entry')) {
