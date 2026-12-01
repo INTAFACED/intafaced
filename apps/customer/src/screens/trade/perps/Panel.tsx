@@ -1,10 +1,10 @@
 import { useId, useState } from 'react';
 import { EllipsisVertical, Search } from 'lucide-react';
-import { Menu, SearchField } from '@intafaced/ui/lit';
+import { Menu, SearchField, type MenuItemSpec } from '@intafaced/ui/lit';
 import type { VenueMarket } from '../../../features/trade/venue-api';
 import { perpsCopy } from './copy';
 
-/** What every panel's header acts on: the one market they all follow (link group a), and the whole frame for its menu. */
+/** What a panel's header acts on: the market it shows and how a market chosen in it travels, and the frame for its menu. */
 export type PanelHead = {
   market: VenueMarket;
   perps: readonly VenueMarket[];
@@ -12,6 +12,10 @@ export type PanelHead = {
   restore: () => void;
   /** The room's root inside the palette scope, where the menu's list is drawn so it keeps Lime A. */
   layer: React.RefObject<HTMLDivElement | null>;
+  /** The panel's link group: its square's number (`none` when in no group) and spoken name; absent, group 1. */
+  link?: { group: string; label: string };
+  /** The menu's own items, before putting the borders back (joining a link group). */
+  items?: readonly MenuItemSpec[];
 };
 
 /**
@@ -22,6 +26,7 @@ export function Panel({
   name,
   head,
   testId,
+  type,
   figures,
   tools,
   children,
@@ -29,6 +34,8 @@ export function Panel({
   name: string;
   head: PanelHead;
   testId: string;
+  /** The layout's panel type (`chart`, `watchlist` ...), for the styles every panel of a type shares. */
+  type?: string;
   /** Figures right after the market's search field (the chart's last price and change). */
   figures?: React.ReactNode;
   /** Keys after the market's search field (the chart's alert key). */
@@ -38,9 +45,14 @@ export function Panel({
   const { t } = perpsCopy.useCopy();
   const symbol = head.market.symbol;
   return (
-    <section className="pd-panel" aria-label={name} data-testid={testId}>
+    <section className="pd-panel" aria-label={name} data-testid={testId} data-type={type}>
       <header className="pd-panel-head">
-        <span className="pd-link" role="img" aria-label={t('Link group', { symbol })} data-group="a" />
+        <span
+          className="pd-link"
+          role="img"
+          aria-label={head.link?.label ?? t('Link group', { symbol, n: 1 })}
+          data-group={head.link?.group ?? '1'}
+        />
         <span className="pd-panel-name">{name}</span>
         <MarketSearch head={head} />
         {figures}
@@ -52,7 +64,7 @@ export function Panel({
           triggerLabel={t('Panel menu')}
           label={<EllipsisVertical aria-hidden="true" />}
           container={head.layer}
-          items={[{ key: 'restore', label: t('Put the borders back'), onSelect: head.restore }]}
+          items={[...(head.items ?? []), { key: 'restore', label: t('Put the borders back'), onSelect: head.restore }]}
         />
       </header>
       <div className="pd-panel-body">{children}</div>
