@@ -71,6 +71,10 @@ const MODES: readonly VenueMarginMode[] = ['isolated', 'cross'];
 export interface DeskParts {
   status: VenueUp;
   market: VenueMarket;
+  /** Every perpetual the venue lists, to pick the desk's market from. */
+  perps: readonly VenueMarket[];
+  /** Moves the desk, every panel with it, to the market with this symbol. */
+  choose: (symbol: string) => void;
   /** The venue's header: its name, trading mode and the email notice. */
   header: React.ReactNode;
   /** The action limit warning and a markets read problem, above the desk. */
@@ -79,10 +83,6 @@ export interface DeskParts {
   markets: React.ReactNode;
   /** Every market the venue lists, spot included (the new desk's market search and watchlists). */
   listing: VenueMarket[];
-  /** The perpetuals this desk trades, in the venue's order. */
-  perps: VenueMarket[];
-  /** Picks the desk's market: one of `perps`, by its symbol. */
-  choose: (symbol: string) => void;
   /** The connected wallet the venue account belongs to, or null with none. */
   owner: string | null;
   /** The risk strip, the breakeven note and the flatten hold (VenueRiskRow): the totals strip. */
@@ -448,12 +448,12 @@ function Contracts({
         {frame({
           status,
           market,
+          perps,
+          choose,
           header,
           alerts,
           markets: <VenueContractList {...topRow} />,
           listing,
-          perps,
-          choose,
           owner,
           totals: <VenueRiskRow {...topRow} />,
           chart,

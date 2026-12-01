@@ -39,7 +39,7 @@ export function DeskMarkets({
 }: {
   status: VenueUp;
   listing: VenueMarket[];
-  perps: VenueMarket[];
+  perps: readonly VenueMarket[];
   market: VenueMarket;
   choose: (symbol: string) => void;
 }) {
