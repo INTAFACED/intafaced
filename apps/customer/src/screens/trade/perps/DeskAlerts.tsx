@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Bell, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { Button, ButtonLink, Field, Select } from '@intafaced/ui/lit';
 import type { ApiClient, ApiResult } from '../../../shared/api';
@@ -119,6 +119,15 @@ function SignedIn({
 }) {
   const list = useResource((signal) => listAlerts(api, signal), `desk-alerts:${userId}`);
   const [notice, setNotice] = useState<string | null>(null);
+  const hub = useRef<HTMLElement | null>(null);
+  const hubRef = useCallback((el: HTMLElement | null) => {
+    hub.current = el;
+    focusOnOpen(el);
+  }, []);
+  const closeDialogBackToHub = () => {
+    setDialog(null);
+    hub.current?.focus({ preventScroll: true });
+  };
   return (
     <>
       {dialog ? (
@@ -130,9 +139,9 @@ function SignedIn({
           perps={perps}
           state={dialog}
           beside={panel}
-          onClose={() => setDialog(null)}
+          onClose={closeDialogBackToHub}
           onSaved={(words) => {
-            setDialog(null);
+            closeDialogBackToHub();
             setNotice(words);
             list.reload();
           }}
@@ -140,6 +149,7 @@ function SignedIn({
       ) : null}
       {panel ? (
         <AlertsPanel
+          hubRef={hubRef}
           api={api}
           list={list.resource}
           reload={list.reload}
@@ -176,6 +186,7 @@ function HubHead({ close, add }: { close: () => void; add?: () => void }) {
 
 /** The bell's panel: the person's open and paused price alerts, newest first, each with Edit and Delete. */
 function AlertsPanel({
+  hubRef,
   api,
   list,
   reload,
@@ -185,6 +196,7 @@ function AlertsPanel({
   add,
   edit,
 }: {
+  hubRef: (el: HTMLElement | null) => void;
   api: ApiClient;
   list: ListResource;
   reload: () => void;
@@ -218,7 +230,7 @@ function AlertsPanel({
       role="dialog"
       aria-label={t('Alerts')}
       data-testid="perps-alerts"
-      ref={focusOnOpen}
+      ref={hubRef}
       onKeyDown={escape(close)}
       tabIndex={-1}
     >
