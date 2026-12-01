@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from 'react';
 import { useResource } from '@/lib/hooks/use-resource';
+import { useHydrated } from '@/lib/use-hydrated';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
 import { shortId } from '@/lib/desk/desk-model';
 import { fetchGroupLog, fetchGroups, postSupportAction, type ActionReply } from '@/lib/support/browser';
@@ -431,6 +432,7 @@ export function GroupsPanel({ initial }: { initial: SupportGroupsView | null }) 
   const lock = useRef(false);
   const key = useRef('');
   const seq = useRef(0);
+  const hydrated = useHydrated();
 
   useResource(async (signal) => {
     if (!form.logGroup) {
@@ -496,24 +498,26 @@ export function GroupsPanel({ initial }: { initial: SupportGroupsView | null }) 
   }
 
   return (
-    <GroupsPanelView
-      view={view}
-      loading={loading}
-      form={form}
-      armed={armed}
-      busy={busy}
-      outcome={outcome}
-      log={log}
-      loadingLog={loadingLog}
-      onField={(patch) => setForm((f) => ({ ...f, ...patch }))}
-      onArm={(step) => {
-        if (busy) return;
-        // One key per armed decision: a retry of the same confirm reuses it, a new decision gets a new one.
-        if (step === 'save') key.current = `group:${crypto.randomUUID()}`;
-        setArmed(step);
-      }}
-      onSend={() => void send()}
-      onRefresh={() => void load()}
-    />
+    <fieldset className="dk-fieldset" disabled={!hydrated} data-testid="groups-panel-controls">
+      <GroupsPanelView
+        view={view}
+        loading={loading}
+        form={form}
+        armed={armed}
+        busy={busy}
+        outcome={outcome}
+        log={log}
+        loadingLog={loadingLog}
+        onField={(patch) => setForm((f) => ({ ...f, ...patch }))}
+        onArm={(step) => {
+          if (busy) return;
+          // One key per armed decision: a retry of the same confirm reuses it, a new decision gets a new one.
+          if (step === 'save') key.current = `group:${crypto.randomUUID()}`;
+          setArmed(step);
+        }}
+        onSend={() => void send()}
+        onRefresh={() => void load()}
+      />
+    </fieldset>
   );
 }
