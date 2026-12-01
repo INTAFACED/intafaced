@@ -849,8 +849,8 @@ export function OrdersTable({
             {
               key: 'status',
               label: t('Status'),
-              cell: (o) => <span data-status={o.status}>{word(t, 'status', o.status)}</span>,
-              cellMarks: () => ({ 'data-cell': 'status' }),
+              cell: (o) => word(t, 'status', o.status),
+              cellMarks: (o) => ({ 'data-cell': 'status', 'data-status': o.status }),
             },
             ...(tagOf
               ? [

@@ -61,7 +61,7 @@
 
 /* A cancelled order: an outlined chip in the quiet text colour (colour stays for prices and sides); every other status
    stays plain words. */
-.pd-blotter [data-status='canceled'] {
+.pd-blotter td[data-status='canceled'] > bdi {
   display: inline-block;
   padding-block: 0.05rem;
   padding-inline: 0.5rem;

@@ -504,12 +504,12 @@ describe('/trade/perps, the positions, orders and history tabs under the chart',
     act(() => price.querySelector('button')!.click());
     // Ascending: 9000.5 before 55000 (as decimals; as text "55000" would come first).
     expect(ids()).toEqual(['0xdef', '0xabc']);
-    const chip = orders.querySelector('tr[data-client-order-id="0xdef"] [data-cell="status"] [data-status="canceled"]');
+    const chip = orders.querySelector('tr[data-client-order-id="0xdef"] td[data-cell="status"][data-status="canceled"] > bdi');
     expect(chip?.textContent).not.toBe('');
-    expect(orders.querySelector('tr[data-client-order-id="0xabc"] [data-status="open"]')).not.toBeNull();
+    expect(orders.querySelector('tr[data-client-order-id="0xabc"] td[data-status="open"]')).not.toBeNull();
     const css = readFileSync(join(process.cwd(), 'src/screens/trade/perps/blotter.css'), 'utf8');
     expect(css).toMatch(
-      /\.pd-blotter \[data-status='canceled'\] \{[^}]*border: 1px solid var\(--lit-line-strong\);[^}]*border-radius: 999rem;/,
+      /\.pd-blotter td\[data-status='canceled'\] > bdi \{[^}]*border: 1px solid var\(--lit-line-strong\);[^}]*border-radius: 999rem;/,
     );
   });
 
