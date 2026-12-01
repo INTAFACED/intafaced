@@ -372,7 +372,11 @@ export function consumersOf({ dirs, deps }) {
  * change there reaches every journey.
  */
 export function harnessImports(root = ROOT, ws = workspace(root)) {
-  const queue = execFileSync('git', ['ls-files', 'tooling/scripts', REAL_APP], { cwd: root, encoding: 'utf8' })
+  const queue = execFileSync('git', ['ls-files', 'tooling/scripts', REAL_APP], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  })
     .split('\n')
     .filter((f) => SCRIPT.test(f) && !/\.(test|spec)\./.test(f));
   const seen = new Set(queue);
@@ -423,10 +427,11 @@ function resolveImport(root, p) {
 }
 
 const CUSTOMER_DIR = 'apps/customer/src/';
-/** A test no journeys run runs, so it loads nothing into a journey: a unit test (vitest, node:test), and a Playwright file
- *  or config inside the customer source (each run by its own config; the journeys' config runs tests/real-app). */
+/** A test no journeys run runs, so it loads nothing into a journey: a unit test (vitest, node:test) or a helper only unit
+ *  tests import (`*.test-util.ts`), and a Playwright file or config inside the customer source (each run by its own
+ *  config; the journeys' config runs tests/real-app). */
 const isTest = (f) =>
-  /\.(test|spec)\.[cm]?[jt]sx?$/.test(f) || (f.startsWith(CUSTOMER_DIR) && /(\.pw\.mjs|playwright\.config\.[cm]?[jt]s)$/.test(f));
+  /\.(test|spec|test-util)\.[cm]?[jt]sx?$/.test(f) || (f.startsWith(CUSTOMER_DIR) && /(\.pw\.mjs|playwright\.config\.[cm]?[jt]s)$/.test(f));
 /** The files whose text can name another file to load: scripts, style sheets and pages. */
 const GRAPH_FILE = /\.(?:[cm]?[jt]sx?|mts|cts|css|html?)$/;
 /**
@@ -738,7 +743,7 @@ export async function subscribesVia(path, read, cap = 400) {
 
 /** The services that subscribe to bus events, from their own non-test sources. */
 export function subscribers(root = ROOT) {
-  const files = execFileSync('git', ['ls-files', 'services'], { cwd: root, encoding: 'utf8' })
+  const files = execFileSync('git', ['ls-files', 'services'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
     .split('\n')
     .filter((f) => /\/src\/.*\.[cm]?[jt]sx?$/.test(f) && !/\.(test|spec)\./.test(f));
   const out = new Set();
@@ -1170,7 +1175,7 @@ const gh = (args) => {
 /** The journey files at a commit, from git (the commit must be fetched). */
 export const filesAt = (sha, root = ROOT) =>
   new Set(
-    execFileSync('git', ['ls-tree', '--name-only', `${sha}:${REAL_APP}`], { cwd: root, encoding: 'utf8' })
+    execFileSync('git', ['ls-tree', '--name-only', `${sha}:${REAL_APP}`], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
       .split('\n')
       .filter((f) => JOURNEY_FILE.test(f)),
   );

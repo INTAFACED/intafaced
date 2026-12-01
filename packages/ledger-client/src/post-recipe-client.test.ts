@@ -1119,3 +1119,57 @@ describe("postRecipeRequest: svc-trade's house-maker quotes are the registry's, 
     }
   });
 });
+
+describe("postRecipeRequest: svc-trade's futures insurance top-up is the registry's", () => {
+  const TOPUP = { topupId: 'ops-topup-1', assetId: 'USDT', amount: '250' };
+
+  it("is exactly the registry recipe, under the operator's request id", () => {
+    const topup = postRecipeRequest({ recipe: 'futuresInsuranceTopup', input: TOPUP }).request;
+    expect(topup).toEqual(recipes.futuresInsuranceTopup({ ...TOPUP, amount: parseAmount('250') }));
+    expect(topup.idempotencyKey).toBe('futures.insurance.topup:ops-topup-1');
+  });
+
+  it('refuses a zero amount, an id with a space or past 128, and an asset the ledger cannot name', () => {
+    refusesInput({ recipe: 'futuresInsuranceTopup', input: { ...TOPUP, amount: '0' } });
+    refusesInput({ recipe: 'futuresInsuranceTopup', input: { ...TOPUP, topupId: 'ops topup' } });
+    refusesInput({ recipe: 'futuresInsuranceTopup', input: { ...TOPUP, topupId: 't'.repeat(129) } });
+    refusesInput({ recipe: 'futuresInsuranceTopup', input: { ...TOPUP, assetId: 'U'.repeat(17) } });
+  });
+
+  it('svc-trade holds the grant for it', () => {
+    expect((LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>).futuresInsuranceTopup).toBeDefined();
+  });
+});
+
+describe("postRecipeRequest: svc-trade's futures payout is the registry's", () => {
+  const PROFIT = {
+    profitId: 'fill:0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d:profit',
+    positionId: '3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d',
+    userId: '11111111-1111-4111-8111-111111111111',
+    assetId: 'USDT',
+    amount: '42.5',
+  };
+
+  it('is exactly the registry recipe, under the profit id', () => {
+    const profit = postRecipeRequest({ recipe: 'futuresRealizeProfit', input: PROFIT }).request;
+    expect(profit).toEqual(recipes.futuresRealizeProfit({ ...PROFIT, amount: parseAmount('42.5') }));
+    expect(profit.idempotencyKey).toBe('futures.profit:fill:0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d:profit');
+  });
+
+  it('refuses a zero amount, a user that is not a UUID, an id with a space or past its length', () => {
+    refusesInput({ recipe: 'futuresRealizeProfit', input: { ...PROFIT, amount: '0' } });
+    refusesInput({ recipe: 'futuresRealizeProfit', input: { ...PROFIT, userId: 'u1' } });
+    refusesInput({ recipe: 'futuresRealizeProfit', input: { ...PROFIT, profitId: 'a b:profit' } });
+    refusesInput({ recipe: 'futuresRealizeProfit', input: { ...PROFIT, profitId: 'p'.repeat(186) } });
+    refusesInput({ recipe: 'futuresRealizeProfit', input: { ...PROFIT, positionId: 'p'.repeat(129) } });
+  });
+
+  it('the longest profit id still fits the ledger key', () => {
+    const profit = postRecipeRequest({ recipe: 'futuresRealizeProfit', input: { ...PROFIT, profitId: 'p'.repeat(185) } }).request;
+    expect(profit.idempotencyKey.length).toBe(200);
+  });
+
+  it('svc-trade holds the grant for it', () => {
+    expect((LEDGER_POST_ALLOWLIST['svc-trade'] as Record<string, unknown>).futuresRealizeProfit).toBeDefined();
+  });
+});

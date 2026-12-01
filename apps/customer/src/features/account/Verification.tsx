@@ -39,12 +39,12 @@ import {
   type VerificationRecord,
   type VerificationStatus,
 } from './verification-guards';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { callAs } from '../../shared/api';
 import { IDENTITY_KYC_SUBMIT, IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 import { useMounted, useEventListener } from '../../shared/outside';
-import { useAbortOnLeave } from '../../shared/abort-on-leave';
+import { useLifetime } from '../../shared/lifetime';
 
 type Original = { owner: string; client: ApiClient; token: string; tier: RequestedTier; country: string; mount: object; path: string };
 type Known = {
@@ -128,7 +128,7 @@ export function Verification() {
   const casesKey = lastCasesKey.current ?? (resource.status === 'failed' ? 'status-unread' : null);
   const attempts = useVerificationLock(userId && casesKey !== null ? `${casesKey}:${lockRefusals}` : null);
   const locked = attempts.locked;
-  useAbortOnLeave(abort, userId);
+  useLifetime(() => abort.current?.abort(), userId);
   useEventListener<StorageEvent>(window, 'storage', (event) => {
     if (userId && (event.key === verificationKey(userId) || event.key === null))
       setStored({ owner: userId, value: readVerification(userId) });

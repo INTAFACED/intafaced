@@ -1,6 +1,7 @@
 import test from 'node:test';
 import nodeAssert from 'node:assert/strict';
 import {
+  AHEAD_JOB_FILES,
   affectedFilters,
   buildFilters,
   classify,
@@ -16,7 +17,7 @@ import {
   testedPackages,
 } from './ci-affected.mjs';
 import { detectedEdges } from './cross-package-reads.mjs';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, normalize, relative } from 'node:path';
 
 const assert = (cond, msg) => nodeAssert.ok(cond, msg);
@@ -147,6 +148,12 @@ test('classify: a change that reaches Rust runs the Rust job, and Rust files alo
     assert(same(got, c.expected), `classify(${JSON.stringify(c.files)}) => ${JSON.stringify(got)} expected ${JSON.stringify(c.expected)}`);
   }
   assert(classify(['docs/x.md'], { forceFull: true }).rust === true, 'a run-everything run runs the Rust job');
+  // What the year-ahead jobs run runs both of them on every shard, narrowed or not (#12089).
+  for (const file of AHEAD_JOB_FILES) {
+    assert(existsSync(new URL(`../../${file}`, import.meta.url)), `${file} exists`);
+    for (const reach of [null, undefined])
+      assert(same(classify([file], { reach }), { full: true, affected: false, rust: true }), `${file} runs the year-ahead jobs`);
+  }
   assert(rustCrates().includes('svc-tax'), 'the crates are read from crates/');
   assert(classify(['services/svc-bank/src/a.ts'], { crates: ['svc-bank'] }).rust === true, 'a new crate needs no list edit');
 });
@@ -239,7 +246,7 @@ test('seal: the required jobs a classification needs', () => {
 });
 
 test('reachesLook: a change a Customer room or the kit draws, or the gate itself (#9325)', () => {
-  assert(reachesLook(['apps/customer/src/screens/pay/index.tsx']), 'a Customer room');
+  assert(reachesLook(['apps/customer/src/features/pay/screen/index.tsx']), 'a Customer room');
   assert(reachesLook(['packages/ui/src/lit/tokens.ts']), 'the kit');
   assert(reachesLook(['tooling/ci/look-gate/policy.mjs']), 'the gate');
   assert(reachesLook(['.github/workflows/look-pr.yml']), 'its workflow');

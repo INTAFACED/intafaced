@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import './exchange-desk.css';
 import { usePreferences } from '../../../shared/preferences';
 import { maintenanceOf } from '../../../shared/market-maintenance';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import { draftId, keys, type OrderIntent, type VenueMarket, type VenueOrder, type VenueUp } from '../../../features/trade/venue-api';
 import {
   FillsTable,
@@ -120,7 +120,7 @@ export function VenueSpotDesk({
   const [settledKeys, setSettledKeys] = useState<string[]>([]);
   const tags = useMemo(() => (owner ? heldTags(owner) : null), [owner]);
   const tagOf = (clientOrderId: string) => tags?.get(clientOrderId);
-  const best = usePolled((signal) => venue.bestPrices(market.symbol, signal), `best:${market.symbol}`, VENUE_POLL_MS);
+  const best = useVenueRead((signal) => venue.bestPrices(market.symbol, signal), `best:${market.symbol}`, VENUE_POLL_MS);
   const cancelled = useCancelledOrders(owner, [
     ...cancelledKeys,
     ...cancelledElsewhere.map((clientOrderId) => ({ key: '', clientOrderId })),

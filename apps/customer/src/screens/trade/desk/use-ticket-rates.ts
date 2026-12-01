@@ -1,4 +1,4 @@
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import { useVenueApi } from '../../../features/trade/venue/VenueKit';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
@@ -16,7 +16,7 @@ export function useTicketRates(market: VenueMarket, status: VenueUp): { rates: T
   const { t: v } = venueCopy.useCopy();
   const venue = useVenueApi();
   const venueId = status.venue.id;
-  const published = usePolled((signal) => venue.publicFees(signal, venueId), `desk-public-fees:${venueId}`, PUBLIC_FEES_POLL_MS);
+  const published = useVenueRead((signal) => venue.publicFees(signal, venueId), `desk-public-fees:${venueId}`, PUBLIC_FEES_POLL_MS);
   const rates = ticketRates(market, published.data?.value.markets ?? null);
   const feeLine = v('Fee line spot', {
     symbol: market.symbol,

@@ -9,7 +9,7 @@ import betaScreens from './beta-screens.json';
 // @ts-expect-error: a plain .mjs script with no type declarations
 import { CATALOGUE_WALKS, LAUNCH_NAMED, orderOneScreens, roomsOf } from '../../scripts/beta-screens.mjs';
 import { shownBankRooms } from '../features/money/bank-frame/bank-rooms';
-import { allServices, visibleSections } from '../screens/more/tiles';
+import { allServices, visibleSections } from '../features/more/screen/tiles';
 
 const shownRooms = new Set(betaScreens.rooms);
 const pathOf = (href: string) => href.split(/[?#]/)[0]!;

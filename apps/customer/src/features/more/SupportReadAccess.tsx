@@ -4,7 +4,7 @@ import { SelectField } from '@intafaced/ui/lit/templates';
 import { SUPPORT_GRANT_READ, SUPPORT_READ_ACCESS, type SupportReadGrant } from '@intafaced/contracts/support-read-grants';
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { useApi, useSession } from '../session';
 import { deskCopy } from './support-desk-copy';
 import { ticketReference } from './support-desk';

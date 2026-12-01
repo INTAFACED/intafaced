@@ -329,7 +329,9 @@ fn a_proposes_a_correction_and_b_approves_a_new_row_with_its_reason_the_interest
         "-0.05",
         "TEST: one day was charged on the wrong basis",
     );
-    let door = k.door();
+    // The door's clock is held on the kit's calendar, the day the accrual ran: on the wall clock the loan opened on
+    // 2026-06-01 outgrows the accrual's 400-day bound and the read refuses (from July 2027).
+    let door = k.door_at(later);
     let written = adjust(&door, &approved_correction(&k, &terms)).ok();
     assert_eq!(s(&written, "adjustmentId"), terms.adjustment_id);
     assert_eq!(s(&written, "amount"), "-0.05");
@@ -362,8 +364,8 @@ fn a_proposes_a_correction_and_b_approves_a_new_row_with_its_reason_the_interest
     assert_eq!(k.ledger.journal().len(), posted);
 
     // The statement carries the correction as its own line, and its lines still add up to the closing debt. The
-    // correction is written now, so the statement runs from the loan's first day to tomorrow.
-    let wall = system_now();
+    // correction is written at the door's clock, so the statement runs from the loan's first day to the day after it.
+    let wall = later();
     let tomorrow = plus(wall, DAY).iso();
     let statement = k
         .at(wall, |d| {
@@ -648,7 +650,9 @@ fn projects_30_days_with_the_accrual_rule_quotes_a_published_fee_and_posts_nothi
     let opened = seed(&k);
     let id = opened.loan.id.clone();
     let posted = k.ledger.journal().len();
-    let door = k.door();
+    // The door reads at the loan's opening instant, as `priced` below does: on the wall clock the loan opened on
+    // 2026-06-01 outgrows the accrual's 400-day bound and the read refuses (from July 2027).
+    let door = k.door_at(now_at);
     let input = loan_input(&id, &[("days", Json::int(30))]);
     let (first, second) = std::thread::scope(|sc| {
         let a = sc.spawn(|| call(&door, BORROWER, CUSTOMER, "loans.projection", &input).ok());
@@ -677,7 +681,7 @@ fn projects_30_days_with_the_accrual_rule_quotes_a_published_fee_and_posts_nothi
     assert_eq!(s(&quote, "principal"), "100");
     assert_eq!(s(&quote, "fee"), "0");
     assert_eq!(s(&quote, "assetId"), "USDT");
-    assert!(at(&s(&quote, "validUntil")).0 > system_now().0);
+    assert!(at(&s(&quote, "validUntil")).0 > now_at().0);
     let priced = k.d(|d| reads::payoff_quote(d, &id, now_at())).unwrap();
     assert_eq!(s(&priced, "principal"), "100");
     assert_eq!(s(&priced, "interest"), "0");
@@ -695,15 +699,35 @@ fn a_fee_repay_cannot_collect_a_blank_fee_or_a_blank_window_refuses_without_a_po
     let opened = seed(&k);
     let input = loan_input(&opened.loan.id, &[]);
     let posted = k.ledger.journal().len();
-    let a = call(&k.door(), BORROWER, CUSTOMER, "loans.payoffQuote", &input);
+    // At the loan's opening instant: on the wall clock the loan opened on 2026-06-01 outgrows the accrual's 400-day
+    // bound and the quote refuses for that, not for its fee (from July 2027).
+    let a = call(
+        &k.door_at(now_at),
+        BORROWER,
+        CUSTOMER,
+        "loans.payoffQuote",
+        &input,
+    );
     assert_eq!(a.trpc(), "PRECONDITION_FAILED", "{a:?}");
     assert_eq!(a.cause(), "bank.loan_fee_unsupported");
     k.settings.payoff_fee = Some(String::new());
-    let a = call(&k.door(), BORROWER, CUSTOMER, "loans.payoffQuote", &input);
+    let a = call(
+        &k.door_at(now_at),
+        BORROWER,
+        CUSTOMER,
+        "loans.payoffQuote",
+        &input,
+    );
     assert_eq!(a.cause(), "bank.loan_fee_unset");
     k.settings.payoff_fee = Some("0".to_owned());
     k.settings.payoff_window_minutes = Some(String::new());
-    let a = call(&k.door(), BORROWER, CUSTOMER, "loans.payoffQuote", &input);
+    let a = call(
+        &k.door_at(now_at),
+        BORROWER,
+        CUSTOMER,
+        "loans.payoffQuote",
+        &input,
+    );
     assert_eq!(a.cause(), "bank.loan_payoff_window_unset");
     assert_eq!(k.ledger.journal().len(), posted);
 }

@@ -9,7 +9,7 @@ import type { ApiResult } from '../../../shared/api';
 import { useKept } from '../../../shared/kept';
 import { useWhenSet } from '../../../shared/outside';
 import { useResource } from '../../../shared/resource';
-import { stamp } from '../../../screens/money/time';
+import { stamp } from '../../../shared/time';
 import { useApi } from '../../session';
 import { APP_CHAIN_ID } from '../wallet/eip1193';
 import { useWallet } from '../wallet/WalletProvider';

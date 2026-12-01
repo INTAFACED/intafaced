@@ -65,7 +65,8 @@ import { createHash } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 import { z } from 'zod';
 import type { Principal } from '@intafaced/auth';
-import { formatAmount, MoneyError, parseAmount, recipes, userAvailable, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import { formatAmount, MoneyError, parseAmount, recipes, userAvailable, type Amount } from '@intafaced/ledger-client';
+import type { TradeLedger } from '../trade-ledger.js';
 import type { EngineSubmitRequest, EngineSubmitResult, MatchingClient } from '../spot/matching-client.js';
 import type { LifecycleAdmissionProof } from '../lifecycle-proof.js';
 import type { TradingAdmissionPort } from '../controls/trading-controls.js';
@@ -316,7 +317,7 @@ export interface MatchedFillEvent {
 
 export interface MatchedOrdersDeps {
   readonly sql: Sql;
-  readonly ledger: LedgerClient;
+  readonly ledger: TradeLedger;
   /** Null when the engine is not configured on this deployment. New orders refuse; settlement still runs. */
   readonly matching: MatchingClient | null;
   /** TRADE_FUTURES_MATCHING_ENABLED. OFF refuses new orders only. */

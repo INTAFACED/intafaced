@@ -1,0 +1,205 @@
+/*
+ * The new perp desk's order ticket (/trade/perps), in the redesign's order-ticket layout (S13) and Lime A's colours:
+ * the Long/Short switch at the top with the chosen side tinted in its own colour, then one row per field with its words
+ * at the start and its control at the end, small keys, and the summary and Review at the foot. Only the look changes:
+ * the ticket's markup, names and order flow are today's venue ticket (futures/VenueTicket.tsx), so /trade/futures is
+ * untouched. Every colour is a role token; colour sits only on the side and on prices.
+ */
+
+.pd [data-testid='perps-ticket'] {
+  --pdt-control-h: 2.15rem;
+  --pdt-control-w: 9.5rem;
+  --pdt-row-gap: 0.65rem;
+  --pdt-radius: 0.375rem;
+  --pdt-size: 0.93rem;
+  --pdt-small: 0.82rem;
+}
+
+/* The ticket lies flat in its panel, its fields in one tight column. */
+.pd [data-testid='venue-ticket'] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pdt-row-gap);
+  font-size: var(--pdt-size);
+}
+
+/* The panel's head already names it Order: the ticket's own heading stays for screen readers only. */
+.pd [data-testid='venue-ticket'] > .lt-panel-title {
+  position: absolute;
+  inline-size: 0.0625rem;
+  block-size: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Long and Short: two equal keys at the top; the chosen one tinted in its side's colour, the other quiet. */
+.pd [data-testid='venue-ticket'] > .lit-segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.pd [data-testid='venue-ticket'] > .lit-segmented button {
+  min-block-size: var(--pdt-control-h);
+  border-radius: var(--pdt-radius);
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-2);
+  font-weight: 600;
+  box-shadow: none;
+}
+.pd [data-testid='venue-ticket'] > .lit-segmented button:first-child[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--lit-up) 16%, var(--lit-solid-bg));
+  color: var(--lit-up-text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lit-up) 45%, transparent);
+}
+.pd [data-testid='venue-ticket'] > .lit-segmented button:last-child[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--lit-down) 16%, var(--lit-solid-bg));
+  color: var(--lit-down-text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lit-down) 45%, transparent);
+}
+
+/* The order types: one small segmented row at the end; the types the venue doesn't offer fold under it, quiet. */
+.pd [data-testid='venue-order-types'] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.25rem;
+}
+.pd [data-testid='venue-order-types'] > .lit-button {
+  min-block-size: 1.85rem;
+  padding-inline: 0.75rem;
+  border-radius: var(--pdt-radius);
+  font-size: var(--pdt-size);
+}
+.pd [data-testid='venue-order-types'] > .xd-not-offered {
+  flex-basis: 100%;
+  justify-content: flex-end;
+  font-size: var(--pdt-small);
+}
+.pd [data-testid='venue-order-types'] > .xd-not-offered > .lit-button {
+  min-block-size: 0;
+  padding-inline: 0.25rem;
+  font-size: var(--pdt-small);
+}
+
+/* Size from my risk: its words at the start, the switch at the end, as every row. */
+.pd [data-testid='perps-ticket'] .xd-switch-row {
+  min-block-size: var(--pdt-control-h);
+  color: var(--lit-text-2);
+  font-size: var(--pdt-size);
+}
+
+/* Each field one row: its words at the start, its control a fixed box at the end. */
+.pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--pdt-control-w));
+  align-items: center;
+  column-gap: 0.75rem;
+}
+.pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) > :is(label, span) {
+  grid-column: 1;
+  color: var(--lit-text-2);
+  font-size: var(--pdt-size);
+}
+.pd [data-testid='perps-ticket'] .lt-field :is(input:not([type='checkbox'], [type='radio']), select) {
+  grid-column: 2;
+  min-block-size: var(--pdt-control-h);
+  padding-inline: 0.65rem;
+  border: 1px solid transparent;
+  border-radius: var(--pdt-radius);
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-1);
+  font-size: var(--pdt-size);
+}
+/* Figures sit at the end of their box, as prices do in a book. */
+.pd [data-testid='perps-ticket'] .lt-field input[inputmode] {
+  text-align: end;
+  font-family: var(--lit-font-figure);
+  font-variant-numeric: tabular-nums;
+}
+.pd [data-testid='perps-ticket'] .lt-field :is(input, select):hover {
+  border-color: var(--lit-line);
+}
+.pd [data-testid='perps-ticket'] .lt-field :is(input, select):focus-visible {
+  border-color: var(--lit-line-strong);
+}
+.pd [data-testid='perps-ticket'] .lt-field input[readonly] {
+  background: var(--lit-solid-bg-sunken);
+  color: var(--lit-text-2);
+}
+
+/* A box and its words on one line (Reduce-only, the margin modes). */
+.pd [data-testid='perps-ticket'] .lt-field:has(> input:is([type='checkbox'], [type='radio'])) {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--lit-text-2);
+}
+
+/* The notes under a field (size from risk, the price band, the slippage cap) sit under the control, small and quiet. */
+.pd [data-testid='venue-ticket'] > .lt-note,
+.pd [data-testid='venue-ticket'] > .lt-stack-tight .lt-note,
+.pd [data-testid='venue-ticket'] > [data-testid='venue-price-band'] {
+  margin: 0;
+  color: var(--lit-text-3);
+  font-size: var(--pdt-small);
+  line-height: 1.35;
+}
+.pd [data-testid='venue-price-band'] .lt-row {
+  min-block-size: var(--pdt-control-h);
+  font-size: var(--pdt-size);
+}
+
+/* Small keys throughout: the checklist settings and the ticket's own buttons. */
+.pd [data-testid='perps-ticket'] .lit-button[data-size='md'] {
+  min-block-size: var(--pdt-control-h);
+  padding-inline: 0.85rem;
+  border-radius: var(--pdt-radius);
+  font-size: var(--pdt-size);
+}
+.pd [data-testid='venue-ticket'] > .lt-stack-tight:has(> .lit-button[aria-expanded]) {
+  align-items: flex-start;
+}
+
+/* The foot: the estimate set off by a rule, then Review at the end. It stays in the ticket's flow, never pinned over
+   it: pinned, it covered the notes scrolled under it (the look gate read the slippage cap's words over the Review key). */
+.pd [data-testid='perps-ticket'] .xd-ticket-go {
+  display: grid;
+  gap: 0.6rem;
+  margin-block-start: 0.25rem;
+  padding-block: 0.65rem 0.5rem;
+  border-block-start: 1px solid var(--lit-line);
+  background: var(--lit-solid-bg);
+}
+.pd [data-testid='venue-ticket-summary'] {
+  font-size: var(--pdt-small);
+}
+.pd [data-testid='venue-ticket-summary'] :is(dt, [data-part='label']) {
+  color: var(--lit-text-3);
+}
+.pd [data-testid='venue-ticket-summary'] :is(dd, [data-part='value']) {
+  color: var(--lit-text-1);
+  font-variant-numeric: tabular-nums;
+}
+.pd [data-testid='perps-ticket'] .xd-ticket-go > .lit-button {
+  justify-self: end;
+  min-inline-size: 8rem;
+  font-weight: 600;
+}
+
+/* A refusal or error under the foot reads in the down colour, its words plain. */
+.pd [data-testid='venue-ticket'] > .lt-callout-bad {
+  margin: 0;
+  font-size: var(--pdt-size);
+}
+
+/* A phone, or a narrow window: the controls take the row's width under their words. */
+@container room (max-width: 1023px) {
+  .pd [data-testid='perps-ticket'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  }
+}

@@ -9,7 +9,7 @@ import {
   type VenuePreview,
   type VenueUp,
 } from '../../../features/trade/venue-api';
-import { useVenueApi, type ActionResult, type RunAction } from '../../../features/trade/venue/VenueKit';
+import { heldKeys, useVenueApi, type ActionResult, type RunAction } from '../../../features/trade/venue/VenueKit';
 import { Button } from '@intafaced/ui/lit';
 import { DecimalInput, Sheet } from '@intafaced/ui/lit/templates';
 import { placesOf } from './text';
@@ -197,6 +197,9 @@ export function VenueEditOrder({
         { actionKey: review.key },
       );
       if (answer.kind === 'outcome') draft.current = null;
+      const placed = answer.kind === 'outcome' && answer.outcome.accepted ? answer.outcome.legs?.[1] : undefined;
+      const newId = placed?.accepted ? placed.order?.venueClientOrderId : null;
+      if (newId) heldKeys(owner).set(newId, review.intent.clientOrderKey);
       setNote(replaced(t, answer, review.intent.clientOrderKey));
     });
 

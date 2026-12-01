@@ -3,7 +3,7 @@ import { useMounted } from '../../shared/outside';
 import { z } from 'zod';
 import { usePreferences } from '../../shared/preferences';
 import { useSession } from '../session';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { Text } from './copy';
 
 /** A reference identifies one record in the current owner response. This
@@ -25,7 +25,18 @@ export function useBankView() {
   // retire the still-visible controls (for example, a same-value state update).
   // Immediate URL/API retirement still belongs to MoneyRooms and api.canWrite.
   const latest = useCommitted(view);
-  return () => mounted.current && latest.current === view && location.href === view.href && !!userId && api.canWrite();
+  return () => {
+    const now = latest.current;
+    return (
+      mounted.current &&
+      now.api === view.api &&
+      now.userId === view.userId &&
+      now.href === view.href &&
+      location.href === view.href &&
+      !!userId &&
+      api.canWrite()
+    );
+  };
 }
 
 /** Returned timestamps share the app's one look ("18 Oct, 01:05") in the viewer's zone, with a picked zone named. */

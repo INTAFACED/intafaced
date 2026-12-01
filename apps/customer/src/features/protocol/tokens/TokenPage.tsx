@@ -9,7 +9,7 @@ import { DataTable, EmptyState, Failure, Panel } from '../volt/parts';
 import { useResource } from '../../../shared/resource';
 import { createProtocolApi } from '../api';
 import { currentPreferences, usePreferences } from '../../../shared/preferences';
-import { clockTime, stamp } from '../../../screens/money/time';
+import { clockTime, stamp } from '../../../shared/time';
 import { protocolCopy } from '../copy';
 import { ADDRESS_SHAPE } from '../routes';
 import { QuickTicket } from './QuickTicket';

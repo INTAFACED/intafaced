@@ -8,7 +8,7 @@ import { usePreferences } from '../../shared/preferences';
 import { Button, Field } from '@intafaced/ui/lit';
 import { SettingsTemplate } from '@intafaced/ui/lit/templates';
 import { Failure, Loading } from './kit-parts';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { compromiseCopy as copy } from './compromise-copy';
 import {
   IDENTITY_ACCOUNT_COMPROMISED_MARK_REVIEWED,

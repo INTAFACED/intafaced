@@ -27,6 +27,8 @@ export const DEMO_ROOMS = [
   { path: '/trade', signedIn: true },
   { path: '/trade/spot/PURR-USDC', signedIn: true },
   { path: '/trade/futures', signedIn: true },
+  // The new perp desk, hidden from the beta until /trade/futures is pointed at it: judged with the venue on too.
+  { path: '/trade/perps', signedIn: true },
   { path: '/money', signedIn: true },
   { path: '/uc/recharge', signedIn: true },
   { path: '/verification', signedIn: true },
@@ -96,8 +98,19 @@ export async function connectDemoWallet(page, { signedIn }) {
     () => false,
   );
   if (!asked) return;
+  // The click scrolls the button into view first, inside whatever panel holds it: a trader who connected earlier lands
+  // with every panel at its start, so each box the click scrolled is put back where it was.
+  await connect.evaluate((button) => {
+    const boxes = [];
+    for (let el = button.parentElement; el; el = el.parentElement) boxes.push([el, el.scrollTop, el.scrollLeft]);
+    window.__demoScrolls = boxes;
+  });
   await connect.click();
   const sheet = page.getByRole('button', { name: 'Continue in wallet' });
   if (await sheet.isVisible({ timeout: 1500 }).catch(() => false)) await sheet.click();
   await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
+  await page.evaluate(() => {
+    for (const [el, top, left] of window.__demoScrolls ?? []) if (el.isConnected) el.scrollTo(left, top);
+    delete window.__demoScrolls;
+  });
 }
