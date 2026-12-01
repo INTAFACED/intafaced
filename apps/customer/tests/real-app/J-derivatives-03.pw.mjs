@@ -7,6 +7,8 @@ import { testWalletKey } from './test-wallet.mjs';
 import {
   continueInWallet,
   openVenueDesk,
+  otherTraderKey,
+  otherTraderRun,
   sameDecimal,
   testDeposit,
   testVenue,
@@ -287,12 +289,12 @@ test(`${J} #4 attaches a take profit and a stop loss to an entry order: the entr
   await ladderAt(MARK);
   const before = await positionOf(owner);
   const earlier = new Set((await openOrders(owner)).map((o) => o.venueOrderId));
-  // A limit long of 0.5 at 3000, between the TEST ladder's best bid (2999) and best ask (3001), so it rests unfilled,
+  // A limit long of 0.8 at 3000, between the TEST ladder's best bid (2999) and best ask (3001), so it rests unfilled,
   // with a take profit at 3200 and a stop loss at 2850 attached to it.
   const ticket = page.getByTestId('venue-ticket');
   await ticket.getByRole('button', { name: 'Long', exact: true }).click();
   await ticket.getByRole('button', { name: 'Limit', exact: true }).click();
-  await ticket.getByRole('textbox', { name: 'Size (ETH)', exact: true }).fill('0.5');
+  await ticket.getByRole('textbox', { name: 'Size (ETH)', exact: true }).fill('0.8');
   await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('3000');
   await ticket.getByRole('textbox', { name: 'Take profit (optional)', exact: true }).fill('3200');
   await ticket.getByRole('textbox', { name: 'Stop loss (optional)', exact: true }).fill('2850');
@@ -317,45 +319,80 @@ test(`${J} #4 attaches a take profit and a stop loss to an entry order: the entr
   ]);
   const entryCloid = attached[0].parentClientOrderId;
   expect(attached.every((o) => o.parentClientOrderId === entryCloid)).toBe(true);
-  const resting = (await venueRecord(owner, '/order-by-client-id', { venueClientOrderId: entryCloid })).value;
+  const entryOf = async () => (await venueRecord(owner, '/order-by-client-id', { venueClientOrderId: entryCloid })).value;
+  const resting = await entryOf();
   expect(resting).toMatchObject({ status: 'open', reduceOnly: false, side: 'buy', price: '3000' });
   expect(sameDecimal(resting.filled, '0')).toBe(true);
   expect(sameDecimal((await positionOf(owner)).size, before.size)).toBe(true);
   await sheet.getByRole('button', { name: 'Back', exact: true }).click();
 
-  // A second TEST wallet sells into the resting bid: the TEST maker's ladder moved to a mid of 2999 rests its best ask at
-  // 3000, which meets the bid; the ladder is put back at once.
-  await ladderAt('2999');
-  await ladderAt(MARK);
-  const entry = await until(
-    async () => (await venueRecord(owner, '/order-by-client-id', { venueClientOrderId: entryCloid })).value,
-    (o) => o?.status === 'filled',
-    'the resting entry filled from the second TEST wallet',
-  );
-  expect(sameDecimal(entry.filled, '0.5')).toBe(true);
-  const after = await positionOf(owner);
-  expect(fromUnits(toUnits(after.size))).toBe(fromUnits(toUnits(before.size) + toUnits('0.5')));
-  // On the venue: the two trigger orders attached to the entry, armed on the size it filled.
-  const armed = (await openOrders(owner)).filter((o) => o.parentClientOrderId === entryCloid);
+  // A second funded TEST wallet sells 0.5 into the resting bid at 3000: the entry fills 0.5 of its 0.8.
+  const seller = `j-derivatives-03-4-seller-${randomBytes(4).toString('hex')}`;
+  const sellerAddress = otherTraderKey(seller).address.toLowerCase();
+  const { chainId } = await venueInfo();
+  expect(await testDeposit(sellerAddress, 'USDC', '3000', `${chainId}:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
+  await otherTraderRun(seller, { kind: 'update_leverage', symbol: SYMBOL, leverageBps: 50_000, marginMode: 'isolated' });
+  await otherTraderRun(seller, {
+    kind: 'place_order',
+    symbol: SYMBOL,
+    side: 'sell',
+    type: 'limit',
+    amount: '0.5',
+    price: '3000',
+    timeInForce: 'IOC',
+    reduceOnly: false,
+    clientOrderKey: `order:${sellerAddress}:${seller}:sell`,
+  });
+  const part = await until(entryOf, (o) => o && toUnits(o.filled) > 0n, 'the resting entry filled from the second TEST wallet');
+  expect(part.status).toBe('partially_filled');
+  expect(sameDecimal(part.filled, '0.5')).toBe(true);
+  expect(fromUnits(toUnits((await positionOf(owner)).size))).toBe(fromUnits(toUnits(before.size) + toUnits('0.5')));
+  // On the venue: the two trigger orders attached to the entry, armed on the 0.5 it filled, not the 0.8 it asked.
+  const armed = (await openOrders(owner)).filter((o) => o.parentClientOrderId === entryCloid && o.trigger);
   expect(armed.map((o) => [o.trigger.role, o.trigger.price, o.trigger.state, o.reduceOnly]).sort()).toEqual([
     ['stop_loss', '2850', 'waiting', true],
     ['take_profit', '3200', 'waiting', true],
   ]);
-  expect(armed.every((o) => sameDecimal(o.amount, entry.filled))).toBe(true);
+  expect(armed.every((o) => sameDecimal(o.amount, part.filled))).toBe(true);
   // Ours read the same: attached to the entry, on the filled size.
   const ours = (await protections(owner)).filter((p) => p.parentClientOrderId === entryCloid);
   expect(ours.map((p) => [p.kind, p.status, p.quantity]).sort()).toEqual([
     ['stop_loss', 'armed', '0.5'],
     ['take_profit', 'armed', '0.5'],
   ]);
-  // The position's exit orders show both, armed on the filled 0.5.
+
+  // The person cancels the 0.3 still resting from Orders; the exits stay armed on the 0.5 it filled.
+  await page.getByTestId('venue-blotter').getByRole('button', { name: 'Orders', exact: true }).click();
+  const entryRow = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${entryCloid}"]`);
+  await expect(entryRow).toBeVisible({ timeout: 20_000 });
+  await entryRow.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await continueInWallet(page);
+  const ended = await until(entryOf, (o) => o?.status === 'canceled', 'the rest of the entry cancelled');
+  expect(sameDecimal(ended.filled, '0.5')).toBe(true);
+  const kept = (await protections(owner)).filter((p) => p.parentClientOrderId === entryCloid);
+  expect(kept.map((p) => [p.kind, p.status, p.quantity]).sort()).toEqual([
+    ['stop_loss', 'armed', '0.5'],
+    ['take_profit', 'armed', '0.5'],
+  ]);
+
+  // The position's row reads the filled size, and its exit orders show both armed on the filled 0.5.
+  await page.getByTestId('venue-blotter').getByRole('button', { name: 'Positions', exact: true }).click();
+  await expect
+    .poll(
+      async () => sameDecimal(await row(page).locator('[data-cell="size"]').innerText(), fromUnits(toUnits(before.size) + toUnits('0.5'))),
+      {
+        timeout: 20_000,
+      },
+    )
+    .toBe(true);
   const dialog = await protect(page);
-  for (const p of ours) {
+  for (const p of kept) {
     const li = item(dialog, p.clientOrderId);
     await expect(li).toHaveAttribute('data-rests-on', 'venue');
     await expect(li).toContainText(`${p.kind === 'take_profit' ? 'Take profit' : 'Stop loss'} for 0.5: Armed`);
     await expect(li).toContainText(`triggers at ${p.kind === 'take_profit' ? '3200' : '2850'}, judged on the mark price`);
   }
+  await item(dialog, kept[0].clientOrderId).scrollIntoViewIfNeeded();
   await stepPicture();
 });
 
