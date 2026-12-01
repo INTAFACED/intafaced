@@ -228,7 +228,7 @@ const followInput = (clientRequestId: string) => ({
   maxNotionalPerOrder: '100',
   maxAggregateExposure: '500',
   fixedOrderSize: '20',
-  expiresAt: '2026-12-01T00:00:00.000Z',
+  expiresAt: '2099-12-01T00:00:00.000Z',
   clientRequestId,
 });
 

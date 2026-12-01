@@ -9,6 +9,7 @@ import { ADMIN, founderSignIn } from './admin.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { api, journeyState, ROOT, STACK_PORTS, stackUrl, tool } from './stack.mjs';
 import { tableIn } from './tables.mjs';
+import { DAY, utcDay, utcMinuteOf } from './clock.mjs';
 
 // J-campaigns-16, in the running app (docs/roadmap/journeys.json): build a campaign and take it live, as a founder on the
 // founder console's campaigns desk (/more-ops/campaigns). One test per step, titled "J-campaigns-16 #<n>". Founders A and
@@ -28,6 +29,21 @@ const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 const draftName = () => run.read().name ?? 'TEST task campaign (made in #2)';
 
 test.describe.configure({ mode: 'default' });
+
+/**
+ * #7's time frame, from the run's own clock (a literal date stops working once the clock passes it): from the
+ * start of this UTC month to the last minute of the next, so it always holds now and ends in the future. #7 keeps it in
+ * the run file, so #10 reads the frame #7 set even across a month's end.
+ */
+function timeFrame(now = new Date()) {
+  const [y, m] = [now.getUTCFullYear(), now.getUTCMonth()];
+  const starts = new Date(Date.UTC(y, m, 1, 0, 0));
+  const ends = new Date(Date.UTC(y, m + 2, 0, 23, 59));
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const shown = (d) => `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${d.toISOString().slice(11, 19)} UTC`;
+  return { starts: utcMinuteOf(starts), ends: utcMinuteOf(ends), startsShown: shown(starts), endsShown: shown(ends) };
+}
+const frame = () => run.read().frame ?? timeFrame();
 
 // The builder's answers are read inside it: the console's route announcer is a second alert on every page.
 const builder = (page) => page.getByRole('form', { name: 'Campaign builder', exact: true });
@@ -345,8 +361,9 @@ test(`${J} #7 sets the time frame, budget and limits and requests activation: ea
     await expect(blanks.filter({ hasText: line })).toHaveCount(1);
   await expect(page.getByTestId('campaign-state')).toHaveText('Draft');
   await builder(page).getByRole('tab', { name: 'Budget and time', exact: true }).click();
-  await builder(page).getByLabel('Starts', { exact: true }).fill('2026-11-01T00:00');
-  await builder(page).getByLabel('Ends', { exact: true }).fill('2026-11-30T23:59');
+  const { starts, ends } = run.write({ frame: timeFrame() }).frame;
+  await builder(page).getByLabel('Starts', { exact: true }).fill(starts);
+  await builder(page).getByLabel('Ends', { exact: true }).fill(ends);
   await builder(page).getByRole('combobox', { name: 'Time zone', exact: true }).selectOption('UTC');
   await builder(page).getByRole('textbox', { name: 'Budget, USDT', exact: true }).fill('100');
   await builder(page).getByRole('textbox', { name: 'Reward per person', exact: true }).fill('1');
@@ -434,7 +451,9 @@ test(`${J} #9 edits the active campaign: a new revision; earlier vouchers keep t
   await builder(page).getByRole('tab', { name: 'Budget and time', exact: true }).click();
   await builder(page).getByRole('textbox', { name: 'Reward per person', exact: true }).fill('7');
   // The same edit sets the voucher window in the campaign's zone: a use-by before the claim-by is refused by name.
-  const [claimBy, useBy] = ['2027-03-01T12:00', '2027-06-01T12:00'];
+  // Both ahead of the run's own clock (about three and six months), never a literal date the clock will pass.
+  const ahead = (days) => `${utcDay(Date.now() + days * DAY)}T12:00`;
+  const [claimBy, useBy] = [ahead(90), ahead(180)];
   await builder(page).getByLabel('Vouchers claimable until', { exact: true }).fill(useBy);
   await builder(page).getByLabel('Claimed vouchers usable until', { exact: true }).fill(claimBy);
   await builder(page).getByRole('button', { name: 'Next', exact: true }).click();
@@ -486,12 +505,8 @@ test(`${J} #10 opens the calendar: all campaigns by time`, async ({ page }) => {
   await expect(calendar).toBeVisible();
   // The journey's campaign is there with the time frame #7 set, and every campaign is in order of its start.
   const entry = calendar.getByTestId('campaign-calendar-entry').filter({ hasText: draftName() });
-  await expect(entry.getByRole('gridcell')).toHaveText([
-    '1 Nov 2026, 00:00:00 UTC',
-    '30 Nov 2026, 23:59:00 UTC',
-    draftName(),
-    /Approved|Scheduled|Active/,
-  ]);
+  const { startsShown, endsShown } = frame();
+  await expect(entry.getByRole('gridcell')).toHaveText([startsShown, endsShown, draftName(), /Approved|Scheduled|Active/]);
   const starts = await calendar
     .getByTestId('campaign-calendar-entry')
     .evaluateAll((rows) => rows.map((r) => Date.parse(r.cells[0].textContent.replace(',', ''))));

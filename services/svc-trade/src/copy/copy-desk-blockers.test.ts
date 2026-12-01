@@ -34,7 +34,7 @@ const SECRET = 'copy-desk-blockers-edge-secret-32chars';
 const FOLLOWER = '00000000-0000-4000-8000-0000000000a1';
 const LEADER = '00000000-0000-4000-8000-0000000000a2';
 const SESSION = '00000000-0000-4000-8000-0000000000a3';
-const futureExpiry = '2026-12-01T00:00:00.000Z';
+const futureExpiry = '2099-12-01T00:00:00.000Z';
 const FORBIDDEN_WIRE = /DIRECTION|D26-|§|leader_share_bps|TRADE_COPY_PLACE_MIRROR|copy\.placeMirror/;
 
 /** Every object key at any depth. Arrays are walked; their indexes are not keys. */
