@@ -156,10 +156,10 @@ afterEach(() => {
   host.remove();
 });
 
-function render() {
+function render(status: VenueUp = STATUS) {
   root = createRoot(host);
   const mounted = root;
-  act(() => mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" />));
+  act(() => mounted.render(<VenueFuturesDesk mode={{ mode: 'on', status, reload: vi.fn() }} symbol="BTC-PERP" />));
 }
 
 const ticket = () => host.querySelector<HTMLElement>('[data-testid="venue-ticket"]')!;
@@ -295,5 +295,35 @@ describe('a market ticket on a newly chosen contract has its worst price from th
     await press(button(ticket(), 'Review long'));
     expect(ticket().textContent).not.toContain('Enter a price.');
     expect(preview.mock.calls[0]![1]).toMatchObject({ symbol: 'ETH-PERP', type: 'market', price: '3015' });
+  });
+});
+
+// A stop corrected after a size-from-risk refusal is read afresh (J-derivatives-34 #1 #2): the refusal for the
+// old stop goes, and the size and the loss at the new stop show, before Review is pressed again.
+describe('a corrected stop clears the refusal for the old one', () => {
+  const riskField = () =>
+    host.querySelector<HTMLInputElement>(
+      `#${[...ticket().querySelectorAll('label')].find((l) => l.textContent?.includes('Loss at the stop (USDC)'))!.htmlFor}`,
+    )!;
+
+  it('drops the wrong-side alert and shows the worked-out size and loss once the stop moves below the mark', async () => {
+    // A TEST builder fee of 0.5 bps, so the size can be worked out after every fee.
+    render({ ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0.5' } });
+    await press(button(typesGroup(), 'Market'));
+    await press(ticket().querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Size from my risk"]')!);
+    type(riskField(), '12');
+    type(field('Stop loss (optional)'), '91000');
+    await press(button(ticket(), 'Review long'));
+    const refusal = ticket().querySelector('[role="alert"][data-code="trade.risk_size.stop_wrong_side"]');
+    expect(refusal?.textContent).toBe('Refused: a long’s stop must sit below the mark, 90,000 USDC. Nothing was sent.');
+
+    type(field('Stop loss (optional)'), '89000');
+    expect(ticket().querySelector('[role="alert"]')).toBeNull();
+    const note = ticket().querySelector<HTMLElement>('[data-testid="venue-risk-size"]');
+    expect(note?.dataset.reason).toBeUndefined();
+    expect(note?.dataset.size).toBe('0.007');
+    expect(note?.dataset.loss).toBe('10.5896525');
+    expect(note?.textContent).toContain('Size 0.007 BTC, worked out from a loss of 12 USDC at a stop of 89,000 USDC');
+    expect(preview).not.toHaveBeenCalled();
   });
 });
