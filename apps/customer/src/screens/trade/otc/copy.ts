@@ -10,6 +10,7 @@ const messages = {
   'Sign in reason': 'Quotes belong to your account, so the desk needs to know who is asking.',
   'Log in': 'Log in',
   'Try again': 'Try again',
+  Close: 'Close',
 
   // Board of requests (CB-otc-02)
   'Your requests': 'Your requests',
