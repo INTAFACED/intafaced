@@ -11,6 +11,11 @@
   font-size: var(--lit-type-micro-size);
   white-space: nowrap;
 }
+/* A two-word header (Unrealised result, Liquidation price) may break at its space when the panel is narrow, so a
+   position's close controls stay in view at a computer's size (issue 12236). Over the desk's one-line cells rule. */
+.pd-blotter .lt-table-scroll .lt-table thead th {
+  white-space: normal;
+}
 .pd-blotter .lt-table thead th[aria-sort='ascending'] .lt-sort,
 .pd-blotter .lt-table thead th[aria-sort='descending'] .lt-sort {
   color: var(--lit-text-1);
@@ -89,6 +94,13 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem;
+}
+
+/* A position's close percent sits over its Close key, so the actions column is no wider than its widest key and the
+   Close key shows with nothing scrolled at a computer's size (issue 12236). */
+.pd-blotter [data-testid='venue-positions'] [data-testid='venue-close'] {
+  flex-direction: column;
+  align-items: flex-start;
 }
 
 /* An empty list: one icon, one sentence and one small key, centred in the tab. */
