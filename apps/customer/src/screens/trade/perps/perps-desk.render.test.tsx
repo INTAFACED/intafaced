@@ -40,8 +40,8 @@ vi.mock('../../../features/trade/risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../../features/trade/risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
 }));
-vi.mock('../../../features/protocol/wallet/use-polled', () => ({
-  usePolled: (_fn: unknown, key: string) => {
+vi.mock('../../../features/trade/venue/shared-read', () => ({
+  useVenueRead: (_fn: unknown, key: string) => {
     if (key === 'venue-markets')
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.markets }, failure: null, reload: vi.fn() };
     if (key === 'venue-gated-list')
@@ -339,6 +339,71 @@ describe('/trade/perps, the new perp desk', () => {
     expect(frame.style.gridTemplateColumns).toBe(before);
   });
 
+  it('heads each panel with a search field showing its market and a ⋮ menu (#12038)', () => {
+    render(perps());
+    const heads = () => [...host.querySelectorAll('[data-testid^="perps-"] > .pd-panel-head')];
+    expect(heads()).toHaveLength(4);
+    for (const head of heads()) {
+      const field = head.querySelector<HTMLInputElement>('input[type="text"]');
+      expect(field?.value).toBe('BTC-PERP');
+      expect(labelOf(field!)).toBe('Search markets');
+      expect(head.querySelector('[data-part="before"] svg')).not.toBeNull();
+      const more = head.querySelector('button[aria-haspopup="menu"]');
+      expect(more?.getAttribute('aria-label')).toBe('Panel menu');
+      expect(more?.querySelector('svg')).not.toBeNull();
+    }
+    // A market typed in one panel's field, any case, and chosen with Enter: every linked panel follows it.
+    const field = heads()[1]!.querySelector<HTMLInputElement>('input')!;
+    const type = (value: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    act(() => field.dispatchEvent(new FocusEvent('focus')));
+    type('eth');
+    act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    for (const head of heads()) expect(head.querySelector('input')!.value).toBe('ETH-PERP');
+    expect(host.querySelector('[data-testid="perps-ticket"]')!.textContent).toContain('ETH');
+    expect(new URLSearchParams(location.search).get('symbol')).toBe('ETH-PERP');
+    // A name no market has leaves the market as it was, and Escape puts the field back.
+    type('NOPE');
+    act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    for (const head of heads()) expect(head.querySelector('input')!.value).toBe('ETH-PERP');
+    // The menu's one action puts every border back where it started.
+    const frame = host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
+    const start = frame.style.gridTemplateColumns;
+    const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
+    act(() => border.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
+    expect(frame.style.gridTemplateColumns).not.toBe(start);
+    act(() => heads()[0]!.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click());
+    const reset = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === 'Put the borders back');
+    expect(reset?.closest('[data-palette="lime-a"]')).not.toBeNull();
+    act(() => reset!.click());
+    expect(frame.style.gridTemplateColumns).toBe(start);
+  });
+
+  it('fits the window: its height leaves out the space the page keeps below the frame, so the page never scrolls', () => {
+    // At 1440×900 the frame starts 126px down and the desk template keeps its 24px gutter under it, inside the app's main.
+    const TOP = 126;
+    const GUTTER = 24;
+    const box = (top: number, bottom: number) =>
+      ({ top, bottom, left: 0, right: 1440, width: 1440, height: bottom - top, x: 0, y: top }) as DOMRect;
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.tagName === 'MAIN') return box(0, 900 + GUTTER);
+      if (this.querySelector(':scope > [data-testid="perps-frame"]')) return box(TOP, 900);
+      return box(0, 0);
+    });
+    render(<main>{perps()}</main>);
+    const room = host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!.parentElement!;
+    // The room's height is the window less where it starts and less what the page keeps below it.
+    expect(room.style.getPropertyValue('--pd-top')).toBe(`${TOP}px`);
+    expect(room.style.getPropertyValue('--pd-below')).toBe(`${GUTTER}px`);
+    const css = readFileSync(join(process.cwd(), 'src/screens/trade/perps/perps.css'), 'utf8');
+    expect(css).toMatch(/block-size: calc\(100dvh - var\(--pd-top, 0rem\) - var\(--pd-below, 0rem\)\);/);
+    rect.mockRestore();
+  });
+
   it('keeps Lime A on every dialog and popover opened from the desk', () => {
     render(perps());
     const opened = new Map<Element, boolean>();
@@ -391,6 +456,25 @@ describe('/trade/perps, the new perp desk', () => {
     expect(host.querySelector('a[href^="/login"]')?.getAttribute('href')).toBe('/login?redirect=%2Ftrade%2Fperps');
     // No house desk: neither the venue ticket nor today's own-book desk.
     expect(host.querySelector('[data-testid="venue-ticket"], [data-screen="futures"]')).toBeNull();
+  });
+
+  // The market chosen in Markets is the page's address, so a reload reopens it.
+  it('keeps the market chosen in Markets in the address, and a reload reopens it', () => {
+    history.replaceState(null, '', '/trade/perps?symbol=ETH-PERP');
+    const atAddress = () => <PerpsScreen path={location.pathname} search={location.search} params={{}} />;
+    const ticketMarket = () => host.querySelector<HTMLInputElement>('[data-testid="perps-ticket"] .pd-panel-search input')?.value;
+    render(atAddress());
+    expect(ticketMarket()).toBe('ETH-PERP');
+    const tile = host.querySelector<HTMLButtonElement>('[data-testid="venue-contract-list"] button[aria-label^="BTC-PERP "]')!;
+    act(() => tile.click());
+    expect(ticketMarket()).toBe('BTC-PERP');
+    expect(host.querySelector<HTMLInputElement>('[data-testid="perps-chart"] .pd-panel-search input')?.value).toBe('BTC-PERP');
+    expect(location.pathname + location.search).toBe('/trade/perps?symbol=BTC-PERP');
+    // A reload: the desk drawn afresh from the address.
+    act(() => root!.unmount());
+    root = null;
+    render(atAddress());
+    expect(ticketMarket()).toBe('BTC-PERP');
   });
 
   it('is hidden from the beta build and from every menu', () => {

@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { TextField } from '@intafaced/ui/lit/templates';
 import { displayAmount, formatAmount, parseAmount } from '../../../shared/money';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
   draftId,
   keys,
@@ -534,7 +534,7 @@ function Settlements({ owner, test }: { owner: string; test: boolean }) {
   const shown = useBalance();
   const venue = useVenueApi();
   const since = useMemo(() => new Date(Date.now() - SETTLEMENTS_WINDOW_MS).toISOString(), []);
-  const read = usePolled((signal) => venue.settlements(owner, since, signal), `settlements:${owner}`, VENUE_POLL_MS);
+  const read = useVenueRead((signal) => venue.settlements(owner, since, signal), `settlements:${owner}`, VENUE_POLL_MS);
   const rows: VenueSettlement[] = read.data?.value ?? [];
   if (rows.length === 0) return null;
   return (

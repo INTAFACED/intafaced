@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { parseAmount } from '../../../shared/money';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
   SPOT_CONDITIONAL_KINDS,
   type SpotConditionalKind,
@@ -79,7 +79,7 @@ function ConditionalForm({ market, owner, venueName }: { market: VenueMarket; ow
   const counter = useRef(0);
   // One client id per drafted order: a second press of Place is the same order, never a second one.
   const [clientId, setClientId] = useState(() => spotClientId(Date.now(), 0));
-  const list = usePolled((signal) => venue.spotOrders(owner, signal), `spot-orders:${owner}`, VENUE_POLL_MS);
+  const list = useVenueRead((signal) => venue.spotOrders(owner, signal), `spot-orders:${owner}`, VENUE_POLL_MS);
   const mine = (list.data?.orders ?? []).filter((o) => o.symbol === market.symbol);
   const engine = (market.triggerSources ?? []).includes('last') && (kind === 'stop_limit' || kind === 'stop_market') ? 'venue' : 'engine';
   const shown = SPOT_FIELDS[kind];
@@ -309,7 +309,7 @@ export function AgentPermission({ owner }: { owner: string }) {
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const sign = useSignPrepared(owner);
-  const agent = usePolled((signal) => venue.spotAgent(owner, signal), `spot-agent:${owner}`, VENUE_POLL_MS);
+  const agent = useVenueRead((signal) => venue.spotAgent(owner, signal), `spot-agent:${owner}`, VENUE_POLL_MS);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [accepted, setAccepted] = useState(false);
   const busy = useRef(false);

@@ -1,9 +1,10 @@
+import { useVenueRead } from './shared-read';
 import { createContext, useCallback, useContext, useRef, type ReactNode } from 'react';
 import { EmailProofNotice } from '../../account';
 import { Button, Tag } from '@intafaced/ui/lit';
 import { Checkbox, Table, type Column } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
-import { WalletProvider, signWithSessionKey, usePolled, useWallet } from '../../protocol';
+import { WalletProvider, signWithSessionKey, useWallet } from '../../protocol';
 import {
   keys,
   walletTypedData,
@@ -169,15 +170,19 @@ const FILLS_WINDOW_MS = 7 * 24 * 3_600_000;
 export function useVenueAccount(owner: string | null, { positions = false }: { positions?: boolean } = {}) {
   const venue = useVenueApi();
   const since = useRef(new Date(Date.now() - FILLS_WINDOW_MS).toISOString()).current;
-  const balances = usePolled((signal) => (owner ? venue.balances(owner, signal) : Promise.resolve(null)), `b:${owner}`, VENUE_POLL_MS);
-  const openOrders = usePolled((signal) => (owner ? venue.openOrders(owner, signal) : Promise.resolve(null)), `o:${owner}`, VENUE_POLL_MS);
-  const fills = usePolled((signal) => (owner ? venue.fills(owner, since, signal) : Promise.resolve(null)), `f:${owner}`, VENUE_POLL_MS);
-  const held = usePolled(
+  const balances = useVenueRead((signal) => (owner ? venue.balances(owner, signal) : Promise.resolve(null)), `b:${owner}`, VENUE_POLL_MS);
+  const openOrders = useVenueRead(
+    (signal) => (owner ? venue.openOrders(owner, signal) : Promise.resolve(null)),
+    `o:${owner}`,
+    VENUE_POLL_MS,
+  );
+  const fills = useVenueRead((signal) => (owner ? venue.fills(owner, since, signal) : Promise.resolve(null)), `f:${owner}`, VENUE_POLL_MS);
+  const held = useVenueRead(
     (signal) => (owner && positions ? venue.positions(owner, signal) : Promise.resolve(null)),
     `p:${owner}:${positions}`,
     VENUE_POLL_MS,
   );
-  const approval = usePolled(
+  const approval = useVenueRead(
     (signal) => (owner ? venue.builderFeeApproval(owner, signal) : Promise.resolve(null)),
     `a:${owner}`,
     VENUE_POLL_MS,

@@ -4,7 +4,7 @@ import { limitTimeInForce, useDeskView } from './desk-view';
 import { KeyValue, TextField } from '@intafaced/ui/lit/templates';
 import { Button, Checkbox, Field, Segmented, Select, Switch } from '@intafaced/ui/lit';
 import { displayAmount, parseAmount } from '../../../shared/money';
-import { usePolled } from '../../../features/protocol/wallet/use-polled';
+import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import {
   canonicalDecimal,
   draftId,
@@ -50,7 +50,7 @@ import { DailyLossConfirm, DeskDailyLoss, DailyLossRefused } from '../../../feat
 import { advisoryReached, counted, useDailyLoss } from '../../../features/trade/risk/daily-loss-source';
 import { venueRiskCopy } from './venue-risk-copy';
 import { bpsToPercent, clampToBand, planSplitOrders, projectedVenueTier, roomLeft, takenAssets } from './venue-risk-logic';
-import { canonical, protectionClientId } from './venue-protect-logic';
+import { canonical, exitSource, protectionClientId } from './venue-protect-logic';
 import type { RoutePreview } from '../../../features/trade/venue-api';
 
 /** Resting order types the futures desk names; any the venue does not list is shown with its refusal and sends nothing. */
@@ -113,7 +113,7 @@ export function Ticket({
   const r = venueRiskCopy.useCopy().t;
   const signPrepared = useSignPrepared(owner);
   const exitSigner = useExitSigner(owner);
-  const best = usePolled((signal) => venue.bestPrices(market.symbol, signal), `best:${market.symbol}`, VENUE_POLL_MS);
+  const best = useVenueRead((signal) => venue.bestPrices(market.symbol, signal), `best:${market.symbol}`, VENUE_POLL_MS);
   const [problem, setProblem] = useState<string | null>(null);
   const [problemCode, setProblemCode] = useState<string | null>(null);
   const [bandRefusal, setBandRefusal] = useState<string | null>(null);
@@ -235,6 +235,10 @@ export function Ticket({
     if (!taken && marginAsset !== market.quoteAsset)
       return setProblem(t('Margin mismatch', { symbol: market.symbol, settle: market.quoteAsset, asset: marginAsset }));
     if (label.trim() !== '' && !ORDER_LABEL.test(label.trim())) return setProblem(t('Label bad'));
+    if (!reduceOnly && (takeProfit.trim() !== '' || stopLoss.trim() !== '') && exitSource(market.triggerSources) === null) {
+      setProblemCode('trade.trigger_source_unset');
+      return setProblem(r('Exits not rested', { venue: status.venue.displayName, symbol: market.symbol }));
+    }
     if (!size.trim()) return setProblem(v('Enter amount'));
     // A blank worst price goes at the bound, from this fresh read when the poll has not answered; the review names it.
     // A market order's worst price on the wrong side of the best price it meets cannot fill: refused before it is sent.
@@ -445,8 +449,8 @@ export function Ticket({
   async function attach(entry: OrderIntent, filledRaw: string) {
     const legs = (
       [
-        ['take_profit', takeProfit.trim()],
         ['stop_loss', stopLoss.trim()],
+        ['take_profit', takeProfit.trim()],
       ] as const
     ).filter(([, price]) => price !== '');
     if (entry.reduceOnly || legs.length === 0) return;
@@ -464,7 +468,7 @@ export function Ticket({
         side: entry.side === 'buy' ? 'sell' : 'buy',
         quantity: filled,
         triggerPrice: canonical(price),
-        triggerSource: (market.triggerSources ?? []).includes('mark') ? 'mark' : (market.triggerSources?.[0] ?? 'mark'),
+        triggerSource: exitSource(market.triggerSources) ?? 'mark',
         clientOrderId: protectionClientId(Date.now(), counter.current++),
         attachTo: entry.clientOrderKey,
         signer: chosen.signer,
@@ -662,7 +666,10 @@ export function Ticket({
         inputMode="decimal"
         aria-label={p('Stop loss optional')}
         value={stopLoss}
-        onChange={setStopLoss}
+        onChange={(next) => {
+          setStopLoss(next);
+          clearChecks();
+        }}
       />
       <Checkbox checked={reduceOnly} onCheckedChange={setReduceOnly}>
         {p('Reduce-only')}

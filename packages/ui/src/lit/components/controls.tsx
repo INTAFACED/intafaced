@@ -54,7 +54,7 @@ export function Menu({
   active = false,
   size = 'md',
   tone = 'secondary',
-  inPlace = false,
+  container,
   testId,
 }: {
   label: React.ReactNode;
@@ -66,34 +66,23 @@ export function Menu({
   active?: boolean;
   /** sm: a dense desk control. */
   size?: 'sm' | 'md';
-  /** quiet: a key in a bar of keys (an icon trigger named by `triggerLabel`). */
+  /** quiet: a bare icon key in a panel's header row. */
   tone?: 'secondary' | 'quiet';
   /**
-   * Draw the list beside its trigger instead of at the end of the page, so it stays inside the part of the page that
-   * re-values the look (a desk's own palette, `[data-palette]`), as the kit's dialogs do.
+   * Where the list is drawn; absent, the page's body. A room that re-values the roles under its root (a palette scope)
+   * passes its root, so the list keeps the room's colours.
    */
-  inPlace?: boolean;
+  container?: React.RefObject<HTMLElement | null>;
   testId?: string;
 }) {
-  const holder = React.useRef<HTMLSpanElement>(null);
   return (
     <MenuPrimitive.Root>
       <MenuPrimitive.Trigger
-        render={
-          <Button
-            tone={tone}
-            size={size}
-            title={tone === 'quiet' ? triggerLabel : undefined}
-            aria-label={triggerLabel}
-            data-testid={testId}
-            data-active={active || undefined}
-          />
-        }
+        render={<Button tone={tone} size={size} aria-label={triggerLabel} data-testid={testId} data-active={active || undefined} />}
       >
         {label}
       </MenuPrimitive.Trigger>
-      {inPlace ? <span ref={holder} className="lt-menu-holder" /> : null}
-      <MenuPrimitive.Portal container={inPlace ? holder : undefined}>
+      <MenuPrimitive.Portal container={container}>
         <MenuPrimitive.Positioner side="bottom" sideOffset={8} align={align} className="lt-menu-layer">
           <MenuPrimitive.Popup className="lt-menu">
             {note ? (

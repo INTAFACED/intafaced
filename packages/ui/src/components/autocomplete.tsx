@@ -9,7 +9,7 @@
 import * as React from 'react';
 import { Autocomplete as AutocompletePrimitive } from '@base-ui/react/autocomplete';
 import { Search } from 'lucide-react';
-import { cn, popupMotion, popupSurface } from './cn.js';
+import { cn, controlRadius, popupMotion, popupSurface } from './cn.js';
 
 /** The popup lines up with the whole pill field, not the bare <input> inside it. */
 const AnchorContext = React.createContext<React.RefObject<HTMLDivElement | null> | null>(null);
@@ -29,7 +29,7 @@ export interface AutocompleteInputProps extends AutocompletePrimitive.Input.Prop
   hint?: React.ReactNode;
 }
 
-/** The 32 px pill field: `field` background, search icon, optional hint. */
+/** The 32 px search field: the redesign's 6 px box on `panel` inside a `line-strong` edge, search icon, optional hint. */
 export function AutocompleteInput({ className, hint, ...props }: AutocompleteInputProps) {
   const anchorRef = React.useContext(AnchorContext);
   return (
@@ -37,7 +37,9 @@ export function AutocompleteInput({ className, hint, ...props }: AutocompleteInp
       ref={anchorRef}
       data-slot="autocomplete-input"
       className={cn(
-        'flex h-8 w-60 items-center gap-2 rounded-pill bg-field px-3 text-sm transition-colors duration-(--if-t-fast) ease-if hover:bg-raised',
+        'flex h-8 w-60 items-center gap-2 border border-line-strong bg-panel px-3 text-sm',
+        controlRadius,
+        'transition-[border-color] duration-(--if-t-fast) ease-if hover:border-line-stronger has-[input:focus]:border-line-stronger',
         'has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus',
         className,
       )}

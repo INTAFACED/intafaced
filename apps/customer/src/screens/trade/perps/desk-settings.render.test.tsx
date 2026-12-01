@@ -2,7 +2,7 @@
 // The perp desk's settings key: its menu (Settings, Privacy mode, Keyboard shortcuts, Help), and the settings dialog's
 // Display page (accessible colours, privacy, sounds: the account's view record through this device's copy) and Orders
 // page (each market kind's default time in force: the account's desk settings record).
-import { act } from 'react';
+import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { currentPreferences, savePreferences } from '../../../shared/preferences';
@@ -24,12 +24,15 @@ function record(status: 'ready' | 'signed-out' = 'ready'): DeskSettingsRecord {
   };
 }
 
+/** The desk's layer the menu is drawn in, as PerpsFrame hands it over. */
+const layer = createRef<HTMLDivElement>();
+
 function draw(status: 'ready' | 'signed-out' = 'ready') {
   act(() =>
     root.render(
-      <div data-palette="lime-a" className="pd">
+      <div data-palette="lime-a" className="pd" ref={layer}>
         <DeskSettingsProvider value={record(status)}>
-          <DeskSettingsKey />
+          <DeskSettingsKey container={layer} />
         </DeskSettingsProvider>
       </div>,
     ),

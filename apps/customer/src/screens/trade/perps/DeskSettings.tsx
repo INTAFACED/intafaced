@@ -24,7 +24,8 @@ type Page = 'display' | 'orders';
  * it opens, a list of pages at the start and the chosen page beside it. Display and privacy live in the account's view
  * record (`ui.view`, kept in step by AccountViewSync); the order defaults in its desk settings (`trade.desk.settings`).
  */
-export function DeskSettingsKey() {
+/** `container`: the desk's own layer, so the menu keeps the desk's palette. */
+export function DeskSettingsKey({ container }: { container?: React.RefObject<HTMLElement | null> }) {
   const record = useDeskSettingsRecord();
   const { t } = perpsSettingsCopy.useCopy();
   const { hideBalances } = usePreferences();
@@ -36,7 +37,7 @@ export function DeskSettingsKey() {
         triggerLabel={t('Settings key')}
         tone="quiet"
         size="sm"
-        inPlace
+        container={container}
         testId="perps-settings-key"
         items={[
           {

@@ -4,7 +4,7 @@
  * Structure adapted from shadcn/ui (Base UI flavour) `navigation-menu.tsx`.
  * Source: https://github.com/shadcn-ui/ui/blob/30a58d4498f270af1c1e981a7d78a15cf5740841/apps/v4/registry/bases/base/ui/navigation-menu.tsx
  * Commit: 30a58d4498f270af1c1e981a7d78a15cf5740841 · Licence: MIT · Copied: 2026-10-13
- * Changed: cn-* placeholder classes replaced with INTAFACED token classes (UI-SPEC 2); hover and focus dropdown for the top bar with 56 px icon + title + description cards (UI-SPEC 3.1).
+ * Changed: cn-* placeholder classes replaced with INTAFACED token classes (UI-SPEC 2); hover and focus dropdown for the top bar with icon + title + description cards (UI-SPEC 3.1), in the new look's 44 px two-line menu rows (redesign, 1 Dec).
  */
 import * as React from 'react';
 import { NavigationMenu as NavigationMenuPrimitive } from '@base-ui/react/navigation-menu';
@@ -32,11 +32,11 @@ export function NavigationMenu({ className, children, ...props }: NavigationMenu
             data-slot="navigation-menu-popup"
             className={cn(
               popupSurface,
-              'relative h-(--popup-height) w-(--popup-width) origin-(--transform-origin) rounded-lg outline-none',
+              'relative h-(--popup-height) w-(--popup-width) origin-(--transform-origin) rounded-sm outline-none',
               'transition-[opacity,scale,width,height] duration-(--if-t-menu) ease-if data-starting-style:scale-98 data-starting-style:opacity-0 data-ending-style:scale-98 data-ending-style:opacity-0',
             )}
           >
-            <NavigationMenuPrimitive.Viewport className="relative size-full overflow-hidden rounded-lg" />
+            <NavigationMenuPrimitive.Viewport className="relative size-full overflow-hidden rounded-sm" />
           </NavigationMenuPrimitive.Popup>
         </NavigationMenuPrimitive.Positioner>
       </NavigationMenuPrimitive.Portal>
@@ -91,7 +91,7 @@ export function NavigationMenuContent({ className, ...props }: NavigationMenuPri
     <NavigationMenuPrimitive.Content
       data-slot="navigation-menu-content"
       className={cn(
-        'h-full w-80 p-2 transition-[opacity,translate] duration-(--if-t-menu) ease-if',
+        'h-full w-80 py-1.25 transition-[opacity,translate] duration-(--if-t-menu) ease-if',
         'data-starting-style:opacity-0 data-ending-style:opacity-0',
         'data-starting-style:data-[activation-direction=left]:-translate-x-6 data-starting-style:data-[activation-direction=right]:translate-x-6',
         'data-ending-style:data-[activation-direction=left]:translate-x-6 data-ending-style:data-[activation-direction=right]:-translate-x-6',
@@ -115,13 +115,13 @@ export interface NavigationMenuCardProps extends NavigationMenuPrimitive.Link.Pr
   description: string;
 }
 
-/** A dropdown row: 56 px, icon + title (`text-base` 500) + one-line description. */
+/** A dropdown row: the new look's two-line menu row, 44 px, icon + title (`text-sm` 500) + one-line description. */
 export function NavigationMenuCard({ icon, title, description, className, ...props }: NavigationMenuCardProps) {
   return (
     <NavigationMenuPrimitive.Link
       data-slot="navigation-menu-card"
       className={cn(
-        'flex h-14 w-full items-center gap-3 rounded-sm px-3 text-left text-fg no-underline outline-none transition-colors duration-(--if-t-fast) ease-if hover:bg-hover',
+        'flex min-h-11 w-full items-center gap-2.5 px-3 py-1.75 text-left text-fg no-underline outline-none transition-colors duration-(--if-t-fast) ease-if hover:bg-hover',
         focusRing,
         'focus-visible:-outline-offset-2',
         className,
@@ -131,8 +131,8 @@ export function NavigationMenuCard({ icon, title, description, className, ...pro
       <span aria-hidden="true" className="inline-flex size-5 shrink-0 items-center justify-center text-fg-2">
         {icon}
       </span>
-      <span className="flex min-w-0 flex-col">
-        <span className="truncate text-base font-medium">{title}</span>
+      <span className="flex min-w-0 flex-col gap-px">
+        <span className="truncate text-sm font-medium">{title}</span>
         <span className="truncate text-xs text-fg-2">{description}</span>
       </span>
     </NavigationMenuPrimitive.Link>
