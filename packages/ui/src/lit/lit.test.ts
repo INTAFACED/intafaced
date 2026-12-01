@@ -482,3 +482,30 @@ describe("Lime A: the new perp desk's palette, scoped to the desk (intafaced iss
       expect(scope, name).toMatch(new RegExp(`\\n {2}${name}: `));
   });
 });
+
+describe("the desk's Buy and Sell buttons (intafaced issue 12164)", () => {
+  const components = readFileSync(join(here, 'components/components.css'), 'utf8');
+  const rule = (tone: string) => {
+    const m = new RegExp(`\\.lit-button\\[data-tone='${tone}'\\] \\{([^}]*)\\}`).exec(components);
+    if (!m) throw new Error(`no desk button rule for ${tone}`);
+    const role = (prop: string) => {
+      const r = new RegExp(`(?:^|;|\\n)\\s*${prop}: var\\(--lit-([a-z0-9-]+)\\);`).exec(m[1]!);
+      if (!r) throw new Error(`${tone} ${prop} is not one role token`);
+      return r[1] as keyof typeof lit;
+    };
+    return { fill: role('background'), label: role('color') };
+  };
+  /** color-mix(in srgb, a p%, b) on two opaque hexes, as the hover draws it. */
+  const mix = (a: string, p: number, b: string) =>
+    '#' +
+    [1, 3, 5]
+      .map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * p + parseInt(b.slice(i, i + 2), 16) * (1 - p)))
+      .map((c) => c.toString(16).padStart(2, '0'))
+      .join('');
+
+  it.each(['up', 'down'])('dark: the %s label meets 4.5:1 on its fill and on its hover', (tone) => {
+    const { fill, label } = rule(tone);
+    expect(contrast(lit[label], lit[fill]), `${label} on ${fill}`).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(lit[label], mix(lit[fill], 0.88, lit['text-1'])), `${label} on hovered ${fill}`).toBeGreaterThanOrEqual(4.5);
+  });
+});
