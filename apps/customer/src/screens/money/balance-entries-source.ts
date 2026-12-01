@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useResource } from '../../shared/resource';
 import { useSession } from '../../features/session/session';
 import { classifyFailure } from '../../data/poll';
 import { BALANCE_ENTRIES_PAGE, type BalanceEntriesPage, type BalanceEntryRow } from './balance-entries-model';
@@ -33,80 +34,97 @@ export type BalanceEntriesState =
  */
 export function useBalanceEntries(assetId: string, accountId: string | null): BalanceEntriesState {
   const { api, userId } = useSession();
-  const [state, setState] = useState<BalanceEntriesState>({ status: 'loading' });
-  const cursor = useRef<string | null>(null);
-  const busy = useRef(false);
-  const alive = useRef(0);
-  const loadMoreRef = useRef<() => void>(() => undefined);
-  const startRef = useRef<() => void>(() => undefined);
+  const ask = (next: string | null) =>
+    api.call(BANK_PORTFOLIO_BALANCE_ENTRIES, {
+      assetId,
+      limit: BALANCE_ENTRIES_PAGE,
+      ...(accountId ? { accountId } : {}),
+      ...(next ? { cursor: next } : {}),
+    });
+  const first = useResource(() => ask(null), `balance-entries:${userId}:${assetId}:${accountId ?? ''}`);
+  const page = first.resource.status === 'ready' ? first.resource.data : null;
+  // Later pages belong to the first page they follow: another coin, account or person, or a new start, drops them.
+  const [more, setMore] = useState<More | null>(null);
+  const following = useRef(page);
+  following.current = page;
+  const busy = useRef<BalanceEntriesPage | null>(null);
 
-  const load = useCallback(
-    async (next: string | null, token: number) => {
-      const result = await api.call(BANK_PORTFOLIO_BALANCE_ENTRIES, {
-        assetId,
-        limit: BALANCE_ENTRIES_PAGE,
-        ...(accountId ? { accountId } : {}),
-        ...(next ? { cursor: next } : {}),
-      });
-      if (token !== alive.current) return;
-      busy.current = false;
+  if (first.resource.status === 'loading') return { status: 'loading' };
+  if (first.resource.status === 'failed') {
+    const result = first.resource.failure;
+    const failure = classifyFailure(result);
+    return failure.kind === 'refused'
+      ? { status: 'refused', code: failure.code, detail: failure.code === MISMATCH ? gapSentence(result.message) : null }
+      : { status: 'error', retry: first.reload };
+  }
+  const base = page!;
+  const shown = more?.after === base ? more : opened(base);
+  if (shown.refused) return { status: 'refused', ...shown.refused };
+
+  const loadMore = () => {
+    if (busy.current === base || shown.cursor === null) return;
+    busy.current = base;
+    setMore({ ...shown, loadingMore: true, moreFailed: false });
+    void ask(shown.cursor).then((result) => {
+      if (following.current !== base) return;
+      busy.current = null;
       if (result.ok) {
-        cursor.current = result.data.nextCursor;
-        setState((prev) => {
-          const seen = new Set(
-            prev.status === 'ready' && next ? prev.rows.map((r) => `${r.accountId}:${r.txId}:${r.entryId ?? r.direction + r.amount}`) : [],
-          );
-          const fresh = result.data.entries.filter((r) => !seen.has(`${r.accountId}:${r.txId}:${r.entryId ?? r.direction + r.amount}`));
+        setMore((prev) => {
+          const held = prev?.after === base ? prev : opened(base);
+          const seen = new Set(held.rows.map(rowKey));
+          const fresh = result.data.entries.filter((r) => !seen.has(rowKey(r)));
           return {
-            status: 'ready',
-            rows: prev.status === 'ready' && next ? [...prev.rows, ...fresh] : fresh,
+            after: base,
+            rows: [...held.rows, ...fresh],
+            cursor: result.data.nextCursor,
             check: result.data.sumCheck,
-            hasMore: result.data.nextCursor !== null,
             loadingMore: false,
             moreFailed: false,
-            loadMore: () => loadMoreRef.current(),
+            refused: null,
           };
         });
         return;
       }
       const failure = classifyFailure(result);
       const sumCheckFailed = failure.kind === 'refused' && failure.code === MISMATCH;
-      if (next && !sumCheckFailed) {
-        setState((prev) => (prev.status === 'ready' ? { ...prev, loadingMore: false, moreFailed: true } : prev));
-        return;
-      }
-      setState(
-        failure.kind === 'refused'
-          ? { status: 'refused', code: failure.code, detail: failure.code === MISMATCH ? gapSentence(result.message) : null }
-          : { status: 'error', retry: () => startRef.current() },
-      );
-    },
-    [api, assetId, accountId],
-  );
+      setMore((prev) => {
+        const held = prev?.after === base ? prev : opened(base);
+        if (!sumCheckFailed) return { ...held, loadingMore: false, moreFailed: true };
+        return { ...held, loadingMore: false, refused: { code: MISMATCH, detail: gapSentence(result.message) } };
+      });
+    });
+  };
 
-  const loadMore = useCallback(() => {
-    if (busy.current || cursor.current === null) return;
-    busy.current = true;
-    setState((prev) => (prev.status === 'ready' ? { ...prev, loadingMore: true, moreFailed: false } : prev));
-    void load(cursor.current, alive.current);
-  }, [load]);
-  loadMoreRef.current = loadMore;
-
-  const start = useCallback(() => {
-    alive.current += 1;
-    cursor.current = null;
-    busy.current = true;
-    setState({ status: 'loading' });
-    void load(null, alive.current);
-  }, [load]);
-  startRef.current = start;
-
-  useEffect(() => {
-    start();
-    return () => {
-      alive.current += 1;
-    };
-  }, [start, userId]);
-
-  return state;
+  return {
+    status: 'ready',
+    rows: shown.rows,
+    check: shown.check,
+    hasMore: shown.cursor !== null,
+    loadingMore: shown.loadingMore,
+    moreFailed: shown.moreFailed,
+    loadMore,
+  };
 }
+
+/** What the list shows after its first page: the rows so far, where the next page starts, and how the last ask went. */
+type More = {
+  after: BalanceEntriesPage;
+  rows: BalanceEntryRow[];
+  cursor: string | null;
+  check: BalanceEntriesPage['sumCheck'];
+  loadingMore: boolean;
+  moreFailed: boolean;
+  refused: { code: string; detail: string | null } | null;
+};
+
+const rowKey = (r: BalanceEntryRow) => `${r.accountId}:${r.txId}:${r.entryId ?? r.direction + r.amount}`;
+
+const opened = (page: BalanceEntriesPage): More => ({
+  after: page,
+  rows: page.entries,
+  cursor: page.nextCursor,
+  check: page.sumCheck,
+  loadingMore: false,
+  moreFailed: false,
+  refused: null,
+});

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { held, useResource } from '../../shared/resource';
 import { classifyRefusal } from '../../data/refusal-codes';
 import { useSession } from '../../features/session/session';
 import { defineCopy } from '../../shared/i18n';
@@ -23,23 +23,15 @@ type Notice = ProcedureOutput<typeof BANK_DORMANCY_NOTICES>[number];
 export function DormancyNotice() {
   const { api, userId } = useSession();
   const { t } = dormancyCopy.useCopy();
-  const [notice, setNotice] = useState<Notice | null>(null);
-  const [refused, setRefused] = useState<string | null>(null);
-  useEffect(() => {
-    if (!userId) return;
-    let live = true;
-    void api.call(BANK_DORMANCY_NOTICES, undefined).then((result) => {
-      if (!live) return;
-      // No rule published is no notice to give. A person not yet verified is told so by the page itself, so a bank that
-      // will not read them notices is not a failed read. Any other refusal is shown, never dropped.
-      if (result.ok) setNotice(result.data[0] ?? null);
-      else if (result.code !== 'bank.dormancy_rule_unset' && classifyRefusal(result.code) !== 'verify')
-        setRefused(result.code ?? result.message);
-    });
-    return () => {
-      live = false;
-    };
-  }, [api, userId]);
+  const read = useResource(() => (userId ? api.call(BANK_DORMANCY_NOTICES, undefined) : held<never>()), `dormancy-notices:${userId}`);
+  const notice: Notice | null = read.resource.status === 'ready' ? (read.resource.data[0] ?? null) : null;
+  // No rule published is no notice to give. A person not yet verified is told so by the page itself, so a bank that
+  // will not read them notices is not a failed read. Any other refusal is shown, never dropped.
+  const failure = read.resource.status === 'failed' ? read.resource.failure : null;
+  const refused =
+    failure && failure.code !== 'bank.dormancy_rule_unset' && classifyRefusal(failure.code) !== 'verify'
+      ? (failure.code ?? failure.message)
+      : null;
   if (refused)
     return (
       <p role="status" className="lt-muted" data-testid="dormancy-notice" data-state="unread" data-code={refused}>
