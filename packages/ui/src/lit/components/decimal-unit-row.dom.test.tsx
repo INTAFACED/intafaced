@@ -3,8 +3,8 @@
  * A DecimalInput's unit stays on its box's line in a narrow column. Every field box fills its row (inline-size: 100%),
  * so a box whose flex basis is that width always pushes its unit ("BTC") under it. The decimal box starts instead from
  * a readable width, the same as its floor, so its unit fits beside it; the row still wraps, so in a column too narrow
- * for the steppers and keys as well they go to the next line, and the box never shrinks below that floor. The document
- * has no layout, so the check reads what the kit's own stylesheet resolves for the row and its box.
+ * for the steppers and keys as well they go to the next line. The floor never exceeds the row, so large text stays
+ * inside its column. The document has no layout, so the check reads what the kit's own stylesheet resolves for the row and its box.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -58,7 +58,7 @@ describe('DecimalInput with a unit in a narrow column', () => {
     expect(style.flexWrap).toBe('wrap');
     const box = getComputedStyle(input);
     expect(box.flexBasis).toBe('6rem');
-    expect(box.minInlineSize || box.minWidth).toBe('6rem');
+    expect((box.minInlineSize || box.minWidth).replace(/\s/g, '')).toBe('min(6rem,100%)');
     expect(box.flexGrow).toBe('1');
   });
 

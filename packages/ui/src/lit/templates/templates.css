@@ -3240,10 +3240,11 @@ button.lt-tab:focus-visible {
 }
 
 /* A decimal field's box starts from a readable width, not its full row, so its unit stays beside it; in a column too
-   narrow for the steppers and keys as well, they go to the next line and the box grows to fill its own. */
+   narrow for the steppers and keys as well, they go to the next line and the box grows to fill its own. It never
+   grows past its row, so at large text sizes it stays inside a narrow column. */
 .lt-field .lt-field-row-decimal input {
   flex: 1 1 6rem;
-  min-inline-size: 6rem;
+  min-inline-size: min(6rem, 100%);
 }
 
 .lt-field-unit {
