@@ -7,7 +7,7 @@ import { useValueText } from './display-unit';
 import { VALUE_REFUSAL } from './pnl/ValueOverTime';
 import { Shown } from './money-parts';
 import { CHANGE_RANGES, useHoldingsChange, type BankHoldingsChange, type ChangeRangeKey } from './holdings-change-source';
-import { stamp } from './time';
+import { stamp } from '../../../shared/time';
 import { usePreferences } from '../../../shared/preferences';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;

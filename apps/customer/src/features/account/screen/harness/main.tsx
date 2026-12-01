@@ -1,7 +1,7 @@
 // Test harness only. Mounts the Account screen with the real theme and providers but without the app shell,
 // signed in as a labelled fake user. Every API call is answered by the Playwright test (no service is contacted).
 import '../../../../shared/styles.css';
-import '../../../public/public.css';
+import '../../../../app/public-styles';
 import '../../../../app/redesign.css';
 import '../../../../app/shell.css';
 import './harness-tokens.css';

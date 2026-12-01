@@ -37,7 +37,7 @@ import { EligibilityStatement } from '../money';
 import { accountScreenCopy } from './screen/copy';
 import { useIdentity } from '../../screens/pay/identity-state';
 import { featureById } from '../../app/feature-registry';
-import { stamp } from '../money';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import {
   IDENTITY_SUB_ACCOUNTS_CREATE,

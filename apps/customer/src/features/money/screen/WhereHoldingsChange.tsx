@@ -13,7 +13,7 @@ import { CHANGE_RANGES, type ChangeRangeKey } from './holdings-change-source';
 import { Shown } from './money-parts';
 import { READ_EVERY_MS } from './standing-data';
 import { dollars } from './StandingTotal';
-import { stamp } from './time';
+import { stamp } from '../../../shared/time';
 import { venueHoldingsChange, type VenueHoldingsChange } from './where-holdings-change';
 import { whereCopy } from './where-it-sits-copy';
 

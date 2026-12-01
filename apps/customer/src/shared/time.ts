@@ -1,4 +1,4 @@
-import type { Preferences } from '../../../shared/preferences';
+import type { Preferences } from './preferences';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 type Zone = Preferences['timeZone'];

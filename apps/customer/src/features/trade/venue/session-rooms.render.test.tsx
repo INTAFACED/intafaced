@@ -131,7 +131,7 @@ vi.mock('../../session/session', () => ({ useSession: () => ({ userId: USER, api
 import { freshKey } from '../../protocol';
 import { VenueOrdersRoom } from '../orders/VenueOrders';
 import { VenueRisk } from '../risk/VenueRisk';
-import { OrdersPanel } from '../../money';
+import { loadOrdersPanel } from '../../money';
 
 const STATUS = {
   enabled: true,
@@ -212,6 +212,7 @@ async function refusedNamingTheSession() {
   expect(document.body.querySelector('[data-testid="venue-session-start"]')).not.toBeNull();
 }
 
+const OrdersPanel = await loadOrdersPanel();
 const rooms = [
   {
     room: 'the orders room (open orders)',

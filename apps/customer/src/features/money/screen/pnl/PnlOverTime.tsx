@@ -21,7 +21,7 @@ import {
 } from '../pnl-time-model';
 import { Amount, ErrorNote, Pressed } from './parts';
 import { INTERVAL_COPY, RangePicker, TimeLine, go } from './time-line';
-import { stamp } from '../time';
+import { stamp } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;

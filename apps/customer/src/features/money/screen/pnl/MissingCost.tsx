@@ -4,7 +4,7 @@ import { moneyCopy } from '../copy';
 import { fmtAmount, refusalCopy } from '../deps';
 import { lotsMissingCost, type LotBook, type LotBookLot, type MissingBasis } from '../pnl-model';
 import type { BasisOutcome } from '../pnl-source';
-import { dayIn, stamp } from '../time';
+import { dayIn, stamp } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
 import { Amount } from './parts';
 

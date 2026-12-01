@@ -14,7 +14,7 @@ import {
   useVenueApi,
   word,
   type ActionResult,
-} from '../../trade/venue/VenueKit';
+} from '../../trade';
 import { draftId, keys, type VenueOrder } from '../../trade';
 import { venueCopy } from '../../trade';
 import { DeskSessionLine, DeskSessionProvider } from '../../trade';

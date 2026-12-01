@@ -5,7 +5,7 @@ import { useSession } from '../../features/session/session';
 import { resolveHandle } from '../../data/identity';
 import { fmtAmount } from '../../data';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../features/money/screen/time';
+import { stamp } from '../../shared/time';
 import { cleanAmount, cleanNote, createPersonalPayApi, NOTE_MAX, confirmWithStepUp, personSendStepUp } from './deps';
 import {
   createRequestsApi,

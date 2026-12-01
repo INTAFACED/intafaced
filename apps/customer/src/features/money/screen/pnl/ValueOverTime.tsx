@@ -6,7 +6,7 @@ import { useValueOverTime } from '../pnl-source';
 import { offsetMinutes, rangeFromQuery, rangeKey, resolveRange } from '../pnl-time-model';
 import { Amount, ErrorNote } from './parts';
 import { INTERVAL_COPY, RangePicker, TimeLine } from './time-line';
-import { stamp } from '../time';
+import { stamp } from '../../../../shared/time';
 import {
   BANK_VALUE_HISTORY_TOO_LARGE,
   BANK_VALUE_HISTORY_UNAVAILABLE,

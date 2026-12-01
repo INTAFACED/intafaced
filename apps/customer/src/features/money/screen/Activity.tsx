@@ -73,7 +73,7 @@ import { StatementPanel } from './StatementPanel';
 import { PeriodTotals } from './PeriodTotals';
 import { DormancyNotice } from './DormancyNotice';
 import { TaxEffects } from './TaxEffects';
-import { stamp } from './time';
+import { stamp } from '../../../shared/time';
 import { currentPreferences, usePreferences } from '../../../shared/preferences';
 import { useVenueMode } from '../../trade';
 import { SourceActivity } from './SourceActivity';

@@ -4,7 +4,7 @@ import { TimeLine as KitTimeLine, type TimePoint } from '@intafaced/ui/lit/templ
 import { moneyCopy } from '../copy';
 import { fmtUsd, navigate } from '../deps';
 import { PNL_RANGES, dayOf, lineChart, rangeFromQuery, rangeSearch, type LinePoint, type PnlRange } from '../pnl-time-model';
-import { stamp } from '../time';
+import { stamp } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
 import { Amount, Pressed } from './parts';
 

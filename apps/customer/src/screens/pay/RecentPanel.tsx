@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../features/money/screen/time';
+import { stamp } from '../../shared/time';
 import { Button, EmptyState, HIDDEN_MASK, StatusNote } from '@intafaced/ui/lit';
 import { RefusalBox, Skeleton, StatusChip } from '@intafaced/ui/lit/templates';
 import {

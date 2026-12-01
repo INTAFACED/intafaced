@@ -8,7 +8,7 @@ import { Button, EmptyState } from '@intafaced/ui/lit';
 import { KeyValue, RecordListTemplate, RefusalBox, Skeleton, type KeyValueRow, type RoomState } from '@intafaced/ui/lit/templates';
 import { createActivityFeed, fmtAmount, refusalCopy } from '../../data';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../features/money/screen/time';
+import { stamp } from '../../shared/time';
 import { useSession } from '../../features/session/session';
 import { fetchHeldSend, type HeldSend } from '../../features/pay/held-send';
 import { fetchSentSend, SENT_NOT_FOUND, type SentSend } from '../../features/pay/sent-send';

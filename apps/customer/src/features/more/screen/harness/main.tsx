@@ -1,6 +1,6 @@
 // Test harness only. Mounts the More screen with the real theme and providers but without the app shell. No API is used.
 import '../../../../shared/styles.css';
-import '../../../public/public.css';
+import '../../../../app/public-styles';
 import '../../../../app/redesign.css';
 import '../../../../app/shell.css';
 import '../../../../app/lit-look-styles';

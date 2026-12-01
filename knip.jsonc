@@ -62,6 +62,8 @@
         "**/harness/main.tsx",
         "src/main.tsx",
         "tests/real-app/fail-fast-once.mjs",
+        // pay.browser.pw.mjs starts it in the page by its URL (`/src/features/pay/PayRoutes.tsx`).
+        "src/features/pay/PayRoutes.tsx",
       ],
       "project": ["**/*.{ts,tsx,mjs,js,cjs}"],
     },

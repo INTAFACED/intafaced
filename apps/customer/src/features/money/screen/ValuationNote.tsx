@@ -2,7 +2,7 @@ import { AssetIcon } from '@intafaced/ui/lit';
 import { moneyCopy } from './copy';
 import type { MoneyView } from './portfolio-source';
 import { fmtCoinPrice, marketName } from './price-text';
-import { clockTime } from './time';
+import { clockTime } from '../../../shared/time';
 import type { Preferences } from '../../../shared/preferences';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;

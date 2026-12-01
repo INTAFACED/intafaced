@@ -51,7 +51,7 @@ import { PnlOverTimeCards } from './PnlOverTime';
 import { firstActivity } from '../pnl-time-model';
 import { ValueOverTimeCards } from './ValueOverTime';
 import { useMoneyPortfolio } from '../portfolio-source';
-import { stamp } from '../time';
+import { stamp } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;

@@ -24,7 +24,7 @@ import { allAdd, heldFor, spacesFor, type Held, type Spaces } from './held-break
 import { setAsideLabel, setAsideWhat } from './set-aside';
 import { InfoTip } from './InfoTip';
 import { buyHref } from './links';
-import { clockTime } from './time';
+import { clockTime } from '../../../shared/time';
 import {
   SUMMARY_INTERVAL,
   useAssetBalances,

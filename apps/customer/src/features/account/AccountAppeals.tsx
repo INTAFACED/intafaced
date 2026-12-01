@@ -6,7 +6,7 @@ import { useResource } from '../../shared/resource';
 import { Button } from '@intafaced/ui/lit';
 import { Failure, Loading } from './kit-parts';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../money';
+import { stamp } from '../../shared/time';
 import { appealsCopy as copy } from './appeals-copy';
 import { IDENTITY_ACCOUNT_APPEAL_MINE, IDENTITY_ACCOUNT_APPEAL_SUBMIT } from '@intafaced/contracts/identity-account-appeal-procedures';
 

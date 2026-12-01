@@ -17,7 +17,23 @@ export {
   type VenueVaultHoldings,
 } from './venue-api';
 export { bpsToPercent, rateShown } from './venue/fee-rates';
-export { useAsOfText, useOwner, useVenueApi, VenueFrame, FillsTable, OrdersTable } from './venue/VenueKit';
+export {
+  useAsOfText,
+  useOwner,
+  useVenueApi,
+  VenueFrame,
+  FillsTable,
+  OrdersTable,
+  OutcomeLine,
+  TestMark,
+  heldKeys,
+  readAllVenueOrders,
+  useVenueAccount,
+  useVenueActions,
+  word,
+  type ActionResult,
+} from './venue/VenueKit';
+export { WalletBar as PermissionsWalletBar } from './permissions/venue-parts';
 export { WalletBar } from './venue/WalletBar';
 export { VenueFrame as VoltVenueFrame, WalletBar as VoltWalletBar } from './venue/volt/VoltVenue';
 export { venueCopy } from './venue/venue-copy';

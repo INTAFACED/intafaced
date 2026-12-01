@@ -8,13 +8,13 @@ import { usePolled } from '../../protocol';
 import { createExplorerApi } from '../../protocol';
 import { createVenueAccountApi } from '../../protocol';
 import { venueConvertApi } from '../../trade';
-import { WalletBar, readAllVenueOrders, useAsOfText, useOwner, useVenueApi } from '../../trade/venue/VenueKit';
+import { WalletBar, readAllVenueOrders, useAsOfText, useOwner, useVenueApi } from '../../trade';
 import type { VenueUp } from '../../trade';
 import { currentPreferences, usePreferences } from '../../../shared/preferences';
 import { ActivityList, ActivityRow, Amount, AssetIcon, Button, StateBlock, Tag } from '@intafaced/ui/lit';
 import { coinHref, fmtAmount, isHiddenPath, refusalCopy, useActivity } from './deps';
 import { buyHref } from './links';
-import { stamp } from './time';
+import { stamp } from '../../../shared/time';
 import { hasFilters, type ActivityFilters } from './activity-filter';
 import {
   keepLine,

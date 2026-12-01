@@ -10,7 +10,7 @@ import { isHiddenPath } from '../../app/feature-registry';
 import { dec } from '../../data/decimal';
 import { fmtAmount, fmtPrice } from '../../data/format';
 import type { Preferences } from '../../shared/preferences';
-import { stamp } from '../../features/money/screen/time';
+import { stamp } from '../../shared/time';
 import type { notifyCopy } from './copy';
 import type { Notification } from './notify-api';
 

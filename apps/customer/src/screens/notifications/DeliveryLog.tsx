@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button, EmptyState } from '@intafaced/ui/lit';
 import { usePreferences } from '../../shared/preferences';
 import { useSession } from '../../features/session/session';
-import { stamp } from '../../features/money/screen/time';
+import { stamp } from '../../shared/time';
 import { centreCopy } from './centre-copy';
 import { notifyCopy } from './copy';
 import { TestFigureTag } from './InboxRow';

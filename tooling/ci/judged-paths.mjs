@@ -15,7 +15,11 @@ export const JUDGE_PATHS = [
   [/^tooling\/scripts\/owner-settings\.mjs$/, 'the owner settings the journeys read'],
   [/^tooling\/profiles\/test-owner-values\//, 'the TEST owner values'],
   // Product files the journey tests and look sweeps import: what they answer or match decides what a test observes.
-  [/^apps\/customer\/src\/screens\/[^/]+\/[^/]+\.fixtures\.mjs$/, 'the screen fixtures the look sweeps answer from'],
+  [
+    /^apps\/customer\/src\/(?:screens\/[^/]+|features\/[^/]+\/screen)\/[^/]+\.fixtures\.mjs$/,
+    'the screen fixtures the look sweeps answer from',
+  ],
+  [/^apps\/customer\/src\/data\/__fixtures__\/[^/]+\.fixtures\.mjs$/, 'the wire fixtures the screen fixtures re-export'],
   [
     /^apps\/customer\/src\/app\/(feature-registry|path-match|beta-volt)\.ts$/,
     'the feature registry, path matcher and beta switch the journeys import',

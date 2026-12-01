@@ -1,6 +1,6 @@
 import { Tag } from '@intafaced/ui/lit';
 import { fmtAmount } from './deps';
-import { stamp } from './time';
+import { stamp } from '../../../shared/time';
 import { copiedFeesCopy } from './copied-fees-copy';
 import { useMyCopyFees, type CopiedFillFees } from './copied-fees-source';
 import { usePreferences } from '../../../shared/preferences';

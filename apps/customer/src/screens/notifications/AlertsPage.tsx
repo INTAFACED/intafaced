@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { useSession } from '../../features/session/session';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../features/money/screen/time';
+import { stamp } from '../../shared/time';
 import { submitActive, submitCancel, submitCreate, submitDelete, submitEdit, submitWatchlist } from './alerts-actions';
 import { alertsCopy } from './alerts-copy';
 import {

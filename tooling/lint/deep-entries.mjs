@@ -16,7 +16,7 @@ const app = (f) => tsImport(`../../apps/customer/src/${f}`, import.meta.url);
 export async function deepEntries() {
   const { rooms } = await app('app/navigation.ts');
   const { tabSpecs } = await app('app/menus.ts');
-  const { allServices } = await app('screens/more/tiles.ts');
+  const { allServices } = await app('features/more/screen/tiles.ts');
   const out = new Set(['/']);
   const path = (href) => href.split(/[?#]/)[0];
   for (const mode of ['simple', 'pro'])

@@ -4,7 +4,7 @@ import { Amount, Button, Segmented, StateBlock } from '@intafaced/ui/lit';
 import { RecordListTemplate, Skeleton, type RoomState } from '@intafaced/ui/lit/templates';
 import { fmtAmount, navigate, refusalCopy } from './deps';
 import { moneyCopy } from './copy';
-import { stamp } from './time';
+import { stamp } from '../../../shared/time';
 import { usePreferences } from '../../../shared/preferences';
 import { assetFromPath, balanceEntriesHref, accountFromSearch, feeIsZero, signedOf, type BalanceEntryRow } from './balance-entries-model';
 import { useBalanceEntries } from './balance-entries-source';

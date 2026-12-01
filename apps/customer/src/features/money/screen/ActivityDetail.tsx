@@ -6,7 +6,7 @@ import { KeyValue, RecordListTemplate, Skeleton, type KeyValueRow, type RoomStat
 import { coinHref, fmtAmount, navigate, refusalCopy, useActivity, type ActivityItem } from './deps';
 import { moneyCopy } from './copy';
 import { ActivityNote } from './ActivityNote';
-import { stamp } from './time';
+import { stamp } from '../../../shared/time';
 import { titleOf } from './activity-view';
 import { DETAIL_MAX_PAGES, findGroup, idFromPath, sharedOrder } from './activity-detail';
 import { usePreferences } from '../../../shared/preferences';
