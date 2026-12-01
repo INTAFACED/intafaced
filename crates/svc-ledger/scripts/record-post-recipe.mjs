@@ -26,7 +26,10 @@
 // - `tests/fixtures/post-recipe-market.golden.jsonl`: the same for svc-market's purchases (`MARKET_RECIPES`), recorded for
 //   svc-market and for callers with no grant for them.
 // - `tests/fixtures/post-recipe-trade.golden.jsonl`: the same for svc-trade's builder fees, own-funds sweep, copy fee
-//   share, house-maker quotes, futures insurance top-up, futures payout, futures close legs and futures margin (`TRADE_RECIPES`), recorded for svc-trade and for callers with no grant for them.
+//   share, house-maker quotes, futures insurance top-up, futures payout and futures close legs (`TRADE_RECIPES`), recorded for svc-trade and for callers with no grant for them.
+// - `tests/fixtures/post-recipe-trade-2.golden.jsonl`: the same for svc-trade's futures margin (`TRADE_RECIPES_2`: a
+//   position's lock and top-ups, an order's hold, fill and release), kept apart so neither file's first line outgrows
+//   what one review reads.
 //
 // The door is `handleS2sPostRecipe` as the deleted service ran it up to `ledger.post` (read it in git history:
 // `git show 653924e16^:services/svc-ledger/src/s2s-http.ts`), over this package's own record, gate and recipes. Before
@@ -184,7 +187,7 @@ const CAMPAIGNS_RECIPES = [
 const P2P_RECIPES = ['escrowLock', 'escrowRelease', 'escrowRefund'];
 // svc-market's purchases, recorded below.
 const MARKET_RECIPES = ['marketPurchase', 'marketPurchaseHold', 'marketPurchaseRefund', 'marketPurchaseRelease'];
-// svc-trade's builder fees, own-funds sweep, copy fee share, house-maker quotes, futures insurance top-up, futures payout, close legs and margin, recorded below.
+// svc-trade's builder fees, own-funds sweep, copy fee share, house-maker quotes, futures insurance top-up, futures payout and close legs, recorded below.
 const TRADE_RECIPES = [
   'builderFeeEarn',
   'builderFeeReceive',
@@ -200,6 +203,9 @@ const TRADE_RECIPES = [
   'futuresRealizeProfit',
   'futuresRealizeLoss',
   'futuresMarginRelease',
+];
+// svc-trade's futures margin, recorded below in a file of its own.
+const TRADE_RECIPES_2 = [
   'futuresMarginLock',
   'futuresMarginAdd',
   'futuresOrderMarginHold',
@@ -231,6 +237,7 @@ const FROZEN = `${CRATE}tests/fixtures/post-recipe.golden.jsonl`;
         ...P2P_RECIPES,
         ...MARKET_RECIPES,
         ...TRADE_RECIPES,
+        ...TRADE_RECIPES_2,
       ].includes(body.recipe)
     ) {
       SUPERSEDED.push(body);
@@ -1514,6 +1521,25 @@ TRADE_BODIES.push(
   { recipe: 'futuresMarginRelease', input: LOSS },
   { recipe: 'futuresRealizeProfit', input: LOSS },
 );
+for (const [recipe, base] of [
+  ['futuresInsuranceTopup', TOPUP],
+
+  ['futuresRealizeProfit', PROFIT],
+  ['futuresRealizeLoss', LOSS],
+  ['futuresMarginRelease', MARGIN_RELEASE],
+  ['orderHold', ORDER_HOLD],
+  ['orderHoldRelease', ORDER_RELEASE],
+  ['marketMakerOrderHold', MM_HOLD],
+  ['marketMakerOrderHoldRelease', MM_RELEASE],
+  ['marketMakerMakerFill', MM_FILL],
+  ['builderFeeEarn', EARN],
+  ['builderFeeReceive', CLAIM],
+  ['ownFundsMove', MOVE],
+  ['feeShareBudgetFund', SHARE_FUND],
+  ['feeShareOwe', OWE_SHARE],
+]) {
+  fuzz(TRADE_BODIES, recipe, base);
+}
 // svc-trade's futures margin (`position-service.ts`, `matched-orders.ts`): a position's lock and top-ups, and an order's
 // hold, fill and release, on the uuids svc-trade derives.
 const FUT_ORDER = '4a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
@@ -1544,7 +1570,8 @@ FIELDS.futuresOrderMarginApply = {
   amount: SOME_AMOUNTS,
   fee: SOME_AMOUNTS,
 };
-TRADE_BODIES.push(
+const TRADE_BODIES_2 = [];
+TRADE_BODIES_2.push(
   // A top-up's first and zero sequence, the longest ids, and the largest amounts the book takes.
   { recipe: 'futuresMarginAdd', input: { ...MARGIN_ADD, sequence: 1 } },
   { recipe: 'futuresMarginAdd', input: { ...MARGIN_ADD, sequence: 0 } },
@@ -1563,30 +1590,15 @@ TRADE_BODIES.push(
   { recipe: 'futuresOrderMarginHold', input: FUT_RELEASE },
   { recipe: 'futuresOrderMarginRelease', input: FUT_HOLD },
   { recipe: 'futuresOrderMarginApply', input: FUT_HOLD },
-  { recipe: 'orderHold', input: FUT_HOLD },
 );
 for (const [recipe, base] of [
-  ['futuresInsuranceTopup', TOPUP],
   ['futuresMarginLock', MARGIN_LOCK],
   ['futuresMarginAdd', MARGIN_ADD],
   ['futuresOrderMarginHold', FUT_HOLD],
   ['futuresOrderMarginRelease', FUT_RELEASE],
   ['futuresOrderMarginApply', FUT_APPLY],
-  ['futuresRealizeProfit', PROFIT],
-  ['futuresRealizeLoss', LOSS],
-  ['futuresMarginRelease', MARGIN_RELEASE],
-  ['orderHold', ORDER_HOLD],
-  ['orderHoldRelease', ORDER_RELEASE],
-  ['marketMakerOrderHold', MM_HOLD],
-  ['marketMakerOrderHoldRelease', MM_RELEASE],
-  ['marketMakerMakerFill', MM_FILL],
-  ['builderFeeEarn', EARN],
-  ['builderFeeReceive', CLAIM],
-  ['ownFundsMove', MOVE],
-  ['feeShareBudgetFund', SHARE_FUND],
-  ['feeShareOwe', OWE_SHARE],
 ]) {
-  fuzz(TRADE_BODIES, recipe, base);
+  fuzz(TRADE_BODIES_2, recipe, base);
 }
 
 /** Each distinct body's answer for each caller; every recipe must book for the first caller at least once. */
@@ -1624,6 +1636,7 @@ const campaigns = recording(CAMPAIGNS_RECIPES, CAMPAIGNS_BODIES, CAMPAIGNS_CALLE
 const p2p = recording(P2P_RECIPES, P2P_BODIES, P2P_CALLERS);
 const market = recording(MARKET_RECIPES, MARKET_BODIES, MARKET_CALLERS);
 const trade = recording(TRADE_RECIPES, TRADE_BODIES, TRADE_CALLERS);
+const trade2 = recording(TRADE_RECIPES_2, TRADE_BODIES_2, TRADE_CALLERS);
 
 // ── The record's schemas, in the door's tree ───────────────────────────────────────────────────────────────────────
 
@@ -1839,6 +1852,7 @@ const outputs = [
   [`${CRATE}tests/fixtures/post-recipe-p2p.golden.jsonl`, p2p.text],
   [`${CRATE}tests/fixtures/post-recipe-market.golden.jsonl`, market.text],
   [`${CRATE}tests/fixtures/post-recipe-trade.golden.jsonl`, trade.text],
+  [`${CRATE}tests/fixtures/post-recipe-trade-2.golden.jsonl`, trade2.text],
 ];
 let stale = 0;
 for (const [file, text] of outputs) {
@@ -1854,6 +1868,6 @@ for (const [file, text] of outputs) {
   } else writeFileSync(file, text);
 }
 console.log(
-  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} svc-trade bodies (${trade.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
+  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} + ${trade2.cases} svc-trade bodies (${trade.posts} + ${trade2.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
 );
 if (stale) process.exit(1);
