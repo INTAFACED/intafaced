@@ -279,41 +279,84 @@ test(`${J} #3 sets a part take profit: the size it covers and the remainder show
 
 test(`${J} #4 attaches a take profit and a stop loss to an entry order: the entry opens, then they arm on the filled size`, async ({
   page,
+  stepPicture,
 }) => {
-  test.setTimeout(240_000);
+  test.setTimeout(300_000);
   const { owner } = await desk(page);
+  await setMark(MARK);
+  await ladderAt(MARK);
   const before = await positionOf(owner);
-  const sheet = await openLong(page, '0.5', async (ticket) => {
-    await ticket.getByRole('textbox', { name: 'Take profit (optional)' }).fill('3200');
-    await ticket.getByRole('textbox', { name: 'Stop loss (optional)' }).fill('2850');
-  });
-  // The entry opened first; then the person signs the two protections, attached to it, in their wallet.
+  const earlier = new Set((await openOrders(owner)).map((o) => o.venueOrderId));
+  // A limit long of 0.5 at 3000, between the TEST ladder's best bid (2999) and best ask (3001), so it rests unfilled,
+  // with a take profit at 3200 and a stop loss at 2850 attached to it.
+  const ticket = page.getByTestId('venue-ticket');
+  await ticket.getByRole('button', { name: 'Long', exact: true }).click();
+  await ticket.getByRole('button', { name: 'Limit', exact: true }).click();
+  await ticket.getByRole('textbox', { name: 'Size (ETH)', exact: true }).fill('0.5');
+  await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('3000');
+  await ticket.getByRole('textbox', { name: 'Take profit (optional)', exact: true }).fill('3200');
+  await ticket.getByRole('textbox', { name: 'Stop loss (optional)', exact: true }).fill('2850');
+  await ticket.getByRole('button', { name: 'Review long', exact: true }).click();
+  const sheet = page.getByTestId('venue-review');
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('button', { name: 'Open long', exact: true }).click();
+  await continueInWallet(page);
+  // The entry opens on the venue, resting: nothing has filled, the position is as it was.
+  await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Open on the venue.', { timeout: 15_000 });
+  // Then the person signs the two protections, attached to the resting entry, in their wallet.
   await continueInWallet(page);
   await continueInWallet(page);
-  await expect(sheet.getByTestId('venue-attached')).toHaveText('Take profit and stop loss set on the 0.5 this order filled', {
-    timeout: 15_000,
-  });
-  const after = await positionOf(owner);
-  expect(fromUnits(toUnits(after.size))).toBe(fromUnits(toUnits(before.size) + toUnits('0.5')));
-  // On the venue: two trigger orders attached to the entry, each sized to what it filled.
-  const { id: venueId } = await venueInfo();
-  const attached = (await openOrders(owner)).filter((o) => o.parentClientOrderId);
-  expect(attached.map((o) => [o.trigger.role, o.trigger.price]).sort()).toEqual([
-    ['stop_loss', '2850'],
-    ['take_profit', '3200'],
+  await expect(sheet.getByTestId('venue-attached')).toHaveText(
+    'Take profit and stop loss attached to this order: the venue arms them on what it fills',
+    { timeout: 15_000 },
+  );
+  const attached = (await openOrders(owner)).filter((o) => !earlier.has(o.venueOrderId) && o.parentClientOrderId);
+  expect(attached.map((o) => [o.trigger.role, o.trigger.price, o.trigger.state]).sort()).toEqual([
+    ['stop_loss', '2850', 'waiting'],
+    ['take_profit', '3200', 'waiting'],
   ]);
   const entryCloid = attached[0].parentClientOrderId;
-  expect(attached.every((o) => o.parentClientOrderId === entryCloid && sameDecimal(o.amount, '0.5'))).toBe(true);
-  const entry = (await venueRecord(owner, '/order-by-client-id', { venueClientOrderId: entryCloid })).value;
-  expect(entry).toMatchObject({ status: 'filled', reduceOnly: false, side: 'buy' });
+  expect(attached.every((o) => o.parentClientOrderId === entryCloid)).toBe(true);
+  const resting = (await venueRecord(owner, '/order-by-client-id', { venueClientOrderId: entryCloid })).value;
+  expect(resting).toMatchObject({ status: 'open', reduceOnly: false, side: 'buy', price: '3000' });
+  expect(sameDecimal(resting.filled, '0')).toBe(true);
+  expect(sameDecimal((await positionOf(owner)).size, before.size)).toBe(true);
+  await sheet.getByRole('button', { name: 'Back', exact: true }).click();
+
+  // A second TEST wallet sells into the resting bid: the TEST maker's ladder moved to a mid of 2999 rests its best ask at
+  // 3000, which meets the bid; the ladder is put back at once.
+  await ladderAt('2999');
+  await ladderAt(MARK);
+  const entry = await until(
+    async () => (await venueRecord(owner, '/order-by-client-id', { venueClientOrderId: entryCloid })).value,
+    (o) => o?.status === 'filled',
+    'the resting entry filled from the second TEST wallet',
+  );
   expect(sameDecimal(entry.filled, '0.5')).toBe(true);
+  const after = await positionOf(owner);
+  expect(fromUnits(toUnits(after.size))).toBe(fromUnits(toUnits(before.size) + toUnits('0.5')));
+  // On the venue: the two trigger orders attached to the entry, armed on the size it filled.
+  const armed = (await openOrders(owner)).filter((o) => o.parentClientOrderId === entryCloid);
+  expect(armed.map((o) => [o.trigger.role, o.trigger.price, o.trigger.state, o.reduceOnly]).sort()).toEqual([
+    ['stop_loss', '2850', 'waiting', true],
+    ['take_profit', '3200', 'waiting', true],
+  ]);
+  expect(armed.every((o) => sameDecimal(o.amount, entry.filled))).toBe(true);
   // Ours read the same: attached to the entry, on the filled size.
   const ours = (await protections(owner)).filter((p) => p.parentClientOrderId === entryCloid);
   expect(ours.map((p) => [p.kind, p.status, p.quantity]).sort()).toEqual([
     ['stop_loss', 'armed', '0.5'],
     ['take_profit', 'armed', '0.5'],
   ]);
-  expect(venueId).toBeTruthy();
+  // The position's exit orders show both, armed on the filled 0.5.
+  const dialog = await protect(page);
+  for (const p of ours) {
+    const li = item(dialog, p.clientOrderId);
+    await expect(li).toHaveAttribute('data-rests-on', 'venue');
+    await expect(li).toContainText(`${p.kind === 'take_profit' ? 'Take profit' : 'Stop loss'} for 0.5: Armed`);
+    await expect(li).toContainText(`triggers at ${p.kind === 'take_profit' ? '3200' : '2850'}, judged on the mark price`);
+  }
+  await stepPicture();
 });
 
 test(`${J} #5 places a stop market, a stop limit and a trailing stop with a trigger source: the venue's kinds rest there, the trailing stop and the index run on our engine under the agent permission, labelled so; a field a kind does not take and an exit that would enlarge are refused`, async ({
