@@ -18,7 +18,7 @@ export type ShareVisit =
 const SESSION_STORE = 'intafaced.share-session';
 
 /** This browser session's own random key: the service counts a tag once per key. Not an identity and not a secret. */
-export function shareSessionKey(): string {
+function shareSessionKey(): string {
   try {
     const held = sessionStorage.getItem(SESSION_STORE);
     if (held && /^[A-Za-z0-9_-]{16,64}$/.test(held)) return held;
