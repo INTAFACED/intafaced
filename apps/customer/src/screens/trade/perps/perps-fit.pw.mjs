@@ -154,4 +154,6 @@ test('desk at 390x844: every layout tab, its menu key and + show whole, none pas
     expect(key.start, key.name).toBeGreaterThanOrEqual(-0.5);
     expect(key.end, key.name).toBeGreaterThanOrEqual(-0.5);
   }
+  if (process.env.PERPS_FIT_SHOTS)
+    await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/layouts-390.png`, clip: { x: 0, y: 0, width: 390, height: 360 } });
 });

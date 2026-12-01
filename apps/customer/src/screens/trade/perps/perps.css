@@ -365,4 +365,12 @@
     flex-wrap: wrap;
     justify-content: space-between;
   }
+  /* The layout tabs take the bar's whole first line and wrap onto more, so every tab, its menu key and + show whole,
+     with nothing hidden past the edge. */
+  .pd-tabs {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+    overflow-x: visible;
+  }
 }
