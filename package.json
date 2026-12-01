@@ -121,7 +121,7 @@
       "glob@>=9.0.0 <14.0.6": "14.0.6",
       "minimatch@>=7.0.0 <11.0.8": "11.0.8",
       "tmp@<0.2.6": "0.2.7",
-      "ws@>=8.0.0 <8.23.0": "8.23.0"
+      "viem>ws": "8.23.0"
     },
     "patchedDependencies": {
       "typescript@7.0.2": "patches/typescript@7.0.2.patch",
