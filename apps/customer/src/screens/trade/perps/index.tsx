@@ -7,6 +7,7 @@ import { PerpsFrame } from './PerpsFrame';
 import { perpsCopy } from './copy';
 import './perps.css';
 import './blotter.css';
+import './ticket.css';
 
 /**
  * The new perp desk (/trade/perps), built around today's futures widgets in Desk 1's docked columns and Lime A's

@@ -66,7 +66,11 @@ function withSuppressions(counted, rule, texts) {
 
 /** The tracked lintable files under these paths of this checkout. */
 const trackedFiles = (paths) =>
-  spawnSync('git', ['ls-files', '-z', '--', ...(paths.length ? paths : ['.'])], { cwd: ROOT, encoding: 'utf8' })
+  spawnSync('git', ['ls-files', '-z', '--', ...(paths.length ? paths : ['.'])], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+  })
     .stdout.split('\0')
     .filter((f) => LINTABLE.test(f));
 
