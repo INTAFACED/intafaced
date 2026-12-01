@@ -40,6 +40,8 @@ import type { Eip1193Provider } from '../protocol';
 import { useLocation, navigate } from '../../app/location';
 import { findRoom, roomTitle } from '../../app/navigation';
 import { publicAuthContext, publicAuthHref } from './auth-context';
+import { useLookVariant } from '../../shared/look-variant';
+import './auth-looks.css';
 import { publicCopy } from './public-copy';
 import { publicAuthCopy } from './public-auth-copy';
 import { fetchSignInChallenge, solveSignInChallenge } from './signin-challenge';
@@ -77,6 +79,7 @@ type SecondStepOptions = NonNullable<SecondStep['passkey']>;
 type Problem = 'changed' | 'storage' | 'locks' | 'another' | 'cleared' | 'retained' | 'passwordShape';
 export function AuthForm({ register }: { register: boolean }) {
   const { t: p, languageFor: publicLanguageFor } = publicCopy.useCopy();
+  const look = useLookVariant();
   const { t, Copy, requestedLocale, languageFor } = publicAuthCopy.useCopy();
   const { t: sharedT } = uiCopy.useCopy();
   const { t: r, languageFor: recoveryLanguageFor } = recoveryCodeCopy.useCopy();
@@ -562,7 +565,7 @@ export function AuthForm({ register }: { register: boolean }) {
       ? recoveryLanguageFor('title')
       : publicLanguageFor('SIGN IN');
   const flow = (
-    <PageGrid layout="even" data-template="sign-in" data-stage="start">
+    <PageGrid layout="even" data-template="sign-in" data-stage="start" data-look={look === 'a' ? undefined : look}>
       <PageColumn>
         <Surface className="lt-stack lt-auth-panel" data-testid="auth-form" lang={publicLanguageFor('SIGN IN')}>
           <header className="lt-stack">

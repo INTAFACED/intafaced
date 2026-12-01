@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../../features/trade/vendor/lightweight-charts.standalone.production.js', () => ({}));
 import { PriceChart } from './PriceChart';
 import { inheritedStyle } from '../../../shared/inherited-style.fixtures';
+import type { Candle } from '../../../data/types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -59,13 +60,13 @@ afterEach(() => {
   delete win.LightweightCharts;
 });
 
-async function mount() {
+async function mount(candles: Candle[] = []) {
   root = createRoot(host);
   const mounted = root;
   await act(async () =>
     mounted.render(
       <PriceChart
-        candles={[]}
+        candles={candles}
         mode="candles"
         interval="1h"
         resetKey="BTC-USDT:1h"
@@ -73,7 +74,17 @@ async function mount() {
         orderLines={[]}
         fills={[]}
         timeZone="UTC"
-        labels={{ buy: 'Buy', sell: 'Sell', open: 'O', high: 'H', low: 'L', close: 'C', change: 'Change', chart: 'TEST chart' }}
+        labels={{
+          buy: 'Buy',
+          sell: 'Sell',
+          open: 'O',
+          high: 'H',
+          low: 'L',
+          close: 'C',
+          change: 'Change',
+          volume: 'Vol',
+          chart: 'TEST chart',
+        }}
       />,
     ),
   );
@@ -96,5 +107,19 @@ describe('trade price chart colours', () => {
     const options = createChart.mock.calls[0]![1];
     expect(options.layout.background.color).toBe('rgb(0, 0, 0)');
     expect(options.layout.textColor).toBe('rgb(1, 1, 1)');
+  });
+});
+
+describe('trade price chart readout', () => {
+  it("reads the candle's volume as a number beside its open, high, low and close (#12140)", async () => {
+    await mount([{ t: 3_600_000, o: '58000', h: '60100', l: '57900', c: '60030', v: '12.75', filled: false }]);
+    const legend = host.querySelector('[data-testid="pc-legend"]')!;
+    expect([...legend.querySelectorAll('[data-testid="pc-ohlc"] b')].map((b) => b.textContent)).toEqual([
+      '58,000.00',
+      '60,100.00',
+      '57,900.00',
+      '60,030.00',
+    ]);
+    expect(legend.querySelector('[data-testid="pc-volume"]')?.textContent).toBe('Vol 12.75');
   });
 });

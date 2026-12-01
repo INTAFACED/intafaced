@@ -94,6 +94,7 @@ describe('History on the perp desk (J-derivatives-01 #11)', () => {
         <Blotter
           status={status}
           market={market}
+          perps={[market]}
           owner={OWNER}
           account={account}
           run={() => Promise.resolve({ kind: 'rejected' })}
