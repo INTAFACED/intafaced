@@ -70,8 +70,8 @@ export function Menu({
   /** quiet: a bare icon key in a panel's header row. */
   tone?: 'secondary' | 'quiet';
   /**
-   * Where the list is drawn; absent, the nearest PortalContainer's element, else the page's body. A room that re-values the roles under its root (a palette scope)
-   * passes its root, so the list keeps the room's colours.
+   * Where the list is drawn; absent, the nearest PortalContainer's element, else the page's body. A room that re-values
+   * the roles under its root (a palette scope) passes its root, so the list keeps the room's colours.
    */
   container?: React.RefObject<HTMLElement | null>;
   testId?: string;
