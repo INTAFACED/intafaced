@@ -246,9 +246,10 @@ test('desk at 1440x900: + opens the new-layout chooser over the desk, every opti
   await expect(layouts.getByRole('button', { name: 'Two charts 2', exact: true })).toHaveAttribute('aria-current', 'true');
 });
 
-// A 390 px phone: the layout strip shows all it holds. Every tab, its menu key and + (beside the strip) lie wholly
-// inside the layouts' box and the window, so nothing is cut off or hidden past the edge with no sign that more is there.
-test('desk at 390x844: every layout tab, its menu key and + show whole, none past the strip or the window', async ({ page }) => {
+// A 390 px phone: the layout strip runs past the window's edge, and it shows that it does. Until it is scrolled to its
+// end a shade covers its end edge, + beside it stays whole in the window, and scrolled to its end the shade lifts and
+// the last tab's menu key shows whole.
+test('desk at 390x844: the layout strip fades at its end edge until scrolled there, with + always whole', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await prepareDemoPage(page, {
     signedIn: true,
@@ -260,27 +261,24 @@ test('desk at 390x844: every layout tab, its menu key and + show whole, none pas
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
   const layouts = page.getByRole('navigation', { name: 'Layouts' });
   await expect(layouts.getByRole('button', { name: 'Two charts', exact: true })).toBeAttached();
-  // Measured until the bar settles (its chips fill in as the demo world answers): how far the strip scrolls, and the
-  // keys that lie past its edges or the window's.
+  // Measured until the bar settles (its chips fill in as the demo world answers).
   const measure = () =>
     layouts.evaluate((strip) => {
-      const s = strip.parentElement.getBoundingClientRect();
-      const keys = [...strip.querySelectorAll('button'), document.querySelector('[data-testid="perps-layout-add"]')].map((key) => {
+      const whole = (key) => {
         const b = key.getBoundingClientRect();
-        return {
-          name: key.getAttribute('aria-label') ?? key.textContent,
-          start: b.left - Math.max(s.left, 0),
-          end: Math.min(s.right, innerWidth) - b.right,
-        };
-      });
+        return b.left >= -0.5 && b.right <= innerWidth + 0.5;
+      };
+      const keys = [...strip.querySelectorAll('button')];
       return {
-        // Three tabs, each with its menu key, and +.
-        keys: keys.length,
-        scrolls: Math.max(0, strip.scrollWidth - strip.clientWidth),
-        cut: keys.filter((key) => key.start < -0.5 || key.end < -0.5),
+        more: strip.scrollWidth - strip.clientWidth > 0,
+        faded: getComputedStyle(strip, '::after').content !== 'none',
+        add: whole(document.querySelector('[data-testid="perps-layout-add"]')),
+        last: whole(keys.at(-1)),
       };
     });
-  await expect.poll(measure, { timeout: 10_000 }).toEqual({ keys: 7, scrolls: 0, cut: [] });
-  if (process.env.PERPS_FIT_SHOTS)
-    await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/layouts-390.png`, clip: { x: 0, y: 0, width: 390, height: 360 } });
+  // As the desk opens: more tabs than fit, the end edge faded, + whole.
+  await expect.poll(measure, { timeout: 10_000 }).toMatchObject({ more: true, faded: true, add: true });
+  // Scrolled to its end: the fade lifts and the last tab's menu key shows whole.
+  await layouts.evaluate((strip) => strip.scrollTo({ left: strip.scrollWidth }));
+  await expect.poll(measure, { timeout: 10_000 }).toEqual({ more: true, faded: false, add: true, last: true });
 });

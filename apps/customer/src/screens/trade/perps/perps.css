@@ -91,6 +91,30 @@
   min-inline-size: 0;
   overflow-x: auto;
 }
+/* A strip longer than its room shows that it continues: a shade over its far end while there is more (the kit's .lt-tabs
+   shade), drawn without an animation so reduced motion keeps it. Elsewhere lt-scroll-row's fade stands in. */
+@supports (container-type: scroll-state) {
+  .pd-tabs.lt-scroll-row {
+    container-type: scroll-state;
+    animation: none;
+  }
+  @container scroll-state(scrollable: inline-end) {
+    .pd-tabs::after {
+      content: '';
+      flex: none;
+      position: sticky;
+      inset-inline-end: 0;
+      inline-size: 2.5rem;
+      margin-inline-start: -2.5rem;
+      align-self: stretch;
+      pointer-events: none;
+      background: linear-gradient(to right, transparent, var(--lit-page)); /* look-drift-allow: LTR end of the strip */
+    }
+    [dir='rtl'] .pd-tabs::after {
+      background: linear-gradient(to left, transparent, var(--lit-page)); /* look-drift-allow: RTL end of the strip */
+    }
+  }
+}
 .pd-tab {
   display: flex;
   align-items: center;
@@ -354,17 +378,5 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-  }
-  /* The layout tabs and + take the bar's whole first line and wrap onto more, so every tab, its menu key and + show
-     whole, with nothing hidden past the edge. */
-  .pd-layouts {
-    flex: 1 1 100%;
-    flex-wrap: wrap;
-    row-gap: 0.25rem;
-  }
-  .pd-tabs {
-    flex-wrap: wrap;
-    row-gap: 0.25rem;
-    overflow-x: visible;
   }
 }

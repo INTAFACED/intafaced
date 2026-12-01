@@ -250,7 +250,7 @@ function LayoutTabs({
   const popover = useId();
   return (
     <div className="pd-layouts">
-      <nav className="pd-tabs" aria-label={t('Layouts')} data-testid="perps-layouts">
+      <nav className="pd-tabs lt-scroll-row" aria-label={t('Layouts')} data-testid="perps-layouts">
         {state.layouts.map((one, i) => {
           const shown = one.id === state.active;
           return (
