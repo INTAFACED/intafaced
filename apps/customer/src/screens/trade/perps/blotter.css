@@ -109,6 +109,28 @@
   }
 }
 
+/* The positions panel is the box, so its tabs start at the panel's top; at a computer's size a row's figures sit on its
+   first line, beside the Close key, and each cell takes a quarter-rem each side, so at 1440x900 the first position's
+   figures and its Close key show with nothing scrolled, down or sideways (issue 12302). The positions' TEST mark sits at
+   the end of the tabs' row rather than on a line of its own. */
+.pd-panel-body > .lt-stack > .pd-blotter {
+  position: relative;
+  padding-block: 0;
+}
+@container room (min-width: 600px) {
+  .pd-blotter [data-testid='venue-positions'] > [data-testid='venue-test'] {
+    position: absolute;
+    inset-block-start: 0.3125rem;
+    inset-inline-end: 0;
+  }
+  .pd-blotter .lt-table-scroll .lt-table-dense td {
+    vertical-align: top;
+  }
+  .pd-blotter .lt-table-scroll .lt-table-dense :is(th, td) {
+    padding-inline: 0.25rem;
+  }
+}
+
 /* An empty list: one icon, one sentence and one small key, centred in the tab. */
 .pd-empty {
   display: flex;
