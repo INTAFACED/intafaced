@@ -161,27 +161,27 @@ test('desk at 390x844: every layout tab, its menu key and + show whole, none pas
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
   const layouts = page.getByRole('navigation', { name: 'Layouts' });
   await expect(layouts.getByRole('button', { name: 'Two charts', exact: true })).toBeAttached();
-  const fit = await layouts.evaluate((strip) => {
-    const s = strip.getBoundingClientRect();
-    return {
-      scrolls: strip.scrollWidth - strip.clientWidth,
-      keys: [...strip.querySelectorAll('button')].map((key) => {
+  // Measured until the bar settles (its chips fill in as the demo world answers): how far the strip scrolls, and the
+  // keys that lie past its edges or the window's.
+  const measure = () =>
+    layouts.evaluate((strip) => {
+      const s = strip.getBoundingClientRect();
+      const keys = [...strip.querySelectorAll('button')].map((key) => {
         const b = key.getBoundingClientRect();
         return {
           name: key.getAttribute('aria-label') ?? key.textContent,
           start: b.left - Math.max(s.left, 0),
           end: Math.min(s.right, innerWidth) - b.right,
         };
-      }),
-    };
-  });
-  // Three tabs, each with its menu key, and +.
-  expect(fit.keys.length, JSON.stringify(fit)).toBe(7);
-  expect(fit.scrolls, JSON.stringify(fit)).toBeLessThanOrEqual(0);
-  for (const key of fit.keys) {
-    expect(key.start, key.name).toBeGreaterThanOrEqual(-0.5);
-    expect(key.end, key.name).toBeGreaterThanOrEqual(-0.5);
-  }
+      });
+      return {
+        // Three tabs, each with its menu key, and +.
+        keys: keys.length,
+        scrolls: Math.max(0, strip.scrollWidth - strip.clientWidth),
+        cut: keys.filter((key) => key.start < -0.5 || key.end < -0.5),
+      };
+    });
+  await expect.poll(measure, { timeout: 10_000 }).toEqual({ keys: 7, scrolls: 0, cut: [] });
   if (process.env.PERPS_FIT_SHOTS)
     await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/layouts-390.png`, clip: { x: 0, y: 0, width: 390, height: 360 } });
 });
