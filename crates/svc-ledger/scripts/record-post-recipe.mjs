@@ -26,7 +26,7 @@
 // - `tests/fixtures/post-recipe-market.golden.jsonl`: the same for svc-market's purchases (`MARKET_RECIPES`), recorded for
 //   svc-market and for callers with no grant for them.
 // - `tests/fixtures/post-recipe-trade.golden.jsonl`: the same for svc-trade's builder fees, own-funds sweep, copy fee
-//   share and house-maker quotes (`TRADE_RECIPES`), recorded for svc-trade and for callers with no grant for them.
+//   share, house-maker quotes and futures insurance top-up (`TRADE_RECIPES`), recorded for svc-trade and for callers with no grant for them.
 //
 // The door is `handleS2sPostRecipe` as the deleted service ran it up to `ledger.post` (read it in git history:
 // `git show 653924e16^:services/svc-ledger/src/s2s-http.ts`), over this package's own record, gate and recipes. Before
@@ -184,7 +184,7 @@ const CAMPAIGNS_RECIPES = [
 const P2P_RECIPES = ['escrowLock', 'escrowRelease', 'escrowRefund'];
 // svc-market's purchases, recorded below.
 const MARKET_RECIPES = ['marketPurchase', 'marketPurchaseHold', 'marketPurchaseRefund', 'marketPurchaseRelease'];
-// svc-trade's builder fees, own-funds sweep, copy fee share and house-maker quotes, recorded below.
+// svc-trade's builder fees, own-funds sweep, copy fee share, house-maker quotes and futures insurance top-up, recorded below.
 const TRADE_RECIPES = [
   'builderFeeEarn',
   'builderFeeReceive',
@@ -196,6 +196,7 @@ const TRADE_RECIPES = [
   'marketMakerOrderHold',
   'marketMakerOrderHoldRelease',
   'marketMakerMakerFill',
+  'futuresInsuranceTopup',
 ];
 // A frozen body that names one of svc-bank's recipes (the deleted service did not post `deposit`) is held by svc-bank's
 // recording instead: the frozen answer was the door before it took the recipe.
@@ -1409,7 +1410,24 @@ TRADE_BODIES.push(
   { recipe: 'marketMakerOrderHoldRelease', input: MM_HOLD },
   { recipe: 'marketMakerMakerFill', input: MM_RELEASE },
 );
+// svc-trade's operator top-up of the futures insurance fund (`services/svc-trade/src/admin/insurance-topup.ts`), keyed by
+// the operator's request id.
+const TOPUP = { topupId: 'ops-topup-2026-12-01', assetId: 'USDT', amount: '250' };
+FIELDS.futuresInsuranceTopup = {
+  topupId: ['x', 't'.repeat(128), 't'.repeat(129), 'top up', ' t', 'a:b', '', 7, null],
+  assetId: ASSETS,
+  amount: SOME_AMOUNTS,
+};
+TRADE_BODIES.push(
+  // The smallest and largest amounts the book takes, and the longest id.
+  { recipe: 'futuresInsuranceTopup', input: { ...TOPUP, amount: '0.000000000000000001' } },
+  { recipe: 'futuresInsuranceTopup', input: { ...TOPUP, amount: MAX, topupId: 't'.repeat(128) } },
+  // One recipe's inputs under another's name.
+  { recipe: 'futuresInsuranceTopup', input: ORDER_HOLD },
+  { recipe: 'orderHold', input: TOPUP },
+);
 for (const [recipe, base] of [
+  ['futuresInsuranceTopup', TOPUP],
   ['orderHold', ORDER_HOLD],
   ['orderHoldRelease', ORDER_RELEASE],
   ['marketMakerOrderHold', MM_HOLD],

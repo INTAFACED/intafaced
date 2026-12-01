@@ -21,7 +21,7 @@ import {
   type RevokeMarker,
   type StoredRevoke,
 } from './identity-session-guards';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { callAs } from '../../shared/api';
 import { IDENTITY_LIST_SESSIONS } from '@intafaced/contracts/identity-list-sessions-procedures';

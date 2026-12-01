@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The customer-app paths a journey may enter by `goto` (garden/no-deep-entry, oxlint-plugin-garden/deep-entry-rule.js):
 // the front page, every menu row (apps/customer/src/app/menus.ts tabSpecs, Simple and Pro, signed in and out), every room
-// the All services index lists (apps/customer/src/screens/more/tiles.ts allServices), every room an emailed link opens
+// the All services index lists (apps/customer/src/features/more/screen/tiles.ts allServices), every room an emailed link opens
 // (`publicFrame`) and the team desk's doors. Read from the app's own modules, written beside the rule, which the lint ratchet reads from main.
 //   node tooling/lint/deep-entries.mjs            write oxlint-plugin-garden/deep-entries.json
 //   node tooling/lint/deep-entries.mjs --check    exit 1 when the file differs from the app (deep-entry-rule.test.mjs)
@@ -16,7 +16,7 @@ const app = (f) => tsImport(`../../apps/customer/src/${f}`, import.meta.url);
 export async function deepEntries() {
   const { rooms } = await app('app/navigation.ts');
   const { tabSpecs } = await app('app/menus.ts');
-  const { allServices } = await app('screens/more/tiles.ts');
+  const { allServices } = await app('features/more/screen/tiles.ts');
   const out = new Set(['/']);
   const path = (href) => href.split(/[?#]/)[0];
   for (const mode of ['simple', 'pro'])

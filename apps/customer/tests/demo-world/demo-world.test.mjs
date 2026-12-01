@@ -25,7 +25,7 @@ import { demoChain } from './chain.mjs';
 import { DEMO_NOW, RECORDING, callKey, demoAnswer, recordedAnswer } from './index.mjs';
 import { demoWalletKey } from './seed.mjs';
 import { verificationStatus } from '../../src/features/account/verification-guards';
-import { owner } from '../../src/screens/account/account.fixtures.mjs';
+import { owner } from '../../src/features/account/screen/account.fixtures.mjs';
 
 // The demo world is only worth its pictures while the app reads it: every answer a desk draws from is parsed here with
 // the app's own schemas, so a schema change that would leave a picture's panel empty fails here first.
@@ -124,7 +124,7 @@ describe('the demo world', () => {
 
 describe("the demo world's chain", () => {
   it("answers the wallet read Home and Assets make: the venue network's own gas at one block, at the recording's time", async () => {
-    const { readWallet } = await import('../../src/screens/money/where-it-sits.ts');
+    const { readWallet } = await import('../../src/features/money/screen/where-it-sits.ts');
     const { nativeCurrency } = await import('../../src/features/protocol/wallet/transfer.ts');
     const chainId = read('/api/v1/venue/status').json.chainId;
     const owner = privateKeyToAccount(demoWalletKey()).address;

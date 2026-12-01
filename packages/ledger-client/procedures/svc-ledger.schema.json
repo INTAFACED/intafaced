@@ -3859,6 +3859,41 @@
             },
             "required": ["recipe", "input"],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "recipe": {
+                "type": "string",
+                "const": "futuresInsuranceTopup"
+              },
+              "input": {
+                "type": "object",
+                "properties": {
+                  "topupId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "assetId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  }
+                },
+                "required": ["topupId", "assetId", "amount"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["recipe", "input"],
+            "additionalProperties": false
           }
         ]
       },
@@ -5099,6 +5134,28 @@
               "makerFeeBps": 0,
               "takerFeeBps": 0,
               "product": "otc"
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "recipe": "futuresInsuranceTopup",
+            "input": {
+              "topupId": "topup-1",
+              "assetId": "USDT",
+              "amount": "250"
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "futuresInsuranceTopup",
+            "input": {
+              "topupId": "top up 1",
+              "assetId": "USDT",
+              "amount": "250"
             }
           }
         },

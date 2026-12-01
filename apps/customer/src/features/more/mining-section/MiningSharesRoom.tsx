@@ -2,7 +2,7 @@
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { displayAmount } from '../../../shared/money';
 import { usePreferences } from '../../../shared/preferences';
-import { stamp } from '../../../screens/money/time';
+import { stamp } from '../../../shared/time';
 import { useMiningShares } from '../MiningRooms';
 import { miningCopy } from '../mining-copy';
 import { miningDepthCopy } from '../mining-depth-copy';

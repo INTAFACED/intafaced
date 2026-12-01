@@ -1,0 +1,244 @@
+// @vitest-environment happy-dom
+// The perp desk's alerts panel and alert dialog: create, edit and delete go through notify-api.ts to svc-notify's own
+// records, with exactly what the person chose; a refusal is named; a bad price sends nothing; signed out, a sign-in link.
+import { act, useState as useStateHook } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApiClient, type ApiClient } from '../../../shared/api';
+import type { VenueMarket } from '../../../features/trade/venue-api';
+import type { PriceAlert } from '../../notifications/notify-api';
+import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
+import { stepPrice } from './price-step';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const USER = 'user-1';
+const ID = '11111111-1111-4111-8111-111111111111';
+const session: { api: ApiClient | null; userId: string | null } = { api: null, userId: USER };
+vi.mock('../../../features/session/session', () => ({ useSession: () => session }));
+
+const BTC: VenueMarket = {
+  symbol: 'BTC-PERP',
+  kind: 'perpetual',
+  baseAsset: 'BTC',
+  quoteAsset: 'USDC',
+  orderTypes: ['market', 'limit'],
+  timeInForce: ['GTC', 'IOC'],
+  marginModes: ['isolated'],
+  maxLeverageBps: 100000,
+  tickSize: '0.1',
+  lotSize: '0.01',
+  makerFeeBps: { known: true, value: '1' },
+  takerFeeBps: { known: true, value: '3' },
+  listedBy: { known: true, value: { kind: 'venue', name: 'TEST Venue' } },
+  oracleRule: { known: false },
+  markRule: { known: false },
+  tradingHours: { known: true, value: '24/7' },
+  feed: { known: false },
+  session: { known: false },
+  contractSize: { known: true, value: '1' },
+  mark: { known: true, value: '60000' },
+  funding: { known: false },
+};
+
+const row = (patch: Partial<PriceAlert> = {}): PriceAlert => ({
+  id: ID,
+  userId: USER,
+  marketId: 'BTC-PERP',
+  market: { kind: 'venue', symbol: 'BTC-PERP' },
+  kind: 'price',
+  direction: 'above',
+  targetPrice: '65000.5',
+  status: 'active',
+  firedAt: null,
+  createdAt: '2026-12-01T08:00:00.000Z',
+  condition: 'greater_than',
+  // The rest of what svc-notify sends on every alert (`priceAlertOutput`), at a plain one-shot alert's values.
+  name: null,
+  message: null,
+  expiresAt: null,
+  updatedAt: '2026-12-01T08:00:00.000Z',
+  extras: [],
+  frequency: 'once',
+  source: 'mark',
+  fireCount: 0,
+  stopReason: null,
+  lastFiredAt: null,
+  channels: null,
+  webhookUrl: null,
+  ...patch,
+});
+const LIVE = { markSource: 'live', canFire: true, code: null };
+
+type Call = { path: string; body: unknown };
+let calls: Call[];
+let answers: Record<string, () => Response>;
+const trpc = (data: unknown) => new Response(JSON.stringify({ result: { data } }), { status: 200 });
+const refusal = (status: number, code: string) =>
+  new Response(JSON.stringify({ error: { message: code, code: -32600, data: { code } } }), { status });
+
+function fakeFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const url = decodeURIComponent(String(input));
+  const path = Object.keys(answers).find((name) => url.includes(`/${name}`) || url.includes(`.${name.split('.')[1]}`));
+  calls.push({ path: path ?? url, body: init?.body ? JSON.parse(String(init.body)) : null });
+  if (!path) throw new Error(`unexpected call ${url}`);
+  return Promise.resolve(answers[path]!());
+}
+
+let host: HTMLDivElement;
+let root: Root;
+beforeEach(() => {
+  calls = [];
+  answers = { 'notify.alerts': () => trpc({ items: [], evaluation: LIVE }) };
+  session.api = createApiClient({ fetch: fakeFetch, token: () => 'tok' });
+  session.userId = USER;
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+/** The desk's frame, as far as the alerts need it: the panel open, and the dialog the panel or the chart opens. */
+function Desk({ panel = true, start = null }: { panel?: boolean; start?: AlertDialogState | null }) {
+  const [dialog, setDialog] = useStateHook<AlertDialogState | null>(start);
+  return <DeskAlerts market={BTC} panel={panel} closePanel={() => undefined} dialog={dialog} setDialog={setDialog} />;
+}
+
+/** Lets each answer's promises run: the fake fetch answers at once, so a few turns of the microtask queue settle it. */
+const settle = async () => {
+  for (let i = 0; i < 20; i++) await act(async () => await Promise.resolve());
+};
+const q = <T extends Element = HTMLElement>(sel: string) => host.querySelector<T>(sel);
+const byText = (text: string) => [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === text);
+const byLabel = (label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+const field = (label: string) => {
+  const l = [...host.querySelectorAll('label')].find((x) => x.textContent?.trim() === label)!;
+  return (l.htmlFor ? host.querySelector(`#${CSS.escape(l.htmlFor)}`) : l.querySelector('input, select')) as HTMLInputElement;
+};
+function type(input: HTMLInputElement | HTMLSelectElement, value: string) {
+  const proto = input instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  act(() => {
+    Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+  });
+}
+const trigger = () => host.querySelector<HTMLSelectElement>('[data-testid="perps-alert-dialog"] select')!;
+const posted = (path: string) => calls.filter((c) => c.path === path).map((c) => c.body);
+
+describe('the perp desk alerts panel', () => {
+  it('shows its empty state, and Add alert creates one on the venue market through notify.createAlert', async () => {
+    act(() => root.render(<Desk />));
+    await settle();
+    expect(q('[data-testid="perps-alerts"]')?.textContent).toContain('Pick a price on any market');
+    act(() => byText('Add alert')!.click());
+    const dialog = q('[data-testid="perps-alert-dialog"]')!;
+    expect(dialog.getAttribute('aria-label')).toBe('Add price alert');
+    expect(field('Market').value).toBe('BTC-PERP');
+    expect(field('Target price').value).toBe('60000');
+    expect(dialog.textContent).toContain('Mark: 60000');
+    type(trigger(), 'less_than');
+    type(field('Target price'), '59000.5');
+    act(() => byLabel('Increase target price')!.click());
+    expect(field('Target price').value).toBe('59000.6');
+
+    answers['notify.createAlert'] = () =>
+      trpc({ alert: row({ direction: 'below', condition: 'less_than', targetPrice: '59000.6' }), evaluation: LIVE });
+    answers['notify.alerts'] = () =>
+      trpc({ items: [row({ direction: 'below', condition: 'less_than', targetPrice: '59000.6' })], evaluation: LIVE });
+    act(() => byText('Save alert')!.click());
+    await settle();
+    expect(posted('notify.createAlert')).toEqual([
+      { kind: 'price', market: { kind: 'venue', symbol: 'BTC-PERP' }, direction: 'below', targetPrice: '59000.6', condition: 'less_than' },
+    ]);
+    expect(q('[data-testid="perps-alert-dialog"]')).toBeNull();
+    expect(q('[data-testid="perps-alerts"] [role="status"]')?.textContent).toBe('Alert saved.');
+    const rows = host.querySelectorAll('[data-testid="perps-alert-row"]');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.textContent).toContain('BTC-PERP');
+    expect(rows[0]!.textContent).toContain('Falls below target price 59000.6');
+  });
+
+  it('edits an alert through notify.updateAlert, keeping its market', async () => {
+    answers['notify.alerts'] = () => trpc({ items: [row()], evaluation: LIVE });
+    act(() => root.render(<Desk />));
+    await settle();
+    act(() => byLabel('Edit the alert on BTC-PERP at 65000.5')!.click());
+    expect(q('[data-testid="perps-alert-dialog"]')!.getAttribute('aria-label')).toBe('Edit price alert');
+    expect(field('Market').readOnly).toBe(true);
+    expect(field('Target price').value).toBe('65000.5');
+    expect(trigger().value).toBe('greater_than');
+    type(field('Target price'), '66000');
+    type(trigger(), 'crossing_up');
+    answers['notify.updateAlert'] = () => trpc({ alert: row({ targetPrice: '66000', condition: 'crossing_up' }) });
+    act(() => byText('Save alert')!.click());
+    await settle();
+    expect(posted('notify.updateAlert')).toEqual([{ id: ID, targetPrice: '66000', condition: 'crossing_up' }]);
+    expect(q('[data-testid="perps-alert-dialog"]')).toBeNull();
+    expect(posted('notify.alerts').length).toBe(2);
+  });
+
+  it('deletes an alert through notify.deleteAlert and reads the list again', async () => {
+    answers['notify.alerts'] = () => trpc({ items: [row()], evaluation: LIVE });
+    act(() => root.render(<Desk />));
+    await settle();
+    answers['notify.deleteAlert'] = () => trpc({ deleted: true });
+    answers['notify.alerts'] = () => trpc({ items: [], evaluation: LIVE });
+    act(() => byLabel('Delete the alert on BTC-PERP at 65000.5')!.click());
+    await settle();
+    expect(posted('notify.deleteAlert')).toEqual([{ id: ID }]);
+    expect(host.querySelectorAll('[data-testid="perps-alert-row"]')).toHaveLength(0);
+    expect(q('[data-testid="perps-alerts"] [role="status"]')?.textContent).toBe('Alert deleted.');
+  });
+
+  it('names a market the venue does not list, and sends nothing for a price that is not one', async () => {
+    act(() => root.render(<Desk panel={false} start={{ mode: 'create' }} />));
+    await settle();
+    type(field('Target price'), '0');
+    act(() => byText('Save alert')!.click());
+    await settle();
+    expect(host.textContent).toContain('Enter a price above zero');
+    expect(posted('notify.createAlert')).toEqual([]);
+
+    type(field('Market'), 'NOPE-PERP');
+    type(field('Target price'), '1.5');
+    expect(byLabel('Increase target price')).toBeNull();
+    expect(host.textContent).toContain('Mark: not known');
+    answers['notify.createAlert'] = () => refusal(400, 'alert.venue_market_unlisted');
+    act(() => byText('Save alert')!.click());
+    await settle();
+    expect(posted('notify.createAlert')).toEqual([
+      { kind: 'price', market: { kind: 'venue', symbol: 'NOPE-PERP' }, direction: 'above', targetPrice: '1.5', condition: 'greater_than' },
+    ]);
+    expect(q('[data-testid="perps-alert-dialog"] [role="alert"]')?.textContent).toBe('NOPE-PERP is not a market the venue lists.');
+  });
+
+  it('says when no alert can fire', async () => {
+    answers['notify.alerts'] = () =>
+      trpc({ items: [], evaluation: { markSource: 'dark', canFire: false, code: 'alert.price_unavailable' } });
+    act(() => root.render(<Desk />));
+    await settle();
+    expect(q('[data-testid="perps-alerts-cannot-fire"]')?.textContent).toContain('the venue’s prices can’t be read');
+  });
+
+  it('signed out, offers sign-in and calls nothing', async () => {
+    session.userId = null;
+    act(() => root.render(<Desk />));
+    await settle();
+    expect(host.textContent).toContain('Sign in to set price alerts');
+    expect(host.querySelector('a[href^="/login?redirect="]')).not.toBeNull();
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('stepping a price', () => {
+  it('moves by one tick without a float, and never to zero or below', () => {
+    expect(stepPrice('59000.5', '0.1', 1)).toBe('59000.6');
+    expect(stepPrice('0.3', '0.1', -1)).toBe('0.2');
+    expect(stepPrice('100', '0.01', -1)).toBe('99.99');
+    expect(stepPrice('0.1', '0.1', -1)).toBe('0.1');
+    expect(stepPrice('abc', '0.1', 1)).toBe('abc');
+  });
+});

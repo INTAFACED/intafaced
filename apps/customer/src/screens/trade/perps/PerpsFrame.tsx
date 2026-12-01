@@ -1,11 +1,12 @@
 import { useCallback, useState, useSyncExternalStore } from 'react';
-import { Bell, Maximize, Minimize, UserRound } from 'lucide-react';
+import { Bell, BellPlus, Maximize, Minimize, UserRound } from 'lucide-react';
 import { Button, ButtonLink, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
 import { RoomFrame, Tabs } from '@intafaced/ui/lit/templates';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { perpsCopy } from './copy';
 import { DeskSettingsKey } from './DeskSettings';
+import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
 import { moved, stepped, type Shares } from './split';
 
 /**
@@ -20,10 +21,25 @@ export function PerpsFrame(parts: DeskParts) {
   const [side, setSide] = useState<Shares>(SIDE);
   const [centre, setCentre] = useState<Shares>(CENTRE);
   const [under, setUnder] = useState<Shares>(UNDER);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [alertDialog, setAlertDialog] = useState<AlertDialogState | null>(null);
   const symbol = parts.market.symbol;
   return (
-    <RoomFrame template="desk" mode="pro" title={t('Perpetuals')} state={{ kind: 'ready' }} bar={<TopBar parts={parts} />}>
+    <RoomFrame
+      template="desk"
+      mode="pro"
+      title={t('Perpetuals')}
+      state={{ kind: 'ready' }}
+      bar={<TopBar parts={parts} alertsOpen={alertsOpen} toggleAlerts={() => setAlertsOpen((open) => !open)} />}
+    >
       <div className="pd-room" ref={fitToWindow}>
+        <DeskAlerts
+          market={parts.market}
+          panel={alertsOpen}
+          closePanel={() => setAlertsOpen(false)}
+          dialog={alertDialog}
+          setDialog={setAlertDialog}
+        />
         {parts.alerts}
         <div className="pd-totals" data-testid="perps-totals">
           {parts.totals}
@@ -41,7 +57,23 @@ export function PerpsFrame(parts: DeskParts) {
               <SplitCell col={1} row={0}>
                 <SplitGrid className="pd-centre" cols={[1]} rows={under}>
                   <SplitCell col={0} row={0}>
-                    <Panel name={t('Chart')} symbol={symbol} testId="perps-chart">
+                    <Panel
+                      name={t('Chart')}
+                      symbol={symbol}
+                      testId="perps-chart"
+                      tools={
+                        <Button
+                          tone="quiet"
+                          size="sm"
+                          aria-label={t('Chart alert', { symbol })}
+                          title={t('Chart alert', { symbol })}
+                          onClick={() => setAlertDialog({ mode: 'create' })}
+                          data-testid="perps-chart-alert"
+                        >
+                          <BellPlus aria-hidden="true" />
+                        </Button>
+                      }
+                    >
                       {parts.chart}
                     </Panel>
                   </SplitCell>
@@ -90,7 +122,20 @@ function fitToWindow(el: HTMLDivElement | null) {
 }
 
 /** One flat panel: a thin header row with its link group's square, its name and the market it follows; its body scrolls. */
-function Panel({ name, symbol, testId, children }: { name: string; symbol: string; testId: string; children: React.ReactNode }) {
+function Panel({
+  name,
+  symbol,
+  testId,
+  tools,
+  children,
+}: {
+  name: string;
+  symbol: string;
+  testId: string;
+  /** Keys at the head's end, after the market (the chart's alert key). */
+  tools?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   const { t } = perpsCopy.useCopy();
   return (
     <section className="pd-panel" aria-label={name} data-testid={testId}>
@@ -98,6 +143,7 @@ function Panel({ name, symbol, testId, children }: { name: string; symbol: strin
         <span className="pd-link" role="img" aria-label={t('Link group', { symbol })} data-group="a" />
         <span className="pd-panel-name">{name}</span>
         <span className="pd-panel-market lt-num">{symbol}</span>
+        {tools}
       </header>
       <div className="pd-panel-body">{children}</div>
     </section>
@@ -152,10 +198,10 @@ function Border({
 }
 
 /**
- * The desk's top bar: the layout tabs (one preset today), the market status in the middle, and at the right the alerts,
- * the settings key (its menu and dialog, DeskSettings.tsx), full screen and the account.
+ * The desk's top bar: the layout tabs (one preset today), the market status in the middle, and at the right the alerts
+ * panel's bell, the settings key (its menu and dialog, DeskSettings.tsx), full screen and the account.
  */
-function TopBar({ parts }: { parts: DeskParts }) {
+function TopBar({ parts, alertsOpen, toggleAlerts }: { parts: DeskParts; alertsOpen: boolean; toggleAlerts: () => void }) {
   const { t } = perpsCopy.useCopy();
   const full = useSyncExternalStore(onFullscreen, isFullscreen, () => false);
   const toggle = useCallback(() => {
@@ -171,9 +217,18 @@ function TopBar({ parts }: { parts: DeskParts }) {
         {t('Venue live', { venue: parts.status.venue.displayName })} <TestMark test={parts.status.test} />
       </p>
       <div className="pd-keys">
-        <ButtonLink tone="quiet" size="sm" href="/notifications" aria-label={t('Alerts')} title={t('Alerts')}>
+        <Button
+          tone="quiet"
+          size="sm"
+          aria-label={t('Alerts')}
+          title={t('Alerts')}
+          aria-expanded={alertsOpen}
+          aria-pressed={alertsOpen}
+          onClick={toggleAlerts}
+          data-testid="perps-alerts-bell"
+        >
           <Bell aria-hidden="true" />
-        </ButtonLink>
+        </Button>
         <DeskSettingsKey />
         <Button
           tone="quiet"
