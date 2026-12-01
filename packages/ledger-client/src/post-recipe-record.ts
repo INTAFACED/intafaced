@@ -168,10 +168,8 @@ interface RecipeDoor {
   readonly run: (input: unknown) => PostRequest;
 }
 
-function door<S extends z.ZodObject>(wire: S, build: (input: z.output<S>) => PostRequest): RecipeDoor & { readonly wire: z.ZodObject };
-function door<S extends z.ZodDiscriminatedUnion>(wire: S, build: (input: z.output<S>) => PostRequest): RecipeDoor & { readonly wire: S };
-function door<S extends z.ZodObject | z.ZodDiscriminatedUnion>(wire: S, build: (input: z.output<S>) => PostRequest): RecipeDoor {
-  return { wire, run: (input) => build(wire.parse(input) as z.output<S>) };
+function door<S extends z.ZodObject>(wire: S, build: (input: z.output<S>) => PostRequest): RecipeDoor & { readonly wire: z.ZodObject } {
+  return { wire, run: (input) => build(wire.parse(input)) };
 }
 
 /** The fields both academy recipes take; only the place's side differs. */
@@ -804,11 +802,15 @@ const RECIPE_DOORS = {
   academyPurchaseRefund: door(academyRefundWire, (i) =>
     recipes.academyPurchaseRefund({ ...i, n: BigInt(i.n), amount: parseAmount(i.amount) }),
   ),
-  feeCharge: door(feeChargeWire, (i) =>
-    recipes.feeCharge(
-      i.mode === 'asset' ? { ...i, amount: parseAmount(i.amount) } : { ...i, grossTokenAmount: parseAmount(i.grossTokenAmount) },
-    ),
-  ),
+  feeCharge: {
+    wire: feeChargeWire,
+    run: (input) => {
+      const i = feeChargeWire.parse(input);
+      return recipes.feeCharge(
+        i.mode === 'asset' ? { ...i, amount: parseAmount(i.amount) } : { ...i, grossTokenAmount: parseAmount(i.grossTokenAmount) },
+      );
+    },
+  },
   chargeEarn: door(chargeEarnWire, (i) => {
     const perUnit = parseAmount(i.price.perUnit);
     const units = BigInt(i.units);
