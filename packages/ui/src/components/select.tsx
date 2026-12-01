@@ -11,6 +11,7 @@ import * as React from 'react';
 import { Select as SelectPrimitive } from '@base-ui/react/select';
 import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { cn, controlRadius, focusRing, itemRow, popupMotion, popupSurface } from './cn.js';
+import { usePortalContainer } from './portal-container.js';
 
 /**
  * Pass `items` (value to label) on the Root so the closed trigger shows the label:
@@ -57,8 +58,9 @@ export function SelectContent({
   align = 'start',
   ...props
 }: SelectPrimitive.Popup.Props & Pick<SelectPrimitive.Positioner.Props, 'side' | 'sideOffset' | 'align'>) {
+  const container = usePortalContainer();
   return (
-    <SelectPrimitive.Portal>
+    <SelectPrimitive.Portal container={container}>
       <SelectPrimitive.Positioner
         side={side}
         sideOffset={sideOffset}

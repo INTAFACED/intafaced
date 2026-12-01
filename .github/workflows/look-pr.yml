@@ -4,7 +4,9 @@
 # (ci-affected.mjs reachesLook), and its seal needs it green then. By hand it replays any two commits (`before`, `after`).
 #
 # 1. `build`: the Customer app built at the base (the merge commit's first parent, or `before`) and at the head (the
-#    merge commit, or `after`).
+#    merge commit, or `after`). When main's tip does not build, the base is the newest commit of main before it that
+#    builds, at most 64 back, with a notice naming it (tooling/ci/look-base.mjs, #12150): a red main is not the pull
+#    request's fault, and the fix for it must still be judged. The head is never searched: a head that does not build fails.
 # 2. `look`: tooling/ci/look-gate/look-gate.mjs --pr, in three shards, in the pinned Playwright image the daily gate uses.
 #    Every room is shot on both sides; a room whose pictures differ (twice) is reached and gets every check of the daily
 #    gate on both sides (axe, worst-pixel contrast, 130% copy, obscured focus, font, targets, money on glass, CSP, the
@@ -42,7 +44,7 @@ jobs:
   build:
     name: Build (${{ matrix.side }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 20 # healthy run: about 4 min
+    timeout-minutes: 50 # healthy run: about 4 min; a base searched back over a red main builds up to 14 times, about 1 min each
     strategy:
       fail-fast: true
       matrix:
@@ -56,13 +58,11 @@ jobs:
           ref: ${{ inputs.after || github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      # On a pull request the head is the merge commit and the base its first parent: main as this pull request merges into it.
-      - name: Check out the ${{ matrix.side }} side
-        continue-on-error: ${{ matrix.side == 'parent' }}
+      # From a worktree of the commit this run is for (the merge commit, or by hand the branch it was started on: an `after`
+      # replayed by hand may predate the script), since it checks out each base it builds in this checkout.
+      - name: Take the base builder from this run's commit
         if: matrix.side == 'before'
-        env:
-          BEFORE: ${{ inputs.before }}
-        run: git checkout --detach "${BEFORE:-HEAD^1}" && git log -1 --oneline
+        run: git worktree add --detach "$RUNNER_TEMP/look-base" "$GITHUB_SHA"
       # The commit the revert names (its head is the merge commit's second parent); the gate uses this build only once
       # autoRevertOf proves the revert and the commit written below is the proven culprit's parent.
       - name: Check out the reverted commit's parent
@@ -79,9 +79,18 @@ jobs:
         with:
           node-version-file: .node-version
           cache: pnpm
+      # On a pull request the base is the merge commit's first parent, main as this pull request merges into it, or while
+      # that does not build the newest commit of main before it that does (look-base.mjs). By hand, `before` as named.
+      - name: Build the Customer app at the base
+        if: matrix.side == 'before'
+        env:
+          BEFORE: ${{ inputs.before }}
+        run: node "$RUNNER_TEMP/look-base/tooling/ci/look-base.mjs" --before "$BEFORE" --depth 64
       - run: pnpm install --frozen-lockfile
+        if: matrix.side != 'before'
         continue-on-error: ${{ matrix.side == 'parent' }}
       - name: Build the Customer app
+        if: matrix.side != 'before'
         continue-on-error: ${{ matrix.side == 'parent' }}
         run: |
           pnpm turbo run build --filter=@intafaced/customer

@@ -101,6 +101,8 @@ export const IDENTITY_PREFERENCES_GET = defineProcedure({
     chart_templates_value_holds: { at: 'output|10.value', says: 'each template name once; each template id once' },
     chart_template_holds: { at: 'output|10.value.templates[]', says: 'each study id once' },
     template_drawings_holds: { at: 'output|10.value.templates[].drawings', says: 'each drawing id once' },
+    desk_comparisons_holds: { at: 'output|11.value.chart.compare', says: 'each compared market once, never the market itself' },
+    desk_drawings_holds: { at: 'output|11.value.chart.drawings{value}', says: 'each drawing id once' },
   },
   samples: [
     { verdict: 'accept', input: { namespace: 'USDC' } },
@@ -179,6 +181,8 @@ export const IDENTITY_PREFERENCES_SET = defineProcedure({
     chart_templates_value_holds: { at: 'output|10.value', says: 'each template name once; each template id once' },
     chart_template_holds: { at: 'output|10.value.templates[]', says: 'each study id once' },
     template_drawings_holds: { at: 'output|10.value.templates[].drawings', says: 'each drawing id once' },
+    desk_comparisons_holds: { at: 'output|11.value.chart.compare', says: 'each compared market once, never the market itself' },
+    desk_drawings_holds: { at: 'output|11.value.chart.drawings{value}', says: 'each drawing id once' },
   },
   samples: [
     { verdict: 'accept', input: { namespace: 'USDC', value: {}, ifVersion: 1, clientRequestId: 'USDC' } },

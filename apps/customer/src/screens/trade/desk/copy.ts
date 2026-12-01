@@ -65,6 +65,7 @@ const messages = {
   L: 'L',
   C: 'C',
   Change: 'Change',
+  Vol: 'Vol',
   'Market rules': 'Market rules',
   'Read the trading rulebook': 'Read the trading rulebook',
   'Price step': 'Price step',
@@ -717,6 +718,7 @@ export const deskCopy = defineCopy('trade.desk', messages, {
     L: 'Bas',
     C: 'Clôt.',
     Change: 'Variation',
+    Vol: 'Vol.',
   },
   es: {
     Chart: 'Gráfico',
@@ -735,5 +737,6 @@ export const deskCopy = defineCopy('trade.desk', messages, {
     L: 'Mín.',
     C: 'Cierre',
     Change: 'Variación',
+    Vol: 'Vol.',
   },
 });
