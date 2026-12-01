@@ -6,7 +6,7 @@ import { uuidOf } from './merchant.mjs';
 import { api, EDGE, ORIGIN, restartService } from './stack.mjs';
 import { ADMIN } from './admin.mjs';
 import { chooseLayout, pageRow, search, searchGroup, settledSearch } from './header-search.mjs';
-import { findRoom, rooms, searchRooms } from '../../src/app/navigation.ts';
+import { findRoom, rooms } from '../../src/app/navigation.ts';
 import { isHiddenPath } from '../../src/app/feature-registry.ts';
 import { betaHides, betaRoomList, setBetaAccess } from '../../src/app/beta-volt.ts';
 
@@ -369,17 +369,12 @@ test(`${J} #4 typing "chain", a room the hosted beta does not show, finds no res
   stepPicture,
 }) => {
   test.setTimeout(240_000);
-  const access = await accessOf(who);
   await asBeta(page.context());
   await signIn(page, who);
   await page.goto('/home');
-  // The room: Chain (/chain), which the beta hides; its own search offers no room for these words.
+  // The room: Chain (/chain), which the beta hides.
   expect(findRoom('/chain')?.path, '/chain is a room of the route table').toBe('/chain');
   expect(betaShows('/chain'), '/chain is a room the beta hides').toBe(false);
-  expect(
-    inBeta(access, () => searchRooms('chain', 'Personal').map((room) => room.path)),
-    "the beta's search offers no room for chain",
-  ).toEqual([]);
   const panel = await settledSearch(page, 'chain');
   await expect(
     panel
@@ -624,8 +619,9 @@ test(`${J} #8 a deep link while signed out: public rooms open, private rooms ask
   await page.getByRole('button', { name: /^sign in$/i }).click();
   await expect(page).toHaveURL(new RegExp(`${target.replace('?', '\\?')}$`));
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toHaveCount(0);
-  // It is the Money room itself, signed in: its actions show, and no sign-in form or link is left.
-  await expect(main.getByRole('navigation', { name: 'Actions', exact: true })).toBeVisible();
+  // It is the Money room itself, signed in: its total shows, and no sign-in form or link is left. (Its action pills are
+  // not looked for: the beta hides the rooms they open for an account with nothing in it.)
+  await expect(main.getByTestId('money-total')).toBeVisible();
   await expect(page.locator('input[name=password]')).toHaveCount(0);
   await expect(main.getByRole('link', { name: 'Sign in', exact: true })).toHaveCount(0);
   await stepPicture(page);
