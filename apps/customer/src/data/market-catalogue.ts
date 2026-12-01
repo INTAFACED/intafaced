@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useMarkets, useTickers } from './hooks';
+import type { IntervalOption } from './queries';
 import type { Loadable, MarketRow, TickerRow } from './types';
 import {
   useVenueMarketStates,
@@ -70,9 +71,9 @@ export function pickSource(
  * with the venue on they all show the venue's markets at the venue's prices, and with it off they all show today's.
  * Closed and paused markets are included; a room that shows only orderable ones filters on `orderable`.
  */
-export function useMarketCatalogue(): MarketCatalogue {
+export function useMarketCatalogue(options: IntervalOption = {}): MarketCatalogue {
   const own = useMarkets({ includeClosed: true });
-  const ownTickers = useTickers();
+  const ownTickers = useTickers(options);
   const venue = useVenueMarketStates();
   const venueTickers = useVenueTickers();
   return useMemo(() => pickSource(venue, own, ownTickers, venueTickers), [venue, own, ownTickers, venueTickers]);
@@ -94,4 +95,20 @@ export function listedCount({ markets, perpetuals }: Pick<MarketCatalogue, 'mark
 /** The venue's spot markets that take an order now; none where the catalogue is our own book's. */
 export function venueSpotMarkets({ markets, source }: Pick<MarketCatalogue, 'markets' | 'source'>): MarketRow[] {
   return source === 'venue' && markets.status === 'ready' ? markets.data.filter((m) => m.orderable) : [];
+}
+
+/**
+ * Every market the catalogue lists, spot then perpetual, as one read: what a room that finds or keeps any market reads (the
+ * header search, a chart watchlist), so a perpetual the Markets room lists is found and kept there too (intafaced#12318).
+ * Loading while either read is; a refusal or failure stands for itself when nothing else answered.
+ */
+export function everyMarket({ markets, perpetuals }: Pick<MarketCatalogue, 'markets' | 'perpetuals'>): Markets {
+  if (markets.status === 'loading' || perpetuals.status === 'loading') return { status: 'loading' };
+  const spot = markets.status === 'ready' ? markets.data : [];
+  const perps = perpetuals.status === 'ready' ? perpetuals.data : [];
+  if (spot.length + perps.length > 0) {
+    const asOf = markets.status === 'ready' ? markets.asOf : perpetuals.status === 'ready' ? perpetuals.asOf : 0;
+    return { status: 'ready', data: [...spot, ...perps], asOf };
+  }
+  return markets.status === 'empty' ? perpetuals : markets;
 }
