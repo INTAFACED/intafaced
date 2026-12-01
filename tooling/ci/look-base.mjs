@@ -61,6 +61,9 @@ export function pickBase({ candidates, build, named = false }) {
     if (builds(mid)) good = mid;
     else bad = mid;
   }
+  // The checkout holds the last commit built: build the base again when a later try replaced it.
+  if (tried.at(-1) !== list[good] && !builds(good))
+    return { ok: false, tried, reason: `${list[good]} built once and then failed to build again` };
   return found(good);
 }
 

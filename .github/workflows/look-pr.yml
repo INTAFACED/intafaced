@@ -44,7 +44,7 @@ jobs:
   build:
     name: Build (${{ matrix.side }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 50 # healthy run: about 4 min; a base searched back over a red main builds up to 13 times, about 1 min each
+    timeout-minutes: 50 # healthy run: about 4 min; a base searched back over a red main builds up to 14 times, about 1 min each
     strategy:
       fail-fast: true
       matrix:

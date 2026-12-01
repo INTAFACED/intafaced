@@ -26,7 +26,8 @@ test("main's tip does not build: the base is exactly the newest commit that buil
     assert.equal(r.ok, true, `broken ${broken}`);
     assert.equal(r.base, `c${broken}`, `broken ${broken}`);
     assert.equal(r.back, broken);
-    assert.ok(b.seen.length <= 13, `broken ${broken}: ${b.seen.length} builds`);
+    assert.ok(b.seen.length <= 14, `broken ${broken}: ${b.seen.length} builds`);
+    assert.equal(b.seen.at(-1), r.base, `broken ${broken}: the checkout ends on the base it returns`);
   }
 });
 
@@ -35,6 +36,7 @@ test('the notice names the commits that failed and the base used', () => {
   const { level, text } = report(r);
   assert.equal(level, 'notice');
   assert.match(text, /failed: c0, /);
+  assert.doesNotMatch(text, /failed: [^)]*c9[,)]/);
   assert.match(text, /compared with c9, 9 commits back/);
 });
 
@@ -66,4 +68,11 @@ test('a base named by hand is built as named and never searched', () => {
 test('only a true build counts, and no candidates is a failure', () => {
   assert.equal(pickBase({ candidates: ['tip'], build: () => 'yes' }).ok, false);
   assert.equal(pickBase({ candidates: [], build: () => true }).ok, false);
+});
+
+test('planted fault: a base that built once and then fails is no base', () => {
+  let n = 0;
+  const r = pickBase({ candidates: main(64), build: (c) => (c === 'c9' ? ++n === 1 : brokenFor(9)(c)) });
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /c9 built once and then failed/);
 });
