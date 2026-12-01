@@ -2,9 +2,9 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TriggerMoveRequest, VenueOrder, VenueUp } from '../../../features/trade/venue-api';
-import { OrdersTable } from '../../../features/trade/venue/VenueKit';
-import { TriggerEdit } from './TriggerEdit';
+import type { TriggerMoveRequest, VenueIntent, VenueOrder, VenueUp } from '../../../features/trade/venue-api';
+import { OrdersTable, type RunAction } from '../../../features/trade/venue/VenueKit';
+import { VenueEditOrder } from '../desk/VenueOrderChanges';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -13,6 +13,11 @@ import { TriggerEdit } from './TriggerEdit';
 // which on a long's stop below the mark sells the position at once.
 const moves: TriggerMoveRequest[] = [];
 const signed: string[] = [];
+const sent: VenueIntent[] = [];
+const run: RunAction = (intent) => {
+  sent.push(intent);
+  return Promise.resolve({ kind: 'unknown', clientOrderId: null, nonce: '1' });
+};
 vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
   const real = await original<typeof import('../../../features/trade/venue/VenueKit')>();
   return {
@@ -75,6 +80,7 @@ let root: Root;
 beforeEach(() => {
   moves.length = 0;
   signed.length = 0;
+  sent.length = 0;
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -99,7 +105,7 @@ describe('a stop-loss resting on the venue', () => {
     await act(async () =>
       root.render(
         <OrdersTable
-          orders={{ value: [stop], asOf: '2026-12-02T00:00:00.000Z' }}
+          orders={{ venueId: 'test', value: [stop], asOf: '2026-12-02T00:00:00.000Z' }}
           test
           cancelled={[]}
           onCancel={() => {}}
@@ -113,17 +119,22 @@ describe('a stop-loss resting on the venue', () => {
 
   it('Edit shows its trigger, and moving it keeps it a trigger order on the venue', async () => {
     let done = 0;
-    await act(async () => root.render(<TriggerEdit order={stop} status={status} owner={OWNER} onDone={() => done++} onClose={() => {}} />));
-    const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Trigger price"]')!;
-    expect(input.value).toBe('95');
+    await act(async () =>
+      root.render(
+        <VenueEditOrder order={stop} market={null} status={status} owner={OWNER} run={run} onDone={() => done++} onClose={() => {}} />,
+      ),
+    );
+    const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Trigger price"]');
+    expect(input?.value).toBe('95');
     await type('Trigger price', '96');
-    await act(async () => void button('Move trigger')!.click());
+    await act(async () => void button('Move trigger')?.click());
 
     // One move of the same order's trigger, signed once; no cancel-and-replace with a plain order.
     expect(moves).toEqual([
       { owner: OWNER, symbol: 'XEXB-PERP', venueClientOrderId: STOP, triggerPrice: '96', signer: { role: 'owner', address: OWNER } },
     ]);
     expect(signed).toEqual([`trigger-move:${OWNER}:${STOP}:96`]);
+    expect(sent).toEqual([]);
     expect(document.body.querySelector('[data-testid="trigger-edit-note"]')?.textContent).toBe('The venue holds your stop at 96.');
     expect(done).toBe(1);
   });
@@ -131,10 +142,18 @@ describe('a stop-loss resting on the venue', () => {
   it('on a venue that moves no trigger in place, Edit says so and sends nothing', async () => {
     await act(async () =>
       root.render(
-        <TriggerEdit order={stop} status={{ ...status, movesTriggersInPlace: false }} owner={OWNER} onDone={() => {}} onClose={() => {}} />,
+        <VenueEditOrder
+          order={stop}
+          market={null}
+          status={{ ...status, movesTriggersInPlace: false }}
+          owner={OWNER}
+          run={run}
+          onDone={() => {}}
+          onClose={() => {}}
+        />,
       ),
     );
-    expect(button('Move trigger')!.disabled).toBe(true);
+    expect(button('Move trigger')?.disabled).toBe(true);
     expect(document.body.textContent).toContain('This venue doesn’t move a resting stop or target in place');
     expect(moves).toEqual([]);
   });
