@@ -3233,6 +3233,12 @@ button.lt-tab:focus-visible {
   gap: calc(var(--lit-gap-item) / 2);
 }
 
+/* The decimal field's own row never wraps: a field and its one button may, but the unit, steppers and keys stay
+   beside the box however narrow the column. */
+.lt-field-row-decimal {
+  flex-wrap: nowrap;
+}
+
 .lt-field-row input {
   flex: 1 1 auto;
   min-inline-size: 0;
