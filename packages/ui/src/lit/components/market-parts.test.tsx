@@ -80,6 +80,16 @@ describe('MarketTable as a desk watchlist', () => {
     expect(html).not.toContain('+1.84%');
   });
 
+  it('marks a numbered table and whether it has a change, so the phone layout places its cells one later', () => {
+    expect(desk()).toMatch(/class="lt-market-table" data-numbered="true">/);
+    expect(desk({ labels: { caption: 'Markets', market: 'Market', price: 'Mark', change: '24h' } })).toContain(
+      'data-numbered="true" data-change="true"',
+    );
+    const plain = renderToStaticMarkup(<MarketTable labels={labels} rows={[btc]} />);
+    expect(plain).not.toContain('data-numbered');
+    expect(plain).not.toContain('data-change');
+  });
+
   it('is a grid named by its caption, its picked row marked, each market a pressed-or-not key with its own name', () => {
     const html = desk();
     expect(html).toContain('role="grid"');

@@ -1865,6 +1865,55 @@ a.lt-mover:hover {
   }
 }
 
+/* A numbered table on a phone: the rank steps aside with the other extras, and the name, price and change (when the
+   table has one) take the places above, one cell later. */
+@container room (max-width: 599px) {
+  .lt-market-table[data-numbered] .lt-table td:nth-child(1),
+  .lt-market-table[data-numbered] .lt-table td:nth-child(n + 5),
+  .lt-market-table[data-numbered]:not([data-change]) .lt-table td:nth-child(4) {
+    display: none;
+  }
+  .lt-market-table[data-numbered] .lt-table td:nth-child(2) {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    overflow: hidden;
+    text-align: start;
+    font-size: inherit;
+  }
+  .lt-market-table[data-numbered] .lt-table td:nth-child(3) {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: end;
+    font-size: inherit;
+  }
+  /* A row laid out as a grid: the picked row is tinted whole, so the gaps between its cells don't show through. */
+  .lt-market-table .lt-table tr[data-selected] {
+    background: var(--lit-solid-bg-raised);
+  }
+  .lt-market-table .lt-table tr[data-selected] td {
+    background: none;
+  }
+  .lt-market-table[data-numbered][data-change] .lt-table td:nth-child(4) {
+    display: block;
+    grid-column: 2;
+    grid-row: 2;
+    text-align: end;
+    font-size: var(--lit-type-label-size);
+  }
+}
+@container room (min-width: 22rem) and (max-width: 599px) {
+  .lt-market-table[data-numbered]:not([data-change]) .lt-table tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .lt-market-table[data-numbered] .lt-table td:nth-child(2) {
+    grid-row: 1;
+  }
+  .lt-market-table[data-numbered][data-change] .lt-table td:nth-child(4) {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+
 /* On a phone a row of market tiles swipes sideways (two and a bit in view) instead of stacking into a tall column. */
 @container room (max-width: 599px) {
   .lt-tile-row[data-min='card'] {

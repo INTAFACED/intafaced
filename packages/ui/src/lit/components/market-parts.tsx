@@ -215,7 +215,12 @@ function MarketGrid<R extends MarketRow>({
     });
   const anyHref = !loading && rows.some((r) => r.href !== undefined);
   return (
-    <div className="lt-market-table" data-loading={loading || undefined}>
+    <div
+      className="lt-market-table"
+      data-loading={loading || undefined}
+      data-numbered={numbered !== undefined || undefined}
+      data-change={(numbered !== undefined && labels.change !== undefined) || undefined}
+    >
       <Table<R>
         caption={labels.caption}
         columns={columns}
