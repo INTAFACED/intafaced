@@ -1,6 +1,6 @@
 import { useCallback, useId, useRef, useState, useSyncExternalStore } from 'react';
-import { Bell, BellPlus, EllipsisVertical, LayoutTemplate, Maximize, Minimize, Plus, Search, Settings, UserRound } from 'lucide-react';
-import { Button, ButtonLink, Field, Menu, SearchField, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
+import { Bell, BellPlus, LayoutTemplate, Maximize, Minimize, Plus, Settings, UserRound } from 'lucide-react';
+import { Button, ButtonLink, Field, Menu, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
 import { Dialog, RoomFrame } from '@intafaced/ui/lit/templates';
 import {
   DESK_LINK_COLOURS,
@@ -9,13 +9,14 @@ import {
   type DeskPanel,
   type DeskWorkspaceV2,
 } from '@intafaced/contracts/desk-layouts-preferences';
-import type { VenueMarket } from '../../../features/trade/venue-api';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
 import { useDeviceStored } from '../../../shared/device-stored';
 import { useEventListener } from '../../../shared/outside';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { perpsCopy } from './copy';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
+import { Panel, type PanelHead } from './Panel';
+import { PerpsChart } from './PerpsChart';
 import {
   activeLayout,
   chooseIn,
@@ -30,7 +31,6 @@ import {
   marketOf,
   MIN_CELLS,
   moveBorder,
-  orderColour,
   readLayouts,
   renameLayout,
   resetBorder,
@@ -443,7 +443,7 @@ function Node({
   desk: DeskWorkspaceV2;
   setDesk: (next: DeskWorkspaceV2) => void;
 }) {
-  if (tree.kind === 'panel') return <Panel {...panel} panel={tree.panel} />;
+  if (tree.kind === 'panel') return <LayoutPanel {...panel} panel={tree.panel} />;
   const shares = sharesOf(tree);
   const cols = tree.axis === 'cols';
   return (
@@ -485,23 +485,20 @@ function usePanelName(desk: DeskWorkspaceV2, panel: DeskPanel): string {
 const COLOUR_NUMBER: Record<DeskLinkColour, 1 | 2 | 3 | 4> = { green: 1, blue: 2, amber: 3, red: 4 };
 
 /**
- * One flat panel: a thin header row with its link group's square, its name, a search field showing the market it shows,
- * its own keys (the chart's alert key) and a ⋮ menu (its link group, and putting the borders back); its body scrolls.
+ * One panel of the layout, in the shared chrome (`Panel`, the chart's `PerpsChart`): its link group's square, its
+ * name, a search field on the market it shows (a market chosen there travels through its link group), and a ⋮ menu that
+ * joins a group, unlinks a chart and puts the borders back.
  */
-function Panel({ parts, desk, deskMarket, layer, setDesk, applyLink, openAlert, panel }: PanelProps & { panel: DeskPanel }) {
+function LayoutPanel({ parts, desk, deskMarket, layer, setDesk, applyLink, openAlert, panel }: PanelProps & { panel: DeskPanel }) {
   const { t } = perpsCopy.useCopy();
   const name = usePanelName(desk, panel);
   const shownContext = marketOf(desk, panel, deskMarket);
   const shown = parts.perps.find((m) => m.symbol === shownContext.symbol) ?? parts.market;
   const onDesk = shown.symbol === parts.market.symbol;
   const colour = desk.links?.members[panel.id];
-  const words = wordsOf(panel);
   const isChart = panel.type === 'chart';
-  const testId = isChart && desk.panels.find((one) => one.type === 'chart') !== panel ? `perps-${panel.id}` : words.testId;
-  const choose = (symbol: string) => {
-    const result = chooseIn(desk, panel.id, { ...deskMarket, symbol }, deskMarket);
-    applyLink(result);
-  };
+  const charts = desk.panels.filter((one) => one.type === 'chart');
+  const testId = isChart && charts[0] !== panel ? `perps-${panel.id}` : wordsOf(panel).testId;
   const linkItems = DESK_LINK_COLOURS.map((each) => ({
     key: `link-${each}`,
     label: t(each === colour ? 'Link group in use' : 'Link group join', { n: COLOUR_NUMBER[each] }),
@@ -520,126 +517,61 @@ function Panel({ parts, desk, deskMarket, layer, setDesk, applyLink, openAlert, 
           },
         ]
       : [];
-  const body =
-    panel.type === 'watchlist' ? (
-      <>
-        {parts.markets}
-        {parts.header}
-      </>
-    ) : panel.type === 'chart' ? (
-      desk.panels.filter((one) => one.type === 'chart').length > 1 ? (
-        parts.chartOf(shown, { bookTapeOpen: false })
-      ) : onDesk ? (
-        parts.chart
-      ) : (
-        parts.chartOf(shown)
-      )
-    ) : panel.type === 'positions' ? (
-      <>
-        {parts.blotter}
-        {parts.specs}
-      </>
-    ) : (
-      parts.ticket
+  const head: PanelHead = {
+    market: shown,
+    perps: parts.perps,
+    choose: (symbol) => applyLink(chooseIn(desk, panel.id, { ...deskMarket, symbol }, deskMarket)),
+    restore: () => setDesk(resetBorders(desk)),
+    layer,
+    link: colour
+      ? { group: String(COLOUR_NUMBER[colour]), label: t('Link group', { symbol: shown.symbol, n: COLOUR_NUMBER[colour] }) }
+      : { group: 'none', label: t('Not linked', { symbol: shown.symbol }) },
+    items: [...linkItems, ...unlinkItem],
+  };
+  if (isChart)
+    return (
+      <PerpsChart
+        key={shown.symbol}
+        market={shown}
+        test={parts.status.test}
+        venueName={parts.status.venue.displayName}
+        layers={onDesk ? parts.chartLayers : parts.chartLayersOf(shown)}
+        head={head}
+        name={name}
+        testId={testId}
+        bookStartsOpen={charts.length === 1}
+        alertKey={
+          onDesk ? (
+            <Button
+              tone="quiet"
+              size="sm"
+              aria-label={t('Chart alert', { symbol: shown.symbol })}
+              title={t('Chart alert', { symbol: shown.symbol })}
+              onClick={openAlert}
+              data-testid="perps-chart-alert"
+            >
+              <BellPlus aria-hidden="true" />
+            </Button>
+          ) : null
+        }
+      />
     );
   return (
-    <section className="pd-panel" aria-label={name} data-testid={testId} data-type={panel.type} data-panel={panel.id}>
-      <header className="pd-panel-head">
-        {colour ? (
-          <span
-            className="pd-link"
-            role="img"
-            aria-label={t('Link group', { symbol: shown.symbol, n: COLOUR_NUMBER[colour] })}
-            data-group={COLOUR_NUMBER[colour]}
-            data-order={colour === orderColour(desk) || undefined}
-          />
-        ) : (
-          <span className="pd-link" role="img" aria-label={t('Not linked', { symbol: shown.symbol })} data-group="none" />
-        )}
-        <span className="pd-panel-name">{name}</span>
-        <MarketSearch current={shown.symbol} perps={parts.perps} choose={choose} />
-        {isChart && onDesk ? (
-          <Button
-            tone="quiet"
-            size="sm"
-            aria-label={t('Chart alert', { symbol: shown.symbol })}
-            title={t('Chart alert', { symbol: shown.symbol })}
-            onClick={openAlert}
-            data-testid="perps-chart-alert"
-          >
-            <BellPlus aria-hidden="true" />
-          </Button>
-        ) : null}
-        <Menu
-          tone="quiet"
-          size="sm"
-          align="end"
-          triggerLabel={t('Panel menu')}
-          label={<EllipsisVertical aria-hidden="true" />}
-          container={layer}
-          items={[
-            ...linkItems,
-            ...unlinkItem,
-            { key: 'restore', label: t('Put the borders back'), onSelect: () => setDesk(resetBorders(desk)) },
-          ]}
-        />
-      </header>
-      <div className="pd-panel-body">{body}</div>
-    </section>
-  );
-}
-
-/**
- * The header's search field: it shows the panel's market; a symbol or coin typed into it (any case) and Enter moves the
- * panel, and every panel in its link group, to that market; a name no market has is marked and changes nothing, and
- * Escape or leaving the field puts the market back.
- */
-function MarketSearch({ current, perps, choose }: { current: string; perps: readonly VenueMarket[]; choose: (symbol: string) => void }) {
-  const { t } = perpsCopy.useCopy();
-  const list = useId();
-  const [draft, setDraft] = useState<string | null>(null);
-  const missing = draft !== null && draft.trim() !== '' && pick(perps, draft) === null;
-  return (
-    <>
-      <SearchField
-        className="pd-panel-search"
-        label={t('Search markets')}
-        icon={<Search aria-hidden="true" />}
-        list={list}
-        autoComplete="off"
-        spellCheck={false}
-        value={draft ?? current}
-        aria-invalid={missing || undefined}
-        onChange={(e) => setDraft(e.target.value)}
-        onFocus={(e) => e.currentTarget.select()}
-        onBlur={() => setDraft(null)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') setDraft(null);
-          if (e.key !== 'Enter' || draft === null) return;
-          const found = pick(perps, draft);
-          if (!found) return;
-          choose(found.symbol);
-          setDraft(null);
-        }}
-      />
-      <datalist id={list}>
-        {perps.map((m) => (
-          <option key={m.symbol} value={m.symbol} />
-        ))}
-      </datalist>
-    </>
-  );
-}
-
-/** The market a typed name means: its symbol, else its coin, else the first symbol it starts; any case. */
-function pick(perps: readonly VenueMarket[], typed: string): VenueMarket | null {
-  const q = typed.trim().toUpperCase();
-  if (!q) return null;
-  return (
-    perps.find((m) => m.symbol.toUpperCase() === q) ??
-    perps.find((m) => m.baseAsset.toUpperCase() === q) ??
-    perps.find((m) => m.symbol.toUpperCase().startsWith(q)) ??
-    null
+    <Panel name={name} head={head} testId={testId} type={panel.type}>
+      {panel.type === 'watchlist' ? (
+        <>
+          {parts.markets}
+          {parts.header}
+        </>
+      ) : panel.type === 'positions' ? (
+        <>
+          {parts.blotter}
+          {parts.specs}
+        </>
+      ) : (
+        parts.ticket
+      )}
+    </Panel>
   );
 }
 
