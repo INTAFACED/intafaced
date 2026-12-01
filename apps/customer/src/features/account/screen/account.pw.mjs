@@ -6,6 +6,7 @@ import {
   apiKeys,
   attempts,
   failure,
+  settled,
   kyc,
   kycRecord,
   noSessions,
@@ -22,8 +23,21 @@ mkdirSync(shots, { recursive: true });
 const forbidden =
   /unavailable|not connected|restricted|fixture|lifecycle|\bspaces?\b|\broom\b|\bledger\b|\btier\b|partition|identity service/i;
 const preferenceKey = 'intafaced.customer.view.v1';
+/**
+ * The customer sentences where a word the plain-words check bars is the plain word itself, each removed whole before the
+ * check: the same word anywhere else on a page still fails it.
+ */
+const customerSentences = [
+  'Your account is active. Nothing is restricted.',
+  'Nothing is restricted on your account.',
+  'No membership tier is published, so there is nothing to join and nothing is charged.',
+];
+/** A page's words for the plain-words check, with the named customer sentences taken out. */
+const pageWords = async (page) =>
+  customerSentences.reduce((text, sentence) => text.split(sentence).join(''), await page.getByTestId('acct').innerText());
 
 const defaults = {
+  ...settled,
   'rank.get': () => rank(),
   'rank.perks': () => perks(),
   'subAccounts.list': () => [],
@@ -36,8 +50,8 @@ const defaults = {
 };
 
 /**
- * Answer the calls (/api/<service>/trpc/<procedure>) the screen makes. A call with no answer here gets a 404, which the
- * screen draws as its honest refusal; each test checks the parts it answers, and its plain-words check reads only those. An override is a function of the
+ * Answer the calls (/api/<service>/trpc/<procedure>) the screen makes: every one the four sections read has a default.
+ * A call with no answer here gets a 404, which the screen draws as its refusal. An override is a function of the
  * request input, `null` to hold the request until `release()`, 'refuse' for a 503, or a plain value. No service is contacted.
  */
 async function mock(page, overrides = {}) {
@@ -89,10 +103,6 @@ const watch = (page) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   return errors;
-};
-/** The plain-words check, on the parts a test answers: a part with no answer here shows its honest refusal instead. */
-const plainWords = async (...parts) => {
-  for (const part of parts) expect(await part.innerText()).not.toMatch(forbidden);
 };
 /** One rem in px: the app's root is 14 px, and the screen's own frame is sized in rem. */
 const rem = (page) => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
@@ -162,7 +172,7 @@ test('account: ID in mono with Copy, rank card, the blocked subaccount cards sho
   expect(
     await page.locator('[data-testid="acct-body"] a[href="/uc/safe"], [data-testid="acct-body"] a[href="/verification"]').count(),
   ).toBe(0);
-  await plainWords(handle, id, page.getByTestId('rank-perks'), page.getByTestId('acct-nav'));
+  expect(await pageWords(page)).not.toMatch(forbidden);
   await shootBoth(page, 'account-loaded');
   expect(errors).toEqual([]);
 });
@@ -202,8 +212,13 @@ test('security: passkeys visible, sessions with Sign out, Sign out everywhere, n
   await expect(page.getByRole('button', { name: 'Sign out everywhere', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Authenticator app', exact: true })).toBeVisible();
   await expect(page.getByTestId('acct')).not.toContainText('Status is not available here');
-  await plainWords(keys, seats, page.getByRole('region', { name: 'Authenticator app', exact: true }));
-  // Raw session codes are not drawn on screen: a session reads by when it was last active.
+  expect(await pageWords(page)).not.toMatch(forbidden);
+  // Raw session and passkey codes are not drawn on screen (they stay in the accessible names), and a session reads by
+  // when it was last active, not by its id.
+  const visibleIds = await page
+    .locator('[data-testid="identity-sessions__ref"], [data-testid="security__rows"] [data-testid="security__ref"]')
+    .evaluateAll((nodes) => nodes.filter((node) => node.getBoundingClientRect().width > 2).length);
+  expect(visibleIds).toBe(0);
   expect(await seats.innerText()).not.toMatch(/11111111|22222222/);
   await shootBoth(page, 'security-loaded');
   // Per-session sign-out asks first.
@@ -283,7 +298,7 @@ for (const [tier, tag, status] of [
     expect(await page.getByTestId('verification__request').locator('select option').allTextContents()).toEqual(asks[tier]);
     await expect(page.getByRole('button', { name: 'Read current records' })).toHaveCount(0);
     await expect(page.getByTestId('verification__request').locator('a[data-testid="text-link"]')).toHaveAttribute('href', '/support');
-    await plainWords(page.getByTestId('verification__tier'), page.getByTestId('verification__request'));
+    expect(await pageWords(page)).not.toMatch(forbidden);
     await shootBoth(page, `verification-${tier}`);
     expect(errors).toEqual([]);
   });

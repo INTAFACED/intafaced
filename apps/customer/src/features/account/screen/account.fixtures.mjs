@@ -34,7 +34,6 @@ export const sessions = () => ({
   ],
   nextCursor: null,
 });
-/** The same two sign-ins, both used in the last hour, so the list shows both without folding older ones away. */
 export const recentSessions = () => ({
   userId: owner,
   sessions: [
@@ -85,5 +84,112 @@ export const apiKeys = () => [
     ipAllowlist: [],
   },
 ];
-/** svc-identity's `kyc.attempts.read` answer with no owner limit set (the page says no limit is set). */
 export const attempts = () => ({ limit: null, denialsInWindow: null, lockedUntil: null });
+
+const at = '2026-10-08T12:00:00.000Z';
+const actions = [
+  'sign_in',
+  'trade',
+  'create_api_key',
+  'change_password',
+  'change_signin_methods',
+  'reset_password',
+  'reset_second_factor',
+  'add_recovery_keys',
+  'add_withdrawal_address',
+  'withdraw_to_address',
+];
+const levels = ['none', 'basic', 'full', 'institutional'];
+const features = ['deposit', 'withdraw', 'trade', 'card', 'earn', 'rewards'];
+export const settled = {
+  'accountStatus.mine': () => ({ state: 'active', reasonCode: null, since: null, restrictions: [], canStill: actions, cannot: [] }),
+  'accountAppeal.mine': () => ({ windowDays: 30, appeals: [] }),
+  'membership.offer': () => ({ offered: false, code: 'identity.membership_not_offered' }),
+  'business.list': () => [],
+  'eligibility.get': () => ({ rules: { countries: [], entityTypes: [], productRestrictions: [] }, verdict: null }),
+  'account.compromised.mine': () => ({ case: null }),
+  'accountClosure.status': () => ({ closure: null }),
+  'accountClosure.check': () => ({ blockers: [], balances: [] }),
+  'auth.selfFreezeStatus': () => ({ frozen: false, reason: null, since: null }),
+  factorStatus: () => ({
+    password: true,
+    authenticator: { on: false, label: null },
+    passkeys: { count: 1, kinds: { platform: 1, cross_device: 0, security_key: 0, unknown: 0 } },
+    recoveryCodesLeft: 0,
+    secondStepRequired: { floor: ['money_out', 'security_change'], policy: null },
+    checklist: [
+      { key: 'second_factor', done: true },
+      { key: 'passkey', done: true },
+      { key: 'authenticator', done: false },
+      { key: 'recovery_codes', done: false },
+    ],
+  }),
+  listPasskeys: () => ({
+    passkeys: [{ credentialId: 'dGVzdC1rZXktMQ', label: null, kind: 'platform', createdAt: at, lastUsedAt: null, purposes: ['signin'] }],
+    maxPerAccount: 10,
+    secondStep: true,
+  }),
+  'mfaReset.status': () => ({ waiting: null }),
+  'profile.antiPhishing.get': () => ({ code: null, updatedAt: null }),
+  'recovery.keys.list': () => ({
+    heir: null,
+    threshold: null,
+    keys: [],
+    activeKeys: 0,
+    ready: false,
+    missing: ['heir', 'threshold', 'keys'],
+  }),
+  'securityLock.read': () => ({ userId: owner, locked: false, lockedAt: null, setBy: null, unlockRequestedAt: null, unlocksAt: null }),
+  sessionSettings: () => ({
+    owner: { idleSeconds: 3600, maxDevices: 10 },
+    own: { idleSeconds: null },
+    range: { minSeconds: 300, maxSeconds: 86400 },
+    appliedIdleSeconds: 3600,
+    absoluteSeconds: 2592000,
+  }),
+  signinMethods: () => ({
+    password: true,
+    emailCode: { on: true, address: 'test@example.com', proved: true },
+    passkeys: 1,
+    wallets: [],
+    providers: [],
+    phone: null,
+  }),
+  'totpManage.status': () => ({ enabled: false, label: null, enrolledAt: null, recoveryCodesLeft: 0 }),
+  'trustedDevices.list': () => ({ check: 'off', devices: [], waiting: [] }),
+  'kyc.capabilities.get': () => ({
+    mapped: true,
+    capabilities: ['custody_crypto', 'custody_fiat', 'transfer_crypto', 'transfer_fiat', 'trade_crypto'].map((capability) => ({
+      capability,
+      state: 'active',
+      grantedAt: 'basic',
+      reasonCode: null,
+      reasonText: null,
+      changedAt: at,
+    })),
+  }),
+  'kyc.history': () => ({ cases: [] }),
+  'kyc.levels.describe': () => ({
+    held: 'basic',
+    region: 'US',
+    regionResolved: true,
+    levels: levels.map((level) => ({
+      level,
+      current: level === 'basic',
+      features: features.map((feature) => ({ feature, state: 'allowed', perOffer: false })),
+      requirements: { published: false },
+      reviewHours: null,
+    })),
+  }),
+  'kyc.profile.read': () => ({ draft: null, unreadableDraft: false, uploadCaps: null, documentCheck: 'connected' }),
+  'kyc.proofOfAddress.read': () => ({
+    requested: false,
+    residence: null,
+    maxAgeDays: null,
+    documents: { country: null, published: false, accepted: [], rejected: [] },
+    latest: null,
+    uploadCaps: null,
+  }),
+  'kyc.tradingChecks.read': () => ({ state: 'cleared', country: 'US', listSet: true }),
+  'withdrawal.tierLimits': () => ({ enforced: false, limits: [] }),
+};
