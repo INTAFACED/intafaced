@@ -71,6 +71,16 @@ describe('riskOf (J-derivatives-32 #1)', () => {
     expect(riskOf([fresh], [], afterFees).open).toBe('-0.630105');
     expect(riskOf([fresh], [], unknown)).toMatchObject({ open: null, feesUnknown: true });
   });
+  it('names why a figure is not known: a fee unpublished on any position in it, else opening fills out of history (#12053)', () => {
+    const eth = position({ symbol: 'ETH-PERP', entryPrice: '3000', size: '1', markPrice: '3010' });
+    const ethStop = trigger({ symbol: 'ETH-PERP', at: '2900', role: 'stop_loss' });
+    const orders = [trigger({ at: '95000', role: 'stop_loss' }), trigger({ at: '98500', role: 'take_profit' }), ethStop];
+    const why = (p: VenuePosition): 'fees' | 'history' => (p.symbol === 'ETH-PERP' ? 'fees' : 'history');
+    const r = riskOf([position({}), eth], orders, unknown, why);
+    expect(r.unknownBecause).toEqual({ open: 'fees', ifStops: 'fees', ifTargets: 'history' });
+    expect(riskOf([position({})], orders, gross, why).unknownBecause).toEqual({ open: null, ifStops: null, ifTargets: null });
+    expect(riskOf([position({})], orders, unknown).unknownBecause).toEqual({ open: 'fees', ifStops: 'fees', ifTargets: 'fees' });
+  });
 });
 
 describe('sizeFromRisk', () => {
