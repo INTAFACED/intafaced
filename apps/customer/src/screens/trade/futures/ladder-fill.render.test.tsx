@@ -185,6 +185,13 @@ async function press(b: HTMLButtonElement) {
     b.click();
   });
 }
+function type(input: HTMLInputElement, value: string) {
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+  act(() => {
+    set.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
 const typesGroup = () => ticket().querySelector<HTMLElement>('[data-testid="venue-order-types"]')!;
 
 const toTicket = async (...args: Parameters<DeskParts['chartLayers']['toTicket']>) => {
@@ -227,6 +234,25 @@ describe('a price picked on the perp desk’s book ladder', () => {
     expect(review()).toBeNull();
     expect(run).not.toHaveBeenCalled();
   });
+  // The ladder's side keys are its market-buy and market-short: a limit price typed earlier is never carried
+  // into them. The ticket turns to Market at the worst price svc-trade bounds a market sell by; nothing is reviewed or sent.
+  it('Short from a limit ticket with a typed price turns the ticket to a market short at its worst price, not the old limit price', async () => {
+    render();
+    await press(button(typesGroup(), 'Limit'));
+    type(field('Price'), '61000');
+    await toTicket('sell', { size: '0.003' });
+    expect(button(typesGroup(), 'Market').getAttribute('aria-pressed')).toBe('true');
+    expect(button(typesGroup(), 'Limit').getAttribute('aria-pressed')).toBe('false');
+    expect(field('Price')).toBeNull();
+    // 89990 × (1 − 0.005) = 89540.05, up toward the market on the 1 tick: the bound on a market sell.
+    expect(field('Worst price (slippage limit)').value).toBe('89541');
+    expect(field('Size (BTC)').value).toBe('0.003');
+    expect(button(ticket(), 'Review short')).toBeTruthy();
+    expect(preview).not.toHaveBeenCalled();
+    expect(review()).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it('on a contract whose venue takes no limit order, says the picked price was not used: side and size fill, no review, nothing sent', async () => {
     mockState.markets = [{ ...BTC, orderTypes: ['market'] }];
     render();
