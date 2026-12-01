@@ -76,6 +76,7 @@ import { MiningStatusRoom } from './mining-section/MiningStatusRoom';
 import { MiningWorkerRoom } from './mining-section/MiningWorkerRoom';
 import { MiningWorkersRoom } from './mining-section/MiningWorkersRoom';
 import './more.css';
+import './more-pages.css';
 export function MoreRoutes({ path }: { path: string }) {
   const { languageFor } = copy.useCopy();
   return (

@@ -10,7 +10,6 @@ import { FirstState, type FirstStateProps } from '@intafaced/ui/lit/templates';
 import type { Resource } from '../../shared/resource';
 import { uiCopy } from '../../shared/ui-copy';
 import { t as copyText } from './copy';
-import './more-pages.css';
 
 export { FailureNote };
 
@@ -60,7 +59,7 @@ export function KitRead<T>({
 
 /**
  * A section of a room under its own heading. In the new look (issue 12077) its heading is a small panel title, and a slot
- * made only of sections draws each as its own dense panel (`more-pages.css`); the element stays a `section` named by its
+ * made only of sections draws each as its own dense panel (`more-pages.css`, loaded with the More rooms in `MoreRoutes`; this file is also read by the developer docs build, which takes no CSS); the element stays a `section` named by its
  * `h2`, and carries no class, so the kit's plain-markup rhythm still spaces what is inside it.
  */
 export function Section({ title, children, ...rest }: Omit<ComponentPropsWithoutRef<'section'>, 'title'> & { title?: ReactNode }) {
