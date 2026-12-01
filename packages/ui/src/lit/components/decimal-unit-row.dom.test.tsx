@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 /**
- * A DecimalInput's unit stays on its box's line in a narrow column. The field row's class is also the row of a field and
- * its one button, which may wrap; the decimal field's row must not, or a full-width box pushes its unit ("BTC") under
- * it in a 360px column. The document has no layout, so the
- * check reads what the kit's own stylesheet resolves for the row: a row that may wrap puts the unit under the box.
+ * A DecimalInput's unit stays on its box's line in a narrow column. Every field box fills its row (inline-size: 100%),
+ * so a box whose flex basis is that width always pushes its unit ("BTC") under it. The decimal box starts instead from
+ * a readable width, the same as its floor, so its unit fits beside it; the row still wraps, so in a column too narrow
+ * for the steppers and keys as well they go to the next line, and the box never shrinks below that floor. The document
+ * has no layout, so the check reads what the kit's own stylesheet resolves for the row and its box.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -54,7 +55,11 @@ describe('DecimalInput with a unit in a narrow column', () => {
     expect(unit.parentElement).toBe(row);
     const style = getComputedStyle(row);
     expect(style.display).toBe('flex');
-    expect(style.flexWrap).toBe('nowrap');
+    expect(style.flexWrap).toBe('wrap');
+    const box = getComputedStyle(input);
+    expect(box.flexBasis).toBe('6rem');
+    expect(box.minInlineSize || box.minWidth).toBe('6rem');
+    expect(box.flexGrow).toBe('1');
   });
 
   it('leaves a field and its one button free to wrap under it', () => {
