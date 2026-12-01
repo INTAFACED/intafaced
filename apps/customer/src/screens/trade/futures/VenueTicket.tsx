@@ -1,7 +1,7 @@
 /** The futures desk's venue ticket: direction, type, size (typed or from risk), leverage, exits, the pre-trade checklist and Review. */
 import { useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
-import { limitTimeInForce, useDeskView } from './desk-view';
-import { KeyValue, TextField } from '@intafaced/ui/lit/templates';
+import { limitTimeInForce, useBalance, useDeskView } from './desk-view';
+import { DecimalInput, KeyValue, TextField } from '@intafaced/ui/lit/templates';
 import { Button, Checkbox, Field, Segmented, Select, Switch } from '@intafaced/ui/lit';
 import { displayAmount, parseAmount } from '../../../shared/money';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
@@ -55,6 +55,7 @@ import { canonical, exitSource, exitWrongSide, exitsDue, protectionClientId } fr
 import type { RoutePreview } from '../../../features/trade/venue-api';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 
+const OFF_STEP_STILL_REFUSED_PRECISION = 18;
 /** Resting order types the futures desk names; any the venue does not list is shown with its refusal and sends nothing. */
 const RESTING_TYPES = ['stop', 'take_profit', 'trailing_stop'] as const;
 /** A label the person puts on an order: the orders room's own rule (up to 36 letters, digits and . _ : -, no spaces). */
@@ -220,6 +221,24 @@ export function Ticket({
     builderFeeBps: status.builder?.feeBps ?? null,
   });
   const quoted = (value: string | null) => (value === null ? t('At review') : `${displayAmount(value)} ${market.quoteAsset}`);
+  const deskTicket = view.perpDeskTicketBeforeCutover === true;
+  const balance = useBalance();
+  const marginPlusOpeningFee = summary?.margin != null && summary.fee !== null ? sumDecimals([summary.margin, summary.fee]) : null;
+  const balances = account.balances.data?.value ?? null;
+  const free = balances === null ? null : (balances.find((b) => b.asset === marginAsset)?.free ?? '0');
+  const bestNow = best.data?.value ?? null;
+
+  function clearTicketKeepingSideAndType() {
+    setSize('');
+    setRisk('');
+    resetPrice(type === 'market' ? (marketBound(side) ?? '') : '');
+    setTakeProfit('');
+    setStopLoss('');
+    setLabel('');
+    setResult(null);
+    setLast(null);
+    clearChecks();
+  }
 
   const onTicket = { side, type, price, size, sized };
 
@@ -681,17 +700,34 @@ export function Ticket({
           }}
         />
       ) : null}
-      <TextField
-        label={t('Size', { asset: market.baseAsset })}
-        inputMode="decimal"
-        aria-label={t('Size', { asset: market.baseAsset })}
-        value={size}
-        readOnly={fromRisk}
-        onChange={(next) => {
-          setSize(next);
-          clearChecks();
-        }}
-      />
+      {deskTicket ? (
+        <DecimalInput
+          label={t('Size', { asset: market.baseAsset })}
+          value={size}
+          readOnly={fromRisk}
+          precision={OFF_STEP_STILL_REFUSED_PRECISION}
+          tick={market.lotSize}
+          min={market.lotSize}
+          stepLabels={{ up: t('Size up'), down: t('Size down') }}
+          data-testid="perps-ticket-size"
+          onValueChange={(next) => {
+            setSize(next);
+            clearChecks();
+          }}
+        />
+      ) : (
+        <TextField
+          label={t('Size', { asset: market.baseAsset })}
+          inputMode="decimal"
+          aria-label={t('Size', { asset: market.baseAsset })}
+          value={size}
+          readOnly={fromRisk}
+          onChange={(next) => {
+            setSize(next);
+            clearChecks();
+          }}
+        />
+      )}
       {sized && !riskRefused ? (
         <p
           className="lt-note"
@@ -713,17 +749,42 @@ export function Ticket({
             : riskSizeText(t, sized, market, side)}
         </p>
       ) : null}
-      <TextField
-        label={type === 'market' ? t('Worst price') : t('Price')}
-        inputMode="decimal"
-        aria-label={type === 'market' ? t('Worst price') : t('Price')}
-        value={price}
-        onChange={(next) => {
-          setPrice(next);
-          setPriceTyped(true);
-          clearChecks();
-        }}
-      />
+      {deskTicket ? (
+        <DecimalInput
+          label={type === 'market' ? t('Worst price') : t('Price')}
+          value={price}
+          precision={OFF_STEP_STILL_REFUSED_PRECISION}
+          tick={market.tickSize}
+          min={market.tickSize}
+          stepLabels={{ up: t('Price up'), down: t('Price down') }}
+          data-testid="perps-ticket-price"
+          hint={
+            bestNow
+              ? t('Best bid ask', {
+                  bid: bestNow.bid === null ? t('Side empty') : displayAmount(bestNow.bid),
+                  ask: bestNow.ask === null ? t('Side empty') : displayAmount(bestNow.ask),
+                })
+              : t('Best unread')
+          }
+          onValueChange={(next) => {
+            setPrice(next);
+            setPriceTyped(true);
+            clearChecks();
+          }}
+        />
+      ) : (
+        <TextField
+          label={type === 'market' ? t('Worst price') : t('Price')}
+          inputMode="decimal"
+          aria-label={type === 'market' ? t('Worst price') : t('Price')}
+          value={price}
+          onChange={(next) => {
+            setPrice(next);
+            setPriceTyped(true);
+            clearChecks();
+          }}
+        />
+      )}
       {type === 'limit' && view.orders ? (
         <div className="lt-stack-tight" data-testid="venue-ticket-tif" data-value={limitTif}>
           <Select
@@ -816,6 +877,21 @@ export function Ticket({
       />
       {/* The summary and the one primary button stay pinned at the ticket column's foot, so a long ticket never hides them. */}
       <div className="xd-ticket-go" data-lit-part="go">
+        {deskTicket ? (
+          <div className="pdt-estimate" data-testid="perps-ticket-estimate">
+            <div className="lt-row lt-row-between">
+              <span className="lt-strong">{t('Estimated cost')}</span>
+              <span className="lt-num lt-strong" data-testid="perps-ticket-cost" data-value={marginPlusOpeningFee ?? undefined}>
+                {quoted(marginPlusOpeningFee)}
+              </span>
+            </div>
+            <p className="lt-note" data-testid="perps-ticket-available" data-value={free ?? undefined}>
+              {free === null
+                ? t('Margin available unread')
+                : t('Margin available', { amount: balance(`${displayAmount(free)} ${marginAsset}`) })}
+            </p>
+          </div>
+        ) : null}
         {summary ? (
           <div data-testid="venue-ticket-summary">
             <KeyValue
@@ -839,9 +915,20 @@ export function Ticket({
             />
           </div>
         ) : null}
-        <Button tone="primary" disabled={disabled} onClick={() => void openReview()}>
-          {side === 'buy' ? t('Review long') : t('Review short')}
-        </Button>
+        {deskTicket ? (
+          <div className="pdt-keys">
+            <Button tone="secondary" onClick={clearTicketKeepingSideAndType} data-testid="perps-ticket-clear">
+              {t('Clear ticket')}
+            </Button>
+            <Button tone="primary" disabled={disabled} onClick={() => void openReview()}>
+              {side === 'buy' ? t('Review long') : t('Review short')}
+            </Button>
+          </div>
+        ) : (
+          <Button tone="primary" disabled={disabled} onClick={() => void openReview()}>
+            {side === 'buy' ? t('Review long') : t('Review short')}
+          </Button>
+        )}
       </div>
       {priceCorrected ? (
         <p className="lt-note" role="status" data-testid="venue-price-moved">
