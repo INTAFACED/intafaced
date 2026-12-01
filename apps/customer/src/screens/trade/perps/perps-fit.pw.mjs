@@ -158,14 +158,29 @@ const LIVE_FIGURES = {
   'ETH-PERP': { mark: '3000', rate: '-0.0000125', openInterest: '612345.8' },
 };
 
-/** The demo world's markets answer with each perpetual's live figures filled in. */
+/**
+ * More perpetuals, as the TEST venue simulator lists them: longer symbols than the demo world's in the Market column, and
+ * enough rows for a two-digit rank.
+ */
+const MORE_PERPS = ['XSTK', 'XSTD', 'XRSK', 'XLIQ', 'XFND', 'XBIL', 'XCRS', 'XTGM', 'XDEV'].map((base) => ({
+  symbol: `${base}-PERP`,
+  baseAsset: base,
+  mark: '100',
+  rate: '0.0000125',
+  openInterest: '1500',
+}));
+
+/** The demo world's markets answer with each perpetual's live figures filled in, and the simulator's perpetuals after them. */
 async function publishLiveFigures(page) {
   await page.route(/\/api\/v1\/venue\/markets(\?|$)/, (route) => {
     const r = route.request();
     const answer = demoAnswer(r.url(), r.method(), r.postData(), { signedIn: true, now: DEMO_NOW });
     if (!answer) return route.fallback();
-    const markets = answer.json.value.map((m) => {
-      const live = LIVE_FIGURES[m.symbol];
+    const listed = answer.json.value;
+    const template = listed.find((m) => m.symbol === 'ETH-PERP');
+    const extra = template ? MORE_PERPS.map((m) => ({ ...template, symbol: m.symbol, baseAsset: m.baseAsset })) : [];
+    const markets = [...listed, ...extra].map((m) => {
+      const live = MORE_PERPS.find((p) => p.symbol === m.symbol) ?? LIVE_FIGURES[m.symbol];
       if (!live) return m;
       return {
         ...m,
@@ -206,6 +221,7 @@ test('desk at 1440x900: the markets column shows Market, Mark, Funding and Open 
   // The live figures are drawn: the widths below are measured with them in the rows.
   await expect(table.getByRole('row').filter({ hasText: 'BTC-PERP' })).toContainText('59,990');
   await expect(table.getByRole('row').filter({ hasText: 'ETH-PERP' })).toContainText('612345.8');
+  await expect(table.getByRole('row').filter({ hasText: 'XDEV-PERP' })).toContainText('11');
 
   const heads = await markets.evaluate((column) => {
     const region = column.querySelector('.lt-table-scroll') ?? column;

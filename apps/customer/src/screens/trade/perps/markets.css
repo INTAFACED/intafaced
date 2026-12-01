@@ -104,6 +104,14 @@
 .pdm-table .lt-market-rank {
   font-size: 0.786rem;
 }
+/* The redesign's watchlist spacing: a quarter-rem each side of a cell and a half-rem after the coin, so the column holds
+   the rank, the market, the mark, funding and open interest whole with a live venue's figures. */
+.pdm-table .lt-table-dense :is(th, td) {
+  padding-inline: 0.25rem;
+}
+.pdm-table .lt-market-name {
+  gap: 0.5rem;
+}
 .pdm-table [data-sign='up'] {
   color: var(--lit-up-text);
 }
