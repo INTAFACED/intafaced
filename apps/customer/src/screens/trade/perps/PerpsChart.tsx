@@ -412,7 +412,7 @@ function PnlHead({ market, layers }: { market: VenueMarket; layers: DeskParts['c
         <div>
           <dt>{t('Day P&L')}</dt>
           <dd className="lt-num lt-signed" data-direction={day ? direction(day) : undefined} data-testid="perps-book-day-pnl">
-            {day ? money(day) : history.data ? t('Not published') : '…'}
+            {day ? money(day) : history.data ? t('Not published') : history.failure ? t('Not read') : '…'}
           </dd>
         </div>
       </dl>

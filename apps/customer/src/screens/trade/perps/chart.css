@@ -26,6 +26,10 @@
   flex-wrap: wrap;
   padding-block: 0.15rem;
 }
+[data-testid='perps-chart'] .pdc-figures {
+  flex: 0 1 auto;
+  max-inline-size: 100%;
+}
 .pdc-figures {
   display: inline-flex;
   flex-wrap: wrap;
@@ -39,6 +43,10 @@
 }
 .pdc-change {
   font-size: 0.857rem;
+}
+[data-testid='perps-chart'] .pdc-tools {
+  flex: 0 1 auto;
+  max-inline-size: 100%;
 }
 .pdc-tools {
   display: inline-flex;

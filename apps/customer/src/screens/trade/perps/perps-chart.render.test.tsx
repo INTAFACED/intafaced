@@ -60,9 +60,16 @@ const candle = (hour: number, open: string, close: string) => ({
 
 let reads: Record<string, unknown>;
 let asked: string[];
+let failing: Set<string>;
 vi.mock('../../../features/trade/venue/shared-read', () => ({
   useVenueRead: (_load: unknown, key: string) => {
     asked.push(key);
+    if (failing.has(key))
+      return {
+        data: null,
+        failure: { ok: false, reason: 'unreachable', code: 'trade.venue.venue_down', message: 'TEST down' },
+        reload: vi.fn(),
+      };
     const value = Object.entries(reads).find(([prefix]) => key.startsWith(prefix))?.[1];
     return { data: value === undefined ? null : { asOf: AS_OF, value }, failure: null, reload: vi.fn() };
   },
@@ -86,6 +93,7 @@ let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   asked = [];
+  failing = new Set();
   sent.mockReset();
   reads = {
     'venue-candles:BTC-PERP': [candle(1, '58000', '58500'), candle(2, '58500', '59000'), candle(3, '59000', '60030')],
@@ -196,6 +204,12 @@ describe('the perp chart panel', () => {
     expect(byId('perps-book-day-pnl').textContent).toBe('Not published');
     expect(byId('perps-book-open-pnl').textContent).toBe('—');
     expect(byId('perps-book-orders').textContent).toContain('No position');
+  });
+
+  it('says a day P&L the venue did not answer is not read, never zero', () => {
+    failing.add(`venue-history:${OWNER}:day`);
+    draw(layers());
+    expect(byId('perps-book-day-pnl').textContent).toBe('Not read from the venue');
   });
 
   it('with no wallet, says so in place of the P&L', () => {

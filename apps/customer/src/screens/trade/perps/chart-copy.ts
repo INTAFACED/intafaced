@@ -34,6 +34,7 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'No position': 'No position',
   'Open orders': '{count} open orders',
   'Not published': 'Not published',
+  'Not read': 'Not read from the venue',
   'No wallet': 'Connect a wallet to see your P&L here.',
   Long: 'Long',
   Short: 'Short',
