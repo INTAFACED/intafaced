@@ -1,7 +1,7 @@
 // World: none
 import { test, expect } from './journey.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
-import { overlapsInPage } from './overlaps.mjs';
+import { overlapsInPage } from '../overlaps.mjs';
 
 // Rooms whose live data can draw them wider than a phone, or with text a person can't read, where the look gate's
 // fixtures show neither. One test per room, signed in as a verified TEST person, so each room is measured as that person
