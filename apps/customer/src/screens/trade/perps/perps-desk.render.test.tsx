@@ -329,6 +329,49 @@ describe('/trade/perps, the new perp desk', () => {
     expect(frame.style.gridTemplateColumns).toBe(before);
   });
 
+  it('heads each panel with a search field showing its market and a ⋮ menu (#12038)', () => {
+    render(perps());
+    const heads = () => [...host.querySelectorAll('[data-testid^="perps-"] > .pd-panel-head')];
+    expect(heads()).toHaveLength(4);
+    for (const head of heads()) {
+      const field = head.querySelector<HTMLInputElement>('input[type="text"]');
+      expect(field?.value).toBe('BTC-PERP');
+      expect(labelOf(field!)).toBe('Search markets');
+      expect(head.querySelector('[data-part="before"] svg')).not.toBeNull();
+      const more = head.querySelector('button[aria-haspopup="menu"]');
+      expect(more?.getAttribute('aria-label')).toBe('Panel menu');
+      expect(more?.querySelector('svg')).not.toBeNull();
+    }
+    // A market typed in one panel's field, any case, and chosen with Enter: every linked panel follows it.
+    const field = heads()[1]!.querySelector<HTMLInputElement>('input')!;
+    const type = (value: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    act(() => field.dispatchEvent(new FocusEvent('focus')));
+    type('eth');
+    act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    for (const head of heads()) expect(head.querySelector('input')!.value).toBe('ETH-PERP');
+    expect(host.querySelector('[data-testid="perps-ticket"]')!.textContent).toContain('ETH');
+    // A name no market has leaves the market as it was, and Escape puts the field back.
+    type('NOPE');
+    act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+    act(() => field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    for (const head of heads()) expect(head.querySelector('input')!.value).toBe('ETH-PERP');
+    // The menu's one action puts every border back where it started.
+    const frame = host.querySelector<HTMLElement>('[data-testid="perps-frame"]')!;
+    const start = frame.style.gridTemplateColumns;
+    const border = host.querySelector<HTMLElement>('[aria-label="Resize the order column"]')!;
+    act(() => border.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })));
+    expect(frame.style.gridTemplateColumns).not.toBe(start);
+    act(() => heads()[0]!.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click());
+    const reset = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === 'Put the borders back');
+    expect(reset?.closest('[data-palette="lime-a"]')).not.toBeNull();
+    act(() => reset!.click());
+    expect(frame.style.gridTemplateColumns).toBe(start);
+  });
+
   it('keeps Lime A on every dialog and popover opened from the desk', () => {
     render(perps());
     const opened = new Map<Element, boolean>();
