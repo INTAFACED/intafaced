@@ -7,7 +7,10 @@ import { Button, Segmented } from './index.js';
 import { Stat, type MenuItemSpec } from './controls.js';
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
-const css = readFileSync(join(fileURLToPath(new URL('.', import.meta.url)), '../templates/templates.css'), 'utf8');
+const here = fileURLToPath(new URL('.', import.meta.url));
+const css = readFileSync(join(here, '../templates/templates.css'), 'utf8');
+// The menu's own look sits in the kit parts' sheet beside its component.
+const partsCss = readFileSync(join(here, './components.css'), 'utf8');
 
 describe('the desk overlay parts', () => {
   it('a busy button says so and stays focusable', () => {
@@ -23,6 +26,13 @@ describe('the desk overlay parts', () => {
     const block = css.slice(at);
     expect(block).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|\bpx\b/i);
     expect(block).not.toMatch(/\b(left|right|top|bottom)\s*:/);
+    // The menu's own rules, beside its component: the same two checks.
+    const start = partsCss.indexOf('/* ---- Menu (controls.tsx)');
+    expect(start).toBeGreaterThan(0);
+    const menu = partsCss.slice(start, partsCss.indexOf('/* ---- ', start + 1));
+    expect(menu).toContain('.lt-menu-item');
+    expect(menu).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|\bpx\b/i);
+    expect(menu).not.toMatch(/\b(left|right|top|bottom)\s*:/);
   });
 });
 
@@ -87,10 +97,10 @@ describe('choices listed but not open now', () => {
     );
   });
 
-  it('a Menu floats above desk layers on an opaque tile-radius surface so underlying numbers never bleed through or clip items', () => {
+  it("a Menu floats above desk layers on an opaque surface with the new look's small corners, so underlying numbers never bleed through or clip items", () => {
     expect(css).toMatch(/\.lt-menu-layer \{[^}]*z-index: 50;/);
-    expect(css).toMatch(/\.lt-menu \{[^}]*background: var\(--lit-solid-bg-raised\);/);
-    expect(css).toMatch(/\.lt-menu \{[^}]*border-radius: var\(--lit-radius-tile\);/);
+    expect(partsCss).toMatch(/\.lt-menu \{[^}]*background: var\(--lit-solid-bg-raised\);/);
+    expect(partsCss).toMatch(/\.lt-menu \{[^}]*border-radius: var\(--if-r-sm\);/);
     expect(css).toMatch(/\.lt-desk > \[data-region='ticket'\] \.lt-tabs \{[^}]*flex-wrap: wrap;/);
   });
 });
