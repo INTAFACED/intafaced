@@ -383,6 +383,25 @@ describe('/trade/perps, the new perp desk', () => {
     expect(host.querySelector('[data-testid="venue-ticket"], [data-screen="futures"]')).toBeNull();
   });
 
+  // The market chosen in Markets is the page's address, so a reload reopens it.
+  it('keeps the market chosen in Markets in the address, and a reload reopens it', () => {
+    history.replaceState(null, '', '/trade/perps?symbol=ETH-PERP');
+    const atAddress = () => <PerpsScreen path={location.pathname} search={location.search} params={{}} />;
+    const ticketMarket = () => host.querySelector('[data-testid="perps-ticket"] .pd-panel-market')?.textContent;
+    render(atAddress());
+    expect(ticketMarket()).toBe('ETH-PERP');
+    const tile = host.querySelector<HTMLButtonElement>('[data-testid="venue-contract-list"] button[aria-label^="BTC-PERP "]')!;
+    act(() => tile.click());
+    expect(ticketMarket()).toBe('BTC-PERP');
+    expect(host.querySelector('[data-testid="perps-chart"] .pd-panel-market')?.textContent).toBe('BTC-PERP');
+    expect(location.pathname + location.search).toBe('/trade/perps?symbol=BTC-PERP');
+    // A reload: the desk drawn afresh from the address.
+    act(() => root!.unmount());
+    root = null;
+    render(atAddress());
+    expect(ticketMarket()).toBe('BTC-PERP');
+  });
+
   it('is hidden from the beta build and from every menu', () => {
     expect(findRoom('/trade/perps')?.screen).toBe('trade/perps');
     expect(betaHides('/trade/perps', betaRoomList(betaScreens.rooms, rooms))).toBe(true);
