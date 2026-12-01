@@ -1001,6 +1001,27 @@ export interface UserVenueIsolatedMargin {
   readonly rule: string;
 }
 
+/** The ranges a venue account's value and P&L are read over (`accountHistory`). */
+export type UserVenueHistoryRange = 'day' | 'week' | 'month' | 'all';
+export const USER_VENUE_HISTORY_RANGES: readonly UserVenueHistoryRange[] = ['day', 'week', 'month', 'all'];
+
+/** One point of an account's series: its time and the venue's own figure then. */
+export interface UserVenueHistoryPoint {
+  readonly at: Date;
+  readonly value: Amount;
+}
+
+/**
+ * The account's value and its P&L over one range, oldest point first, in `asset`, as the venue reports them. Each series
+ * is `known: false` where the venue publishes none, never a zero.
+ */
+export interface UserVenueAccountHistory {
+  readonly range: UserVenueHistoryRange;
+  readonly asset: string;
+  readonly accountValue: MaybeKnown<readonly UserVenueHistoryPoint[]>;
+  readonly pnl: MaybeKnown<readonly UserVenueHistoryPoint[]>;
+}
+
 /**
  * The account's margin as the venue reports it (J-derivatives-06 #1): equity (collateral and unrealised result), free
  * collateral, the margin its positions use, their maintenance requirement, and the margin ratio (maintenance over equity,
@@ -2451,6 +2472,11 @@ export interface UserVenue {
   isolatedMargin?(account: UserVenueAccount, symbol: string): Promise<AsOf<UserVenueIsolatedMargin>>;
   /** The account's margin summary as the venue reports it (J-derivatives-06 #1). Optional: absent, not read. */
   accountSummary?(account: UserVenueAccount): Promise<AsOf<UserVenueAccountSummary>>;
+  /**
+   * The account's value and its P&L over `range`, as the venue reports them. Optional: absent, the venue
+   * publishes none and the door refuses `not_offered`.
+   */
+  accountHistory?(account: UserVenueAccount, range: UserVenueHistoryRange): Promise<AsOf<UserVenueAccountHistory>>;
   /** The account's mode, its spot and perps balances in standard mode, and its daily action count (J-derivatives-29). */
   accountMode?(account: UserVenueAccount): Promise<AsOf<UserVenueAccountMode>>;
   /**

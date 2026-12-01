@@ -1193,6 +1193,15 @@ code {
   gap: var(--adm-gap);
 }
 
+/* The console's hydration gate (components/console-controls.tsx): it disables, never lays out. */
+.adm-console-controls {
+  display: contents;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .adm-pagehead {
   display: flex;
   align-items: flex-end;

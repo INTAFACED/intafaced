@@ -626,6 +626,25 @@ export const venueAccountSummarySchema = z.object({
 });
 export type VenueAccountSummary = z.infer<typeof venueAccountSummarySchema>;
 
+/** The ranges a venue account's value and P&L are read over. */
+export const venueHistoryRangeSchema = z.enum(['day', 'week', 'month', 'all']);
+export type VenueHistoryRange = z.infer<typeof venueHistoryRangeSchema>;
+
+/** One point of a venue account's series: its time and the venue's own figure then, in the history's asset. */
+export const venueHistoryPointSchema = z.object({ at: isoTime, value: signedDecimalSchema });
+
+/**
+ * The account's value and its P&L over one range, oldest point first, each series the venue's own or not published
+ * (`known: false`, never a zero): the perp desk's account chip and day P&L.
+ */
+export const venueAccountHistorySchema = z.object({
+  range: venueHistoryRangeSchema,
+  asset: z.string(),
+  accountValue: maybeKnown(z.array(venueHistoryPointSchema)),
+  pnl: maybeKnown(z.array(venueHistoryPointSchema)),
+});
+export type VenueAccountHistory = z.infer<typeof venueAccountHistorySchema>;
+
 /**
  * The account's mode as the venue reports it (J-derivatives-29): `null` where it does not report it; in standard mode
  * its spot and perps balances apart; the day's action count against the mode's limit (`dailyLimit` null: none).

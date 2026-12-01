@@ -34,6 +34,8 @@ import {
   venueLeverageChangeSchema,
   venueIsolatedMarginSchema,
   venueAccountSummarySchema,
+  venueAccountHistorySchema,
+  type VenueHistoryRange,
   venueAccountModeSchema,
   venuePositionModeSchema,
   venueVaultSchema,
@@ -490,6 +492,8 @@ export function venueApi(api: ApiClient) {
     /** The account's equity, free, used margin, maintenance and margin ratio as the venue reports them (J-derivatives-06 #1). */
     accountSummary: (owner: string, signal?: AbortSignal, venueId?: string) =>
       read('/account-summary', asOf(venueAccountSummarySchema), { owner, venueId }, signal),
+    accountHistory: (owner: string, range: VenueHistoryRange, signal?: AbortSignal, venueId?: string) =>
+      read('/account-history', asOf(venueAccountHistorySchema), { owner, range, venueId }, signal),
     /** The account's mode, its spot and perps balances in standard mode, and the day's action count (J-derivatives-29). */
     accountMode: (owner: string, signal?: AbortSignal, venueId?: string) =>
       ownRead('accountMode', '/account-mode', asOf(venueAccountModeSchema), { owner, venueId }, signal),
