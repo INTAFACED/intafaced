@@ -26,7 +26,7 @@
 // - `tests/fixtures/post-recipe-market.golden.jsonl`: the same for svc-market's purchases (`MARKET_RECIPES`), recorded for
 //   svc-market and for callers with no grant for them.
 // - `tests/fixtures/post-recipe-trade.golden.jsonl`: the same for svc-trade's builder fees, own-funds sweep, copy fee
-//   share, house-maker quotes, futures insurance top-up, futures payout and futures close legs (`TRADE_RECIPES`), recorded for svc-trade and for callers with no grant for them.
+//   share, house-maker quotes, futures insurance top-up, futures payout, futures close legs and futures margin (`TRADE_RECIPES`), recorded for svc-trade and for callers with no grant for them.
 //
 // The door is `handleS2sPostRecipe` as the deleted service ran it up to `ledger.post` (read it in git history:
 // `git show 653924e16^:services/svc-ledger/src/s2s-http.ts`), over this package's own record, gate and recipes. Before
@@ -184,7 +184,7 @@ const CAMPAIGNS_RECIPES = [
 const P2P_RECIPES = ['escrowLock', 'escrowRelease', 'escrowRefund'];
 // svc-market's purchases, recorded below.
 const MARKET_RECIPES = ['marketPurchase', 'marketPurchaseHold', 'marketPurchaseRefund', 'marketPurchaseRelease'];
-// svc-trade's builder fees, own-funds sweep, copy fee share, house-maker quotes, futures insurance top-up, futures payout and close legs, recorded below.
+// svc-trade's builder fees, own-funds sweep, copy fee share, house-maker quotes, futures insurance top-up, futures payout, close legs and margin, recorded below.
 const TRADE_RECIPES = [
   'builderFeeEarn',
   'builderFeeReceive',
@@ -200,6 +200,11 @@ const TRADE_RECIPES = [
   'futuresRealizeProfit',
   'futuresRealizeLoss',
   'futuresMarginRelease',
+  'futuresMarginLock',
+  'futuresMarginAdd',
+  'futuresOrderMarginHold',
+  'futuresOrderMarginRelease',
+  'futuresOrderMarginApply',
 ];
 // A frozen body that names one of svc-bank's recipes (the deleted service did not post `deposit`) is held by svc-bank's
 // recording instead: the frozen answer was the door before it took the recipe.
@@ -1509,8 +1514,64 @@ TRADE_BODIES.push(
   { recipe: 'futuresMarginRelease', input: LOSS },
   { recipe: 'futuresRealizeProfit', input: LOSS },
 );
+// svc-trade's futures margin (`position-service.ts`, `matched-orders.ts`): a position's lock and top-ups, and an order's
+// hold, fill and release, on the uuids svc-trade derives.
+const FUT_ORDER = '4a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
+const MARGIN_LOCK = { positionId: PROFIT.positionId, userId: USER, assetId: 'USDT', amount: '40' };
+const MARGIN_ADD = { ...MARGIN_LOCK, amount: '5', sequence: 2 };
+const FUT_HOLD = { orderId: FUT_ORDER, userId: USER, assetId: 'USDT', amount: '41' };
+const FUT_RELEASE = { ...FUT_HOLD, amount: '0.75', sequence: 0 };
+const FUT_APPLY = {
+  orderId: FUT_ORDER,
+  userId: USER,
+  assetId: 'USDT',
+  positionId: PROFIT.positionId,
+  fillId: `${FUT_ORDER}:7:${PROFIT.positionId}`,
+  amount: '40',
+  fee: '0.25',
+};
+const POSITION_IDS = ['x', 'p'.repeat(128), 'p'.repeat(129), 'pos 1', '', 7, null];
+FIELDS.futuresMarginLock = { positionId: POSITION_IDS, userId: ORDER_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
+FIELDS.futuresMarginAdd = { ...FIELDS.futuresMarginLock, sequence: SEQUENCES };
+FIELDS.futuresOrderMarginHold = { orderId: ORDER_IDS, userId: ORDER_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
+FIELDS.futuresOrderMarginRelease = { ...FIELDS.futuresOrderMarginHold, sequence: SEQUENCES };
+FIELDS.futuresOrderMarginApply = {
+  orderId: ORDER_IDS,
+  userId: ORDER_IDS,
+  assetId: ASSETS,
+  positionId: POSITION_IDS,
+  fillId: ['x', 'f'.repeat(187), 'f'.repeat(188), 'a b', '', 7, null],
+  amount: SOME_AMOUNTS,
+  fee: SOME_AMOUNTS,
+};
+TRADE_BODIES.push(
+  // A top-up's first and zero sequence, the longest ids, and the largest amounts the book takes.
+  { recipe: 'futuresMarginAdd', input: { ...MARGIN_ADD, sequence: 1 } },
+  { recipe: 'futuresMarginAdd', input: { ...MARGIN_ADD, sequence: 0 } },
+  { recipe: 'futuresMarginAdd', input: { ...MARGIN_ADD, amount: '0', sequence: 0 } },
+  { recipe: 'futuresMarginLock', input: { ...MARGIN_LOCK, amount: MAX, positionId: 'p'.repeat(128) } },
+  { recipe: 'futuresOrderMarginRelease', input: { ...FUT_RELEASE, sequence: 3 } },
+  // A fill with no fee, a zero fee, a fee past the book's sum, and the longest fill id.
+  { recipe: 'futuresOrderMarginApply', input: { ...FUT_APPLY, fee: undefined } },
+  { recipe: 'futuresOrderMarginApply', input: { ...FUT_APPLY, fee: '0' } },
+  { recipe: 'futuresOrderMarginApply', input: { ...FUT_APPLY, amount: '0' } },
+  { recipe: 'futuresOrderMarginApply', input: { ...FUT_APPLY, amount: MAX, fee: '0.000000000000000001' } },
+  { recipe: 'futuresOrderMarginApply', input: { ...FUT_APPLY, fillId: 'f'.repeat(187), positionId: 'p'.repeat(128) } },
+  // One recipe's inputs under another's name.
+  { recipe: 'futuresMarginLock', input: MARGIN_ADD },
+  { recipe: 'futuresMarginAdd', input: MARGIN_LOCK },
+  { recipe: 'futuresOrderMarginHold', input: FUT_RELEASE },
+  { recipe: 'futuresOrderMarginRelease', input: FUT_HOLD },
+  { recipe: 'futuresOrderMarginApply', input: FUT_HOLD },
+  { recipe: 'orderHold', input: FUT_HOLD },
+);
 for (const [recipe, base] of [
   ['futuresInsuranceTopup', TOPUP],
+  ['futuresMarginLock', MARGIN_LOCK],
+  ['futuresMarginAdd', MARGIN_ADD],
+  ['futuresOrderMarginHold', FUT_HOLD],
+  ['futuresOrderMarginRelease', FUT_RELEASE],
+  ['futuresOrderMarginApply', FUT_APPLY],
   ['futuresRealizeProfit', PROFIT],
   ['futuresRealizeLoss', LOSS],
   ['futuresMarginRelease', MARGIN_RELEASE],
