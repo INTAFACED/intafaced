@@ -25,3 +25,9 @@
   font-weight: var(--lit-type-heading-weight);
   letter-spacing: var(--lit-type-heading-tracking);
 }
+
+/* What follows a key in a panel (a section, its title) stands an item gap below it, so the tighter type never meets
+   the key above (/launch/requirements: "What this room needs" under Contact Support). */
+.more-density .lt-region .lt-button + * {
+  margin-block-start: var(--lit-gap-item);
+}
