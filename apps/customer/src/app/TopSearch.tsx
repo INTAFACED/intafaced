@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { useApi, useSession } from '../features/session/session';
-import { CoinIcon } from '@intafaced/ui';
+import { CoinIcon } from '@intafaced/ui/lit';
 import { fmtPrice, useMarkets, useTickers, type Loadable, type MarketRow, type TickerRow } from '../data';
 import { assetName, homeCopy } from '../features/home/screen/copy';
 import { navigate } from './location';
@@ -363,7 +363,7 @@ function SearchPanel({
                       onClick={() => choose(row)}
                     >
                       <span className="tb-option-main">
-                        {row.asset ? <CoinIcon asset={row.asset} size={20} /> : null}
+                        {row.asset ? <CoinIcon asset={row.asset} size="sm" /> : null}
                         <span lang={row.lang}>{row.label}</span>
                         {row.asset && row.hint ? <small className="tb-option-name">{row.hint}</small> : null}
                       </span>
