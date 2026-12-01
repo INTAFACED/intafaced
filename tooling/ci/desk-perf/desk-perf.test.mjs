@@ -1,10 +1,9 @@
 // The perp desk measure (#12065) without a browser: the busy market changes every read the desk repaints, the same way
-// for base and head, in decimal strings; and the verdict judges pairs of trials as desk-perf.mjs's own self-test says.
+// for base and head, in decimal strings; and the verdict judges pairs of trials.
 // Run: node --test tooling/ci/desk-perf/desk-perf.test.mjs (also by the tooling-tests gate).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { median, percentile, verdict } from './desk-perf.mjs';
 import { BUSY_PATHS, TRADES_PER_READ, busyAnswer, nudge, scale } from './busy-feed.mjs';
 
 const book = {
@@ -64,9 +63,41 @@ test('best prices and marks move; a refusal and other reads pass through', () =>
   assert.ok(BUSY_PATHS.includes('/api/v1/venue/book'));
 });
 
-test("the verdict's self-test passes", () => {
-  const out = execFileSync(process.execPath, [fileURLToPath(new URL('./desk-perf.mjs', import.meta.url)), '--self-test'], {
-    encoding: 'utf8',
-  });
-  assert.match(out, /self-test: ok/);
+const base = { firstDataMs: 2000, longTaskMs: 100, frameP95Ms: 16.7 };
+const at = (head) => verdict([base, base, base].map((b) => ({ base: b, head: { ...base, ...head } }))).failed;
+
+test('the verdict: head above 1.5 times base fails, base taken no lower than its floor', () => {
+  assert.equal(at({}), false, 'base against itself passes');
+  assert.equal(at({ firstDataMs: 3001 }), true, 'first data over 1.5 times fails');
+  assert.equal(at({ firstDataMs: 3000 }), false, 'first data at 1.5 times passes');
+  assert.equal(at({ longTaskMs: 375 }), false, 'long tasks judged against their floor');
+  assert.equal(at({ longTaskMs: 376 }), true, 'long tasks over 1.5 times the floor fail');
+  assert.equal(at({ frameP95Ms: 50 }), false, 'a frame gap within 1.5 times two refreshes passes');
+  assert.equal(at({ frameP95Ms: 51 }), true, 'a frame gap over it fails');
+  assert.equal(at({ frameP95Ms: Number.NaN }), true, 'a number that could not be measured fails');
+});
+
+test('the verdict judges pairs: a slow moment slows both sides of its pair; a slow head in most pairs fails', () => {
+  const slow = { ...base, firstDataMs: 4000 };
+  const pairs = [
+    { base, head: base },
+    { base: slow, head: { ...slow, firstDataMs: 4400 } },
+    { base, head: { ...base, firstDataMs: 2100 } },
+  ];
+  const slowHead = { base, head: { ...base, firstDataMs: 6000 } };
+  assert.equal(verdict(pairs).failed, false, 'one slow pair, slow on both sides, passes');
+  assert.equal(verdict([...pairs, slowHead, slowHead]).failed, false, 'two slow heads of five pass');
+  assert.equal(verdict([...pairs.slice(0, 2), slowHead, slowHead, slowHead]).failed, true, 'three slow heads of five fail');
+});
+
+test('median and percentile', () => {
+  assert.equal(median([3, 1, 2]), 2);
+  assert.equal(median([4, 1, 2, 3]), 2.5);
+  assert.equal(
+    percentile(
+      [...Array(100).keys()].map((x) => x + 1),
+      95,
+    ),
+    95,
+  );
 });

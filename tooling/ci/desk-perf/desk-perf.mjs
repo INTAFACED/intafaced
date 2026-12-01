@@ -22,7 +22,6 @@
  *   --plant: plant the busy loop in every head trial (the check's own planted fault).
  *   --always: measure even when head's desk loads the same built files as base (main against itself); without it such a
  *   pull request has nothing to measure and passes.
- *   node tooling/ci/desk-perf/desk-perf.mjs --self-test   the verdict's own checks, no browser.
  */
 import http from 'node:http';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -281,7 +280,6 @@ function args(argv) {
     else if (a === '--prove') opts.prove = true;
     else if (a === '--plant') opts.plant = true;
     else if (a === '--always') opts.always = true;
-    else if (a === '--self-test') opts.selfTest = true;
     else throw new Error(`desk-perf: unknown argument ${a}`);
   }
   return opts;
@@ -340,52 +338,7 @@ async function main(opts) {
   }
 }
 
-function selfTest() {
-  const eq = (a, b, what) => {
-    if (JSON.stringify(a) !== JSON.stringify(b))
-      throw new Error(`desk-perf self-test: ${what}: ${JSON.stringify(a)} != ${JSON.stringify(b)}`);
-  };
-  const base = { firstDataMs: 2000, longTaskMs: 100, frameP95Ms: 16.7 };
-  const at = (head) => verdict([base, base, base].map((b) => ({ base: b, head: { ...base, ...head } }))).failed;
-  eq(at({}), false, 'base against itself passes');
-  eq(at({ firstDataMs: 3001 }), true, 'first data over 1.5 times fails');
-  eq(at({ firstDataMs: 3000 }), false, 'first data at 1.5 times passes');
-  eq(at({ longTaskMs: 375 }), false, 'long tasks judged against their floor');
-  eq(at({ longTaskMs: 376 }), true, 'long tasks over 1.5 times the floor fail');
-  eq(at({ frameP95Ms: 50 }), false, 'a frame gap within 1.5 times two refreshes passes');
-  eq(at({ frameP95Ms: 51 }), true, 'a frame gap over it fails');
-  eq(at({ frameP95Ms: Number.NaN }), true, 'a number that could not be measured fails');
-  const slow = { ...base, firstDataMs: 4000 };
-  const pairs = [
-    { base, head: base },
-    { base: slow, head: { ...slow, firstDataMs: 4400 } },
-    { base, head: { ...base, firstDataMs: 2100 } },
-  ];
-  eq(verdict(pairs).failed, false, 'one slow pair, slow on both sides, passes');
-  eq(
-    verdict([...pairs, { base, head: { ...base, firstDataMs: 6000 } }, { base, head: { ...base, firstDataMs: 6000 } }]).failed,
-    false,
-    'two slow heads of five pass',
-  );
-  eq(
-    verdict([...pairs.slice(0, 2), ...Array(3).fill({ base, head: { ...base, firstDataMs: 6000 } })]).failed,
-    true,
-    'three slow heads of five fail',
-  );
-  eq(median([3, 1, 2]), 2, 'median');
-  eq(
-    percentile(
-      [...Array(100).keys()].map((x) => x + 1),
-      95,
-    ),
-    95,
-    'p95',
-  );
-  console.log('desk-perf self-test: ok');
-  return 0;
-}
-
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const opts = args(process.argv.slice(2));
-  process.exitCode = opts.selfTest ? selfTest() : await main(opts);
+  process.exitCode = await main(opts);
 }

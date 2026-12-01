@@ -218,21 +218,19 @@ jobs:
           name: look-dist-after
           path: ${{ runner.temp }}/after
 
-      # Main's rules, as the look job takes the gate: the pull request's own copy runs only while main has none.
+      # Main's rules, as the look job takes the gate. While main has none, the copy in the commit this run is for: the pull
+      # request's merge commit, or by hand the branch it was started on (its `after` may be main, which has none yet).
       - name: Take the measure from main
         run: |
           git fetch --no-tags origin main
-          if git cat-file -e origin/main:tooling/ci/desk-perf/desk-perf.mjs 2>/dev/null; then
-            mkdir -p tooling/ci/.desk-perf-main
-            git archive origin/main tooling/ci/desk-perf | tar -x --strip-components=3 -C tooling/ci/.desk-perf-main
-            echo "MEASURE=tooling/ci/.desk-perf-main/desk-perf.mjs" >> "$GITHUB_ENV"
-          else
-            echo "::notice::main has no perp desk measure yet; running this pull request's copy"
-            echo "MEASURE=tooling/ci/desk-perf/desk-perf.mjs" >> "$GITHUB_ENV"
+          from=origin/main
+          if ! git cat-file -e origin/main:tooling/ci/desk-perf/desk-perf.mjs 2>/dev/null; then
+            from="$GITHUB_SHA"
+            echo "::notice::main has no perp desk measure yet; running the copy at $from"
           fi
-
-      - name: Self-test
-        run: node "$MEASURE" --self-test
+          mkdir -p tooling/ci/.desk-perf-main
+          git archive "$from" tooling/ci/desk-perf | tar -x --strip-components=3 -C tooling/ci/.desk-perf-main
+          echo "MEASURE=tooling/ci/.desk-perf-main/desk-perf.mjs" >> "$GITHUB_ENV"
 
       # By hand (`before`, `after`) it always measures, so main can be replayed against itself.
       - name: Perp desk speed, base against head
