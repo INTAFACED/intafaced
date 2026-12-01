@@ -10,6 +10,7 @@ import {
   keys,
   leverageTimes,
   partOf,
+  sumDecimals,
   type AsOf,
   type VenueFill,
   type VenueBestPrices,
@@ -40,7 +41,6 @@ import {
   useDeskSort,
   type DeskSortKeys,
 } from '../../../features/trade/venue/VenueKit';
-import { closedPositionsOf, type ClosedPosition } from './venue-history-logic';
 import { venueCopy } from '../../../features/trade/venue/venue-copy';
 import { futuresVenueCopy } from './venue-copy';
 import { slippageLimit } from '../desk/venue-desk';
@@ -579,7 +579,16 @@ function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test:
   const { t } = futuresVenueCopy.useCopy();
   const shown = useBalance();
   const v = venueCopy.useCopy().t;
-  const closed: ClosedRow[] = useMemo(() => closedPositionsOf(fills?.value ?? []), [fills]);
+  const closing = (fills?.value ?? []).filter((f) => f.realisedPnl !== null);
+  const bySymbol = new Map<string, VenueFill[]>();
+  for (const f of fills?.value ?? [])
+    if (closing.some((c) => c.symbol === f.symbol)) bySymbol.set(f.symbol, [...(bySymbol.get(f.symbol) ?? []), f]);
+  const closed: ClosedRow[] = [...bySymbol.entries()].map(([symbol, list]) => ({
+    symbol,
+    realised: sumSigned(list.filter((f) => f.realisedPnl !== null).map((f) => f.realisedPnl!)),
+    venueFees: sumSigned(list.map((f) => f.venueFee)),
+    builderFees: sumDecimals(list.map((f) => f.builderFee)),
+  }));
   const sorting = useDeskSort(closed, CLOSED_SORT, Boolean(desk));
   return (
     <div data-testid="venue-history">
@@ -602,20 +611,20 @@ function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test:
               key: 'venue-fees',
               label: v('Venue fee'),
               align: 'end',
-              cell: (r) => r.venueFee,
+              cell: (r) => r.venueFees,
               cellMarks: () => ({ 'data-cell': 'venue-fees' }),
             },
             {
               key: 'builder-fees',
               label: v('Our builder fee'),
               align: 'end',
-              cell: (r) => r.builderFee,
+              cell: (r) => r.builderFees,
               cellMarks: () => ({ 'data-cell': 'builder-fees' }),
             },
           ])}
           rows={sorting.rows}
-          rowKey={(r) => `${r.symbol}:${r.closedAt}`}
-          rowMarks={(r) => ({ 'data-closed': r.symbol, 'data-closed-at': r.closedAt })}
+          rowKey={(r) => r.symbol}
+          rowMarks={(r) => ({ 'data-closed': r.symbol })}
         />
       ) : closed.length > 0 ? (
         <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={t('Closed positions')}>
@@ -630,16 +639,16 @@ function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test:
             </thead>
             <tbody>
               {closed.map((r) => (
-                <tr key={`${r.symbol}:${r.closedAt}`} data-closed={r.symbol} data-closed-at={r.closedAt}>
+                <tr key={r.symbol} data-closed={r.symbol}>
                   <td>{r.symbol}</td>
                   <td className="lt-num" data-cell="realised">
                     {shown(r.realised)}
                   </td>
                   <td className="lt-num" data-cell="venue-fees">
-                    {r.venueFee}
+                    {r.venueFees}
                   </td>
                   <td className="lt-num" data-cell="builder-fees">
-                    {r.builderFee}
+                    {r.builderFees}
                   </td>
                 </tr>
               ))}
@@ -652,14 +661,15 @@ function History({ fills, test, desk }: { fills: AsOf<VenueFill[]> | null; test:
   );
 }
 
-type ClosedRow = ClosedPosition;
+/** One closed market's realised result and fees, summed from its fills. */
+type ClosedRow = { symbol: string; realised: string; venueFees: string; builderFees: string };
 
 /** The closed positions' sortable columns on the new perp desk. */
 const CLOSED_SORT: DeskSortKeys<ClosedRow> = {
   market: { type: 'text', value: (r) => r.symbol },
   realised: { type: 'decimal', value: (r) => r.realised },
-  'venue-fees': { type: 'decimal', value: (r) => r.venueFee },
-  'builder-fees': { type: 'decimal', value: (r) => r.builderFee },
+  'venue-fees': { type: 'decimal', value: (r) => r.venueFees },
+  'builder-fees': { type: 'decimal', value: (r) => r.builderFees },
 };
 
 /** How far back the history reads the venue's settlements. */
@@ -724,3 +734,5 @@ function Settlements({ owner, test }: { owner: string; test: boolean }) {
     </div>
   );
 }
+
+const sumSigned = (values: string[]) => formatAmount(values.reduce((total, x) => total + parseAmount(x), 0n));
