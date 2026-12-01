@@ -488,9 +488,9 @@ function calls(seed: Seed): Call[] {
       path: 'myEarnings',
       kind: 'query',
       own: [
-        ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z' }],
+        ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2100-01-01T00:00:00.000Z' }],
         ['no-window', undefined],
-        ['bad-from', { from: 'yesterday', to: '2027-01-01T00:00:00.000Z' }],
+        ['bad-from', { from: 'yesterday', to: '2100-01-01T00:00:00.000Z' }],
       ],
     },
     {
@@ -505,7 +505,16 @@ function calls(seed: Seed): Call[] {
       path: 'ops.sales',
       kind: 'query',
       own: [
-        ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z', limit: 10 }],
+        // Half a year either side of the run's clock: the sales made now fall inside it on any date, and the span stays
+        // under the 366 days ops.sales allows.
+        [
+          'valid',
+          {
+            from: new Date(Date.now() - 180 * 86_400_000).toISOString(),
+            to: new Date(Date.now() + 180 * 86_400_000).toISOString(),
+            limit: 10,
+          },
+        ],
         ['no-limit', {}],
         ['bad-cursor', { limit: 10, cursor: 'nope' }],
       ],
@@ -614,7 +623,7 @@ function calls(seed: Seed): Call[] {
       path: 'signals.earnings',
       kind: 'query',
       own: [
-        ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z' }],
+        ['valid', { from: '2026-01-01T00:00:00.000Z', to: '2100-01-01T00:00:00.000Z' }],
         ['bad-window', { from: '2027-01-01T00:00:00.000Z', to: '2026-01-01T00:00:00.000Z' }],
       ],
     },
