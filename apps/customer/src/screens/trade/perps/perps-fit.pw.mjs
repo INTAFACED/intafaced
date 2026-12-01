@@ -88,7 +88,7 @@ test('desk at 390x844: the positions can be sorted by Size with a tap (a real po
   expect(box.width).toBeGreaterThanOrEqual(16);
   expect(box.height).toBeGreaterThanOrEqual(16);
   await size.click({ timeout: 5_000 });
-  const head = positions.locator('th', { has: size });
+  const head = positions.locator('thead th').filter({ has: page.getByRole('button', { name: /^Size/ }) });
   await expect(head).toHaveAttribute('aria-sort', 'descending');
   await expect(head.locator('.lt-arrow-down')).toHaveCount(1);
 });
