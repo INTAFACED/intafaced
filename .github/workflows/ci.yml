@@ -521,26 +521,14 @@ jobs:
   # The Rust tests again with the wall clock a year ahead (tooling/ci/clock-ahead.sh), beside `rust` and on the same
   # changes: a test that passes only until a literal date in it goes red here today (svc-bank's transfers_send_db held
   # `2026-12-01` and failed on that day). The tests are built first on the real clock, then only run ahead. The test
-  # database keeps the real clock. Any job of the run that finishes red holds the merge (ci-jobs-seal.mjs otherRedJobs).
+  # database runs a year ahead too (postgres-ahead.sh). Any job of the run that finishes red holds the merge
+  # (ci-jobs-seal.mjs otherRedJobs).
   rust-ahead:
     name: Rust a year ahead
     if: needs.changes.outputs.rust == 'true'
     needs: [changes]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: intafaced
-          POSTGRES_PASSWORD: intafaced
-          POSTGRES_DB: intafaced_test
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U intafaced"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
     env:
       TEST_DATABASE_URL: postgres://intafaced:intafaced@localhost:5432/intafaced_test
       REQUIRE_POSTGRES: '1'
@@ -551,6 +539,8 @@ jobs:
           node-version-file: .node-version
       - name: Install the pinned toolchain
         run: rustup toolchain install && rustc --version
+      - name: Postgres a year ahead
+        run: bash tooling/ci/postgres-ahead.sh intafaced_test
       - name: Test Postgres skips crash durability
         run: bash tooling/ci/postgres-skip-durability.sh "$TEST_DATABASE_URL"
       - name: Build the tests on the real clock
@@ -978,19 +968,6 @@ jobs:
       contents: read
 
     services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: intafaced
-          POSTGRES_PASSWORD: intafaced
-          POSTGRES_DB: intafaced
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U intafaced"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
-
       redis:
         image: redis:7-alpine
         ports: ['6379:6379']
@@ -1010,6 +987,10 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The test Postgres runs a year ahead too, so SQL's now() and the tests' clock agree (a service container can't
+      # preload libfaketime).
+      - name: Postgres a year ahead
+        run: bash tooling/ci/postgres-ahead.sh intafaced
 
       - uses: ./.github/actions/test-infra
 

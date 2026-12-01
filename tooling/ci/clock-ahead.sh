@@ -9,9 +9,8 @@
 # With CLOCK_AHEAD_SYSTEM=1 (CI) it also preloads the shift for every process the command starts, whatever environment
 # a tool hands its children (turbo passes a task only the variables turbo.json names; a test may start a script with
 # only PATH): /etc/ld.so.preload and /etc/faketimerc, both removed when the command ends.
-# Containers keep the real clock: Postgres's own timeouts stop firing under libfaketime (a 1 s statement_timeout let a
-# 4 s pg_sleep run out), so the test database stays on the real clock. Before running the command it proves the shift
-# took: node must read a date at least 360 days after the real one, or this fails, so a broken preload can never pass
+# Containers keep the real clock, but for the test Postgres, which postgres-ahead.sh starts a year ahead. Before running
+# the command it proves the shift took: node must read a date at least 360 days after the real one, or this fails, so a broken preload can never pass
 # as a green run.
 set -euo pipefail
 
