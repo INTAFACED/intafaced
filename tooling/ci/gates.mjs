@@ -339,7 +339,7 @@ export const NOT_GATES = {
   'journey-verdict.mjs':
     "the Real-app journeys run's verdict against docs/runbooks/journey-baseline.json, run by the Real-app journeys job of real-app-journeys.yml on a finished run's merged report. Not a doctrine gate: it needs a run's report, its baseline's named run and the pass history since, so a laptop verify has no input. Its tests are journey-verdict.test.mjs, run in the `changes` job of ci.yml.",
   'look-base.mjs':
-    "not a gate: the look gate's base on a pull request (look-pr.yml `Build (before)`, #12150): the Customer app built at main's tip, or while that does not build, the newest of main's last 8 first-parent commits that does, with a notice naming it. A head that does not build still fails `Build (after)`. Its tests are look-base.test.mjs.",
+    "not a gate: the look gate's base on a pull request (look-pr.yml `Build (before)`, #12150): the Customer app built at main's tip, or while that does not build, the newest of main's last 64 first-parent commits that does (searched out 1, 2, 4… back, then halved), with a notice naming it. A head that does not build still fails `Build (after)`. Its tests are look-base.test.mjs.",
   'look-paths.mjs':
     "not a gate: the paths that draw a Customer room or kit part (reachesLook), read by ci-affected.mjs, review-marker.mjs and journey-touch.mjs. It changes no pass or fail by itself. Its tests are ci-affected.test.mjs's reachesLook cases.",
   'ci-affected.mjs':
