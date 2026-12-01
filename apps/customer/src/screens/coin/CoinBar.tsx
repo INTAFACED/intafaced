@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useIntersecting } from '../../shared/intersection';
 import { Star } from 'lucide-react';
 import { AssetIcon, Button } from '@intafaced/ui/lit';
 import { RoomBar, SectionTabs } from '@intafaced/ui/lit/templates';
@@ -28,15 +29,12 @@ export function CoinBar({
   const { t } = coinCopy.useCopy();
   const [section, setSection] = useState<'overview' | 'about'>('overview');
 
-  useEffect(() => {
-    const about = document.getElementById('coin-about');
-    if (!hasAbout || !about || typeof IntersectionObserver === 'undefined') return;
-    const watch = new IntersectionObserver((entries) => setSection(entries.some((e) => e.isIntersecting) ? 'about' : 'overview'), {
-      rootMargin: '-30% 0px -50% 0px',
-    });
-    watch.observe(about);
-    return () => watch.disconnect();
-  }, [hasAbout]);
+  useIntersecting(
+    () => document.getElementById('coin-about'),
+    hasAbout,
+    '-30% 0px -50% 0px',
+    (inView) => setSection(inView ? 'about' : 'overview'),
+  );
 
   const go = (target: 'overview' | 'about') => {
     if (target === 'overview') window.scrollTo({ top: 0, behavior: behavior() });
