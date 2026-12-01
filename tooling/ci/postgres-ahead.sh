@@ -10,7 +10,9 @@
 # timeout alarm read its deadline as a year off and re-armed, and statement_timeout, lock_timeout and
 # idle_in_transaction_session_timeout never fired (a 1 s statement_timeout let a 10 s pg_sleep run out). Under datefudge
 # the same statement is cancelled after 1 s. The image is Debian's Postgres 16 (the service containers' Alpine one has
-# musl, which datefudge's library is not built for), with the runner's datefudge library mounted in. It fails unless the
+# musl, which datefudge's library is not built for), with the runner's datefudge library mounted in. Its text sorts by
+# code point (C.UTF-8), as the Alpine one's does under musl whatever its locale says: under Debian's en_US.utf8,
+# 'default' sorted before 'Rig-A' and svc-mining-pool's worker list came back in the other order (run 46567014041). It fails unless the
 # server's now() reads at least 360 days after the real clock, and unless a statement_timeout still fires.
 set -euo pipefail
 
@@ -25,6 +27,7 @@ fi
 docker run -d --name intafaced-ci-postgres-ahead -p "${PGAHEAD_PUBLISH:-5432:5432}" \
   -v "$(dirname "$lib"):/datefudge:ro" \
   -e POSTGRES_USER=intafaced -e POSTGRES_PASSWORD=intafaced -e POSTGRES_DB="$db" \
+  -e POSTGRES_INITDB_ARGS='--locale=C.UTF-8' \
   -e DATEFUDGE="-$((${CLOCK_AHEAD_DAYS:-365} * 86400))" -e LD_PRELOAD=/datefudge/datefudge.so \
   postgres:16-trixie > /dev/null
 
