@@ -64,7 +64,7 @@ import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { IDENTITY_AUTH_LOGOUT_ALL } from '@intafaced/contracts/identity-auth-procedures';
 import { callAs } from '../../shared/api';
 import { useMounted, useEventListener, useWhenSet } from '../../shared/outside';
-import { useAbortOnLeave } from '../../shared/abort-on-leave';
+import { useLifetime } from '../../shared/lifetime';
 
 type Problem = 'changed' | 'keyChanged' | 'setupChanged' | 'storage' | 'another' | 'locks' | 'unsupported' | 'cancelled' | 'ceremonyFailed';
 type Original = {
@@ -157,7 +157,7 @@ export function Security() {
     setPasskeyRevision((value) => value + 1);
     methodsChanged();
   };
-  useAbortOnLeave(controller, userId);
+  useLifetime(() => controller.current?.abort(), userId);
   useEventListener<StorageEvent>(window, 'storage', (event) => {
     if (userId && (event.key === securityKey(userId) || event.key === null)) setStored({ owner: userId, value: readSecurity(userId) });
   });

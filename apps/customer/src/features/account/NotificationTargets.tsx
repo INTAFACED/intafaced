@@ -10,7 +10,7 @@ import { useSession } from '../session';
 import { notificationTargetsCopy as copy } from './notification-targets-copy';
 import './notification-targets.css';
 import { useMounted } from '../../shared/outside';
-import { useAbortOnLeave } from '../../shared/abort-on-leave';
+import { useLifetime } from '../../shared/lifetime';
 
 type Channel = ProcedureInput<typeof NOTIFY_REMOVE_TARGET>['channel'];
 type Target = ProcedureOutput<typeof NOTIFY_TARGETS>[number];
@@ -62,7 +62,7 @@ function OwnerTargets({ userId, revision, onChanged }: OwnerProps) {
   const running = useRef(false),
     preflight = useRef<AbortController | null>(null);
   const alive = useMounted();
-  useAbortOnLeave(preflight);
+  useLifetime(() => preflight.current?.abort());
   function refresh() {
     if (running.current) return;
     setReadFailure(null);
