@@ -99,6 +99,7 @@ function every(entry: Entry): number {
   return Number.isFinite(shortest) ? shortest : 0;
 }
 
+/** Reads once for every subscriber of the entry; a read that threw is tried again on the next tick. */
 async function read(entry: Entry, signal: AbortSignal) {
   let newest: Subscriber | undefined;
   for (const subscriber of entry.subscribers) newest = subscriber;
@@ -110,7 +111,7 @@ async function read(entry: Entry, signal: AbortSignal) {
     else if (result.ok) publish(entry, result.data, null);
     else publish(entry, entry.snapshot.data, result);
   } catch {
-    /* a read that threw is tried again on the next tick */
+    return;
   }
 }
 
