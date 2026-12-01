@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useMounted } from '../../shared/outside';
 import { Button } from '@intafaced/ui/lit';
 import { TextField } from '@intafaced/ui/lit/templates';
 import { refusalCopy, type ActivityItem } from './deps';
@@ -50,13 +51,7 @@ function WordsField({ item, field, initial }: { item: ActivityItem; field: keyof
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; words: string } | null>(null);
   const attempt = useRef<{ text: string; commandId: string } | null>(null);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted(true);
 
   const problem = noteProblem(text, saved);
   const shown = problem && problem !== 'unchanged' && text.length > 0 ? t(PROBLEM_KEY[problem]) : null;

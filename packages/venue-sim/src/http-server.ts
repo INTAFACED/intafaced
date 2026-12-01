@@ -43,7 +43,7 @@ import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketCon
  *        /builder-fee-approval {account,builder}, /builder-totals {builder}, /builder-claims {builder},
  *        /builder-account-mode {builder}   the address's account mode and the mode required to accrue builder fees
  *        /leverage {account,symbol}, /leverage-change {account,symbol,leverageBps,marginMode},
- *        /isolated-margin {account,symbol}, /account-summary {account}, /account-mode {account}, /vaults, /vault-holdings {account}, /book {symbol,depth},
+ *        /isolated-margin {account,symbol}, /account-summary {account}, /account-history {account,range}, /account-mode {account}, /vaults, /vault-holdings {account}, /book {symbol,depth},
  *        /position-mode {account,symbol}   the position mode the account holds one perpetual in (J-derivatives-05 #3)
  *        /fee-status {account?}   the published fee tiers, and with an account its tier, counted volume and rates
  *        /sub-accounts {account}, /transfer {account,nonce}   (UserVenueSubAccountReads, on the main account)
@@ -679,6 +679,12 @@ async function route(
       return sim.isolatedMargin(account(body), str(body, 'symbol'));
     case '/account-summary':
       return sim.accountSummary(account(body));
+    case '/account-history': {
+      const range = body.range;
+      if (range !== 'day' && range !== 'week' && range !== 'month' && range !== 'all')
+        throw new VenueWireError('range is day, week, month or all');
+      return sim.accountHistory(account(body), range);
+    }
     case '/account-mode':
       return sim.accountMode(account(body));
     case '/position-mode':

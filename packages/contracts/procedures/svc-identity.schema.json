@@ -32578,6 +32578,21 @@
                       "activeProfile": {
                         "type": "string",
                         "pattern": "^(personal|business:[A-Za-z0-9][A-Za-z0-9_-]{0,63})$"
+                      },
+                      "accessibleColours": {
+                        "type": "boolean"
+                      },
+                      "sounds": {
+                        "type": "object",
+                        "properties": {
+                          "loading": {
+                            "type": "boolean"
+                          },
+                          "trading": {
+                            "type": "boolean"
+                          }
+                        },
+                        "additionalProperties": false
                       }
                     },
                     "additionalProperties": false
@@ -32762,7 +32777,7 @@
                                 "type": "array",
                                 "items": {
                                   "type": "string",
-                                  "pattern": "^[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}$"
+                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?)$"
                                 }
                               }
                             },
@@ -33036,7 +33051,7 @@
                             },
                             "symbol": {
                               "type": "string",
-                              "pattern": "^[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}$"
+                              "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?)$"
                             },
                             "interval": {
                               "type": "string",
@@ -33118,7 +33133,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -33137,7 +33152,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -33156,7 +33171,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -33175,7 +33190,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -33294,7 +33309,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -33313,7 +33328,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -33332,7 +33347,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -33351,7 +33366,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -33415,7 +33430,7 @@
                             },
                             "symbol": {
                               "type": "string",
-                              "pattern": "^[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}$"
+                              "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?)$"
                             },
                             "interval": {
                               "type": "string",
@@ -33497,7 +33512,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -33516,7 +33531,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -33535,7 +33550,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -33554,7 +33569,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -33673,7 +33688,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -33692,7 +33707,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -33711,7 +33726,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -33730,7 +33745,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -33931,7 +33946,7 @@
                               "properties": {
                                 "symbol": {
                                   "type": "string",
-                                  "pattern": "^[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}$"
+                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?)$"
                                 },
                                 "items": {
                                   "maxItems": 100,
@@ -34025,6 +34040,110 @@
                       }
                     },
                     "required": ["templates"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": ["namespace", "version", "value"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "namespace": {
+                "type": "string",
+                "const": "trade.desk.settings"
+              },
+              "version": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "orders": {
+                        "type": "object",
+                        "properties": {
+                          "perpetual": {
+                            "type": "object",
+                            "properties": {
+                              "timeInForce": {
+                                "type": "string",
+                                "enum": ["GTC", "IOC", "ALO"]
+                              },
+                              "sizeUnit": {
+                                "type": "string",
+                                "enum": ["base", "contracts"]
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "spot": {
+                            "type": "object",
+                            "properties": {
+                              "timeInForce": {
+                                "type": "string",
+                                "enum": ["GTC", "IOC", "ALO"]
+                              },
+                              "sizeUnit": {
+                                "type": "string",
+                                "enum": ["base", "contracts"]
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "chart": {
+                        "type": "object",
+                        "properties": {
+                          "showName": {
+                            "type": "boolean"
+                          },
+                          "showTime": {
+                            "type": "boolean"
+                          },
+                          "showChange": {
+                            "type": "boolean"
+                          },
+                          "priceScale": {
+                            "type": "boolean"
+                          },
+                          "timeScale": {
+                            "type": "boolean"
+                          },
+                          "logScale": {
+                            "type": "boolean"
+                          },
+                          "gridLines": {
+                            "type": "boolean"
+                          },
+                          "orderButton": {
+                            "type": "boolean"
+                          },
+                          "alertLevels": {
+                            "type": "boolean"
+                          },
+                          "interval": {
+                            "type": "string",
+                            "enum": ["1m", "5m", "15m", "1h", "4h", "1d", "3m", "30m", "2h", "6h", "12h", "1w"]
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": ["candles", "line"]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
                     "additionalProperties": false
                   },
                   {
@@ -34372,6 +34491,21 @@
                       "activeProfile": {
                         "type": "string",
                         "pattern": "^(personal|business:[A-Za-z0-9][A-Za-z0-9_-]{0,63})$"
+                      },
+                      "accessibleColours": {
+                        "type": "boolean"
+                      },
+                      "sounds": {
+                        "type": "object",
+                        "properties": {
+                          "loading": {
+                            "type": "boolean"
+                          },
+                          "trading": {
+                            "type": "boolean"
+                          }
+                        },
+                        "additionalProperties": false
                       }
                     },
                     "additionalProperties": false
@@ -34568,7 +34702,7 @@
                                 "type": "array",
                                 "items": {
                                   "type": "string",
-                                  "pattern": "^[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}$"
+                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?)$"
                                 }
                               }
                             },
@@ -34858,7 +34992,7 @@
                             },
                             "symbol": {
                               "type": "string",
-                              "pattern": "^[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}$"
+                              "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?)$"
                             },
                             "interval": {
                               "type": "string",
@@ -34940,7 +35074,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -34959,7 +35093,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -34978,7 +35112,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -34997,7 +35131,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -35116,7 +35250,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -35135,7 +35269,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -35154,7 +35288,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -35173,7 +35307,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -35237,7 +35371,7 @@
                             },
                             "symbol": {
                               "type": "string",
-                              "pattern": "^[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}$"
+                              "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?)$"
                             },
                             "interval": {
                               "type": "string",
@@ -35319,7 +35453,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -35338,7 +35472,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -35357,7 +35491,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -35376,7 +35510,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -35495,7 +35629,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -35514,7 +35648,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -35533,7 +35667,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -35552,7 +35686,7 @@
                                               "properties": {
                                                 "symbol": {
                                                   "type": "string",
-                                                  "pattern": "^[A-Za-z0-9._:-]{1,32}(\\/[A-Za-z0-9._:-]{1,32})?$"
+                                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?|[A-Za-z0-9._:-]{1,32})$"
                                                 },
                                                 "venue": {
                                                   "type": "string",
@@ -35757,7 +35891,7 @@
                               "properties": {
                                 "symbol": {
                                   "type": "string",
-                                  "pattern": "^[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}$"
+                                  "pattern": "^(?:[A-Za-z0-9._-]{1,32}\\/[A-Za-z0-9._:-]{1,32}|(?:[a-z0-9]{1,16}:)?[A-Za-z0-9._]{1,32}-[A-Za-z0-9._]{1,32}(?:@\\d{1,6})?)$"
                                 },
                                 "items": {
                                   "maxItems": 100,
@@ -35851,6 +35985,114 @@
                       }
                     },
                     "required": ["templates"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "outcome": {
+                "type": "string",
+                "const": "stored"
+              }
+            },
+            "required": ["namespace", "version", "value", "outcome"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "namespace": {
+                "type": "string",
+                "const": "trade.desk.settings"
+              },
+              "version": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "orders": {
+                        "type": "object",
+                        "properties": {
+                          "perpetual": {
+                            "type": "object",
+                            "properties": {
+                              "timeInForce": {
+                                "type": "string",
+                                "enum": ["GTC", "IOC", "ALO"]
+                              },
+                              "sizeUnit": {
+                                "type": "string",
+                                "enum": ["base", "contracts"]
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "spot": {
+                            "type": "object",
+                            "properties": {
+                              "timeInForce": {
+                                "type": "string",
+                                "enum": ["GTC", "IOC", "ALO"]
+                              },
+                              "sizeUnit": {
+                                "type": "string",
+                                "enum": ["base", "contracts"]
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "chart": {
+                        "type": "object",
+                        "properties": {
+                          "showName": {
+                            "type": "boolean"
+                          },
+                          "showTime": {
+                            "type": "boolean"
+                          },
+                          "showChange": {
+                            "type": "boolean"
+                          },
+                          "priceScale": {
+                            "type": "boolean"
+                          },
+                          "timeScale": {
+                            "type": "boolean"
+                          },
+                          "logScale": {
+                            "type": "boolean"
+                          },
+                          "gridLines": {
+                            "type": "boolean"
+                          },
+                          "orderButton": {
+                            "type": "boolean"
+                          },
+                          "alertLevels": {
+                            "type": "boolean"
+                          },
+                          "interval": {
+                            "type": "string",
+                            "enum": ["1m", "5m", "15m", "1h", "4h", "1d", "3m", "30m", "2h", "6h", "12h", "1w"]
+                          },
+                          "mode": {
+                            "type": "string",
+                            "enum": ["candles", "line"]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
                     "additionalProperties": false
                   },
                   {

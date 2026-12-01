@@ -41,7 +41,7 @@ test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
 
 const title = (page) => page.getByTestId('chart-title').first();
-const canvas = (page, symbol = SYMBOL) => page.getByRole('img', { name: `Price chart of ${symbol}`, exact: true }).first();
+const canvas = (page, symbol = SYMBOL) => page.getByRole('application', { name: `Price chart of ${symbol}`, exact: true }).first();
 const pressedInterval = (page) =>
   page.getByRole('group', { name: 'Chart intervals', exact: true }).first().locator('button[aria-pressed="true"]');
 

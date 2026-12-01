@@ -385,6 +385,17 @@ the caller omits `clientOrderId` — and that order is the only live place a ret
 service UUID generation is used for paper place, OTC quote ids, copy follow ids, and futures position ids (position
 open has no client idempotency key — see audit residual).
 
+The house-maker quotes name their recipe on svc-ledger's `postRecipe` door, and the ledger builds the post: OTC
+settle (`otc/settle.ts`: `marketMakerOrderHold`, `orderHold`, `marketMakerMakerFill`, in that order) and the market
+maker's seed book (`mm/seed-market.ts`: `marketMakerOrderHold`, and `marketMakerOrderHoldRelease` under sequence 0).
+Their deps take a `RecipePoster` (`OtcLedger`, `SeedMarketDeps`, `CancelSeedDeps`, `MmSeedJobsDeps`), so a raw post
+does not compile there. The keys are the recipes' own: `order.hold.mm:<orderId>`, `order.hold:<orderId>`,
+`order.release.mm:<orderId>:<sequence>`, `trade.fill.mm-maker:<fillId>`.
+Convert settle (`convert/settle.ts`) names the same four and `orderHoldRelease` there: the customer's hold, then the
+house's, then the fill; a house shortfall releases the customer's hold under `order.release:<orderId>:0`. It takes a
+`ConvertLedger` (the door and `getTxByKey`), and `TradeService` takes the whole `TradeLedger` (`trade-ledger.ts`), so a
+raw post does not compile in `convert/`.
+
 ### Seed / mm honesty (Spec SD-2…SD-4)
 
 | Rule              | Behavior                                                                                                                             |

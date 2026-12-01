@@ -12,6 +12,7 @@ import {
   bugCandidates,
   bugOf,
   buildFilter,
+  generatedProof,
   importProblems,
   isTestPath,
   judgeNode,
@@ -291,6 +292,42 @@ test('the verdict: a fix whose every changed file is a test passes with a notice
   assert.equal(verdict({ issue: 9, testOnly: true, results: [] }).ok, false);
 });
 
+// #11985: the Journey words workflow files a `bug` when docs/roadmap falls behind the words; its fix is the regenerated list.
+test('a change of generated lists alone is proven by their own check; any other file, or an added or deleted list, is not', () => {
+  const J = 'docs/roadmap/journeys.json';
+  const S = 'docs/roadmap/slices.json';
+  const [check] = generatedProof([{ status: 'M', path: J }]);
+  assert.match(check, /roadmap\.mjs --check.*Journey words workflow/);
+  assert.deepEqual(
+    generatedProof([
+      { status: 'M', path: J },
+      { status: 'M', path: S },
+    ]),
+    [check],
+  );
+  for (const changed of [
+    [],
+    [{ status: 'M', path: 'docs/roadmap/lane-overrides.json' }], // hand-kept: an input to --index, not its output
+    [{ status: 'A', path: J }],
+    [{ status: 'D', path: S }],
+    [
+      { status: 'M', path: J },
+      { status: 'M', path: 'tooling/scripts/roadmap.mjs' },
+    ],
+    [
+      { status: 'M', path: J },
+      { status: 'A', path: 'tooling/scripts/roadmap.test.mjs' },
+    ],
+  ])
+    assert.equal(generatedProof(changed), null, JSON.stringify(changed));
+  const v = verdict({ issue: 9, results: [], generated: { files: [J], checks: [check] } });
+  assert.equal(v.ok, true);
+  assert.equal(v.lines.length, 1);
+  assert.equal(v.lines[0].level, 'notice');
+  assert.match(v.lines[0].text, /every file this fix for #9 changes is a generated list \(`docs\/roadmap\/journeys\.json`\)/);
+  assert.ok(v.lines[0].text.endsWith(`Its own staleness check is the proof: ${check}.`));
+});
+
 // ── The whole run, on a throwaway repository ───────────────────────────────────────────────────────────────────────
 
 function repo() {
@@ -473,4 +510,35 @@ test("the base build selects what the tests import: an app's dependencies, a pac
   assert.ok(!app.includes('@intafaced/customer'), 'the app itself is not built: its tests run from source');
   const pkg = scope(buildFilter('@intafaced/i18n', false));
   assert.ok(pkg.includes('@intafaced/i18n'), `the package's build leaves out the package: ${pkg.join(', ')}`);
+});
+
+test('a fix that only regenerates the journey list passes naming its check; the list with an untested code change still fails', () => {
+  const r = repo();
+  try {
+    const list = { 'docs/roadmap/journeys.json': '[]\n', 'docs/roadmap/slices.json': '[]\n' };
+    r.commit(list, 'the list');
+    r.commit({ 'docs/roadmap/journeys.json': '[{"id":"J-x-01"}]\n' }, 'the list follows the words');
+    const regen = r.run();
+    assert.equal(regen.status, 0, regen.stdout);
+    assert.match(
+      regen.stdout,
+      /::notice::every file this fix for #9 changes is a generated list \(`docs\/roadmap\/journeys\.json`\).*roadmap\.mjs --check/,
+    );
+    assert.match(regen.stdout, /Not run on the base: the fix is a generated list, proven by its own check\./);
+    assert.doesNotMatch(regen.stdout, /::error::/);
+    // The list and a code change with no test: the bug test is back at full strength.
+    r.commit({ 'docs/roadmap/slices.json': '[{"id":"X-01"}]\n', ...FIX }, 'the list and code');
+    const mixed = r.run();
+    assert.equal(mixed.status, 1, mixed.stdout);
+    assert.match(mixed.stdout, /::error::this fix for #9 adds or changes no test file/);
+    assert.doesNotMatch(mixed.stdout, /generated list/);
+    // The hand-kept overrides are no generated list.
+    r.commit({ 'docs/roadmap/lane-overrides.json': '{}\n' }, 'overrides');
+    const overrides = r.run();
+    assert.equal(overrides.status, 1, overrides.stdout);
+    assert.match(overrides.stdout, /adds or changes no test file/);
+    assert.equal(r.git('status', '--porcelain'), '');
+  } finally {
+    r.done();
+  }
 });

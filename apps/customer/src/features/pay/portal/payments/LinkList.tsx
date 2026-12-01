@@ -121,7 +121,7 @@ function useLinkSlots({ resource, retry, loadedAt, limit, more, pay, merchantId,
   const [q, setQ] = useUrlParam('q', '');
   const [status, setStatus] = useUrlParam('status', '');
   const [sort, setSort] = useUrlParam('sort', 'newest');
-  const now = useNow();
+  const now = useNow(30_000);
   const back = (
     <a className="lt-link" href={linkId ? '/pay/links' : '/pay/merchant'}>
       ← {t(linkId ? 'backLinks' : 'lk_backHome')}

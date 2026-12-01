@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useMounted, useTimeout } from '../../shared/outside';
 import { networkLabel as chainLabel } from '@intafaced/contracts/protocol-blockers';
 import type { ApiResult } from '../../shared/api';
 import { Button, Failure, Loading } from '../../shared/ui';
@@ -235,7 +236,7 @@ export function WithdrawForm({ toWallet = false }: { toWallet?: boolean } = {}) 
   const [walletEdited, setWalletEdited] = useState(false);
   // The wallet that filled the destination went away: the destination is cleared and the form says so.
   const [walletLost, setWalletLost] = useState(false);
-  const lastFill = useRef<WalletFill>(fill);
+
   const [quote, setQuote] = useState<
     { status: 'idle' } | { status: 'busy' } | { status: 'ready'; quote: WithdrawQuote } | { status: 'failed'; failure: Failed }
   >({ status: 'idle' });
@@ -260,32 +261,25 @@ export function WithdrawForm({ toWallet = false }: { toWallet?: boolean } = {}) 
   // One reference per send to an outside wallet: kept while the terms stay the same and the last answer was not definite,
   // so a retry after a lost answer resumes that withdrawal in svc-pay instead of opening a second one.
   const sendRef = useRef<{ terms: string; ref: string } | null>(openOut ? { terms: outTerms(openOut), ref: openOut.clientRef } : null);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
+  const alive = useMounted(true);
   // The form looks at the clock again the moment the quote in hand expires, so confirm goes off on time.
-  useEffect(() => {
-    if (quote.status !== 'ready') return;
+  const quoteWait = useMemo(() => {
+    if (quote.status !== 'ready') return null;
     const wait = Date.parse(quote.quote.expiresAt) - Date.now();
-    if (!(wait > 0)) return;
-    const timer = setTimeout(() => setNow(Date.now()), wait + 50);
-    return () => clearTimeout(timer);
+    return wait > 0 ? wait + 50 : null;
   }, [quote]);
+  useTimeout(() => setNow(Date.now()), quoteWait, quote);
   // And the moment the next saved address's cooling-off ends, so it can be chosen without a reload.
   const nextCoolingEnd =
     book.resource.status === 'ready'
       ? Math.min(...book.resource.data.map((row) => Date.parse(row.coolingOffEndsAt ?? '')).filter((end) => end > now))
       : Infinity;
-  useEffect(() => {
-    if (!Number.isFinite(nextCoolingEnd)) return;
-    // setTimeout holds at most about 24.8 days; a later end is looked at again then.
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(nextCoolingEnd - Date.now() + 50, 2 ** 31 - 1));
-    return () => clearTimeout(timer);
-  }, [nextCoolingEnd]);
+  // setTimeout holds at most about 24.8 days; a later end is looked at again then.
+  const coolingWait = useMemo(
+    () => (Number.isFinite(nextCoolingEnd) ? Math.min(nextCoolingEnd - Date.now() + 50, 2 ** 31 - 1) : null),
+    [nextCoolingEnd],
+  );
+  useTimeout(() => setNow(Date.now()), coolingWait, nextCoolingEnd);
   // An unanswered send inside locks the form on its own terms: only finishing it is offered, whatever the address reads as now.
   // An unanswered send out locks what it sends (asset, network, address, amount) until svc-pay answers for its reference.
   const resuming = open?.unanswered === true;
@@ -295,16 +289,23 @@ export function WithdrawForm({ toWallet = false }: { toWallet?: boolean } = {}) 
   // wallet) and refuses `wallet.not_connected`: a confirmation it chose closes before anything is asked for. Once the step-up
   // has sent the withdrawal, its answer stands.
   const fillKey = fill.state === 'filled' ? `filled:${fill.address.toLowerCase()}` : fill.state;
-  useEffect(() => {
-    const before = lastFill.current;
-    lastFill.current = fill;
-    if (walletEdited) return;
-    if (fill.state === 'filled') setWalletLost(false);
-    if (!walletGone(before, fill)) return;
-    if (fill.state !== 'filled' && !locked) setWalletLost(true);
-    setConfirmingOut((current) => (current?.fromWallet && !sendingOut.current ? null : current));
-    // `fill` is read through fillKey, so a new object for the same account is not a change.
-  }, [fillKey, walletEdited]);
+  // `fill` is read through fillKey, so a new object for the same account is not a change.
+  const [lastFill, setLastFill] = useState<{ key: string; edited: boolean; fill: WalletFill }>({
+    key: fillKey,
+    edited: walletEdited,
+    fill,
+  });
+  if (lastFill.key !== fillKey || lastFill.edited !== walletEdited) {
+    const before = lastFill.fill;
+    setLastFill({ key: fillKey, edited: walletEdited, fill });
+    if (!walletEdited) {
+      if (fill.state === 'filled') setWalletLost(false);
+      if (walletGone(before, fill)) {
+        if (fill.state !== 'filled' && !locked) setWalletLost(true);
+        setConfirmingOut((current) => (current?.fromWallet && !sendingOut.current ? null : current));
+      }
+    }
+  }
 
   const asset = assets.some((entry) => entry.assetId === picked) ? picked : (assets[0]?.assetId ?? '');
   const available = assets.find((entry) => entry.assetId === asset)?.available ?? null;

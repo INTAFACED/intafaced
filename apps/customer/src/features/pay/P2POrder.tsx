@@ -1,8 +1,12 @@
 import { CounterpartyLink, p2pReturn } from './p2p-return';
 import { SellerReminder } from './p2p-remind';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
+import { useFocusOn } from '../../shared/focus-on';
+import { useJournalRestore } from '../../shared/journal-restore';
+import { useLifetime } from '../../shared/lifetime';
+import { keyOf } from '../../shared/object-key';
 import { Button } from '@intafaced/ui/lit';
 import { displayAmount } from '../../shared/money';
 import { type PersonalPayApi } from './pay-api';
@@ -104,25 +108,16 @@ export function P2POrder({
   const [recovery, setRecovery] = useState<Outcome | null>(null);
   const [busy, setBusy] = useState(false);
   const [arrival, setArrival] = useState(0);
-  const mounted = useRef(true),
-    heading = useRef<HTMLHeadingElement>(null),
-    attempt = useRef<object | null>(null);
-  const locked = Boolean(pay.guard.status(key));
-  useLayoutEffect(() => {
-    mounted.current = true;
-    void pay.guard.restore(key).then(() => {
-      if (mounted.current) notify((value) => value + 1);
-    });
-    return () => {
-      mounted.current = false;
+  const attempt = useRef<object | null>(null);
+  const mounted = useLifetime(
+    () => {
       attempt.current = null;
-    };
-  }, [pay, key]);
-  useLayoutEffect(() => {
-    if (!arrival || !locked || document.querySelector('[role="dialog"]')) return;
-    heading.current?.focus({ preventScroll: true });
-    heading.current?.scrollIntoView({ block: 'start' });
-  }, [arrival]);
+    },
+    `${keyOf(pay)}:${key}`,
+  );
+  const locked = Boolean(pay.guard.status(key));
+  useJournalRestore(pay.guard, key);
+  const heading = useFocusOn<HTMLHeadingElement>(arrival, { unlessDialog: true });
   const outcome = (result: Outcome) => {
     if (!mounted.current || (!result.ok && result.reason === 'aborted')) return;
     setActionResult(result);

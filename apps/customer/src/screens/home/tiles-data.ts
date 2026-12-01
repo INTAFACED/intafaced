@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { z } from 'zod';
 import {
   HOME_TILES_NAMESPACE,
@@ -10,6 +10,8 @@ import {
 import { useSession } from '../../features/session/session';
 import type { ApiResult } from '../../shared/api';
 import { callAs } from '../../shared/api';
+import { useWhenSet } from '../../shared/outside';
+import { held, useResource } from '../../shared/resource';
 import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 
 const storedSchema = homeTilesPreferenceSchema.extend({ outcome: z.literal('stored') });
@@ -84,13 +86,20 @@ export function useHomeLayout(): HomeLayout {
     [api, userId, adopt],
   );
 
-  useEffect(() => {
+  const [person, setPerson] = useState(userId);
+  if (userId !== person) {
+    setPerson(userId);
     setLayout(readDevice(userId));
     setRead(false);
-    const controller = new AbortController();
-    void reread(controller.signal);
-    return () => controller.abort();
-  }, [userId, reread]);
+  }
+  const account = useResource(
+    (signal) =>
+      userId
+        ? callAs(api, IDENTITY_PREFERENCES_GET, { namespace: HOME_TILES_NAMESPACE }, homeTilesPreferenceSchema, { signal })
+        : held<never>(),
+    `home-tiles:${userId}`,
+  );
+  useWhenSet(account.resource.status === 'ready' ? account.resource.data : null, (data) => adopt(data.version, data.value));
 
   const save = useCallback(
     async (next: HomeTilesValue | null): Promise<SaveOutcome> => {

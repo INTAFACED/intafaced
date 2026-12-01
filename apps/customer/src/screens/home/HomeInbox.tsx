@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useInterval, useWhenSet } from '../../shared/outside';
 import { homeCopy } from './copy';
 import { NotificationRow, useInboxView, type Notification } from './deps';
 import { HOME_LINKS } from './links';
@@ -21,19 +22,12 @@ export function HomeInbox({ needsYou = null }: { needsYou?: NeedsYouShown | null
   // The newest row, and one more for each notice "Needs you" carries, so one is always left that it does not.
   const { inbox, state, markets } = useInboxView({ limit: 1 + (needsYou?.noticeKeys.size ?? 0), unreadOnly: false });
   const [now, setNow] = useState(() => Date.now());
-  const reread = useRef(() => {});
-  reread.current = () => {
+  useInterval(() => {
     setNow(Date.now());
     inbox.reload();
-  };
-  useEffect(() => {
-    const timer = setInterval(() => reread.current(), REREAD_MS);
-    return () => clearInterval(timer);
-  }, []);
+  }, REREAD_MS);
   const code = state.status === 'failed' ? state.failure.code : null;
-  useEffect(() => {
-    if (code) console.warn(`home inbox: unread (${code})`);
-  }, [code]);
+  useWhenSet(code || null, (unread) => console.warn(`home inbox: unread (${unread})`));
   // A re-read keeps the last answer on screen while it loads; a failed read draws nothing, as on first load.
   // The row is picked from the last answer each time, so a notice "Needs you" has just taken on is never left here.
   const last = useRef<readonly Notification[]>([]);

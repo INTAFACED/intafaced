@@ -64,7 +64,7 @@
 </div>
 <span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
 <div data-orientation="horizontal" role="group" data-slot="segmented-control" aria-label="Simple or Pro layout" class="relative grid items-stretch rounded-pill bg-field p-0.5 w-fit h-7 text-sm" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
-<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(0%);" class="pointer-events-none absolute inset-y-0.5 left-0.5 rounded-pill transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-raised">
+<span aria-hidden="true" style="width: calc((100% - 4px) / 2); transform: translateX(calc(0% * var(--seg-dir, 1)));" class="pointer-events-none absolute inset-y-0.5 start-0.5 rounded-pill rtl:[--seg-dir:-1] transition-[transform,background-color] duration-(--if-t-tab) ease-if bg-raised">
 </span>
 <button type="button" data-pressed="" aria-disabled="false" tabindex="0" aria-pressed="true" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Simple</button>
 <button type="button" aria-disabled="false" tabindex="-1" aria-pressed="false" class="relative z-10 inline-flex items-center justify-center whitespace-nowrap rounded-pill px-3 font-medium text-fg-2 transition-colors duration-(--if-t-fast) ease-if hover:text-fg data-pressed:text-fg outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Pro</button>
@@ -121,7 +121,7 @@
 <th scope="row" data-valign="top">
 <code class="lt-mono lt-nowrap">trade:read</code>
 </th>
-<td data-align="start" data-valign="top">
+<td data-align="start" data-valign="top" data-label="Endpoints">
 <ul>
 <li>
 <code class="lt-mono">GET /api/v1/time</code>
@@ -388,6 +388,9 @@
 <code class="lt-mono">GET /api/v1/venue/account-summary</code>
 </li>
 <li>
+<code class="lt-mono">GET /api/v1/venue/account-history</code>
+</li>
+<li>
 <code class="lt-mono">GET /api/v1/venue/account-mode</code>
 </li>
 <li>
@@ -610,7 +613,7 @@
 <th scope="row" data-valign="top">
 <code class="lt-mono lt-nowrap">trade:write</code>
 </th>
-<td data-align="start" data-valign="top">
+<td data-align="start" data-valign="top" data-label="Endpoints">
 <ul>
 <li>
 <code class="lt-mono">POST /api/v1/orders</code>
@@ -949,7 +952,7 @@
 <th scope="row" data-valign="top">
 <code class="lt-mono lt-nowrap">copy:lead</code>
 </th>
-<td data-align="start" data-valign="top">
+<td data-align="start" data-valign="top" data-label="Endpoints">
 <ul>
 <li>
 <code class="lt-mono">POST /api/v1/copy/lead/orders</code>
@@ -961,7 +964,7 @@
 <th scope="row" data-valign="top">
 <code class="lt-mono lt-nowrap">admin:read</code>
 </th>
-<td data-align="start" data-valign="top">Never on a key: only a staff session holds it, so a key is refused on these staff routes.<ul>
+<td data-align="start" data-valign="top" data-label="Endpoints">Never on a key: only a staff session holds it, so a key is refused on these staff routes.<ul>
 <li>
 <code class="lt-mono">GET /api/v1/admin/orders/open</code>
 </li>
@@ -975,7 +978,7 @@
 <th scope="row" data-valign="top">
 <code class="lt-mono lt-nowrap">trade:withdraw</code>
 </th>
-<td data-align="start" data-valign="top">Never on a key: withdrawing is interactive only. No route takes it from a key; a venue withdrawal through POST /api/v1/venue/prepare and /submit is refused from a key with scope.interactive_only.</td>
+<td data-align="start" data-valign="top" data-label="Endpoints">Never on a key: withdrawing is interactive only. No route takes it from a key; a venue withdrawal through POST /api/v1/venue/prepare and /submit is refused from a key with scope.interactive_only.</td>
 </tr>
 </tbody>
 </table>

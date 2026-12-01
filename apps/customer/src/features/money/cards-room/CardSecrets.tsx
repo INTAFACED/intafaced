@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
+import { useTimeout } from '../../../shared/outside';
 import { BANK_CARDS_WALLET_PROVISION } from '@intafaced/contracts/bank-cards-procedures';
 import { BANK_CARDS_REVEAL } from '@intafaced/contracts/bank-cards-procedures';
 import { BANK_CARDS_PIN_SET } from '@intafaced/contracts/bank-cards-procedures';
@@ -51,14 +52,8 @@ function useStepUpWords(why: 'whyDetails' | 'whyPin' | 'whyPinSet') {
 
 /** Drop what was shown at `expiresAt`, and on leaving the screen. */
 function useDropAt(expiresAt: string | null, drop: () => void) {
-  const latest = useRef(drop);
-  latest.current = drop;
-  useEffect(() => {
-    if (!expiresAt) return;
-    const left = Math.max(0, Date.parse(expiresAt) - Date.now());
-    const timer = setTimeout(() => latest.current(), left);
-    return () => clearTimeout(timer);
-  }, [expiresAt]);
+  const left = useMemo(() => (expiresAt ? Math.max(0, Date.parse(expiresAt) - Date.now()) : null), [expiresAt]);
+  useTimeout(drop, left, expiresAt);
 }
 
 const timeOf = (iso: string) => localeTime(new Date(iso), { hour: '2-digit', minute: '2-digit', second: '2-digit' });

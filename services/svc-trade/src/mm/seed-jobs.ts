@@ -15,6 +15,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { LedgerClient } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import type { MatchingClient } from '../spot/matching-client.js';
 import type { MarketLifecyclePort } from '../market-lifecycle.js';
 import type { Market } from '../spot/types.js';
@@ -103,7 +104,7 @@ export interface MmSeedJobsConfig {
 }
 
 export interface MmSeedJobsDeps {
-  ledger: Pick<LedgerClient, 'post' | 'balance'>;
+  ledger: Pick<LedgerClient, 'balance'> & RecipePoster;
   matching: Pick<MatchingClient, 'submit' | 'depth' | 'cancel'>;
   /**
    * Accepted configured/venue mid for a market. Null or unsealed → skip.

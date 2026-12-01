@@ -17,7 +17,8 @@ import { BusinessPayoutsRoom, ContractorJoinRoom } from './business-payouts/Busi
 import { BusinessCardsRoom } from './business-cards/BusinessCardsRoom';
 import { BusinessBooksRoom } from './business-books/BusinessBooksRoom';
 import { CardOrderRoom } from './CardOrder';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useWhenSet } from '../../shared/outside';
 import { Button, EmptyState, Page } from '../../shared/ui';
 import { decimalSchema } from '../../shared/money';
 import { useSession } from '../session';
@@ -129,8 +130,10 @@ function BankPage({
         ) : undefined
       }
     >
-      <BankTabs where={false} />
-      {children}
+      <div className="lt-stack">
+        <BankTabs where={false} />
+        {children}
+      </div>
     </Page>
   );
 }
@@ -312,9 +315,9 @@ function Schedules({ open }: { open: (spec: ActionSpec) => void }) {
     element?.focus({ preventScroll: true });
     element?.scrollIntoView({ block: 'start' });
   };
-  useLayoutEffect(() => {
+  useWhenSet(selected?.serial ?? 0, () => {
     if (selected) arrive(heading.current);
-  }, [selected?.serial]);
+  });
   return (
     <div className="money-standing-orders" lang={languageFor('instructions')} dir={directionFor('instructions')}>
       {selected && (

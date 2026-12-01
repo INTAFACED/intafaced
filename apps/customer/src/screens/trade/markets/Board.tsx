@@ -123,7 +123,7 @@ export function Board({
       {movers.length > 1 ? (
         <section aria-label={t('What’s moving')} data-testid="mkt-moving">
           <PanelHead title={t('What’s moving')} aside={t('Biggest 24h moves')} />
-          <TileRow min="card">
+          <TileRow min="card" label={t('What’s moving')}>
             {movers.map((entry) => (
               <MoverTile
                 key={entry.market.symbol}

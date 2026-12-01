@@ -9,6 +9,7 @@
  * against the listing before it is added.
  */
 import { z } from 'zod';
+import { marketSymbolSchema } from './market-symbol.js';
 
 export const WATCHLISTS_NAMESPACE = 'trade.watchlists' as const;
 export const SAVED_SCREENS_NAMESPACE = 'trade.screens' as const;
@@ -26,7 +27,7 @@ export const WATCHLIST_MAX_LISTS = 20;
 export const WATCHLIST_MAX_SECTIONS = 10;
 
 const id = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/, 'id');
-const symbol = z.string().regex(/^[A-Za-z0-9._-]{1,32}\/[A-Za-z0-9._:-]{1,32}$/, 'symbol');
+const symbol = marketSymbolSchema;
 const decimalText = z.string().regex(/^-?\d{1,18}(\.\d{1,18})?$/, 'decimal');
 
 export const watchlistSectionSchema = z

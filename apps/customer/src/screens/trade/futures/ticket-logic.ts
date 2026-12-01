@@ -7,8 +7,10 @@
 import { compare, dec, fractionDigits, isPositive, ratio, str, sub, times, toFixedString, ZERO } from '../../../data/decimal';
 import type { FuturesListing, PositionPreview } from './api';
 import { allInCost, maxSizeEstimate, percentOfSize } from './model';
+import type { SizeUnit } from '@intafaced/contracts/desk-settings-preferences';
 
-export type SizeUnit = 'base' | 'contracts';
+/** The unit a size is typed in: the contract's, so the account's desk settings keep the same choice. */
+export type { SizeUnit };
 export type Side = 'long' | 'short';
 
 /** The numbers a preview and an open are for. A preview answers only the form it was asked about. */

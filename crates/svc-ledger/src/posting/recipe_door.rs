@@ -24,7 +24,9 @@
 //! `market-escrow.ts`'s `marketPurchaseHold`, `marketPurchaseRefund` and `marketPurchaseRelease` (svc-market's purchases),
 //! and `builder-fee.ts`'s `builderFeeEarn` and `builderFeeReceive` and `own-funds.ts`'s `ownFundsMove` (svc-trade's
 //! builder fees and own-funds sweep), and `fee-share-owed.ts`'s `feeShareBudgetFund` and `feeShareOwe` (svc-trade's copy
-//! fee share on a venue copy),
+//! fee share on a venue copy), and `recipes/index.ts`'s `orderHold`, `marketMakerOrderHold`,
+//! `marketMakerOrderHoldRelease` and `marketMakerMakerFill` (svc-trade's house-maker quotes: OTC and the seed book) and
+//! `orderHoldRelease` (Convert's release of the customer's hold when the house cannot cover its side),
 //! held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
 //! caller).
 
@@ -40,7 +42,7 @@ use crate::posting::Posting;
 use crate::posting::gate::{Caller, grant_for};
 
 /// `POST_RECIPE_NAMES`: the recipes the door posts, in the record's order.
-pub const NAMES: [&str; 56] = [
+pub const NAMES: [&str; 61] = [
     "academyPurchase",
     "academyPurchaseRefund",
     "feeCharge",
@@ -97,6 +99,11 @@ pub const NAMES: [&str; 56] = [
     "ownFundsMove",
     "feeShareBudgetFund",
     "feeShareOwe",
+    "orderHold",
+    "orderHoldRelease",
+    "marketMakerOrderHold",
+    "marketMakerOrderHoldRelease",
+    "marketMakerMakerFill",
 ];
 
 /// `ACADEMY_PURCHASE_MODULE`.
@@ -353,6 +360,11 @@ fn build(named: &str, input: &Json) -> Result<Request, String> {
         }
         "builderFeeEarn" | "builderFeeReceive" => return builder_fee(named, input),
         "ownFundsMove" => return own_funds_move(input),
+        "orderHold" | "orderHoldRelease" => return order_hold(named, input),
+        "marketMakerOrderHold" | "marketMakerOrderHoldRelease" => {
+            return market_maker_order_hold(named, input);
+        }
+        "marketMakerMakerFill" => return market_maker_maker_fill(input),
         _ => {}
     }
     // `parseAmount(i.amount)` runs before the recipe, so a figure the book cannot hold is refused first.
@@ -2929,5 +2941,215 @@ fn fee_share_owe(input: &Json) -> Result<Request, Failure> {
                 amount,
             ),
         ],
+    })
+}
+
+// ── svc-trade's house-maker quotes (`recipes/index.ts`: OTC and the market maker's seed book) ─────────────────────────
+
+/// `orderHoldAccount(userId, assetId, orderId)`: the customer's `hold`, purpose `order:<orderId>`.
+fn order_hold_account(user_id: &str, asset_id: &str, order_id: &str) -> Json {
+    purposed(
+        "user",
+        user_id,
+        asset_id,
+        "hold",
+        &format!("order:{order_id}"),
+    )
+}
+
+/// `marketMaker(assetId)`: the house maker's available inventory.
+fn market_maker(asset_id: &str) -> Json {
+    available("house", "market-maker", asset_id)
+}
+
+/// `marketMakerOrderHoldAccount(assetId, orderId)`: the house maker's `hold`, purpose `order:<orderId>`.
+fn market_maker_order_hold_account(asset_id: &str, order_id: &str) -> Json {
+    purposed(
+        "house",
+        "market-maker",
+        asset_id,
+        "hold",
+        &format!("order:{order_id}"),
+    )
+}
+
+/// `orderHold` (the customer's available into the hold for one order, keyed `order.hold:<orderId>`) and
+/// `orderHoldRelease` (back out, keyed `order.release:<orderId>:<sequence>`). The record took the order and user ids as
+/// lowercase UUIDs, so only the amount remains for the recipe to refuse.
+fn order_hold(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let release = named == "orderHoldRelease";
+    require_positive(
+        if release {
+            "order release amount"
+        } else {
+            "order hold amount"
+        },
+        amount,
+    )?;
+    let order_id = field(input, "orderId");
+    let user_id = field(input, "userId");
+    let asset_id = field(input, "assetId");
+    let meta = vec![("orderId".to_owned(), Json::str(order_id))];
+    let customer = available("user", user_id, asset_id);
+    let hold = order_hold_account(user_id, asset_id, order_id);
+    if release {
+        return Ok(Request {
+            idempotency_key: format!(
+                "order.release:{order_id}:{}",
+                count(input, "sequence").compact()
+            ),
+            module: "trade".to_owned(),
+            reason: "order.hold.released".to_owned(),
+            meta,
+            entries: vec![leg(hold, "credit", amount), leg(customer, "debit", amount)],
+        });
+    }
+    Ok(Request {
+        idempotency_key: format!("order.hold:{order_id}"),
+        module: "trade".to_owned(),
+        reason: "order.hold".to_owned(),
+        meta,
+        entries: vec![leg(customer, "credit", amount), leg(hold, "debit", amount)],
+    })
+}
+
+/// `marketMakerOrderHold` (the house maker's available into the hold for one of its orders, keyed
+/// `order.hold.mm:<orderId>`) and `marketMakerOrderHoldRelease` (back out, keyed `order.release.mm:<orderId>:<sequence>`).
+fn market_maker_order_hold(named: &str, input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let release = named == "marketMakerOrderHoldRelease";
+    require_positive(
+        if release {
+            "mm order release amount"
+        } else {
+            "mm order hold amount"
+        },
+        amount,
+    )?;
+    let order_id = field(input, "orderId");
+    let asset_id = field(input, "assetId");
+    let meta = vec![
+        ("orderId".to_owned(), Json::str(order_id)),
+        ("house".to_owned(), Json::str("market-maker")),
+    ];
+    let inventory = market_maker(asset_id);
+    let hold = market_maker_order_hold_account(asset_id, order_id);
+    if release {
+        return Ok(Request {
+            idempotency_key: format!(
+                "order.release.mm:{order_id}:{}",
+                count(input, "sequence").compact()
+            ),
+            module: "trade".to_owned(),
+            reason: "order.hold.mm.released".to_owned(),
+            meta,
+            entries: vec![leg(hold, "credit", amount), leg(inventory, "debit", amount)],
+        });
+    }
+    Ok(Request {
+        idempotency_key: format!("order.hold.mm:{order_id}"),
+        module: "trade".to_owned(),
+        reason: "order.hold.mm".to_owned(),
+        meta,
+        entries: vec![leg(inventory, "credit", amount), leg(hold, "debit", amount)],
+    })
+}
+
+/// A fill fee in basis points the record took (a whole number in 0..=9999), and the number as it was sent.
+fn fill_fee_bps(input: &Json, name: &str) -> Result<(i128, Json), String> {
+    let given = count(input, name);
+    match &given {
+        Json::Number(n) if n.fract() == 0.0 && (0.0..=9_999.0).contains(n) => {
+            (0..=9_999_i128).find(|b| (*b as f64) == *n)
+        }
+        _ => None,
+    }
+    .map(|bps| (bps, given.clone()))
+    .ok_or_else(|| {
+        format!(
+            "bps must be a non-negative integer, got {}",
+            given.compact()
+        )
+    })
+}
+
+/// `marketMakerMakerFill`: a customer takes the house maker's quote. What the taker pays leaves its order hold to the
+/// house maker's inventory, less the maker's fee; what the house pays leaves its order hold to the customer, less the
+/// taker's fee; each fee rounded up to `trade`'s fee pot, and no fee leg at zero. A fee that leaves a side nothing is
+/// refused. Keyed `trade.fill.mm-maker:<fillId>`.
+fn market_maker_maker_fill(input: &Json) -> Result<Request, String> {
+    let qty = parse_amount(field(input, "qty"))?;
+    let quote_amount = parse_amount(field(input, "quoteAmount"))?;
+    require_positive("fill qty", qty)?;
+    require_positive("fill quote amount", quote_amount)?;
+    let taker_buys = field(input, "takerSide") == "buy";
+    let base = field(input, "baseAsset");
+    let quote = field(input, "quoteAsset");
+    let (taker_pays_asset, taker_pays) = if taker_buys {
+        (quote, quote_amount)
+    } else {
+        (base, qty)
+    };
+    let (maker_pays_asset, maker_pays) = if taker_buys {
+        (base, qty)
+    } else {
+        (quote, quote_amount)
+    };
+    let (taker_bps, taker_bps_sent) = fill_fee_bps(input, "takerFeeBps")?;
+    let (maker_bps, maker_bps_sent) = fill_fee_bps(input, "makerFeeBps")?;
+    let taker_fee = mul_ratio(maker_pays, taker_bps, 10_000, Rounding::Ceil);
+    let maker_fee = mul_ratio(taker_pays, maker_bps, 10_000, Rounding::Ceil);
+    let taker_receives = maker_pays - taker_fee;
+    let maker_receives = taker_pays - maker_fee;
+    if taker_receives <= Amount::ZERO || maker_receives <= Amount::ZERO {
+        return Err("Fee exceeds fill value — check fee bps configuration".to_owned());
+    }
+    let fill_id = field(input, "fillId");
+    let taker_id = field(input, "takerId");
+    let maker_order_id = field(input, "makerOrderId");
+    let taker_order_id = field(input, "takerOrderId");
+    let mut entries = vec![
+        leg(
+            order_hold_account(taker_id, taker_pays_asset, taker_order_id),
+            "credit",
+            taker_pays,
+        ),
+        leg(market_maker(taker_pays_asset), "debit", maker_receives),
+    ];
+    if maker_fee > Amount::ZERO {
+        entries.push(house_fees("trade", taker_pays_asset, "debit", maker_fee));
+    }
+    entries.push(leg(
+        market_maker_order_hold_account(maker_pays_asset, maker_order_id),
+        "credit",
+        maker_pays,
+    ));
+    entries.push(leg(
+        available("user", taker_id, maker_pays_asset),
+        "debit",
+        taker_receives,
+    ));
+    if taker_fee > Amount::ZERO {
+        entries.push(house_fees("trade", maker_pays_asset, "debit", taker_fee));
+    }
+    let mut meta = vec![
+        ("fillId".to_owned(), Json::str(fill_id)),
+        ("takerSide".to_owned(), Json::str(field(input, "takerSide"))),
+        ("makerFeeBps".to_owned(), maker_bps_sent),
+        ("takerFeeBps".to_owned(), taker_bps_sent),
+        ("makerOrderId".to_owned(), Json::str(maker_order_id)),
+        ("takerOrderId".to_owned(), Json::str(taker_order_id)),
+        ("house".to_owned(), Json::str("market-maker")),
+    ];
+    if let Some(product @ Json::String(_)) = input.get("product") {
+        meta.push(("product".to_owned(), product.clone()));
+    }
+    Ok(Request {
+        idempotency_key: format!("trade.fill.mm-maker:{fill_id}"),
+        module: "trade".to_owned(),
+        reason: "trade.fill.mm_maker".to_owned(),
+        meta,
+        entries,
     })
 }
