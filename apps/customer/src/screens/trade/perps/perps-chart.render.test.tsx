@@ -5,6 +5,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BOOK_ROW } from '../../../../../../tooling/ci/desk-perf/desk-perf.mjs';
 import type { VenueMarket, VenuePosition } from '../../../features/trade/venue-api';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { PerpsChart } from './PerpsChart';
@@ -270,5 +271,11 @@ describe('the perp chart panel', () => {
       expect(tabPanel).not.toBeNull();
       expect(market.contains(tabPanel)).toBe(true);
     }
+  });
+
+  it('draws the book row the perp desk speed measure waits for and plants in (#12127)', () => {
+    // The measure (tooling/ci/desk-perf/desk-perf.mjs) is ready only once a row it names is in the perp desk.
+    draw(layers());
+    expect(host.querySelectorAll(`[data-testid="${BOOK_ROW}"]`).length).toBe(20);
   });
 });
