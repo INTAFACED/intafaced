@@ -46,6 +46,7 @@ export function PerpsFrame(parts: DeskParts) {
       <div className="pd-room" ref={fit}>
         <DeskAlerts
           market={parts.market}
+          perps={parts.perps}
           panel={alertsOpen}
           closePanel={() => setAlertsOpen(false)}
           dialog={alertDialog}
