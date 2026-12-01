@@ -429,6 +429,36 @@ describe('states never contradict themselves', () => {
     expect(css).toMatch(/:is\(button, a\)\.lt-chip \{\s*min-block-size: 24px;[^}]*\}/);
   });
 
+  it('a part drawn as a button draws the same words as the part drawn as a link: no element rule resets its type (issue 12108)', () => {
+    // `button.lt-tab { font: inherit }` outranked `.lt-tab`'s label size and weight, so a room whose tabs are buttons
+    // (/academy) drew a larger row than one whose tabs are links (/academy/progress).
+    const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const file of ['./templates.css', '../components/components.css']) {
+      const css = strip(readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8'));
+      const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+        selectors: m[1].split(',').map((s) => s.trim()),
+        body: m[2],
+      }));
+      const typed = new Set<string>();
+      for (const r of rules) {
+        if (!/font-(?:size|weight)\s*:/.test(r.body)) continue;
+        for (const s of r.selectors) {
+          const m = /^\.([\w-]+)$/.exec(s);
+          if (m) typed.add(m[1]);
+        }
+      }
+      const resets = rules.flatMap((r) =>
+        /(?:^|[\s;])font\s*:/.test(r.body)
+          ? r.selectors.filter((s) => {
+              const m = /^(?:button|a|input|select|textarea)\.([\w-]+)$/.exec(s);
+              return m !== null && typed.has(m[1]);
+            })
+          : [],
+      );
+      expect(resets, `${file}: use font-family: inherit, not the font shorthand`).toEqual([]);
+    }
+  });
+
   it('a text link is an inline block, so its 24 px minimum holds for an <a> too (WCAG 2.5.8)', () => {
     const css = readFileSync(fileURLToPath(new URL('./templates.css', import.meta.url)), 'utf8');
     const rule = css.match(/\n\.lt-link \{([^}]*)\}/)?.[1] ?? '';
