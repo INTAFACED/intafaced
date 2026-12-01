@@ -948,6 +948,17 @@ jobs:
             !services/svc-fix/.tools/m2/**/resolver-status.properties
           key: maven-repo-svc-fix-${{ runner.os }}-${{ hashFiles('services/svc-fix/pom.xml') }}
 
+  # The look gate on the rooms a pull request changes (#9325; look-pr.yml): before and after pictures for the CI review,
+  # and red when the head adds a finding on a new-look page. Only when the change draws a Customer room or the kit
+  # (ci-affected.mjs reachesLook); the seal needs it green then.
+  look:
+    name: Look
+    needs: [changes]
+    if: needs.changes.outputs.look == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/look-pr.yml
+
   # The unit tests again with the wall clock a year ahead (tooling/ci/clock-ahead.sh, libfaketime): a test that passes only
   # until a literal date in it or its fixtures goes red here today, not on main on that date (main went red on 1 Dec 2026
   # with no commit to blame, #11954). Same packages and shards as `test-full`, run beside it; no failure is excused, as a
@@ -1041,41 +1052,39 @@ jobs:
           while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
           pnpm turbo run build "${filters[@]}" '--filter=!./apps/*'
 
+      # The run's own exit code is not the verdict: the step after it is. INTAFACED_TEST_RESULTS has each vitest run
+      # write what it failed, and --summarize has turbo write which tasks failed, as the Tests job does.
       - name: Run pnpm test a year ahead
+        id: test
+        continue-on-error: true
         env:
           CLOCK_AHEAD_SYSTEM: '1'
+          INTAFACED_TEST_RESULTS: ${{ runner.temp }}/test-results
         run: |
           set -o pipefail
           filters=()
           while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
           piece=()
           if [ -s "$RUNNER_TEMP/piece.txt" ]; then piece=(-- "--shard=$(cat "$RUNNER_TEMP/piece.txt")"); fi
-          bash tooling/ci/clock-ahead.sh pnpm test --continue --concurrency=3 "${filters[@]}" "${piece[@]}" 2>&1 |
+          bash tooling/ci/clock-ahead.sh pnpm test --continue --concurrency=3 --summarize "${filters[@]}" "${piece[@]}" 2>&1 |
             tee "$RUNNER_TEMP/test-output.log"
 
-      - name: Collect failing tests
-        if: failure()
+      # Red on every failing test but the few clock-ahead-verdict.mjs names (each waits on a Postgres timeout, which
+      # never fires in a Postgres whose clock is moved; each still passes in the Tests job), and red on anything it
+      # can't read test by test.
+      - name: Every test passes a year ahead
+        if: steps.test.outcome == 'success' || steps.test.outcome == 'failure'
+        env:
+          OUTCOME: ${{ steps.test.outcome }}
+          SHARD: ${{ matrix.shard }}
         run: |
-          out="$RUNNER_TEMP/test-output.log"
-          [ -f "$out" ] || exit 0
-          sed -E 's/\x1b\[[0-9;]*m//g' "$out" | { grep -E '(^|[: ]) FAIL  ' || true; } | sed 's#@intafaced/##' | cut -c1-160 | sort -u |
-            head -n 60 | tee "$RUNNER_TEMP/failures.txt" | sed 's/^/::error::/'
-          { echo "## Failing a year ahead"; echo '```'; cat "$RUNNER_TEMP/failures.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          node tooling/ci/base-failures.mjs record --results "$RUNNER_TEMP/test-results" --turbo .turbo/runs \
+            --outcome "$OUTCOME" --shard "$SHARD" --out "$RUNNER_TEMP/ahead-record.json"
+          node tooling/ci/clock-ahead-verdict.mjs --record "$RUNNER_TEMP/ahead-record.json"
 
       - name: Every infrastructure-backed suite actually ran
         if: always()
         run: node tooling/ci/infra-verdict.mjs
-
-  # The look gate on the rooms a pull request changes (#9325; look-pr.yml): before and after pictures for the CI review,
-  # and red when the head adds a finding on a new-look page. Only when the change draws a Customer room or the kit
-  # (ci-affected.mjs reachesLook); the seal needs it green then.
-  look:
-    name: Look
-    needs: [changes]
-    if: needs.changes.outputs.look == 'true'
-    permissions:
-      contents: read
-    uses: ./.github/workflows/look-pr.yml
 
   merge-seal:
     # `CI jobs` on a pull request: there the seal is merge-seal.yml's alone, which waits for its inputs with no check on
