@@ -7,11 +7,11 @@
 
 /*
  * b, "Statement": one reading column in the middle of the page, the total opening it large, a hairline between each
- * part; the watching panels (moving now, addresses, the wallet, emergency) close the page as a row of equal cards.
+ * part; the watching panels (moving now, addresses, the wallet, emergency) close the page as cards in columns.
  */
 :root .lt-page-grid[data-wallet-look='b'] {
   grid-template-columns: minmax(0, 1fr);
-  max-inline-size: 64rem;
+  max-inline-size: 76rem;
   margin-inline: auto;
   gap: var(--lit-gap-section);
 }
@@ -27,13 +27,13 @@
   border-block-start: 1px solid var(--lit-line);
 }
 :root .lt-page-grid[data-wallet-look='b'] .money-where__side {
-  display: grid;
-  align-items: stretch;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-  gap: var(--lit-gap-item);
+  display: block;
+  columns: 3 16rem;
+  column-gap: var(--lit-gap-item);
 }
 :root .lt-page-grid[data-wallet-look='b'] .money-where__side > * {
-  align-self: stretch;
+  break-inside: avoid;
+  margin-block-end: var(--lit-gap-item);
   padding: var(--lit-pad-panel);
   border: 1px solid var(--lit-line);
   border-radius: var(--lit-radius-panel);
@@ -52,11 +52,11 @@
   gap: 0.5rem;
 }
 :root .lt-page-grid[data-wallet-look='c'] > .lt-page-col > *,
-:root .lt-page-grid[data-wallet-look='c'] .money-where__sections > *,
+:root .lt-page-grid[data-wallet-look='c'] .money-where__sections > :not(.lt-hint),
 :root .lt-page-grid[data-wallet-look='c'] .money-where__side > * {
   padding: 0.875rem 1rem;
   border: 1px solid var(--lit-line);
-  border-radius: var(--lit-radius-panel);
+  border-radius: var(--lit-radius-tile);
   background: var(--lit-solid-bg);
 }
 /* A column whose one child is a stack of panels draws the panels, not a panel round them. */
@@ -72,8 +72,13 @@
   align-items: stretch;
 }
 :root .lt-page-grid[data-wallet-look='c'] .money-where__actions {
-  justify-content: flex-start;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+:root .lt-page-grid[data-wallet-look='c'] .money-where__actions > * {
+  justify-content: center;
+}
+
 @container lt-page (min-width: 64rem) {
   :root .lt-page-grid[data-wallet-look='c'] {
     grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr);
