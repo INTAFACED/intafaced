@@ -1531,14 +1531,19 @@ button.lt-tab:focus-visible {
   color: var(--lit-text-1);
 }
 
+/* The sheet and the dialog in the new look's overlay measure (redesign, 1 Dec): 12px corners, a 16px title, 13px
+   words and a compact close key from a computer's width up (a phone keeps the 44px touch size); both fade in over the
+   quick duration, which is 0ms under reduced motion. The sheet keeps its glass: it is one of the two layers allowed it. */
 .lt-sheet {
   background: var(--lit-glass-bg);
   backdrop-filter: var(--lit-glass-blur);
   color: var(--lit-text-1);
   border: 1px solid var(--lit-glass-rim);
   box-shadow: var(--lit-glass-shadow);
-  border-radius: var(--lit-radius-panel);
+  border-radius: 0.75rem;
   padding: var(--lit-pad-panel);
+  font-size: var(--lit-type-label-size);
+  line-height: var(--lit-type-label-line);
   inline-size: min(100vw - 1rem, 30rem);
   max-block-size: 85vh;
   /* a line brought into view inside the sheet (apps/customer shared/reveal.ts) stops clear of its edge, never cut by it */
@@ -1547,6 +1552,19 @@ button.lt-tab:focus-visible {
 
 .lt-sheet::backdrop {
   background: var(--lit-scrim);
+}
+
+.lt-sheet[open],
+.lt-dialog[open],
+.lt-sheet[open]::backdrop,
+.lt-dialog[open]::backdrop {
+  animation: lt-overlay-fade var(--lit-t-quick) var(--lit-ease);
+}
+
+@keyframes lt-overlay-fade {
+  from {
+    opacity: 0;
+  }
 }
 
 .lt-sheet-head {
@@ -1558,7 +1576,42 @@ button.lt-tab:focus-visible {
 
 .lt-sheet-title {
   margin: 0;
-  font-size: var(--lit-type-heading-size);
+  font-size: var(--if-text-md);
+  line-height: 1.35;
+  font-weight: 600;
+}
+
+/* The close key in a sheet's or a dialog's head: a quiet square on the head's line, not a pill. */
+.lt-sheet-head > .lt-button {
+  flex: none;
+  min-inline-size: 2.75rem;
+  padding-inline: 0.625rem;
+  border-color: transparent;
+  border-radius: var(--if-r-sm);
+  background: none;
+  color: var(--lit-text-2);
+  font-size: var(--lit-type-label-size);
+  font-weight: 500;
+}
+
+.lt-sheet-head > .lt-button:hover {
+  background: color-mix(in srgb, var(--lit-text-1) 8%, transparent);
+  color: var(--lit-text-1);
+}
+
+.lt-dialog .lt-sheet-head > .lt-button {
+  padding-inline: 0;
+  font-size: var(--if-text-md);
+  line-height: 1;
+}
+
+@media (min-width: 40rem) {
+  .lt-sheet-head > .lt-button {
+    min-block-size: 1.75rem;
+  }
+  .lt-dialog .lt-sheet-head > .lt-button {
+    min-inline-size: 1.75rem;
+  }
 }
 
 /* The sheet's content, a column at the item gap under its head. */
@@ -1573,8 +1626,11 @@ button.lt-tab:focus-visible {
   background: var(--lit-solid-bg-raised);
   color: var(--lit-text-1);
   border: 1px solid var(--lit-line-strong);
-  border-radius: var(--lit-radius-panel);
+  border-radius: 0.75rem;
+  box-shadow: var(--lit-glass-shadow);
   padding: var(--lit-pad-panel);
+  font-size: var(--lit-type-label-size);
+  line-height: var(--lit-type-label-line);
   inline-size: min(100vw - 1rem, 34rem);
   max-block-size: calc(100dvh - 2rem);
   overflow-y: auto;
@@ -1589,6 +1645,15 @@ button.lt-tab:focus-visible {
   flex-direction: column;
   gap: var(--lit-gap-item);
   padding-block-start: var(--lit-gap-item);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lt-sheet[open],
+  .lt-dialog[open],
+  .lt-sheet[open]::backdrop,
+  .lt-dialog[open]::backdrop {
+    animation: none;
+  }
 }
 
 .lt-table {
@@ -3223,8 +3288,8 @@ button.lt-tab:focus-visible {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: var(--lit-gap-item);
-  margin-block-start: var(--lit-gap-item);
+  gap: 0.5rem;
+  margin-block-start: var(--lit-pad-panel);
 }
 
 .lt-menu-layer {
@@ -3232,38 +3297,60 @@ button.lt-tab:focus-visible {
   outline: none;
 }
 
+/* The menu in the new look's overlay measure (redesign, 1 Dec): an 8px panel with 5px above and below, full-bleed 13px
+   rows 34px tall from a computer's width up (40px on a phone, today's touch size), 12px sides, a 10px gap; it drops in
+   3px while it fades, over the quick duration (0ms under reduced motion). */
 .lt-menu {
   display: flex;
   flex-direction: column;
-  gap: 0.125rem;
   min-inline-size: 12rem;
   max-inline-size: min(26rem, calc(100vw - 2rem));
   max-block-size: var(--available-height);
   overflow-y: auto;
-  padding: var(--lit-gap-item);
+  padding-block: 0.3125rem;
   background: var(--lit-solid-bg-raised);
   border: 1px solid var(--lit-line-strong);
-  border-radius: var(--lit-radius-tile);
+  border-radius: var(--if-r-sm);
   box-shadow: var(--lit-glass-shadow);
+  font-size: var(--lit-type-label-size);
+  line-height: var(--lit-type-label-line);
   outline: none;
+  transition:
+    opacity var(--lit-t-quick) var(--lit-ease),
+    translate var(--lit-t-quick) var(--lit-ease);
+}
+
+.lt-menu:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  translate: 0 -0.1875rem;
+}
+
+.lt-menu > .lt-note {
+  padding-block: 0.375rem 0.25rem;
+  padding-inline: 0.75rem;
 }
 
 .lt-menu-item {
   display: flex;
   align-items: center;
-  gap: var(--lit-gap-item);
+  gap: 0.625rem;
   min-inline-size: 0;
-  min-block-size: var(--lit-control-h);
-  padding-block: 0.375rem;
-  padding-inline: var(--lit-gap-item);
-  border-radius: calc(var(--lit-radius-tile) / 2);
+  min-block-size: 2.5rem;
+  padding-block: 0.3125rem;
+  padding-inline: 0.75rem;
   color: var(--lit-text-1);
   cursor: pointer;
   outline: none;
 }
 
+@media (min-width: 40rem) {
+  .lt-menu-item {
+    min-block-size: 2.125rem;
+  }
+}
+
 .lt-menu-item[data-highlighted] {
-  background: var(--lit-solid-bg-raised);
+  background: color-mix(in srgb, var(--lit-text-1) 8%, var(--lit-solid-bg-raised));
 }
 
 .lt-menu-item[data-disabled] {
@@ -3420,7 +3507,7 @@ button.lt-tab:focus-visible {
   align-items: center;
   justify-content: space-between;
   inline-size: 100%;
-  min-block-size: var(--lit-control-h);
+  min-block-size: 2.75rem;
   padding-inline: 0;
   border: 0;
   background: none;
@@ -3442,6 +3529,7 @@ button.lt-tab:focus-visible {
 .lt-disclosure-head > button:focus-visible {
   outline: 2px solid var(--lit-focus);
   outline-offset: 2px;
+  border-radius: var(--if-r-sm);
 }
 
 .lt-disclosure-body {
