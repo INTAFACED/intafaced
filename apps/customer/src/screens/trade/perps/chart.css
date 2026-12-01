@@ -181,19 +181,11 @@
   gap: 0.25rem;
   align-items: center;
 }
-/* Long and Short keep their words whole beside the stepper in the narrow column. */
-.pdc-sides > .lit-button {
-  padding-inline: 0.25rem;
-}
 /* The ladder's order size between Long and Short, on their row: minus, the size, plus. */
 .pdc-size {
   display: grid;
   grid-template-columns: auto 4.5rem auto;
   align-items: center;
-}
-.pdc-size .lit-button {
-  min-inline-size: 1.5rem;
-  padding-inline: 0;
 }
 .pdc-size input {
   inline-size: 100%;

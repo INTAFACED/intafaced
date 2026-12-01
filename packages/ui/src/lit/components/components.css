@@ -3296,6 +3296,15 @@ a.lit-button {
   padding-inline: 0.5rem;
   line-height: 1;
 }
+/* Side keys in a narrow row beside a stepper (a book ladder's Long and Short): their words whole on less padding. */
+[data-lit-keys='tight'] > .lit-button {
+  padding-inline: 0.25rem;
+}
+/* A stepper's − and + beside its size box: square icon keys with no side padding. */
+[data-lit-keys='stepper'] > .lit-button {
+  min-inline-size: 1.5rem;
+  padding-inline: 0;
+}
 /* A down key on a red too light for light words (the perps desk's lime A) reads them in the dark text on a key: light
    words on that red fall under 4.5:1. */
 [data-lit-down='dark'] .lit-button[data-tone='down']:not(:disabled) {

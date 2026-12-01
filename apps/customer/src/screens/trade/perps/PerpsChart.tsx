@@ -435,7 +435,7 @@ function BookColumn({
   return (
     <aside className="pdc-book" id={id} aria-label={t('Book and trades')} data-testid="venue-book-tape" hidden={hidden}>
       <PnlHead market={market} layers={layers} />
-      <div className="pdc-sides" role="group" aria-label={t('Book and trades')} data-testid="perps-book-sides">
+      <div className="pdc-sides" role="group" aria-label={t('Book and trades')} data-testid="perps-book-sides" data-lit-keys="tight">
         <Button
           tone="up"
           size="sm"
@@ -445,7 +445,7 @@ function BookColumn({
         >
           {t('Long')}
         </Button>
-        <span className="pdc-size" data-testid="perps-book-size">
+        <span className="pdc-size" data-testid="perps-book-size" data-lit-keys="stepper">
           <Button tone="quiet" size="sm" aria-label={t('Less size', { base: market.baseAsset })} onClick={() => stepSize(-1)}>
             <Minus aria-hidden="true" />
           </Button>
