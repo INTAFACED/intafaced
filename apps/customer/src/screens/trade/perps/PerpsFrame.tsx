@@ -122,8 +122,11 @@ export function PerpsFrame(parts: DeskParts) {
   );
 }
 
-/** Markets beside the centre, as Desk 1 measures them at 1440 wide. */
-const SIDE: Shares = [1, 3.6];
+/**
+ * Markets beside the centre: a quarter of the desk's width, as the redesign's workspace gives its watchlist, so at 1440 wide
+ * the column shows Market, Mark, Funding and Open interest whole without scrolling sideways (perps-fit.pw.mjs).
+ */
+const SIDE: Shares = [1, 2];
 /** The desk beside the ticket column. */
 const CENTRE: Shares = [3.4, 1];
 /** The chart over the positions. */
