@@ -5,7 +5,7 @@ import { useSession } from '../../features/session/session';
 import { resolveHandle } from '../../data/identity';
 import { fmtAmount } from '../../data';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../money/time';
+import { stamp } from '../../shared/time';
 import type { ApiResult } from '../../shared/api';
 import { useKept } from '../../shared/kept';
 import { keyOf } from '../../shared/object-key';

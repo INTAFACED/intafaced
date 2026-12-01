@@ -173,7 +173,7 @@ test('#8708: a change that touches no money path owes no run and is not held', (
 });
 
 test('#8708: when they ran on the exact head, the newest run decides: passed is green, anything else holds the merge', () => {
-  const files = ['apps/customer/src/screens/money/Deposit.tsx'];
+  const files = ['apps/customer/src/features/money/screen/Deposit.tsx'];
   assert.equal(moneyVerdict({ runs: [mrun(5)], jobs: mjob('completed', 'success'), files, sha: MSHA }).ok, true);
   // Planted: red, cancelled, skipped or a finished run with no money job fails; still going waits. Each holds the merge.
   for (const [runs, jobs, wait, why] of [

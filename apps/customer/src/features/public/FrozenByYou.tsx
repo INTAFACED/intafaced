@@ -3,7 +3,7 @@ import { useTimeout } from '../../shared/outside';
 import type { AccountRestriction } from '@intafaced/contracts/identity-account-status';
 import { Button } from '@intafaced/ui/lit';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { accountStatusCopy, selfFreezeCopy } from '../account';
 import { frozenByYouCopy } from './frozen-by-you-copy';
 

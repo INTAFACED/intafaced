@@ -7,7 +7,7 @@ import { Button } from '@intafaced/ui/lit';
 import { Loading } from './kit-parts';
 import { uiCopy, uiMessage } from '../../shared/ui-copy';
 import { useSession, type Session } from '../session';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { accountPerks, formatXp, rankForOwner, type AccountPerks, type AccountRank } from './rank-perks-api';
 import { rankPerksCopy as copy } from './rank-perks-copy';

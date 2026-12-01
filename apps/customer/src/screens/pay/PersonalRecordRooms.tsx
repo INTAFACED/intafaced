@@ -8,7 +8,7 @@ import { Button, EmptyState } from '@intafaced/ui/lit';
 import { KeyValue, RecordListTemplate, RefusalBox, Skeleton, type KeyValueRow, type RoomState } from '@intafaced/ui/lit/templates';
 import { createActivityFeed, fmtAmount, refusalCopy } from '../../data';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../money/time';
+import { stamp } from '../../shared/time';
 import type { ApiResult } from '../../shared/api';
 import { keyOf } from '../../shared/object-key';
 import { useResource } from '../../shared/resource';

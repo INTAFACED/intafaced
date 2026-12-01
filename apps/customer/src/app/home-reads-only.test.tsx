@@ -11,7 +11,7 @@ vi.mock('../shared/preferences', async (original) => {
 });
 
 import { TotalFigure, TotalUnitNote } from '../screens/home/TotalFigure';
-import { fromServer, toHomePortfolio, type ServerSummary } from '../screens/money/portfolio-source';
+import { fromServer, toHomePortfolio, type ServerSummary } from '../features/money/screen/portfolio-source';
 
 // HM-dashboard-01, ORD-007: Home reads money and never writes or keeps it. The custody scan walks Protocol Plane services
 // only, so this file is what fails when the customer app reaches for a ledger write recipe or turns a money string into a

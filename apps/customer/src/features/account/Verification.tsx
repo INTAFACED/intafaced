@@ -39,7 +39,7 @@ import {
   type VerificationRecord,
   type VerificationStatus,
 } from './verification-guards';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
 import { callAs } from '../../shared/api';
 import { IDENTITY_KYC_SUBMIT, IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';

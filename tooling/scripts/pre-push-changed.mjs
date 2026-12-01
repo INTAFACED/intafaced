@@ -127,10 +127,10 @@ export function plan({ changed, present, formatExts, registries, has, needsBuild
         'make each call named above with api.call(RECORD, input) from its record, not by its module and path strings',
       ),
     );
-  // The hex scan reads packages/ui's components and the Customer app's screens and shell; the rest reads packages/ui's theme.
+  // The hex scan reads packages/ui's components and the Customer app's screens (features/<id>/screen/ and the desk's) and shell; the rest reads packages/ui's theme.
   if (
     tests &&
-    under(changed, /^(?:packages\/ui\/src\/|apps\/customer\/src\/(?:screens|app)\/)/) &&
+    under(changed, /^(?:packages\/ui\/src\/|apps\/customer\/src\/(?:screens|app|features\/[^/]+\/screen)\/)/) &&
     has('packages/ui/src/theme/tokens.test.ts')
   )
     checks.push(

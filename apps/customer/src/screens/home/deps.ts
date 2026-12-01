@@ -17,12 +17,12 @@ export {
 } from '../../data';
 export type { ActivityFeed, ActivityItem, Decimal, Loadable, MarketRow, TickerRow } from '../../data';
 // One total: Home reads the same source as the Money screen (the bank's valuation, which counts named accounts).
-export { moneyUnitOf, useDisplayRate, useHomePortfolio } from '../money/portfolio-source';
-export { DerivedTotalTag } from '../money/total-note';
+export { moneyUnitOf, useDisplayRate, useHomePortfolio } from '../../features/money/screen/portfolio-source';
+export { DerivedTotalTag } from '../../features/money/screen/total-note';
 // One row per movement, as the Activity room groups them (an order's fills, holds and fees are one row).
-export { groupActivity } from '../money/activity-view';
-export { detailHref } from '../money/activity-detail';
-export type { HomeHolding, HomePortfolio } from '../money/portfolio-source';
+export { groupActivity } from '../../features/money/screen/activity-view';
+export { detailHref } from '../../features/money/screen/activity-detail';
+export type { HomeHolding, HomePortfolio } from '../../features/money/screen/portfolio-source';
 export { compareDecimal, dec, decOrNull, ratio, roundScaled, str, sub, toFixedString } from '../../data/decimal';
 
 export { isHiddenPath } from '../../app/feature-registry';

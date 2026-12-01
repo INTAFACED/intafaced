@@ -6,7 +6,7 @@ import { Download, RefreshCw } from 'lucide-react';
 import { Button } from '../../shared/ui';
 import { useSession } from '../session';
 import { refusalCopy } from '../../data';
-import { decodeBase64, saveFile, shortFingerprint } from '../../screens/money/statement-model';
+import { decodeBase64, saveFile, shortFingerprint } from './screen/statement-model';
 import { type StatementJob } from './contracts';
 import { statementCentreCopy } from './statement-centre-copy';
 import { statementDocumentsCopy } from './statement-documents-copy';

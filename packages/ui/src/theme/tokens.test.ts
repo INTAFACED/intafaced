@@ -259,6 +259,10 @@ describe('no hex colour outside tokens.ts', () => {
     join(here, '../components'),
     join(here, '../../../../apps/customer/src/screens'),
     join(here, '../../../../apps/customer/src/app'),
+    // A screen moved into its feature (tooling/shape/feature-folders.mjs): features/<id>/screen/.
+    ...readdirSync(join(here, '../../../../apps/customer/src/features')).map((f) =>
+      join(here, '../../../../apps/customer/src/features', f, 'screen'),
+    ),
   ].filter(existsSync);
 
   it('finds no hex in component, screen or shell source (.ts, .tsx, .css)', () => {

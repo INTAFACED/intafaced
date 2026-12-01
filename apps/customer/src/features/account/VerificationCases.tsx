@@ -6,7 +6,7 @@ import { useResource } from '../../shared/resource';
 import { Button } from '@intafaced/ui/lit';
 import { Empty, Failure, Loading } from './kit-parts';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { verificationCasesCopy as copy } from './verification-cases-copy';
 import { IDENTITY_KYC_HISTORY } from '@intafaced/contracts/identity-kyc-procedures';
 

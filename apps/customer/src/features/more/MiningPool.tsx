@@ -11,7 +11,7 @@ import { useApi } from '../session';
 import { usePreferences } from '../../shared/preferences';
 import { useResource } from '../../shared/resource';
 import { useMounted, useTimeout } from '../../shared/outside';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { Button, EmptyState, Failure, Field, Loading, Panel } from '../../shared/ui';
 import { miningPoolCopy } from './mining-pool-copy';
 import { isPlaceholderAddress, shortReference } from '../../shared/reference';

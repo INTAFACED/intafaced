@@ -3,7 +3,7 @@ import { useMounted } from '../../shared/outside';
 import { z } from 'zod';
 import { usePreferences } from '../../shared/preferences';
 import { useSession } from '../session';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { Text } from './copy';
 
 /** A reference identifies one record in the current owner response. This

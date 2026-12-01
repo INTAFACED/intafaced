@@ -4,7 +4,7 @@ import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, ChevronRight, Eye, Ey
 import { ActionButton, ActionRow, Button, Fold, PageColumn, PageGrid, Surface } from '@intafaced/ui/lit';
 import { Skeleton } from '@intafaced/ui/lit/templates';
 import { commandCopy } from './command-copy';
-import { standingCopy } from '../money/standing-copy';
+import { standingCopy } from '../../features/money/screen/standing-copy';
 import { ValueChart, ValueRanges, useValueRange } from './ValueChart';
 import { AgentSection, LevelsSection, OpenPositions } from './HomeRail';
 import { HomeMarkets } from './HomeMarkets';
