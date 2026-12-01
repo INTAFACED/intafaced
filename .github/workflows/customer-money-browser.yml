@@ -67,7 +67,7 @@ jobs:
 
       - name: Coin room in the harness
         if: ${{ !cancelled() }}
-        run: pnpm exec playwright test --config apps/customer/src/screens/coin/coin.playwright.config.mjs
+        run: pnpm exec playwright test --config apps/customer/src/features/coin/screen/coin.playwright.config.mjs
 
       # The perp desk's docked frame on the demo world: the whole chart shows above the positions panel (#12036).
       - name: Perp desk frame on the demo world

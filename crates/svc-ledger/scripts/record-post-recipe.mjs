@@ -26,7 +26,7 @@
 // - `tests/fixtures/post-recipe-market.golden.jsonl`: the same for svc-market's purchases (`MARKET_RECIPES`), recorded for
 //   svc-market and for callers with no grant for them.
 // - `tests/fixtures/post-recipe-trade.golden.jsonl`: the same for svc-trade's builder fees, own-funds sweep, copy fee
-//   share, house-maker quotes and futures insurance top-up (`TRADE_RECIPES`), recorded for svc-trade and for callers with no grant for them.
+//   share, house-maker quotes, futures insurance top-up and futures payout (`TRADE_RECIPES`), recorded for svc-trade and for callers with no grant for them.
 //
 // The door is `handleS2sPostRecipe` as the deleted service ran it up to `ledger.post` (read it in git history:
 // `git show 653924e16^:services/svc-ledger/src/s2s-http.ts`), over this package's own record, gate and recipes. Before
@@ -184,7 +184,7 @@ const CAMPAIGNS_RECIPES = [
 const P2P_RECIPES = ['escrowLock', 'escrowRelease', 'escrowRefund'];
 // svc-market's purchases, recorded below.
 const MARKET_RECIPES = ['marketPurchase', 'marketPurchaseHold', 'marketPurchaseRefund', 'marketPurchaseRelease'];
-// svc-trade's builder fees, own-funds sweep, copy fee share, house-maker quotes and futures insurance top-up, recorded below.
+// svc-trade's builder fees, own-funds sweep, copy fee share, house-maker quotes, futures insurance top-up and futures payout, recorded below.
 const TRADE_RECIPES = [
   'builderFeeEarn',
   'builderFeeReceive',
@@ -197,6 +197,7 @@ const TRADE_RECIPES = [
   'marketMakerOrderHoldRelease',
   'marketMakerMakerFill',
   'futuresInsuranceTopup',
+  'futuresRealizeProfit',
 ];
 // A frozen body that names one of svc-bank's recipes (the deleted service did not post `deposit`) is held by svc-bank's
 // recording instead: the frozen answer was the door before it took the recipe.
@@ -1426,8 +1427,33 @@ TRADE_BODIES.push(
   { recipe: 'futuresInsuranceTopup', input: ORDER_HOLD },
   { recipe: 'orderHold', input: TOPUP },
 );
+// svc-trade's futures payout (`services/svc-trade/src/futures/futures-payouts.ts`): a winner paid from the clearing pot,
+// keyed by the close's, reduce fill's or ADL pair's profit id.
+const PROFIT = {
+  profitId: `fill:${TAKER_ORDER}:profit`,
+  positionId: '3a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d',
+  userId: USER,
+  assetId: 'USDT',
+  amount: '42.5',
+};
+FIELDS.futuresRealizeProfit = {
+  profitId: ['x', 'p'.repeat(185), 'p'.repeat(186), 'a b:profit', ' p', '', 7, null],
+  positionId: ['x', 'p'.repeat(128), 'p'.repeat(129), 'pos 1', '', 7, null],
+  userId: ORDER_IDS,
+  assetId: ASSETS,
+  amount: SOME_AMOUNTS,
+};
+TRADE_BODIES.push(
+  // The smallest and largest amounts the book takes, and the longest ids.
+  { recipe: 'futuresRealizeProfit', input: { ...PROFIT, amount: '0.000000000000000001' } },
+  { recipe: 'futuresRealizeProfit', input: { ...PROFIT, amount: MAX, profitId: 'p'.repeat(185), positionId: 'p'.repeat(128) } },
+  // One recipe's inputs under another's name.
+  { recipe: 'futuresRealizeProfit', input: ORDER_HOLD },
+  { recipe: 'orderHold', input: PROFIT },
+);
 for (const [recipe, base] of [
   ['futuresInsuranceTopup', TOPUP],
+  ['futuresRealizeProfit', PROFIT],
   ['orderHold', ORDER_HOLD],
   ['orderHoldRelease', ORDER_RELEASE],
   ['marketMakerOrderHold', MM_HOLD],

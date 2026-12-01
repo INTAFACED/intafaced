@@ -2,7 +2,7 @@ import { useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } 
 import { useApi, useSession } from '../features/session/session';
 import { CoinIcon } from '@intafaced/ui';
 import { fmtPrice, useMarkets, useTickers, type Loadable, type MarketRow, type TickerRow } from '../data';
-import { assetName, homeCopy } from '../screens/home/copy';
+import { assetName, homeCopy } from '../features/home/screen/copy';
 import { navigate } from './location';
 import { coinHref, roomTitle, roomDescription, roomPath, searchRooms } from './navigation';
 import { useHelpResultCap, useHelpSearch, type HelpState } from './search-help';
@@ -12,7 +12,7 @@ import { shellCopy } from './shell-copy';
 import { usePreferences } from '../shared/preferences';
 import { useEventListener, useTimeout } from '../shared/outside';
 import { useCommittedRef } from '../shared/committed-ref';
-import { isUsdQuote, listings } from '../screens/home/select';
+import { isUsdQuote, listings } from '../features/home/screen/select';
 import { NOTIFY_NAV_METRICS_SEARCH_MISS } from '@intafaced/contracts/notify-nav-metrics-procedures';
 
 type Group = 'Payments' | 'Coins' | 'Markets' | 'Pages' | 'Help';

@@ -20,7 +20,7 @@ import {
   spaces,
   summary,
 } from '../../src/features/money/screen/money.fixtures.mjs';
-import { alertList, balances, hourlyCandles, markets, tickers } from '../../src/screens/home/home.fixtures.mjs';
+import { alertList, balances, hourlyCandles, markets, tickers } from '../../src/shared/wire.fixtures.mjs';
 import { apiKeys, kyc, kycRecord, owner, passkeys, perks, rank, sessions } from '../../src/features/account/screen/account.fixtures.mjs';
 
 /** Rooms a signed-in person never sees as themselves (they redirect or sign in), so they render signed out. */

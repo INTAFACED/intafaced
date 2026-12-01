@@ -1,18 +1,19 @@
-import { useCallback, useId, useRef, useState, useSyncExternalStore } from 'react';
-import { Bell, BellPlus, EllipsisVertical, Maximize, Minimize, Search, UserRound } from 'lucide-react';
-import { Button, ButtonLink, Menu, SearchField, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
-import type { VenueMarket } from '../../../features/trade/venue-api';
+import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
+import { Bell, BellPlus, Maximize, Minimize, UserRound } from 'lucide-react';
+import { Button, ButtonLink, SplitBorder, SplitCell, SplitGrid } from '@intafaced/ui/lit';
 import { RoomFrame, Tabs } from '@intafaced/ui/lit/templates';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
 import type { DeskParts } from '../futures/VenueFuturesDesk';
 import { perpsCopy } from './copy';
 import { DeskSettingsKey } from './DeskSettings';
 import { DeskAlerts, type AlertDialogState } from './DeskAlerts';
+import { Panel } from './Panel';
+import { PerpsChart } from './PerpsChart';
 import { moved, stepped, type Shares } from './split';
 
 /**
  * The new perp desk's frame (Desk 1's arrangement, the redesign's chrome): the top bar, the totals strip, then markets on
- * the left, the chart in the centre with the positions, orders and history tabs under it, and the order ticket a
+ * the left, the chart in the centre (PerpsChart, with its book and trades column) with the positions, orders and history tabs under it, and the order ticket a
  * full-height column on the right. Every border between them is dragged (or moved with the arrow keys) to resize; a
  * double click puts it back. The frame fills the window below the app's bar, each panel scrolling on its own, so the
  * page itself never scrolls on a computer. On a phone the panels stack in the page.
@@ -69,11 +70,13 @@ export function PerpsFrame(parts: DeskParts) {
               <SplitCell col={1} row={0}>
                 <SplitGrid className="pd-centre" cols={[1]} rows={under}>
                   <SplitCell col={0} row={0}>
-                    <Panel
-                      name={t('Chart')}
+                    <PerpsChart
+                      market={parts.market}
+                      test={parts.status.test}
+                      venueName={parts.status.venue.displayName}
+                      layers={parts.chartLayers}
                       head={head}
-                      testId="perps-chart"
-                      tools={
+                      alertKey={
                         <Button
                           tone="quiet"
                           size="sm"
@@ -85,9 +88,7 @@ export function PerpsFrame(parts: DeskParts) {
                           <BellPlus aria-hidden="true" />
                         </Button>
                       }
-                    >
-                      {parts.chart}
-                    </Panel>
+                    />
                   </SplitCell>
                   <Border axis="rows" label={t('Chart border')} shares={under} set={setUnder} reset={UNDER} />
                   <SplitCell col={0} row={1}>
@@ -137,111 +138,6 @@ function fitToWindow(el: HTMLDivElement | null) {
   const watch = new ResizeObserver(fit);
   watch.observe(document.documentElement);
   return () => watch.disconnect();
-}
-
-/** What every panel's header acts on: the one market they all follow (link group a), and the whole frame for its menu. */
-type PanelHead = {
-  market: VenueMarket;
-  perps: readonly VenueMarket[];
-  choose: (symbol: string) => void;
-  restore: () => void;
-  /** The room's root inside the palette scope, where the menu's list is drawn so it keeps Lime A. */
-  layer: React.RefObject<HTMLDivElement | null>;
-};
-
-/**
- * One flat panel: a thin header row with its link group's square, its name, a search field showing the market it
- * follows, its own keys (the chart's alert key) and a ⋮ menu; its body scrolls.
- */
-function Panel({
-  name,
-  head,
-  testId,
-  tools,
-  children,
-}: {
-  name: string;
-  head: PanelHead;
-  testId: string;
-  /** Keys after the market's search field (the chart's alert key). */
-  tools?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  const { t } = perpsCopy.useCopy();
-  const symbol = head.market.symbol;
-  return (
-    <section className="pd-panel" aria-label={name} data-testid={testId}>
-      <header className="pd-panel-head">
-        <span className="pd-link" role="img" aria-label={t('Link group', { symbol })} data-group="a" />
-        <span className="pd-panel-name">{name}</span>
-        <MarketSearch head={head} />
-        {tools}
-        <Menu
-          tone="quiet"
-          size="sm"
-          align="end"
-          triggerLabel={t('Panel menu')}
-          label={<EllipsisVertical aria-hidden="true" />}
-          container={head.layer}
-          items={[{ key: 'restore', label: t('Put the borders back'), onSelect: head.restore }]}
-        />
-      </header>
-      <div className="pd-panel-body">{children}</div>
-    </section>
-  );
-}
-
-/**
- * The header's search field: it shows the market; a symbol or coin typed into it (any case) and Enter moves the desk to
- * that market, a name no market has is marked and changes nothing, and Escape or leaving the field puts the market back.
- */
-function MarketSearch({ head }: { head: PanelHead }) {
-  const { t } = perpsCopy.useCopy();
-  const list = useId();
-  const [draft, setDraft] = useState<string | null>(null);
-  const missing = draft !== null && draft.trim() !== '' && pick(head.perps, draft) === null;
-  return (
-    <>
-      <SearchField
-        className="pd-panel-search"
-        label={t('Search markets')}
-        icon={<Search aria-hidden="true" />}
-        list={list}
-        autoComplete="off"
-        spellCheck={false}
-        value={draft ?? head.market.symbol}
-        aria-invalid={missing || undefined}
-        onChange={(e) => setDraft(e.target.value)}
-        onFocus={(e) => e.currentTarget.select()}
-        onBlur={() => setDraft(null)}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') setDraft(null);
-          if (e.key !== 'Enter' || draft === null) return;
-          const found = pick(head.perps, draft);
-          if (!found) return;
-          head.choose(found.symbol);
-          setDraft(null);
-        }}
-      />
-      <datalist id={list}>
-        {head.perps.map((m) => (
-          <option key={m.symbol} value={m.symbol} />
-        ))}
-      </datalist>
-    </>
-  );
-}
-
-/** The market a typed name means: its symbol, else its coin, else the first symbol it starts; any case. */
-function pick(perps: readonly VenueMarket[], typed: string): VenueMarket | null {
-  const q = typed.trim().toUpperCase();
-  if (!q) return null;
-  return (
-    perps.find((m) => m.symbol.toUpperCase() === q) ??
-    perps.find((m) => m.baseAsset.toUpperCase() === q) ??
-    perps.find((m) => m.symbol.toUpperCase().startsWith(q)) ??
-    null
-  );
 }
 
 /** A border between two panels: dragged with the pointer or moved with the arrow keys; a double click puts it back. */

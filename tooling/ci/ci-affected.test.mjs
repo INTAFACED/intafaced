@@ -246,7 +246,7 @@ test('seal: the required jobs a classification needs', () => {
 });
 
 test('reachesLook: a change a Customer room or the kit draws, or the gate itself (#9325)', () => {
-  assert(reachesLook(['apps/customer/src/screens/pay/index.tsx']), 'a Customer room');
+  assert(reachesLook(['apps/customer/src/features/pay/screen/index.tsx']), 'a Customer room');
   assert(reachesLook(['packages/ui/src/lit/tokens.ts']), 'the kit');
   assert(reachesLook(['tooling/ci/look-gate/policy.mjs']), 'the gate');
   assert(reachesLook(['.github/workflows/look-pr.yml']), 'its workflow');

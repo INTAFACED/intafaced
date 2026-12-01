@@ -34,7 +34,7 @@ test('packages/i18n, services, tests, the gallery and other Intl objects stay qu
     'packages/i18n/src/display.ts': BARE,
     'services/svc-bank/src/log.ts': BARE,
     'apps/customer/src/features/pay/Room.test.tsx': BARE,
-    'apps/customer/src/screens/home/home.pw.mjs': BARE,
+    'apps/customer/src/features/home/screen/home.pw.mjs': BARE,
     'packages/ui/src/lit/templates/__gallery__/main.tsx': BARE,
     'apps/customer/src/features/pay/sort.ts':
       'export const c = new Intl.Collator(undefined);\nexport const u = (s: string) => s.toLocaleUpperCase();\n',

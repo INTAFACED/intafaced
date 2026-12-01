@@ -98,3 +98,38 @@ test("an entry, a feature's own files, shared code, another root and packages st
   });
   assert.deepEqual(countOf(diagnostics, RULE), { total: 0, files: {} });
 });
+
+test("garden/entry-only-reexports: a customer feature's entry holds only re-exports, types and lazy loaders", skip, () => {
+  const ENTRY = 'apps/customer/src/features/money/index.ts';
+  const quiet = lint({
+    [ENTRY]: [
+      '/** The entry. */',
+      "import type { Plan } from './plan';",
+      "export { Row, type RowProps } from './rows/Row';",
+      "export type { Plan } from './plan';",
+      'export type Kept = Plan;',
+      "export const loadOrders = () => import('./screen/Orders').then((module) => module.Orders);",
+    ].join('\n'),
+    'apps/customer/src/features/money/rooms.ts': "import './refusals';\nexport const n = 1;",
+  }).filter((d) => d.code === 'garden(entry-only-reexports)');
+  assert.deepEqual(quiet, []);
+
+  const loud = lint({
+    [ENTRY]: [
+      "import './refusals';",
+      "import { copy } from './copy';",
+      "registerRefusals({ 'x.y': () => 'no' });",
+      'export const limit = 3;',
+      "export function loadIt() { return import('./x'); }",
+      "export * from './rows/Row';",
+      'export { copy };',
+    ].join('\n'),
+    'apps/customer/src/features/pay/index.tsx': "export { Pay } from './Pay';",
+  }).filter((d) => d.code === 'garden(entry-only-reexports)');
+  assert.equal(loud.filter((d) => d.filename.endsWith('money/index.ts')).length, 7, JSON.stringify(loud, null, 1));
+  assert.match(loud.find((d) => d.filename.endsWith('pay/index.tsx'))?.message ?? '', /name the entry index\.ts/);
+  assert.match(
+    loud.find((d) => d.filename.endsWith('money/index.ts'))?.message ?? '',
+    /move this into a file of the feature and re-export it/,
+  );
+});

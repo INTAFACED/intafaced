@@ -53,6 +53,7 @@
     "garden/no-switch-router": "error",
     "garden/no-bank-list": "error",
     "garden/no-cross-feature-import": "error",
+    "garden/entry-only-reexports": "error",
     "garden/no-source-text-test": "error",
     "garden/no-restyled-kit-part": "error",
     "garden/no-raw-control": "error",

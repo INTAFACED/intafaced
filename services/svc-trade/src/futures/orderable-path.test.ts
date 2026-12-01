@@ -329,7 +329,7 @@ describe('futures orderable path', () => {
 
   /** A PositionService whose mark feed IS the book the order path built. */
   function positionsOnOrderBook(marketId: string) {
-    return new PositionService(sql, ledger, {
+    return new PositionService(sql, tradeLedgerOver(ledger), {
       marks: markSourceFromDepth(async (id) => {
         if (id !== marketId) return null;
         const book = await bookFromOrders(marketId);
