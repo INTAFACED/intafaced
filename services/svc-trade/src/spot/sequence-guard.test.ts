@@ -18,6 +18,7 @@ import { checkEngineSequences, describeRegressions, describeUnavailable, probeEn
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, principalFor, PUBLISHED_TEST_FEE_SCHEDULE, restsInFull } from './testing.js';
 import { TradeService } from '../controls/test-admission.js';
 import type { Market } from './types.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 /**
  * THE ENGINE FORGOT, AND THE PROBE SAYS SO.
@@ -175,7 +176,7 @@ describe('svc-trade sequence-guard (H8a PG-hard)', () => {
   beforeEach(async () => {
     await sql`TRUNCATE trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
     const ledger = new MemoryLedger();
-    trade = new TradeService(sql, ledger, new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
+    trade = new TradeService(sql, tradeLedgerOver(ledger), new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       spotEnabled: true,
       marketSlippageCapBps: 200,
@@ -297,7 +298,7 @@ describe('svc-trade sequence-guard (H8a PG-hard)', () => {
     await ledger.post(
       recipes.deposit({ userId: ALICE, assetId: 'USDT', amount: amt('1000'), rail: 'test', railRef: `place-${clientOrderId}` }),
     );
-    const placing = new TradeService(sql, ledger, probe, new StubPerks(), new MemoryEventBus('svc-trade'), {
+    const placing = new TradeService(sql, tradeLedgerOver(ledger), probe, new StubPerks(), new MemoryEventBus('svc-trade'), {
       feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
       marketLifecycle: READY_MARKET_LIFECYCLE,
       spotEnabled: true,

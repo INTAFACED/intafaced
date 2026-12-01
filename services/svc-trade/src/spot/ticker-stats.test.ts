@@ -12,6 +12,7 @@ import { presentTicker } from '../public-rest.js';
 import { READY_MARKET_LIFECYCLE, StubMatching, StubPerks, PUBLISHED_TEST_FEE_SCHEDULE } from './testing.js';
 import { buildSparkline, createTickerStatsReader, queryTickerStats, TICKER_WINDOW_MS } from './ticker-stats.js';
 import type { Market } from './types.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 /**
  * ROLLING 24 h TICKER + HOURLY SPARKLINE, FROM REAL FILLS (PG-hard).
@@ -121,12 +122,19 @@ describe('svc-trade ticker-stats (H8a PG-hard)', () => {
   beforeEach(async () => {
     await sql`TRUNCATE trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
     seq = 0;
-    trade = new TradeService(sql, new MemoryLedger(), new StubMatching(), new StubPerks(), new MemoryEventBus('svc-trade'), {
-      feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-      marketLifecycle: READY_MARKET_LIFECYCLE,
-      spotEnabled: true,
-      marketSlippageCapBps: 200,
-    });
+    trade = new TradeService(
+      sql,
+      tradeLedgerOver(new MemoryLedger()),
+      new StubMatching(),
+      new StubPerks(),
+      new MemoryEventBus('svc-trade'),
+      {
+        feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
+        marketLifecycle: READY_MARKET_LIFECYCLE,
+        spotEnabled: true,
+        marketSlippageCapBps: 200,
+      },
+    );
     btc = await list('BTC/USDT', 'BTC');
     eth = await list('ETH/USDT', 'ETH');
     sol = await list('SOL/USDT', 'SOL');

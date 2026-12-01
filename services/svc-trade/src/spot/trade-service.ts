@@ -33,7 +33,8 @@ import type { BotVerificationPolicy } from '../algo/bots-verification.js';
 import type { Timeframe } from '@intafaced/exchange-contract';
 import type { EventBus } from '@intafaced/events';
 import { requireScope, type Principal } from '@intafaced/auth';
-import { formatAmount, InsufficientFundsError, parseAmount, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import { formatAmount, InsufficientFundsError, parseAmount, type Amount } from '@intafaced/ledger-client';
+import type { TradeLedger } from '../trade-ledger.js';
 import { queryTakerVolumeFromFills } from './candles.js';
 import { listAlgoParents, type AlgoListQuery } from '../algo/algo-list.js';
 import { type AlgoResult } from '../algo/algo-result.js';
@@ -727,7 +728,7 @@ export class TradeService {
 
   constructor(
     private readonly sql: Sql,
-    private readonly ledger: LedgerClient,
+    private readonly ledger: TradeLedger,
     private readonly matching: MatchingClient,
     private readonly perks: RankPerksSource,
     private readonly bus: EventBus,

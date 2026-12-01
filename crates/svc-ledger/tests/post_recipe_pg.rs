@@ -2144,3 +2144,88 @@ fn trade_a_house_maker_quote_with_the_custody_layer_off_holds_the_house_side_and
     );
     assert_eq!(k.rows(&format!("order.hold:{TAKER_ORDER}")), 0);
 }
+
+fn customer_hold_release(amount: &str) -> Json {
+    call(
+        "orderHoldRelease",
+        Json::obj([
+            ("orderId", Json::str(TAKER_ORDER)),
+            ("userId", Json::str(QUOTE_TAKER)),
+            ("assetId", Json::str("USDT")),
+            ("amount", Json::str(amount)),
+            ("sequence", Json::Number(0.0)),
+        ]),
+    )
+}
+
+#[test]
+fn trade_a_convert_the_house_cannot_cover_releases_the_customer_hold_once() {
+    let Some((_db, k)) = quote_door(true) else {
+        return;
+    };
+    let taker_usdt = quote_account("user", QUOTE_TAKER, "USDT", "");
+    let taker_hold = quote_account("user", QUOTE_TAKER, "USDT", TAKER_ORDER);
+    seed_quote(
+        &k,
+        "deposit:test:quote-taker",
+        taker_usdt.clone(),
+        "USDT",
+        "100",
+    );
+    // Convert holds the customer's side first, then the house's: the house holds no BTC, so its hold is refused.
+    booked(trade(&k, &customer_hold("100")));
+    let (status, body) = trade(&k, &mm_hold(MM_ORDER, "0.001"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("order.hold.mm:{MM_ORDER}")), 0);
+    // A release past what the hold holds is refused, and nothing is booked.
+    let (status, body) = trade(&k, &customer_hold_release("100.000000000000000001"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("order.release:{TAKER_ORDER}:0")), 0);
+    // The customer's hold goes back once; a retry is the same transaction.
+    let first = booked(trade(&k, &customer_hold_release("100")));
+    let again = booked(trade(&k, &customer_hold_release("100")));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&format!("order.release:{TAKER_ORDER}:0")), 1);
+    assert_eq!(
+        (k.bal(&taker_usdt), k.bal(&taker_hold)),
+        ("100".to_owned(), "0".to_owned())
+    );
+    // svc-market holds no grant for Convert's release.
+    let (status, body) = k.keyed(
+        "svc-market",
+        "/trpc/postRecipe",
+        &customer_hold_release("100"),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}
+
+#[test]
+fn trade_a_convert_release_with_the_custody_layer_off_is_refused() {
+    let Some((_db, k)) = quote_door(false) else {
+        return;
+    };
+    // The release moves a customer balance: refused 412, nothing booked.
+    let (status, body) = trade(&k, &customer_hold_release("100"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (412, Some(CUSTODY_LAYER_OFF)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("order.release:{TAKER_ORDER}:0")), 0);
+}

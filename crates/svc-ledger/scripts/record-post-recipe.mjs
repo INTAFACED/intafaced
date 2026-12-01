@@ -192,6 +192,7 @@ const TRADE_RECIPES = [
   'feeShareBudgetFund',
   'feeShareOwe',
   'orderHold',
+  'orderHoldRelease',
   'marketMakerOrderHold',
   'marketMakerOrderHoldRelease',
   'marketMakerMakerFill',
@@ -1336,12 +1337,13 @@ TRADE_BODIES.push(
     input: { rewardId: `copy-leader-share:fill-1:${LEAD}`, userId: LEAD, assetId: 'USDT', amount: '0.5', reason: 'trade.copy.fee_share' },
   },
 );
-// svc-trade's house-maker quotes (`services/svc-trade/src/otc/settle.ts`, `mm/seed-market.ts`), as it sends them: the
-// customer's order hold, the house maker's inventory hold and its release, and the fill where the house is the maker,
-// all on ids `spot/ids.ts` derives (lowercase UUIDs).
+// svc-trade's house-maker quotes (`services/svc-trade/src/otc/settle.ts`, `mm/seed-market.ts`, `convert/settle.ts`), as
+// it sends them: the customer's order hold and its release, the house maker's inventory hold and its release, and the
+// fill where the house is the maker, all on ids `spot/ids.ts` derives (lowercase UUIDs).
 const TAKER_ORDER = '0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
 const MM_ORDER = '1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
 const ORDER_HOLD = { orderId: TAKER_ORDER, userId: USER, assetId: 'USDT', amount: '100' };
+const ORDER_RELEASE = { ...ORDER_HOLD, sequence: 0 };
 const MM_HOLD = { orderId: MM_ORDER, assetId: 'BTC', amount: '0.001' };
 const MM_RELEASE = { ...MM_HOLD, sequence: 0 };
 const MM_FILL = {
@@ -1360,6 +1362,7 @@ const MM_FILL = {
 const ORDER_IDS = [TAKER_ORDER.toUpperCase(), USER.replaceAll('-', ''), 'order-1', 'a:b', '', 7, null];
 const FILL_BPS = [0, 1, 9_999, 10_000, -1, 1.5, '10', null];
 FIELDS.orderHold = { orderId: ORDER_IDS, userId: ORDER_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
+FIELDS.orderHoldRelease = { ...FIELDS.orderHold, sequence: SEQUENCES };
 FIELDS.marketMakerOrderHold = { orderId: ORDER_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
 FIELDS.marketMakerOrderHoldRelease = { ...FIELDS.marketMakerOrderHold, sequence: SEQUENCES };
 FIELDS.marketMakerMakerFill = {
@@ -1380,6 +1383,10 @@ TRADE_BODIES.push(
   // A release under a later sequence, and the largest.
   { recipe: 'marketMakerOrderHoldRelease', input: { ...MM_RELEASE, sequence: 7 } },
   { recipe: 'marketMakerOrderHoldRelease', input: { ...MM_RELEASE, sequence: 2_147_483_647 } },
+  // Convert's release of the customer's hold, under a later sequence, the largest, and at the smallest amount.
+  { recipe: 'orderHoldRelease', input: { ...ORDER_RELEASE, sequence: 7 } },
+  { recipe: 'orderHoldRelease', input: { ...ORDER_RELEASE, sequence: 2_147_483_647 } },
+  { recipe: 'orderHoldRelease', input: { ...ORDER_RELEASE, amount: '0.000000000000000001' } },
   // The holds at the largest and smallest amounts the book takes.
   { recipe: 'orderHold', input: { ...ORDER_HOLD, amount: MAX } },
   { recipe: 'marketMakerOrderHold', input: { ...MM_HOLD, amount: '0.000000000000000001' } },
@@ -1396,12 +1403,15 @@ TRADE_BODIES.push(
   { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, qty: MAX, quoteAmount: MAX, makerFeeBps: 9_999, takerFeeBps: 9_999 } },
   // One recipe's inputs under another's name.
   { recipe: 'orderHold', input: MM_HOLD },
+  { recipe: 'orderHoldRelease', input: ORDER_HOLD },
+  { recipe: 'orderHoldRelease', input: MM_RELEASE },
   { recipe: 'marketMakerOrderHold', input: ORDER_HOLD },
   { recipe: 'marketMakerOrderHoldRelease', input: MM_HOLD },
   { recipe: 'marketMakerMakerFill', input: MM_RELEASE },
 );
 for (const [recipe, base] of [
   ['orderHold', ORDER_HOLD],
+  ['orderHoldRelease', ORDER_RELEASE],
   ['marketMakerOrderHold', MM_HOLD],
   ['marketMakerOrderHoldRelease', MM_RELEASE],
   ['marketMakerMakerFill', MM_FILL],
