@@ -164,7 +164,7 @@ export function PermissionsPage({ title }: { title: string }) {
                   <th scope="row" data-valign="top">
                     <code className="lt-mono lt-nowrap">{row.scope}</code>
                   </th>
-                  <td data-align="start" data-valign="top">
+                  <td data-align="start" data-valign="top" data-label={t('colEndpoints')}>
                     <ul>
                       {row.routes.map((route) => (
                         <li key={routeLine(route)}>
@@ -180,7 +180,7 @@ export function PermissionsPage({ title }: { title: string }) {
                   <th scope="row" data-valign="top">
                     <code className="lt-mono lt-nowrap">{row.scope}</code>
                   </th>
-                  <td data-align="start" data-valign="top">
+                  <td data-align="start" data-valign="top" data-label={t('colEndpoints')}>
                     {row.routes.length > 0 ? t('neverOnKeyStaff') : t('neverOnKey')}
                     {row.routes.length > 0 ? (
                       <ul>

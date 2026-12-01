@@ -1320,6 +1320,31 @@ pre.lt-code {
 [dir='rtl'] .lt-tabs {
   animation-name: lt-tabs-more-rtl;
 }
+/* Where the browser can ask a row whether it scrolls further, the fade is a shade drawn over the row's far end while
+   there is more, not an animation: the app's reduced-motion rule (shared/styles.css) stops every animation, and with
+   it the timeline's fade, so a cut tab read as broken on a phone (issue 11455). */
+@supports (container-type: scroll-state) {
+  .lt-tabs,
+  [dir='rtl'] .lt-tabs {
+    container-type: scroll-state;
+    animation: none;
+  }
+  @container scroll-state(scrollable: inline-end) {
+    .lt-tabs::after {
+      content: '';
+      flex: none;
+      position: sticky;
+      inset-inline-end: 0;
+      inline-size: 2.5rem;
+      margin-inline-start: -2.5rem;
+      pointer-events: none;
+      background: linear-gradient(to right, transparent, var(--lit-page)); /* look-drift-allow: LTR end of the row */
+    }
+    [dir='rtl'] .lt-tabs::after {
+      background: linear-gradient(to left, transparent, var(--lit-page)); /* look-drift-allow: RTL end of the row */
+    }
+  }
+}
 /* A row that scrolls (a room's section index: add lt-scroll-row) fades at its far end until it is scrolled there, so a
    cut link reads as "more", not as broken. The timeline is inactive when nothing overflows, so a row that fits never
    fades. */
@@ -1651,6 +1676,13 @@ button.lt-tab:focus-visible {
   outline: 2px solid var(--lit-focus);
   outline-offset: 2px;
 }
+/* A named table region written by hand (a role="region" that Tab reaches) scrolls the same way, so a table whose
+   headings keep their words whole never pushes past its card. */
+:where([role='region']):has(> .lt-table) {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  position: relative;
+}
 @container room (min-width: 600px) {
   .lt-table-scroll .lt-table :is(th, td) {
     white-space: nowrap;
@@ -1792,6 +1824,12 @@ button.lt-tab:focus-visible {
     content: attr(data-label);
     color: var(--lit-text-2);
   }
+  /* A stacked cell holding a list (a scope's routes) puts its label above the list, so the list has the row's whole
+     width rather than a column beside the label. */
+  .lt-table td[data-label]:has(> ul) {
+    flex-direction: column;
+    justify-content: flex-start;
+  }
   /* A stacked row's naming cell heads its block, without the header row's rule under it. */
   .lt-table:has(td[data-label]) tbody th {
     display: block;
@@ -1894,6 +1932,12 @@ button.lt-tab:focus-visible {
     display: table-cell;
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+  /* A heading and an end-aligned figure wrap only between their words, never inside one ('Subscribe d', 'byte s'):
+     each word is its column's narrowest width, other values may still break, and a table wider than the phone scrolls
+     in its own region. */
+  .lt-table:has(> thead):not(:has(td[data-label], tr[data-empty])) :is(th, [data-align='end']) {
+    overflow-wrap: normal;
   }
   .lt-table:has(> thead):not(:has(td[data-label], tr[data-empty])) td {
     block-size: var(--lit-row-h);
@@ -2359,6 +2403,12 @@ button.lt-tab:focus-visible {
   flex-direction: row;
   align-items: center;
   gap: 0.5rem;
+}
+
+/* A choice's words with a hint (a radio's title, then what it means) stack: the hint on its own line under the title,
+   never run on into it ('Virtual cardReady to use…' on /bank/cards, issue 11455). */
+.lt-field > span > .lt-hint {
+  display: block;
 }
 
 /* ---- the browser's own form controls, drawn by the kit (issue 10316) ----
