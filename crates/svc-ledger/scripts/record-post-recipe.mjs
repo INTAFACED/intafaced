@@ -25,8 +25,8 @@
 //   for callers with no grant for them.
 // - `tests/fixtures/post-recipe-market.golden.jsonl`: the same for svc-market's purchases (`MARKET_RECIPES`), recorded for
 //   svc-market and for callers with no grant for them.
-// - `tests/fixtures/post-recipe-trade.golden.jsonl`: the same for svc-trade's builder fees, own-funds sweep and copy fee
-//   share (`TRADE_RECIPES`), recorded for svc-trade and for callers with no grant for them.
+// - `tests/fixtures/post-recipe-trade.golden.jsonl`: the same for svc-trade's builder fees, own-funds sweep, copy fee
+//   share and house-maker quotes (`TRADE_RECIPES`), recorded for svc-trade and for callers with no grant for them.
 //
 // The door is `handleS2sPostRecipe` as the deleted service ran it up to `ledger.post` (read it in git history:
 // `git show 653924e16^:services/svc-ledger/src/s2s-http.ts`), over this package's own record, gate and recipes. Before
@@ -184,8 +184,18 @@ const CAMPAIGNS_RECIPES = [
 const P2P_RECIPES = ['escrowLock', 'escrowRelease', 'escrowRefund'];
 // svc-market's purchases, recorded below.
 const MARKET_RECIPES = ['marketPurchase', 'marketPurchaseHold', 'marketPurchaseRefund', 'marketPurchaseRelease'];
-// svc-trade's builder fees, own-funds sweep and copy fee share, recorded below.
-const TRADE_RECIPES = ['builderFeeEarn', 'builderFeeReceive', 'ownFundsMove', 'feeShareBudgetFund', 'feeShareOwe'];
+// svc-trade's builder fees, own-funds sweep, copy fee share and house-maker quotes, recorded below.
+const TRADE_RECIPES = [
+  'builderFeeEarn',
+  'builderFeeReceive',
+  'ownFundsMove',
+  'feeShareBudgetFund',
+  'feeShareOwe',
+  'orderHold',
+  'marketMakerOrderHold',
+  'marketMakerOrderHoldRelease',
+  'marketMakerMakerFill',
+];
 // A frozen body that names one of svc-bank's recipes (the deleted service did not post `deposit`) is held by svc-bank's
 // recording instead: the frozen answer was the door before it took the recipe.
 const SUPERSEDED = [];
@@ -1326,7 +1336,75 @@ TRADE_BODIES.push(
     input: { rewardId: `copy-leader-share:fill-1:${LEAD}`, userId: LEAD, assetId: 'USDT', amount: '0.5', reason: 'trade.copy.fee_share' },
   },
 );
+// svc-trade's house-maker quotes (`services/svc-trade/src/otc/settle.ts`, `mm/seed-market.ts`), as it sends them: the
+// customer's order hold, the house maker's inventory hold and its release, and the fill where the house is the maker,
+// all on ids `spot/ids.ts` derives (lowercase UUIDs).
+const TAKER_ORDER = '0a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
+const MM_ORDER = '1a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
+const ORDER_HOLD = { orderId: TAKER_ORDER, userId: USER, assetId: 'USDT', amount: '100' };
+const MM_HOLD = { orderId: MM_ORDER, assetId: 'BTC', amount: '0.001' };
+const MM_RELEASE = { ...MM_HOLD, sequence: 0 };
+const MM_FILL = {
+  fillId: '2a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d',
+  takerId: USER,
+  makerOrderId: MM_ORDER,
+  takerOrderId: TAKER_ORDER,
+  baseAsset: 'BTC',
+  quoteAsset: 'USDT',
+  qty: '0.001',
+  quoteAmount: '100',
+  takerSide: 'buy',
+  makerFeeBps: 0,
+  takerFeeBps: 0,
+};
+const ORDER_IDS = [TAKER_ORDER.toUpperCase(), USER.replaceAll('-', ''), 'order-1', 'a:b', '', 7, null];
+const FILL_BPS = [0, 1, 9_999, 10_000, -1, 1.5, '10', null];
+FIELDS.orderHold = { orderId: ORDER_IDS, userId: ORDER_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
+FIELDS.marketMakerOrderHold = { orderId: ORDER_IDS, assetId: ASSETS, amount: SOME_AMOUNTS };
+FIELDS.marketMakerOrderHoldRelease = { ...FIELDS.marketMakerOrderHold, sequence: SEQUENCES };
+FIELDS.marketMakerMakerFill = {
+  fillId: ORDER_IDS,
+  takerId: ORDER_IDS,
+  makerOrderId: ORDER_IDS,
+  takerOrderId: ORDER_IDS,
+  baseAsset: ASSETS,
+  quoteAsset: ASSETS,
+  qty: SOME_AMOUNTS,
+  quoteAmount: SOME_AMOUNTS,
+  takerSide: ['sell', 'long', 'BUY', '', null],
+  makerFeeBps: FILL_BPS,
+  takerFeeBps: FILL_BPS,
+  product: ['convert', 'otc', '', null],
+};
+TRADE_BODIES.push(
+  // A release under a later sequence, and the largest.
+  { recipe: 'marketMakerOrderHoldRelease', input: { ...MM_RELEASE, sequence: 7 } },
+  { recipe: 'marketMakerOrderHoldRelease', input: { ...MM_RELEASE, sequence: 2_147_483_647 } },
+  // The holds at the largest and smallest amounts the book takes.
+  { recipe: 'orderHold', input: { ...ORDER_HOLD, amount: MAX } },
+  { recipe: 'marketMakerOrderHold', input: { ...MM_HOLD, amount: '0.000000000000000001' } },
+  // A sell, a Convert quote, and fees on each side (rounded up; no leg at zero).
+  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, takerSide: 'sell' } },
+  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, product: 'convert' } },
+  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, makerFeeBps: 10, takerFeeBps: 25 } },
+  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, takerSide: 'sell', makerFeeBps: 1, takerFeeBps: 0 } },
+  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, qty: '0.000000000000000003', makerFeeBps: 1, takerFeeBps: 1 } },
+  // A fee that would leave a side nothing, on each side.
+  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, qty: '0.000000000000000001', takerFeeBps: 9_999 } },
+  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, quoteAmount: '0.000000000000000001', makerFeeBps: 9_999 } },
+  // The largest fill the book takes, with fees.
+  { recipe: 'marketMakerMakerFill', input: { ...MM_FILL, qty: MAX, quoteAmount: MAX, makerFeeBps: 9_999, takerFeeBps: 9_999 } },
+  // One recipe's inputs under another's name.
+  { recipe: 'orderHold', input: MM_HOLD },
+  { recipe: 'marketMakerOrderHold', input: ORDER_HOLD },
+  { recipe: 'marketMakerOrderHoldRelease', input: MM_HOLD },
+  { recipe: 'marketMakerMakerFill', input: MM_RELEASE },
+);
 for (const [recipe, base] of [
+  ['orderHold', ORDER_HOLD],
+  ['marketMakerOrderHold', MM_HOLD],
+  ['marketMakerOrderHoldRelease', MM_RELEASE],
+  ['marketMakerMakerFill', MM_FILL],
   ['builderFeeEarn', EARN],
   ['builderFeeReceive', CLAIM],
   ['ownFundsMove', MOVE],
