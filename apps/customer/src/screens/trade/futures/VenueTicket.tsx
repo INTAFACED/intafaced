@@ -503,7 +503,7 @@ export function Ticket({
   const riskRefused = problemCode?.startsWith('trade.risk_size.') === true;
   const lossRefused = result?.kind === 'refused' && result.code === 'trade.daily_loss_limit_reached';
   return (
-    <section className="lt-panel" aria-label={t('Ticket')} data-testid="venue-ticket">
+    <section className="lt-panel" aria-label={t('Ticket')} data-testid="venue-ticket" data-lit-part="ticket">
       <h2 className="lt-panel-title">{t('Ticket')}</h2>
       <DeskDailyLoss view={dailyLoss} />
       <Segmented
@@ -518,8 +518,9 @@ export function Ticket({
           clearChecks();
         }}
         label={t('Ticket')}
+        marks={{ 'data-lit-part': 'sides' }}
       />
-      <div role="group" aria-label={t('Order types')} data-testid="venue-order-types">
+      <div role="group" aria-label={t('Order types')} data-testid="venue-order-types" data-lit-part="types">
         {offered.map((x) => (
           <Button
             key={x}
@@ -679,7 +680,7 @@ export function Ticket({
         }}
       />
       {/* The summary and the one primary button stay pinned at the ticket column's foot, so a long ticket never hides them. */}
-      <div className="xd-ticket-go">
+      <div className="xd-ticket-go" data-lit-part="go">
         {summary ? (
           <div data-testid="venue-ticket-summary">
             <KeyValue

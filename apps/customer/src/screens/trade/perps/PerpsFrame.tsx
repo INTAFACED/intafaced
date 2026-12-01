@@ -101,7 +101,7 @@ export function PerpsFrame(parts: DeskParts) {
           </SplitCell>
           <Border axis="cols" label={t('Ticket border')} shares={centre} set={setCentre} reset={CENTRE} />
           <SplitCell col={1} row={0}>
-            <Panel name={t('Order')} head={head} testId="perps-ticket">
+            <Panel name={t('Order')} head={head} testId="perps-ticket" ticket>
               {parts.ticket}
             </Panel>
           </SplitCell>
@@ -157,11 +157,14 @@ function Panel({
   head,
   testId,
   tools,
+  ticket,
   children,
 }: {
   name: string;
   head: PanelHead;
   testId: string;
+  /** The order ticket's panel: the kit draws its keys in its dense ticket. */
+  ticket?: boolean;
   /** Keys after the market's search field (the chart's alert key). */
   tools?: React.ReactNode;
   children: React.ReactNode;
@@ -169,7 +172,7 @@ function Panel({
   const { t } = perpsCopy.useCopy();
   const symbol = head.market.symbol;
   return (
-    <section className="pd-panel" aria-label={name} data-testid={testId}>
+    <section className="pd-panel" aria-label={name} data-testid={testId} data-lit-ticket={ticket ? 'dense' : undefined}>
       <header className="pd-panel-head">
         <span className="pd-link" role="img" aria-label={t('Link group', { symbol })} data-group="a" />
         <span className="pd-panel-name">{name}</span>
