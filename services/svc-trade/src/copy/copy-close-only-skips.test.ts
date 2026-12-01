@@ -133,7 +133,7 @@ function setup(fills: LeaderFill[], opts: { positions?: CopiedPosition[] | null;
       maxAggregateExposure: '500',
       ...(fixed === null ? {} : { fixedOrderSize: fixed }),
       ...(over.maxLoss ? { maxLoss: over.maxLoss } : {}),
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
     await svc.grantSessionKey(principal, { followId: made.followId });
     return made.followId;
@@ -287,7 +287,7 @@ describe('the skip log (CB-copy-11)', () => {
         maxNotionalPerOrder: '100',
         maxAggregateExposure: '500',
         fixedOrderSize: '20',
-        expiresAt: '2026-12-01T00:00:00.000Z',
+        expiresAt: '2099-12-01T00:00:00.000Z',
       });
       await svc.grantSessionKey(principal, { followId: made.followId });
       return made.followId;
