@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WatchlistsValue } from '@intafaced/contracts/watchlists-preferences';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { DeskMarkets } from './DeskMarkets';
+import { HIDDEN_MASK } from '@intafaced/ui/lit';
+import { DeskViewProvider } from '../futures/desk-view';
 import { AccountChip, HotkeysEntry, todayChange } from './DeskAccount';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -413,6 +415,28 @@ describe('the account chip', () => {
     click(button('One month'));
     expect($('[data-testid="perps-account-panel"] figure')?.textContent).toBe('The venue publishes no account value for this range.');
     expect($('[data-testid="perps-account-panel"] [role="alert"]')).toBeNull();
+  });
+
+  it('privacy mode masks the equity on the chip and in its panel, today’s change and the value readout (#12224)', () => {
+    state.polled[`perps-account-summary:${OWNER}`] = summary;
+    state.polled[`perps-account-history:${OWNER}:day`] = history('day', ['1700', '1769.417'], ['-13240.583', '-13171.166']);
+    render(
+      <DeskViewProvider value={{ hideBalances: true }}>
+        <AccountChip status={STATUS} owner={OWNER} />
+      </DeskViewProvider>,
+    );
+    const chip = $('[data-testid="perps-account-chip"]')!;
+    expect(chip.textContent).toBe(`${HIDDEN_MASK} USDC`);
+    expect(chip.getAttribute('aria-label')).toBe(`Venue account, equity ${HIDDEN_MASK} USDC`);
+    click(chip);
+    expect($('[data-testid="perps-account-equity"]')?.textContent).toBe(`${HIDDEN_MASK} USDC`);
+    expect($('[data-testid="perps-account-today"]')?.textContent).toBe(`${HIDDEN_MASK} USDC today`);
+    const plot = $('[data-testid="perps-account-panel"] .lt-timeline-plot')!;
+    act(() => plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true })));
+    const readout = $('[data-testid="perps-account-panel"] .lt-timeline-readout')!;
+    expect(readout.textContent).toContain(HIDDEN_MASK);
+    const text = $('[data-testid="perps-account-panel"]')!.textContent ?? '';
+    for (const figure of ['1,769.417', '1769.417', '69.417', '1,700', '1700']) expect(text).not.toContain(figure);
   });
 
   it('with no wallet the chip says Account and its panel says what would show', () => {
