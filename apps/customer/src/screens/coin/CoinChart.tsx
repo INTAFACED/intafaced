@@ -1,7 +1,7 @@
 /**
  * The coin page's price line (UI-SPEC 5.5): one line, coloured by the range's direction, no grid, no price axis, a
  * "High" and "Low" label on the line, and a crosshair that reports the candle under it to the page so the header can
- * show that price (Robinhood style).
+ * show that price (a simple consumer-app style).
  *
  * It draws with the same vendored Lightweight Charts 5.2.1 as the desk's `PriceChart` and shares its helpers
  * (`chart-data.ts`: candle to point, in-place updates, price format; the axis time formatters). It is not
