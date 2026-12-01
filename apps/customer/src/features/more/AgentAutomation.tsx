@@ -1,8 +1,7 @@
 import { useRef, useState } from 'react';
+import { usePolled } from '../protocol';
 import { useApi } from '../session';
 import type { ApiResult } from '../../shared/api';
-import { useBackoffPoll } from '../../shared/backoff-poll';
-import { useStillShown } from '../../shared/still-shown';
 import { Button } from '@intafaced/ui/lit';
 import { DataTable, Failure, Field, Panel } from './agent-room/parts';
 import { agentAutomationCopy, hasAutomationWords } from './agent-automation-copy';
@@ -52,24 +51,6 @@ function Answer({ failed }: { failed: Failed }) {
   );
 }
 
-/** A read of svc-agents that keeps showing the last answer while it reads again, every POLL_MS. */
-function usePolled<T>(read: () => Promise<ApiResult<T>>): { data: T | null; failed: Failed | null; reload: () => void } {
-  const [data, setData] = useState<T | null>(null);
-  const [failed, setFailed] = useState<Failed | null>(null);
-  const shown = useStillShown();
-  const check = async () => {
-    const res = await read();
-    if (!shown.current) return;
-    if (res.ok) {
-      setData(res.data);
-      setFailed(null);
-    } else setFailed(res);
-  };
-  useBackoffPoll('agents-automation', check, () => POLL_MS);
-  const reload = () => void check();
-  return { data, failed, reload };
-}
-
 /** One create's key: a new one per press, kept while the answer is unknown so pressing again is the same request. */
 function useCreateKey(prefix: string) {
   const keys = useRef({ visit: Date.now().toString(36), presses: 0, pending: null as string | null });
@@ -114,12 +95,16 @@ const when = (iso: string | null) => (iso ? localeDateTime(new Date(iso)) : null
 export function SchedulesPage({ agent }: { agent: OwnAgent }) {
   const api = useApi();
   const { t } = agentAutomationCopy.useCopy();
-  const { data, failed, reload } = usePolled(() => api.call(AGENTS_OWN_SCHEDULES_LIST, { id: agent.id }));
+  const { data, failure, reload } = usePolled(
+    (signal) => api.call(AGENTS_OWN_SCHEDULES_LIST, { id: agent.id }, { signal }),
+    `agent-schedules:${agent.id}`,
+    POLL_MS,
+  );
   return (
     <Panel title={t('schedulesTitle')}>
       <p className="lt-muted">{t('schedulesIntro')}</p>
-      {failed && !data ? <Failure result={failed} retry={reload} /> : null}
-      {data ? <Schedules agent={agent} held={data} onChanged={reload} /> : failed ? null : <p className="lt-muted">{t('loading')}</p>}
+      {failure && !data ? <Failure result={failure} retry={reload} /> : null}
+      {data ? <Schedules agent={agent} held={data} onChanged={reload} /> : failure ? null : <p className="lt-muted">{t('loading')}</p>}
     </Panel>
   );
 }
@@ -293,12 +278,16 @@ function Schedules({ agent, held, onChanged }: { agent: OwnAgent; held: OwnAgent
 export function TriggersPage({ agent }: { agent: OwnAgent }) {
   const api = useApi();
   const { t } = agentAutomationCopy.useCopy();
-  const { data, failed, reload } = usePolled(() => api.call(AGENTS_OWN_TRIGGERS_LIST, { id: agent.id }));
+  const { data, failure, reload } = usePolled(
+    (signal) => api.call(AGENTS_OWN_TRIGGERS_LIST, { id: agent.id }, { signal }),
+    `agent-triggers:${agent.id}`,
+    POLL_MS,
+  );
   return (
     <Panel title={t('triggersTitle')}>
       <p className="lt-muted">{t('triggersIntro')}</p>
-      {failed && !data ? <Failure result={failed} retry={reload} /> : null}
-      {data ? <Triggers agent={agent} held={data} onChanged={reload} /> : failed ? null : <p className="lt-muted">{t('loading')}</p>}
+      {failure && !data ? <Failure result={failure} retry={reload} /> : null}
+      {data ? <Triggers agent={agent} held={data} onChanged={reload} /> : failure ? null : <p className="lt-muted">{t('loading')}</p>}
     </Panel>
   );
 }
