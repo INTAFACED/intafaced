@@ -108,4 +108,23 @@ describe('useBackoffPoll', () => {
     await act(async () => void target.dispatchEvent(new Event('wake')));
     expect(seen).toEqual(['first', 'second', 'second']);
   });
+
+  it('aborts the signal its check was given once the key has gone, so a read still in flight is dropped', async () => {
+    const signals: AbortSignal[] = [];
+    function Probe({ id }: { id: string | null }) {
+      useBackoffPoll(
+        id,
+        (signal) => {
+          signals.push(signal);
+          return new Promise<void>(() => undefined);
+        },
+        () => 5_000,
+      );
+      return null;
+    }
+    act(() => root.render(<Probe id="a" />));
+    expect(signals.map((s) => s.aborted)).toEqual([false]);
+    act(() => root.render(<Probe id="b" />));
+    expect(signals.map((s) => s.aborted)).toEqual([true, false]);
+  });
 });
