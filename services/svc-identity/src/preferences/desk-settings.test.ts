@@ -24,6 +24,49 @@ const full = {
 };
 
 describe('trade.desk.settings value', () => {
+  it("keeps the perp desk chart's comparisons and drawings per market", () => {
+    const chart = {
+      compare: { 'BTC-PERP': ['ETH-PERP', 'SOL-PERP'] },
+      drawings: {
+        'BTC-PERP': {
+          version: 1,
+          drawings: [
+            {
+              id: 'd1',
+              kind: 'trend',
+              points: [
+                { time: 1764576000, price: '60000.5' },
+                { time: 1764579600, price: '60120' },
+              ],
+              tone: 'accent',
+              locked: false,
+              hidden: false,
+              groupId: 'g1',
+            },
+          ],
+          groups: [{ id: 'g1', name: 'Range', hidden: false }],
+          hiddenAll: false,
+        },
+      },
+    };
+    expect(parseDeskSettings({ chart })).toEqual({ chart });
+    for (const bad of [
+      { chart: { compare: { 'BTC-PERP': ['BTC-PERP'] } } },
+      { chart: { compare: { 'BTC-PERP': ['ETH-PERP', 'ETH-PERP'] } } },
+      { chart: { compare: { 'not a symbol!': ['ETH-PERP'] } } },
+      { chart: { drawings: { 'BTC-PERP': { ...chart.drawings['BTC-PERP'], version: 2 } } } },
+      {
+        chart: {
+          drawings: {
+            'BTC-PERP': { ...chart.drawings['BTC-PERP'], drawings: [{ ...chart.drawings['BTC-PERP'].drawings[0], colour: 'red' }] },
+          },
+        },
+      },
+    ]) {
+      expect(() => parseDeskSettings(bad)).toThrow('identity.preferences_value_invalid');
+    }
+  });
+
   it('round-trips every field, a partial record and an empty one as they are', () => {
     expect(parseDeskSettings(full)).toEqual(full);
     expect(parseDeskSettings(JSON.parse(JSON.stringify(full)))).toEqual(full);

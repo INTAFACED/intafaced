@@ -118,6 +118,7 @@ const messages = {
   'Column border': 'Drag to resize the columns; double-click to even them',
   'Row border': 'Drag to resize the rows; double-click to even them',
   Shortcuts: 'Keyboard shortcuts',
+  'Close shortcuts': 'Close the keyboard shortcuts',
   'Key maximise': 'Maximise the chart in focus, or bring the others back',
   'Key style': 'Chart style: candles, bars, line, area, columns, Heikin Ashi',
   'Key replay': 'Open or close bar replay',
