@@ -1,87 +1,86 @@
 /*
- * The sign-in and sign-up design round: two more layouts of the form and its stage, picked on a test build
- * with `?look=b` or `?look=c` (shared/look-variant.ts). Layout a is today's: the stage beside the form, stage first on
- * a computer. Every layout keeps every word, field and action in the same order for a screen reader; only arrangement
- * and emphasis change. The layouts the owner does not pick are deleted with this sheet's rules for them.
+ * The sign-in and sign-up design round: two more layouts of the form and its stage, picked on a test build with
+ * `?look=b` or `?look=c` (shared/look-variant.ts). Layout a is today's: the stage beside the form, stage first on a
+ * computer. Every layout keeps every word, field and action in the same order for a screen reader; only arrangement,
+ * density and emphasis change. The layouts the owner does not pick are deleted with this sheet's rules for them.
  *
- * b, "one column": the form alone in the middle at a reading width, the stage below it as one wide band, the card at
- *    its start and the words beside it. The form is the page; the stage is the footnote.
- * c, "rail": the desk's grammar. The stage is a narrow rail at the start, its facts one per line; the form sits in
- *    the rest at its reading width, with the desk's tighter panel padding.
- * On a phone every layout is one column with the form first; b and c draw their stage tighter.
+ * b and c take the redesign's desk grammar, set through the kit's own tokens on the page's wrapper (never a kit part
+ * restyled): square-cornered panels, 2.25rem controls, the desk's type scale and tighter gaps, and the form's title
+ * row drawn as a panel head over a hairline.
+ *
+ * b, "one column": form and stage in one centred column at the form's reading width, the form first; the stage's
+ *    facts one per line beneath it. The form is the page; nothing sits beside it.
+ * c, "rail": the desk. The stage is a rail at the start, its facts one per line; the form beside it at its reading
+ *    width, the pair centred as one block. On a phone the rail follows the form.
  */
 
-/* ---- b: one column ---- */
-.lt-page-grid[data-stage][data-look='b'] .lt-auth-stage {
-  padding: var(--lit-pad-panel);
+/* ---- b and c: the desk's density ---- */
+.lt-page-grid[data-stage][data-look='b'],
+.lt-page-grid[data-stage][data-look='c'] {
+  --lit-radius-panel: var(--lit-radius-control);
+  --lit-radius-tile: var(--lit-radius-control);
+  --lit-control-h: 2.25rem;
+  --lit-gap-item: var(--if-space-2-5);
+  --lit-pad-panel: var(--if-space-5);
+  --lit-type-title-size: var(--if-text-lg);
+  --lit-type-heading-size: var(--if-text-base);
+  --lit-type-body-size: var(--if-text-sm);
+  gap: var(--if-space-2);
 }
+.lt-page-grid[data-stage][data-look='b'] .lt-auth-panel,
+.lt-page-grid[data-stage][data-look='b'] .lt-auth-stage,
+.lt-page-grid[data-stage][data-look='c'] .lt-auth-panel,
+.lt-page-grid[data-stage][data-look='c'] .lt-auth-stage {
+  padding: var(--lit-pad-panel);
+  gap: var(--lit-gap-item);
+}
+.lt-page-grid[data-stage][data-look='b'] .lt-auth-panel > header,
+.lt-page-grid[data-stage][data-look='c'] .lt-auth-panel > header {
+  gap: var(--if-space-1);
+  margin-inline: calc(-1 * var(--lit-pad-panel));
+  padding-inline: var(--lit-pad-panel);
+  padding-block-end: var(--lit-gap-item);
+  border-block-end: 1px solid var(--lit-line);
+}
+.lt-page-grid[data-stage][data-look='b'] .lt-display,
+.lt-page-grid[data-stage][data-look='c'] .lt-display {
+  font-size: clamp(1.75rem, 2.2cqi, 2.5rem);
+}
+.lt-page-grid[data-stage][data-look='b'] .lt-auth-stage .lt-tile-row[data-min],
+.lt-page-grid[data-stage][data-look='c'] .lt-auth-stage .lt-tile-row[data-min] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--if-space-2);
+}
+
+/* ---- b: one column ---- */
 @container lt-page (min-width: 64rem) {
   .lt-page-grid[data-stage][data-look='b'] {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
+    grid-template-columns: minmax(0, 36rem);
+    justify-content: center;
     align-items: start;
-  }
-  .lt-page-grid[data-stage][data-look='b'] > .lt-page-col {
-    inline-size: 100%;
-    max-inline-size: 34rem;
   }
   .lt-page-grid[data-stage][data-look='b'] > .lt-page-col:last-child {
     order: 0;
-    max-inline-size: 72rem;
   }
   .lt-page-grid[data-stage][data-look='b'] .lt-auth-panel {
     max-inline-size: none;
   }
-  .lt-page-grid[data-stage][data-look='b'] .lt-auth-stage {
-    display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    grid-template-rows: repeat(8, auto);
-    align-items: start;
-    column-gap: 2.5rem;
-    row-gap: 0;
-    padding: clamp(1.25rem, 2vw, 2rem);
-  }
-  .lt-page-grid[data-stage][data-look='b'] .lt-auth-stage > :not(:last-child) {
-    margin-block-end: var(--lit-gap-item);
-  }
-  .lt-page-grid[data-stage][data-look='b'] .lt-auth-stage > * {
-    grid-column: 2;
-  }
-  .lt-page-grid[data-stage][data-look='b'] .lt-auth-stage > :first-child {
-    grid-column: 1;
-    grid-row: 1 / -1;
-    align-self: center;
-  }
-  .lt-page-grid[data-stage][data-look='b'] .lt-auth-stage .lt-display {
-    font-size: clamp(2.25rem, 3cqi, 4rem);
-  }
 }
 
 /* ---- c: rail ---- */
-.lt-page-grid[data-stage][data-look='c'] .lt-auth-stage {
-  padding: var(--lit-pad-panel);
-}
-.lt-page-grid[data-stage][data-look='c'] .lt-auth-stage .lt-tile-row[data-min] {
-  grid-template-columns: minmax(0, 1fr);
-}
 @container lt-page (min-width: 64rem) {
   .lt-page-grid[data-stage][data-look='c'] {
-    grid-template-columns: minmax(22rem, 30rem) minmax(0, 1fr);
+    grid-template-columns: minmax(20rem, 26rem) minmax(0, 46rem);
+    justify-content: center;
     align-items: stretch;
   }
   .lt-page-grid[data-stage][data-look='c'] .lt-auth-stage {
     justify-content: flex-start;
-    padding: clamp(1.25rem, 1.6vw, 1.75rem);
-  }
-  .lt-page-grid[data-stage][data-look='c'] .lt-auth-stage .lt-display {
-    font-size: clamp(2.25rem, 2.6cqi, 3.25rem);
   }
   .lt-page-grid[data-stage][data-look='c'] > .lt-page-col:first-child {
     align-content: start;
   }
   .lt-page-grid[data-stage][data-look='c'] .lt-auth-panel {
-    max-inline-size: 44rem;
-    justify-self: center;
-    padding: clamp(1.25rem, 2vw, 2rem);
+    max-inline-size: none;
   }
 }
