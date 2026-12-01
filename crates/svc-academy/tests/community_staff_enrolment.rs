@@ -361,10 +361,16 @@ fn course_email_is_written_refused_for_the_missing_provider_and_opted_out_and_in
             ("on", Json::Bool(false))
         ])
     );
+    // Forty days before the service's own clock, not the database's: the service counts a learner idle by its clock.
+    let forty_days_ago = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs_f64()
+        - 40.0 * 86_400.0;
     db.client()
         .execute(
-            "UPDATE academy.cert_enrollments SET enrolled_at = now() - interval '40 days' WHERE user_id = $1::text::uuid",
-            &[&C],
+            "UPDATE academy.cert_enrollments SET enrolled_at = to_timestamp($2::float8) WHERE user_id = $1::text::uuid",
+            &[&C, &forty_days_ago],
         )
         .unwrap();
     let sent = staff(&d, "admin.sendBulkEmail", &mail("TEST", "TEST body"));

@@ -24,6 +24,13 @@ test('the unit tests run a year ahead on the same shards as the Tests job, and t
     'the plant goes through turbo',
   );
   assert.match(job('rust-ahead'), /bash tooling\/ci\/clock-ahead\.sh cargo test --workspace --locked --no-fail-fast/);
+  for (const id of ['ahead', 'rust-ahead'])
+    assert.match(
+      job(id),
+      /CLOCK_AHEAD_SYSTEM: '1'\n\s+run:[^]*?bash tooling\/ci\/clock-ahead\.sh /,
+      `${id} preloads the shift for every process`,
+    );
+  assert.match(ahead, /evm_increaseTime","params":\[31536000\]/, 'the dev chains move a year ahead with the clock');
   assert.match(job('seal-start'), /needs: \[[^\]]*\bahead\b[^\]]*\brust-ahead\b[^\]]*\]/);
 });
 

@@ -528,6 +528,19 @@ jobs:
     needs: [changes]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: intafaced
+          POSTGRES_PASSWORD: intafaced
+          POSTGRES_DB: intafaced_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U intafaced"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     env:
       TEST_DATABASE_URL: postgres://intafaced:intafaced@localhost:5432/intafaced_test
       REQUIRE_POSTGRES: '1'
@@ -538,13 +551,13 @@ jobs:
           node-version-file: .node-version
       - name: Install the pinned toolchain
         run: rustup toolchain install && rustc --version
-      - name: Postgres a year ahead
-        run: bash tooling/ci/postgres-ahead.sh intafaced_test
       - name: Test Postgres skips crash durability
         run: bash tooling/ci/postgres-skip-durability.sh "$TEST_DATABASE_URL"
       - name: Build the tests on the real clock
         run: cargo test --workspace --locked --no-run
       - name: Run the tests a year ahead
+        env:
+          CLOCK_AHEAD_SYSTEM: '1'
         run: bash tooling/ci/clock-ahead.sh cargo test --workspace --locked --no-fail-fast
 
   build:
@@ -965,6 +978,19 @@ jobs:
       contents: read
 
     services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: intafaced
+          POSTGRES_PASSWORD: intafaced
+          POSTGRES_DB: intafaced
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U intafaced"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
       redis:
         image: redis:7-alpine
         ports: ['6379:6379']
@@ -984,12 +1010,19 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # The test Postgres runs a year ahead too, so SQL's now() and the tests' clock agree (not a service container: those
-      # can't preload libfaketime).
-      - name: Postgres a year ahead
-        run: bash tooling/ci/postgres-ahead.sh intafaced
 
       - uses: ./.github/actions/test-infra
+
+      # The dev chains' block time moves a year ahead with the tests' clock, so a session or deadline read off a block
+      # agrees with the clock the code checks it against.
+      - name: The dev chains a year ahead
+        run: |
+          for port in 8545 8546; do
+            curl -sf -X POST -H 'content-type: application/json' http://127.0.0.1:$port \
+              --data '{"jsonrpc":"2.0","id":1,"method":"evm_increaseTime","params":[31536000]}' > /dev/null
+            curl -sf -X POST -H 'content-type: application/json' http://127.0.0.1:$port \
+              --data '{"jsonrpc":"2.0","id":2,"method":"evm_mine","params":[]}' > /dev/null
+          done
 
       - name: Pick this job's packages
         env:
@@ -1028,6 +1061,8 @@ jobs:
           pnpm turbo run build "${filters[@]}" '--filter=!./apps/*'
 
       - name: Run pnpm test a year ahead
+        env:
+          CLOCK_AHEAD_SYSTEM: '1'
         run: |
           set -o pipefail
           filters=()

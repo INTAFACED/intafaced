@@ -6,9 +6,13 @@
 #
 # libfaketime, preloaded, moves every clock read of the command and its children (node, cargo's test binaries) by
 # CLOCK_AHEAD (default +365d); the monotonic clock is left alone, so timers and timeouts run at their real pace.
-# Containers keep the real clock (postgres-ahead.sh starts the test Postgres ahead). Before running the command it
-# proves the shift took: node must read a date at least 360 days after the real one, or this fails, so a broken
-# preload can never pass as a green run.
+# With CLOCK_AHEAD_SYSTEM=1 (CI) it also preloads the shift for every process the command starts, whatever environment
+# a tool hands its children (turbo passes a task only the variables turbo.json names; a test may start a script with
+# only PATH): /etc/ld.so.preload and /etc/faketimerc, both removed when the command ends.
+# Containers keep the real clock: Postgres's own timeouts stop firing under libfaketime (a 1 s statement_timeout let a
+# 4 s pg_sleep run out), so the test database stays on the real clock. Before running the command it proves the shift
+# took: node must read a date at least 360 days after the real one, or this fails, so a broken preload can never pass
+# as a green run.
 set -euo pipefail
 
 lib=${CLOCK_AHEAD_LIB:-/usr/lib/x86_64-linux-gnu/faketime/libfaketimeMT.so.1}
@@ -30,4 +34,15 @@ if [ $((seen - real)) -lt $((360 * 86400)) ]; then
   exit 1
 fi
 echo "Clock moved $FAKETIME: the command reads $(date -u -d "@$seen" +%FT%TZ) (real $(date -u -d "@$real" +%FT%TZ))"
-exec "$@"
+if [ "${CLOCK_AHEAD_SYSTEM:-}" != 1 ]; then exec "$@"; fi
+
+restore() { sudo rm -f /etc/ld.so.preload /etc/faketimerc; }
+trap restore EXIT
+printf '%s\n' "$FAKETIME" | sudo tee /etc/faketimerc > /dev/null
+printf '%s\n' "$lib" | sudo tee /etc/ld.so.preload > /dev/null
+bare=$(env -i PATH="$PATH" node -e 'process.stdout.write(String(Math.floor(Date.now() / 1000)))')
+if [ $((bare - real)) -lt $((360 * 86400)) ]; then
+  echo "::error::a process started with only PATH reads $(date -u -d "@$bare" +%FT%TZ): the system-wide preload did not take"
+  exit 1
+fi
+"$@"
