@@ -1384,7 +1384,7 @@ describe("postRecipeRequest: svc-trade's spot holds, and a call's attribution", 
       { sessionId: SESSION, apiKeyId: null, extra: 1 },
       null,
     ]) {
-      refusesInput({ recipe: 'orderHold', input: HOLD, attribution } as unknown as PostRecipeCall);
+      refusesInput({ recipe: 'orderHold', input: HOLD, attribution });
     }
   });
 
