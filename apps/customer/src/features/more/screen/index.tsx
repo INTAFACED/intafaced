@@ -1,4 +1,5 @@
 // volt-room: /more
+import './more-hub.css';
 import { OverviewTemplate } from '@intafaced/ui/lit/templates';
 import type { ScreenProps } from '../../../app/screen-types';
 import { moreCopy } from './copy';
@@ -23,48 +24,52 @@ export function MoreHub({ states }: { states: Record<string, RoomState> }) {
       state={{ kind: 'ready' }}
       hero={null}
       sections={
-        <div className="lt-stack">
-          {visibleSections().map(({ section, tiles }) => (
-            <section key={section} aria-labelledby={sectionId(section)}>
-              <h2 data-testid="more-h2" id={sectionId(section)}>
-                {t(section)}
-              </h2>
-              <ul className="lt-rows">
-                {tiles.map(({ id, href, icon: Icon, title, line, web3 }) => (
-                  <li key={id}>
-                    <a data-testid="more-tile" className="lt-row-link" href={href} data-tile={id}>
-                      <span data-testid="more-tile__icon" aria-hidden="true">
-                        <Icon size={24} strokeWidth={1.75} />
-                      </span>
-                      <span className="lt-lines">
-                        <span data-testid="more-tile__title">{t(title)}</span>
-                        <span data-testid="more-tile__line" className="lt-hint">
-                          {web3
-                            ? t('Blocked by', {
-                                blockers: web3TileBlockers(web3)
-                                  .map((key) => t(key))
-                                  .join(' · '),
-                              })
-                            : line && t(line)}
+        <div className="more-hub">
+          <div className="more-hub-columns">
+            {visibleSections().map(({ section, tiles }) => (
+              <section key={section} className="more-panel" aria-labelledby={sectionId(section)}>
+                <h2 data-testid="more-h2" className="more-panel-title" id={sectionId(section)}>
+                  {t(section)}
+                </h2>
+                <ul className="lt-rows more-tiles">
+                  {tiles.map(({ id, href, icon: Icon, title, line, web3 }) => (
+                    <li key={id}>
+                      <a data-testid="more-tile" className="lt-row-link more-tile" href={href} data-tile={id}>
+                        <span data-testid="more-tile__icon" className="more-tile-icon" aria-hidden="true">
+                          <Icon size={18} strokeWidth={1.75} />
                         </span>
-                        {states[id] && <RoomStateLine state={states[id]} />}
-                      </span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-          <section aria-labelledby="more-all-services">
-            <h2 data-testid="more-h2" id="more-all-services">
-              {t('All services')}
-            </h2>
-            <p className="lt-hint">{t('Every page in the app, by area')}</p>
-            <div className="lt-stack">
+                        <span className="lt-lines">
+                          <span data-testid="more-tile__title">{t(title)}</span>
+                          <span data-testid="more-tile__line" className="lt-hint">
+                            {web3
+                              ? t('Blocked by', {
+                                  blockers: web3TileBlockers(web3)
+                                    .map((key) => t(key))
+                                    .join(' · '),
+                                })
+                              : line && t(line)}
+                          </span>
+                          {states[id] && <RoomStateLine state={states[id]} />}
+                        </span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+          <section className="more-panel more-index" aria-labelledby="more-all-services">
+            <div className="more-panel-head">
+              <h2 data-testid="more-h2" className="more-panel-title" id="more-all-services">
+                {t('All services')}
+              </h2>
+              <p className="lt-hint">{t('Every page in the app, by area')}</p>
+            </div>
+            <div className="more-index-groups">
               {allServices().map(({ id, rooms }) => (
-                <section key={id} aria-labelledby={`more-index-${id}`}>
+                <section key={id} className="more-index-group" aria-labelledby={`more-index-${id}`}>
                   <h3 id={`more-index-${id}`}>{groupLabel(id)}</h3>
-                  <ul className="lt-rows">
+                  <ul className="more-index-links">
                     {rooms.map((room) => (
                       <li key={room.path}>
                         <a className="lt-link" href={room.path} data-service={room.path}>

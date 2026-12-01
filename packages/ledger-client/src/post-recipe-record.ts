@@ -54,7 +54,9 @@ import { LedgerError, type PostRequest } from './types.js';
  * cannot cover its side (`orderHoldRelease`). And svc-trade's operator top-up of the futures insurance fund from its trade
  * fees (`futuresInsuranceTopup`). And svc-trade's futures payout: a winner paid from the clearing pot
  * (`futuresRealizeProfit`), now or once the pot holds it, under the same key either way. And svc-trade's futures close
- * legs: a loss into the clearing pot (`futuresRealizeLoss`) and the margin pot's release (`futuresMarginRelease`).
+ * legs: a loss into the clearing pot (`futuresRealizeLoss`) and the margin pot's release (`futuresMarginRelease`). And
+ * svc-trade's futures margin: a position's lock and top-ups (`futuresMarginLock`, `futuresMarginAdd`) and an order's hold,
+ * fill and release (`futuresOrderMarginHold`, `futuresOrderMarginApply`, `futuresOrderMarginRelease`).
  */
 
 /** A positive or zero decimal string, at most 18 places: the recipe refuses zero where it must. */
@@ -665,6 +667,52 @@ const futuresMarginReleaseWire = z
     fee: AMOUNT.optional(),
   })
   .strict();
+/** A futures position id, no spaces: within `limit` so its key fits the ledger's 200. */
+const positionIdText = (limit: number) =>
+  z
+    .string()
+    .min(1)
+    .max(limit)
+    .regex(/^[^\s]+$/);
+/**
+ * `futuresMarginLock`: an opening position's margin from its owner's available into the position's pot, keyed
+ * `futures.margin.lock:<positionId>`. The door takes no sub-account: no caller on it names one.
+ */
+const futuresMarginLockWire = z.object({ positionId: positionIdText(128), userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT }).strict();
+/**
+ * `futuresMarginAdd`: more margin into an open position's pot, keyed `futures.margin.add:<positionId>:<sequence>`; the
+ * sequence (at least 1) keeps each top-up apart from the opening lock and from each other.
+ */
+const futuresMarginAddWire = z
+  .object({ positionId: positionIdText(128), userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT, sequence: SEQUENCE })
+  .strict();
+/** `futuresOrderMarginHold`: a resting futures order's initial margin and fee reserve into its own hold, keyed on the order. */
+const futuresOrderMarginHoldWire = z.object({ orderId: ORDER_ID, userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT }).strict();
+/** `futuresOrderMarginRelease`: what a done order's hold no longer needs, back to available; the sequence names the release. */
+const futuresOrderMarginReleaseWire = z
+  .object({ orderId: ORDER_ID, userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT, sequence: SEQUENCE })
+  .strict();
+/**
+ * `futuresOrderMarginApply`: one fill's margin from the order's hold into the position's pot, and the fill's fee, if any,
+ * to `trade`'s fee pot in the same post, keyed `futures.fill:<fillId>`. The fill id is `<marketId>:<sequence>:<positionId>`,
+ * at most 187 so the key fits the ledger's 200. The door takes no sub-account and no unused-hold return: no caller on it
+ * names either.
+ */
+const futuresOrderMarginApplyWire = z
+  .object({
+    orderId: ORDER_ID,
+    userId: UUID,
+    assetId: ACCOUNT_ASSET,
+    positionId: positionIdText(128),
+    fillId: z
+      .string()
+      .min(1)
+      .max(187)
+      .regex(/^[^\s]+$/),
+    amount: AMOUNT,
+    fee: AMOUNT.optional(),
+  })
+  .strict();
 
 /**
  * The recipes the door posts, one entry each, plus its line in `postRecipeInput` below. TypeScript checks each `build`
@@ -825,6 +873,15 @@ const RECIPE_DOORS = {
   futuresMarginRelease: door(futuresMarginReleaseWire, ({ fee, ...i }) =>
     recipes.futuresMarginRelease({ ...i, amount: parseAmount(i.amount), ...(fee === undefined ? {} : { fee: parseAmount(fee) }) }),
   ),
+  futuresMarginLock: door(futuresMarginLockWire, (i) => recipes.futuresMarginLock({ ...i, amount: parseAmount(i.amount) })),
+  futuresMarginAdd: door(futuresMarginAddWire, (i) => recipes.futuresMarginAdd({ ...i, amount: parseAmount(i.amount) })),
+  futuresOrderMarginHold: door(futuresOrderMarginHoldWire, (i) => recipes.futuresOrderMarginHold({ ...i, amount: parseAmount(i.amount) })),
+  futuresOrderMarginRelease: door(futuresOrderMarginReleaseWire, (i) =>
+    recipes.futuresOrderMarginRelease({ ...i, amount: parseAmount(i.amount) }),
+  ),
+  futuresOrderMarginApply: door(futuresOrderMarginApplyWire, ({ fee, ...i }) =>
+    recipes.futuresOrderMarginApply({ ...i, amount: parseAmount(i.amount), ...(fee === undefined ? {} : { fee: parseAmount(fee) }) }),
+  ),
 } as const satisfies Partial<Record<RecipeName, RecipeDoor>>;
 
 export type PostRecipeName = keyof typeof RECIPE_DOORS;
@@ -907,6 +964,11 @@ const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('futuresRealizeProfit'),
   variant('futuresRealizeLoss'),
   variant('futuresMarginRelease'),
+  variant('futuresMarginLock'),
+  variant('futuresMarginAdd'),
+  variant('futuresOrderMarginHold'),
+  variant('futuresOrderMarginRelease'),
+  variant('futuresOrderMarginApply'),
 ]);
 
 const postedEntry = z.object({

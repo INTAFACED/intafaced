@@ -41,7 +41,6 @@ import {
   futuresOrderMarginAccount,
   parseAmount,
   positionCollateralAccount,
-  recipes,
   SCALE as LEDGER_SCALE,
   userAvailable,
   type Amount,
@@ -77,6 +76,7 @@ import {
 } from './mark-policy.js';
 import { PROFIT_SOURCE_UNCONFIGURED, type ProfitSource } from './profit-source.js';
 import { futuresReleaseCall } from './close-calls.js';
+import { futuresAddCall, futuresLockCall } from './margin-recipe-calls.js';
 import { payOrOweProfit, profitLegOf } from './futures-payouts.js';
 import { INSURANCE_UNDERFUNDED, checkInsuranceBound } from './insurance-bound.js';
 import { breakerBasis, readAcceptedMark, type PreviousMark } from './accepted-mark.js';
@@ -1865,8 +1865,8 @@ export class PositionService {
       throw new FuturesError('this open was rolled back; submit it again with a new clientOpenId', OPEN_ROLLED_BACK, 409);
     }
     // Money first — never a position row without a ledger claim.
-    await this.ledger.post(
-      recipes.futuresMarginLock({
+    await this.ledger.postRecipe(
+      futuresLockCall({
         positionId,
         userId: input.userId,
         assetId: m.quote_asset,
@@ -2148,8 +2148,8 @@ export class PositionService {
           }
           this.assertHaircutCredit(figures, delta);
           ledgerAttempted = true;
-          await this.ledger.post(
-            recipes.futuresMarginAdd({
+          await this.ledger.postRecipe(
+            futuresAddCall({
               positionId: row.id,
               userId: input.userId,
               assetId: row.margin_asset,
@@ -2302,8 +2302,8 @@ export class PositionService {
         }
 
         ledgerAttempted = true;
-        await this.ledger.post(
-          recipes.futuresMarginAdd({
+        await this.ledger.postRecipe(
+          futuresAddCall({
             positionId: row.id,
             userId: input.userId,
             assetId: row.margin_asset,
