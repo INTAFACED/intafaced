@@ -8,6 +8,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VenueGatedContract, VenueMarket, VenueOrder, VenuePosition, VenueUp } from '../../../features/trade/venue-api';
+import type { VenueBalance } from '@intafaced/contracts/trade-venue-door';
 import { VenueFuturesDesk } from '../futures/VenueFuturesDesk';
 import { savePreferences } from '../../../shared/preferences';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
@@ -27,11 +28,13 @@ const mockState: {
   mode: unknown;
   positions: VenuePosition[];
   orders: VenueOrder[];
+  balances: VenueBalance[];
 } = {
   markets: [],
   gated: [],
   positions: [],
   orders: [],
+  balances: [],
   owner: '0x1111111111111111111111111111111111111111',
   mode: { mode: 'checking' },
 };
@@ -46,6 +49,26 @@ vi.mock('../../../features/trade/venue/shared-read', () => ({
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.markets }, failure: null, reload: vi.fn() };
     if (key === 'venue-gated-list')
       return { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.gated }, failure: null, reload: vi.fn() };
+    if (key.startsWith('venue-history:') && key.endsWith(':day'))
+      return {
+        data: {
+          asOf: '2026-11-24T00:00:00Z',
+          value: {
+            range: 'day',
+            asset: 'USDC',
+            accountValue: { known: false },
+            pnl: {
+              known: true,
+              value: [
+                { at: '2026-11-24T00:00:00Z', value: '0' },
+                { at: '2026-11-24T12:00:00Z', value: '12.5' },
+              ],
+            },
+          },
+        },
+        failure: null,
+        reload: vi.fn(),
+      };
     return { data: null, failure: null, reload: vi.fn() };
   },
 }));
@@ -57,7 +80,7 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => {
     WalletBar: () => <div data-testid="venue-wallet" />,
     useOwner: () => mockState.owner,
     useVenueAccount: () => ({
-      balances: { data: { asOf: '2026-11-24T00:00:00Z', value: [] }, failure: null, reload: vi.fn() },
+      balances: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.balances }, failure: null, reload: vi.fn() },
       positions: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.positions }, failure: null, reload: vi.fn() },
       openOrders: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.orders }, failure: null, reload: vi.fn() },
       fills: { data: { asOf: '2026-11-24T00:00:00Z', value: [] }, failure: null, reload: vi.fn() },
@@ -148,6 +171,7 @@ beforeEach(() => {
   mockState.owner = '0x1111111111111111111111111111111111111111';
   mockState.mode = { mode: 'on', status: STATUS, reload: vi.fn() };
   deskState.value = {};
+  mockState.balances = [];
   savePreferences({ hideBalances: false, accessibleColours: false });
   // A held long and a resting order, so the positions and orders tabs draw their rows and row actions.
   mockState.positions = [
@@ -419,48 +443,53 @@ describe('/trade/perps, the new perp desk', () => {
 
   // The sweep presses every button the desk holds, the chart's indicator, comparison and drawing menus' too: more than
   // five seconds' work on a shared box.
-  it('keeps Lime A on every dialog and popover opened from the desk', { timeout: 30_000 }, () => {
-    // The comparisons menu's Print asks the browser to print, which this test page cannot.
-    window.print = vi.fn();
-    render(perps());
-    const opened = new Map<Element, boolean>();
-    const overlays = () => [
-      ...document.body.querySelectorAll('dialog, [role="dialog"], [role="alertdialog"], [popover], [role="menu"], [role="listbox"]'),
-    ];
-    const before = new Set(overlays());
-    // A size in the ticket, so its review opens.
-    for (const input of host.querySelectorAll<HTMLInputElement>('[data-testid="perps-ticket"] input')) {
-      if (!/size/i.test(input.getAttribute('aria-label') ?? input.labels?.[0]?.textContent ?? '')) continue;
-      act(() => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '0.1');
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-      });
-    }
-    // Every enabled button in the desk, each pressed once, the list read again after each press (a press can draw more).
-    const pressed = new Set<string>();
-    const keyOf = (b: HTMLButtonElement) =>
-      `${b.closest('[data-testid]')?.getAttribute('data-testid') ?? ''}|${b.getAttribute('aria-label') ?? b.textContent ?? ''}`;
-    for (let round = 0; round < 400; round++) {
-      const next = [...host.querySelectorAll<HTMLButtonElement>('button:not([disabled])')].reverse().find((b) => !pressed.has(keyOf(b)));
-      if (!next) break;
-      pressed.add(keyOf(next));
-      act(() => next.click());
-      // Checked as it opens, while it is still in the page (a later press may close it).
-      for (const el of overlays()) if (!before.has(el) && !opened.has(el)) opened.set(el, el.closest('[data-palette="lime-a"]') !== null);
-    }
-    const outside = [...opened]
-      .filter(([, inScope]) => !inScope)
-      .map(([el]) => el.getAttribute('aria-label') ?? el.outerHTML.slice(0, 120));
-    expect(outside).toEqual([]);
-    // Not vacuous: the sweep opened the desk's dialogs (reverse, exit orders, auto-cancel, edit order).
-    expect(opened.size).toBeGreaterThanOrEqual(4);
-    // Inside the scope the key colour is Lime A's (lit.css, written from tokens.ts).
-    const css = readFileSync(join(process.cwd(), '../../packages/ui/src/lit/lit.css'), 'utf8');
-    const scope = css.slice(css.indexOf("[data-palette='lime-a'] {"));
-    expect(scope.slice(0, scope.indexOf('}'))).toMatch(/--lit-primary-bg: #a6d94e;/i);
-    // The sweep presses about 95 buttons, each a render of the whole desk: about 2 s alone, 5.9 s on a busy CI runner
-    // where 5 s cut it short, 9.6 s on one core shared with two busy loops. 30 s is three times the worst seen; it presses every button still.
-  }, 30_000);
+  it(
+    'keeps Lime A on every dialog and popover opened from the desk',
+    { timeout: 30_000 },
+    () => {
+      // The comparisons menu's Print asks the browser to print, which this test page cannot.
+      window.print = vi.fn();
+      render(perps());
+      const opened = new Map<Element, boolean>();
+      const overlays = () => [
+        ...document.body.querySelectorAll('dialog, [role="dialog"], [role="alertdialog"], [popover], [role="menu"], [role="listbox"]'),
+      ];
+      const before = new Set(overlays());
+      // A size in the ticket, so its review opens.
+      for (const input of host.querySelectorAll<HTMLInputElement>('[data-testid="perps-ticket"] input')) {
+        if (!/size/i.test(input.getAttribute('aria-label') ?? input.labels?.[0]?.textContent ?? '')) continue;
+        act(() => {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '0.1');
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+      }
+      // Every enabled button in the desk, each pressed once, the list read again after each press (a press can draw more).
+      const pressed = new Set<string>();
+      const keyOf = (b: HTMLButtonElement) =>
+        `${b.closest('[data-testid]')?.getAttribute('data-testid') ?? ''}|${b.getAttribute('aria-label') ?? b.textContent ?? ''}`;
+      for (let round = 0; round < 400; round++) {
+        const next = [...host.querySelectorAll<HTMLButtonElement>('button:not([disabled])')].reverse().find((b) => !pressed.has(keyOf(b)));
+        if (!next) break;
+        pressed.add(keyOf(next));
+        act(() => next.click());
+        // Checked as it opens, while it is still in the page (a later press may close it).
+        for (const el of overlays()) if (!before.has(el) && !opened.has(el)) opened.set(el, el.closest('[data-palette="lime-a"]') !== null);
+      }
+      const outside = [...opened]
+        .filter(([, inScope]) => !inScope)
+        .map(([el]) => el.getAttribute('aria-label') ?? el.outerHTML.slice(0, 120));
+      expect(outside).toEqual([]);
+      // Not vacuous: the sweep opened the desk's dialogs (reverse, exit orders, auto-cancel, edit order).
+      expect(opened.size).toBeGreaterThanOrEqual(4);
+      // Inside the scope the key colour is Lime A's (lit.css, written from tokens.ts).
+      const css = readFileSync(join(process.cwd(), '../../packages/ui/src/lit/lit.css'), 'utf8');
+      const scope = css.slice(css.indexOf("[data-palette='lime-a'] {"));
+      expect(scope.slice(0, scope.indexOf('}'))).toMatch(/--lit-primary-bg: #a6d94e;/i);
+      // The sweep presses about 95 buttons, each a render of the whole desk: about 2 s alone, 5.9 s on a busy CI runner
+      // where 5 s cut it short, 9.6 s on one core shared with two busy loops. 30 s is three times the worst seen; it presses every button still.
+    },
+    30_000,
+  );
 
   it('gates on the venue door as /trade/futures: a skeleton while it is read, an honest refusal when it is off', () => {
     mockState.mode = { mode: 'checking' };
@@ -554,6 +583,31 @@ describe('/trade/perps, its settings on the desk', () => {
     act(() => root!.unmount());
     render(today());
     expect(cell('unrealised')).not.toBe(HIDDEN_MASK);
+  });
+
+  // The Order column's venue balances and the ladder's account day P&L are balances and profit or loss too.
+  it('privacy mode masks the venue balances and the account’s day and open P&L on this desk, and nothing on today’s desk', () => {
+    mockState.balances = [{ asset: 'USDC', free: '3000', locked: '0', total: '3000' }];
+    render(perps());
+    const balance = (name: string) =>
+      host.querySelector(`[data-testid="venue-balances"] [data-asset="USDC"] [data-cell="${name}"]`)?.textContent;
+    const day = () => host.querySelector('[data-testid="perps-book-day-pnl"]')?.textContent;
+    const open = () => host.querySelector('[data-testid="perps-book-open-pnl"]')?.textContent;
+    expect(balance('free')).toBe('3,000');
+    expect(balance('total')).toBe('3,000');
+    expect(day()).toBe('+12.50 USDC');
+    expect(open()).toBe('+500.00 USDC');
+    act(() => savePreferences({ hideBalances: true }));
+    expect(balance('free')).toBe(HIDDEN_MASK);
+    expect(balance('used')).toBe(HIDDEN_MASK);
+    expect(balance('total')).toBe(HIDDEN_MASK);
+    expect(day()).toBe(HIDDEN_MASK);
+    expect(open()).toBe(HIDDEN_MASK);
+    // Not a balance: the asset stays named.
+    expect(host.querySelector('[data-testid="venue-balances"] [data-asset="USDC"]')?.textContent).toContain('USDC');
+    act(() => root!.unmount());
+    render(today());
+    expect(host.querySelector('[data-testid="venue-balances"] [data-asset="USDC"] [data-cell="free"]')?.textContent).toBe('3,000');
   });
 
   it('a limit order takes the account’s perpetual time in force when the market offers it, and says so; today’s desk is unchanged', () => {
