@@ -28,7 +28,8 @@
 //! `marketMakerOrderHoldRelease` and `marketMakerMakerFill` (svc-trade's house-maker quotes: OTC and the seed book) and
 //! `orderHoldRelease` (Convert's release of the customer's hold when the house cannot cover its side), and
 //! `futuresInsuranceTopup` (svc-trade's operator top-up of the futures insurance fund from its trade fees), and
-//! `futuresRealizeProfit` (svc-trade's futures payout: a winner paid from the clearing pot),
+//! `futuresRealizeProfit` (svc-trade's futures payout: a winner paid from the clearing pot), and `futuresRealizeLoss` and
+//! `futuresMarginRelease` (svc-trade's futures close legs: a loss into the clearing pot and the margin pot's release),
 //! held to them case for case by `tests/post_recipe_parity.rs` (what the TypeScript door hands its ledger for each recorded body and
 //! caller).
 
@@ -44,7 +45,7 @@ use crate::posting::Posting;
 use crate::posting::gate::{Caller, grant_for};
 
 /// `POST_RECIPE_NAMES`: the recipes the door posts, in the record's order.
-pub const NAMES: [&str; 63] = [
+pub const NAMES: [&str; 65] = [
     "academyPurchase",
     "academyPurchaseRefund",
     "feeCharge",
@@ -108,6 +109,8 @@ pub const NAMES: [&str; 63] = [
     "marketMakerMakerFill",
     "futuresInsuranceTopup",
     "futuresRealizeProfit",
+    "futuresRealizeLoss",
+    "futuresMarginRelease",
 ];
 
 /// `ACADEMY_PURCHASE_MODULE`.
@@ -371,6 +374,8 @@ fn build(named: &str, input: &Json) -> Result<Request, String> {
         "marketMakerMakerFill" => return market_maker_maker_fill(input),
         "futuresInsuranceTopup" => return futures_insurance_topup(input),
         "futuresRealizeProfit" => return futures_realize_profit(input),
+        "futuresRealizeLoss" => return futures_realize_loss(input),
+        "futuresMarginRelease" => return futures_margin_release(input),
         _ => {}
     }
     // `parseAmount(i.amount)` runs before the recipe, so a figure the book cannot hold is refused first.
@@ -3214,5 +3219,115 @@ fn futures_realize_profit(input: &Json) -> Result<Request, String> {
             ),
             leg(available("user", user_id, asset_id), "debit", amount),
         ],
+    })
+}
+
+// ── svc-trade's futures close legs (`recipes/index.ts` `futuresRealizeLoss`, `futuresMarginRelease`) ─────────────────────
+
+/// `positionCollateralAccount(userId, assetId, positionId)`: the owner's own `collateral`, purpose `position:<id>`.
+fn position_collateral(user_id: &str, asset_id: &str, position_id: &str) -> Json {
+    purposed(
+        "user",
+        user_id,
+        asset_id,
+        "collateral",
+        &format!("position:{position_id}"),
+    )
+}
+
+/// `futuresRealizeLoss`: the position's margin pot (`fromMargin`) and the insurance fund (`fromInsurance`) into the
+/// clearing pot (`house:futures-loss`), keyed `futures.loss:<lossId>`. A zero leg is left out; a zero total is refused.
+/// The meta's amounts are the recipe's bigints as text: the scaled integers, not the decimals.
+fn futures_realize_loss(input: &Json) -> Result<Request, String> {
+    let from_margin = parse_amount(field(input, "fromMargin"))?;
+    let from_insurance = parse_amount(field(input, "fromInsurance"))?;
+    if from_margin < Amount::ZERO || from_insurance < Amount::ZERO {
+        return Err("futures loss legs must be non-negative".to_owned());
+    }
+    // The recipe adds the legs as bigints and leaves a total past the book to `post`'s own input, which refuses any
+    // entry past numeric(38,18) with the same message whatever its value: a saturated sum is refused there too.
+    let total = from_margin.saturating_add(from_insurance);
+    require_positive("futures realized loss total", total)?;
+    let position_id = field(input, "positionId");
+    let user_id = field(input, "userId");
+    let asset_id = field(input, "assetId");
+    let mut entries = Vec::new();
+    if from_margin > Amount::ZERO {
+        entries.push(leg(
+            position_collateral(user_id, asset_id, position_id),
+            "credit",
+            from_margin,
+        ));
+    }
+    if from_insurance > Amount::ZERO {
+        entries.push(leg(
+            available("house", "insurance-fund", asset_id),
+            "credit",
+            from_insurance,
+        ));
+    }
+    entries.push(leg(
+        available("house", "futures-loss", asset_id),
+        "debit",
+        total,
+    ));
+    Ok(Request {
+        idempotency_key: format!("futures.loss:{}", field(input, "lossId")),
+        module: "trade".to_owned(),
+        reason: "futures.loss.realized".to_owned(),
+        meta: vec![
+            ("positionId".to_owned(), Json::str(position_id)),
+            ("fromMargin".to_owned(), scaled_text(from_margin)),
+            ("fromInsurance".to_owned(), scaled_text(from_insurance)),
+        ],
+        entries,
+    })
+}
+
+/// `futuresMarginRelease`: the position's margin pot back to its owner's available, and a closing fill's fee, if any,
+/// into `trade`'s fee pot in the same post, keyed `futures.margin.release:<positionId>:<releaseId>`. With no fee the
+/// amount must be positive; with a fee it may be zero, and that leg is left out.
+fn futures_margin_release(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    let fee = match input.get("fee") {
+        Some(Json::String(s)) => parse_amount(s)?,
+        _ => Amount::ZERO,
+    };
+    if fee < Amount::ZERO {
+        return Err("futures margin release fee must not be negative".to_owned());
+    }
+    if fee == Amount::ZERO {
+        require_positive("futures margin release amount", amount)?;
+    } else if amount < Amount::ZERO {
+        return Err("futures margin release amount must not be negative".to_owned());
+    }
+    let position_id = field(input, "positionId");
+    let user_id = field(input, "userId");
+    let asset_id = field(input, "assetId");
+    let mut meta = vec![("positionId".to_owned(), Json::str(position_id))];
+    if fee > Amount::ZERO {
+        meta.push(("fee".to_owned(), scaled_text(fee)));
+    }
+    let mut entries = vec![leg(
+        position_collateral(user_id, asset_id, position_id),
+        "credit",
+        // Past the book, `post`'s own input refuses it, as it does the recipe's bigint sum.
+        amount.saturating_add(fee),
+    )];
+    if amount > Amount::ZERO {
+        entries.push(leg(available("user", user_id, asset_id), "debit", amount));
+    }
+    if fee > Amount::ZERO {
+        entries.push(house_fees("trade", asset_id, "debit", fee));
+    }
+    Ok(Request {
+        idempotency_key: format!(
+            "futures.margin.release:{position_id}:{}",
+            field(input, "releaseId")
+        ),
+        module: "trade".to_owned(),
+        reason: "futures.margin.release".to_owned(),
+        meta,
+        entries,
     })
 }

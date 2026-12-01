@@ -37,6 +37,7 @@ type Applied =
  * stays mounted while its menu is closed, so what it draws stays on the chart; a closed menu is only folded away.
  */
 export function DeskChartTools({
+  idPrefix,
   layer,
   host,
   bars,
@@ -46,6 +47,8 @@ export function DeskChartTools({
   open,
   onClose,
 }: {
+  /** Each menu's id starts with this (the panel's own `useId`), so two chart panels on one desk never repeat one. */
+  idPrefix: string;
   /** The desk's overlay layer, inside its palette: the workbench parts' popovers and dialogs are drawn there. */
   layer: React.RefObject<HTMLDivElement | null>;
   host: ChartHost | null;
@@ -111,7 +114,7 @@ export function DeskChartTools({
 
   const head = (menu: DeskChartMenu, title: string, extra?: React.ReactNode) => (
     <header className="pdc-fly-head">
-      <h2 className="pdc-fly-title" id={`perps-fly-${menu}-title`}>
+      <h2 className="pdc-fly-title" id={`${idPrefix}-${menu}-title`}>
         {title}
       </h2>
       {extra}
@@ -127,10 +130,10 @@ export function DeskChartTools({
     </header>
   );
   const fly = (menu: DeskChartMenu) => ({
-    id: `perps-fly-${menu}`,
+    id: `${idPrefix}-${menu}`,
     className: 'pdc-fly',
     role: 'dialog',
-    'aria-labelledby': `perps-fly-${menu}-title`,
+    'aria-labelledby': `${idPrefix}-${menu}-title`,
     'data-testid': `perps-fly-${menu}`,
     hidden: open !== menu,
     onKeyDown: (event: React.KeyboardEvent) => {
