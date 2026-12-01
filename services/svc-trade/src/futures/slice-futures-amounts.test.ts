@@ -884,7 +884,7 @@ describe('S08 liquidation pulls increasing orders before the rung posts', () => 
       closer: { async markLiquidated() {} },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger: book,
+      ledger: tradeLedgerOver(book),
       ladder: deepFullCloseLadder(),
       increasingOrders: {
         async list() {
@@ -920,7 +920,7 @@ describe('S08 liquidation pulls increasing orders before the rung posts', () => 
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger: book,
+      ledger: tradeLedgerOver(book),
       ladder: deepFullCloseLadder(),
       increasingOrders: {
         async list() {

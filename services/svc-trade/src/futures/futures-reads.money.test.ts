@@ -279,7 +279,7 @@ describe('futures reads money', () => {
     const planJson = (size: string, price: string, fee: string | null) => sql.json(JSON.parse(JSON.stringify(plan(size, price, fee))));
     const plan = (size: string, price: string, fee: string | null) =>
       encodeRungPlan({
-        recipes: [],
+        calls: [],
         sizeClosed: parseAmount(size),
         marginRemaining: parseAmount('1'),
         marginTaken: parseAmount('1'),

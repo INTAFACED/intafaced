@@ -20,6 +20,7 @@ import {
 import { memoryAcceptedMarkStore } from './accepted-mark.js';
 import type { FuturesLadderPolicy } from './maintenance-ladder.js';
 import type { LedgerClient } from '@intafaced/ledger-client';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const SECRET = 'a-trade-margin-call-public-door-edge-secret';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -169,7 +170,7 @@ describe('D26-P1-T1b public doors — margin call observable', () => {
       },
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => AT,
       notifyMarginCall: durableMarginCallNotifier(store),
       ladder: {

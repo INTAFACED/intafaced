@@ -53,6 +53,7 @@ import { venueRiskCopy } from './venue-risk-copy';
 import { bpsToPercent, clampToBand, planSplitOrders, projectedVenueTier, roomLeft, takenAssets } from './venue-risk-logic';
 import { canonical, exitSource, exitWrongSide, exitsDue, protectionClientId } from './venue-protect-logic';
 import type { RoutePreview } from '../../../features/trade/venue-api';
+import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 
 /** Resting order types the futures desk names; any the venue does not list is shown with its refusal and sends nothing. */
 const RESTING_TYPES = ['stop', 'take_profit', 'trailing_stop'] as const;
@@ -105,7 +106,9 @@ export function Ticket({
   const v = venueCopy.useCopy().t;
   const venue = useVenueApi();
   const view = useDeskView();
-  const limitTif = limitTimeInForce(view.orders, market.timeInForce);
+  const [chosenTif, setChosenTif] = useState<VenueTimeInForce | null>(null);
+  const limitTif =
+    chosenTif !== null && market.timeInForce.includes(chosenTif) ? chosenTif : limitTimeInForce(view.orders, market.timeInForce);
   const [routed, setRouted] = useState<{ intent: OrderIntent; route: RoutePreview } | null>(null);
   const [type, setType] = useState<'limit' | 'market'>(market.orderTypes.includes('market') ? 'market' : 'limit');
   const [typedSize, setSize] = useState('');
@@ -583,8 +586,7 @@ export function Ticket({
       setAwaiting(due.resting ? { ...awaiting, covered: total } : null);
       if (await attach(awaiting.entry, awaiting.legs, due.size, null, total)) return;
       setAwaiting(null);
-      const covered = canonical(awaiting.covered);
-      if (due.resting) setAttached((now) => (now?.state === 'failed' ? { ...now, unprotected: { covered, total } } : now));
+      if (due.resting) setAttached(sayLaterFillsUnprotected({ covered: canonical(awaiting.covered), total }));
     },
     () => VENUE_POLL_MS,
   );
@@ -712,9 +714,19 @@ export function Ticket({
         }}
       />
       {type === 'limit' && view.orders ? (
-        <p className="lt-note" data-testid="venue-ticket-tif" data-value={limitTif}>
-          {t('Ticket time in force', { tif: t(`tif_${limitTif}`) })}
-        </p>
+        <div className="lt-stack-tight" data-testid="venue-ticket-tif" data-value={limitTif}>
+          <Select
+            label={t('Time in force')}
+            aria-label={t('Time in force')}
+            value={limitTif}
+            options={market.timeInForce.map((x) => ({ value: x, label: t(`tif_${x}`) }))}
+            onChange={(next) => {
+              setChosenTif(next as VenueTimeInForce);
+              clearChecks();
+            }}
+          />
+          <p className="lt-note">{t('Ticket time in force default')}</p>
+        </div>
       ) : null}
       {type === 'limit' ? (
         <div className="lt-stack-tight" data-testid="venue-price-band">
@@ -1132,9 +1144,15 @@ type Attached =
       filled: string;
       set: Array<'take_profit' | 'stop_loss'>;
       refusal: { message: string; code: string | null };
-      /** Set when the refusal stopped the wait while the entry still rests: what both exits cover of what it filled. */
-      unprotected?: { covered: string; total: string };
+      /** The entry still rests and the desk stopped setting exits on its parts: later fills get none. `covered` is what
+       *  both exits cover of the `total` it has filled. */
+      laterUnprotected?: { covered: string; total: string };
     };
+
+/** A part refused ends the reading of a resting entry: any later fill gets no exits, and the failed line says so. */
+function sayLaterFillsUnprotected(protectedSoFar: { covered: string; total: string }) {
+  return (now: Attached | null): Attached | null => (now?.state === 'failed' ? { ...now, laterUnprotected: protectedSoFar } : now);
+}
 
 /** What became of the take profit and stop loss attached to an entry order. */
 function AttachedLine({ attached }: { attached: Attached }) {
@@ -1162,8 +1180,8 @@ function AttachedLine({ attached }: { attached: Attached }) {
       <div ref={reveal} role="alert" className="lt-callout lt-callout-bad" data-testid="venue-attached-failed">
         {attached.set.length > 0 ? <p>{setWords(attached.set, attached.filled)}</p> : null}
         <p>{t('Attach failed', { kind: t(`kind_${attached.kind}`).toLowerCase(), detail: attached.refusal.message })}</p>
-        {attached.unprotected ? <p>{t('Attach later unprotected', attached.unprotected)}</p> : null}
         {attached.refusal.code ? <p className="lt-quiet">{t('Code', { code: attached.refusal.code })}</p> : null}
+        {attached.laterUnprotected ? <p data-testid="venue-attached-stopped">{t('Attach stopped', attached.laterUnprotected)}</p> : null}
       </div>
     );
   }
