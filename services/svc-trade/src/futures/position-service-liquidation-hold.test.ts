@@ -377,7 +377,7 @@ describe('position-service: liquidation hold (Postgres)', () => {
             fromSize: amt('1'),
             fromMargin: amt('7500'),
             plan: {
-              recipes: [],
+              calls: [],
               sizeClosed: amt('0.1'),
               marginRemaining: amt('7000'),
               marginTaken: amt('500'),

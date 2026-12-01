@@ -1617,30 +1617,32 @@ button.lt-tab:focus-visible {
   max-block-size: 85vh;
 }
 
-/* A sheet taller than the window scrolls its body alone: its head (title and Close) and its footer stay in place, so a
-   line brought into view lower down never carries the title out of sight (J-derivatives-03 #4, issue 12261). Only while
-   open (a closed dialog stays hidden), and only on a sheet with its own body: one that draws its own inside (the
-   customer app's KitDialog) keeps the dialog's own scroll. */
-.lt-sheet[open]:has(> .lt-sheet-body) {
+/* An open sheet or dialog taller than its room keeps its head (the title and Close) and its buttons in place, and only
+   its body scrolls: when the whole box scrolled, an entry brought into view at the end of a long list took the title
+   and the first entries out of the top (J-derivatives-03 #4's picture). Only while open: a closed dialog stays hidden.
+   A sheet whose content is not one .lt-sheet-body still scrolls as a whole box, as the browser's modal dialog does. */
+.lt-sheet[open],
+.lt-dialog[open] {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
 }
 
-.lt-sheet > .lt-sheet-head,
-.lt-sheet > .lt-sheet-foot {
+.lt-sheet[open] > .lt-sheet-head,
+.lt-dialog[open] > .lt-sheet-head,
+.lt-sheet[open] > .lt-sheet-foot,
+.lt-dialog[open] > .lt-sheet-foot {
   flex: none;
 }
 
-.lt-sheet > .lt-sheet-body {
+/* The body scrolls inside the box; its focus rings have room at its sides, and a line brought into view inside it
+   (apps/customer shared/reveal.ts) stops clear of its edge, never cut by it. */
+.lt-sheet[open] > .lt-sheet-body,
+.lt-dialog[open] > .lt-sheet-body {
   flex: 1 1 auto;
   min-block-size: 0;
   overflow-y: auto;
-  /* room for a focus ring at the scroll box's edge, given back by the margin so nothing moves */
-  padding: 0.25rem;
-  margin-inline: -0.25rem;
-  margin-block: calc(var(--lit-gap-item) - 0.25rem) -0.25rem;
-  /* a line brought into view inside the sheet (apps/customer shared/reveal.ts) stops clear of its edge, never cut by it */
+  padding-inline: var(--if-space-1);
+  margin-inline: calc(-1 * var(--if-space-1));
   scroll-padding-block: var(--lit-pad-panel);
 }
 
@@ -1728,7 +1730,6 @@ button.lt-tab:focus-visible {
   line-height: var(--lit-type-label-line);
   inline-size: min(100vw - 1rem, 34rem);
   max-block-size: calc(100dvh - 2rem);
-  overflow-y: auto;
 }
 
 .lt-dialog::backdrop {

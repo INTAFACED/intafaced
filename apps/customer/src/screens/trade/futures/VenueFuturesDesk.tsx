@@ -1,12 +1,12 @@
 import { ActionLimitWarning } from '../../../features/trade';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { DeskTemplate } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { VenueMarketPanel } from '../desk/VenueMarketData';
 import { WorkbenchLink } from '../desk/ChartPanel';
 import '../desk/exchange-desk.css';
 import { Button } from '@intafaced/ui/lit';
-import { displayAmount, parseAmount } from '../../../shared/money';
+import { parseAmount } from '../../../shared/money';
 import type { VenueMode } from '../../../features/trade/use-venue-mode';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
 import { holdInView } from '../../../shared/hold-in-view';
@@ -51,8 +51,10 @@ import { VenueCollateral, VenueTiers } from './VenueRisk';
 import { ExitLines } from './ExitLines';
 import { feeBasis, netAt } from './exit-figures';
 import { useBreakeven } from './use-breakeven';
-import { positionLines, restingLines, type PositionLine } from './risk-strip';
+import { positionLines, restingLines } from './risk-strip';
 import type { ChartOrderLine } from '../chart/PriceChart';
+import { ChartLookContext, drawsOrderKind, orderKindOf } from '../../charts/chart-look';
+import { chartLineOf, openOrderLines } from './chart-lines';
 import type { ChartOrderHost } from '../../charts/chart-host';
 import { TicketPreview } from './TicketPreview';
 import { VenueAccount as VenueAccountPanel } from './VenueAccount';
@@ -97,6 +99,8 @@ export interface DeskParts {
   chartLayers: {
     orders: ((host: ChartOrderHost | null) => React.ReactNode) | undefined;
     lines: readonly ChartOrderLine[];
+    /** The person's other open orders on this market (not the position's stop and target), each a line of its kind. */
+    orderLines: readonly ChartOrderLine[];
     owner: string | null;
     position: VenuePosition | null;
     openOrders: number;
@@ -366,6 +370,7 @@ function Contracts({
     heldKey: (id: string) => flattenKeys?.get(id),
     onSettled: account.reload,
   };
+  const look = useContext(ChartLookContext);
   const layersFor = (shown: VenueMarket): DeskParts['chartLayers'] => {
     const heldThere = positionsNow.find((p) => p.symbol === shown.symbol && parseAmount(p.size) > 0n) ?? null;
     const position = positionsNow.find((p) => p.symbol === shown.symbol);
@@ -389,14 +394,19 @@ function Contracts({
       lines: positionLines(position, ordersNow)
         // With a wallet, the stop and target are the draggable lines the venue holds (ExitLines), drawn once.
         .filter((line) => !owner || (line.kind !== 'stop' && line.kind !== 'target'))
-        .map((line) => chartLineOf(line, t, position))
+        .filter((line) => (line.order ? drawsOrderKind(look, orderKindOf(line.order)) : look.openPositions))
+        .map((line) => chartLineOf(line, t, position, look.pnlUnit))
         .concat(
-          restingLines(shown.symbol, ordersNow).map((o) => ({
+          restingLines(
+            shown.symbol,
+            ordersNow.filter((o) => drawsOrderKind(look, orderKindOf(o))),
+          ).map((o) => ({
             price: o.price,
             side: o.side,
             title: t(o.side === 'buy' ? 'Line order buy' : 'Line order sell', { size: o.size }),
           })),
         ),
+      orderLines: openOrderLines(shown.symbol, position, ordersNow, look, t),
       owner,
       position: heldThere,
       openOrders: ordersNow.filter((o) => o.symbol === shown.symbol).length,
@@ -749,31 +759,3 @@ function MarginStep({
 }
 
 /** A position line in the chart's words: "Long 0.25 · +285.00", "Stop −260.00", "Target +890.00", "Liquidation, est.". */
-function chartLineOf(
-  line: PositionLine,
-  t: ReturnType<typeof futuresVenueCopy.useCopy>['t'],
-  position: VenuePosition | undefined,
-): ChartOrderLine {
-  const signed = (v: string | null) => (v === null ? '' : `${v.startsWith('-') ? '' : '+'}${displayAmount(v, 2)}`);
-  const side = position?.side === 'short' ? 'sell' : 'buy';
-  if (line.kind === 'entry')
-    return {
-      price: line.price,
-      side,
-      tone: 'neutral',
-      dashed: false,
-      title: t('Line entry', {
-        side: t(position?.side === 'short' ? 'side_short' : 'side_long'),
-        size: position?.size ?? '',
-        result: signed(line.result),
-      }),
-    };
-  if (line.kind === 'liquidation') return { price: line.price, side, tone: 'neutral', title: t('Line liquidation') };
-  return {
-    price: line.price,
-    side,
-    tone: line.kind === 'stop' ? 'down' : 'up',
-    dashed: false,
-    title: t(line.kind === 'stop' ? 'Line stop' : 'Line target', { result: signed(line.result) }),
-  };
-}

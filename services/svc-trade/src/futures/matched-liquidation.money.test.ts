@@ -376,7 +376,7 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
         reducer: sqlPositionReducer(sql),
         policy: FULL_CLOSE_LADDER,
       },
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => NOW,
       // As production wires it (futures-jobs.ts): the port, and its book of the account's resting orders.
       matched: port.liquidationPort,

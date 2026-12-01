@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useContext, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ChartCandlestick,
   ChartSpline,
@@ -24,6 +24,9 @@ import type { ChartHost } from '../../charts/chart-host';
 import { chartsHref } from '../../charts/workbench';
 import { describeFeatureset } from '../../charts/featureset';
 import { useVenueChartMarkets } from '../../charts/venue-charts';
+import { ChartLookContext, highLowOf, ownSnapOf } from '../../charts/chart-look';
+import { useCrosshairSnap } from '../../../shared/crosshair-snap';
+import type { ChartOrderLine } from '../chart/PriceChart';
 import { ChartSourceContext, ENGINE_CHART_SOURCE } from '../chart/chart-source';
 import type { DeskMarket } from '../desk/market';
 import { CHART_INTERVALS, type ChartInterval } from '../chart/candles';
@@ -168,6 +171,22 @@ export function PerpsChart({
     }),
     [t, symbol],
   );
+  const look = useContext(ChartLookContext);
+  useCrosshairSnap(host, ownSnapOf(look, 'bars'));
+  const extremes = look.highLow && chart ? highLowOf(chart) : null;
+  const highLine = extremes?.high;
+  const lowLine = extremes?.low;
+  const extremeLines = useMemo<ChartOrderLine[]>(
+    () =>
+      highLine && lowLine
+        ? [
+            { price: highLine, side: 'buy', tone: 'neutral', dashed: true, title: t('High line') },
+            { price: lowLine, side: 'sell', tone: 'neutral', dashed: true, title: t('Low line') },
+          ]
+        : [],
+    [highLine, lowLine, t],
+  );
+  const chartLines = [...layers.lines, ...layers.orderLines, ...extremeLines];
   const last = tape.data?.value[0];
   const first = chart?.[0];
   const latest = chart?.[chart.length - 1];
@@ -276,7 +295,7 @@ export function PerpsChart({
                   interval={interval}
                   resetKey={`${symbol}:${interval}:${limit}`}
                   tickSize={market.tickSize}
-                  orderLines={layers.lines}
+                  orderLines={chartLines}
                   fills={[]}
                   timeZone={zoneName(timeZone)}
                   labels={labels}
