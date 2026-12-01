@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -19,6 +19,7 @@ import {
 } from './self-freeze';
 import { IDENTITY_AUTH_SELF_FREEZE_STATUS, IDENTITY_AUTH_SELF_FREEZE } from '@intafaced/contracts/identity-auth-procedures';
 import { IDENTITY_SELF_FREEZE_MANAGE_LIFT } from '@intafaced/contracts/identity-self-freeze-manage-procedures';
+import { useMounted } from '../../shared/outside';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -40,14 +41,8 @@ export function FreezeAccount() {
   const [lifting, setLifting] = useState(false);
   const [liftFailure, setLiftFailure] = useState<Failed | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const form = useRef<HTMLFormElement | null>(null);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
   const status = useResource(
     (signal) =>
       userId ? api.call(IDENTITY_AUTH_SELF_FREEZE_STATUS, undefined, { signal }) : Promise.resolve({ ok: true as const, data: null }),

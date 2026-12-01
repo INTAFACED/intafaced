@@ -1,6 +1,12 @@
 // volt-room: /findPwd
 // volt-room: /completePasswordReset
-import { useEffect, useId, useReducer, useRef, useState, type FormEvent } from 'react';
+import { useId, useReducer, useRef, type FormEvent } from 'react';
+import { useMounted } from '../../shared/outside';
+import { useLeave } from '../../shared/leave';
+import { useFocusStep } from '../../shared/focus-step';
+import { useKept } from '../../shared/kept';
+import { useResource } from '../../shared/resource';
+import { keyOf } from '../../shared/resource-key';
 import { Button, Field } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
@@ -47,33 +53,22 @@ export function PasswordRecovery({ linkCode }: { linkCode?: string } = {}) {
   const { t: pw } = passwordCopy.useCopy();
   const { api } = useSession();
   const [state, dispatch] = useReducer(recoveryReducer, linkCode ? linkRecovery : initialRecovery);
-  const [limits, setLimits] = useState<ResetLimits>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    void api.call(IDENTITY_AUTH_PASSWORD_RESET_LIMITS, undefined, { signal: controller.signal }).then((result) => {
-      if (!controller.signal.aborted && result.ok) setLimits(result.data);
-    });
-    return () => controller.abort();
-  }, [api]);
+  const limitsRead = useResource(
+    (signal) => api.call(IDENTITY_AUTH_PASSWORD_RESET_LIMITS, undefined, { signal }),
+    `password-reset-limits:${keyOf(api)}`,
+  ).resource;
+  const limits: ResetLimits = useKept(limitsRead.status === 'ready' ? limitsRead.data : null);
   const limitLine = limits ? copy.t('limitLine', { n: limits.requestMax, window: windowWords(limits.windowSeconds) }) : null;
   const flight = useRef(singleFlight()).current;
   const form = useRef<HTMLFormElement | null>(null);
-  const mounted = useRef(true);
+  const mounted = useMounted();
   const abort = useRef<AbortController | null>(null);
   const states = stepStates(state.step);
   const problemId = useId();
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      abort.current?.abort();
-    };
-  }, []);
+  useLeave(() => abort.current?.abort());
   // Move focus to the first field of whichever step just opened.
-  useEffect(() => {
-    form.current?.querySelector<HTMLInputElement>('input')?.focus();
-  }, [state.step]);
+  useFocusStep([state.step], () => form.current?.querySelector<HTMLInputElement>('input'));
 
   function wipe(...names: string[]) {
     for (const name of names) {

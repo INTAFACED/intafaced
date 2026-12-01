@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Checkbox } from '@intafaced/ui/lit/templates';
 import { Panel } from '../volt/parts';
+import { useMounted } from '../../../shared/outside';
 import { usePreferences } from '../../../shared/preferences';
 import type { ProtocolApi, RepresentationStatus } from '../api';
 import { isRegionBlocked } from '../region';
@@ -33,13 +34,7 @@ export function RepresentationPanel({
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   // An edit to the form closes this panel; an accept still in flight then ends quietly instead of starting a signature.
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
   const end = (result: RepresentationEnd) => {
     if (mounted.current) onEnd(result);
   };

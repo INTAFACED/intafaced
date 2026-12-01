@@ -1,15 +1,16 @@
 /**
- * The token a mail link carries (`?token=`), read once, and the address bar kept free of it
- * (garden/no-effect-in-product): once the page is on screen its query leaves the address bar and history, so the token
- * is not kept there or shared by a copied address. Knows no screen.
+ * The token a mailed link carries (`?token=`, or `#token=` for one that must never reach a server log), read once when the
+ * page opens (garden/no-effect-in-product). It then leaves the address bar, so it is not kept in history or shared by a
+ * copied address. Every page a mailed one-time link opens reads it this way; a room handed its query reads `given`. Knows no screen.
  */
 import { useEffect, useRef } from 'react';
 
-/** The `token` in `search` as the page first read it; the address bar loses its query once the page is shown. */
-export function useLinkToken(search: string = location.search): string {
-  const token = useRef(new URLSearchParams(search).get('token')?.trim() ?? '').current;
+export function useLinkToken(from: 'search' | 'hash' = 'search', given?: string): string {
+  const token = useRef(
+    new URLSearchParams(given ?? (from === 'hash' ? location.hash.slice(1) : location.search)).get('token')?.trim() ?? '',
+  ).current;
   useEffect(() => {
-    if (location.search) history.replaceState(history.state, '', location.pathname);
-  }, []);
+    if (location.search || (from === 'hash' && location.hash)) history.replaceState(history.state, '', location.pathname);
+  }, [from]);
   return token;
 }

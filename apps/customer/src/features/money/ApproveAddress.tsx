@@ -30,7 +30,7 @@ export function ApproveAddress({ search }: { search: string }) {
   const { t } = withdrawalCopy.useCopy();
   const { api } = useSession();
   // The token stays out of the address bar and history once read.
-  const token = useLinkToken(search);
+  const token = useLinkToken('search', search);
   const [confirming, setConfirming] = useState(false);
   const [done, setDone] = useState<Destination | null>(null);
   const [dead, setDead] = useState<(typeof DEAD)[keyof typeof DEAD] | 'apNoToken' | null>(token ? null : 'apNoToken');

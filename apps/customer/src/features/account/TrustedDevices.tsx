@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
@@ -15,6 +15,7 @@ import {
   IDENTITY_TRUSTED_DEVICES_APPROVE,
   IDENTITY_TRUSTED_DEVICES_CONFIRM_SIGN_IN,
 } from '@intafaced/contracts/identity-trusted-devices-procedures';
+import { useMounted } from '../../shared/outside';
 
 type Pending = { kind: 'remove'; id: string; label: string } | { kind: 'approve'; id: string; label: string };
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
@@ -35,13 +36,7 @@ export function TrustedDevices({ onChanged }: { onChanged?: () => void }) {
   const [problem, setProblem] = useState<'invalidOtp' | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const mounted = useMounted();
   const { resource, reload } = useResource(
     (signal) =>
       userId ? api.call(IDENTITY_TRUSTED_DEVICES_LIST, undefined, { signal }) : Promise.resolve({ ok: true as const, data: null }),

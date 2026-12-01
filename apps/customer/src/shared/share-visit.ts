@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ApiClient, ApiResult } from '../../shared/api';
+import type { ApiClient, ApiResult } from './api';
 import { IDENTITY_AFFILIATES_SHARE_TAG_HIT } from '@intafaced/contracts/identity-affiliates-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 
@@ -18,7 +18,7 @@ export type ShareVisit =
 const SESSION_STORE = 'intafaced.share-session';
 
 /** This browser session's own random key: the service counts a tag once per key. Not an identity and not a secret. */
-export function shareSessionKey(): string {
+function shareSessionKey(): string {
   try {
     const held = sessionStorage.getItem(SESSION_STORE);
     if (held && /^[A-Za-z0-9_-]{16,64}$/.test(held)) return held;
@@ -32,7 +32,8 @@ export function shareSessionKey(): string {
 }
 
 /**
- * One request per tag and session for the life of the page: a remount, a session refresh or a new client reuses the
+ * Counting the visit is a write that must run on arrival, so it lives here, in the data home, named for it
+ * (garden/no-effect-in-product). One request per tag and session for the life of the page: a remount, a session refresh or a new client reuses the
  * answer already asked for, so the first visit always reads "counted" and is never sent twice. Nothing is aborted, since
  * an aborted request may already have counted.
  */
