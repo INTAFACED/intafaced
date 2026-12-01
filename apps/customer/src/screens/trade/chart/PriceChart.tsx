@@ -125,6 +125,8 @@ export interface PriceChartProps {
 
 const MA_PERIODS = [5, 10, 20] as const;
 
+const removeAfterItsPartsLetGo = (api: ChartApiLike) => queueMicrotask(() => api.remove());
+
 interface Zone {
   language: string;
   timeZone: string | undefined;
@@ -259,7 +261,7 @@ export function PriceChart({
       closed = true;
       handHost.current?.(null);
       if (api && onMove) api.unsubscribeCrosshairMove(onMove);
-      api?.remove();
+      if (api) removeAfterItsPartsLetGo(api);
       chart.current = null;
       engine.current = null;
       main.current = null;
