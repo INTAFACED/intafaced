@@ -132,6 +132,15 @@ describe('search and the listing', () => {
     expect(listedSymbol(listing, 'BTC/USDT')?.symbol).toBe('BTC/USDT');
     expect(listedSymbol(listing, 'DOGE/USDT')).toBeUndefined();
   });
+
+  it('names a listed venue market from its symbol typed in any case (#12017)', () => {
+    const venues = [...listing, market('BTC-PERP'), market('xyz:TSLA-PERP')];
+    expect(listedSymbol(venues, 'BTC-PERP')?.symbol).toBe('BTC-PERP');
+    expect(listedSymbol(venues, 'btc-perp')?.symbol).toBe('BTC-PERP');
+    expect(listedSymbol(venues, 'XYZ:tsla-perp')?.symbol).toBe('xyz:TSLA-PERP');
+    expect(listedSymbol(venues, 'btc-usdt')?.symbol).toBe('BTC/USDT');
+    expect(listedSymbol(venues, 'eth-perp')).toBeUndefined();
+  });
 });
 
 describe('CSV in and out', () => {
