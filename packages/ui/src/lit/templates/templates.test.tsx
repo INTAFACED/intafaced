@@ -436,22 +436,22 @@ describe('states never contradict themselves', () => {
     for (const file of ['./templates.css', '../components/components.css']) {
       const css = strip(readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8'));
       const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
-        selectors: m[1].split(',').map((s) => s.trim()),
-        body: m[2],
+        selectors: (m[1] ?? '').split(',').map((s) => s.trim()),
+        body: m[2] ?? '',
       }));
       const typed = new Set<string>();
       for (const r of rules) {
         if (!/font-(?:size|weight)\s*:/.test(r.body)) continue;
         for (const s of r.selectors) {
           const m = /^\.([\w-]+)$/.exec(s);
-          if (m) typed.add(m[1]);
+          if (m?.[1]) typed.add(m[1]);
         }
       }
       const resets = rules.flatMap((r) =>
         /(?:^|[\s;])font\s*:/.test(r.body)
           ? r.selectors.filter((s) => {
               const m = /^(?:button|a|input|select|textarea)\.([\w-]+)$/.exec(s);
-              return m !== null && typed.has(m[1]);
+              return typed.has(m?.[1] ?? '');
             })
           : [],
       );
