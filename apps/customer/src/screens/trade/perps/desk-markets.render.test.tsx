@@ -121,8 +121,9 @@ function render(node: React.ReactElement) {
 const column = (selected = BTC) => (
   <DeskMarkets status={STATUS} listing={LISTING} perps={PERPS} market={selected} choose={(s) => chosen.push(s)} />
 );
-const $ = <T extends Element = HTMLElement>(css: string) => host.querySelector<T>(css);
-const $$ = (css: string) => [...host.querySelectorAll<HTMLElement>(css)];
+// The page, not the column's host: the market search is the kit's popover, drawn in a portal over the workspace.
+const $ = <T extends Element = HTMLElement>(css: string) => document.body.querySelector<T>(css);
+const $$ = (css: string) => [...document.body.querySelectorAll<HTMLElement>(css)];
 const button = (name: string) => $$('button, a').find((b) => b.getAttribute('aria-label') === name || b.textContent?.trim() === name);
 const click = (el: Element | null | undefined) => {
   if (!el) throw new Error('nothing to click');
@@ -308,6 +309,8 @@ describe('the market search', () => {
     localStorage.setItem('intafaced.customer.perps.recent.v1', JSON.stringify(['ETH-PERP']));
     render(column());
     open();
+    // Drawn outside the column, so a column narrower than the search never clips it.
+    expect(host.contains(search())).toBe(false);
     expect(search().getAttribute('role')).toBe('dialog');
     expect(search().getAttribute('aria-label')).toBe('Search markets');
     expect(search().querySelector('input')?.labels?.[0]?.textContent).toBe('Search markets');

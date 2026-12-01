@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Plus, Search, X } from 'lucide-react';
-import { Button, ButtonLink, MarketTable, SearchField, ToggleChips } from '@intafaced/ui/lit';
+import { Button, ButtonLink, MarketTable, Popover, PopoverContent, PopoverTrigger, SearchField, ToggleChips } from '@intafaced/ui/lit';
 import type { SortState } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { useSession } from '../../../features/session/session';
@@ -27,7 +27,8 @@ type Lists = ReturnType<typeof useWatchlists>;
  * The perp desk's markets column, ported from the redesign's watchlist panel: the list's name with its switcher (the
  * venue's perpetuals, then the person's own watchlists), numbered rows with sortable headers on the kit's MarketTable (a
  * grid named Markets; the picked market's row tinted), and "+ Add" at the foot. The search key opens the market search
- * (filter chips All, Perps and Spot; Recent and Popular groups) in place, so it keeps the desk's palette. A perpetual
+ * (filter chips All, Perps and Spot; Recent and Popular groups) on the kit's popover under the column's head, drawn over
+ * the workspace so a column narrower than it never clips it. A perpetual
  * opens on this desk; a spot pair opens its own desk; a saved symbol the venue doesn't list now says so.
  */
 export function DeskMarkets({
@@ -50,6 +51,7 @@ export function DeskMarkets({
   const [wanted, setWanted] = useState<string | null>(null);
   const [sort, setSort] = useState<SortState | null>(null);
   const [searching, setSearching] = useState(false);
+  const head = useRef<HTMLDivElement>(null);
   const [switching, setSwitching] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [recent, setRecent] = useState<string[]>(() => readRecent());
@@ -97,135 +99,135 @@ export function DeskMarkets({
   const canAdd = userId !== null && lists.status === 'ready';
 
   return (
-    <div className="pdm" data-testid="perps-watchlist">
-      <div className="pdm-head">
+    <Popover open={searching} onOpenChange={(open) => setSearching(open)}>
+      <div className="pdm" data-testid="perps-watchlist">
+        <div className="pdm-head" ref={head}>
+          <Button
+            tone="quiet"
+            size="sm"
+            className="pdm-title"
+            aria-haspopup="menu"
+            aria-expanded={switching}
+            aria-label={t('Switch watchlist', { name: shown?.name ?? t('Perpetuals') })}
+            onClick={() => setSwitching((open) => !open)}
+            data-testid="perps-watchlist-switch"
+          >
+            <span>{shown?.name ?? t('Perpetuals')}</span>
+            <ChevronDown aria-hidden="true" />
+          </Button>
+          <PopoverTrigger
+            render={<Button tone="quiet" size="sm" />}
+            aria-label={t('Search markets')}
+            title={t('Search markets')}
+            data-testid="perps-market-search-open"
+          >
+            <Search aria-hidden="true" />
+          </PopoverTrigger>
+        </div>
+        {switching ? (
+          <ListMenu
+            lists={lists}
+            signedIn={userId !== null}
+            current={shown?.id ?? PERPS_LIST}
+            onPick={(id) => {
+              setListId(id);
+              setWanted(null);
+              setSort(null);
+              setSwitching(false);
+            }}
+            close={() => setSwitching(false)}
+          />
+        ) : null}
+        {notice ? (
+          <p className="pdm-notice" role="status" data-testid="perps-watchlist-notice">
+            {notice}
+          </p>
+        ) : null}
+        <div className="pdm-table" data-testid="venue-contract-list">
+          <MarketTable<DeskRow>
+            labels={{
+              caption: t('Markets'),
+              market: t('Market'),
+              price: t('Mark'),
+              sort: {
+                group: t('Sort list'),
+                highFirst: t('Highest first'),
+                lowFirst: t('Lowest first'),
+                aToZ: t('A to Z'),
+                zToA: t('Z to A'),
+              },
+            }}
+            rows={rows}
+            numbered={t('Rank')}
+            columns={[
+              {
+                key: 'funding',
+                label: t('Funding'),
+                align: 'end',
+                sortType: 'decimal',
+                sortLabel: t('Sort by', { column: t('Funding') }),
+                cell: (r) =>
+                  r.fundingPct === null ? (
+                    '—'
+                  ) : (
+                    <span className="lt-num" data-sign={r.fundingPct.startsWith('-') ? 'down' : 'up'}>
+                      {t('Funding value', { percent: r.fundingPct })}
+                    </span>
+                  ),
+              },
+              {
+                key: 'openInterest',
+                label: t('Open interest'),
+                align: 'end',
+                sortType: 'decimal',
+                sortLabel: t('Sort by', { column: t('Open interest') }),
+                cell: (r) => <span className="lt-num">{r.openInterest ?? '—'}</span>,
+              },
+            ]}
+            sort={sort}
+            onSort={setSort}
+            selected={market.symbol}
+            onSelect={pick}
+            pickLabel={(r) => t('Contract on venue', { symbol: r.id, venue })}
+            rowMarks={(r) => ({ 'data-symbol': r.id, 'data-kind': r.kind })}
+            empty={<p className="pdm-empty">{t('Empty list')}</p>}
+            dense
+            scroll
+            mode="pro"
+          />
+          <p className="pdm-test">
+            <TestMark test={status.test} />
+          </p>
+        </div>
         <Button
           tone="quiet"
           size="sm"
-          className="pdm-title"
-          aria-haspopup="menu"
-          aria-expanded={switching}
-          aria-label={t('Switch watchlist', { name: shown?.name ?? t('Perpetuals') })}
-          onClick={() => setSwitching((open) => !open)}
-          data-testid="perps-watchlist-switch"
+          className="pdm-add"
+          aria-label={t('Add to list', { list: targetName })}
+          onClick={() => setSearching(true)}
+          data-testid="perps-watchlist-add"
         >
-          <span>{shown?.name ?? t('Perpetuals')}</span>
-          <ChevronDown aria-hidden="true" />
+          <Plus aria-hidden="true" />
+          <span>{t('Add')}</span>
         </Button>
-        <Button
-          tone="quiet"
-          size="sm"
-          aria-label={t('Search markets')}
-          title={t('Search markets')}
-          aria-expanded={searching}
-          onClick={() => setSearching((open) => !open)}
-          data-testid="perps-market-search-open"
-        >
-          <Search aria-hidden="true" />
-        </Button>
+        {searching ? (
+          <MarketSearch
+            anchor={head}
+            listing={listing}
+            recent={recent}
+            venue={venue}
+            listName={canAdd ? targetName : null}
+            onList={onList}
+            pick={(hit) => {
+              setSearching(false);
+              pick(hit.symbol);
+            }}
+            add={(hit) => void add(hit.symbol)}
+            close={() => setSearching(false)}
+          />
+        ) : null}
       </div>
-      {switching ? (
-        <ListMenu
-          lists={lists}
-          signedIn={userId !== null}
-          current={shown?.id ?? PERPS_LIST}
-          onPick={(id) => {
-            setListId(id);
-            setWanted(null);
-            setSort(null);
-            setSwitching(false);
-          }}
-          close={() => setSwitching(false)}
-        />
-      ) : null}
-      {notice ? (
-        <p className="pdm-notice" role="status" data-testid="perps-watchlist-notice">
-          {notice}
-        </p>
-      ) : null}
-      <div className="pdm-table" data-testid="venue-contract-list">
-        <MarketTable<DeskRow>
-          labels={{
-            caption: t('Markets'),
-            market: t('Market'),
-            price: t('Mark'),
-            sort: {
-              group: t('Sort list'),
-              highFirst: t('Highest first'),
-              lowFirst: t('Lowest first'),
-              aToZ: t('A to Z'),
-              zToA: t('Z to A'),
-            },
-          }}
-          rows={rows}
-          numbered={t('Rank')}
-          columns={[
-            {
-              key: 'funding',
-              label: t('Funding'),
-              align: 'end',
-              sortType: 'decimal',
-              sortLabel: t('Sort by', { column: t('Funding') }),
-              cell: (r) =>
-                r.fundingPct === null ? (
-                  '—'
-                ) : (
-                  <span className="lt-num" data-sign={r.fundingPct.startsWith('-') ? 'down' : 'up'}>
-                    {t('Funding value', { percent: r.fundingPct })}
-                  </span>
-                ),
-            },
-            {
-              key: 'openInterest',
-              label: t('Open interest'),
-              align: 'end',
-              sortType: 'decimal',
-              sortLabel: t('Sort by', { column: t('Open interest') }),
-              cell: (r) => <span className="lt-num">{r.openInterest ?? '—'}</span>,
-            },
-          ]}
-          sort={sort}
-          onSort={setSort}
-          selected={market.symbol}
-          onSelect={pick}
-          pickLabel={(r) => t('Contract on venue', { symbol: r.id, venue })}
-          rowMarks={(r) => ({ 'data-symbol': r.id, 'data-kind': r.kind })}
-          empty={<p className="pdm-empty">{t('Empty list')}</p>}
-          dense
-          scroll
-          mode="pro"
-        />
-        <p className="pdm-test">
-          <TestMark test={status.test} />
-        </p>
-      </div>
-      <Button
-        tone="quiet"
-        size="sm"
-        className="pdm-add"
-        aria-label={t('Add to list', { list: targetName })}
-        onClick={() => setSearching(true)}
-        data-testid="perps-watchlist-add"
-      >
-        <Plus aria-hidden="true" />
-        <span>{t('Add')}</span>
-      </Button>
-      {searching ? (
-        <MarketSearch
-          listing={listing}
-          recent={recent}
-          venue={venue}
-          listName={canAdd ? targetName : null}
-          onList={onList}
-          pick={(hit) => {
-            setSearching(false);
-            pick(hit.symbol);
-          }}
-          add={(hit) => void add(hit.symbol)}
-          close={() => setSearching(false)}
-        />
-      ) : null}
-    </div>
+    </Popover>
   );
 }
 
@@ -290,9 +292,10 @@ function ListMenu({
 /**
  * The market search, from the redesign's symbol search: the search field, the All, Perps and Spot chips, then Recent and
  * Popular (or, once something is typed, every market it matches). A row opens its market; its add key puts it on the
- * list on screen (signed out, rows only open).
+ * list on screen (signed out, rows only open). Escape, a press outside and the magnifier close it (the kit's popover).
  */
 function MarketSearch({
+  anchor,
   listing,
   recent,
   venue,
@@ -302,6 +305,8 @@ function MarketSearch({
   add,
   close,
 }: {
+  /** The column's head: the popover opens under it, from its start. */
+  anchor: React.RefObject<HTMLDivElement | null>;
   listing: readonly VenueMarket[];
   recent: readonly string[];
   venue: string;
@@ -313,6 +318,7 @@ function MarketSearch({
   close: () => void;
 }) {
   const { t } = deskMarketsCopy.useCopy();
+  const field = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<SearchFilter>('all');
   const groups = searchGroups(listing, query, filter, recent);
@@ -362,20 +368,22 @@ function MarketSearch({
       </section>
     );
   return (
-    <section
+    <PopoverContent
+      anchor={anchor}
+      side="bottom"
+      align="start"
+      sideOffset={2}
+      initialFocus={() => field.current?.querySelector('input') ?? true}
       className="pdm-search"
-      role="dialog"
       aria-label={t('Search markets')}
       data-testid="perps-market-search"
-      onKeyDown={escape(close)}
     >
-      <div className="pdm-search-field" data-lit-fields="fill">
+      <div className="pdm-search-field" data-lit-fields="fill" ref={field}>
         <SearchField
           label={t('Search markets')}
           icon={<Search aria-hidden="true" />}
           placeholder={t('Search markets')}
           value={query}
-          autoFocus
           autoComplete="off"
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -417,7 +425,7 @@ function MarketSearch({
           <p className="pdm-empty">{t('Nothing to show')}</p>
         )}
       </div>
-    </section>
+    </PopoverContent>
   );
 }
 

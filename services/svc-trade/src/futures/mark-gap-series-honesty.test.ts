@@ -32,6 +32,7 @@ import {
   type PositionReducer,
 } from './liquidation-tick.js';
 import { midFromBook } from './mark-source.js';
+import { tradeLedgerOver } from '../trade-ledger.js';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 
@@ -181,7 +182,7 @@ async function walkSeries(mids: number[], hour: number) {
       closer: live.closer,
       attempts,
       acceptedMarks,
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => at,
       ladder: { depth, reducer: live.reducer, policy: POLICY },
     });
@@ -273,7 +274,7 @@ describe('D26-P1-T1e mark/liq honesty on a gapping depth series (MVP-5)', () => 
         closer: live.closer,
         attempts,
         acceptedMarks,
-        ledger,
+        ledger: tradeLedgerOver(ledger),
         now: () => at,
         ladder: { depth, reducer: live.reducer, policy: POLICY },
       });
@@ -303,7 +304,7 @@ describe('D26-P1-T1e mark/liq honesty on a gapping depth series (MVP-5)', () => 
       closer: live.closer,
       attempts: memoryLiquidationAttemptStore(),
       acceptedMarks: memoryAcceptedMarkStore(),
-      ledger,
+      ledger: tradeLedgerOver(ledger),
       now: () => new Date(Date.UTC(2026, 7, 12, 3, 0)),
       ladder: { depth, reducer: live.reducer, policy: POLICY },
     });
