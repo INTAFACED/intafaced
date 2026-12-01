@@ -75,4 +75,6 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Candle change': 'Chg',
   'Candle volume': 'Vol',
   'Chart of': 'Price chart of {symbol}',
+  'High line': 'High',
+  'Low line': 'Low',
 });

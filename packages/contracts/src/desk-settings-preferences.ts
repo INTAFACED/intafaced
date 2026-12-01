@@ -46,6 +46,62 @@ export const deskChartSwitchesSchema = z
   })
   .strict();
 
+/** Where the crosshair snaps on a bar when snapping is on: one of the bar's prices, or the nearest of the four. */
+export const DESK_CHART_SNAP_TARGETS = ['open', 'close', 'ohlc', 'high', 'low'] as const;
+/** Which gridlines the chart draws while gridlines are on. */
+export const DESK_CHART_GRID_MODES = ['both', 'vertical', 'horizontal'] as const;
+/** What a zoom keeps in place: the chart's right edge (the newest bar) or the bar under the pointer. */
+export const DESK_CHART_ZOOM_ANCHORS = ['right', 'cursor'] as const;
+/** How an open position's result is written on its line: an amount in the quote asset, or a percent of the entry value. */
+export const DESK_CHART_PNL_UNITS = ['amount', 'percent'] as const;
+/** The order kinds an open-order line can be (a trailing stop only where the venue offers one). */
+export const DESK_CHART_ORDER_KINDS = ['market', 'limit', 'stopMarket', 'stopLimit', 'trailingStop'] as const;
+
+/**
+ * The chart's drawing settings beyond the nine switches (the redesign's Chart pages): crosshair snap and its target,
+ * zoom anchor, gridline directions, high and low markers, the price line, price label and name of the main market, of
+ * compared markets and of indicators, open-order lines by kind, the open position's result unit, stacked labels, and
+ * which parts of a candle are drawn (its colours stay the app's own).
+ */
+export const deskChartLookSchema = z
+  .object({
+    zoom: z.enum(DESK_CHART_ZOOM_ANCHORS).optional(),
+    snap: z.boolean().optional(),
+    snapTo: z.enum(DESK_CHART_SNAP_TARGETS).optional(),
+    gridMode: z.enum(DESK_CHART_GRID_MODES).optional(),
+    highLow: z.boolean().optional(),
+    mainMarkers: z.boolean().optional(),
+    mainPriceLine: z.boolean().optional(),
+    mainPriceLabel: z.boolean().optional(),
+    mainName: z.boolean().optional(),
+    compareMarkers: z.boolean().optional(),
+    comparePriceLine: z.boolean().optional(),
+    comparePriceLabel: z.boolean().optional(),
+    compareName: z.boolean().optional(),
+    studyMarkers: z.boolean().optional(),
+    studyLastLine: z.boolean().optional(),
+    studyLastLabel: z.boolean().optional(),
+    openOrders: z.boolean().optional(),
+    orderKinds: z
+      .object({
+        market: z.boolean().optional(),
+        limit: z.boolean().optional(),
+        stopMarket: z.boolean().optional(),
+        stopLimit: z.boolean().optional(),
+        trailingStop: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
+    openPositions: z.boolean().optional(),
+    pnlUnit: z.enum(DESK_CHART_PNL_UNITS).optional(),
+    stackLabels: z.boolean().optional(),
+    candleBody: z.boolean().optional(),
+    candleBorder: z.boolean().optional(),
+    candleWick: z.boolean().optional(),
+  })
+  .strict();
+export type DeskChartLook = z.infer<typeof deskChartLookSchema>;
+
 /** Fixed guards against a runaway write, not owner limits: the owner's compare cap and drawing cap are lower and refuse first. */
 export const DESK_COMPARE_MAX = 8;
 export const DESK_DRAWING_GROUPS_MAX = 50;
@@ -82,10 +138,12 @@ export const deskDrawingDocSchema = z
 export type DeskDrawingDoc = z.infer<typeof deskDrawingDocSchema>;
 
 /**
- * The chart settings: the nine switches, the desk chart's interval and mode, and per market the comparisons and the
- * drawings on it (the perp desk's chart, so they follow the person to every device). No setting the chart lacks.
+ * The chart settings: the nine switches, the drawing settings, the desk chart's interval and mode, and per market the
+ * comparisons and the drawings on it (the perp desk's chart, so they follow the person to every device). No setting the
+ * chart lacks.
  */
 export const deskChartSettingsSchema = deskChartSwitchesSchema
+  .extend(deskChartLookSchema.shape)
   .extend({
     interval: z.enum(DESK_CHART_INTERVALS).optional(),
     mode: z.enum(DESK_CHART_MODES).optional(),

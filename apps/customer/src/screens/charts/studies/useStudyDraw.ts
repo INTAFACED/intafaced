@@ -8,7 +8,8 @@
  * a pane height the person dragged). Every series and pane this hook added is removed when the layout changes, the host
  * changes or the component unmounts, so nothing is left behind.
  */
-import { useEffect, useRef } from 'react';
+import { useContext, useEffect, useRef } from 'react';
+import { ChartLookContext, studySeriesLook } from '../chart-look';
 import type { ChartHost, ChartSeries } from '../chart-host';
 import { priceFormat } from '../../trade/chart/chart-data';
 import type { SeriesOut } from './compute';
@@ -35,6 +36,8 @@ interface Drawn {
   host: ChartHost;
   signature: string;
   apis: ChartSeries[];
+  /** Each series' last-value line and label as drawn. */
+  marks: StudyMarks;
   panes: number;
   paneGroups: string[];
 }
@@ -91,7 +94,9 @@ function dataOf(box: Element, s: SeriesOut): Array<{ time: number; value?: numbe
   });
 }
 
-function build(host: ChartHost, series: readonly SeriesOut[], tickSize: string, layout: PaneLayout): Drawn {
+type StudyMarks = ReturnType<typeof studySeriesLook>;
+
+function build(host: ChartHost, series: readonly SeriesOut[], tickSize: string, layout: PaneLayout, marks: StudyMarks): Drawn {
   const { lib, chart } = host;
   const apis: ChartSeries[] = [];
   const paneOf: number[] = [];
@@ -119,8 +124,7 @@ function build(host: ChartHost, series: readonly SeriesOut[], tickSize: string, 
       {
         color: colorOf(host.element, s.color) || undefined,
         lineWidth: 1,
-        priceLineVisible: false,
-        lastValueVisible: false,
+        ...marks,
         priceFormat: priceFormat(tickSize),
         ...(onMain ? { priceScaleId: `study-${groupOf(s)}` } : {}),
       },
@@ -141,7 +145,7 @@ function build(host: ChartHost, series: readonly SeriesOut[], tickSize: string, 
       color: colorOf(host.element, series[n]!.color) ? ((api.options() as { color?: string }).color ?? '') : '',
     })),
   );
-  const drawn: Drawn = { host, signature: signatureOf(series, tickSize, layout.onMain), apis, panes, paneGroups };
+  const drawn: Drawn = { host, signature: signatureOf(series, tickSize, layout.onMain), apis, marks, panes, paneGroups };
   if (panes > 0) {
     // The number of indicator panes under the main pane, for the page and its journeys.
     host.element.dataset.studyPanes = String(panes);
@@ -188,6 +192,7 @@ export function useStudyDraw(
   const latest = useRef(layout);
   latest.current = layout;
   const onMainKey = layout.onMain.join(',');
+  const look = useContext(ChartLookContext);
   useEffect(() => {
     const current = drawn.current;
     if (!host || series.length === 0) {
@@ -195,14 +200,19 @@ export function useStudyDraw(
       drawn.current = null;
       return;
     }
+    const marks = studySeriesLook(look);
     if (current && current.host === host && current.signature === signatureOf(series, tickSize, latest.current.onMain)) {
       // The same layout: the values go into the series already drawn, and no pane is removed.
       series.forEach((s, n) => current.apis[n]?.setData(dataOf(host.element, s)));
+      if (current.marks.priceLineVisible !== marks.priceLineVisible || current.marks.lastValueVisible !== marks.lastValueVisible) {
+        current.apis.forEach((api) => api.applyOptions(marks));
+        current.marks = marks;
+      }
       return;
     }
     if (current) teardown(current);
-    drawn.current = build(host, series, tickSize, latest.current);
-  }, [host, series, tickSize, onMainKey]);
+    drawn.current = build(host, series, tickSize, latest.current, marks);
+  }, [host, series, tickSize, onMainKey, look]);
   // Sizes, collapse and maximise: only the stretch factors change.
   useEffect(() => {
     if (drawn.current) applyLayout(drawn.current, layout);
