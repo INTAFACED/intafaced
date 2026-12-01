@@ -263,7 +263,7 @@ test('every package.json script and every tool runs tsc only through tooling/scr
   );
   assert.ok(!spawnsTsc(' * a hand-typed `npx tsc` takes it too.'));
   assert.ok(!spawnsTsc("spawnSync(process.execPath, [join(ROOT, 'tooling', 'scripts', 'tsc.mjs'), '-p', config])"));
-  const git = (...a) => spawnSync('git', a, { cwd: REPO, encoding: 'utf8' }).stdout.split('\n').filter(Boolean);
+  const git = (...a) => spawnSync('git', a, { cwd: REPO, encoding: 'utf8', maxBuffer: 1e8 }).stdout.split('\n').filter(Boolean);
   const offenders = [];
   for (const file of git('ls-files', '*package.json', 'package.json'))
     for (const [name, script] of Object.entries(JSON.parse(readFileSync(join(REPO, file), 'utf8')).scripts ?? {}))
