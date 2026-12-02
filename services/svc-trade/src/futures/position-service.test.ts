@@ -36,7 +36,7 @@ import { sqlAcceptedMarkStore } from './accepted-mark.js';
 import type { EngineDepth } from '../spot/matching-client.js';
 import { formatAccountRef, profitSourceFromConfig, recipeProfitFundingAccount } from './profit-source.js';
 import { TEST_MAX_LEVERAGE_AMOUNT } from './initial-margin.test-harness.js';
-import { CLEARING_POT_SHORT, listPayoutsForUser, pendingPayoutTotals, runPayoutTick } from './futures-payouts.js';
+import { CLEARING_POT_SHORT, listPayoutsForUser, payOrOweProfit, pendingPayoutTotals, runPayoutTick } from './futures-payouts.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
 /**
@@ -842,6 +842,52 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
     expect(profitPosts[0]!.idempotencyKey).toBe(`futures.profit:${row!.profitId}`);
     expect((await listPayoutsForUser(sql, ALICE))[0]).toMatchObject({ state: 'paid', refusalCode: null });
     expect(await pendingPayoutTotals(sql)).toEqual([]);
+  });
+
+  it('a concurrent runPayoutTick skips a payout whose payOrOweProfit post is already in flight', async () => {
+    feed('50000');
+    const pos = await positions.open({
+      clientOpenId: 't-open-payout-race',
+      userId: ALICE,
+      symbol: 'BTC/USDT-PERP',
+      side: 'long',
+      size: amt('1'),
+      leverage: amt('10'),
+    });
+    await fundProfitSource('500');
+    let profitPosts = 0;
+    let tickResult: Awaited<ReturnType<typeof runPayoutTick>> | null = null;
+    const racingLedger = tradeLedgerOver({
+      ...ledger,
+      balance: (ref) => ledger.balance(ref),
+      balances: (t, id) => ledger.balances(t, id),
+      getTx: (id) => ledger.getTx(id),
+      getTxByKey: (k) => ledger.getTxByKey(k),
+      post: async (req) => {
+        if (req.reason === 'futures.profit.realized') {
+          profitPosts += 1;
+          if (profitPosts === 1) {
+            tickResult = await runPayoutTick({ sql, ledger: racingLedger });
+          }
+        }
+        return ledger.post(req);
+      },
+    });
+
+    const state = await payOrOweProfit({
+      tx: sql,
+      ledger: racingLedger,
+      profitId: `race:${pos.id!}`,
+      positionId: pos.id!,
+      userId: ALICE,
+      assetId: 'USDT',
+      amount: amt('500'),
+    });
+    expect(state).toBe('paid');
+    expect(tickResult).toEqual({ paid: [], stillPending: [], errored: [] });
+    expect(profitPosts).toBe(1);
+    expect(await pendingPayoutTotals(sql)).toEqual([]);
+    expect((await listPayoutsForUser(sql, ALICE))[0]).toMatchObject({ state: 'paid', amount: '500' });
   });
 
   /**

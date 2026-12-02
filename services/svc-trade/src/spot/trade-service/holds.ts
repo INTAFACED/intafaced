@@ -4,7 +4,7 @@
  * Moved out of `trade-service.ts` as it was (owner decision 2026-10-23): `TradeService` keeps one method per
  * function here, which passes itself as `svc`.
  */
-import { transaction, type Queryable } from '@intafaced/db';
+import { claimRow, transaction, type Queryable } from '@intafaced/db';
 import { z } from 'zod';
 import { formatAmount, parseAmount, sub, type Amount, classifyPostOutcome, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
 import { appendOrderEvent, parentIdFromClientOrder } from '../../orders/order-events.js';
@@ -298,140 +298,129 @@ async function finalizeOrder(params: FinalizeOrderParams): Promise<boolean> {
   }
   const outcome = await transaction(
     svc.sql,
-    async (tx): Promise<{ order: OrderRecord; status: OrderStatus } | null> => {
-      const rows = await tx<OrderRow[]>`SELECT * FROM trade.orders WHERE id = ${orderId} FOR UPDATE`;
-      const row = rows[0];
-      if (!row) return null;
+    (tx): Promise<{ order: OrderRecord; status: OrderStatus } | null> =>
+      claimRow(tx, {
+        lock: (lockedTx) => lockedTx<OrderRow[]>`SELECT * FROM trade.orders WHERE id = ${orderId} FOR UPDATE`,
+        decide: async (rows, lockedTx) => {
+          const row = rows[0];
+          if (!row) return null;
 
-      const order = toOrder(row);
-      const allowed = onlyFromHoldUnknown
-        ? order.status === 'hold_unknown'
-        : order.status === 'open' || order.status === 'pending' || order.status === 'recovery_required';
-      if (!allowed) return null;
+          const order = toOrder(row);
+          const allowed = onlyFromHoldUnknown
+            ? order.status === 'hold_unknown'
+            : order.status === 'open' || order.status === 'pending' || order.status === 'recovery_required';
+          if (!allowed) return null;
 
-      // Under the row lock, so a closer cannot pass this check and then release after another closer did.
-      if (evidence && 'engineLeftQty' in evidence) {
-        const engineFilled = sub(order.qty, evidence.engineLeftQty);
-        if (engineFilled > 0n) {
-          const [written] = await tx<Array<{ qty: string }>>`
-            SELECT COALESCE(SUM(qty), 0)::text AS qty FROM trade.fills WHERE order_id = ${orderId}
-          `;
-          const recorded = parseAmount(written?.qty ?? '0');
-          // A house market-maker stub row (qty is its first fill, not the engine size) and an amend that has not
-          // committed yet read as "nothing more filled", as they did when this check lived in each closer.
-          if (recorded < engineFilled) {
-            throw new TradeError(
-              `order ${orderId}: the engine filled ${formatAmount(engineFilled)} but ${formatAmount(recorded)} is settled; the cancel waits for the fill`,
-              'trade.cancel_ahead_of_fill',
-              { engineFilled: formatAmount(engineFilled), settled: formatAmount(recorded) },
-            );
+          if (evidence && 'engineLeftQty' in evidence) {
+            const engineFilled = sub(order.qty, evidence.engineLeftQty);
+            if (engineFilled > 0n) {
+              const [written] = await lockedTx<Array<{ qty: string }>>`
+                SELECT COALESCE(SUM(qty), 0)::text AS qty FROM trade.fills WHERE order_id = ${orderId}
+              `;
+              const recorded = parseAmount(written?.qty ?? '0');
+              if (recorded < engineFilled) {
+                throw new TradeError(
+                  `order ${orderId}: the engine filled ${formatAmount(engineFilled)} but ${formatAmount(recorded)} is settled; the cancel waits for the fill`,
+                  'trade.cancel_ahead_of_fill',
+                  { engineFilled: formatAmount(engineFilled), settled: formatAmount(recorded) },
+                );
+              }
+            }
           }
-        }
-      }
 
-      if (evidence && 'engineMissSighted' in evidence) {
-        const floor = evidence.engineMissSighted.floorSeconds;
-        if (!Number.isInteger(floor) || floor <= 0) {
-          throw new TradeError(
-            `order ${orderId}: an engine miss is released only after the owner's floor, and none is set`,
-            'trade.engine_miss_unproven',
-          );
-        }
-        const [proof] = await tx<
-          Array<{ count: string; qty: string; first_seen_at: Date | null; due: boolean | null; stale: boolean | null }>
-        >`
-          SELECT (SELECT COUNT(*)::text FROM trade.fills WHERE order_id = ${orderId}) AS count,
-                 (SELECT COALESCE(SUM(qty), 0)::text FROM trade.fills WHERE order_id = ${orderId}) AS qty,
-                 s.first_seen_at,
-                 (s.first_seen_at <= now() - make_interval(secs => ${floor})) AS due,
-                 (s.first_seen_at < (SELECT o.updated_at FROM trade.orders o WHERE o.id = ${orderId})) AS stale
-            FROM (SELECT 1) one
-            LEFT JOIN trade.operator_sweep_sightings s ON s.order_id = ${orderId}
-        `;
-        const fills = { count: Number(proof?.count ?? '0'), qty: parseAmount(proof?.qty ?? '0') };
-        if (!fillsProveNoFill(order.filledQty, fills)) {
-          throw new TradeError(
-            `order ${orderId}: the engine no longer lists it but trade.fills show ${formatAmount(fills.qty)}; the hold stays`,
-            'trade.engine_miss_unproven',
-          );
-        }
-        // A miss seen before the row last changed (its submit answered, it was marked for recovery) may have been an
-        // order the engine had not received yet: the engine can list it after that look, and fill it in full while
-        // nobody looks, so the floor counts only from a look the row has not moved since (#2658).
-        if (proof?.stale === true) {
-          throw new TradeError(
-            `order ${orderId}: its engine miss was seen at ${proof.first_seen_at?.toISOString()}, before the order last changed; the engine may have listed it since`,
-            'trade.engine_miss_unproven',
-          );
-        }
-        if (proof?.due !== true) {
-          throw new TradeError(
-            proof?.first_seen_at
-              ? `order ${orderId}: its engine miss was first seen at ${proof.first_seen_at.toISOString()}, less than ${floor}s ago; a full fill may still be settling`
-              : `order ${orderId}: its engine miss has not been sighted before; a full fill may still be settling`,
-            'trade.engine_miss_unproven',
-          );
-        }
-      }
+          if (evidence && 'engineMissSighted' in evidence) {
+            const floor = evidence.engineMissSighted.floorSeconds;
+            if (!Number.isInteger(floor) || floor <= 0) {
+              throw new TradeError(
+                `order ${orderId}: an engine miss is released only after the owner's floor, and none is set`,
+                'trade.engine_miss_unproven',
+              );
+            }
+            const [proof] = await lockedTx<
+              Array<{ count: string; qty: string; first_seen_at: Date | null; due: boolean | null; stale: boolean | null }>
+            >`
+              SELECT (SELECT COUNT(*)::text FROM trade.fills WHERE order_id = ${orderId}) AS count,
+                     (SELECT COALESCE(SUM(qty), 0)::text FROM trade.fills WHERE order_id = ${orderId}) AS qty,
+                     s.first_seen_at,
+                     (s.first_seen_at <= now() - make_interval(secs => ${floor})) AS due,
+                     (s.first_seen_at < o.updated_at) AS stale
+                FROM trade.orders o
+                LEFT JOIN trade.operator_sweep_sightings s ON s.order_id = o.id
+               WHERE o.id = ${orderId}
+                 FOR UPDATE OF o
+            `;
+            const fills = { count: Number(proof?.count ?? '0'), qty: parseAmount(proof?.qty ?? '0') };
+            if (!fillsProveNoFill(order.filledQty, fills)) {
+              throw new TradeError(
+                `order ${orderId}: the engine no longer lists it but trade.fills show ${formatAmount(fills.qty)}; the hold stays`,
+                'trade.engine_miss_unproven',
+              );
+            }
+            if (proof?.stale === true) {
+              throw new TradeError(
+                `order ${orderId}: its engine miss was seen at ${proof.first_seen_at?.toISOString()}, before the order last changed; the engine may have listed it since`,
+                'trade.engine_miss_unproven',
+              );
+            }
+            if (proof?.due !== true) {
+              throw new TradeError(
+                proof?.first_seen_at
+                  ? `order ${orderId}: its engine miss was first seen at ${proof.first_seen_at.toISOString()}, less than ${floor}s ago; a full fill may still be settling`
+                  : `order ${orderId}: its engine miss has not been sighted before; a full fill may still be settling`,
+                'trade.engine_miss_unproven',
+              );
+            }
+          }
 
-      await assertFillsPaid(svc, tx, orderId);
+          await assertFillsPaid(svc, lockedTx, orderId);
 
-      const remaining = await svc.remainingHold(tx, order);
-      // A qty-down orderHoldRelease can commit under its amend version before
-      // amend_released does (a process death in that window). remainingHold
-      // still counts that money and sequence 0 is a different key, so posting
-      // `remaining` would pay it again. The pot is what can still come back;
-      // when the pot is larger (a fill row the ledger has not drawn yet) keep
-      // the derived remainder so that slice stays for tradeFill.
-      // The amount under a given idempotency key must never change between
-      // attempts: if a crashed attempt already booked sequence 0, the pot is
-      // smaller now and re-capping would change the body. Reuse the key's
-      // booked amount (post it again as a no-op); cap only a fresh release.
-      // A buyback order's release is its own recipe and key (`buyback-order.ts`).
-      const buyback = isBuybackUser(order.userId);
-      const terminalKey = buyback ? postRecipeRequest(buybackReleaseCall(order, 1n)).request.idempotencyKey : `order.release:${orderId}:0`;
-      const booked = await svc.ledger.getTxByKey(terminalKey);
-      let releasable: Amount;
-      if (booked) {
-        const credit = booked.entries.find((entry) => entry.direction === 'credit');
-        releasable = credit ? credit.amount : 0n;
-      } else {
-        const bookHold = (await svc.ledger.balance(holdAccountOf(order))).amount;
-        releasable = bookHold < remaining ? bookHold : remaining;
-      }
-      if (releasable > 0n) {
-        // ── 6 · THE RELEASE ────────────────────────────────────────────────
-        const release: PostRecipeCall = buyback
-          ? buybackReleaseCall(order, releasable)
-          : {
-              recipe: 'orderHoldRelease',
-              input: { orderId, userId: order.userId, assetId: order.holdAsset, amount: formatAmount(releasable), sequence: 0 },
-            };
-        await svc.ledger.postRecipe(withCallAttribution(release, attributionFromOrder(order)));
-      }
+          const remaining = await svc.remainingHold(lockedTx, order);
+          const buyback = isBuybackUser(order.userId);
+          const terminalKey = buyback
+            ? postRecipeRequest(buybackReleaseCall(order, 1n)).request.idempotencyKey
+            : `order.release:${orderId}:0`;
+          const booked = await svc.ledger.getTxByKey(terminalKey);
+          let releasable: Amount;
+          if (booked) {
+            const credit = booked.entries.find((entry) => entry.direction === 'credit');
+            releasable = credit ? credit.amount : 0n;
+          } else {
+            const bookHold = (await svc.ledger.balance(holdAccountOf(order))).amount;
+            releasable = bookHold < remaining ? bookHold : remaining;
+          }
+          if (releasable > 0n) {
+            const release: PostRecipeCall = buyback
+              ? buybackReleaseCall(order, releasable)
+              : {
+                  recipe: 'orderHoldRelease',
+                  input: { orderId, userId: order.userId, assetId: order.holdAsset, amount: formatAmount(releasable), sequence: 0 },
+                };
+            await svc.ledger.postRecipe(withCallAttribution(release, attributionFromOrder(order)));
+          }
 
-      const finalStatus: OrderStatus = order.filledQty > 0n && order.filledQty >= order.qty ? 'filled' : status;
-      const reasonCode = reason && reason.length > 0 ? reason : null;
-      await tx`
-        UPDATE trade.orders
-           SET status = ${finalStatus},
-               reject_code = COALESCE(${reasonCode}, reject_code),
-               updated_at = now()
-         WHERE id = ${orderId}
-      `;
-      const kind =
-        finalStatus === 'cancelled' ? 'cancel' : finalStatus === 'filled' ? 'fill' : finalStatus === 'expired' ? 'expire' : 'reject';
-      await appendOrderEvent(tx, {
-        orderId,
-        parentId: parentIdFromClientOrder(order.clientOrderId),
-        kind,
-        quantity: formatAmount(order.qty),
-        price: order.price === null ? null : formatAmount(order.price),
-        code: kind === 'reject' ? (reasonCode ?? 'reject') : kind,
-      });
+          const finalStatus: OrderStatus = order.filledQty > 0n && order.filledQty >= order.qty ? 'filled' : status;
+          const reasonCode = reason && reason.length > 0 ? reason : null;
+          await lockedTx`
+            UPDATE trade.orders
+               SET status = ${finalStatus},
+                   reject_code = COALESCE(${reasonCode}, reject_code),
+                   updated_at = now()
+             WHERE id = ${orderId}
+          `;
+          const kind =
+            finalStatus === 'cancelled' ? 'cancel' : finalStatus === 'filled' ? 'fill' : finalStatus === 'expired' ? 'expire' : 'reject';
+          await appendOrderEvent(lockedTx, {
+            orderId,
+            parentId: parentIdFromClientOrder(order.clientOrderId),
+            kind,
+            quantity: formatAmount(order.qty),
+            price: order.price === null ? null : formatAmount(order.price),
+            code: kind === 'reject' ? (reasonCode ?? 'reject') : kind,
+          });
 
-      return { order, status: finalStatus };
-    },
+          return { order, status: finalStatus };
+        },
+      }),
     { isolation: 'read committed', maxAttempts: 5 },
   );
 

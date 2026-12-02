@@ -197,7 +197,7 @@ function creditBook(options?: { balanceThrows?: boolean; ladder?: { depth: Depth
   const adjustments: MemAdjustment[] = [];
   let skipInserts = 0;
 
-  const query = async (strings: TemplateStringsArray, ...values: unknown[]): Promise<unknown[]> => {
+  const exec = async (strings: TemplateStringsArray, ...values: unknown[]): Promise<unknown[]> => {
     const text = strings.join(' ').replace(/\s+/g, ' ');
     if (text.includes('FROM trade.markets') && text.includes('WHERE symbol')) {
       const symbol = String(values[0]);
@@ -314,7 +314,7 @@ function creditBook(options?: { balanceThrows?: boolean; ladder?: { depth: Depth
       return [];
     }
     if (text.includes('SELECT outcome FROM trade.futures_open_requests')) return [];
-    if (text.includes('INSERT INTO trade.futures_open_requests')) {
+    if (text.includes('INSERT INTO trade.futures_open_requests') || text.includes('UPDATE trade.futures_open_requests')) {
       return [];
     }
     if (text.includes('SELECT p.*')) {
@@ -336,8 +336,15 @@ function creditBook(options?: { balanceThrows?: boolean; ladder?: { depth: Depth
     throw new Error(`unexpected sql: ${text}`);
   };
 
+  const query = (strings: TemplateStringsArray, ...values: unknown[]) => Object.assign(exec(strings, ...values), { strings: [...strings] });
+
   const tag = Object.assign(query, {
-    begin<T>(fn: (tx: typeof query) => Promise<T>): Promise<T> {
+    begin<T>(first: string | ((tx: typeof tag) => Promise<T>), second?: (tx: typeof tag) => Promise<T>): Promise<T> {
+      const fn = typeof first === 'function' ? first : second;
+      if (!fn) throw new Error('begin requires a callback');
+      return fn(tag);
+    },
+    savepoint<T>(fn: (tx: typeof tag) => Promise<T>): Promise<T> {
       return fn(tag);
     },
     async unsafe() {
