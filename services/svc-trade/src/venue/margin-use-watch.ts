@@ -67,7 +67,7 @@ export interface MarginUseWarning {
 }
 
 /** The business key of one crossing: the person, the account, the level and its crossing number, never a random id. */
-export const marginUseKey = (a: MarginUseAccount, level: Amount, crossing: number) =>
+const marginUseKey = (a: MarginUseAccount, level: Amount, crossing: number) =>
   `margin-use:${a.userId}:${a.venueId}:${a.owner.toLowerCase()}:${a.subAccount ?? '-'}:${formatAmount(level)}:${crossing}`;
 
 /** How long the full list of linked accounts is kept before it is read again. */
