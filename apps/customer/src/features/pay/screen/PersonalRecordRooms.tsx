@@ -39,7 +39,7 @@ function Back() {
 /** A list room (its records, then the way back), or with `detail` a record's own page. */
 function Room({ title, line, list, detail }: { title: string; line: string; list?: ReactNode; detail?: ReactNode }) {
   return (
-    <div data-testid="pay-room">
+    <div data-testid="pay-room" data-lit-empty="inline">
       {detail !== undefined ? (
         <RecordListTemplate
           title={title}
