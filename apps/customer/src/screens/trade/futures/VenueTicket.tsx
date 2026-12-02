@@ -1,5 +1,5 @@
 /** The futures desk's venue ticket: direction, type, size (typed or from risk), leverage, exits, the pre-trade checklist and Review. */
-import { useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { Fragment, useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
 import { limitTimeInForce, useBalance, useDeskView } from './desk-view';
 import { DecimalInput, KeyValue, TextField } from '@intafaced/ui/lit/templates';
 import { Button, Checkbox, Field, Segmented, Select, Switch } from '@intafaced/ui/lit';
@@ -681,243 +681,246 @@ export function Ticket({
   const showsChecklist = review !== null && holdsOrder(checklist, review.intent);
   const riskRefused = problemCode?.startsWith('trade.risk_size.') === true;
   const lossRefused = result?.kind === 'refused' && result.code === 'trade.daily_loss_limit_reached';
+  const Fields = deskTicket ? TicketFields : Fragment;
   return (
     <section className="lt-panel" aria-label={t('Ticket')} data-testid="venue-ticket" data-lit-part="ticket">
       <h2 className="lt-panel-title">{t('Ticket')}</h2>
-      {!review && attached ? <AttachedLine attached={attached} /> : null}
-      <DeskDailyLoss view={dailyLoss} />
-      <Segmented
-        options={[
-          { value: 'buy', label: t('Long') },
-          { value: 'sell', label: t('Short') },
-        ]}
-        value={side}
-        onChange={(s) => {
-          setSide(s as 'buy' | 'sell');
-          if (type === 'market') resetPrice(marketBound(s as 'buy' | 'sell') ?? '');
-          clearChecks();
-        }}
-        label={t('Ticket')}
-        marks={{ 'data-lit-part': 'sides' }}
-      />
-      <div role="group" aria-label={t('Order types')} data-testid="venue-order-types" data-lit-part="types">
-        {offered.map((x) => (
-          <Button
-            key={x}
-            tone={type === x ? 'secondary' : 'quiet'}
-            aria-pressed={type === x}
-            onClick={() => {
-              // A price typed for one order type is never carried into the other: a market order's worst price starts
-              // at the bound svc-trade puts on it (best price plus the slippage cap), a limit's price starts blank.
-              if (x !== type) resetPrice(x === 'market' ? (marketBound(side) ?? '') : '');
-              setType(x);
-              clearChecks();
-            }}
-          >
-            {word(v, 'type', x)}
-          </Button>
-        ))}
-        <NotOfferedChips types={RESTING_TYPES.filter((x) => !market.orderTypes.includes(x))} />
-      </div>
-      <div className="xd-switch-row">
-        <span aria-hidden="true">{t('Size from my risk')}</span>
-        <Switch
-          label={t('Size from my risk')}
-          checked={fromRisk}
-          onChange={(on) => {
-            setFromRisk(on);
+      <Fields>
+        {!review && attached ? <AttachedLine attached={attached} /> : null}
+        <DeskDailyLoss view={dailyLoss} />
+        <Segmented
+          options={[
+            { value: 'buy', label: t('Long') },
+            { value: 'sell', label: t('Short') },
+          ]}
+          value={side}
+          onChange={(s) => {
+            setSide(s as 'buy' | 'sell');
+            if (type === 'market') resetPrice(marketBound(s as 'buy' | 'sell') ?? '');
             clearChecks();
           }}
+          label={t('Ticket')}
+          marks={{ 'data-lit-part': 'sides' }}
         />
-      </div>
-      {fromRisk ? (
-        <Field
-          label={t('Risk amount', { asset: market.quoteAsset })}
-          inputMode="decimal"
-          value={risk}
-          onChange={(e) => {
-            setRisk(e.target.value);
-            clearChecks();
-          }}
-        />
-      ) : null}
-      {deskTicket ? (
-        <DecimalInput
-          id={sizeId}
-          label={t('Size', { asset: market.baseAsset })}
-          value={size}
-          readOnly={fromRisk}
-          precision={OFF_STEP_STILL_REFUSED_PRECISION}
-          tick={market.lotSize}
-          min={market.lotSize}
-          stepLabels={{ up: t('Size up'), down: t('Size down') }}
-          data-testid="perps-ticket-size"
-          onValueChange={(next) => {
-            setSize(next);
-            clearChecks();
-          }}
-        />
-      ) : (
-        <TextField
-          id={sizeId}
-          label={t('Size', { asset: market.baseAsset })}
-          inputMode="decimal"
-          aria-label={t('Size', { asset: market.baseAsset })}
-          value={size}
-          readOnly={fromRisk}
-          onChange={(next) => {
-            setSize(next);
-            clearChecks();
-          }}
-        />
-      )}
-      {sized && !riskRefused ? (
-        <p
-          className="lt-note"
-          data-testid="venue-risk-size"
-          data-size={sized.ok ? sized.size : undefined}
-          data-loss={sized.ok ? sized.lossAtStop : undefined}
-          data-reason={sized.ok ? undefined : sized.reason}
-        >
-          {sized.ok
-            ? t('Sized from risk', {
-                size: sized.size,
-                base: market.baseAsset,
-                risk: displayAmount(canonicalDecimal(risk)),
-                asset: market.quoteAsset,
-                stop: displayAmount(canonicalDecimal(stopLoss)),
-                lot: market.lotSize,
-                loss: displayAmount(sized.lossAtStop),
-              })
-            : riskSizeText(t, sized, market, side)}
-        </p>
-      ) : null}
-      {deskTicket ? (
-        <DecimalInput
-          label={type === 'market' ? t('Worst price') : t('Price')}
-          value={price}
-          precision={OFF_STEP_STILL_REFUSED_PRECISION}
-          tick={market.tickSize}
-          min={market.tickSize}
-          stepLabels={{ up: t('Price up'), down: t('Price down') }}
-          data-testid="perps-ticket-price"
-          hint={
-            bestNow
-              ? t('Best bid ask', {
-                  bid: bestNow.bid === null ? t('Side empty') : displayAmount(bestNow.bid),
-                  ask: bestNow.ask === null ? t('Side empty') : displayAmount(bestNow.ask),
-                })
-              : t('Best unread')
-          }
-          onValueChange={(next) => {
-            setPrice(next);
-            setPriceTyped(true);
-            clearChecks();
-          }}
-        />
-      ) : (
-        <TextField
-          label={type === 'market' ? t('Worst price') : t('Price')}
-          inputMode="decimal"
-          aria-label={type === 'market' ? t('Worst price') : t('Price')}
-          value={price}
-          onChange={(next) => {
-            setPrice(next);
-            setPriceTyped(true);
-            clearChecks();
-          }}
-        />
-      )}
-      {type === 'limit' && view.orders ? (
-        <div className="lt-stack-tight" data-testid="venue-ticket-tif" data-value={limitTif}>
-          <Select
-            label={t('Time in force')}
-            aria-label={t('Time in force')}
-            value={limitTif}
-            options={market.timeInForce.map((x) => ({ value: x, label: t(`tif_${x}`) }))}
-            onChange={(next) => {
-              setChosenTif(next as VenueTimeInForce);
+        <div role="group" aria-label={t('Order types')} data-testid="venue-order-types" data-lit-part="types">
+          {offered.map((x) => (
+            <Button
+              key={x}
+              tone={type === x ? 'secondary' : 'quiet'}
+              aria-pressed={type === x}
+              onClick={() => {
+                // A price typed for one order type is never carried into the other: a market order's worst price starts
+                // at the bound svc-trade puts on it (best price plus the slippage cap), a limit's price starts blank.
+                if (x !== type) resetPrice(x === 'market' ? (marketBound(side) ?? '') : '');
+                setType(x);
+                clearChecks();
+              }}
+            >
+              {word(v, 'type', x)}
+            </Button>
+          ))}
+          <NotOfferedChips types={RESTING_TYPES.filter((x) => !market.orderTypes.includes(x))} />
+        </div>
+        <div className="xd-switch-row">
+          <span aria-hidden="true">{t('Size from my risk')}</span>
+          <Switch
+            label={t('Size from my risk')}
+            checked={fromRisk}
+            onChange={(on) => {
+              setFromRisk(on);
               clearChecks();
             }}
           />
-          <p className="lt-note">{t('Ticket time in force default')}</p>
         </div>
-      ) : null}
-      {type === 'limit' ? (
-        <div className="lt-stack-tight" data-testid="venue-price-band">
-          <p className="lt-note">
-            <strong>{r('Price band')}:</strong>{' '}
-            {band
-              ? r('Price band range', {
-                  low: displayAmount(band.bandLow),
-                  high: displayAmount(band.bandHigh),
-                  quote: market.quoteAsset,
-                  width: bpsToPercent(band.widthBps),
+        {fromRisk ? (
+          <Field
+            label={t('Risk amount', { asset: market.quoteAsset })}
+            inputMode="decimal"
+            value={risk}
+            onChange={(e) => {
+              setRisk(e.target.value);
+              clearChecks();
+            }}
+          />
+        ) : null}
+        {deskTicket ? (
+          <DecimalInput
+            id={sizeId}
+            label={t('Size', { asset: market.baseAsset })}
+            value={size}
+            readOnly={fromRisk}
+            precision={OFF_STEP_STILL_REFUSED_PRECISION}
+            tick={market.lotSize}
+            min={market.lotSize}
+            stepLabels={{ up: t('Size up'), down: t('Size down') }}
+            data-testid="perps-ticket-size"
+            onValueChange={(next) => {
+              setSize(next);
+              clearChecks();
+            }}
+          />
+        ) : (
+          <TextField
+            id={sizeId}
+            label={t('Size', { asset: market.baseAsset })}
+            inputMode="decimal"
+            aria-label={t('Size', { asset: market.baseAsset })}
+            value={size}
+            readOnly={fromRisk}
+            onChange={(next) => {
+              setSize(next);
+              clearChecks();
+            }}
+          />
+        )}
+        {sized && !riskRefused ? (
+          <p
+            className="lt-note"
+            data-testid="venue-risk-size"
+            data-size={sized.ok ? sized.size : undefined}
+            data-loss={sized.ok ? sized.lossAtStop : undefined}
+            data-reason={sized.ok ? undefined : sized.reason}
+          >
+            {sized.ok
+              ? t('Sized from risk', {
+                  size: sized.size,
+                  base: market.baseAsset,
+                  risk: displayAmount(canonicalDecimal(risk)),
+                  asset: market.quoteAsset,
+                  stop: displayAmount(canonicalDecimal(stopLoss)),
+                  lot: market.lotSize,
+                  loss: displayAmount(sized.lossAtStop),
                 })
-              : r('Price band not published', { venue: status.venue.displayName })}
+              : riskSizeText(t, sized, market, side)}
           </p>
-          {band?.widened ? (
-            <p className="lt-note" role="status" data-testid="venue-price-band-widened">
-              {r('Price band widened', {
-                width: bpsToPercent(band.widthBps),
-                usual: bpsToPercent(band.usualWidthBps),
-                reason: band.reason ?? '',
-              })}
+        ) : null}
+        {deskTicket ? (
+          <DecimalInput
+            label={type === 'market' ? t('Worst price') : t('Price')}
+            value={price}
+            precision={OFF_STEP_STILL_REFUSED_PRECISION}
+            tick={market.tickSize}
+            min={market.tickSize}
+            stepLabels={{ up: t('Price up'), down: t('Price down') }}
+            data-testid="perps-ticket-price"
+            hint={
+              bestNow
+                ? t('Best bid ask', {
+                    bid: bestNow.bid === null ? t('Side empty') : displayAmount(bestNow.bid),
+                    ask: bestNow.ask === null ? t('Side empty') : displayAmount(bestNow.ask),
+                  })
+                : t('Best unread')
+            }
+            onValueChange={(next) => {
+              setPrice(next);
+              setPriceTyped(true);
+              clearChecks();
+            }}
+          />
+        ) : (
+          <TextField
+            label={type === 'market' ? t('Worst price') : t('Price')}
+            inputMode="decimal"
+            aria-label={type === 'market' ? t('Worst price') : t('Price')}
+            value={price}
+            onChange={(next) => {
+              setPrice(next);
+              setPriceTyped(true);
+              clearChecks();
+            }}
+          />
+        )}
+        {type === 'limit' && view.orders ? (
+          <div className="lt-stack-tight" data-testid="venue-ticket-tif" data-value={limitTif}>
+            <Select
+              label={t('Time in force')}
+              aria-label={t('Time in force')}
+              value={limitTif}
+              options={market.timeInForce.map((x) => ({ value: x, label: t(`tif_${x}`) }))}
+              onChange={(next) => {
+                setChosenTif(next as VenueTimeInForce);
+                clearChecks();
+              }}
+            />
+            <p className="lt-note">{t('Ticket time in force default')}</p>
+          </div>
+        ) : null}
+        {type === 'limit' ? (
+          <div className="lt-stack-tight" data-testid="venue-price-band">
+            <p className="lt-note">
+              <strong>{r('Price band')}:</strong>{' '}
+              {band
+                ? r('Price band range', {
+                    low: displayAmount(band.bandLow),
+                    high: displayAmount(band.bandHigh),
+                    quote: market.quoteAsset,
+                    width: bpsToPercent(band.widthBps),
+                  })
+                : r('Price band not published', { venue: status.venue.displayName })}
             </p>
-          ) : null}
-          {band ? (
-            <div className="lt-stack-tight">
-              <div className="lt-row lt-row-between">
-                <span className="lt-quiet">{r('Price correction')}</span>
-                <Switch
-                  label={r('Price correction')}
-                  checked={adjustPrice}
-                  onChange={(on) => {
-                    setAdjustPrice(on);
-                    clearChecks();
-                  }}
-                />
+            {band?.widened ? (
+              <p className="lt-note" role="status" data-testid="venue-price-band-widened">
+                {r('Price band widened', {
+                  width: bpsToPercent(band.widthBps),
+                  usual: bpsToPercent(band.usualWidthBps),
+                  reason: band.reason ?? '',
+                })}
+              </p>
+            ) : null}
+            {band ? (
+              <div className="lt-stack-tight">
+                <div className="lt-row lt-row-between">
+                  <span className="lt-quiet">{r('Price correction')}</span>
+                  <Switch
+                    label={r('Price correction')}
+                    checked={adjustPrice}
+                    onChange={(on) => {
+                      setAdjustPrice(on);
+                      clearChecks();
+                    }}
+                  />
+                </div>
+                <p className="lt-note">{adjustPrice ? r('Price correction on') : r('Price correction off')}</p>
               </div>
-              <p className="lt-note">{adjustPrice ? r('Price correction on') : r('Price correction off')}</p>
-            </div>
-          ) : null}
-        </div>
-      ) : !reduceOnly && slippageCap !== null ? (
-        <p className="lt-note" data-testid="venue-slippage-cap" data-code={slippageCap.known ? undefined : 'trade.slippage_cap_unset'}>
-          <strong>{r('Slippage cap')}:</strong>{' '}
-          {slippageCap.known ? r('Slippage cap bps', { bps: slippageCap.value }) : r('Slippage cap unset')}
-        </p>
-      ) : null}
-      <TextField
-        label={p('Take profit optional')}
-        inputMode="decimal"
-        aria-label={p('Take profit optional')}
-        value={takeProfit}
-        onChange={setTakeProfit}
-      />
-      <TextField
-        label={p('Stop loss optional')}
-        inputMode="decimal"
-        aria-label={p('Stop loss optional')}
-        value={stopLoss}
-        onChange={(next) => {
-          setStopLoss(next);
-          clearChecks();
-        }}
-      />
-      <Checkbox checked={reduceOnly} onCheckedChange={setReduceOnly}>
-        {p('Reduce-only')}
-      </Checkbox>
-      <TextField label={t('Label optional')} aria-label={t('Label optional')} value={label} onChange={setLabel} />
-      <Select label={t('Margin asset')} aria-label={t('Margin asset')} value={marginAsset} options={assets} onChange={setMarginAsset} />
-      <ChecklistSettings
-        owner={owner}
-        checklist={checklist}
-        onSaved={(next) => {
-          setChecklist(next);
-          setTicked(new Set());
-        }}
-      />
+            ) : null}
+          </div>
+        ) : !reduceOnly && slippageCap !== null ? (
+          <p className="lt-note" data-testid="venue-slippage-cap" data-code={slippageCap.known ? undefined : 'trade.slippage_cap_unset'}>
+            <strong>{r('Slippage cap')}:</strong>{' '}
+            {slippageCap.known ? r('Slippage cap bps', { bps: slippageCap.value }) : r('Slippage cap unset')}
+          </p>
+        ) : null}
+        <TextField
+          label={p('Take profit optional')}
+          inputMode="decimal"
+          aria-label={p('Take profit optional')}
+          value={takeProfit}
+          onChange={setTakeProfit}
+        />
+        <TextField
+          label={p('Stop loss optional')}
+          inputMode="decimal"
+          aria-label={p('Stop loss optional')}
+          value={stopLoss}
+          onChange={(next) => {
+            setStopLoss(next);
+            clearChecks();
+          }}
+        />
+        <Checkbox checked={reduceOnly} onCheckedChange={setReduceOnly}>
+          {p('Reduce-only')}
+        </Checkbox>
+        <TextField label={t('Label optional')} aria-label={t('Label optional')} value={label} onChange={setLabel} />
+        <Select label={t('Margin asset')} aria-label={t('Margin asset')} value={marginAsset} options={assets} onChange={setMarginAsset} />
+        <ChecklistSettings
+          owner={owner}
+          checklist={checklist}
+          onSaved={(next) => {
+            setChecklist(next);
+            setTicked(new Set());
+          }}
+        />
+      </Fields>
       {/* The summary and the one primary button stay pinned at the ticket column's foot, so a long ticket never hides them. */}
       <div className="xd-ticket-go" data-lit-part="go">
         {deskTicket ? (
@@ -1346,4 +1349,12 @@ export function totalToCommit(p: VenuePreview): string | null {
   if (!perp || !perp.initialMargin.known || !p.venueFee.known || !p.builderFee.known) return null;
   if (p.venueFee.value.asset !== p.lock.asset || p.builderFee.value.asset !== p.lock.asset) return null;
   return sumDecimals([perp.initialMargin.value, p.venueFee.value.amount, p.builderFee.value.amount]);
+}
+
+function TicketFields({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="pdt-fields" data-lit-part="fields">
+      {children}
+    </div>
+  );
 }
