@@ -3,7 +3,7 @@ import { useLifetime } from '../../../shared/lifetime';
 import { keyOf } from '../../../shared/object-key';
 import type { ApiResult } from '../../../shared/api';
 import { MoneyDisplay } from './presentation';
-import { Button, StateBlock } from '@intafaced/ui';
+import { Button, StateBlock } from '@intafaced/ui/lit';
 import { DateTime } from './ui/DateTime';
 import { activeHalts, type PayoutState } from './model';
 import { portalCopy } from './copy';
@@ -87,7 +87,7 @@ export function PortalFailure({ result, retry, notLive }: { result: Failed; retr
         retry &&
         result.reason !== 'uncertain' &&
         result.reason !== 'forbidden' && (
-          <Button variant="secondary" onClick={retry}>
+          <Button tone="secondary" onClick={retry}>
             {t('tryAgain')}
           </Button>
         )
