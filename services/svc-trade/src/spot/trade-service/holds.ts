@@ -20,8 +20,8 @@ import { attributionFromOrder, withCallAttribution } from '../auth-attribution.j
 import {
   BUYBACK_CONFLICT,
   BUYBACK_HOUSE_MAKER,
-  BUYBACK_IN_FLIGHT,
   BUYBACK_MATCHING_ACCOUNT_ID,
+  HOUSE_BUYBACK_USER_UUID,
   buybackReleaseCall,
   holdAccountOf,
   holdIdempotencyKeyOf,
@@ -544,6 +544,11 @@ export async function holdUnknownSubmitRefusal(svc: TradeServiceInternal, order:
     const limitPrice = order.price;
     if (limitPrice === null) return 'buyback order has no limit price';
     try {
+      await svc.refuseRestartedEngineSequence(market);
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
+    }
+    try {
       const live = await svc.matching.listOrders(market.id);
       const houseAsk = live.orders.find(
         (o) => o.accountId === MM_MATCHING_ACCOUNT_ID && o.side === 'sell' && parseAmount(o.price) <= limitPrice,
@@ -620,9 +625,20 @@ export async function submitBookedHoldUnknown(svc: TradeServiceInternal, order: 
   if (buyback) {
     const heldNow = (await svc.ledger.balance(holdAccountOf(order))).amount;
     if (heldNow !== order.holdAmount) {
-      const current = await svc.findOrder(order.id);
-      if (current && current.status !== 'hold_unknown') return current;
-      await svc.markRecoveryRequired(order.id, 'RECONCILIATION_REQUIRED');
+      const marked = await svc.sql`
+        UPDATE trade.orders
+           SET status = 'recovery_required',
+               recovery_reason = 'RECONCILIATION_REQUIRED',
+               reconciliation_key = ${`trade.order.reconcile:${order.id}:RECONCILIATION_REQUIRED`},
+               updated_at = now()
+         WHERE id = ${order.id}
+           AND status = 'hold_unknown'
+        RETURNING id
+      `;
+      if (marked.length === 0) {
+        const current = await svc.findOrder(order.id);
+        if (current && current.status !== 'hold_unknown') return current;
+      }
       throw new TradeError(
         `buyback order ${order.id} holds ${formatAmount(heldNow)} ${order.holdAsset}, not the ${formatAmount(order.holdAmount)} its row names`,
         BUYBACK_CONFLICT,
@@ -648,9 +664,6 @@ export async function submitBookedHoldUnknown(svc: TradeServiceInternal, order: 
  * bound. Re-post the identical hold. The sweep never calls this.
  */
 export async function repostAbsentHold(svc: TradeServiceInternal, order: OrderRecord): Promise<OrderRecord> {
-  if (isBuybackUser(order.userId)) {
-    throw new TradeError(`buyback order ${order.id} is still settling (${order.status})`, BUYBACK_IN_FLIGHT);
-  }
   const market = await svc.marketById(order.marketId);
   if (!market) throw new TradeError(`market ${order.marketId} not found`, 'trade.market_not_found');
   const refusal = await svc.holdUnknownSubmitRefusal(order, market);
@@ -826,6 +839,20 @@ export async function resumeHoldUnknown(svc: TradeServiceInternal, order: OrderR
  */
 export async function sweepHoldUnknown(svc: TradeServiceInternal, limit: number): Promise<HoldUnknownSweepResult> {
   const capped = Math.min(Math.max(Math.floor(limit), 1), 100);
+  await svc.sql`
+    UPDATE trade.orders
+       SET status = 'hold_unknown'
+     WHERE id IN (
+       SELECT id FROM trade.orders
+        WHERE user_id = ${HOUSE_BUYBACK_USER_UUID}
+          AND status = 'pending'
+          AND updated_at <= now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})
+        ORDER BY created_at ASC
+        LIMIT ${capped}
+     )
+       AND status = 'pending'
+       AND updated_at <= now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})
+  `;
   const rows = await svc.sql<Array<{ id: string }>>`
     SELECT id FROM trade.orders
      WHERE status = 'hold_unknown'
@@ -844,6 +871,7 @@ export async function sweepHoldUnknown(svc: TradeServiceInternal, limit: number)
   for (const row of rows) {
     const order = await svc.findOrder(row.id);
     if (!order || order.status !== 'hold_unknown') continue;
+    const waitBeforeRead = await svc.holdUnknownWaitSeconds(order.id);
     const read = await svc.readHoldByKey(order);
     if (read === 'unknown') {
       stillUnknown.push(order.id);
@@ -855,13 +883,12 @@ export async function sweepHoldUnknown(svc: TradeServiceInternal, limit: number)
       continue;
     }
     if (read === 'absent') {
-      const wait = await svc.holdUnknownWaitSeconds(order.id);
-      if (wait > 0) {
+      if (waitBeforeRead > 0) {
         stillUnknown.push(order.id);
         alert({
           orderId: order.id,
           resolution: 'still_unknown',
-          detail: `sweep read order.hold as absent with ${wait}s of in-flight wait left; row kept`,
+          detail: `sweep read order.hold as absent with ${waitBeforeRead}s of in-flight wait left; row kept`,
         });
         continue;
       }
@@ -943,7 +970,7 @@ export async function markRecoveryRequired(svc: TradeServiceInternal, orderId: s
            reconciliation_key = ${reconciliationKey},
            updated_at = now()
      WHERE id = ${orderId}
-       AND status IN ('pending', 'hold_unknown', 'open', 'recovery_required')
+       AND status IN ('pending', 'open', 'recovery_required')
   `;
 }
 

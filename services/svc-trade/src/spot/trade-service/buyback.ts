@@ -204,9 +204,21 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
   // The engine is only asked once the book holds exactly what this row says it holds.
   const heldNow = (await svc.ledger.balance(buybackOrderHoldAccount(hold.assetId, orderId))).amount;
   if (heldNow !== hold.amount) {
-    const current = await svc.findOrder(orderId);
-    if (current && TERMINAL.has(current.status)) return resultOf(svc, current);
-    await svc.markRecoveryRequired(orderId, 'RECONCILIATION_REQUIRED');
+    const marked = await svc.sql`
+      UPDATE trade.orders
+         SET status = 'recovery_required',
+             recovery_reason = 'RECONCILIATION_REQUIRED',
+             reconciliation_key = ${`trade.order.reconcile:${orderId}:RECONCILIATION_REQUIRED`},
+             updated_at = now()
+       WHERE id = ${orderId}
+         AND status IN ('pending', 'hold_unknown')
+      RETURNING id
+    `;
+    if (marked.length === 0) {
+      const current = await svc.findOrder(orderId);
+      if (current && TERMINAL.has(current.status)) return resultOf(svc, current);
+      throw new TradeError(`buyback run ${clientOrderId} is still settling (${current?.status ?? 'gone'})`, BUYBACK_IN_FLIGHT);
+    }
     throw new TradeError(
       `buyback run ${clientOrderId} holds ${formatAmount(heldNow)} ${hold.assetId}, not the ${formatAmount(hold.amount)} its row names`,
       BUYBACK_CONFLICT,
