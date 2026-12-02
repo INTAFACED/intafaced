@@ -91,6 +91,17 @@ export type PayoutRailStatus =
   | { readonly status: 'not_sent' }
   | { readonly status: 'unknown' };
 
+/**
+ * What a rail status query may answer about one authorization's capture.
+ * `captured` reports the rail reference, captured amount, asset and capture instant;
+ * `not_captured` means the rail has not captured it (still authorized, voided, or unknown reference);
+ * `unknown` means the rail cannot say right now.
+ */
+export type CaptureRailStatus =
+  | { readonly status: 'captured'; readonly railRef: string; readonly amount: Amount; readonly assetId: string; readonly at: Date }
+  | { readonly status: 'not_captured' }
+  | { readonly status: 'unknown' };
+
 /** §6.1: `payout(s: SettlementInstruction)`. */
 export interface SettlementInstruction {
   readonly settlementId: string;
@@ -874,6 +885,14 @@ export interface RailAdapter {
    * `unknown` is the same fact at call time (the rail cannot say).
    */
   queryPayout?(idempotencyKey: string): Promise<PayoutRailStatus>;
+
+  /**
+   * Whether the rail has already captured this authorization. Absent means the rail has no capture
+   * status query (or cannot distinguish an uncaptured authorization from a captured one), so the
+   * capture reconciler leaves a zero-fee outside-custody payment authorized unless a recorded
+   * `rail.capture` event proves it. `unknown` is the same fact at call time.
+   */
+  queryCapture?(railRef: string): Promise<CaptureRailStatus>;
 
   /**
    * W-withdraw-06: on a rail whose payout is final only at a depth (a chain), how deep the send of this instruction is now.

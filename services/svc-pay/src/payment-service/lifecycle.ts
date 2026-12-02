@@ -10,6 +10,7 @@ import { assertCategoryAllows, merchantCategoryRule } from '../onboarding-policy
 import { postPayLedger } from '../ledger-receipt.js';
 import {
   CaptureReconcileError,
+  captureLedgerKey,
   runCaptureReconcile,
   type BookedCaptureCompletion,
   type CaptureReconcileInput,
@@ -189,8 +190,11 @@ export async function classifyPaymentAdmission(
   tx: Queryable,
   input: PreparedPaymentOperation,
 ): Promise<GuardReplay> {
-  const rows = await tx<Array<{ status: PaymentStatus }>>`SELECT status FROM pay.payments WHERE id=${input.paymentId}`;
-  const status = rows[0]?.status;
+  const rows = await tx<Array<{ status: PaymentStatus; custody: PaymentRow['custody']; rail_adapter: string }>>`
+    SELECT status, custody, rail_adapter FROM pay.payments WHERE id=${input.paymentId}
+  `;
+  const row = rows[0];
+  const status = row?.status;
   if (!status) return FRESH;
   if (input.kind === 'payment.create') return { kind: 'replay', reason: 'payment_exists' };
   const beyondCapture = BEYOND_CAPTURE.has(status);
@@ -198,7 +202,10 @@ export async function classifyPaymentAdmission(
     return beyondCapture || status === 'authorized' ? { kind: 'replay', reason: 'already_authorized' } : FRESH;
   }
   if (beyondCapture) return { kind: 'replay', reason: 'already_captured' };
-  if (status === 'authorized' && (await svc.ledger.getTxByKey(`payment.capture:${input.paymentId.toLowerCase()}`)))
+  if (
+    status === 'authorized' &&
+    (await svc.ledger.getTxByKey(captureLedgerKey({ id: input.paymentId, custody: row.custody, rail_adapter: row.rail_adapter })))
+  )
     return { kind: 'recovery', reason: 'ledger_already_booked' };
   return FRESH;
 }
@@ -676,6 +683,16 @@ export async function reconcileAuthorizedCaptures(
         complete: (tx, row, booked) => svc.finishBookedCapture(tx, row as PaymentRow, booked),
         onReconciled: (view) => {
           if (view.status === 'captured') svc.notifyPaymentEvent('payment.captured', view as PaymentView);
+        },
+        feeBpsFor: async (tx, row) => {
+          if (row.custody === 'merchant_wallet') return paymentFeeBpsOf(await svc.getMerchant(row.merchant_id, tx), svc.defaultFeeBps);
+          return partnerFeeBpsOf(svc.partnerFeeBps, row.rail_adapter);
+        },
+        queryRailCapture: async (railAdapter, railRef) => {
+          if (!svc.rails.has(railAdapter)) return { status: 'unknown' };
+          const adapter = svc.rails.get(railAdapter);
+          if (typeof adapter.queryCapture !== 'function') return { status: 'unknown' };
+          return adapter.queryCapture(railRef);
         },
       },
       input,
