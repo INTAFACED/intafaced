@@ -286,6 +286,7 @@ export async function refundInner(
         const resumedSource = pending.source === 'settled' ? ('settled' as const) : ('clearing' as const);
         return {
           replay: false as const,
+          resumed: true as const,
           row,
           refundId: pending.refund_id,
           source: resumedSource,
@@ -367,6 +368,7 @@ export async function refundInner(
 
       return {
         replay: false as const,
+        resumed: false as const,
         row,
         refundId,
         source,
@@ -388,7 +390,14 @@ export async function refundInner(
   const railRef = prepared.row.rail_ref!;
   let result: RailResult;
   try {
-    result = await withRailSpan(adapter.id, 'refund', async () => adapter.refund(railRef, amount, { refundId: prepared.refundId }));
+    result = await withRailSpan(adapter.id, 'refund', async () =>
+      adapter.refund(railRef, amount, {
+        refundId: prepared.refundId,
+        assetId: prepared.row.currency,
+        captured: prepared.captured,
+        resumed: prepared.resumed,
+      }),
+    );
   } catch (error) {
     // The book already says the refund is on its way out. Counting may halt
     // later payouts. It does not reverse, replay, or replace this throw.
@@ -398,6 +407,36 @@ export async function refundInner(
       railId: prepared.row.rail_adapter,
     });
     throw error;
+  }
+
+  if (!result.ok && (prepared.resumed || adapter.refundIsIdempotentByRefundId === true)) {
+    let provedNotSent = false;
+    if (typeof adapter.refundIdempotencyKey === 'function' && typeof adapter.queryRefund === 'function') {
+      const refundKey = adapter.refundIdempotencyKey(railRef, prepared.refundId);
+      try {
+        const queried = await withRailSpan(adapter.id, 'queryRefund', async () => adapter.queryRefund!(refundKey));
+        provedNotSent = queried.status === 'not_sent';
+      } catch {
+        provedNotSent = false;
+      }
+    }
+    if (!provedNotSent) {
+      await svc.accountRailOutcome({
+        kind: 'throw',
+        target: { level: 'merchant', merchantId: prepared.row.merchant_id },
+        railId: prepared.row.rail_adapter,
+      });
+      throw new PayError(
+        result.failureReason
+          ? `Resumed refund failed (${result.failureReason}) without proof nothing was sent; refund stays in flight`
+          : 'Resumed refund failed without proof nothing was sent; refund stays in flight',
+        'pay.rail_outcome_unknown',
+        {
+          failureCode: result.failureCode,
+          refundId: prepared.refundId,
+        },
+      );
+    }
   }
 
   // ── Phase 3: record what the rail did, and reverse the ledger if it refused.

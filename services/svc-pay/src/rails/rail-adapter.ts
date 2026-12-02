@@ -423,6 +423,15 @@ export interface RailRefundOptions {
    * Live crypto rails MUST use this in the chain send idempotency key when set.
    */
   readonly refundId?: string;
+  /** The payment's asset, so a resumed refund answered from the broadcast journal echoes it. */
+  readonly assetId?: string;
+  /**
+   * The captured amount the core holds for this payment, for a rail whose acceptance address can receive later
+   * transfers (dust from another address): the rail counts the same oldest final transfers up to this total.
+   */
+  readonly captured?: Amount;
+  /** True when the core is resuming an in-flight `refund.posted` refund. */
+  readonly resumed?: boolean;
 }
 
 // ── THE WIDENED OPERATIONS ───────────────────────────────────────────────────
@@ -860,6 +869,18 @@ export interface RailAdapter {
   capture(ref: string, opts?: RailCaptureOptions): Promise<RailResult>;
   refund(ref: string, amount: Amount, opts?: RailRefundOptions): Promise<RailResult>;
   payout(s: SettlementInstruction): Promise<RailResult>;
+
+  /**
+   * Provider idempotency key `refund` will use for `(railRef, refundId)`.
+   */
+  refundIdempotencyKey?(railRef: string, refundId: string): string;
+
+  /**
+   * Whether the ORIGINAL refund key was sent. Before reversing a resumed refund on a not-ok answer, the core asks this:
+   * only `not_sent` proves nothing left under that key (and closes the key on rails that support closing). Absent or
+   * any other status leaves the refund in flight.
+   */
+  queryRefund?(idempotencyKey: string): Promise<PayoutRailStatus>;
 
   /**
    * Provider idempotency key `payout` will use for this instruction.

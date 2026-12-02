@@ -2,6 +2,7 @@ import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client
 import {
   ChainNotConfiguredError,
   ChainSendRefusedError,
+  type ChainSendPeek,
   type ConfirmedTransfer,
   type CryptoChainPort,
   type SendDepth,
@@ -23,6 +24,7 @@ import {
   type RailMode,
   type PayoutRailStatus,
   type RailProbeResult,
+  type RailRefundOptions,
   type RailResult,
   type RailWebhookRequest,
   type SettlementInstruction,
@@ -434,9 +436,80 @@ export class CryptoNativeAdapter implements RailAdapter {
     };
   }
 
-  async refund(ref: string, amount: Amount, opts?: { refundId?: string }): Promise<RailResult> {
-    const blocked = this.blockMoney(amount, '', ref);
-    if (blocked) return blocked;
+  refundIdempotencyKey(railRef: string, refundId: string): string {
+    return `pay.refund:${railRef}:${refundId.trim()}`;
+  }
+
+  async queryRefund(idempotencyKey: string): Promise<PayoutRailStatus> {
+    return this.queryPayout(idempotencyKey);
+  }
+
+  async refund(ref: string, amount: Amount, opts?: RailRefundOptions): Promise<RailResult> {
+    const durableId = opts?.refundId?.trim();
+    const durableKey = durableId ? this.refundIdempotencyKey(ref, durableId) : null;
+    let priorSigned = false;
+
+    if (durableKey) {
+      const replayed = this.completedRefundKeys.get(durableKey);
+      if (replayed) {
+        if (replayed.amount !== amount) {
+          throw new RailOutcomeUnknownError(new Error(`Completed refund ${durableKey} amount disagrees with replay`));
+        }
+        return replayed;
+      }
+
+      let peek: ChainSendPeek;
+      try {
+        peek = await this.chain.peekSend(durableKey);
+      } catch (err) {
+        throw new RailOutcomeUnknownError(err);
+      }
+
+      if (peek.state === 'sent') {
+        if ((peek.amount !== null && peek.amount !== amount) || (peek.assetId !== null && opts?.assetId && peek.assetId !== opts.assetId)) {
+          throw new RailOutcomeUnknownError(new Error(`Journalled refund send for ${durableKey} does not match request`));
+        }
+        let depth: SendDepth;
+        try {
+          depth = await this.chain.sendDepth(durableKey);
+        } catch (err) {
+          throw new RailOutcomeUnknownError(err);
+        }
+        if (typeof depth !== 'number' || depth < this.minConfirmations) {
+          throw new RailOutcomeUnknownError(new Error(`Journalled refund send ${peek.txHash} is not yet final`));
+        }
+        const already = this.refunded.get(ref) ?? 0n;
+        const refundedTotal = already + amount;
+        this.refunded.set(ref, refundedTotal);
+        const ok: RailResult = {
+          ok: true,
+          railRef: ref,
+          status: 'refunded',
+          amount,
+          assetId: peek.assetId ?? opts?.assetId ?? '',
+          at: this.now(),
+          raw: { txHash: peek.txHash, refundedTotal: formatAmount(refundedTotal), idempotencyKey: durableKey },
+        };
+        this.completedRefundKeys.set(durableKey, ok);
+        return ok;
+      }
+
+      if (peek.state === 'unknown') {
+        priorSigned = true;
+      }
+    }
+
+    const refuse = (failure: RailResult): RailResult => {
+      if (priorSigned) {
+        throw new RailOutcomeUnknownError(
+          new Error(`Refund ${durableKey} already has signed bytes journalled; cannot refuse with ${failure.failureCode}`),
+        );
+      }
+      return failure;
+    };
+
+    const blocked = this.blockMoney(amount, opts?.assetId ?? '', ref);
+    if (blocked) return refuse(blocked);
     this.lastContact = this.now();
 
     let paid: PaidAt | null;
@@ -445,78 +518,80 @@ export class CryptoNativeAdapter implements RailAdapter {
     } catch (err) {
       throw new RailOutcomeUnknownError(err);
     }
-    const transfer = paid?.final[0] ?? null;
+    const counted = paid ? countedUpTo(paid.final, opts?.captured) : [];
+    const transfer = counted[0] ?? null;
 
     if (!transfer) {
-      return railFailure({
-        railRef: ref,
-        amount,
-        assetId: '',
-        failureCode: 'rail.unknown_reference',
-        failureReason: `No confirmed transfer at ${ref}`,
-        at: this.now(),
-      });
+      return refuse(
+        railFailure({
+          railRef: ref,
+          amount,
+          assetId: '',
+          failureCode: 'rail.unknown_reference',
+          failureReason: `No confirmed transfer at ${ref}`,
+          at: this.now(),
+        }),
+      );
     }
 
-    const senders = new Set(paid!.final.map((t) => t.from?.trim() ?? ''));
+    const senders = new Set(counted.map((t) => t.from?.trim() ?? ''));
     const payer = transfer.from?.trim() ?? '';
     // Payer dest only — never invent an address.
     if (!payer || senders.has('')) {
-      return railFailure({
-        railRef: ref,
-        amount,
-        assetId: transfer.assetId,
-        failureCode: 'refund.destination_missing',
-        failureReason: 'On-chain refund requires the payer address — no invented dest',
-        at: this.now(),
-      });
+      return refuse(
+        railFailure({
+          railRef: ref,
+          amount,
+          assetId: transfer.assetId,
+          failureCode: 'refund.destination_missing',
+          failureReason: 'On-chain refund requires the payer address — no invented dest',
+          at: this.now(),
+        }),
+      );
     }
     if (senders.size > 1) {
       // Paid in parts from different addresses: sending it all to one of them
       // would give one payer another's money, irreversibly.
-      return railFailure({
-        railRef: ref,
-        amount,
-        assetId: transfer.assetId,
-        failureCode: 'refund.destination_ambiguous',
-        failureReason: `The payment arrived from ${senders.size} addresses; an on-chain refund has no single destination`,
-        at: this.now(),
-      });
+      return refuse(
+        railFailure({
+          railRef: ref,
+          amount,
+          assetId: transfer.assetId,
+          failureCode: 'refund.destination_ambiguous',
+          failureReason: `The payment arrived from ${senders.size} addresses; an on-chain refund has no single destination`,
+          at: this.now(),
+        }),
+      );
     }
 
     if (amount <= 0n) {
-      return railFailure({
-        railRef: ref,
-        amount,
-        assetId: transfer.assetId,
-        failureCode: 'refund.invalid_amount',
-        failureReason: 'Refund amount must be positive',
-        at: this.now(),
-      });
-    }
-
-    // A replay of a durable refund id answers with the first result. It must
-    // come before the refundable check: a full refund already shrank
-    // `refundable` to zero, so the replay would otherwise read as a failure for
-    // a refund that was sent.
-    const durableId = opts?.refundId?.trim();
-    if (durableId) {
-      const replayed = this.completedRefundKeys.get(`pay.refund:${ref}:${durableId}`);
-      if (replayed) return replayed;
+      return refuse(
+        railFailure({
+          railRef: ref,
+          amount,
+          assetId: transfer.assetId,
+          failureCode: 'refund.invalid_amount',
+          failureReason: 'Refund amount must be positive',
+          at: this.now(),
+        }),
+      );
     }
 
     const already = this.refunded.get(ref) ?? 0n;
-    // A payment paid in parts refunds up to all of its final transfers.
-    const refundable = paid!.total - already;
+    const countedTotal = counted.reduce((sum, t) => sum + t.amount, 0n);
+    // A payment paid in parts refunds up to all of its counted final transfers.
+    const refundable = countedTotal - already;
     if (amount > refundable) {
-      return railFailure({
-        railRef: ref,
-        amount,
-        assetId: transfer.assetId,
-        failureCode: 'refund.exceeds_captured',
-        failureReason: `Refundable balance is ${formatAmount(refundable)}, requested ${formatAmount(amount)}`,
-        at: this.now(),
-      });
+      return refuse(
+        railFailure({
+          railRef: ref,
+          amount,
+          assetId: transfer.assetId,
+          failureCode: 'refund.exceeds_captured',
+          failureReason: `Refundable balance is ${formatAmount(refundable)}, requested ${formatAmount(amount)}`,
+          at: this.now(),
+        }),
+      );
     }
 
     // An on-chain refund is a new transfer back to the payer, and it is
@@ -524,10 +599,8 @@ export class CryptoNativeAdapter implements RailAdapter {
     // refundId (M226-02) so process restart reuses the same broadcast key via
     // BroadcastStore. Process-local sequence is fallback for conformance /
     // direct adapter calls that do not pass an id.
-    const refundId = opts?.refundId?.trim();
-    const usedSequenceFallback = !refundId;
-    const sequencePart = refundId && refundId.length > 0 ? refundId : String(++this.refundSequence);
-    const idempotencyKey = `pay.refund:${ref}:${sequencePart}`;
+    const usedSequenceFallback = !durableKey;
+    const idempotencyKey = durableKey ?? this.refundIdempotencyKey(ref, String(++this.refundSequence));
 
     const prior = this.completedRefundKeys.get(idempotencyKey);
     if (prior) return prior;
@@ -561,7 +634,7 @@ export class CryptoNativeAdapter implements RailAdapter {
       // paid the payer, so it is uncertainty, never a refusal: the core keeps
       // the refund in flight rather than crediting the merchant back. Same rule
       // as `payout`.
-      if (err instanceof ChainNotConfiguredError) {
+      if (err instanceof ChainNotConfiguredError && !priorSigned) {
         if (usedSequenceFallback) this.refundSequence--;
         return railFailure({
           railRef: ref,

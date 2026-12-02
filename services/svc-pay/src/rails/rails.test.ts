@@ -241,10 +241,32 @@ describe('crypto-native — finality is the whole rail', () => {
     localChain.creditAnother({ address, assetId: 'USDT', amount: amt('60'), from: '0xalice', confirmations: 12, txHash: '0x60' });
     localChain.creditAnother({ address, assetId: 'USDT', amount: amt('40'), from: '0xbob', confirmations: 12, txHash: '0x40' });
     const auth = await adapter.authorize(intent());
-    await adapter.capture(auth.railRef);
+    await adapter.capture(auth.railRef, { authorized: auth.amount });
 
-    expect((await adapter.refund(auth.railRef, amt('10'))).failureCode).toBe('refund.destination_ambiguous');
+    expect((await adapter.refund(auth.railRef, amt('10'), { captured: auth.amount })).failureCode).toBe('refund.destination_ambiguous');
     expect(localChain.outboundTransfers()).toHaveLength(0);
+  });
+
+  it('ignores later dust from a second address when counted transfers all came from one payer (#12416)', async () => {
+    const address = await localChain.acceptanceAddress('p-fin-1', 'USDT');
+    localChain.creditAnother({ address, assetId: 'USDT', amount: amt('60'), from: '0xbuyer', confirmations: 12, txHash: '0x60' });
+    localChain.creditAnother({ address, assetId: 'USDT', amount: amt('40'), from: '0xbuyer', confirmations: 12, txHash: '0x40' });
+    const auth = await adapter.authorize(intent());
+    await adapter.capture(auth.railRef, { authorized: auth.amount });
+
+    localChain.creditAnother({
+      address,
+      assetId: 'USDT',
+      amount: amt('0.000001'),
+      from: '0xstranger',
+      confirmations: 12,
+      txHash: '0xdust',
+    });
+
+    const refunded = await adapter.refund(auth.railRef, amt('100'), { refundId: 'rf-dust', captured: auth.amount });
+    expect(refunded.ok).toBe(true);
+    expect(localChain.outboundTransfers()).toHaveLength(1);
+    expect(localChain.outboundTransfers()[0]).toMatchObject({ to: '0xbuyer', assetId: 'USDT', amount: amt('100') });
   });
 
   it('fails when the payer sent the wrong token to the right address', async () => {
