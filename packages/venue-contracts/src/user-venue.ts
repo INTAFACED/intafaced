@@ -1934,6 +1934,12 @@ export interface VenueBookLevel {
  * first, each level the total resting at that price. What a ticket shows as a venue's price and depth before an order
  * is entered (J-derivatives-28 #1). An empty side is an empty list, never an invented level.
  */
+/** What a `watchBook` caller hears. */
+export interface VenueBookListener {
+  readonly onBook: (book: AsOf<VenueBook>) => void;
+  readonly onRefusal: (refusal: VenueRefusal) => void;
+}
+
 export interface VenueBook {
   readonly symbol: string;
   readonly bids: readonly VenueBookLevel[];
@@ -2265,6 +2271,13 @@ export interface UserVenue {
    * list and `venue_down` when down.
    */
   book(symbol: string, depth: number): Promise<AsOf<VenueBook>>;
+
+  /**
+   * The same book pushed as it moves: `listener` hears the book now, then each change, until the returned stop
+   * is called. A refusal while watching (the venue down, the market gone) is told to `onRefusal`, and the watch keeps
+   * going: the next book heard means it is back. A venue with no push leaves this out, and a reader says it is not offered.
+   */
+  watchBook?(symbol: string, depth: number, listener: VenueBookListener): () => void;
 
   /**
    * What `intent` would lock and cost on `account` now, from the same rules

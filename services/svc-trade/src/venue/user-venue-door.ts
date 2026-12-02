@@ -46,6 +46,9 @@ import {
   type VenuePerpetualPrice,
   type VenueIntent,
   type VenueRefusal,
+  type VenueBook,
+  type AsOf,
+  type VenueBookListener,
   type VenueSignature,
   type VenueSigner,
   type VenueSubmitOutcome,
@@ -270,8 +273,17 @@ const BUSINESS_KEY_RE = /^[a-z][a-z0-9.-]*:.+$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 
+/** One venue book watch and everyone reading it (`watchPublicBook`). */
+interface BookWatch {
+  stop: () => void;
+  readonly listeners: Set<VenueBookListener>;
+  last: { readonly book: AsOf<VenueBook> } | { readonly refusal: VenueRefusal } | null;
+}
+
 export type UserVenueDoorCode =
   | 'trade.user_venue_off'
+  /** The venue sends its book only when read, so no reader can be pushed it. Not `not_offered`: it has a book. */
+  | 'trade.venue_book_not_pushed'
   | 'trade.paid_signatures_spent'
   | 'trade.paid_signature_ceiling_unset'
   | 'trade.paid_signatures_unavailable'
@@ -1715,6 +1727,60 @@ export class UserVenueDoor {
     const { venue, symbol } = await this.resolveListedSymbol(rawSymbol);
     if (!venue.book) throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no book' });
     return { ...(await venue.book(symbol, depth)), test: isTestVenue(venue.venue) };
+  }
+
+  /** One venue book watch per market and depth, shared by every stream reader of it. */
+  private readonly bookWatches = new Map<string, BookWatch>();
+
+  /**
+   * The public depth book pushed as it moves: what `publicBook` answers, now and on each change, with no reader
+   * polling. Refuses as `publicBook` does before anything is heard (an unlisted market, `not_offered` for a venue with no
+   * push). Every reader of one market and depth shares one watch on the venue; it stops when the last one leaves.
+   */
+  async watchPublicBook(
+    rawSymbol: string,
+    depth: number,
+    listener: { readonly onBook: (book: AsOf<VenueBook> & { test: boolean }) => void; readonly onRefusal: (r: VenueRefusal) => void },
+  ): Promise<() => void> {
+    const { venue, symbol } = await this.resolveListedSymbol(rawSymbol);
+    if (!venue.book) throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no book' });
+    if (!venue.watchBook)
+      throw new UserVenueDoorError(
+        `${venue.venue.displayName} publishes its book only when read, not as it moves`,
+        'trade.venue_book_not_pushed',
+        501,
+      );
+    const test = isTestVenue(venue.venue);
+    const own: VenueBookListener = { onBook: (book) => listener.onBook({ ...book, test }), onRefusal: listener.onRefusal };
+    const key = `${venue.venue.id}:${symbol}:${depth}`;
+    let watch = this.bookWatches.get(key);
+    if (!watch) {
+      const listeners = new Set<VenueBookListener>();
+      const fresh: BookWatch = { stop: () => {}, listeners, last: null };
+      this.bookWatches.set(key, fresh);
+      fresh.stop = venue.watchBook(symbol, depth, {
+        onBook: (book) => {
+          fresh.last = { book };
+          for (const l of listeners) l.onBook(book);
+        },
+        onRefusal: (refusal) => {
+          fresh.last = { refusal };
+          for (const l of listeners) l.onRefusal(refusal);
+        },
+      });
+      watch = fresh;
+    } else if (watch.last) {
+      if ('book' in watch.last) own.onBook(watch.last.book);
+      else own.onRefusal(watch.last.refusal);
+    }
+    watch.listeners.add(own);
+    const held = watch;
+    return () => {
+      held.listeners.delete(own);
+      if (held.listeners.size > 0 || this.bookWatches.get(key) !== held) return;
+      this.bookWatches.delete(key);
+      held.stop();
+    };
   }
 
   /**

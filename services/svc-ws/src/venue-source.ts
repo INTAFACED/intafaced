@@ -68,6 +68,25 @@ function parseVenueLevels(raw: unknown, side: string, marketId: string): WireLev
   });
 }
 
+/**
+ * One answer of svc-trade's public book (`/api/v1/venue/public-book`, or one event of its `/stream`) as a depth snapshot.
+ * Throws `DepthNoBookError` with no book, `DepthSourceError` when it carries no sequence or a level is not decimal strings.
+ */
+export function venueDepthSnapshot(marketId: string, body: Record<string, unknown>): DepthSnapshot {
+  const val = objOf(body.value);
+  if (!val) throw new DepthNoBookError(marketId);
+  if (typeof val.sequence !== 'number' || !Number.isInteger(val.sequence)) {
+    throw new DepthSourceError(`${marketId}: venue depth carries no integer sequence`, null);
+  }
+  return {
+    type: 'snapshot',
+    marketId,
+    sequence: val.sequence,
+    bids: parseVenueLevels(val.bids, 'bids', marketId),
+    asks: parseVenueLevels(val.asks, 'asks', marketId),
+  };
+}
+
 /** Lists every listed venue market symbol when the venue door is on; empty when the door is off. */
 export class VenueMarketRegistry implements MarketRegistry {
   constructor(private readonly options: VenueFeedOptions) {}
@@ -105,18 +124,7 @@ export class VenueOrEngineDepthSource implements DepthSource {
     if (res.kind === 'door_off' || res.kind === 'not_offered') {
       return this.engine.snapshot(marketId, limit);
     }
-    const val = objOf(res.body.value);
-    if (!val) throw new DepthNoBookError(marketId);
-    if (typeof val.sequence !== 'number' || !Number.isInteger(val.sequence)) {
-      throw new DepthSourceError(`${marketId}: venue depth carries no integer sequence`, null);
-    }
-    return {
-      type: 'snapshot',
-      marketId,
-      sequence: val.sequence,
-      bids: parseVenueLevels(val.bids, 'bids', marketId),
-      asks: parseVenueLevels(val.asks, 'asks', marketId),
-    };
+    return venueDepthSnapshot(marketId, res.body);
   }
 
   l3Queue(marketId: string, limit: number): Promise<NativeL3Queue> {

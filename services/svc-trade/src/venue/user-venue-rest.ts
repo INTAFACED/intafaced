@@ -98,6 +98,8 @@ import {
 } from '@intafaced/venue-contracts';
 import { toCcxtError } from '../ccxt-errors.js';
 import { privateRead, privateWrite, publicRead } from '../route-inventory.js';
+import { SERVER_EVENT_KEEPALIVE, serverEventText } from '@intafaced/contracts/push-stream';
+
 import { refuseRetailPriceImprovement } from '../spot/rpi.js';
 import { UserVenueDoor, UserVenueDoorError, orderKeyOfIdempotencyKey } from './user-venue-door.js';
 import type { UserVenueRouter } from './venue-router.js';
@@ -108,9 +110,12 @@ import { presentConversion, presentConvertQuote, presentPairs, type ConvertSigne
 import { StatementError } from '../statements/statement-export.js';
 import type { VenueStatements } from './venue-statements.js';
 import type { VenueAdlAcks } from './venue-adl-acks.js';
-import type { UserVenueAccount } from '@intafaced/venue-contracts';
+import type { UserVenueAccount, VenueRefusal } from '@intafaced/venue-contracts';
 import type { LoggedBuilderFee } from '../builder-fee/builder-fee-store.js';
 import { tradeTier } from '@intafaced/auth';
+
+/** How often an open book stream sends a keepalive while its book does not move. */
+const BOOK_STREAM_KEEPALIVE_MS = 15_000;
 
 export interface UserVenueRestDeps {
   requirePrincipal: (req: FastifyRequest, reply: FastifyReply) => Principal | null;
@@ -248,6 +253,51 @@ export function venueRefusalReply(reply: FastifyReply, err: unknown) {
   const shared = toCcxtError(err);
   if (shared) return reply.code(shared.status).send(shared.body);
   throw err;
+}
+
+/**
+ * `GET /api/v1/venue/public-book/stream`: the public book pushed as it moves, as server-sent events. Each `data:` is
+ * what public-book answers, and an `event: refusal` names the venue's refusal while watching; svc-ws reads it, so no
+ * reader polls the book on a timer. A refusal before the stream opens (the door off, an unlisted market, a venue with no
+ * push) answers as public-book does. Events heard before the headers go are sent first, in order.
+ */
+async function streamPublicBook(
+  reply: FastifyReply,
+  watch: (listener: {
+    readonly onBook: (book: unknown) => void;
+    readonly onRefusal: (refusal: VenueRefusal) => void;
+  }) => Promise<() => void>,
+) {
+  const queued: string[] = [];
+  let live = false;
+  const send = (text: string) => {
+    if (live) reply.raw.write(text);
+    else queued.push(text);
+  };
+  let stop: () => void;
+  try {
+    stop = await watch({
+      onBook: (book) => send(serverEventText(JSON.stringify(encodeVenueWire(book)))),
+      onRefusal: (refusal) => send(serverEventText(JSON.stringify(refusal), 'refusal')),
+    });
+  } catch (error) {
+    return venueRefusalReply(reply, error);
+  }
+  const readerLeftWhileWatchOpened = reply.raw.destroyed || reply.request.raw.socket.destroyed;
+  if (readerLeftWhileWatchOpened) {
+    stop();
+    return;
+  }
+  reply.hijack();
+  reply.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+  for (const text of queued) reply.raw.write(text);
+  live = true;
+  const keepalive = setInterval(() => reply.raw.write(SERVER_EVENT_KEEPALIVE), BOOK_STREAM_KEEPALIVE_MS);
+  keepalive.unref();
+  reply.raw.once('close', () => {
+    clearInterval(keepalive);
+    stop();
+  });
 }
 
 export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRouter | null, deps: UserVenueRestDeps): void {
@@ -540,6 +590,18 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
   app.get<{ Querystring: MarketQuery & { depth?: string } }>('/api/v1/venue/public-book', publicRead, async (req, reply) => {
     return answer(reply, async (d) => d.publicBook(symbolOf(req.query.symbol), whole(req.query.depth, 'depth', 50, 20)), req.query.venueId);
   });
+  app.get<{ Querystring: MarketQuery & { depth?: string } }>('/api/v1/venue/public-book/stream', publicRead, async (req, reply) =>
+    streamPublicBook(reply, async (listener) => {
+      if (!router)
+        throw new UserVenueDoorError(
+          'the user-venue door is off on this deployment (TRADE_USER_VENUE_URL unset)',
+          'trade.user_venue_off',
+          404,
+        );
+      const d = await router.door(req.query.venueId);
+      return d.watchPublicBook(symbolOf(req.query.symbol), whole(req.query.depth, 'depth', 50, 20), listener);
+    }),
+  );
   app.get<{ Querystring: Query }>('/api/v1/venue/tickers', publicRead, async (req, reply) => {
     return answer(reply, async (d) => d.publicTickers(), req.query.venueId);
   });
