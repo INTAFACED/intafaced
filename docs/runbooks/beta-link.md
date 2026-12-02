@@ -139,7 +139,7 @@ request approved through the stack's two-person TEST door, and once it holds Ful
 ledger, once per account (a fixed ledger reference) and for at most 3 accounts per person
 (`~/.intafaced/beta/granted.json`; the agents' own invite, whose walks each sign up anew, is not capped, #11104). The same 1000 TEST USDT is kept in that account's TEST partner account, where the
 launch model holds a person's money and which Home and Money read (#10632); every pass puts it back after an svc-bank
-restart, as that person, while they are signed in, and the beta starts svc-ops with `LOCAL_STACK_VALUATION_PRICES=test`
+restart through svc-bank's signed loopback tool door (#12422, #12441), whether or not they are signed in, and the beta starts svc-ops with `LOCAL_STACK_VALUATION_PRICES=test`
 (the ops profile's labelled TEST price list, `USDC=1,USDT=1`) so Home and Money value that holding with a TEST total.
 Once such an account has made its own embedded wallet (`/wallet/embedded`), the same pass sends 25 TEST USDC to that
 wallet on Hyperliquid's TEST network, for the futures desk (`tooling/beta/beta-testnet.mjs`, #10842): it reads the
