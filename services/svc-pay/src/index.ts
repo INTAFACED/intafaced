@@ -1395,6 +1395,28 @@ const announceOwedCredits = () =>
 void announceOwedCredits();
 const creditAnnouncements = setInterval(() => void announceOwedCredits(), 60_000);
 creditAnnouncements.unref();
+// Affiliate accruals owed from posted merchant settlements whose fast-path call to identity failed (5xx, timeout, outage).
+let affiliateAccrualSweepRunning = false;
+const runAffiliateAccrualSweep = async () => {
+  if (affiliateAccrualSweepRunning) return;
+  affiliateAccrualSweepRunning = true;
+  try {
+    const pass = await pay.sweepAffiliateAccruals(100);
+    for (const failure of pass.failures) {
+      app.log.warn(
+        { settlementId: failure.settlementId, feeEventId: failure.feeEventId, error: failure.error },
+        'pay affiliate accrual retry failed; retry next tick',
+      );
+    }
+  } catch (err: unknown) {
+    app.log.warn({ err: err instanceof Error ? err.message : String(err) }, 'pay affiliate accrual sweep failed');
+  } finally {
+    affiliateAccrualSweepRunning = false;
+  }
+};
+void runAffiliateAccrualSweep();
+const affiliateAccrualSweep = setInterval(() => void runAffiliateAccrualSweep(), 60_000);
+affiliateAccrualSweep.unref();
 // W-deposit-07: a counterparty wait on a deposit held for the travel rule that ran out is recorded, with or without the chain
 // watcher. The deposit stays held: a timer never releases it.
 const travelRuleWaits = setInterval(
@@ -1457,6 +1479,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       clearInterval(lateFillSweep);
       clearInterval(holdSweep);
       clearInterval(creditAnnouncements);
+      clearInterval(affiliateAccrualSweep);
       clearInterval(travelRuleWaits);
       payoutReconciler?.stop();
       withdrawAdvanceWorker?.stop();

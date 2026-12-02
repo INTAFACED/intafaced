@@ -1309,7 +1309,6 @@ export type PayServiceInternal = { [K in keyof PayService]: PayService[K] } & {
   markDisputedIfLive: PayService['markDisputedIfLive'];
   markFailed: PayService['markFailed'];
   notifyPayAffiliateAccrue: PayService['notifyPayAffiliateAccrue'];
-  notifyPayAffiliatePayout: PayService['notifyPayAffiliatePayout'];
   notifyPaymentEvent: PayService['notifyPaymentEvent'];
   now: PayService['now'];
   paymentFactsFor: PayService['paymentFactsFor'];
@@ -2969,8 +2968,8 @@ export class PayService {
     return settlement.notifyPayAffiliateAccrue(this.internal, posted, merchantUserId);
   }
 
-  private async notifyPayAffiliatePayout(posted: SettlementRecord, merchantUserId: string): Promise<void> {
-    return settlement.notifyPayAffiliatePayout(this.internal, posted, merchantUserId);
+  async sweepAffiliateAccruals(limit?: number): Promise<settlement.PayAffiliateAccrualSweepResult> {
+    return settlement.sweepAffiliateAccruals(this.internal, limit);
   }
 
   private async prepareSettlement(input: {

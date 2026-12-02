@@ -1,6 +1,6 @@
 import { payLedgerOver } from './ledger-client.js';
 import { truncatePayForTest } from './payment-events-test-reset.js';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPostgres } from '@intafaced/db/test-postgres';
@@ -127,7 +127,11 @@ const migrations = [
   '20261024233504_pay_checkout_methods.sql',
   // Every payment says whose custody its money is in, and the business's own receiving wallet (J-merchant-04).
   '20261114093115_pay_merchant_own_wallet_acceptance.sql',
-].map((f) => readFileSync(join(here, '..', 'drizzle', f), 'utf8'));
+  // Durable affiliate commission accrual outbox for posted settlements (#12414).
+  '20261202102441_pay_affiliate_accruals.sql',
+]
+  .filter((f) => existsSync(join(here, '..', 'drizzle', f)))
+  .map((f) => readFileSync(join(here, '..', 'drizzle', f), 'utf8'));
 
 const SECRET = 'svc-pay-test-secret-at-least-32-characters';
 const MERCHANT_USER = '11111111-1111-4111-8111-111111111111';
