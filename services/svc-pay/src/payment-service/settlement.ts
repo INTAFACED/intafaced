@@ -286,7 +286,7 @@ export async function postPendingSettlement(
         await tx`
           INSERT INTO pay.affiliate_accruals (fee_event_id, settlement_id, user_id, fee_amount, fee_asset)
           VALUES (${leg.feeEventId}, ${row.id}, ${leg.userId}, ${formatAmount(leg.feeAmount)}::numeric, ${leg.feeAsset})
-          ON CONFLICT (fee_event_id) DO NOTHING
+          ON CONFLICT DO NOTHING
         `;
       }
 

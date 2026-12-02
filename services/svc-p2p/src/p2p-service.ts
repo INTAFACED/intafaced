@@ -5667,7 +5667,7 @@ export class P2pService {
       await this.sql`
         INSERT INTO p2p.affiliate_accruals (fee_event_id, trade_id, user_id, fee_amount, fee_asset)
         VALUES (${leg.feeEventId}, ${trade.id}, ${leg.userId}, ${formatAmount(leg.feeAmount)}::numeric, ${leg.feeAsset})
-        ON CONFLICT (fee_event_id) DO NOTHING
+        ON CONFLICT DO NOTHING
       `;
       const rows = z
         .object({
