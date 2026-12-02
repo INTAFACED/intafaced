@@ -24,4 +24,4 @@ export {
   type VenueTickersRead,
 } from './venue-market-states';
 export { useVenueDays, venueDaysSource, type VenueDay } from './venue-day';
-export { listedCount, pickSource, useMarketCatalogue, venueSpotMarkets, type MarketCatalogue } from './market-catalogue';
+export { everyMarket, listedCount, pickSource, useMarketCatalogue, venueSpotMarkets, type MarketCatalogue } from './market-catalogue';
