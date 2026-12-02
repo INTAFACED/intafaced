@@ -226,9 +226,9 @@ describe('POST /internal/futures/funding-rate', () => {
    */
   it('a period id the funding door would refuse is refused at publish, and nothing is published', async () => {
     const published: FundingRateEntry[] = [];
-    const { app } = await build((e) => published.push(e));
+    const { app, approvals } = await build((e) => published.push(e));
     for (const periodId of ['m1:November close', 'm1:Nov\tclose', `m1:${'p'.repeat(108)}`]) {
-      const res = await app.inject({ method: 'POST', url: PATH, ...signed({ marketId: 'm1', rate: '0.0001', periodId }) });
+      const { second: res } = await withBoundApproval(app, approvals, { marketId: 'm1', rate: '0.0001', periodId });
       expect(res.statusCode, periodId).toBe(400);
       expect(res.json()).toMatchObject({ error: 'trade.funding_rate_publish_invalid' });
       expect(res.json().message).toMatch(/funding door/);
