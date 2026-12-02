@@ -81,6 +81,10 @@ import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketCon
  *                                                         `refuseClose` {symbol,reason} refuses every reduce-only order
  *                                                         on that market definitely, in the reason's words, applying
  *                                                         nothing (null: takes them again; J-derivatives-33 #4)
+ *        /test/requests {owner?}                          count of non-`/test/` requests the TEST venue received (whole
+ *                                                         venue, or one owner), with `writes` (`/preview`, `/prepare`,
+ *                                                         `/submit`) separated from reads; counts rejected and malformed
+ *                                                         sends too
  *        /test/settle-withdrawals [{account,nonce}]: every pending withdrawal (or only that one) is done
  *        /test/set-mark {symbol,price}   the mark moves; a trigger order it crosses fires
  *        /test/set-index {symbol,price}                   a perpetual's TEST index (oracle) price, as the venue publishes it
@@ -489,6 +493,50 @@ export interface AccountSwitches {
 
 const ACCOUNT_SWITCHES = new WeakMap<TestVenueSimulator, Map<string, AccountSwitches>>();
 
+const VENUE_WRITE_PATHS: ReadonlySet<string> = new Set(['/preview', '/prepare', '/submit']);
+
+interface VenueRequestCounts {
+  readonly byPath: Map<string, number>;
+  readonly byOwner: Map<string, Map<string, number>>;
+}
+
+const REQUEST_COUNTS = new WeakMap<TestVenueSimulator, VenueRequestCounts>();
+
+function requestCountsOf(sim: TestVenueSimulator): VenueRequestCounts {
+  let counts = REQUEST_COUNTS.get(sim);
+  if (!counts) {
+    counts = { byPath: new Map(), byOwner: new Map() };
+    REQUEST_COUNTS.set(sim, counts);
+  }
+  return counts;
+}
+
+function recordRequest(sim: TestVenueSimulator, path: string, owner: string | null): void {
+  const counts = requestCountsOf(sim);
+  if (owner === null) {
+    counts.byPath.set(path, (counts.byPath.get(path) ?? 0) + 1);
+    return;
+  }
+  let own = counts.byOwner.get(owner);
+  if (!own) {
+    own = new Map();
+    counts.byOwner.set(owner, own);
+  }
+  own.set(path, (own.get(path) ?? 0) + 1);
+}
+
+function summarizeRequests(map: ReadonlyMap<string, number>): { count: number; writes: number; byPath: Record<string, number> } {
+  let count = 0;
+  let writes = 0;
+  const byPath: Record<string, number> = {};
+  for (const [path, n] of map) {
+    byPath[path] = n;
+    count += n;
+    if (VENUE_WRITE_PATHS.has(path)) writes += n;
+  }
+  return { count, writes, byPath };
+}
+
 function switchesOf(sim: TestVenueSimulator, owner: string): AccountSwitches | null {
   return ACCOUNT_SWITCHES.get(sim)?.get(owner.toLowerCase()) ?? null;
 }
@@ -589,6 +637,7 @@ export async function answerTestVenue(
   rawBody: string,
   deposit: UserVenueDepositRoute | null = null,
 ): Promise<Answer> {
+  if (!path.startsWith('/test/')) recordRequest(sim, path, null);
   if (method === 'GET' && path === '/health') return [200, { ok: true, label: 'TEST', venue: sim.venue.id, chainId: sim.chainId }];
   if (method === 'GET' && path === '/venue') return [200, { label: 'TEST', venue: sim.venue, chainId: sim.chainId, deposit }];
   if (method !== 'POST') return [405, { error: 'POST only' }];
@@ -607,6 +656,7 @@ export async function answerTestVenue(
       : path === '/builder-account-mode' && typeof body.builder === 'string'
         ? body.builder.toLowerCase()
         : ownerOf(body);
+    if (owner) recordRequest(sim, path, owner);
     const mine = owner ? switchesOf(sim, owner) : null;
     if (mine?.down) {
       throw new VenueRefusalError({
@@ -970,6 +1020,15 @@ async function route(
     }
     case '/test/account-switches':
       return { ...setAccountSwitches(sim, body), label: 'TEST' };
+    case '/test/requests': {
+      const counts = requestCountsOf(sim);
+      if (body.owner !== undefined) {
+        const owner = str(body, 'owner').toLowerCase();
+        if (!/^0x[0-9a-f]{40}$/.test(owner)) throw new VenueWireError('owner must be a 0x address');
+        return { owner, ...summarizeRequests(counts.byOwner.get(owner) ?? new Map()), label: 'TEST' };
+      }
+      return { ...summarizeRequests(counts.byPath), label: 'TEST' };
+    }
     case '/test/builder-claim':
       return { claims: sim.claimBuilderFees(str(body, 'builder')), label: 'TEST' };
     case '/test/settle-withdrawals':
