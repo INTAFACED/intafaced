@@ -5,6 +5,7 @@
  * function here, which passes itself as `svc`.
  */
 import { transaction, type Queryable } from '@intafaced/db';
+import { z } from 'zod';
 import { formatAmount, parseAmount, sub, type Amount, classifyPostOutcome, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
 import { appendOrderEvent, parentIdFromClientOrder } from '../../orders/order-events.js';
 import { FeeScheduleError, REGULAR_FEE_TIER, fundedMakerRebateBps, makerRebateBpsFor, type OwnerFeeSchedule } from '../fee-schedule.js';
@@ -447,41 +448,62 @@ async function finalizeOrder(params: FinalizeOrderParams): Promise<boolean> {
   return false;
 }
 
+const DbClockRow = z.object({ at: z.string() });
+const WaitRow = z.object({ wait: z.string() });
+
+/** Current database clock as a lossless Postgres timestamptz literal. */
+export async function dbNowText(sql: Queryable): Promise<string | null> {
+  const rows = DbClockRow.array().parse(await sql`SELECT now()::text AS at`);
+  return rows[0]?.at ?? null;
+}
+
 /**
  * Seconds still to wait before an absent `order.hold` key on this
  * `hold_unknown` row can no longer be in flight. 0 means a delete or cancel
- * is allowed. Read on the database clock. Does not write `updated_at`.
+ * is allowed. Read on the database clock (or against `asOf`, captured before
+ * the ledger read). Does not write `updated_at`.
  */
-export async function holdUnknownWaitSeconds(svc: TradeServiceInternal, orderId: string): Promise<number> {
-  const rows = await svc.sql<Array<{ wait: string }>>`
-    SELECT GREATEST(0, CEIL(${POST_IN_FLIGHT_BOUND_SECONDS}::numeric - EXTRACT(EPOCH FROM (now() - updated_at))))::text AS wait
-      FROM trade.orders WHERE id = ${orderId} AND status = 'hold_unknown'
-  `;
+export async function holdUnknownWaitSeconds(svc: TradeServiceInternal, orderId: string, asOf?: string): Promise<number> {
+  const rows = WaitRow.array().parse(
+    asOf
+      ? await svc.sql`
+          SELECT GREATEST(
+            0,
+            CEIL(${POST_IN_FLIGHT_BOUND_SECONDS}::numeric - EXTRACT(EPOCH FROM (${asOf}::timestamptz - updated_at)))
+          )::text AS wait
+            FROM trade.orders WHERE id = ${orderId} AND status = 'hold_unknown'
+        `
+      : await svc.sql`
+          SELECT GREATEST(0, CEIL(${POST_IN_FLIGHT_BOUND_SECONDS}::numeric - EXTRACT(EPOCH FROM (now() - updated_at))))::text AS wait
+            FROM trade.orders WHERE id = ${orderId} AND status = 'hold_unknown'
+        `,
+  );
   return Number(rows[0]?.wait ?? 0);
 }
 
 /**
- * Absent-hold delete, only if the row is still past the in-flight bound.
- * Zero means a re-post touched `updated_at` after the wait read.
+ * Absent-hold delete, only if the row was already past the in-flight bound
+ * before the ledger read began (`readStartedAt`). Zero means the absent read
+ * was taken inside the bound or a re-post touched `updated_at`.
  */
-export async function deleteAbsentHoldUnknownPastBound(svc: TradeServiceInternal, orderId: string): Promise<number> {
+export async function deleteAbsentHoldUnknownPastBound(svc: TradeServiceInternal, orderId: string, readStartedAt: string): Promise<number> {
   const deleted = await svc.sql<Array<{ id: string }>>`
     DELETE FROM trade.orders
      WHERE id = ${orderId}
        AND status = 'hold_unknown'
-       AND updated_at <= now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})
+       AND updated_at <= ${readStartedAt}::timestamptz - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})
     RETURNING id
   `;
   return deleted.length;
 }
 
-/** Absent-hold cancel, with the same bound predicate as the delete. */
-export async function cancelAbsentHoldUnknownPastBound(svc: TradeServiceInternal, orderId: string): Promise<number> {
+/** Absent-hold cancel, with the same read-time bound predicate as the delete. */
+export async function cancelAbsentHoldUnknownPastBound(svc: TradeServiceInternal, orderId: string, readStartedAt: string): Promise<number> {
   const cancelled = await svc.sql<Array<{ id: string }>>`
     UPDATE trade.orders SET status = 'cancelled', updated_at = now()
      WHERE id = ${orderId}
        AND status = 'hold_unknown'
-       AND updated_at <= now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})
+       AND updated_at <= ${readStartedAt}::timestamptz - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})
     RETURNING id
   `;
   return cancelled.length;
@@ -666,13 +688,18 @@ export function noteHoldUnknown(svc: TradeServiceInternal, alert: HoldUnknownAle
   }
 }
 
-/** `null` from getTxByKey means the hold was not booked. A throw means we still do not know. */
+/**
+ * `null` from getTxByKey means the hold was not booked at `readStartedAt`,
+ * captured on the database clock before the read. A throw means we still do not know.
+ */
 export async function readHoldByKey(svc: TradeServiceInternal, orderId: string): Promise<HoldRead> {
   try {
+    const readStartedAt = await dbNowText(svc.sql);
+    if (!readStartedAt) return { status: 'unknown' };
     const tx = await svc.ledger.getTxByKey(orderHoldIdempotencyKey(orderId));
-    return tx ? 'present' : 'absent';
+    return tx ? { status: 'present' } : { status: 'absent', readStartedAt };
   } catch {
-    return 'unknown';
+    return { status: 'unknown' };
   }
 }
 
@@ -724,7 +751,7 @@ export async function openAndSubmit(
  */
 export async function resumeHoldUnknown(svc: TradeServiceInternal, order: OrderRecord, source: 'retry' | 'sweep'): Promise<OrderRecord> {
   const read = await svc.readHoldByKey(order.id);
-  if (read === 'unknown') {
+  if (read.status === 'unknown') {
     svc.noteHoldUnknown({
       orderId: order.id,
       resolution: 'still_unknown',
@@ -732,8 +759,8 @@ export async function resumeHoldUnknown(svc: TradeServiceInternal, order: OrderR
     });
     throw new TradeError(`order ${order.id} hold outcome is still unknown`, 'trade.hold_unknown');
   }
-  if (read === 'absent') {
-    const wait = await svc.holdUnknownWaitSeconds(order.id);
+  if (read.status === 'absent') {
+    const wait = await svc.holdUnknownWaitSeconds(order.id, read.readStartedAt);
     if (wait > 0) {
       if (source === 'retry') return svc.repostAbsentHold(order);
       svc.noteHoldUnknown({
@@ -746,7 +773,7 @@ export async function resumeHoldUnknown(svc: TradeServiceInternal, order: OrderR
         'trade.hold_unknown',
       );
     }
-    const deleted = await svc.deleteAbsentHoldUnknownPastBound(order.id);
+    const deleted = await svc.deleteAbsentHoldUnknownPastBound(order.id, read.readStartedAt);
     if (deleted === 0) {
       const current = await svc.findOrder(order.id);
       if (current?.status === 'hold_unknown') {
@@ -796,7 +823,7 @@ export async function sweepHoldUnknown(svc: TradeServiceInternal, limit: number)
     const order = await svc.findOrder(row.id);
     if (!order || order.status !== 'hold_unknown') continue;
     const read = await svc.readHoldByKey(order.id);
-    if (read === 'unknown') {
+    if (read.status === 'unknown') {
       stillUnknown.push(order.id);
       alert({
         orderId: order.id,
@@ -805,8 +832,8 @@ export async function sweepHoldUnknown(svc: TradeServiceInternal, limit: number)
       });
       continue;
     }
-    if (read === 'absent') {
-      const wait = await svc.holdUnknownWaitSeconds(order.id);
+    if (read.status === 'absent') {
+      const wait = await svc.holdUnknownWaitSeconds(order.id, read.readStartedAt);
       if (wait > 0) {
         stillUnknown.push(order.id);
         alert({
@@ -816,7 +843,7 @@ export async function sweepHoldUnknown(svc: TradeServiceInternal, limit: number)
         });
         continue;
       }
-      const deleted = await svc.deleteAbsentHoldUnknownPastBound(order.id);
+      const deleted = await svc.deleteAbsentHoldUnknownPastBound(order.id, read.readStartedAt);
       if (deleted > 0) {
         absent.push(order.id);
         alert({
