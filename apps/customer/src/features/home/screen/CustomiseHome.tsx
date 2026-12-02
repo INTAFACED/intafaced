@@ -36,9 +36,11 @@ export function CustomiseHome({ home, mode }: { home: HomeLayout; mode: 'simple'
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<SaveOutcome | null>(null);
   const order = orderedTiles(home.layout, mode);
+  const disabled = busy || home.loading;
 
   const store = async (next: Parameters<HomeLayout['save']>[0]) => {
     setBusy(true);
+    setOutcome(null);
     setOutcome(await home.save(next));
     setBusy(false);
   };
@@ -57,7 +59,7 @@ export function CustomiseHome({ home, mode }: { home: HomeLayout; mode: 'simple'
       {open ? (
         <Sheet open title={t('Customise Home')} onClose={close}>
           <p className="lt-hint">{t('Customise hint')}</p>
-          <ul className="lt-rows" aria-busy={busy || undefined}>
+          <ul className="lt-rows" aria-busy={disabled || undefined}>
             {order.map((id) => {
               const name = t(TILE_NAME[id]);
               const hidden = isHidden(home.layout, id);
@@ -66,7 +68,7 @@ export function CustomiseHome({ home, mode }: { home: HomeLayout; mode: 'simple'
                 <li key={id} data-tile={id} data-hidden={hidden}>
                   <Checkbox
                     checked={!hidden}
-                    disabled={busy}
+                    disabled={disabled}
                     aria-label={t('Show tile', { tile: name })}
                     onCheckedChange={(checked) => void store(withHidden(home.layout, id, !checked))}
                   >
@@ -76,7 +78,7 @@ export function CustomiseHome({ home, mode }: { home: HomeLayout; mode: 'simple'
                   <span className="lt-actions">
                     <Button
                       tone="quiet"
-                      disabled={busy || !canMove(home.layout, id, -1, mode)}
+                      disabled={disabled || !canMove(home.layout, id, -1, mode)}
                       aria-label={t('Move up', { tile: name })}
                       onClick={() => void store(moved(home.layout, id, -1, mode))}
                     >
@@ -84,7 +86,7 @@ export function CustomiseHome({ home, mode }: { home: HomeLayout; mode: 'simple'
                     </Button>
                     <Button
                       tone="quiet"
-                      disabled={busy || !canMove(home.layout, id, 1, mode)}
+                      disabled={disabled || !canMove(home.layout, id, 1, mode)}
                       aria-label={t('Move down', { tile: name })}
                       onClick={() => void store(moved(home.layout, id, 1, mode))}
                     >
@@ -103,7 +105,7 @@ export function CustomiseHome({ home, mode }: { home: HomeLayout; mode: 'simple'
             </p>
           ) : null}
           <div className="lt-actions">
-            <Button tone="secondary" disabled={busy} onClick={() => void store(null)}>
+            <Button tone="secondary" disabled={disabled} onClick={() => void store(null)}>
               {t('Reset')}
             </Button>
             <Button tone="primary" onClick={close}>

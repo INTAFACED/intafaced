@@ -35,8 +35,9 @@ changed: a merge to main is on the link within about 35 minutes. The mailbox pag
 
 **Only the launch desk runs.** The beta starts the stack with `LOCAL_STACK_PROFILE=launch-desk`
 (`tooling/scripts/local-stack-profile.mjs`): identity, edge, customer, notify, bank, ops, pay, ledger and its
-rail-statements, protocol and its TEST wallet provider, indexer, trade, ws, support, tax (Profit and loss), the TEST venue
-adapter, NATS, Postgres and the TEST chain. Every other service stays in the repo and in CI, and is off here: its health row reads `off`, and edge answers
+rail-statements, protocol and its TEST wallet provider, indexer, trade, ws, support, tax (Profit and loss), agents,
+p2p (contract escrow), the TEST venue adapter, NATS, Postgres and the TEST chain. Every other service stays in the repo
+and in CI, and is off here: its health row reads `off`, and edge answers
 its routes as not connected here (`EDGE_UPSTREAMS_OFF`), which the app says plainly. `status` names each running process
 and their count.
 

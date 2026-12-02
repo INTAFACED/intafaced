@@ -620,16 +620,26 @@ describe('the buyback IOC buy', () => {
     const orderId = stuck ? stuck.id : '';
     expect(orderId).not.toBe('');
 
+    await database().sql`
+      UPDATE trade.orders
+         SET updated_at = now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS - 1})
+       WHERE id = ${orderId}
+    `;
+
     const stallingReadLedger = new Proxy(ledger, {
       get(target, key) {
         if (key === 'getTxByKey') {
           return async (idempotencyKey: string) => {
             const first = await target.getTxByKey(idempotencyKey);
-            await database().sql`
-              UPDATE trade.orders
-                 SET updated_at = now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS + 5})
-               WHERE id = ${orderId}
-            `;
+            const deadline = Date.now() + 10_000;
+            while (Date.now() < deadline) {
+              const [row] = await database().sql<Array<{ past: boolean }>>`
+                SELECT (updated_at <= now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})) AS past
+                  FROM trade.orders WHERE id = ${orderId}
+              `;
+              if (row?.past === true) break;
+              await database().sql`SELECT pg_sleep(0.05)`;
+            }
             await target.post(recipes.buybackOrderHold({ orderId, quoteAsset: 'USDT', amount: amt('100') }));
             return first;
           };

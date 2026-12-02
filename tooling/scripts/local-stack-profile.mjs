@@ -17,6 +17,10 @@
  *   issue by the beta's reports pass (tooling/beta/beta-reports.mjs, #11218). Support calls identity, bank, trade and pay.
  * - Profit and loss (Money's menu, /money/pnl): tax, the lot book and the costs it is missing (#11940). Tax calls ledger,
  *   bank and trade.
+ * - Agents (More's Agents tile, /agents, /agents/new, /agents/:agentId; Home's Agent rail): agents, running the mock
+ *   engine with no outside vendor (#10790, #12371). Agents calls ledger, identity, support, trade, pay and bank.
+ * - Person-to-person contract escrow (Pay's P2P door, /p2p and /uc/order): p2p, running custody off so only contract
+ *   escrow is open (#10830, #12371). P2P calls ledger, identity and protocol.
  */
 export const PROFILES = Object.freeze({
   'launch-desk': Object.freeze([
@@ -35,6 +39,8 @@ export const PROFILES = Object.freeze({
     'test-wallet-provider',
     'support',
     'tax',
+    'agents',
+    'p2p',
     'customer',
   ]),
 });

@@ -17,6 +17,7 @@
 //! the form's checks, so a wrong form never spends it.
 
 pub mod balances;
+pub mod partner_recon;
 pub mod pauses;
 pub mod stops;
 pub mod transfer_reads;
@@ -24,6 +25,7 @@ pub mod transfer_reads;
 use service_kit::json::Json;
 use service_kit::money::{Amount, parse_amount};
 use service_kit::schema::Value;
+use service_kit::time::js_date;
 use service_kit::trpc::TrpcError;
 
 use crate::db::Store;
@@ -402,6 +404,24 @@ fn call(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
         }
         "ops.assetPauses" => asset_pauses(d, input),
         "ops.setAssetPause" => set_asset_pause(d, input),
+        "ops.partnerPayInRecon" => (|| {
+            let from = js_date(text(input, "from")).ok_or_else(|| {
+                refuse(
+                    "bank.validation_failed",
+                    "from is not a valid ISO timestamp",
+                )
+            })?;
+            let to = js_date(text(input, "to")).ok_or_else(|| {
+                refuse("bank.validation_failed", "to is not a valid ISO timestamp")
+            })?;
+            partner_recon::recon(
+                d.partner.partner.as_ref(),
+                d.partner.pay_in.as_ref(),
+                from,
+                to,
+                d.now,
+            )
+        })(),
         "ops.partnerStops" => partner_stops(d, input),
         "ops.setPartnerStop" => set_partner_stop(d, input),
         "ops.partnerRefusals" => partner_refusals(d, input),

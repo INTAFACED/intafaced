@@ -47,6 +47,8 @@ export type SaveOutcome = 'saved' | 'conflict' | 'refused' | 'not-saved';
 export interface HomeLayout {
   /** The account's layout, or null while nothing is stored (Home shows its shipped order). */
   layout: HomeTilesValue | null;
+  /** True while the signed-in account's layout has not finished its first read yet. */
+  loading: boolean;
   /**
    * Store `next` on the account, compare-and-set on the version read. When another device changed the layout first, the
    * newer one is read and kept, and the answer is `conflict`: this device's change is not written over it.
@@ -59,6 +61,8 @@ export function useHomeLayout(): HomeLayout {
   const { api, userId } = useSession();
   const [layout, setLayout] = useState<HomeTilesValue | null>(() => readDevice(userId));
   const [read, setRead] = useState(false);
+  const readRef = useRef(false);
+  const savingRef = useRef(false);
   const version = useRef(0);
   const shown = useRef(layout);
   shown.current = layout;
@@ -66,6 +70,7 @@ export function useHomeLayout(): HomeLayout {
   const adopt = useCallback(
     (nextVersion: number, value: HomeTilesValue | null) => {
       version.current = nextVersion;
+      readRef.current = true;
       setLayout(value);
       setRead(true);
       if (userId) writeDevice(userId, value);
@@ -91,6 +96,8 @@ export function useHomeLayout(): HomeLayout {
     setPerson(userId);
     setLayout(readDevice(userId));
     setRead(false);
+    readRef.current = false;
+    version.current = 0;
   }
   const account = useResource(
     (signal) =>
@@ -99,39 +106,57 @@ export function useHomeLayout(): HomeLayout {
         : held<never>(),
     `home-tiles:${userId}`,
   );
-  useWhenSet(account.resource.status === 'ready' ? account.resource.data : null, (data) => adopt(data.version, data.value));
+  useWhenSet(account.resource.status === 'ready' ? account.resource.data : null, (data) => {
+    if (!readRef.current && !savingRef.current) adopt(data.version, data.value);
+  });
+
+  const loading = Boolean(userId) && !read && account.resource.status !== 'failed';
 
   const save = useCallback(
     async (next: HomeTilesValue | null): Promise<SaveOutcome> => {
       if (!userId) return 'not-saved';
-      if (!read && !(await reread())) return 'not-saved';
-      const ifVersion = version.current;
       const before = shown.current;
       // Show the choice at once; the account's answer then confirms it, replaces it (conflict) or takes it back.
       setLayout(next);
-      // Reset stores the empty layout: nothing chosen, so Home shows its shipped order on every device.
-      const value = next ?? { order: [], hidden: [] };
-      const result = await callAs(
-        api,
-        IDENTITY_PREFERENCES_SET,
-        { namespace: HOME_TILES_NAMESPACE, value, ifVersion, clientRequestId: homeTilesRequestId(userId, ifVersion, value) },
-        storedSchema,
-      );
-      if (result.ok) {
-        adopt(result.data.version, result.data.value);
-        return 'saved';
-      }
-      if (isConflict(result)) {
-        if (await reread()) return 'conflict';
-        // The newer layout could not be read either: show what was there, and say nothing was saved.
+      savingRef.current = true;
+      try {
+        if (!readRef.current) {
+          const current = await callAs(api, IDENTITY_PREFERENCES_GET, { namespace: HOME_TILES_NAMESPACE }, homeTilesPreferenceSchema);
+          if (!current.ok) {
+            setLayout(before);
+            return 'not-saved';
+          }
+          version.current = current.data.version;
+          readRef.current = true;
+          setRead(true);
+        }
+        const ifVersion = version.current;
+        // Reset stores the empty layout: nothing chosen, so Home shows its shipped order on every device.
+        const value = next ?? { order: [], hidden: [] };
+        const result = await callAs(
+          api,
+          IDENTITY_PREFERENCES_SET,
+          { namespace: HOME_TILES_NAMESPACE, value, ifVersion, clientRequestId: homeTilesRequestId(userId, ifVersion, value) },
+          storedSchema,
+        );
+        if (result.ok) {
+          adopt(result.data.version, result.data.value);
+          return 'saved';
+        }
+        if (isConflict(result)) {
+          if (await reread()) return 'conflict';
+          // The newer layout could not be read either: show what was there, and say nothing was saved.
+          setLayout(before);
+          return 'not-saved';
+        }
         setLayout(before);
-        return 'not-saved';
+        return isRefused(result) ? 'refused' : 'not-saved';
+      } finally {
+        savingRef.current = false;
       }
-      setLayout(before);
-      return isRefused(result) ? 'refused' : 'not-saved';
     },
-    [api, userId, read, reread, adopt],
+    [api, userId, reread, adopt],
   );
 
-  return { layout, save };
+  return { layout, loading, save };
 }

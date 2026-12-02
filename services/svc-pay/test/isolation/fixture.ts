@@ -353,7 +353,7 @@ export async function createWorld(): Promise<World> {
   const metrics = createMetricsRuntime({ sql, pay, trees: subMerchants, rails }, { settlementAssets: ['USDT'] });
   const conversion = new ConversionService({
     sql,
-    ledger,
+    ledger: payLedgerOver(ledger),
     guards: buildPayGuards({ sql, ledger }),
     venue: unconfiguredConversionVenue(),
     registries: createRegistryReader(sql),

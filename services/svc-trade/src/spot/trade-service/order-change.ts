@@ -81,7 +81,7 @@ export async function cancelOrder(svc: TradeServiceInternal, principal: Principa
     }
     if (order.status === 'hold_unknown') {
       const read = await svc.readHoldByKey(order);
-      if (read === 'unknown') {
+      if (read.status === 'unknown') {
         svc.noteHoldUnknown({
           orderId,
           resolution: 'still_unknown',
@@ -89,8 +89,8 @@ export async function cancelOrder(svc: TradeServiceInternal, principal: Principa
         });
         throw new TradeError(`order ${orderId} hold outcome is still unknown`, 'trade.hold_unknown');
       }
-      if (read === 'absent') {
-        const wait = await svc.holdUnknownWaitSeconds(orderId);
+      if (read.status === 'absent') {
+        const wait = await svc.holdUnknownWaitSeconds(orderId, read.readStartedAt);
         if (wait > 0) {
           svc.noteHoldUnknown({
             orderId,
@@ -102,7 +102,7 @@ export async function cancelOrder(svc: TradeServiceInternal, principal: Principa
             'trade.hold_unknown',
           );
         }
-        const cancelled = await svc.cancelAbsentHoldUnknownPastBound(orderId);
+        const cancelled = await svc.cancelAbsentHoldUnknownPastBound(orderId, read.readStartedAt);
         if (cancelled === 0) {
           const current = await svc.findOrder(orderId);
           if (current?.status === 'hold_unknown') {

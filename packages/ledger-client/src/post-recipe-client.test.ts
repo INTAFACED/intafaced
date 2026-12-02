@@ -1685,3 +1685,91 @@ describe("postRecipeRequest: svc-pay's chargebacks are the registry's, key and b
       expect(grants[name]).toBeDefined();
   });
 });
+
+describe("postRecipeRequest: svc-pay's FX conversions are the registry's, key and body", () => {
+  const CONVERSION = '77777777-7777-4777-8777-777777777777';
+  const MERCHANT = '66666666-6666-4666-8666-666666666666';
+  const OWNER = '44444444-4444-4444-8444-444444444444';
+  const HOLD = {
+    conversionId: CONVERSION,
+    merchantId: MERCHANT,
+    fromAsset: 'USD',
+    amount: '100',
+  };
+  const FILL = {
+    conversionId: CONVERSION,
+    merchantId: MERCHANT,
+    merchantUserId: OWNER,
+    venueId: 'binance-spot',
+    fromAsset: 'USD',
+    toAsset: 'USDT',
+    fromAmount: '100',
+    toAmount: '99.5',
+    feeAmount: '0.3',
+    spreadAmount: '0.2',
+  };
+  const fillAmounts = {
+    fromAmount: parseAmount('100'),
+    toAmount: parseAmount('99.5'),
+    feeAmount: parseAmount('0.3'),
+    spreadAmount: parseAmount('0.2'),
+  };
+
+  it('the hold, release, fill, reverse and late fill are exactly the registry recipes, under their keys', () => {
+    expect(postRecipeRequest({ recipe: 'fxConversionHold', input: HOLD }).request).toEqual(
+      recipes.fxConversionHold({ ...HOLD, amount: parseAmount('100') }),
+    );
+    expect(postRecipeRequest({ recipe: 'fxConversionRelease', input: HOLD }).request).toEqual(
+      recipes.fxConversionRelease({ ...HOLD, amount: parseAmount('100') }),
+    );
+    expect(postRecipeRequest({ recipe: 'fxConversionRelease', input: { ...HOLD, sequence: 1 } }).request).toEqual(
+      recipes.fxConversionRelease({ ...HOLD, amount: parseAmount('100'), sequence: 1 }),
+    );
+    expect(postRecipeRequest({ recipe: 'fxConversion', input: FILL }).request).toEqual(recipes.fxConversion({ ...FILL, ...fillAmounts }));
+    expect(postRecipeRequest({ recipe: 'fxConversionReverse', input: FILL }).request).toEqual(
+      recipes.fxConversionReverse({ ...FILL, ...fillAmounts }),
+    );
+    for (const funding of ['merchant', 'inventory'] as const) {
+      const late = { ...FILL, auditId: 'audit-1', funding };
+      expect(postRecipeRequest({ recipe: 'fxConversionLateFill', input: late }).request).toEqual(
+        recipes.fxConversionLateFill({ ...late, ...fillAmounts }),
+      );
+    }
+    expect(postRecipeRequest({ recipe: 'fxConversionHold', input: HOLD }).request.idempotencyKey).toBe(`pay.conversion.hold:${CONVERSION}`);
+    expect(postRecipeRequest({ recipe: 'fxConversionRelease', input: { ...HOLD, sequence: 1 } }).request.idempotencyKey).toBe(
+      `pay.conversion.release:${CONVERSION}:1`,
+    );
+    expect(
+      postRecipeRequest({ recipe: 'fxConversionLateFill', input: { ...FILL, auditId: 'audit-1', funding: 'inventory' } }).request
+        .idempotencyKey,
+    ).toBe('pay.conversion.late:audit-1');
+  });
+
+  it('a zero fee or spread books no house leg, and inventory-funded late fill omits merchant and fee legs', () => {
+    expect(
+      postRecipeRequest({ recipe: 'fxConversion', input: { ...FILL, feeAmount: '0', spreadAmount: '0' } }).request.entries,
+    ).toHaveLength(4);
+    expect(postRecipeRequest({ recipe: 'fxConversionReverse', input: { ...FILL, feeAmount: '0' } }).request.entries).toHaveLength(5);
+    const inv = postRecipeRequest({ recipe: 'fxConversionLateFill', input: { ...FILL, auditId: 'audit-1', funding: 'inventory' } }).request;
+    expect(inv.reason).toBe('pay.conversion.late_shortfall');
+    expect(inv.entries).toHaveLength(4);
+  });
+
+  it('refuses what the recipes refuse, invalid funding, negative sequence, and grossTo that does not fit the book', () => {
+    const refusesInput = (body: unknown) =>
+      expect(() => postRecipeRequest(body)).toThrowError(expect.objectContaining({ code: POST_RECIPE_INPUT_INVALID }));
+    refusesInput({ recipe: 'fxConversionHold', input: { ...HOLD, amount: '0' } });
+    refusesInput({ recipe: 'fxConversionRelease', input: { ...HOLD, sequence: -1 } });
+    refusesInput({ recipe: 'fxConversion', input: { ...FILL, toAsset: 'USD' } });
+    refusesInput({ recipe: 'fxConversion', input: { ...FILL, fromAmount: '0' } });
+    refusesInput({ recipe: 'fxConversionReverse', input: { ...FILL, toAmount: `${'9'.repeat(20)}`, feeAmount: '1', spreadAmount: '0' } });
+    refusesInput({ recipe: 'fxConversionLateFill', input: { ...FILL, auditId: 'a b', funding: 'merchant' } });
+    refusesInput({ recipe: 'fxConversionLateFill', input: { ...FILL, auditId: 'audit-1', funding: 'house' } });
+  });
+
+  it('svc-pay holds a grant for each FX conversion recipe it names on the door', () => {
+    const grants = LEDGER_POST_ALLOWLIST['svc-pay'] as Record<string, unknown>;
+    for (const name of ['fxConversionHold', 'fxConversionRelease', 'fxConversion', 'fxConversionReverse', 'fxConversionLateFill'])
+      expect(grants[name]).toBeDefined();
+  });
+});

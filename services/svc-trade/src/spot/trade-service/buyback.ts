@@ -183,18 +183,18 @@ export async function placeBuybackIocBuy(svc: TradeServiceInternal, input: Buyba
        WHERE id = ${orderId} AND status = 'pending'
     `;
     const read = await svc.readHoldByKey({ id: orderId, userId: HOUSE_BUYBACK_USER_UUID });
-    if (read !== 'present') {
-      const wait = read === 'absent' ? await svc.holdUnknownWaitSeconds(orderId) : null;
+    if (read.status !== 'present') {
+      const wait = read.status === 'absent' ? await svc.holdUnknownWaitSeconds(orderId, read.readStartedAt) : null;
       svc.noteHoldUnknown({
         orderId,
         resolution: 'still_unknown',
         detail:
-          read === 'absent'
+          read.status === 'absent'
             ? `order.hold.buyback read absent with ${wait}s of in-flight wait left; row kept`
             : 'order.hold.buyback post outcome unknown and getTxByKey did not answer; row kept',
       });
       throw new TradeError(
-        read === 'absent'
+        read.status === 'absent'
           ? `buyback run ${clientOrderId} hold outcome is unknown; wait ${wait} seconds before treating an absent hold as dead`
           : `buyback run ${clientOrderId} hold outcome is unknown; the order is kept for recovery`,
         'trade.hold_unknown',

@@ -29,6 +29,7 @@ import { callByNameRules } from './call-by-name-rule.js';
 import { runtimeSwapRules } from './runtime-swap-rule.js';
 import { rawLedgerPostRules } from './raw-ledger-post-rule.js';
 import { postOutcomeRules } from './post-outcome-rule.js';
+import { unlockedReadRules } from './unlocked-read-rule.js';
 import { switchRouterRules } from './switch-router-rule.js';
 import { bankListRules } from './bank-list-rule.js';
 import { crossFeatureImportRules } from './cross-feature-import-rule.js';
@@ -40,6 +41,7 @@ import { testPostgresRules } from './test-postgres-rule.js';
 import { localeFormatRules } from './locale-format-rule.js';
 import { rawStreamRules } from './raw-stream-rule.js';
 import { oldKitRules } from './old-kit-rule.js';
+import { ownMarketReadRules } from './own-market-read-rule.js';
 
 const TEST_FILE = /(\.(test|spec|testkit)\.[cm]?[jt]sx?$)|(\.pw\.[cm]?[jt]s$)|(\/(test|tests|__tests__)\/)/u;
 const isTest = (context) => TEST_FILE.test(context.filename ?? context.getFilename());
@@ -248,6 +250,7 @@ export default {
     ...runtimeSwapRules,
     ...rawLedgerPostRules,
     ...postOutcomeRules,
+    ...unlockedReadRules,
     ...switchRouterRules,
     ...bankListRules,
     ...crossFeatureImportRules,
@@ -258,5 +261,6 @@ export default {
     ...localeFormatRules,
     ...rawStreamRules,
     ...oldKitRules,
+    ...ownMarketReadRules,
   },
 };

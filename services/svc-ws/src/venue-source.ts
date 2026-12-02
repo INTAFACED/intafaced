@@ -18,6 +18,12 @@ import type { WireCandle } from './mux/candle-hub.js';
 
 const VENUE_DOOR_OFF = 'trade.user_venue_off';
 const DECIMAL = /^-?\d+(\.\d+)?$/;
+const ENGINE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** An own-engine market id from `trade.markets` is a UUID and never a venue symbol. */
+export function isEngineMarketUuid(marketId: string): boolean {
+  return ENGINE_UUID.test(marketId);
+}
 
 export interface VenueFeedOptions {
   readonly tradeUrl: string;
@@ -117,6 +123,7 @@ export class VenueOrEngineDepthSource implements DepthSource {
   }
 
   async snapshot(marketId: string, limit: number): Promise<DepthSnapshot> {
+    if (isEngineMarketUuid(marketId)) return this.engine.snapshot(marketId, limit);
     const res = await probeVenue(
       this.options,
       `/api/v1/venue/public-book?symbol=${encodeURIComponent(marketId)}&depth=${Math.min(Math.max(1, limit), 50)}`,
@@ -157,12 +164,18 @@ export class VenueOrEngineMarketDirectory implements MarketDirectory {
   ) {}
 
   idForSymbol(symbol: string): string | null {
-    if (this.#venueOn) return this.#bySymbol.get(symbol) ?? this.#bySymbol.get(symbol.replace('/', '-')) ?? null;
+    if (this.#venueOn) {
+      const found = this.#bySymbol.get(symbol) ?? this.#bySymbol.get(symbol.replace('/', '-'));
+      if (found !== undefined) return found;
+    }
     return this.engine.idForSymbol(symbol);
   }
 
   symbolFor(id: string): string | null {
-    if (this.#venueOn) return this.#byId.get(id) ?? null;
+    if (this.#venueOn) {
+      const found = this.#byId.get(id);
+      if (found !== undefined) return found;
+    }
     return this.engine.symbolFor(id);
   }
 
@@ -191,13 +204,14 @@ export class VenueOrEngineMarketDirectory implements MarketDirectory {
             }
           }
           this.#venueOn = true;
+          await this.engine.refresh(force).catch(() => undefined);
           return;
         }
       }
     } catch (err) {
       this.options.log?.warn({ err: String(err) }, 'ws: venue market directory refresh failed');
     }
-    if (!this.#venueOn) await this.engine.refresh(force);
+    await this.engine.refresh(force).catch(() => undefined);
   }
 }
 

@@ -2621,6 +2621,41 @@
     ]
   },
   {
+    "id": "J-charts-desk-22",
+    "title": "I pop the chart, order book and positions out into their own windows, and they follow the desk",
+    "module": "charts-desk",
+    "persona": "pro-trader",
+    "tier": "advanced",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": [], "noSlice": true },
+      { "n": 2, "slices": [], "noSlice": true },
+      { "n": 3, "slices": [], "noSlice": true },
+      { "n": 4, "slices": [], "noSlice": true },
+      { "n": 5, "slices": [], "noSlice": true },
+      { "n": 6, "slices": [], "noSlice": true }
+    ],
+    "parked": true,
+    "parkedUntil": "after launch (post-Order-1, project-state #4248)"
+  },
+  {
+    "id": "J-charts-desk-23",
+    "title": "I see a countdown to the next big economic event on the desk, and nothing invented when no calendar is connected",
+    "module": "charts-desk",
+    "persona": "pro-trader",
+    "tier": "advanced",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": [], "noSlice": true },
+      { "n": 2, "slices": [], "noSlice": true },
+      { "n": 3, "slices": [], "noSlice": true },
+      { "n": 4, "slices": [], "noSlice": true },
+      { "n": 5, "slices": [], "noSlice": true }
+    ],
+    "parked": true,
+    "parkedUntil": "after launch (post-Order-1, project-state #4248)"
+  },
+  {
     "id": "J-copy-bots-otc-01",
     "title": "Follow a lead trader with a fixed amount and see my first copied trade",
     "module": "copy-bots-otc",
@@ -3139,6 +3174,25 @@
       { "n": 4, "slices": ["CB-order-controls-05"], "noSlice": false },
       { "n": 5, "slices": ["RC-copy-bots-otc-07"], "noSlice": false }
     ]
+  },
+  {
+    "id": "J-copy-bots-otc-31",
+    "title": "I trade a perpetual from a TradingView alert",
+    "module": "copy-bots-otc",
+    "persona": "pro-trader",
+    "tier": "core",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": [], "noSlice": true },
+      { "n": 2, "slices": [], "noSlice": true },
+      { "n": 3, "slices": [], "noSlice": true },
+      { "n": 4, "slices": [], "noSlice": true },
+      { "n": 5, "slices": [], "noSlice": true },
+      { "n": 6, "slices": [], "noSlice": true },
+      { "n": 7, "slices": [], "noSlice": true }
+    ],
+    "parked": true,
+    "parkedUntil": "after launch (post-Order-1, project-state #4248)"
   },
   {
     "id": "J-derivatives-01",
@@ -7921,6 +7975,42 @@
       { "n": 4, "slices": [], "noSlice": true },
       { "n": 5, "slices": [], "noSlice": true }
     ]
+  },
+  {
+    "id": "J-portfolio-20",
+    "title": "I see where my trading makes money and where it leaks it, by market, session, hour and setup",
+    "module": "portfolio",
+    "persona": "pro-trader",
+    "tier": "advanced",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": [], "noSlice": true },
+      { "n": 2, "slices": [], "noSlice": true },
+      { "n": 3, "slices": [], "noSlice": true },
+      { "n": 4, "slices": [], "noSlice": true },
+      { "n": 5, "slices": [], "noSlice": true },
+      { "n": 6, "slices": [], "noSlice": true }
+    ],
+    "parked": true,
+    "parkedUntil": "after launch (post-Order-1, project-state #4248)"
+  },
+  {
+    "id": "J-portfolio-21",
+    "title": "I read a briefing before I trade and a review when my session ends",
+    "module": "portfolio",
+    "persona": "pro-trader",
+    "tier": "advanced",
+    "order": 2,
+    "steps": [
+      { "n": 1, "slices": [], "noSlice": true },
+      { "n": 2, "slices": [], "noSlice": true },
+      { "n": 3, "slices": [], "noSlice": true },
+      { "n": 4, "slices": [], "noSlice": true },
+      { "n": 5, "slices": [], "noSlice": true },
+      { "n": 6, "slices": [], "noSlice": true }
+    ],
+    "parked": true,
+    "parkedUntil": "after launch (post-Order-1, project-state #4248)"
   },
   {
     "id": "J-support-public-01",

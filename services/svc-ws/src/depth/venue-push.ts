@@ -1,7 +1,7 @@
 import { isRecord } from '@intafaced/contracts/guards';
 import { readServerEvents } from '@intafaced/contracts/push-stream';
 import type { DepthSnapshot } from '@intafaced/market-data';
-import { venueDepthSnapshot } from '../venue-source.js';
+import { isEngineMarketUuid, venueDepthSnapshot } from '../venue-source.js';
 import type { HubLogger } from './hub.js';
 import { DepthNoBookError, DepthSourceError } from './source.js';
 
@@ -122,6 +122,11 @@ export class VenueBookPush {
 
   async #open(marketId: string, s: Stream): Promise<void> {
     if (s.closed) return;
+    if (isEngineMarketUuid(marketId)) {
+      s.mode = 'engine';
+      s.last = null;
+      return;
+    }
     const doFetch = this.#options.fetch ?? ((input, init) => globalThis.fetch(input, init));
     const depth = Math.min(Math.max(1, this.#depthLimit), 50);
     const url = `${this.#options.tradeUrl.replace(/\/+$/, '')}/api/v1/venue/public-book/stream?symbol=${encodeURIComponent(marketId)}&depth=${depth}`;
