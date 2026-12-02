@@ -6,7 +6,8 @@ export function orderHoldIdempotencyKey(orderId: string): string {
   return `order.hold:${orderId}`;
 }
 
-export type HoldRead = 'present' | 'absent' | 'unknown';
+export type HoldRead =
+  { readonly status: 'present' } | { readonly status: 'unknown' } | { readonly status: 'absent'; readonly readStartedAt: string };
 
 export interface HoldUnknownAlert {
   readonly orderId: string;
