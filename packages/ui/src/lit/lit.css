@@ -25,6 +25,7 @@
   --lit-accent-fill-2: var(--if-lime-press);
   --lit-on-accent: var(--if-on-lime);
   --lit-up: var(--if-up);
+  --lit-on-market: var(--if-bg);
   --lit-down: var(--if-down);
   --lit-up-text: var(--if-up-text);
   --lit-down-text: var(--if-down-text);
@@ -155,6 +156,7 @@
   --lit-accent-fill: #e0f83a;
   --lit-accent-fill-2: #cde82a;
   --lit-on-accent: #0a0a09;
+  --lit-on-market: #000000;
   --lit-up: #3ddc97;
   --lit-down: #ff5e57;
   --lit-up-text: #3ddc97;
@@ -240,7 +242,7 @@
   --lit-control-h: 48px;
   --lit-legal-band-min-h: 44px;
   --lit-topbar-h: 56px;
-  --lit-dock-h: 88px;
+  --lit-dock-h: 5.5rem;
   --lit-type-hero-size: 56px;
   --lit-type-hero-line: 56px;
   --lit-type-hero-weight: 300;
@@ -328,6 +330,7 @@
   --lit-accent-fill: #e0f83a;
   --lit-accent-fill-2: #cde82a;
   --lit-on-accent: #0a0a09;
+  --lit-on-market: #0d0d0c;
   --lit-up: #3ddc97;
   --lit-down: #ff5e57;
   --lit-sheen: linear-gradient(transparent, transparent);
@@ -489,6 +492,7 @@
   --lit-accent-fill: #a6d94e;
   --lit-accent-fill-2: #a6d94e;
   --lit-on-accent: #0e1206;
+  --lit-on-market: #07080c;
   --lit-primary-bg: #a6d94e;
   --lit-primary-fg: #0e1206;
   --lit-secondary-bg: #1a1d26;

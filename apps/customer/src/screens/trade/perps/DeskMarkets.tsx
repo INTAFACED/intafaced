@@ -4,6 +4,7 @@ import { Button, ButtonLink, MarketTable, Popover, PopoverContent, PopoverTrigge
 import type { SortState } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { useSession } from '../../../features/session/session';
+import { displayAmount } from '../../../shared/money';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
 import { addSymbol, createList, defaultSectionOf, hasSymbol, symbolsOf, useWatchlists } from '../../../features/watchlists';
@@ -145,7 +146,18 @@ export function DeskMarkets({
         ) : null}
         <div className="pdm-table" data-testid="venue-contract-list">
           <MarketTable<DeskRow>
-            labels={{ caption: t('Markets'), market: t('Market'), price: t('Mark') }}
+            labels={{
+              caption: t('Markets'),
+              market: t('Market'),
+              price: t('Mark'),
+              sort: {
+                group: t('Sort list'),
+                highFirst: t('Highest first'),
+                lowFirst: t('Lowest first'),
+                aToZ: t('A to Z'),
+                zToA: t('Z to A'),
+              },
+            }}
             rows={rows}
             numbered={t('Rank')}
             columns={[
@@ -170,7 +182,7 @@ export function DeskMarkets({
                 align: 'end',
                 sortType: 'decimal',
                 sortLabel: t('Sort by', { column: t('Open interest') }),
-                cell: (r) => <span className="lt-num">{r.openInterest ?? '—'}</span>,
+                cell: (r) => <span className="lt-num">{displayAmount(r.openInterest)}</span>,
               },
             ]}
             sort={sort}

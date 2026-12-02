@@ -172,30 +172,34 @@ describe("identity's trading restriction read", () => {
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-  it('asks the record path for the person and answers its restricted flag', async () => {
+  it('asks the record path for the person once and answers its restricted flag and email proof', async () => {
     const asked: string[] = [];
     const read = reading((url) => {
       asked.push(url);
-      return json({ userId: ID, restricted: true });
+      return json({ userId: ID, restricted: true, emailProof: 'missing' });
     });
-    expect(await read.restricted(ID)).toBe(true);
+    expect(await read.read(ID)).toEqual({ restricted: true, emailProof: 'missing' });
     expect(asked).toEqual([`http://identity.test/internal/trading-restriction/${ID}`]);
   });
 
   it('a refusal, an answer for another person, or a reply off the record is unavailable, never unrestricted', async () => {
     await expect(
-      reading(() => json({ error: 'account not found', code: 'identity.account_not_found' }, 404)).restricted(ID),
+      reading(() => json({ error: 'account not found', code: 'identity.account_not_found' }, 404)).read(ID),
     ).rejects.toMatchObject({
       name: 'TradingRestrictionUnavailable',
     });
     await expect(
-      reading(() => json({ userId: '11111111-1111-4111-8111-1111111120a9', restricted: false })).restricted(ID),
+      reading(() => json({ userId: '11111111-1111-4111-8111-1111111120a9', restricted: false, emailProof: 'accepted' })).read(ID),
     ).rejects.toMatchObject({ name: 'TradingRestrictionUnavailable' });
-    await expect(reading(() => json({ userId: ID })).restricted(ID)).rejects.toMatchObject({ name: 'TradingRestrictionUnavailable' });
+    await expect(reading(() => json({ userId: ID })).read(ID)).rejects.toMatchObject({ name: 'TradingRestrictionUnavailable' });
+    // An answer with no email proof is off the record: unavailable, never read as proved.
+    await expect(reading(() => json({ userId: ID, restricted: false })).read(ID)).rejects.toMatchObject({
+      name: 'TradingRestrictionUnavailable',
+    });
     await expect(
       reading(() => {
         throw new Error('TEST: connection refused');
-      }).restricted(ID),
+      }).read(ID),
     ).rejects.toMatchObject({ name: 'TradingRestrictionUnavailable' });
   });
 });

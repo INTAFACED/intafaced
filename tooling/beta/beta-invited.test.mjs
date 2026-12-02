@@ -19,6 +19,7 @@ import {
   readInvited,
   recordInvited,
 } from './beta-invited.mjs';
+import * as invited from './beta-invited.mjs';
 
 const alice = viewerToken('alice@gmail.com');
 const bob = viewerToken('bob@gmail.com');
@@ -136,6 +137,35 @@ test("a granted account's TEST funds are kept at the TEST partner on every pass,
   assert.equal(PARTNER_FUND_ID, 'beta-invite:v1');
 });
 
+test("the beta's grant lands through the stack's own TEST partner door, never a person's session (#12422)", async () => {
+  // Before #12422 the grant went through the person's own session (`testPartner.fund` at the edge), which a tester can
+  // call too; the stack's own door is the only way that leaves them unable to add to it.
+  assert.equal(typeof invited.keepGrantAtPartner, 'function', "the grant is paid through the stack's own TEST partner door");
+  const { keepGrantAtPartner } = invited;
+  const user = '11111111-1111-4111-8111-111111111111';
+  const calls = [];
+  const door = (answers) => async (route, body) => {
+    calls.push([route, body]);
+    return answers[route] ?? { status: 200, json: {} };
+  };
+  assert.equal(await keepGrantAtPartner(door({}), user), null);
+  assert.deepEqual(calls, [
+    ['/set', { owner: user, custody: 'off' }],
+    ['/fund', { owner: user, fundId: PARTNER_FUND_ID, assetId: GRANT.asset, amount: GRANT.amount }],
+  ]);
+  // A refusal is named, and a refused switch funds nothing.
+  calls.length = 0;
+  const why = await keepGrantAtPartner(
+    door({ '/set': { status: 401, json: { error: 'test_partner.unauthenticated', message: 'signed only' } } }),
+    user,
+  );
+  assert.equal(why, '401 test_partner.unauthenticated signed only');
+  assert.deepEqual(
+    calls.map(([route]) => route),
+    ['/set'],
+  );
+});
+
 test('the mailbox records each Access viewer once, privately, and never a malformed one', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-invited-'));
   const file = betaPaths(dir).invited;
@@ -182,4 +212,64 @@ test('markChanged records when a viewer’s account changed; a malformed token i
   markChanged(file, token, new Date('2026-11-28T01:05:00.000Z'));
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).tokens[token], '2026-11-28T01:05:00.000Z');
   assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+});
+
+// #12398: a tester can be removed: the token leaves the invite list, is never recorded again, and a pass gives it nothing.
+test('a revoked token is off the invite list for good, and a pass gives its accounts nothing', async () => {
+  const { revokeInvited, readRevoked, revokePlan } = await import('./beta-invited.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-revoke-'));
+  const file = path.join(dir, 'invited.json');
+  recordInvited(file, alice);
+  recordInvited(file, bob);
+  assert.equal(revokeInvited(file, alice, new Date('2026-12-02T00:00:00.000Z')), true);
+  assert.equal(revokeInvited(file, 'not a token'), false);
+  assert.deepEqual([...readInvited(file)], [bob]);
+  assert.deepEqual([...readRevoked(file)], [alice]);
+  assert.equal(recordInvited(file, alice, new Date('2026-12-03T00:00:00.000Z')), false, 'a revoked viewer is never recorded again');
+  assert.deepEqual([...readInvited(file)], [bob]);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+
+  const users = [
+    { id: 'a1', email: `${alice}.1@local-test.invalid` },
+    { id: 'a2', email: `${alice}.2@local-test.invalid` },
+    { id: 'b1', email: `${bob}.1@local-test.invalid` },
+  ];
+  const pending = users.map((u) => ({ userId: u.id, tier: 'full' }));
+  // Even handed a token list that still names alice, a pass that knows she is revoked gives her nothing.
+  const both = new Set([alice, bob]);
+  const revoked = readRevoked(file);
+  assert.deepEqual(planPass({ users, approved: new Map(), pending, tokens: both, granted: {}, revoked }), { approve: ['b1'], fund: [] });
+  assert.deepEqual(planPass({ users, approved: full('a1', 'a2', 'b1'), pending: [], tokens: both, granted: {}, revoked }).fund, [
+    { userId: 'b1', email: users[2].email, token: bob },
+  ]);
+  // Her TEST partner grant is no longer kept, and the accounts whose sessions end are exactly hers.
+  const granted = { a1: { token: alice }, b1: { token: bob } };
+  const sessions = new Map([
+    ['a1', 's1'],
+    ['b1', 's2'],
+  ]);
+  assert.deepEqual(planPartner({ granted, tokens: readInvited(file), sessions }), [{ userId: 'b1', sessionId: 's2', first: true }]);
+  assert.deepEqual(revokePlan({ users, token: alice }), ['a1', 'a2']);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('#12399: a viewer the front saw on any request counts as on, but only once invited by the mailbox', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-invited-'));
+  const files = betaPaths(dir);
+  const now = Date.parse('2026-12-02T06:00:00Z');
+  const since = now - INVITED_RECENT_MS;
+  const bob = viewerToken('bob@x.io');
+  assert.equal(recordInvited(files.invited, alice, new Date(now - 3 * 24 * 3_600_000)), true);
+  fs.writeFileSync(
+    files.seen,
+    JSON.stringify({ tokens: { [alice]: new Date(now - 3_600_000).toISOString(), [bob]: new Date(now).toISOString() } }),
+  );
+  assert.equal(readInvited(files.invited, { seenSince: since }).size, 0, 'without the front file, the mailbox visit 3 days ago is all');
+  assert.deepEqual(
+    [...readInvited(files.invited, { seenSince: since, seen: files.seen })],
+    [alice],
+    'a passkey sign-in an hour ago counts',
+  );
+  assert.deepEqual([...readInvited(files.invited)], [alice], 'the front never adds anyone to the invite list');
+  fs.rmSync(dir, { recursive: true });
 });

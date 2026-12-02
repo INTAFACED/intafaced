@@ -1095,9 +1095,31 @@ export const redRunOf = (body) =>
  * 01:15 UTC on 18 Nov after main went green at 02:42, until a person closed it). A step the run lacks, failed or passed
  * only on its retry, or a head the compare couldn't place, leaves it.
  */
-export function spentWhy(pr, { repo, states, holdsCulprit, pastRed }) {
+export function spentWhy(pr, { repo, states, holdsCulprit, pastRed, ci }) {
   if (!isAutoRevert(pr, repo)) return { close: false, why: "not main-bisect's revert" };
+  if (isCiRevert(pr)) return ciBack(ci, { holdsCulprit, pastRed });
   return stepsBack(failingSteps(pr.body), { states, holdsCulprit, pastRed });
+}
+
+/** A revert of a merge that turned main's CI red (revertTitle kind 'ci'): its `- Failing:` line names tests and jobs,
+ *  never journey steps, so stepsBack never closed one (project-state #2065, 2 Dec: #12096 and #12157 stayed armed 9 to 12
+ *  hours after main's CI went green with their culprits in). Pure. */
+export const isCiRevert = (pr) =>
+  /^(?:ci: r|R)evert (?:#\d+|`[0-9a-f]+`), which turned main's CI red \(run \d+\)$/.test(String(pr?.title ?? ''));
+
+/** Whether main's CI is back with the culprit still in: `ci` is main's newest finished CI run read on its first attempt
+ *  ({ conclusion, attempt }) on the head the compares placed. Green outright on a head that holds the culprit and is at or
+ *  after the red run's: the revert would undo a change that is not the cause. Pure. */
+export function ciBack(ci, { holdsCulprit, pastRed }) {
+  if (!ci) return { close: false, why: "main's CI run couldn't be read" };
+  if (ci.conclusion !== 'success' || ci.attempt !== 1)
+    return {
+      close: false,
+      why: `main's newest CI run ${ci.id} is not green on its first attempt (${ci.conclusion}, attempt ${ci.attempt})`,
+    };
+  if (holdsCulprit !== true) return { close: false, why: "this run's head does not hold the culprit, or the compare couldn't say" };
+  if (pastRed !== true) return { close: false, why: "this run's head is not at or after the red run's, or the compare couldn't say" };
+  return { close: true, why: `main's CI run ${ci.id} passed on its first attempt with the culprit still in` };
 }
 
 /** Whether these failing steps are back on main with the culprit still in (spentWhy's rule, also read before a revert
@@ -1126,33 +1148,52 @@ async function spent(env) {
     return summary([...lines, `- run ${env.RUN_ID} is not on main: nothing to do`]);
   const pulls = ((await gh('GET', `/repos/${repo}/pulls?state=open&per_page=100`)).json ?? []).filter((pr) => isAutoRevert(pr, repo));
   if (!pulls.length) return summary([...lines, '- none open']);
-  const report = await runReport(gh, repo, run.id, env.GH_TOKEN);
-  if (!report) return summary([...lines, `- run ${run.id} kept no journey report: every revert is left`]);
-  const states = outrightStates(report);
+  const report = pulls.some((pr) => !isCiRevert(pr)) ? await runReport(gh, repo, run.id, env.GH_TOKEN) : null;
+  const states = report ? outrightStates(report) : new Map();
+  // A CI revert is judged on main's newest finished CI run, not this journeys run (isCiRevert).
+  // A cancelled run has no verdict; the newest with one counts.
+  const ciRun = pulls.some(isCiRevert)
+    ? (
+        (await gh('GET', `/repos/${repo}/actions/workflows/ci.yml/runs?branch=main&status=completed&per_page=20`)).json?.workflow_runs ?? []
+      ).find((r) => !['cancelled', 'skipped'].includes(r.conclusion))
+    : null;
+  const ci =
+    ciRun && SHA.test(String(ciRun.head_sha ?? ''))
+      ? { id: ciRun.id, conclusion: ciRun.conclusion, attempt: ciRun.run_attempt, head: ciRun.head_sha }
+      : null;
   const holds = async (base, head) =>
     ['ahead', 'identical'].includes((await gh('GET', `/repos/${repo}/compare/${base}...${head}`)).json?.status);
   let failed = false;
   for (const pr of pulls) {
+    const ciKind = isCiRevert(pr);
+    if (!ciKind && !report) {
+      lines.push(`- #${pr.number}: left (run ${run.id} kept no journey report)`);
+      continue;
+    }
+    const head = ciKind ? ci?.head : run.head_sha;
     const culprit = culpritOf(pr.body) ?? AUTO_REVERT_BRANCH.exec(pr.head.ref)?.[1];
     const red = redRunOf(pr.body);
-    const redHead = red ? (await gh('GET', `/repos/${repo}/actions/runs/${red}`)).json?.head_sha : null;
+    const redHead = red && head ? (await gh('GET', `/repos/${repo}/actions/runs/${red}`)).json?.head_sha : null;
     const d = spentWhy(pr, {
       repo,
       states,
-      holdsCulprit: culprit ? await holds(culprit, run.head_sha) : false,
-      pastRed: SHA.test(String(redHead ?? '')) ? await holds(redHead, run.head_sha) : false,
+      ci,
+      holdsCulprit: culprit && head ? await holds(culprit, head) : false,
+      pastRed: head && SHA.test(String(redHead ?? '')) ? await holds(redHead, head) : false,
     });
     if (!d.close) {
       lines.push(`- #${pr.number}: left (${d.why})`);
       continue;
     }
-    const runUrl = `https://github.com/${repo}/actions/runs/${run.id}`;
+    const runUrl = `https://github.com/${repo}/actions/runs/${ciKind ? ci.id : run.id}`;
     const said = await gh('POST', `/repos/${repo}/issues/${pr.number}/comments`, {
-      body: `Main's [journeys run ${run.run_number ?? run.id}](${runUrl}) on \`${run.head_sha.slice(0, 10)}\` passed ${failingSteps(pr.body)
-        .map((k) => `\`${k.replace('#', ' #')}\``)
-        .join(
-          ', ',
-        )} outright with commit \`${String(culprit).slice(0, 10)}\` still in, so this revert would undo a change that is not the cause. It closes; the change stays on main, and a later break opens its own revert.\n\n_Posted by tooling/ci/journeys-revert.mjs spent._`,
+      body: ciKind
+        ? `Main's [CI run](${runUrl}) on \`${ci.head.slice(0, 10)}\` passed on its first attempt with commit \`${String(culprit).slice(0, 10)}\` still in, so this revert would undo a change that is not the cause. It closes; the change stays on main, and a later break opens its own revert.\n\n_Posted by tooling/ci/journeys-revert.mjs spent._`
+        : `Main's [journeys run ${run.run_number ?? run.id}](${runUrl}) on \`${run.head_sha.slice(0, 10)}\` passed ${failingSteps(pr.body)
+            .map((k) => `\`${k.replace('#', ' #')}\``)
+            .join(
+              ', ',
+            )} outright with commit \`${String(culprit).slice(0, 10)}\` still in, so this revert would undo a change that is not the cause. It closes; the change stays on main, and a later break opens its own revert.\n\n_Posted by tooling/ci/journeys-revert.mjs spent._`,
     });
     const closed = await gh('PATCH', `/repos/${repo}/pulls/${pr.number}`, { state: 'closed' });
     const ok = [0, 200].includes(closed.status);

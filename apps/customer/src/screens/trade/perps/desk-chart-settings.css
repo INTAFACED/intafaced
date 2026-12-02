@@ -61,3 +61,26 @@
   font-size: var(--lit-type-label-size);
   text-align: center;
 }
+
+/* Tick boxes under a switch (the redesign's sub-checks): set in under it, quieter while the switch is off. */
+.pcs-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding-inline-start: var(--lit-gap-item);
+}
+.pcs-checks[aria-disabled='true'],
+.pcs-choice:disabled {
+  color: var(--lit-text-2);
+}
+
+/* A choice of a few (zoom, snap target, gridlines, P&L): its buttons stacked under its title. */
+.pcs-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}

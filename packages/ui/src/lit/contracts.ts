@@ -77,6 +77,7 @@ export const roles = {
   down: 'Losses: chart lines and fills',
   'up-text': 'Gains as text; meets 4.5:1',
   'down-text': 'Losses as text; meets 4.5:1',
+  'on-market': "Label on an up or down fill (a desk's Buy and Sell); meets 4.5:1 on both fills and on their hover",
 
   // Surfaces. Content-layer panels are solid; glass is only for the nav and sheet layers (plan v2 budgets).
   'solid-bg': 'Content-layer panel: opaque, money sits here',

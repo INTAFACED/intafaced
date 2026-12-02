@@ -24,6 +24,7 @@ pub mod pay_in;
 pub mod record;
 pub mod router;
 pub mod switches;
+pub mod tool_door;
 pub mod usage_payment;
 
 use std::collections::{BTreeMap, HashMap, HashSet};

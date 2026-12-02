@@ -216,6 +216,10 @@ export type RunAction = (
     venueId?: string;
     /** An order the venue definitely refused is sent again under its own client order id (J-derivatives-33 #5). */
     retryRefused?: boolean;
+    /** An order sent at once with instant placement, without its review: the door holds it to the largest instant order. */
+    instant?: boolean;
+    /** Called once the action is signed and about to go to the venue: until then, nothing has been sent. */
+    onSigned?: () => void;
   },
 ) => Promise<ActionResult>;
 
@@ -325,6 +329,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
           stepUpApprovalId: opts.stepUpApprovalId,
           ...(opts.venueId ? { venueId: opts.venueId } : {}),
           ...(opts.retryRefused ? { retryRefused: true } : {}),
+          ...(opts.instant ? { instant: true } : {}),
         });
         if (!prepared.ok) return { kind: 'refused', code: prepared.code, message: prepared.message, beforeWallet: true };
         const answer = prepared.data;
@@ -341,6 +346,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
           case 'unknown':
             return { kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce };
           case 'resend':
+            opts.onSigned?.();
             return submitSigned(answer.actionKey, p, next.signature);
           case 'wait':
             // A session key prompts nobody, so there is no other prompt to wait for: it signs here.
@@ -358,6 +364,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
             return { kind: 'refused', code: SESSION_KEY_GONE, message: t('Session key gone'), beforeWallet: true };
           const signature = await signWithSessionKey(live, p);
           signatures.current.set(answer.actionKey, signature);
+          opts.onSigned?.();
           return submitSigned(answer.actionKey, p, signature);
         }
         promptedHere.current.add(answer.actionKey);
@@ -366,6 +373,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
         if (signed.status !== 'signed') return { kind: 'wallet_failed', message: signed.status === 'failed' ? signed.message : '' };
         const signature = { digest: p.digest, signature: signed.signature, signedBy: owner };
         signatures.current.set(answer.actionKey, signature);
+        opts.onSigned?.();
         return submitSigned(answer.actionKey, p, signature);
       })();
       inFlight.current.set(key, job);
@@ -741,6 +749,20 @@ const ORDER_SORT: DeskSortKeys<VenueOrder> = {
 };
 
 /**
+ * An order's kind in words. A trigger order is named by its trigger, its state and the price it is judged on, never by
+ * the order the venue sends when it fires (a stop-loss rests as a market sell whose price is only its worst fill).
+ */
+function orderTypeWords(t: ReturnType<typeof venueCopy.useCopy>['t'], o: VenueOrder): string {
+  return o.trigger
+    ? t(`trigger_${o.trigger.state}`, {
+        kind: word(t, 'type', o.trigger.role),
+        price: displayAmount(o.trigger.price),
+        source: word(t, 'source', o.trigger.source),
+      })
+    : word(t, 'type', o.type);
+}
+
+/**
  * The open orders the venue lists, and the orders this page cancelled (read back by client id), each with Cancel. A
  * repeated cancel uses the same key, so it is the same action and reports the venue's first answer. An order this page
  * placed that has since filled stays listed as the venue reads it, Filled, with nothing left to cancel.
@@ -824,7 +846,12 @@ export function OrdersTable({
               cell: (o) => word(t, 'side', o.side),
               cellMarks: (o) => ({ 'data-side': o.side }),
             },
-            { key: 'type', label: t('Type'), cell: (o) => word(t, 'type', o.type) },
+            {
+              key: 'type',
+              label: t('Type'),
+              cell: (o) => orderTypeWords(t, o),
+              cellMarks: () => ({ 'data-cell': 'type' }),
+            },
             {
               key: 'tif',
               label: t('Time in force'),

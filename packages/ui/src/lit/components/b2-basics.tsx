@@ -1,7 +1,8 @@
 /**
  * Owner: lane B2 (templates). Components the templates need first: EqualChoice, Stepper, Skeleton, KeyValue,
- * StatusChip, FreshnessChip, Tabs, SectionTabs, TabList, Disclosure, Dialog, Sheet, Select, DecimalInput. The kit's one
- * Segmented and one Checkbox are in `./index.tsx`. They read only `--lit-*` roles (styles in `../templates/templates.css`).
+ * StatusChip, FreshnessChip, Tabs, SectionTabs, TabList, Disclosure, Dialog, Sheet, ListSelect (a listbox
+ * combobox; the native Select is in `./index.tsx`), DecimalInput. The kit's one Segmented and one
+ * Checkbox are in `./index.tsx`. They read only `--lit-*` roles (styles in `../templates/templates.css`).
  */
 import * as React from 'react';
 import type { MoneyStatus } from '../contracts.js';
@@ -653,7 +654,7 @@ export function Sheet({
   );
 }
 
-export interface SelectOption {
+export interface ListSelectOption {
   value: string;
   label: string;
   /** Listed but not choosable (`aria-disabled`): a choice the room shows and refuses, with its reason in the label. */
@@ -669,7 +670,7 @@ export interface SelectOption {
  * the button; the arrow keys, Home and End move through the open list, Enter or Space picks, Escape and Tab close.
  * A value not among the options is shown as itself, so a choice in force is never hidden; an empty one shows `placeholder`.
  */
-export function Select({
+export function ListSelect({
   label,
   labelledBy,
   describedBy,
@@ -690,7 +691,7 @@ export function Select({
   /** sm: a dense desk control. */
   size?: 'sm' | 'md';
   className?: string;
-  options: readonly SelectOption[];
+  options: readonly ListSelectOption[];
   value: string;
   /** Leave it out for a list that only shows a choice in force (every other option disabled). */
   onChange?: (value: string) => void;
@@ -779,7 +780,7 @@ export function Select({
 
 type SelectStep = 'open' | 'close' | 'pick' | 'next' | 'previous' | 'first' | 'last';
 
-/** What a key does to a Select, closed or open; null for a key it leaves alone. */
+/** What a key does to a ListSelect, closed or open; null for a key it leaves alone. */
 export function selectKey(key: string, open: boolean): SelectStep | null {
   if (!open) return key === 'ArrowDown' || key === 'ArrowUp' || key === 'Enter' || key === ' ' ? 'open' : null;
   if (key === 'Escape' || key === 'Tab') return 'close';
@@ -849,7 +850,7 @@ export function DecimalInput({
   return (
     <div className="lt-field" data-unit={unit ? '' : undefined}>
       <label htmlFor={id}>{label}</label>
-      <div className="lt-field-row">
+      <div className="lt-field-row lt-field-row-decimal">
         <DecimalBox {...props} id={id} dir="ltr" aria-invalid={error ? true : props['aria-invalid']} aria-describedby={describedBy} />
         {unit ? <span className="lt-field-unit">{unit}</span> : null}
         {showSteppers ? (

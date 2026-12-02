@@ -31,6 +31,18 @@ test('the bug a pull request fixes: its closing words, then its claim branch, on
   assert.deepEqual(bugCandidates({ body: null, headRef: 'fix/11267' }), [11267]);
 });
 
+test('a claim branch with words after its number names the bug: fix/<n>-<words> and fix/<n>/<words>', () => {
+  // #12437 (fix/12398-edge), #12403 (fix/12339-notes) and #12443 (fix/12374-oco-expiry) had no closing line, and the job
+  // skipped them.
+  assert.deepEqual(bugCandidates({ body: '', headRef: 'fix/12398-edge' }), [12398]);
+  assert.deepEqual(bugCandidates({ body: 'See #1.', headRef: 'fix/12374-oco-expiry' }), [12374]);
+  assert.deepEqual(bugCandidates({ body: null, headRef: 'fix/12339/notes' }), [12339]);
+  assert.deepEqual(bugCandidates({ body: 'Fixes #12398', headRef: 'fix/12398-edge' }), [12398]);
+  // Not a claim branch: a weed's, a number run into words, or the number elsewhere in the name.
+  for (const headRef of ['fix/ps-4100', 'fix/ps-4100-x', 'fix/12398edge', 'fix/x-12398', 'refix/12398-a', 'fix/12398_a'])
+    assert.deepEqual(bugCandidates({ body: '', headRef }), [], headRef);
+});
+
 test('which candidate is a bug; one that cannot be read, refused or unreachable, is checked as a bug', async () => {
   const answer = (body, ok = true, status = 200) => ({ ok, status, json: async () => body });
   const issues = {
@@ -397,6 +409,55 @@ test('planted: a test that also passes on the base fails the job, naming the fix
     assert.match(
       out.stdout,
       /::error::`lib\/other\.test\.mjs` passes on the code before this fix, so it does not catch #9\. Make it fail on the base\./,
+    );
+  } finally {
+    r.done();
+  }
+});
+
+/**
+ * The workflow commands the runner reads in a job's output, as it reads them: each line trimmed, and nothing between
+ * `::stop-commands::<token>` and `::<token>::`.
+ */
+function commandsRead(stdout) {
+  const read = [];
+  let stopped = null;
+  for (const raw of stdout.split('\n')) {
+    const line = raw.trim();
+    if (stopped) {
+      if (line === `::${stopped}::`) stopped = null;
+      continue;
+    }
+    const stop = /^::stop-commands::(.+)$/.exec(line);
+    if (stop) stopped = stop[1];
+    else if (/^::(?:notice|warning|error)\b[^:]*::/.test(line)) read.push(line);
+  }
+  return read;
+}
+
+test('planted: a test that prints the notice of a caught bug is not read as the job saying so (#12345)', () => {
+  const r = repo();
+  try {
+    const forged = '::notice::`lib/other.test.mjs` fails on the code before this fix, by its own check (forged).';
+    r.commit(
+      {
+        ...FIX,
+        'lib/other.test.mjs': `${header}test('prints', () => { console.log(${JSON.stringify(forged)}); assert.equal(1, 1); });\n`,
+      },
+      'fix with a test that prints the verdict it wants',
+    );
+    const out = r.run();
+    assert.equal(out.status, 1, out.stdout);
+    assert.match(out.stdout, /fails on the code before this fix, by its own check \(forged\)/, 'the test ran and printed it');
+    const read = commandsRead(out.stdout);
+    assert.deepEqual(
+      read.filter((l) => l.startsWith('::notice::')),
+      [],
+      "no notice the test printed is read as the job's own",
+    );
+    assert.ok(
+      read.some((l) => l.startsWith('::error::`lib/other.test.mjs` passes on the code before this fix')),
+      "the job's own error is still read",
     );
   } finally {
     r.done();

@@ -22,6 +22,19 @@ use crate::posting::rules::{
     assert_valid_post, post_fingerprint, replay_meta_differs,
 };
 
+/// The oldest a post's signature may be at its last statement before commit. Callers wait 7 minutes (420 s) after
+/// their last attempt before they treat an absent key as dead (svc-trade `HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS`,
+/// ledger-client and svc-bank `POST_IN_FLIGHT_BOUND_SECONDS`) and then act on its absence: svc-trade deletes the order.
+/// The latest a post can then commit, on the caller's clock: 25 s retry deadline before the last signature, this bound,
+/// the pool's 60 s `idle_in_transaction_session_timeout` between this check and the commit (`crate::db`), and
+/// `POST_SIGNATURE_MAX_AHEAD_SECONDS` of signer clock ahead of the database: 25 + 300 + 60 + 30 = 415 < 420. The door
+/// already refuses a signature older than 5 minutes, so this refuses only a post that waited in the ledger.
+pub const POST_SIGNATURE_MAX_AGE_SECONDS: i64 = 5 * 60;
+
+/// The furthest a post's signature may be ahead of the database clock: a signer whose clock runs ahead would otherwise
+/// look younger than it is, and land after its caller's wait.
+pub const POST_SIGNATURE_MAX_AHEAD_SECONDS: i64 = 30;
+
 /// `LEDGER_IDEMPOTENCY_CONFLICT_MODE`, as the environment resolved it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Conflict {
@@ -255,6 +268,31 @@ fn replay_of(
         });
     }
     Ok(tx)
+}
+
+/// A signed post older than `POST_SIGNATURE_MAX_AGE_SECONDS`, or more than `POST_SIGNATURE_MAX_AHEAD_SECONDS` ahead, at
+/// its last statement before commit books nothing (intafaced#12375). Read after the key, so a retry of a post that
+/// already committed still gets the original back however late it arrives.
+fn refuse_when_expired(c: &mut impl GenericClient, r: &PostRequest) -> Result<(), PostError> {
+    let Some(signed_at_s) = r.signed_at_s else {
+        return Ok(());
+    };
+    let age_ms = i128::from(database_now_ms(c)?) - i128::from(signed_at_s) * 1000;
+    if age_ms > i128::from(POST_SIGNATURE_MAX_AGE_SECONDS) * 1000
+        || -age_ms > i128::from(POST_SIGNATURE_MAX_AHEAD_SECONDS) * 1000
+    {
+        return Err(ledger(
+            errors::POST_EXPIRED,
+            format!(
+                "ledger writes are blocked: {}: signed {} s before its commit, outside -{} s to {} s; nothing was booked",
+                errors::POST_EXPIRED,
+                age_ms / 1000,
+                POST_SIGNATURE_MAX_AHEAD_SECONDS,
+                POST_SIGNATURE_MAX_AGE_SECONDS
+            ),
+        ));
+    }
+    Ok(())
 }
 
 /// `readDatabaseNow`: `clock_timestamp()`, in milliseconds.
@@ -648,7 +686,10 @@ fn locked(
     }
     // Inside the lock too: a body that does not sum to zero never writes.
     assert_balanced(&r.entries)?;
-    book(tx, r, previous_hash, o.clock_ms)
+    let posted = book(tx, r, previous_hash, o.clock_ms)?;
+    // Last, so only the commit itself follows the check.
+    refuse_when_expired(tx, r)?;
+    Ok(posted)
 }
 
 /// One unpublished `ledgerTxPosted` intent (`LedgerTxOutboxRow`).

@@ -5,12 +5,11 @@
  * function here, which passes itself as `svc`.
  */
 import { transaction, type Queryable } from '@intafaced/db';
-import { formatAmount, parseAmount, recipes, sub, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
 import { appendOrderEvent, parentIdFromClientOrder } from '../../orders/order-events.js';
 import { FeeScheduleError, REGULAR_FEE_TIER, fundedMakerRebateBps, makerRebateBpsFor, type OwnerFeeSchedule } from '../fee-schedule.js';
 import { fillPayAmounts, fillReceivablesSurviveFees, ratesForFill as feeRatesForFill } from '../fees.js';
 import { ocoLegParent, settlementOrderId } from '../oco-legs.js';
-import { readOcoIntent } from '../oco-intent.js';
 import { assertMarketOpen, assertSettlementRails, assertTradable } from '../risk.js';
 import {
   HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS,
@@ -23,11 +22,13 @@ import {
 import { toOrder, type OrderRow } from '../rows.js';
 import { holdLeft } from '../order-holds.js';
 import { type EngineSubmitRequest, type EngineSubmitResult } from '../matching-client.js';
-import { attributionFromOrder, withLedgerAttribution } from '../auth-attribution.js';
-import { buybackReleasePost, holdAccountOf, isBuybackUser } from '../buyback-order.js';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { attributionFromOrder, withCallAttribution } from '../auth-attribution.js';
+import { buybackReleaseCall, holdAccountOf, isBuybackUser } from '../buyback-order.js';
 import { TradeError, type Market, type OrderRecord, type OrderStatus, type RecoveryReason } from '../types.js';
-import type { PlaceOrderInput, TradeServiceInternal } from '../trade-service.js';
+import type { TradeServiceInternal } from '../trade-service.js';
 import { fillsProveNoFill } from './internal.js';
+import { assertFillsPaid, isCloseWait } from './fill-booking.js';
 
 // ── Holds: the only two things that can happen to one ─────────────────────
 
@@ -255,6 +256,15 @@ export type CancelEvidence =
   | { readonly engineMissSighted: { readonly floorSeconds: number } }
   | { readonly noEngineFill: 'never_on_engine' | 'paper_market' | 'no_hold' | 'oco_legs_settled' };
 
+interface FinalizeOrderParams {
+  readonly svc: TradeServiceInternal;
+  readonly orderId: string;
+  readonly status: Extract<OrderStatus, 'cancelled' | 'filled' | 'expired' | 'rejected'>;
+  readonly reason?: string | null;
+  readonly evidence?: CancelEvidence;
+  readonly onlyFromHoldUnknown?: boolean;
+}
+
 export async function finalize(
   svc: TradeServiceInternal,
   orderId: string,
@@ -275,6 +285,11 @@ export async function finalize(
   reason?: string | null,
   evidence?: CancelEvidence,
 ): Promise<void> {
+  await finalizeOrder({ svc, orderId, status, reason, evidence });
+}
+
+async function finalizeOrder(params: FinalizeOrderParams): Promise<boolean> {
+  const { svc, orderId, status, reason, evidence, onlyFromHoldUnknown } = params;
   if ((status === 'cancelled' || status === 'expired') && evidence === undefined) {
     // The overloads make this unreachable from typed code; refuse rather than release unguarded if it is reached.
     throw new TradeError(`order ${orderId}: a ${status} close names no engine evidence`, 'trade.cancel_ahead_of_fill');
@@ -285,7 +300,7 @@ export async function finalize(
     if (parent) {
       await svc.finalizeOcoWhenNoLegLive(parent.marketId, orderId, reason, status === 'expired' ? 'expired' : 'cancelled');
     }
-    return;
+    return false;
   }
   const outcome = await transaction(
     svc.sql,
@@ -295,7 +310,10 @@ export async function finalize(
       if (!row) return null;
 
       const order = toOrder(row);
-      if (order.status !== 'open' && order.status !== 'pending' && order.status !== 'recovery_required') return null;
+      const allowed = onlyFromHoldUnknown
+        ? order.status === 'hold_unknown'
+        : order.status === 'open' || order.status === 'pending' || order.status === 'recovery_required';
+      if (!allowed) return null;
 
       // Under the row lock, so a closer cannot pass this check and then release after another closer did.
       if (evidence && 'engineLeftQty' in evidence) {
@@ -362,6 +380,8 @@ export async function finalize(
         }
       }
 
+      await assertFillsPaid(svc, tx, orderId);
+
       const remaining = await svc.remainingHold(tx, order);
       // A qty-down orderHoldRelease can commit under its amend version before
       // amend_released does (a process death in that window). remainingHold
@@ -375,7 +395,7 @@ export async function finalize(
       // booked amount (post it again as a no-op); cap only a fresh release.
       // A buyback order's release is its own recipe and key (`buyback-order.ts`).
       const buyback = isBuybackUser(order.userId);
-      const terminalKey = buyback ? buybackReleasePost(order, 1n).idempotencyKey : `order.release:${orderId}:0`;
+      const terminalKey = buyback ? postRecipeRequest(buybackReleaseCall(order, 1n)).request.idempotencyKey : `order.release:${orderId}:0`;
       const booked = await svc.ledger.getTxByKey(terminalKey);
       let releasable: Amount;
       if (booked) {
@@ -387,16 +407,13 @@ export async function finalize(
       }
       if (releasable > 0n) {
         // ── 6 · THE RELEASE ────────────────────────────────────────────────
-        const release = buyback
-          ? buybackReleasePost(order, releasable)
-          : recipes.orderHoldRelease({
-              orderId,
-              userId: order.userId,
-              assetId: order.holdAsset,
-              amount: releasable,
-              sequence: 0,
-            });
-        await svc.ledger.post(withLedgerAttribution(release, attributionFromOrder(order)));
+        const release: PostRecipeCall = buyback
+          ? buybackReleaseCall(order, releasable)
+          : {
+              recipe: 'orderHoldRelease',
+              input: { orderId, userId: order.userId, assetId: order.holdAsset, amount: formatAmount(releasable), sequence: 0 },
+            };
+        await svc.ledger.postRecipe(withCallAttribution(release, attributionFromOrder(order)));
       }
 
       const finalStatus: OrderStatus = order.filledQty > 0n && order.filledQty >= order.qty ? 'filled' : status;
@@ -432,7 +449,9 @@ export async function finalize(
     await svc.publishOrderUpdated({ ...latest, status: outcome.status });
     // The buyback is the house, not a person: it earns no XP.
     if (outcome.order.filledQty > 0n && !isBuybackUser(outcome.order.userId)) await svc.publishXp(outcome.order, outcome.status);
+    return true;
   }
+  return false;
 }
 
 /**
@@ -521,23 +540,38 @@ export async function holdUnknownSubmitRefusal(svc: TradeServiceInternal, order:
   return null;
 }
 
-/** Claim the booked row and release the full hold. The engine never had it. */
+/**
+ * Release the full hold of a booked `hold_unknown` row and reject it in one transaction.
+ * Keeping the row `hold_unknown` until the idempotent release commits ensures a crash or
+ * ledger failure mid-release leaves it recoverable instead of stranded as `open`.
+ */
 export async function rejectBookedHoldUnknown(svc: TradeServiceInternal, order: OrderRecord, detail: string): Promise<OrderRecord> {
-  const claimed = await svc.sql<Array<{ id: string }>>`
-    UPDATE trade.orders SET status = 'open', updated_at = now()
-     WHERE id = ${order.id} AND status = 'hold_unknown'
-     RETURNING id
-  `;
-  if (claimed.length === 0) {
-    const current = await svc.findOrder(order.id);
-    if (current) return current;
-    throw new TradeError(`order ${order.id} vanished during hold resolution`, 'trade.order_not_found');
+  const transitioned = await finalizeOrder({
+    svc,
+    orderId: order.id,
+    status: 'rejected',
+    onlyFromHoldUnknown: true,
+  });
+  if (transitioned) {
+    svc.noteHoldUnknown({ orderId: order.id, resolution: 'booked', detail });
   }
-  await svc.finalize(order.id, 'rejected');
-  svc.noteHoldUnknown({ orderId: order.id, resolution: 'booked', detail });
   const settled = await svc.findOrder(order.id);
   if (!settled) throw new TradeError(`order ${order.id} vanished during hold resolution`, 'trade.order_not_found');
   return settled;
+}
+
+function storedEngineRequestFor(order: OrderRecord): EngineSubmitRequest | null {
+  const stored = order.engineRequest;
+  if (!stored) return null;
+  if (
+    stored.orderId !== order.id ||
+    stored.accountId !== order.userId ||
+    stored.side !== order.side ||
+    stored.qty !== formatAmount(order.qty)
+  ) {
+    return null;
+  }
+  return stored;
 }
 
 export async function submitBookedHoldUnknown(svc: TradeServiceInternal, order: OrderRecord): Promise<OrderRecord> {
@@ -553,34 +587,20 @@ export async function submitBookedHoldUnknown(svc: TradeServiceInternal, order: 
   if (!market) throw new TradeError(`market ${order.marketId} not found`, 'trade.market_not_found');
   const refusal = await svc.holdUnknownSubmitRefusal(order, market);
   if (refusal) return svc.rejectBookedHoldUnknown(order, `booked hold was not submitted: ${refusal}`);
-  // A stop-limit rests as a limit; its trigger lives in order_stop_trigger. Losing it here would
-  // send the order to the book live, so the stored trigger rides every resubmit.
-  const triggerRows = await svc.sql<Array<{ stop_price: string }>>`
-    SELECT stop_price::text AS stop_price FROM trade.order_stop_trigger WHERE order_id = ${order.id}
-  `;
-  const storedTrigger = triggerRows[0]?.stop_price;
-  // An OCO parent rests as its two legs; its row alone would resubmit as a plain limit.
-  const ocoIntent = await readOcoIntent(svc.sql, order.id);
-  const request = svc.toEngineRequest(
-    order.id,
-    order.userId,
-    {
-      marketId: order.marketId,
-      side: order.side,
-      type: order.type,
-      qty: order.qty,
-      price: order.price,
-      tif: order.tif,
-      clientOrderId: order.clientOrderId ?? undefined,
-      subAccountId: order.subAccountId ?? undefined,
-      ...(storedTrigger === undefined ? {} : { stopPx: parseAmount(storedTrigger) }),
-      ...ocoIntent,
-    } as PlaceOrderInput,
-    order.type,
-    order.tif,
-    order.protectionPrice,
-    order.lifecycleProof,
-  );
+  // Submit only the exact engine request recorded at placement so no recovery path can drop
+  // trailing stop, GTD/GTT expiry, iceberg display, AON, stop trigger or OCO terms. A row
+  // without a valid stored request refuses and releases its booked hold instead of guessing.
+  const stored = storedEngineRequestFor(order);
+  if (!stored) {
+    return svc.rejectBookedHoldUnknown(
+      order,
+      'booked hold was not submitted: stored engine request is missing or does not match the order',
+    );
+  }
+  const request: EngineSubmitRequest = {
+    ...stored,
+    lifecycleProof: order.lifecycleProof,
+  };
   return svc.openAndSubmit(market, order.id, request);
 }
 
@@ -592,8 +612,13 @@ export async function repostAbsentHold(svc: TradeServiceInternal, order: OrderRe
   const market = await svc.marketById(order.marketId);
   if (!market) throw new TradeError(`market ${order.marketId} not found`, 'trade.market_not_found');
   const refusal = await svc.holdUnknownSubmitRefusal(order, market);
-  if (refusal || !order.lifecycleProof) {
-    const why = refusal ?? 'the stored lifecycle proof is missing';
+  const stored = storedEngineRequestFor(order);
+  if (refusal || !order.lifecycleProof || !stored) {
+    const why =
+      refusal ??
+      (!order.lifecycleProof
+        ? 'the stored lifecycle proof is missing'
+        : 'the stored engine request is missing or does not match the order');
     svc.noteHoldUnknown({
       orderId: order.id,
       resolution: 'still_unknown',
@@ -612,14 +637,12 @@ export async function repostAbsentHold(svc: TradeServiceInternal, order: OrderRe
     throw new TradeError(`order ${order.id} vanished during hold resolution`, 'trade.order_not_found');
   }
   try {
-    await svc.ledger.post(
-      withLedgerAttribution(
-        recipes.orderHold({
-          orderId: order.id,
-          userId: order.userId,
-          assetId: order.holdAsset,
-          amount: order.holdAmount,
-        }),
+    await svc.ledger.postRecipe(
+      withCallAttribution(
+        {
+          recipe: 'orderHold',
+          input: { orderId: order.id, userId: order.userId, assetId: order.holdAsset, amount: formatAmount(order.holdAmount) },
+        },
         attributionFromOrder(order),
       ),
     );
@@ -888,5 +911,9 @@ export async function finalizeIfComplete(svc: TradeServiceInternal, orderId: str
   if (!order) return;
   if (order.status !== 'open' && order.status !== 'pending' && order.status !== 'recovery_required') return;
   if (order.filledQty < order.qty) return;
-  await svc.finalize(orderId, 'filled');
+  try {
+    await svc.finalize(orderId, 'filled');
+  } catch (err) {
+    if (!isCloseWait(err)) throw err;
+  }
 }

@@ -15,6 +15,7 @@ import { truncatePayForTest } from './payment-events-test-reset.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { RailRegistry } from './rails/registry.js';
 import { SubMerchantService } from './submerchants.js';
+import { payLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
@@ -62,7 +63,7 @@ describe('owner grant fix against postgres', () => {
     const rails = new RailRegistry([
       new CardSandboxAdapter({ secret: 'owner-grant-fix-secret-at-least-32-characters', toleranceSeconds: 300 }),
     ]);
-    pay = new PayService(sql, new MemoryLedger(), rails);
+    pay = new PayService(sql, payLedgerOver(new MemoryLedger()), rails);
     trees = new SubMerchantService(sql);
   });
 

@@ -24,6 +24,7 @@ import type { RungPlan } from './liquidation-rungs.js';
 import { sqlLiquidationAttemptStore, sqlLiquidationRungStore, sqlPositionCloser, sqlPositionReducer } from './tick-stores.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 import { futuresLossCall, futuresReleaseCall } from './close-calls.js';
+import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 import type { LedgerClient } from '@intafaced/ledger-client';
 
 /** The tick's ledger, as this test drives it: its door posts through this `post`. */
@@ -773,6 +774,49 @@ describe('liquidation rungs (Postgres)', () => {
     expect(t.parked).toBe(1);
     expect(f.posts).toHaveLength(0);
     expect(await rungStates(id)).toEqual([]);
+  });
+
+  it('#12346: a closing rung stored before rungs kept door calls, its loss drawn wholly from insurance, replays and books once', async () => {
+    // The old tick amended the loss to draw all 160 from insurance (the pot was empty) and stopped before posting:
+    // the stored body has two house entries and no user entry.
+    const id = await openPosition();
+    pot.amount = 0n;
+    const [pos] = await sql<{ user_id: string }[]>`SELECT user_id::text AS user_id FROM trade.positions WHERE id = ${id}`;
+    const rungId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    const loss = postRecipeRequest(
+      futuresLossCall({
+        lossId: `liq:${id}:rung:${rungId}:loss`,
+        positionId: id,
+        userId: pos!.user_id,
+        assetId: 'USDT',
+        fromMargin: 0n,
+        fromInsurance: amt('160'),
+      }),
+    ).request;
+    expect(loss.entries.map((e) => e.account.ownerType)).toEqual(['house', 'house']);
+    const stored = {
+      recipes: [{ ...loss, entries: loss.entries.map((e) => ({ ...e, amount: e.amount.toString() })) }],
+      sizeClosed: amt('10').toString(),
+      marginRemaining: '0',
+      marginTaken: '0',
+      releaseShort: amt('100').toString(),
+      lossShort: '0',
+      reason: 'ladder_full_close',
+      fromInsurance: amt('160').toString(),
+      marginAsset: 'USDT',
+    };
+    await sql`
+      INSERT INTO trade.liquidation_rungs (rung_id, position_id, liquidation_id, kind, from_size, from_margin, plan, state)
+      VALUES (${rungId}, ${id}, ${`liq:${id}`}, 'closing', '10', '100', ${sql.json(stored as never)}, 'planned')
+    `;
+    const f = fixture();
+    const t = await runLiquidationTick(f.deps);
+    expect(t.items[0]).toMatchObject({ outcome: 'liquidated' });
+    expect(f.posts.map(body)).toEqual([body(loss)]);
+    expect(await runLiquidationTick(f.deps)).toMatchObject({ items: [] });
+    expect([...f.booked.keys()]).toEqual([loss.idempotencyKey]);
+    expect(await rungStates(id)).toEqual(['closing:applied']);
+    expect((await readRow(id)).status).toBe('liquidated');
   });
 
   describe('the store itself', () => {

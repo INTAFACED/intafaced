@@ -126,13 +126,6 @@
   font-size: var(--if-text-md);
   line-height: var(--if-leading-md);
 }
-.security__ref {
-  font-size: var(--if-text-sm);
-  line-height: var(--if-leading-base);
-  color: var(--color-muted);
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
-}
 .security__context {
   display: flex;
   flex-direction: column;

@@ -40,6 +40,7 @@ use svc_ledger::errors::{
     POST_RECIPE_INPUT_INVALID,
 };
 use svc_ledger::freeze;
+use svc_ledger::posting::bindings::{REBATE_UNBOUND, WITHDRAW_FEE_UNBOUND};
 
 const USER: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const OPERATOR: &str = "11111111-1111-4111-8111-111111111111";
@@ -2814,4 +2815,974 @@ fn trade_a_futures_funding_with_the_custody_layer_off_is_refused() {
         body.compact()
     );
     assert_eq!(k.rows(&format!("futures.funding:{FUNDING_ID}")), 0);
+}
+
+// ── svc-trade's spot holds: a call's attribution, and the token buyback's hold ─────────────────────────────────────
+
+const SPOT_SESSION: &str = "6c6d6e6f-7071-4273-8475-767778797a7b";
+const BUYBACK_ORDER: &str = "5a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
+
+fn attributed(mut body: Json, session: Option<&str>, api_key: Option<&str>) -> Json {
+    let id = |v: Option<&str>| v.map_or(Json::Null, Json::str);
+    if let Json::Object(fields) = &mut body {
+        fields.push((
+            "attribution".to_owned(),
+            Json::obj([("sessionId", id(session)), ("apiKeyId", id(api_key))]),
+        ));
+    }
+    body
+}
+
+fn buyback_hold(amount: &str) -> Json {
+    call(
+        "buybackOrderHold",
+        Json::obj([
+            ("orderId", Json::str(BUYBACK_ORDER)),
+            ("quoteAsset", Json::str("USDT")),
+            ("amount", Json::str(amount)),
+        ]),
+    )
+}
+
+fn buyback_release(amount: &str, sequence: f64) -> Json {
+    call(
+        "buybackOrderHoldRelease",
+        Json::obj([
+            ("orderId", Json::str(BUYBACK_ORDER)),
+            ("quoteAsset", Json::str("USDT")),
+            ("amount", Json::str(amount)),
+            ("sequence", Json::Number(sequence)),
+        ]),
+    )
+}
+
+#[test]
+fn trade_a_spot_hold_names_who_placed_it_in_the_meta_and_a_hold_posted_raw_before_is_the_same_booking()
+ {
+    let Some((_db, k)) = quote_door(true) else {
+        return;
+    };
+    let taker_usdt = quote_account("user", QUOTE_TAKER, "USDT", "");
+    let taker_hold = quote_account("user", QUOTE_TAKER, "USDT", TAKER_ORDER);
+    seed_quote(
+        &k,
+        "deposit:test:spot-taker",
+        taker_usdt.clone(),
+        "USDT",
+        "100",
+    );
+    let key = format!("order.hold:{TAKER_ORDER}");
+    // The hold as svc-trade posted it raw before the door took it: the recipe's post with both ids stamped in its meta.
+    let raw = Json::obj([
+        ("idempotencyKey", Json::str(key.clone())),
+        ("module", Json::str("trade")),
+        ("reason", Json::str("order.hold")),
+        (
+            "meta",
+            Json::obj([
+                ("orderId", Json::str(TAKER_ORDER)),
+                ("sessionId", Json::str(SPOT_SESSION)),
+                ("apiKeyId", Json::Null),
+            ]),
+        ),
+        (
+            "entries",
+            Json::Array(vec![
+                Json::obj([
+                    ("account", taker_usdt.clone()),
+                    ("direction", Json::str("credit")),
+                    ("amount", Json::str("40")),
+                ]),
+                Json::obj([
+                    ("account", taker_hold.clone()),
+                    ("direction", Json::str("debit")),
+                    ("amount", Json::str("40")),
+                ]),
+            ]),
+        ),
+    ]);
+    let first = booked(k.keyed("svc-trade", "/trpc/post", &raw));
+    // The same hold through the door, named by the same session: the same transaction, nothing booked twice.
+    let door_call = attributed(customer_hold("40"), Some(SPOT_SESSION), None);
+    let again = booked(trade(&k, &door_call));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&key), 1);
+    let (_, meta) = k.tx(&key).unwrap();
+    assert_eq!(meta.get("sessionId"), Some(&Json::str(SPOT_SESSION)));
+    assert_eq!(meta.get("apiKeyId"), Some(&Json::Null));
+    assert_eq!(meta.get("orderId"), Some(&Json::str(TAKER_ORDER)));
+    assert_eq!(
+        (k.bal(&taker_usdt), k.bal(&taker_hold)),
+        ("60".to_owned(), "40".to_owned())
+    );
+    // The ledger judges a repeat by its legs, not its meta: another stamp under the same key answers the first
+    // transaction, and the book keeps the first stamp.
+    let other = booked(trade(
+        &k,
+        &attributed(customer_hold("40"), None, Some("api-key-1")),
+    ));
+    assert_eq!(s(&first, "txId"), s(&other, "txId"));
+    let (_, meta) = k.tx(&key).unwrap();
+    assert_eq!(meta.get("sessionId"), Some(&Json::str(SPOT_SESSION)));
+    // Other legs under the same key are refused 409; the first booking stands.
+    let (status, body) = trade(
+        &k,
+        &attributed(customer_hold("41"), Some(SPOT_SESSION), None),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (409, Some(IDEMPOTENCY_CONFLICT)),
+        "{}",
+        body.compact()
+    );
+    // An attribution that names neither id never reaches the book.
+    let (status, body) = trade(&k, &attributed(customer_hold("40"), None, None));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(POST_RECIPE_INPUT_INVALID)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&key), 1);
+    assert_eq!(k.bal(&taker_hold), "40");
+}
+
+#[test]
+fn trade_a_buyback_hold_and_release_book_once_with_the_custody_layer_off_and_a_short_engine_or_hold_is_refused()
+ {
+    let Some((_db, k)) = quote_door(false) else {
+        return;
+    };
+    let engine = quote_account("house", "rewards-engine", "USDT", "");
+    let hold = Json::obj([
+        ("ownerType", Json::str("house")),
+        ("ownerId", Json::str("rewards-engine")),
+        ("assetId", Json::str("USDT")),
+        ("kind", Json::str("hold")),
+        ("purpose", Json::str(format!("order:{BUYBACK_ORDER}"))),
+    ]);
+    seed_quote(
+        &k,
+        "deposit:test:buyback-engine",
+        engine.clone(),
+        "USDT",
+        "50",
+    );
+    let hold_key = format!("order.hold.buyback:{BUYBACK_ORDER}");
+    // More than the engine holds is refused, with nothing booked.
+    let (status, body) = trade(
+        &k,
+        &attributed(
+            buyback_hold("50.000000000000000001"),
+            None,
+            Some("house-buyback"),
+        ),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&hold_key), 0);
+    // It is our own money: it books with the custody layer off, once, its key and house key id on the book.
+    let held = attributed(buyback_hold("50"), None, Some("house-buyback"));
+    let first = booked(trade(&k, &held));
+    let again = booked(trade(&k, &held));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&hold_key), 1);
+    let (_, meta) = k.tx(&hold_key).unwrap();
+    assert_eq!(meta.get("house"), Some(&Json::str("buyback")));
+    assert_eq!(meta.get("apiKeyId"), Some(&Json::str("house-buyback")));
+    assert_eq!(meta.get("sessionId"), Some(&Json::Null));
+    // The unfilled remainder goes back once; a release past what the hold still holds is refused.
+    let release = attributed(buyback_release("12.5", 0.0), None, Some("house-buyback"));
+    booked(trade(&k, &release));
+    booked(trade(&k, &release));
+    assert_eq!(
+        k.rows(&format!("order.release.buyback:{BUYBACK_ORDER}:0")),
+        1
+    );
+    let (status, body) = trade(&k, &buyback_release("37.500000000000000001", 1.0));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(
+        k.rows(&format!("order.release.buyback:{BUYBACK_ORDER}:1")),
+        0
+    );
+    assert_eq!(
+        (k.bal(&engine), k.bal(&hold)),
+        ("12.5".to_owned(), "37.5".to_owned())
+    );
+    // A customer's spot hold moves a customer balance: refused 412 with the layer off.
+    let (status, body) = trade(
+        &k,
+        &attributed(customer_hold("1"), Some(SPOT_SESSION), None),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (412, Some(CUSTODY_LAYER_OFF)),
+        "{}",
+        body.compact()
+    );
+    // svc-market holds no grant for the buyback.
+    let (status, body) = market(&k, &buyback_hold("1"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}
+
+// ── svc-trade's spot fills ───────────────────────────────────────────────────────────────────────────────────────────
+
+const SPOT_MAKER: &str = "33333333-3333-4333-8333-333333333333";
+const SPOT_MAKER_ORDER: &str = "4a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d";
+
+/// The taker buys `qty` BTC for `quote` USDT from the maker's resting ask; the maker pays no fee, the taker 20 bps.
+fn spot_fill(qty: &str, quote: &str) -> Json {
+    Json::obj([
+        ("fillId", Json::str(QUOTE_FILL)),
+        ("makerId", Json::str(SPOT_MAKER)),
+        ("takerId", Json::str(QUOTE_TAKER)),
+        ("makerOrderId", Json::str(SPOT_MAKER_ORDER)),
+        ("takerOrderId", Json::str(TAKER_ORDER)),
+        ("baseAsset", Json::str("BTC")),
+        ("quoteAsset", Json::str("USDT")),
+        ("qty", Json::str(qty)),
+        ("quoteAmount", Json::str(quote)),
+        ("takerSide", Json::str("buy")),
+        ("makerFeeBps", Json::Number(0.0)),
+        ("takerFeeBps", Json::Number(20.0)),
+    ])
+}
+
+/// The fill's call, with the maker's session and the taker's API key stamped as each side placed its order.
+fn fill_stamped(recipe: &str, input: Json) -> Json {
+    let mut body = call(recipe, input);
+    if let Json::Object(fields) = &mut body {
+        fields.push((
+            "attribution".to_owned(),
+            Json::obj([
+                (
+                    "maker",
+                    Json::obj([
+                        ("sessionId", Json::str(SPOT_SESSION)),
+                        ("apiKeyId", Json::Null),
+                    ]),
+                ),
+                (
+                    "taker",
+                    Json::obj([
+                        ("sessionId", Json::Null),
+                        ("apiKeyId", Json::str("api-key-1")),
+                    ]),
+                ),
+            ]),
+        ));
+    }
+    body
+}
+
+fn with_field(mut input: Json, key: &str, value: Json) -> Json {
+    if let Json::Object(fields) = &mut input {
+        fields.push((key.to_owned(), value));
+    }
+    input
+}
+
+fn maker_hold(amount: &str) -> Json {
+    call(
+        "orderHold",
+        Json::obj([
+            ("orderId", Json::str(SPOT_MAKER_ORDER)),
+            ("userId", Json::str(SPOT_MAKER)),
+            ("assetId", Json::str("BTC")),
+            ("amount", Json::str(amount)),
+        ]),
+    )
+}
+
+#[test]
+fn trade_a_spot_fill_and_its_rebate_book_once_with_both_stamps_and_a_short_hold_or_an_unposted_fill_is_refused()
+ {
+    let Some((_db, k)) = quote_door(true) else {
+        return;
+    };
+    let taker_usdt = quote_account("user", QUOTE_TAKER, "USDT", "");
+    let taker_btc = quote_account("user", QUOTE_TAKER, "BTC", "");
+    let taker_hold = quote_account("user", QUOTE_TAKER, "USDT", TAKER_ORDER);
+    let maker_btc = quote_account("user", SPOT_MAKER, "BTC", "");
+    let maker_usdt = quote_account("user", SPOT_MAKER, "USDT", "");
+    let maker_hold_account = quote_account("user", SPOT_MAKER, "BTC", SPOT_MAKER_ORDER);
+    seed_quote(
+        &k,
+        "deposit:test:fill-taker",
+        taker_usdt.clone(),
+        "USDT",
+        "100",
+    );
+    seed_quote(&k, "deposit:test:fill-maker", maker_btc.clone(), "BTC", "1");
+    booked(trade(
+        &k,
+        &attributed(customer_hold("100"), Some(SPOT_SESSION), None),
+    ));
+    booked(trade(
+        &k,
+        &attributed(maker_hold("1"), Some(SPOT_SESSION), None),
+    ));
+    let fill_key = format!("trade.fill:{QUOTE_FILL}");
+    let rebate_key = format!("trade.fill.rebate:{QUOTE_FILL}");
+    let rebate = fill_stamped(
+        "tradeFillMakerRebate",
+        with_field(spot_fill("1", "100"), "makerRebateBps", Json::Number(5.0)),
+    );
+    // A rebate for a fill the ledger has not booked is refused, with nothing booked.
+    let (status, body) = trade(&k, &rebate);
+    assert_ne!(status, 200, "{}", body.compact());
+    assert_eq!(
+        code(&body).as_deref(),
+        Some(REBATE_UNBOUND),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&rebate_key), 0);
+    // A fill larger than the taker's hold is refused, with nothing booked.
+    let (status, body) = trade(
+        &k,
+        &fill_stamped("tradeFill", spot_fill("1", "100.000000000000000001")),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&fill_key), 0);
+    // The fill books once, both sides' stamps on the book.
+    let fill = fill_stamped("tradeFill", spot_fill("1", "100"));
+    let first = booked(trade(&k, &fill));
+    let again = booked(trade(&k, &fill));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&fill_key), 1);
+    let (_, meta) = k.tx(&fill_key).unwrap();
+    assert_eq!(meta.get("makerSessionId"), Some(&Json::str(SPOT_SESSION)));
+    assert_eq!(meta.get("makerApiKeyId"), Some(&Json::Null));
+    assert_eq!(meta.get("takerSessionId"), Some(&Json::Null));
+    assert_eq!(meta.get("takerApiKeyId"), Some(&Json::str("api-key-1")));
+    assert_eq!(meta.get("makerOrderId"), Some(&Json::str(SPOT_MAKER_ORDER)));
+    // The taker's 20 bps fee is 0.002 BTC; the maker pays none.
+    assert_eq!(
+        (
+            k.bal(&taker_hold),
+            k.bal(&taker_btc),
+            k.bal(&maker_hold_account),
+            k.bal(&maker_usdt)
+        ),
+        (
+            "0".to_owned(),
+            "0.998".to_owned(),
+            "0".to_owned(),
+            "100".to_owned()
+        )
+    );
+    // Now the rebate is bound to that fill: 5 bps of the 1 BTC the maker paid, rounded down, paid once.
+    let first = booked(trade(&k, &rebate));
+    let again = booked(trade(&k, &rebate));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&rebate_key), 1);
+    assert_eq!(k.bal(&maker_btc), "0.0005");
+    let (_, meta) = k.tx(&rebate_key).unwrap();
+    assert_eq!(meta.get("makerRebate"), Some(&Json::str("500000000000000")));
+    // A stamp missing a side never reaches the book.
+    let mut half = call("tradeFill", spot_fill("1", "100"));
+    if let Json::Object(fields) = &mut half {
+        fields.push((
+            "attribution".to_owned(),
+            Json::obj([(
+                "maker",
+                Json::obj([
+                    ("sessionId", Json::str(SPOT_SESSION)),
+                    ("apiKeyId", Json::Null),
+                ]),
+            )]),
+        ));
+    }
+    let (status, body) = trade(&k, &half);
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(POST_RECIPE_INPUT_INVALID)),
+        "{}",
+        body.compact()
+    );
+    // svc-market holds no grant for a spot fill.
+    let (status, body) = market(&k, &fill);
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}
+
+#[test]
+fn trade_a_spot_fill_a_rebate_and_a_buyback_fill_are_refused_with_the_custody_layer_off() {
+    let Some((_db, k)) = quote_door(false) else {
+        return;
+    };
+    let buyback = Json::obj([
+        ("fillId", Json::str(QUOTE_FILL)),
+        ("makerId", Json::str(SPOT_MAKER)),
+        ("makerOrderId", Json::str(SPOT_MAKER_ORDER)),
+        ("takerOrderId", Json::str(BUYBACK_ORDER)),
+        ("baseAsset", Json::str("IFC")),
+        ("quoteAsset", Json::str("USDT")),
+        ("qty", Json::str("5")),
+        ("quoteAmount", Json::str("100")),
+        ("makerFeeBps", Json::Number(10.0)),
+    ]);
+    for (body, key) in [
+        (
+            fill_stamped("tradeFill", spot_fill("1", "100")),
+            format!("trade.fill:{QUOTE_FILL}"),
+        ),
+        (
+            fill_stamped("buybackTakerFill", buyback),
+            format!("trade.fill.buyback:{QUOTE_FILL}"),
+        ),
+    ] {
+        let (status, reply) = trade(&k, &body);
+        assert_eq!(
+            (status, code(&reply).as_deref()),
+            (412, Some(CUSTODY_LAYER_OFF)),
+            "{}",
+            reply.compact()
+        );
+        assert_eq!(k.rows(&key), 0);
+    }
+    // A rebate is bound to its posted fill, which the layer never let book: refused before the layer is asked.
+    let (status, reply) = trade(
+        &k,
+        &fill_stamped(
+            "tradeFillMakerRebate",
+            with_field(spot_fill("1", "100"), "makerRebateBps", Json::Number(5.0)),
+        ),
+    );
+    assert_ne!(status, 200, "{}", reply.compact());
+    assert_eq!(
+        code(&reply).as_deref(),
+        Some(REBATE_UNBOUND),
+        "{}",
+        reply.compact()
+    );
+    assert_eq!(k.rows(&format!("trade.fill.rebate:{QUOTE_FILL}")), 0);
+}
+
+// ── svc-trade's spot fee paid in the token (`feeCharge` in its token mode, `fee-ifc.ts`) ───────────────────────────
+
+/// One fill leg's fee in the token: `gross` IFC at the order's 20% stake discount, stamped with the order's session.
+fn token_fee(gross: &str) -> Json {
+    attributed(
+        call(
+            "feeCharge",
+            Json::obj([
+                ("chargeId", Json::str(format!("ifc:{QUOTE_FILL}:taker"))),
+                ("userId", Json::str(QUOTE_TAKER)),
+                ("module", Json::str("trade")),
+                ("reason", Json::str("trade.fill.fee_ifc")),
+                ("mode", Json::str("token")),
+                ("tokenAssetId", Json::str("IFC")),
+                ("grossTokenAmount", Json::str(gross)),
+                ("discountBps", Json::Number(2_000.0)),
+            ]),
+        ),
+        Some(SPOT_SESSION),
+        None,
+    )
+}
+
+#[test]
+fn trade_a_token_fee_books_once_at_the_discount_with_the_stamp_and_a_short_balance_is_refused_with_nothing_booked()
+ {
+    let Some((_db, k)) = quote_door(true) else {
+        return;
+    };
+    let payer = quote_account("user", QUOTE_TAKER, "IFC", "");
+    let fees = quote_account("house", "fees:trade", "IFC", "");
+    let key = format!("fee:trade:ifc:{QUOTE_FILL}:taker");
+    seed_quote(&k, "deposit:test:ifc-fee", payer.clone(), "IFC", "80");
+    // 100.000000000000000001 gross at 20% charges 80.000000000000000001 less a discount rounded up: more than 80 held.
+    let (status, body) = trade(&k, &token_fee("100.000000000000000002"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&key), 0);
+    assert_eq!(
+        (k.bal(&payer), k.bal(&fees)),
+        ("80".to_owned(), "0".to_owned())
+    );
+    // The discount rounds in the payer's favour: 100.000000000000000001 gross charges exactly 80, once.
+    let charge = token_fee("100.000000000000000001");
+    let first = booked(trade(&k, &charge));
+    let again = booked(trade(&k, &charge));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&key), 1);
+    assert_eq!(
+        (k.bal(&payer), k.bal(&fees)),
+        ("0".to_owned(), "80".to_owned())
+    );
+    let (_, meta) = k.tx(&key).unwrap();
+    assert_eq!(meta.get("mode"), Some(&Json::str("token")));
+    assert_eq!(meta.get("discountBps"), Some(&Json::Number(2_000.0)));
+    assert_eq!(meta.get("gross"), Some(&Json::str("100000000000000000001")));
+    assert_eq!(meta.get("sessionId"), Some(&Json::str(SPOT_SESSION)));
+    assert_eq!(meta.get("apiKeyId"), Some(&Json::Null));
+    // A token body carrying the asset mode's fields never reaches the book.
+    let mut mixed = call(
+        "feeCharge",
+        Json::obj([
+            ("chargeId", Json::str("ifc:mixed")),
+            ("userId", Json::str(QUOTE_TAKER)),
+            ("module", Json::str("trade")),
+            ("mode", Json::str("token")),
+            ("tokenAssetId", Json::str("IFC")),
+            ("grossTokenAmount", Json::str("1")),
+            ("discountBps", Json::Number(0.0)),
+            ("assetId", Json::str("IFC")),
+            ("amount", Json::str("1")),
+        ]),
+    );
+    let (status, body) = trade(&k, &mixed);
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(POST_RECIPE_INPUT_INVALID)),
+        "{}",
+        body.compact()
+    );
+    // svc-market holds no grant for the fee charge.
+    mixed = token_fee("1");
+    let (status, body) = market(&k, &mixed);
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows("fee:trade:ifc:mixed"), 0);
+}
+
+#[test]
+fn trade_a_token_fee_is_refused_with_the_custody_layer_off() {
+    let Some((_db, k)) = quote_door(false) else {
+        return;
+    };
+    // No customer balance can be seeded with the layer off: the charge is refused before the balance is read.
+    let payer = quote_account("user", QUOTE_TAKER, "IFC", "");
+    let (status, body) = trade(&k, &token_fee("100"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (412, Some(CUSTODY_LAYER_OFF)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("fee:trade:ifc:{QUOTE_FILL}:taker")), 0);
+    assert_eq!(k.bal(&payer), "0");
+}
+
+// ── svc-pay's ramps ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+const PAY_USER: &str = "44444444-4444-4444-8444-444444444444";
+const PAY_WITHDRAWAL: &str = "55555555-5555-4555-8555-555555555555";
+const CHAIN_OUT: &str =
+    "base-sepolia:0xabababababababababababababababababababababababababababababababab:0";
+const SECOND_OUT: &str =
+    "base-sepolia:0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd:1";
+
+/// The door with svc-pay's and svc-bank's own keys.
+fn pay_door(custody_on: bool) -> Option<(TestDb, Kit)> {
+    let db = migrated()?;
+    let k = Kit::new(
+        &db,
+        &Setup {
+            mode: Some(Mode::Keypair),
+            services: &["svc-pay", "svc-bank"],
+            custody_on,
+        },
+    );
+    Some((db, k))
+}
+
+fn pay(k: &Kit, body: &Json) -> (u16, Json) {
+    k.keyed("svc-pay", "/trpc/postRecipe", body)
+}
+
+/// A USDC account of any owner.
+fn usdc_account(owner_type: &str, owner_id: &str, kind: &str, purpose: Option<&str>) -> Json {
+    let mut fields = vec![
+        ("ownerType", Json::str(owner_type)),
+        ("ownerId", Json::str(owner_id)),
+        ("assetId", Json::str("USDC")),
+        ("kind", Json::str(kind)),
+    ];
+    if let Some(p) = purpose {
+        fields.push(("purpose", Json::str(p)));
+    }
+    Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
+}
+
+/// svc-pay's custody deposit of `amount` USDC on chain output `railref`, as `depositCall` sends it.
+fn pay_deposit(railref: &str, amount: &str) -> Json {
+    call(
+        "deposit",
+        Json::obj([
+            ("userId", Json::str(PAY_USER)),
+            ("assetId", Json::str("USDC")),
+            ("amount", Json::str(amount)),
+            ("rail", Json::str("crypto-native")),
+            ("railRef", Json::str(railref)),
+        ]),
+    )
+}
+
+/// Its reversal, as `depositReverseCall` sends it: keyed by `<rail>:<railRef>`.
+fn pay_deposit_reverse(railref: &str, amount: &str) -> Json {
+    call(
+        "depositReverse",
+        Json::obj([
+            ("userId", Json::str(PAY_USER)),
+            ("assetId", Json::str("USDC")),
+            ("amount", Json::str(amount)),
+            ("rail", Json::str("crypto-native")),
+            ("railRef", Json::str(railref)),
+            ("depositId", Json::str(format!("crypto-native:{railref}"))),
+        ]),
+    )
+}
+
+/// One step of a withdrawal attempt, as `withdrawCall` sends it, with the quoted fee.
+fn pay_withdraw(recipe: &str, attempt: &str, amount: &str, fee: &str) -> Json {
+    call(
+        recipe,
+        Json::obj([
+            ("userId", Json::str(PAY_USER)),
+            ("assetId", Json::str("USDC")),
+            ("amount", Json::str(amount)),
+            ("rail", Json::str("crypto-native")),
+            ("withdrawalId", Json::str(attempt)),
+            ("fee", Json::str(fee)),
+        ]),
+    )
+}
+
+#[test]
+fn pay_a_deposit_and_a_withdrawal_with_its_fee_book_once_each_and_a_settle_naming_another_fee_is_refused()
+ {
+    let Some((_db, k)) = pay_door(true) else {
+        return;
+    };
+    let user = usdc_account("user", PAY_USER, "available", None);
+    let rail = usdc_account("treasury", "rail:crypto-native", "available", None);
+    let fees = usdc_account("house", "fees:pay", "available", None);
+    // The deposit: 40 from the rail into the person's available, once.
+    let first = booked(pay(&k, &pay_deposit(CHAIN_OUT, "40")));
+    let again = booked(pay(&k, &pay_deposit(CHAIN_OUT, "40")));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&format!("deposit:crypto-native:{CHAIN_OUT}")), 1);
+    assert_eq!(k.bal(&user), "40");
+    // The hold: 25 and its 0.5 fee leave available for this attempt's own hold, once.
+    let attempt = format!("{PAY_WITHDRAWAL}:0");
+    let held = usdc_account(
+        "user",
+        PAY_USER,
+        "hold",
+        Some(&format!("withdraw:{attempt}")),
+    );
+    let hold = pay_withdraw("withdrawHold", &attempt, "25", "0.5");
+    let first = booked(pay(&k, &hold));
+    let again = booked(pay(&k, &hold));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&format!("withdraw.hold:{attempt}")), 1);
+    assert_eq!(
+        (k.bal(&user), k.bal(&held)),
+        ("14.5".to_owned(), "25.5".to_owned())
+    );
+    // A settle naming another fee than the hold carries is refused by the fee binding, and nothing is booked.
+    let (status, body) = pay(&k, &pay_withdraw("withdrawSettle", &attempt, "25", "0.4"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(WITHDRAW_FEE_UNBOUND)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("withdraw.settle:{attempt}")), 0);
+    // The settle: the whole hold drawn, 25 to the rail and 0.5 to pay's fee pot, once.
+    let settle = pay_withdraw("withdrawSettle", &attempt, "25", "0.5");
+    booked(pay(&k, &settle));
+    booked(pay(&k, &settle));
+    assert_eq!(k.rows(&format!("withdraw.settle:{attempt}")), 1);
+    assert_eq!(
+        (k.bal(&held), k.bal(&fees), k.bal(&rail)),
+        ("0".to_owned(), "0.5".to_owned(), "-15".to_owned())
+    );
+    // A second attempt held and then reversed: the amount and the fee both go back to available, once.
+    let second = format!("{PAY_WITHDRAWAL}:1");
+    booked(pay(&k, &pay_withdraw("withdrawHold", &second, "10", "1")));
+    let reverse = pay_withdraw("withdrawReverse", &second, "10", "1");
+    booked(pay(&k, &reverse));
+    booked(pay(&k, &reverse));
+    assert_eq!(k.rows(&format!("withdraw.reverse:{second}")), 1);
+    assert_eq!(k.bal(&user), "14.5");
+    // svc-bank holds the withdrawal grants, but only svc-pay posts a withdrawal fee: its fee-carrying hold is refused.
+    let third = format!("{PAY_WITHDRAWAL}:2");
+    let (status, body) = k.keyed(
+        "svc-bank",
+        "/trpc/postRecipe",
+        &pay_withdraw("withdrawHold", &third, "1", "0.5"),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(WITHDRAW_FEE_UNBOUND)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("withdraw.hold:{third}")), 0);
+    assert_eq!(k.bal(&user), "14.5");
+}
+
+#[test]
+fn pay_a_reversed_deposit_books_once_one_the_balance_cannot_cover_is_refused_and_svc_bank_may_not_post_it()
+ {
+    let Some((_db, k)) = pay_door(true) else {
+        return;
+    };
+    let user = usdc_account("user", PAY_USER, "available", None);
+    booked(pay(&k, &pay_deposit(CHAIN_OUT, "40")));
+    booked(pay(&k, &pay_deposit(SECOND_OUT, "5")));
+    // Spend 30 of the 45, so the first deposit's 40 can no longer come back.
+    booked(pay(
+        &k,
+        &pay_withdraw("withdrawHold", &format!("{PAY_WITHDRAWAL}:0"), "29", "1"),
+    ));
+    let (status, body) = pay(&k, &pay_deposit_reverse(CHAIN_OUT, "40"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(
+        k.rows(&format!("deposit.reverse:crypto-native:{CHAIN_OUT}")),
+        0
+    );
+    assert_eq!(k.bal(&user), "15");
+    // The second deposit's 5 goes back to the rail, once.
+    let reverse = pay_deposit_reverse(SECOND_OUT, "5");
+    let first = booked(pay(&k, &reverse));
+    let again = booked(pay(&k, &reverse));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(
+        k.rows(&format!("deposit.reverse:crypto-native:{SECOND_OUT}")),
+        1
+    );
+    assert_eq!(k.bal(&user), "10");
+    // svc-bank holds no grant for it.
+    let (status, body) = k.keyed(
+        "svc-bank",
+        "/trpc/postRecipe",
+        &pay_deposit_reverse(CHAIN_OUT, "1"),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}
+
+#[test]
+fn pay_a_ramp_moves_a_customer_balance_so_the_custody_layer_off_refuses_it_and_nothing_is_booked() {
+    let Some((_db, k)) = pay_door(false) else {
+        return;
+    };
+    for body in [
+        pay_deposit(CHAIN_OUT, "40"),
+        pay_deposit_reverse(CHAIN_OUT, "40"),
+        pay_withdraw("withdrawHold", &format!("{PAY_WITHDRAWAL}:0"), "25", "0.5"),
+    ] {
+        let (status, reply) = pay(&k, &body);
+        assert_eq!(
+            (status, code(&reply).as_deref()),
+            (412, Some(CUSTODY_LAYER_OFF)),
+            "{}",
+            reply.compact()
+        );
+    }
+    assert_eq!(k.rows(&format!("deposit:crypto-native:{CHAIN_OUT}")), 0);
+}
+
+// ── svc-pay's chargebacks ────────────────────────────────────────────────────────────────────────────────────────────
+
+const PAY_MERCHANT: &str = "66666666-6666-4666-8666-666666666666";
+
+/// A chargeback's debit or its won return, as `postDisputeOpening` and `postDisputeWon` send it.
+fn pay_chargeback(recipe: &str, dispute: &str, clearing: &str, settled: &str) -> Json {
+    call(
+        recipe,
+        Json::obj([
+            ("disputeId", Json::str(dispute)),
+            ("paymentId", Json::str("pay-cb-1")),
+            ("merchantId", Json::str(PAY_MERCHANT)),
+            ("merchantUserId", Json::str(PAY_USER)),
+            ("assetId", Json::str("USDC")),
+            ("rail", Json::str("card-sandbox")),
+            ("fromClearing", Json::str(clearing)),
+            ("fromMerchantBalance", Json::str(settled)),
+        ]),
+    )
+}
+
+/// The insurance fund's cover or its repayment, as `postDisputeShortfall` and `postDisputeShortfallRecovered` send it.
+fn pay_shortfall(recipe: &str, dispute: &str, amount: &str) -> Json {
+    call(
+        recipe,
+        Json::obj([
+            ("disputeId", Json::str(dispute)),
+            ("paymentId", Json::str("pay-cb-1")),
+            ("merchantId", Json::str(PAY_MERCHANT)),
+            ("assetId", Json::str("USDC")),
+            ("rail", Json::str("card-sandbox")),
+            ("amount", Json::str(amount)),
+        ]),
+    )
+}
+
+#[test]
+fn pay_a_chargeback_its_cover_and_its_win_book_once_each_and_a_pot_or_fund_that_cannot_cover_is_refused()
+ {
+    let Some((_db, k)) = pay_door(true) else {
+        return;
+    };
+    let clearing = usdc_account(
+        "module",
+        &format!("pay:clearing:{PAY_MERCHANT}"),
+        "available",
+        None,
+    );
+    let proceeds = usdc_account(
+        "module",
+        &format!("pay:proceeds:{PAY_MERCHANT}"),
+        "available",
+        None,
+    );
+    let fund = usdc_account("house", "insurance-fund", "available", None);
+    seed_quote(&k, "deposit:test:clearing", clearing.clone(), "USDC", "30");
+    seed_quote(&k, "deposit:test:proceeds", proceeds.clone(), "USDC", "5");
+    seed_quote(
+        &k,
+        "deposit:test:insurance-fund",
+        fund.clone(),
+        "USDC",
+        "10",
+    );
+    // The debit: 30 from the unsettled window, 5 from settled proceeds, once.
+    let open = pay_chargeback("chargebackOpen", "dsp_1", "30", "5");
+    let first = booked(pay(&k, &open));
+    let again = booked(pay(&k, &open));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows("pay.chargeback.open:dsp_1"), 1);
+    assert_eq!(
+        (k.bal(&clearing), k.bal(&proceeds)),
+        ("0".to_owned(), "0".to_owned())
+    );
+    // A second dispute the pots can no longer cover is refused, with nothing booked.
+    let (status, body) = pay(&k, &pay_chargeback("chargebackOpen", "dsp_2", "1", "0"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows("pay.chargeback.open:dsp_2"), 0);
+    // The fund covers 10 once; a cover past what it holds is refused.
+    let cover = pay_shortfall("chargebackShortfall", "dsp_2", "10");
+    booked(pay(&k, &cover));
+    booked(pay(&k, &cover));
+    assert_eq!(k.rows("pay.chargeback.shortfall:dsp_2"), 1);
+    assert_eq!(k.bal(&fund), "0");
+    let (status, body) = pay(&k, &pay_shortfall("chargebackShortfall", "dsp_3", "1"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    // Won: the fund is repaid, then the merchant's legs come back in the same proportions, each once.
+    booked(pay(
+        &k,
+        &pay_shortfall("chargebackShortfallRecovered", "dsp_2", "10"),
+    ));
+    let won = pay_chargeback("chargebackWon", "dsp_1", "30", "5");
+    booked(pay(&k, &won));
+    booked(pay(&k, &won));
+    assert_eq!(k.rows("pay.chargeback.shortfall.recovered:dsp_2"), 1);
+    assert_eq!(k.rows("pay.chargeback.won:dsp_1"), 1);
+    assert_eq!(
+        (k.bal(&clearing), k.bal(&proceeds), k.bal(&fund)),
+        ("30".to_owned(), "5".to_owned(), "10".to_owned())
+    );
+    // svc-bank holds no grant for them.
+    let (status, body) = k.keyed(
+        "svc-bank",
+        "/trpc/postRecipe",
+        &pay_chargeback("chargebackOpen", "dsp_4", "1", "0"),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}
+
+#[test]
+fn pay_a_chargeback_moves_a_merchants_pot_so_the_custody_layer_off_refuses_it_and_the_funds_cover_still_books()
+ {
+    let Some((_db, k)) = pay_door(false) else {
+        return;
+    };
+    let fund = usdc_account("house", "insurance-fund", "available", None);
+    seed_quote(
+        &k,
+        "deposit:test:insurance-fund",
+        fund.clone(),
+        "USDC",
+        "10",
+    );
+    for body in [
+        pay_chargeback("chargebackOpen", "dsp_1", "30", "5"),
+        pay_chargeback("chargebackWon", "dsp_1", "30", "5"),
+    ] {
+        let (status, reply) = pay(&k, &body);
+        assert_eq!(
+            (status, code(&reply).as_deref()),
+            (412, Some(CUSTODY_LAYER_OFF)),
+            "{}",
+            reply.compact()
+        );
+    }
+    assert_eq!(k.rows("pay.chargeback.open:dsp_1"), 0);
+    // The fund and the rail are INTAFACED's own: its cover is not a customer balance.
+    booked(pay(
+        &k,
+        &pay_shortfall("chargebackShortfall", "dsp_1", "10"),
+    ));
+    assert_eq!(k.bal(&fund), "0");
 }

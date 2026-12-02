@@ -1,3 +1,4 @@
+import { payLedgerOver } from '../ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -116,7 +117,7 @@ describe('guard seams: lock order, replay flag, refund and user-money withdrawal
   }, 30_000);
 
   const service = (parts: PartialPayGuards = {}, identity?: IdentityOperationDecisionPort, registry: RailRegistry = rails) =>
-    new PayService(sql, ledger, registry, {
+    new PayService(sql, payLedgerOver(ledger), registry, {
       payoutDestinations: memoryPayoutDestinations(),
       guards: composeGuards(parts),
       ...(identity ? { identityOperationAdmission: identity } : {}),
@@ -423,7 +424,7 @@ describe('guard seams: lock order, replay flag, refund and user-money withdrawal
 
   describe('beforeUserMoneyWithdrawal', () => {
     const moneyService = (parts: PartialPayGuards = {}, registry: RailRegistry = rails) =>
-      new UserMoneyService(sql, ledger, registry, { operatorCreditRails: ['card-sandbox'], guards: composeGuards(parts) });
+      new UserMoneyService(sql, payLedgerOver(ledger), registry, { operatorCreditRails: ['card-sandbox'], guards: composeGuards(parts) });
     const credit = (money: UserMoneyService) =>
       money.credit({ userId: USER, assetId: 'USDT', amount: amt('100'), rail: 'card-sandbox', railRef: 'psp_ref_1', creditedBy: OPERATOR });
     const request = (clientRef: string) => ({
@@ -711,7 +712,7 @@ describe('guard seams: lock order, replay flag, refund and user-money withdrawal
 
   describe('supportReadWithdrawal (WAL-0162)', () => {
     it('returns the requested outcome and rail ref for the owner, forbids another user, and posts nothing', async () => {
-      const money = new UserMoneyService(sql, ledger, rails, { operatorCreditRails: ['card-sandbox'] });
+      const money = new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: ['card-sandbox'] });
       const [row] = await sql`INSERT INTO pay.withdrawals (user_id, asset_id, amount, rail, destination, client_ref, status)
         VALUES (${USER}, 'USDT', 5, 'card-sandbox', ${sql.json(BANK as never)}, 'support-read', 'held') RETURNING id`;
       await sql`INSERT INTO pay.withdrawal_rail_attempts(withdrawal_id, attempt, outcome) VALUES (${row!.id}, 0, 'requested')`;

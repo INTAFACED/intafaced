@@ -52,6 +52,8 @@ mod post_recipe_pg;
 mod posting_parity;
 #[path = "posting_pg.rs"]
 mod posting_pg;
+#[path = "queued_post_pg.rs"]
+mod queued_post_pg;
 #[path = "reconcile_pg.rs"]
 mod reconcile_pg;
 #[path = "reconcile_tick.rs"]

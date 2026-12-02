@@ -80,6 +80,13 @@ const en = {
   orderPlace: 'Place order',
   orderPlaced: 'Order on {venue}: {status}. Signed by your session key, with no passkey.',
   orderUncertain: 'The order was sent and no answer came back yet. Press Place order again to read it back. It is never sent twice.',
+  orderChecking: 'Checking the status of your earlier order on {venue}…',
+  orderMaybeOpen:
+    'Your earlier order had no definite answer and may already be open on {venue}. Check Open orders before placing a new order.',
+  orderOpenOrders: 'Open orders',
+  orderCheckAgain: 'Check order status',
+  orderDismissUncertain: 'I checked Open orders',
+  orderNotSent: 'Your earlier order was not sent to the venue. Nothing was placed.',
   orderRefused: 'The venue refused the order: {detail}',
   orderKeyEnded: 'Your session key can no longer trade. Start a new session to keep trading.',
   summaryTitle: 'What you get',

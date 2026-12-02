@@ -113,7 +113,34 @@ describe('the perp desk’s settings menu', () => {
       'Show the newest bars again',
     ]);
     act(() => testId('perps-shortcuts-tab-general')!.click());
-    expect(titles()).toEqual(['Menus and dialogs']);
+    expect(titles()).toEqual(['Layout', 'Menus and dialogs']);
+    // S08's layout keys (PerpsFrame's layoutKey), each with the keys pressed for it.
+    expect(
+      [...dialog.querySelectorAll('.pks-row')].map((row) => [
+        row.querySelector('dt')!.textContent,
+        [...row.querySelectorAll('kbd')].map((k) => k.textContent).join(' '),
+      ]),
+    ).toEqual([
+      ['Show the previous or next layout', 'Option or Alt ← Option or Alt →'],
+      ['Jump to layout 1 to 8', 'Option or Alt 1–8'],
+      ['Create a new layout', 'Option or Alt N'],
+      ['Close a menu or dialog', 'Esc'],
+    ]);
+    // The trading keys, under Trading.
+    act(() => testId('perps-shortcuts-tab-trading')!.click());
+    expect(titles()).toEqual(['Orders']);
+    expect(
+      [...dialog.querySelectorAll('.pks-row')].map(
+        (row) => `${row.querySelector('dt')!.textContent}: ${row.querySelector('dd')!.textContent}`,
+      ),
+    ).toEqual([
+      'Buy at market: B',
+      'Sell at market: S',
+      'Buy limit at the ask: ShiftB',
+      'Sell limit at the bid: ShiftS',
+      'Edit the size: ShiftQ',
+      'Hold to flatten everything, as the Flatten button: F',
+    ]);
     act(() => q<HTMLButtonElement>('[aria-label="Close keyboard shortcuts"]')!.click());
     expect(testId('perps-shortcuts')).toBeNull();
   });
@@ -276,7 +303,7 @@ describe('the settings dialog’s Chart pages', () => {
     expect(sw('showName').disabled).toBe(true);
     act(() => testId('perps-settings-tab-chart-trading')!.click());
     expect(sw('orderButton').disabled).toBe(true);
-    expect(testId('perps-settings-chart-trading-reset')).toBeNull();
+    expect(sw('orderButton').getAttribute('aria-checked')).toBe('false');
     expect(change).not.toHaveBeenCalled();
   });
 
@@ -296,6 +323,73 @@ describe('the settings dialog’s Chart pages', () => {
     await act(async () => sw('gridLines').click());
     expect(testId('perps-settings-chart-problem')!.textContent).toBe('Not saved: preferences.too_large. Your last saved choice stands.');
     expect(sw('gridLines').getAttribute('aria-checked')).toBe('true');
+  });
+
+  const box = (id: string) =>
+    testId<HTMLInputElement>(`perps-settings-chart-${id}`)!.querySelector('input') ??
+    testId<HTMLInputElement>(`perps-settings-chart-${id}`)!;
+  const pick = (id: string) => act(() => box(id).click());
+
+  it('Display: the zoom anchor, the crosshair snap and its target, the gridlines drawn and the candle parts are written to the account', () => {
+    draw();
+    openChart('display');
+    pick('zoom-right');
+    expect(held.chart?.zoom).toBe('right');
+    expect(testId<HTMLFieldSetElement>('perps-settings-chart-snapTo')!.disabled).toBe(true);
+    act(() => sw('snap').click());
+    expect(held.chart?.snap).toBe(true);
+    draw();
+    expect(testId<HTMLFieldSetElement>('perps-settings-chart-snapTo')!.disabled).toBe(false);
+    pick('snapTo-high');
+    expect(held.chart?.snapTo).toBe('high');
+    pick('gridMode-vertical');
+    expect(held.chart?.gridMode).toBe('vertical');
+    pick('candleBody');
+    pick('candleBorder');
+    pick('candleWick');
+    expect(held.chart).toMatchObject({ candleBody: false, candleBorder: true, candleWick: false });
+    held = { chart: { ...held.chart, gridLines: false } };
+    draw();
+    expect(testId<HTMLFieldSetElement>('perps-settings-chart-gridMode')!.disabled).toBe(true);
+  });
+
+  it('Price: high and low, and the markers of the main market, compared markets and indicators', () => {
+    draw();
+    openChart('price');
+    pick('highLow-on');
+    expect(held.chart?.highLow).toBe(true);
+    pick('mainName');
+    pick('comparePriceLine');
+    expect(held.chart).toMatchObject({ mainName: true, comparePriceLine: true });
+    expect(box('studyLastLine').disabled).toBe(true);
+    act(() => sw('studyMarkers').click());
+    draw();
+    pick('studyLastLabel');
+    expect(held.chart).toMatchObject({ studyMarkers: true, studyLastLabel: true });
+    act(() => sw('mainMarkers').click());
+    draw();
+    expect(held.chart?.mainMarkers).toBe(false);
+    expect(box('mainPriceLine').disabled).toBe(true);
+  });
+
+  it('Trading: open orders by kind, open positions with the P&L unit, and stacked labels; Reset forgets them', () => {
+    held = { chart: { gridLines: false } };
+    draw();
+    openChart('trading');
+    pick('orderKinds-stopLimit');
+    pick('orderKinds-limit');
+    expect(held.chart?.orderKinds).toEqual({ stopLimit: false, limit: false });
+    pick('pnlUnit-percent');
+    expect(held.chart?.pnlUnit).toBe('percent');
+    act(() => sw('stackLabels').click());
+    act(() => sw('openPositions').click());
+    act(() => sw('openOrders').click());
+    expect(held.chart).toMatchObject({ stackLabels: false, openPositions: false, openOrders: false });
+    draw();
+    expect(box('orderKinds-market').disabled).toBe(true);
+    expect(testId<HTMLFieldSetElement>('perps-settings-chart-pnlUnit')!.disabled).toBe(true);
+    act(() => testId('perps-settings-chart-trading-reset')!.click());
+    expect(held.chart).toEqual({ gridLines: false });
   });
 
   it('asks a signed-out person to sign in', () => {

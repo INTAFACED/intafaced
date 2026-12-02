@@ -20,6 +20,7 @@ import { CryptoNativeAdapter } from './rails/crypto-native.js';
 import { BankPayoutAbsentAdapter } from './rails/bank-payout.js';
 import { MemoryChain } from './rails/chain-port.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from './routing/decide.js';
+import { payLedgerOver } from './ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', 'drizzle');
@@ -99,7 +100,7 @@ export function sagaRails() {
 }
 
 export function payServiceOver(db: TestDatabase, ledger: LedgerClient, rails: RailRegistry): PayService {
-  return new PayService(db.sql, ledger, rails, {
+  return new PayService(db.sql, payLedgerOver(ledger), rails, {
     payoutDestinations: memoryPayoutDestinations(),
     checkoutRiskBand: 'low',
     routingProfiles: REFERENCE_RAIL_ROUTING_PROFILES.map((p) =>

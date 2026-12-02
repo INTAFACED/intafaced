@@ -148,7 +148,7 @@ describe('contrast (WCAG 2.2 AA) on the surfaces the tokens sit on', () => {
 });
 
 describe('kit additions (feat/ui-kit-core)', () => {
-  it('adds the table and control sizes without changing an existing one', () => {
+  it('holds the table and control sizes the redesign set, its 40 px table row and 30 px table head included', () => {
     expect(sizes['ctl-h']).toBe('44px');
     expect(sizes['ctl-h-dense']).toBe('32px');
     expect(sizes['table-row-h']).toBe('40px');

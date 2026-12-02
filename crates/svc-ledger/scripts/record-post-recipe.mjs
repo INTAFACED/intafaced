@@ -30,6 +30,18 @@
 // - `tests/fixtures/post-recipe-trade-2.golden.jsonl`: the same for svc-trade's futures margin (`TRADE_RECIPES_2`: a
 //   position's lock and top-ups, an order's hold, fill and release) and funding (a period's payment between two
 //   positions), kept apart so neither file's first line outgrows what one review reads.
+// - `tests/fixtures/post-recipe-trade-3.golden.jsonl`: the same for svc-trade's spot holds (`TRADE_RECIPES_3`: the token
+//   buyback's hold and its release) and for a call's `attribution` (the session and API key ids the door writes into the
+//   post's meta) on the spot holds and on another recipe.
+// - `tests/fixtures/post-recipe-trade-4.golden.jsonl`: the same for svc-trade's spot fills (`TRADE_RECIPES_4`: two
+//   customers matched, the maker's rebate, the token buyback taking a resting ask) and a fill's `attribution` (one stamp
+//   for the maker and one for the taker).
+// - `tests/fixtures/post-recipe-trade-5.golden.jsonl`: the same for the fee charge in both modes (`TRADE_RECIPES_5`:
+//   svc-agents' usage charge in the asset, svc-trade's spot fee in the token), recorded for both and for a caller with
+//   no grant for it; it holds the frozen `feeCharge` bodies too.
+// - `tests/fixtures/post-recipe-pay.golden.jsonl`: the same for svc-pay's ramps and chargebacks (`PAY_RECIPES`: a deposit
+//   the chain took back, a chargeback's debit, the fund's cover, a won representment and the fund's repayment), and svc-pay's deposits and withdrawals with the quoted network fee on the recipes svc-bank's recording holds,
+//   recorded for svc-pay and for callers with no grant for them.
 //
 // The door is `handleS2sPostRecipe` as the deleted service ran it up to `ledger.post` (read it in git history:
 // `git show 653924e16^:services/svc-ledger/src/s2s-http.ts`), over this package's own record, gate and recipes. Before
@@ -213,9 +225,19 @@ const TRADE_RECIPES_2 = [
   'futuresOrderMarginApply',
   'futuresFundingPay',
 ];
+// svc-trade's spot holds, recorded below in a file of its own.
+const TRADE_RECIPES_3 = ['buybackOrderHold', 'buybackOrderHoldRelease'];
+// svc-trade's spot fills, recorded below in a file of its own.
+const TRADE_RECIPES_4 = ['tradeFill', 'tradeFillMakerRebate', 'buybackTakerFill'];
+const TRADE_RECIPES_5 = ['feeCharge'];
+// svc-pay's ramps and chargebacks, recorded below. Its deposit and withdrawals are svc-bank's recipes, held there by name.
+const PAY_RECIPES = ['depositReverse', 'chargebackOpen', 'chargebackShortfall', 'chargebackWon', 'chargebackShortfallRecovered'];
 // A frozen body that names one of svc-bank's recipes (the deleted service did not post `deposit`) is held by svc-bank's
 // recording instead: the frozen answer was the door before it took the recipe.
 const SUPERSEDED = [];
+// A frozen `feeCharge` body is held by the fee charge's own recording: the frozen answer was the door before it took the
+// token mode, so a token body it refused for its mode alone is now refused for its fields.
+const FEE_SUPERSEDED = [];
 
 // ── The frozen recording, replayed ─────────────────────────────────────────────────────────────────────────────────
 
@@ -239,9 +261,15 @@ const FROZEN = `${CRATE}tests/fixtures/post-recipe.golden.jsonl`;
         ...MARKET_RECIPES,
         ...TRADE_RECIPES,
         ...TRADE_RECIPES_2,
+        ...TRADE_RECIPES_3,
+        ...TRADE_RECIPES_4,
       ].includes(body.recipe)
     ) {
       SUPERSEDED.push(body);
+      continue;
+    }
+    if (isRecord(body) && TRADE_RECIPES_5.includes(body.recipe)) {
+      FEE_SUPERSEDED.push(body);
       continue;
     }
     callers.forEach((caller, i) => {
@@ -256,7 +284,9 @@ const FROZEN = `${CRATE}tests/fixtures/post-recipe.golden.jsonl`;
       replayed++;
     });
   }
-  console.log(`${replayed} frozen answers replayed, all the same; ${SUPERSEDED.length} bodies held by svc-bank's recording`);
+  console.log(
+    `${replayed} frozen answers replayed, all the same; ${SUPERSEDED.length} bodies held by svc-bank's recording, ${FEE_SUPERSEDED.length} by the fee charge's`,
+  );
 }
 
 // ── svc-bank's bodies ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -623,7 +653,7 @@ FIELDS.withdrawHold = {
   amount: SOME_AMOUNTS,
   rail: RAILS,
   withdrawalId: [`cash-out:${SPACE}`, 'w'.repeat(119), 'w'.repeat(120), 'a b', ''],
-  fee: ['0', '1'],
+  fee: ['0', '0.0', '1', '0.000000000000000001', '12.50', MAX, '-1', '1e3', '', 7, null],
 };
 FIELDS.withdrawSettle = FIELDS.withdrawHold;
 FIELDS.withdrawReverse = FIELDS.withdrawHold;
@@ -1631,6 +1661,337 @@ for (const [recipe, base] of [
   fuzz(TRADE_BODIES_2, recipe, base);
 }
 
+// svc-trade's spot holds (`spot/trade-service/`): the token buyback's IOC order holds the rewards engine's quote in its
+// own hold and returns what did not fill, keyed on the order id; and the session and API key ids a call names, which the
+// door writes into the post's meta as svc-trade stamped a post it built (`auth-attribution.ts`).
+const BUYBACK_HOLD = { orderId: TAKER_ORDER, quoteAsset: 'USDT', amount: '100' };
+const BUYBACK_RELEASE = { ...BUYBACK_HOLD, amount: '12.5', sequence: 0 };
+FIELDS.buybackOrderHold = { orderId: ORDER_IDS, quoteAsset: ASSETS, amount: SOME_AMOUNTS };
+FIELDS.buybackOrderHoldRelease = { ...FIELDS.buybackOrderHold, sequence: SEQUENCES };
+const SESSION = '6c6d6e6f-7071-4273-8475-767778797a7b';
+const ATTRIBUTIONS = [
+  { sessionId: SESSION, apiKeyId: null },
+  { sessionId: null, apiKeyId: 'house-buyback' },
+  { sessionId: SESSION, apiKeyId: 'k'.repeat(256) },
+  { sessionId: null, apiKeyId: null },
+  { sessionId: SESSION },
+  { apiKeyId: 'house-mm' },
+  { sessionId: SESSION, apiKeyId: null, extra: 1 },
+  { sessionId: '', apiKeyId: 'house-mm' },
+  { sessionId: null, apiKeyId: 'k'.repeat(257) },
+  { sessionId: ' x', apiKeyId: null },
+  { sessionId: 7, apiKeyId: null },
+  {},
+  null,
+  'house-mm',
+];
+const TRADE_BODIES_3 = [
+  // A later release, the largest sequence, and the smallest and largest amounts the book takes.
+  { recipe: 'buybackOrderHoldRelease', input: { ...BUYBACK_RELEASE, sequence: 7 } },
+  { recipe: 'buybackOrderHoldRelease', input: { ...BUYBACK_RELEASE, sequence: 2_147_483_647 } },
+  { recipe: 'buybackOrderHold', input: { ...BUYBACK_HOLD, amount: MAX } },
+  { recipe: 'buybackOrderHold', input: { ...BUYBACK_HOLD, amount: '0.000000000000000001' } },
+  // One recipe's inputs under another's name.
+  { recipe: 'buybackOrderHold', input: ORDER_HOLD },
+  { recipe: 'orderHold', input: BUYBACK_HOLD },
+  { recipe: 'buybackOrderHoldRelease', input: BUYBACK_HOLD },
+];
+for (const [recipe, base] of [
+  ['buybackOrderHold', BUYBACK_HOLD],
+  ['buybackOrderHoldRelease', BUYBACK_RELEASE],
+]) {
+  fuzz(TRADE_BODIES_3, recipe, base);
+}
+// Every attribution on the spot holds, and the first three on a recipe from each other recording.
+for (const attribution of ATTRIBUTIONS) {
+  for (const [recipe, input] of [
+    ['orderHold', ORDER_HOLD],
+    ['orderHoldRelease', ORDER_RELEASE],
+    ['buybackOrderHold', BUYBACK_HOLD],
+    ['buybackOrderHoldRelease', BUYBACK_RELEASE],
+  ]) {
+    TRADE_BODIES_3.push({ recipe, input, attribution });
+  }
+}
+for (const attribution of ATTRIBUTIONS.slice(0, 3)) {
+  TRADE_BODIES_3.push(
+    { recipe: 'marketMakerMakerFill', input: MM_FILL, attribution },
+    { recipe: 'futuresMarginLock', input: MARGIN_LOCK, attribution },
+    { recipe: 'escrowLock', input: ESCROW, attribution },
+    { recipe: 'bankTransfer', input: TRANSFER, attribution },
+  );
+}
+// An attribution on a body the recipe refuses, and an attribution named before the recipe.
+TRADE_BODIES_3.push(
+  { recipe: 'buybackOrderHold', input: { ...BUYBACK_HOLD, amount: '0' }, attribution: ATTRIBUTIONS[0] },
+  { attribution: ATTRIBUTIONS[1], recipe: 'orderHold', input: ORDER_HOLD },
+);
+
+// svc-trade's spot fills (`spot/trade-service/fills.ts`): two customers' orders matched on the book, the maker's rebate
+// from that fill's taker fee, and the token buyback's IOC order taking a customer's resting ask; and a fill's stamps, one
+// for each side's order, which the door writes into the post's meta as svc-trade stamped a fill it built.
+const MAKER = '33333333-3333-4333-8333-333333333333';
+const MAKER_ORDER = '4a1b2c3d-4e5f-8a6b-9c7d-8e9f0a1b2c3d';
+const TRADE_FILL = { ...MM_FILL, makerId: MAKER, makerOrderId: MAKER_ORDER, makerFeeBps: 10, takerFeeBps: 20 };
+const REBATE = { ...TRADE_FILL, makerFeeBps: 0, makerRebateBps: 5 };
+const BUYBACK_FILL = {
+  fillId: MM_FILL.fillId,
+  makerId: MAKER,
+  makerOrderId: MAKER_ORDER,
+  takerOrderId: TAKER_ORDER,
+  baseAsset: 'IFC',
+  quoteAsset: 'USDT',
+  qty: '5',
+  quoteAmount: '100',
+  makerFeeBps: 10,
+};
+const { product: _product, ...FILL_FIELDS } = FIELDS.marketMakerMakerFill;
+FIELDS.tradeFill = { ...FILL_FIELDS, makerId: ORDER_IDS };
+FIELDS.tradeFillMakerRebate = { ...FIELDS.tradeFill, makerRebateBps: FILL_BPS };
+FIELDS.buybackTakerFill = {
+  fillId: ORDER_IDS,
+  makerId: ORDER_IDS,
+  makerOrderId: ORDER_IDS,
+  takerOrderId: ORDER_IDS,
+  baseAsset: ASSETS,
+  quoteAsset: ASSETS,
+  qty: SOME_AMOUNTS,
+  quoteAmount: SOME_AMOUNTS,
+  makerFeeBps: FILL_BPS,
+};
+const TRADE_BODIES_4 = [
+  // The taker sells; no fees; a fee that leaves a side nothing; the smallest fill with a fee.
+  { recipe: 'tradeFill', input: { ...TRADE_FILL, takerSide: 'sell' } },
+  { recipe: 'tradeFill', input: { ...TRADE_FILL, makerFeeBps: 0, takerFeeBps: 0 } },
+  { recipe: 'tradeFill', input: { ...TRADE_FILL, qty: '0.000000000000000001', takerFeeBps: 1 } },
+  { recipe: 'tradeFill', input: { ...TRADE_FILL, qty: '0.000000000000000001', takerFeeBps: 0, makerFeeBps: 0 } },
+  { recipe: 'tradeFill', input: { ...TRADE_FILL, qty: MAX, quoteAmount: MAX } },
+  // A maker and taker who are the same person on two orders.
+  { recipe: 'tradeFill', input: { ...TRADE_FILL, makerId: USER } },
+  // The rebate: the taker sells, a rate at the taker fee, above it, a maker fee, a rate that rounds to nothing.
+  { recipe: 'tradeFillMakerRebate', input: { ...REBATE, takerSide: 'sell' } },
+  { recipe: 'tradeFillMakerRebate', input: { ...REBATE, makerRebateBps: 20 } },
+  { recipe: 'tradeFillMakerRebate', input: { ...REBATE, makerRebateBps: 21 } },
+  { recipe: 'tradeFillMakerRebate', input: { ...REBATE, makerFeeBps: 1 } },
+  { recipe: 'tradeFillMakerRebate', input: { ...REBATE, qty: '0.000000000000000001' } },
+  { recipe: 'tradeFillMakerRebate', input: { ...REBATE, qty: '0', makerRebateBps: 0 } },
+  { recipe: 'tradeFillMakerRebate', input: { ...REBATE, takerFeeBps: 0 } },
+  // The buyback: no fee, one asset on both sides, a fee that leaves the maker nothing.
+  { recipe: 'buybackTakerFill', input: { ...BUYBACK_FILL, makerFeeBps: 0 } },
+  { recipe: 'buybackTakerFill', input: { ...BUYBACK_FILL, baseAsset: 'USDT' } },
+  { recipe: 'buybackTakerFill', input: { ...BUYBACK_FILL, quoteAmount: '0.000000000000000001', makerFeeBps: 1 } },
+  // One recipe's inputs under another's name.
+  { recipe: 'tradeFill', input: MM_FILL },
+  { recipe: 'tradeFill', input: REBATE },
+  { recipe: 'tradeFillMakerRebate', input: TRADE_FILL },
+  { recipe: 'buybackTakerFill', input: TRADE_FILL },
+  { recipe: 'marketMakerMakerFill', input: TRADE_FILL },
+];
+for (const [recipe, base] of [
+  ['tradeFill', TRADE_FILL],
+  ['tradeFillMakerRebate', REBATE],
+  ['buybackTakerFill', BUYBACK_FILL],
+]) {
+  fuzz(TRADE_BODIES_4, recipe, base);
+}
+const STAMPS = ATTRIBUTIONS.slice(0, 3);
+const FILL_ATTRIBUTIONS = [
+  ...STAMPS.flatMap((maker) => STAMPS.map((taker) => ({ maker, taker }))),
+  ...ATTRIBUTIONS.slice(3).map((bad) => ({ maker: STAMPS[0], taker: bad })),
+  ...ATTRIBUTIONS.slice(3).map((bad) => ({ maker: bad, taker: STAMPS[1] })),
+  { maker: STAMPS[0] },
+  { taker: STAMPS[0] },
+  { maker: STAMPS[0], taker: STAMPS[1], extra: 1 },
+  { maker: STAMPS[0], taker: STAMPS[1], sessionId: STAMPS[0].sessionId },
+  { ...STAMPS[0], maker: STAMPS[0], taker: STAMPS[1] },
+];
+// Every fill stamp on each fill, a single stamp on each fill, and a fill stamp on a hold and on the house maker's fill.
+for (const attribution of FILL_ATTRIBUTIONS) {
+  for (const [recipe, input] of [
+    ['tradeFill', TRADE_FILL],
+    ['buybackTakerFill', BUYBACK_FILL],
+    ['marketMakerMakerFill', MM_FILL],
+  ]) {
+    TRADE_BODIES_4.push({ recipe, input, attribution });
+  }
+}
+for (const attribution of STAMPS) {
+  TRADE_BODIES_4.push(
+    { recipe: 'tradeFill', input: TRADE_FILL, attribution },
+    { recipe: 'tradeFillMakerRebate', input: REBATE, attribution },
+  );
+}
+TRADE_BODIES_4.push(
+  { recipe: 'tradeFillMakerRebate', input: REBATE, attribution: FILL_ATTRIBUTIONS[1] },
+  { recipe: 'orderHold', input: ORDER_HOLD, attribution: FILL_ATTRIBUTIONS[0] },
+  { recipe: 'tradeFill', input: { ...TRADE_FILL, takerFeeBps: 10_000 }, attribution: FILL_ATTRIBUTIONS[0] },
+);
+
+// ── The fee charge in both modes (`TRADE_RECIPES_5`): svc-agents' usage charge in the asset, svc-trade's spot fee in the
+// token at the payer's stake discount (`fee-ifc.ts`) ────────────────────────────────────────────────────────────────
+
+const FEE_CALLERS = [
+  { kind: 'bound', service: 'svc-trade' },
+  { kind: 'bound', service: 'svc-agents' },
+  { kind: 'bound', service: 'svc-market' },
+  { kind: 'legacy', claimed: 'svc-trade' },
+  { kind: 'legacy', claimed: null },
+  null,
+];
+const TOKEN_FEE = {
+  chargeId: `ifc:${TAKER_ORDER}:7:taker`,
+  userId: USER,
+  module: 'trade',
+  reason: 'trade.fill.fee_ifc',
+  mode: 'token',
+  tokenAssetId: 'IFC',
+  grossTokenAmount: '100',
+  discountBps: 2000,
+};
+const ASSET_FEE = { chargeId: 'agent.usage:w1', userId: USER, module: 'agents', mode: 'asset', assetId: 'USDC', amount: '0.25' };
+const CHARGE_IDS = ['a:b', 'x', '', 'a b', 'c'.repeat(128), 'c'.repeat(129), 7, null];
+const FEE_MODULES = ['agents', 'Trade', 'a.b', '', 7, null];
+const FEE_REASONS = ['fee.charged', 'Fee', 'r'.repeat(64), 'r'.repeat(65), '', 7, null];
+FIELDS.feeCharge = {
+  chargeId: CHARGE_IDS,
+  userId: SOME_IDS,
+  module: FEE_MODULES,
+  reason: FEE_REASONS,
+  mode: ['asset', 'TOKEN', '', null],
+  tokenAssetId: ASSETS,
+  grossTokenAmount: SOME_AMOUNTS,
+  discountBps: FILL_BPS,
+};
+const FEE_BODIES = [
+  // The discount rounds up, in the payer's favour; the smallest net; a net of nothing; the largest gross; no discount.
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '100.000000000000000001' } },
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '0.000000000000000003', discountBps: 3_333 } },
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '0.000000000000000001', discountBps: 1 } },
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: MAX, discountBps: 9_999 } },
+  // The column's limit is the net's: a gross past it whose net fits, the same with no discount, a gross past 128 bits at
+  // half off, the largest gross whose net fits at the largest discount and one unit more, and a gross past 256 bits.
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: `1${'0'.repeat(20)}` } },
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: `1${'0'.repeat(20)}`, discountBps: 0 } },
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: `18${'0'.repeat(19)}`, discountBps: 5_000 } },
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: `${'9'.repeat(24)}.${'9'.repeat(18)}`, discountBps: 9_999 } },
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: `1${'0'.repeat(24)}`, discountBps: 9_999 } },
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '9'.repeat(64), discountBps: 9_999 } },
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, discountBps: 0 } },
+  { recipe: 'feeCharge', input: (({ reason: _r, ...rest }) => rest)(TOKEN_FEE) },
+  // One mode's fields under the other mode, and both at once.
+  { recipe: 'feeCharge', input: { ...ASSET_FEE, mode: 'token' } },
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, mode: 'asset' } },
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, assetId: 'IFC', amount: '80' } },
+  { recipe: 'feeCharge', input: ASSET_FEE },
+  // The frozen bodies that name the fee charge.
+  ...FEE_SUPERSEDED,
+];
+fuzz(FEE_BODIES, 'feeCharge', TOKEN_FEE);
+// The order's stamp on the token charge, as svc-trade stamps it, and each malformed stamp.
+for (const attribution of [...ATTRIBUTIONS, FILL_ATTRIBUTIONS[0]]) {
+  FEE_BODIES.push({ recipe: 'feeCharge', input: TOKEN_FEE, attribution });
+}
+
+// svc-pay's ramps (`services/svc-pay/src/user-money-service.ts`, `rails/deposit-reorg.ts`), as it sends them: a custody
+// deposit keyed by its chain output (`<network>:<tx>:<index>`) and its reversal by `<rail>:<railRef>`, and a withdrawal
+// attempt (`<id>:<attempt>`) with the network fee it was quoted. Recorded for svc-pay first, then for callers with no grant.
+const PAY_CALLERS = [
+  { kind: 'bound', service: 'svc-pay' },
+  { kind: 'bound', service: 'svc-bank' },
+  { kind: 'legacy', claimed: 'svc-pay' },
+  { kind: 'legacy', claimed: null },
+  null,
+];
+const CHAIN_REF = `base-sepolia:0x${'ab'.repeat(32)}:0`;
+const PAY_DEPOSIT = { userId: USER, assetId: 'USDC', amount: '25', rail: 'crypto-native', railRef: CHAIN_REF };
+const PAY_REVERSE = { ...PAY_DEPOSIT, depositId: `crypto-native:${CHAIN_REF}` };
+const PAY_WITHDRAW = { userId: USER, assetId: 'USDC', amount: '25', rail: 'crypto-native', withdrawalId: `${SPACE}:0`, fee: '0.5' };
+FIELDS.depositReverse = {
+  ...FIELDS.deposit,
+  depositId: ['d', 'd'.repeat(184), 'd'.repeat(185), 'a b', ' d', '', 7, null],
+};
+const PAY_BODIES = [
+  // svc-pay's own shapes: the smallest and widest reversal, one whose key only just fits, a withdrawal's fee at its
+  // smallest and widest, a hold whose total no longer fits the book, and the settle and reverse of the fee-carrying hold.
+  { recipe: 'depositReverse', input: { ...PAY_REVERSE, amount: '0.000000000000000001' } },
+  { recipe: 'depositReverse', input: { ...PAY_REVERSE, amount: MAX, assetId: 'U'.repeat(16) } },
+  { recipe: 'depositReverse', input: { ...PAY_REVERSE, depositId: 'd'.repeat(184) } },
+  { recipe: 'deposit', input: PAY_DEPOSIT },
+  ...['withdrawHold', 'withdrawSettle', 'withdrawReverse'].flatMap((recipe) => [
+    { recipe, input: PAY_WITHDRAW },
+    { recipe, input: { ...PAY_WITHDRAW, fee: '0.000000000000000001' } },
+    { recipe, input: { ...PAY_WITHDRAW, amount: '0.000000000000000001', fee: '12.345678901234567891' } },
+    { recipe, input: { ...PAY_WITHDRAW, fee: '0' } },
+    { recipe, input: { ...PAY_WITHDRAW, amount: MAX, fee: '0.000000000000000001' } },
+    { recipe, input: { ...PAY_WITHDRAW, amount: `${'9'.repeat(19)}`, fee: `${'9'.repeat(19)}` } },
+    { recipe, input: { ...PAY_WITHDRAW, amount: '0', fee: '1' } },
+  ]),
+  // One recipe's inputs under another's name.
+  { recipe: 'depositReverse', input: PAY_DEPOSIT },
+  { recipe: 'deposit', input: PAY_REVERSE },
+  { recipe: 'depositReverse', input: PAY_WITHDRAW },
+];
+fuzz(PAY_BODIES, 'depositReverse', PAY_REVERSE);
+
+// svc-pay's chargebacks (`services/svc-pay/src/chargeback-ledger.ts`), as it sends them: a dispute split across the
+// unsettled window and settled proceeds (or the owner's available, `settledPot: 'user'`), the fund's cover and its
+// repayment.
+const MERCHANT = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+const PAY_CHARGEBACK = {
+  disputeId: 'dsp_1',
+  paymentId: 'pay-cb-1',
+  merchantId: MERCHANT,
+  merchantUserId: USER,
+  assetId: 'USDT',
+  rail: 'card-sandbox',
+  fromClearing: '30',
+  fromMerchantBalance: '5',
+};
+const PAY_SHORTFALL = {
+  disputeId: 'dsp_1',
+  paymentId: 'pay-cb-1',
+  merchantId: MERCHANT,
+  assetId: 'USDT',
+  rail: 'card-sandbox',
+  amount: '10',
+};
+const CHARGEBACK_IDS = {
+  disputeId: ['d', 'd'.repeat(165), 'd'.repeat(166), 'd'.repeat(180), 'd'.repeat(181), 'a b', ' d', '', 7, null],
+  paymentId: ['p', 'p'.repeat(128), 'p'.repeat(129), 'a b', '', 7, null],
+  merchantId: ['m', 'm'.repeat(114), 'm'.repeat(115), 'a:b', 'a:', 'a b', '', 7, null],
+  assetId: ASSETS,
+  rail: RAILS,
+};
+FIELDS.chargebackOpen = {
+  ...CHARGEBACK_IDS,
+  merchantUserId: SOME_IDS,
+  fromClearing: SOME_AMOUNTS,
+  fromMerchantBalance: SOME_AMOUNTS,
+  settledPot: ['proceeds', 'user', 'house', '', null],
+};
+FIELDS.chargebackWon = FIELDS.chargebackOpen;
+FIELDS.chargebackShortfall = { ...CHARGEBACK_IDS, amount: SOME_AMOUNTS };
+FIELDS.chargebackShortfallRecovered = FIELDS.chargebackShortfall;
+for (const recipe of ['chargebackOpen', 'chargebackWon']) {
+  PAY_BODIES.push(
+    // Each leg alone, both zero, the settled leg on the owner's available, and two legs whose total no longer fits.
+    { recipe, input: { ...PAY_CHARGEBACK, fromMerchantBalance: '0' } },
+    { recipe, input: { ...PAY_CHARGEBACK, fromClearing: '0' } },
+    { recipe, input: { ...PAY_CHARGEBACK, fromClearing: '0', fromMerchantBalance: '0' } },
+    { recipe, input: { ...PAY_CHARGEBACK, settledPot: 'user' } },
+    { recipe, input: { ...PAY_CHARGEBACK, settledPot: 'user', fromMerchantBalance: '0' } },
+    { recipe, input: { ...PAY_CHARGEBACK, fromClearing: MAX, fromMerchantBalance: '0.000000000000000001' } },
+    { recipe, input: { ...PAY_CHARGEBACK, fromClearing: `${'9'.repeat(19)}`, fromMerchantBalance: `${'9'.repeat(19)}` } },
+    // A shortfall's inputs under its name.
+    { recipe, input: PAY_SHORTFALL },
+  );
+  fuzz(PAY_BODIES, recipe, PAY_CHARGEBACK);
+}
+for (const recipe of ['chargebackShortfall', 'chargebackShortfallRecovered']) {
+  PAY_BODIES.push({ recipe, input: { ...PAY_SHORTFALL, amount: MAX } }, { recipe, input: PAY_CHARGEBACK });
+  fuzz(PAY_BODIES, recipe, PAY_SHORTFALL);
+}
+
 /** Each distinct body's answer for each caller; every recipe must book for the first caller at least once. */
 function recording(recipes, bodies, callers = CALLERS) {
   const answers = [];
@@ -1667,6 +2028,10 @@ const p2p = recording(P2P_RECIPES, P2P_BODIES, P2P_CALLERS);
 const market = recording(MARKET_RECIPES, MARKET_BODIES, MARKET_CALLERS);
 const trade = recording(TRADE_RECIPES, TRADE_BODIES, TRADE_CALLERS);
 const trade2 = recording(TRADE_RECIPES_2, TRADE_BODIES_2, TRADE_CALLERS);
+const trade3 = recording(TRADE_RECIPES_3, TRADE_BODIES_3, TRADE_CALLERS);
+const trade4 = recording(TRADE_RECIPES_4, TRADE_BODIES_4, TRADE_CALLERS);
+const trade5 = recording(TRADE_RECIPES_5, FEE_BODIES, FEE_CALLERS);
+const pay = recording(PAY_RECIPES, PAY_BODIES, PAY_CALLERS);
 
 // ── The record's schemas, in the door's tree ───────────────────────────────────────────────────────────────────────
 
@@ -1883,6 +2248,10 @@ const outputs = [
   [`${CRATE}tests/fixtures/post-recipe-market.golden.jsonl`, market.text],
   [`${CRATE}tests/fixtures/post-recipe-trade.golden.jsonl`, trade.text],
   [`${CRATE}tests/fixtures/post-recipe-trade-2.golden.jsonl`, trade2.text],
+  [`${CRATE}tests/fixtures/post-recipe-trade-3.golden.jsonl`, trade3.text],
+  [`${CRATE}tests/fixtures/post-recipe-trade-4.golden.jsonl`, trade4.text],
+  [`${CRATE}tests/fixtures/post-recipe-trade-5.golden.jsonl`, trade5.text],
+  [`${CRATE}tests/fixtures/post-recipe-pay.golden.jsonl`, pay.text],
 ];
 let stale = 0;
 for (const [file, text] of outputs) {
@@ -1898,6 +2267,6 @@ for (const [file, text] of outputs) {
   } else writeFileSync(file, text);
 }
 console.log(
-  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} + ${trade2.cases} svc-trade bodies (${trade.posts} + ${trade2.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
+  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} + ${trade2.cases} + ${trade3.cases} + ${trade4.cases} svc-trade bodies (${trade.posts} + ${trade2.posts} + ${trade3.posts} + ${trade4.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${trade5.cases} fee charge bodies (${trade5.posts} distinct posts) for ${FEE_CALLERS.length} callers, ${pay.cases} svc-pay bodies (${pay.posts} distinct posts) for ${PAY_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
 );
 if (stale) process.exit(1);

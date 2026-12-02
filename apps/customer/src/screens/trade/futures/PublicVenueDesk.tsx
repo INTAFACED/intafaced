@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Segmented, StateBlock } from '@intafaced/ui/lit';
-import { DeskTemplate, Select, Skeleton, Table, type Notice } from '@intafaced/ui/lit/templates';
+import { DeskTemplate, ListSelect, Skeleton, Table, type Notice } from '@intafaced/ui/lit/templates';
 import type { VenueMarketState, VenueMarketStates } from '../../../data/venue-market-states';
 import { navigate } from '../../../app/location';
 import { usePreferences } from '../../../shared/preferences';
@@ -61,7 +61,7 @@ export function PublicVenueDesk({ states, requested }: { states: VenueMarketStat
         instrument={
           market ? (
             <section aria-label={t('Contract')} className="lt-row" data-testid="venue-public-contracts">
-              <Select
+              <ListSelect
                 label={t('Choose a contract')}
                 options={perps.map((m) => ({ value: m.symbol, label: m.symbol }))}
                 value={market.symbol}

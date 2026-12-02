@@ -53,7 +53,8 @@ export function useWorkList(): { list: WorkList; retry: () => void } {
   const identity = useOwnerRead('identity');
   const bank = useOwnerRead('bank');
   const pay = useOwnerRead('pay');
-  const reads = { identity, bank, pay } satisfies Record<(typeof WORK_SOURCES)[number], unknown>;
+  const trade = useOwnerRead('trade');
+  const reads = { identity, bank, pay, trade } satisfies Record<(typeof WORK_SOURCES)[number], unknown>;
 
   const list = useMemo(
     () =>
@@ -61,8 +62,9 @@ export function useWorkList(): { list: WorkList; retry: () => void } {
         identity: sourceRead('identity', identity.resource),
         bank: sourceRead('bank', bank.resource),
         pay: sourceRead('pay', pay.resource),
+        trade: sourceRead('trade', trade.resource),
       }),
-    [config.resource, identity.resource, bank.resource, pay.resource],
+    [config.resource, identity.resource, bank.resource, pay.resource, trade.resource],
   );
   const retry = () => {
     config.reload();

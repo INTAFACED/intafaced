@@ -256,6 +256,21 @@
       "value": "3600",
       "note": "The hour that IDENTITY_LOGIN_CODE_REQUEST_MAX counts in."
     },
+    "IDENTITY_LOGIN_CODE_SOURCE_REQUEST_MAX": {
+      "service": "identity",
+      "value": "500",
+      "note": "TEST: sign-in codes per caller address an hour, sized so local/CI journeys sharing loopback do not collide. Not an owner limit."
+    },
+    "IDENTITY_EMAIL_CONFIRM_SOURCE_RATE_MAX": {
+      "service": "identity",
+      "value": "500",
+      "note": "TEST: email-confirmation mails per caller address an hour, sized so local/CI journeys sharing loopback do not collide. Not an owner limit."
+    },
+    "IDENTITY_SIGNUP_SOURCE_REQUEST_MAX": {
+      "service": "identity",
+      "value": "500",
+      "note": "TEST: sign-ups and resends per caller address an hour, sized so local/CI journeys sharing loopback do not collide. Not an owner limit."
+    },
     "IDENTITY_PASSWORD_RESET_TTL_SECONDS": {
       "service": "identity",
       "value": "600",
@@ -275,6 +290,11 @@
       "service": "identity",
       "value": "3600",
       "note": "The hour that IDENTITY_PASSWORD_RESET_REQUEST_MAX counts in."
+    },
+    "IDENTITY_PASSWORD_RESET_SOURCE_REQUEST_MAX": {
+      "service": "identity",
+      "value": "500",
+      "note": "TEST: reset and username-recovery mails per caller address an hour, sized so local/CI journeys sharing loopback do not collide. Not an owner limit."
     },
     "IDENTITY_NEW_DEVICE_CHECK": {
       "service": "identity",

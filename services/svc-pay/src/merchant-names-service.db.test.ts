@@ -10,6 +10,7 @@ import { PayService } from './payment-service.js';
 import { memoryPayoutDestinations } from './merchant-payout-destination.js';
 import { RailRegistry } from './rails/registry.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
+import { payLedgerOver } from './ledger-client.js';
 
 /**
  * W4b merchant names: what `PayService.createMerchant` persists, against a real
@@ -47,7 +48,7 @@ describe('merchant names through the service', () => {
     db = await createTestDatabase({ service: 'pay', url: admin.url, migrations });
     sql = db.sql;
     const rails = new RailRegistry([new CardSandboxAdapter({ secret: 'merchant-names-secret-at-least-32-chars', toleranceSeconds: 300 })]);
-    service = new PayService(sql, new MemoryLedger(), rails, {
+    service = new PayService(sql, payLedgerOver(new MemoryLedger()), rails, {
       checkoutRiskBand: 'low',
       payoutDestinations: memoryPayoutDestinations(),
       routingProfiles: [],

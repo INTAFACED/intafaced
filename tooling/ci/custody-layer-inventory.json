@@ -149,7 +149,6 @@
     "services/svc-trade/src/futures/profit-source.ts": ["futuresRealizeProfit"],
     "services/svc-trade/src/otc/settle.ts": ["marketMakerMakerFill", "orderHold"],
     "services/svc-trade/src/spot/fee-ifc.ts": ["feeCharge"],
-    "services/svc-trade/src/spot/trade-service.ts": ["orderHold", "orderHoldRelease", "tradeFill"],
     "services/svc-trade/src/spot/trade-service/fills.ts": ["buybackTakerFill", "marketMakerMakerFill", "tradeFill", "tradeFillMakerRebate"],
     "services/svc-trade/src/spot/trade-service/holds.ts": ["orderHold", "orderHoldRelease"],
     "services/svc-trade/src/spot/trade-service/limit-convert.ts": ["orderHold", "orderHoldRelease"],

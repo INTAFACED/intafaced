@@ -44,7 +44,7 @@
  * rate would re-post leg 1 under the same key with a different amount.
  */
 import { formatAmount, mul, parseAmount, type Amount } from '@intafaced/ledger-client';
-import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { assertFundingRateWithinBound } from './funding-rate-bound.js';
 
 export interface FundingOpenPosition {
@@ -55,6 +55,12 @@ export interface FundingOpenPosition {
   size: Amount;
   entryPrice: Amount;
   marginAsset: string;
+  /**
+   * Available collateral pot (`margin_current`) when known.
+   * When present, a payer's planned legs never sum to more than this amount,
+   * so funding never plans a leg the ledger must refuse for insufficient funds.
+   */
+  margin?: Amount;
 }
 
 export interface FundingPlanInput {
@@ -99,6 +105,34 @@ export function notionalQuote(size: Amount, entryPrice: Amount): Amount {
 export function fundingAmount(notional: Amount, rateAbs: Amount): Amount {
   if (notional <= 0n || rateAbs <= 0n) return 0n;
   return mul(notional, rateAbs, 'floor');
+}
+
+/** The widest position id svc-trade mints (a UUID), which every funding leg must fit beside its period id. */
+const WIDEST_POSITION_ID = 'ffffffff-ffff-4fff-bfff-ffffffffffff';
+
+/**
+ * Why the ledger's funding door would refuse every leg of `periodId`, or null when it books them. It asks the door
+ * itself, so the publisher never accepts a period the tick would freeze and then fail to post, leaving the payer
+ * holding the payment and the payee with nothing.
+ */
+export function fundingPeriodIdRefusal(periodId: string): string | null {
+  try {
+    postRecipeRequest({
+      recipe: 'futuresFundingPay',
+      input: {
+        fundingId: `${periodId}:${WIDEST_POSITION_ID}:${WIDEST_POSITION_ID}`,
+        payerUserId: WIDEST_POSITION_ID,
+        payerPositionId: WIDEST_POSITION_ID,
+        payeeUserId: WIDEST_POSITION_ID,
+        payeePositionId: WIDEST_POSITION_ID,
+        assetId: 'USDT',
+        amount: '1',
+      },
+    });
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
 }
 
 /**
@@ -147,7 +181,9 @@ export function planFundingSettlement(input: FundingPlanInput): FundingLeg[] {
 
   const legs: FundingLeg[] = [];
   for (const { p: payer, n: pn } of payers) {
-    const payerShare = (total * pn) / payerPool;
+    const owed = (total * pn) / payerPool;
+    if (owed <= 0n) continue;
+    const payerShare = payer.margin !== undefined ? (payer.margin <= 0n ? 0n : owed < payer.margin ? owed : payer.margin) : owed;
     if (payerShare <= 0n) continue;
     let remaining = payerShare;
     for (let i = 0; i < payees.length; i++) {

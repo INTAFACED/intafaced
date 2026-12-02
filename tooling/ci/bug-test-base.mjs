@@ -43,6 +43,7 @@
  *   node tooling/ci/bug-test-base.mjs --which                         (CI: which bug issue the pull request closes)
  */
 import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
@@ -108,12 +109,15 @@ export function generatedProof(changedStatus) {
   return [...checks];
 }
 
-/** The issues a pull request says it closes, and the one its claim branch (`fix/<n>`) names, in order, once each. */
+/**
+ * The issues a pull request says it closes, and the one its claim branch names, in order, once each. A claim branch is
+ * `fix/<n>`, or `fix/<n>-<words>` / `fix/<n>/<words>` (#12437's `fix/12398-edge` had no closing line and was skipped).
+ */
 export function bugCandidates({ body = '', headRef = '' } = {}) {
   const found = [];
   const re = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+(?:INTAFACED\/intafaced)?#(\d+)\b/gi;
   for (const m of String(body ?? '').matchAll(re)) found.push(Number(m[1]));
-  const branch = /^fix\/(\d+)$/.exec(String(headRef ?? ''));
+  const branch = /^fix\/(\d+)(?:[-/].+)?$/.exec(String(headRef ?? ''));
   if (branch) found.push(Number(branch[1]));
   return [...new Set(found)];
 }
@@ -287,14 +291,23 @@ function git(args, opts = {}) {
   return r.stdout;
 }
 
+/**
+ * A child's output, fenced so the runner reads no workflow command in it (#12345): a test that prints
+ * `::notice::... fails on the code before this fix` must not pass as this job's own verdict. The token is new each run,
+ * so the output cannot end the fence itself.
+ */
+export function fenced(output, token = randomBytes(16).toString('hex')) {
+  if (!output) return '';
+  return `::stop-commands::${token}\n${output}${output.endsWith('\n') ? '' : '\n'}::${token}::\n`;
+}
+
 function run(cmd, args, cwd) {
   console.log(`::group::${relative(ROOT, cwd) || '.'}$ ${cmd} ${args.join(' ')}`);
   // A run started from inside a node:test file (this script's own test) must not tell node:test it is nested.
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   const r = spawnSync(cmd, args, { cwd, env, encoding: 'utf8', maxBuffer: 256 << 20, timeout: 15 * 60_000 });
-  process.stdout.write(r.stdout ?? '');
-  process.stdout.write(r.stderr ?? '');
+  process.stdout.write(fenced(`${r.stdout ?? ''}${r.stderr ?? ''}`));
   console.log('::endgroup::');
   return { status: r.status, output: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 }

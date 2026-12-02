@@ -1,9 +1,10 @@
-import { recipes, type Amount, type LedgerClient } from '@intafaced/ledger-client';
-import { postPayLedger } from './ledger-receipt.js';
+import { formatAmount, recipes, type Amount, type LedgerClient } from '@intafaced/ledger-client';
+import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
+import { postPayRecipe } from './ledger-receipt.js';
 
 /**
- * Production posts for chargeback money. Every call is a ledger-client recipe,
- * posted through `postPayLedger` so a receipt that does not match its request is refused.
+ * Production posts for chargeback money. Every call names its ledger-client recipe on the ledger's `postRecipe` door,
+ * which builds the entries; `postPayRecipe` refuses a receipt that does not match that recipe's post.
  * No fee and no penalty is added here: pay pricing has no dispute-fee field,
  * so a blank fee posts nothing (`DISPUTE_FEE_NOTE`).
  *
@@ -42,8 +43,21 @@ export interface ChargebackShortfallPostInput {
   amount: Amount;
 }
 
-export async function postDisputeOpening(ledger: LedgerClient, input: ChargebackPostInput): Promise<{ txId: string }> {
-  const tx = await postPayLedger(ledger, recipes.chargebackOpen(input));
+/** What a chargeback post needs: the door, and the balance reads its receipt check runs on. */
+export type ChargebackLedger = RecipePoster & Pick<LedgerClient, 'balance'>;
+
+/** A chargeback's inputs on the door's wire: both legs as decimal strings. */
+function chargebackWire(input: ChargebackPostInput) {
+  return { ...input, fromClearing: formatAmount(input.fromClearing), fromMerchantBalance: formatAmount(input.fromMerchantBalance) };
+}
+
+/** A shortfall's inputs on the door's wire: the amount as a decimal string. */
+function shortfallWire(input: ChargebackShortfallPostInput) {
+  return { ...input, amount: formatAmount(input.amount) };
+}
+
+export async function postDisputeOpening(ledger: ChargebackLedger, input: ChargebackPostInput): Promise<{ txId: string }> {
+  const tx = await postPayRecipe(ledger, { recipe: 'chargebackOpen', input: chargebackWire(input) });
   return { txId: tx.id };
 }
 
@@ -53,8 +67,8 @@ export function disputeOpeningKey(input: ChargebackPostInput): string {
 }
 
 /** House covers the part the merchant pots could not. Fails when the fund cannot. */
-export async function postDisputeShortfall(ledger: LedgerClient, input: ChargebackShortfallPostInput): Promise<{ txId: string }> {
-  const tx = await postPayLedger(ledger, recipes.chargebackShortfall(input));
+export async function postDisputeShortfall(ledger: ChargebackLedger, input: ChargebackShortfallPostInput): Promise<{ txId: string }> {
+  const tx = await postPayRecipe(ledger, { recipe: 'chargebackShortfall', input: shortfallWire(input) });
   return { txId: tx.id };
 }
 
@@ -63,8 +77,8 @@ export function disputeShortfallKey(input: ChargebackShortfallPostInput): string
 }
 
 /** Representment won: the rail returns the merchant legs in the same proportions. */
-export async function postDisputeWon(ledger: LedgerClient, input: ChargebackPostInput): Promise<{ txId: string }> {
-  const tx = await postPayLedger(ledger, recipes.chargebackWon(input));
+export async function postDisputeWon(ledger: ChargebackLedger, input: ChargebackPostInput): Promise<{ txId: string }> {
+  const tx = await postPayRecipe(ledger, { recipe: 'chargebackWon', input: chargebackWire(input) });
   return { txId: tx.id };
 }
 
@@ -73,8 +87,11 @@ export function disputeWonKey(input: ChargebackPostInput): string {
 }
 
 /** Insurance is repaid before the merchant sees a won recovery. Its own key. */
-export async function postDisputeShortfallRecovered(ledger: LedgerClient, input: ChargebackShortfallPostInput): Promise<{ txId: string }> {
-  const tx = await postPayLedger(ledger, recipes.chargebackShortfallRecovered(input));
+export async function postDisputeShortfallRecovered(
+  ledger: ChargebackLedger,
+  input: ChargebackShortfallPostInput,
+): Promise<{ txId: string }> {
+  const tx = await postPayRecipe(ledger, { recipe: 'chargebackShortfallRecovered', input: shortfallWire(input) });
   return { txId: tx.id };
 }
 

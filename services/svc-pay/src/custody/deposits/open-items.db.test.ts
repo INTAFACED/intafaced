@@ -1,3 +1,4 @@
+import { payLedgerOver } from '../../ledger-client.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -120,7 +121,7 @@ describe('founderAdmin.depositOpenItems (real Postgres)', () => {
   const book = () => {
     const money = new UserMoneyService(
       db.sql,
-      oneAttempt(),
+      payLedgerOver(oneAttempt()),
       new RailRegistry([new CryptoNativeAdapter({ chain: new MemoryChain(), secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 })]),
       { operatorCreditRails: [] },
     );

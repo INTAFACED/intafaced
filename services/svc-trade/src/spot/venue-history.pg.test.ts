@@ -17,6 +17,7 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { HISTORY_VENUE_PROVENANCE } from '@intafaced/contracts/trade-history';
 import { parseAmount } from '@intafaced/ledger-client';
 import { SqlHistoryDatasets } from './history-datasets.js';
+import { runVenueHistoryOnce } from './history-jobs.js';
 import { TradeError } from './types.js';
 import { SqlVenueHistory, utcDayOf, type VenueTapePrint } from './venue-history.js';
 
@@ -212,5 +213,38 @@ describe('SqlVenueHistory (real PostgreSQL, J-cex-spot-15 #10)', () => {
     });
     const again = await tape.buildTrades(MARKET, today);
     expect(again).toMatchObject({ id: first!.id, sha256: first!.sha256, rowCount: 1 });
+  });
+
+  it('runVenueHistoryOnce skips already-built open and closed days, and rebuilds a closed day only when a newer sequence arrives (#12448)', async () => {
+    const level = (price: string, amount: string) => ({ price: parseAmount(price), amount: parseAmount(amount) });
+    const now = new Date();
+    await tape.recordPrints(MARKET, { prints: [print('p1', '01:00:00', '42')], at: at('01:00:01') });
+    await tape.captureBook(MARKET, { bids: [level('40', '1')], asks: [level('42', '1')], at: at('01:00:02') });
+    await tape.recordPrints(MARKET, { prints: [{ ...print('t1', '00:00:00', '43'), tradedAt: now }], at: now });
+    await tape.captureBook(MARKET, { bids: [level('41', '1')], asks: [level('43', '1')], at: now });
+
+    const source = {
+      listed: async () => ({ venueId: VENUE, symbols: [SYMBOL] }),
+      trades: async () => [],
+      book: async () => ({ bids: [], asks: [] }),
+    };
+    // First pass builds trades, candles and book_snapshots for both days (6 files).
+    expect(await runVenueHistoryOnce({ history: files, venue: { source, store: tape } }, { prints: false, book: false, build: true })).toBe(
+      6,
+    );
+    // Second pass with a new snapshot in the open window: 0 rebuilds (open window keeps its first file, closed day is unchanged).
+    await tape.captureBook(MARKET, { bids: [level('41', '2')], asks: [level('43', '2')], at: new Date(now.getTime() + 1000) });
+    expect(await runVenueHistoryOnce({ history: files, venue: { source, store: tape } }, { prints: false, book: false, build: true })).toBe(
+      0,
+    );
+    // A new print on the closed day rebuilds trades and candles for that day only (2 files), leaving book_snapshots alone.
+    await tape.recordPrints(MARKET, { prints: [print('p2', '02:00:00', '44'), print('p1', '01:00:00', '42')], at: at('02:00:01') });
+    expect(await runVenueHistoryOnce({ history: files, venue: { source, store: tape } }, { prints: false, book: false, build: true })).toBe(
+      2,
+    );
+    // Next pass: 0 rebuilds again.
+    expect(await runVenueHistoryOnce({ history: files, venue: { source, store: tape } }, { prints: false, book: false, build: true })).toBe(
+      0,
+    );
   });
 });

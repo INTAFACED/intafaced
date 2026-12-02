@@ -11,6 +11,7 @@ import { NativeL3Hub } from './depth/l3-hub.js';
 import { DepthPoller } from './depth/poller.js';
 import { HttpMarketRegistry, UnionMarketRegistry } from './depth/registry.js';
 import { HttpDepthSource } from './depth/source.js';
+import { VenueBookPush } from './depth/venue-push.js';
 import {
   VenueMarketRegistry,
   VenueOrEngineCandleSource,
@@ -458,10 +459,19 @@ const busLifecycle = createBusLifecycle({
   },
 });
 
+const venueBooks = new VenueBookPush(
+  { tradeUrl: env.TRADE_URL, log: app.log },
+  {
+    book: (snapshot) => poller.pushed(snapshot),
+    down: (marketId, err) => poller.pushDown(marketId, err),
+  },
+);
+
 const poller = new DepthPoller(
   source,
   hub,
   {
+    push: { books: venueBooks, engine: engineSource },
     intervalMs: env.WS_POLL_INTERVAL_MS,
     depthLimit: env.WS_DEPTH_LIMIT,
     marketsRefreshMs: env.WS_MARKETS_REFRESH_MS,

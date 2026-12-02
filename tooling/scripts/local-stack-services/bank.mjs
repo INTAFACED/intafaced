@@ -257,7 +257,7 @@ function depositCustody(urlOf) {
   throw new Error(`LOCAL_STACK_BANK_DEPOSIT_CUSTODY is "${asked}"; leave it unset for custody connected, or set it to off.`);
 }
 
-export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_ORIGIN, testChain }) => ({
+export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_ORIGIN, PUBLIC_ORIGIN, testChain }) => ({
   name: 'bank',
   // The Rust binary (crates/svc-bank), built by the stack (ensureRustBinaries); it applies its own migrations
   // (`svc-bank migrate`).
@@ -371,6 +371,11 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_ORIGIN, testC
     // switches a journey sets through its own `testPartner.set` (a feature not offered by the partner, a fee not known, a
     // reserve required, the partner down, a ramp quote expired, a ramp fee not known). Every switch starts off.
     BANK_TEST_PARTNER: 'test',
+    // On a stack people reach on a public name (LOCAL_STACK_PUBLIC_ORIGIN, the hosted beta) a person's own session never
+    // funds or switches their TEST partner account: only the stack's own tools do, through svc-bank's signed loopback door
+    // (`POST /test-partner/fund` and `/set`), so nobody tops up past the grant they were given (#12422). A builder or CI
+    // stack leaves it unset, and a journey sets its own person up with `testPartner.set` and `testPartner.fund`.
+    ...(PUBLIC_ORIGIN ? { BANK_TEST_PARTNER_WRITES: 'tools' } : {}),
     // LOCAL TEST cash leg of a cash convert (J-cex-spot-11 #11), not a partner's price: the TEST partner sells USDC at a
     // TEST 1.08 a euro and 1 a dollar, paid into the person's own TEST venue account. Only with the TEST venue running.
     ...(userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'sim'

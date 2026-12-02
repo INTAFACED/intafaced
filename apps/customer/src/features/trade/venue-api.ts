@@ -584,6 +584,7 @@ export function venueApi(api: ApiClient) {
       signer?: { role: 'owner' | 'agent'; address: string };
       /** An order the venue definitely refused, sent again under the same client order id (J-derivatives-33 #5). */
       retryRefused?: boolean;
+      instant?: boolean;
     }) =>
       write('/prepare', preparedAnswerSchema, {
         ...(input.venueId ? { venueId: input.venueId } : {}),
@@ -594,6 +595,7 @@ export function venueApi(api: ApiClient) {
         actionKey: input.actionKey ?? null,
         stepUpApprovalId: input.stepUpApprovalId ?? null,
         ...(input.retryRefused ? { retryRefused: true } : {}),
+        ...(input.instant ? { instant: true } : {}),
       }),
     submit: async (actionKey: string, signature: { digest: string; signature: string; signedBy: string }) => {
       const answer = await write('/submit', submitAnswerSchema, { actionKey, signature });

@@ -129,6 +129,7 @@ function rest(path: string, _schema: unknown, options: { body?: unknown } = {}):
 vi.mock('../../session/session', () => ({ useSession: () => ({ userId: USER, api: { rest, call: () => Promise.resolve(refused) } }) }));
 
 import { freshKey } from '../../protocol';
+import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
 import { VenueOrdersRoom } from '../orders/VenueOrders';
 import { VenueRisk } from '../risk/VenueRisk';
 import { loadOrdersPanel } from '../../money';
@@ -148,7 +149,7 @@ const STATUS = {
 let host: HTMLDivElement;
 let root: Root | null = null;
 beforeEach(() => {
-  sessionStorage.clear();
+  forgetDeviceSessionKeys();
   world.status = STATUS;
   world.current = null;
   world.calls = [];
@@ -165,7 +166,7 @@ afterEach(() => {
 
 /** This tab holds the session key, and svc-trade's record says the venue lists it live. */
 function liveSession() {
-  const held = freshKey(USER, sessionStorage, () => KEY);
+  const held = freshKey(USER, undefined, () => KEY);
   world.current = {
     sessionId: 's1',
     actionKey: 'session:test:1',

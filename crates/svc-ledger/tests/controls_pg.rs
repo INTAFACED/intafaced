@@ -243,7 +243,7 @@ impl Kit {
             false,
             None,
         );
-        posting::post(&self.store, &p, None, "dual", &request).unwrap();
+        posting::post(&self.store, &p, None, "dual", &request, None).unwrap();
     }
 
     /// One of INTAFACED's own records, as `builderFeeEarn` and `partnerFeeEarn` book them: house fees debited, what the
@@ -272,7 +272,7 @@ impl Kit {
             false,
             None,
         );
-        posting::post(&self.store, &p, None, "dual", &request).unwrap();
+        posting::post(&self.store, &p, None, "dual", &request, None).unwrap();
     }
 
     /// A user's available account of one asset.

@@ -522,7 +522,7 @@ test("the front checks every address-taking identity call svc-identity's router 
 
 test("every address-taking identity call is refused at the front for any address but the viewer's TEST address", async () => {
   const http = await import('node:http');
-  const { frontApp, MAILBOX_URL } = await import('./beta-front.mjs');
+  const { frontApp, MAILBOX_URL, REFUSED_CALLS } = await import('./beta-front.mjs');
   const calls = await routerAddressCalls();
   const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
   const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
@@ -581,7 +581,8 @@ test("every address-taking identity call is refused at the front for any address
     `${token}x@local-test.invalid`,
   ];
   try {
-    for (const [procedure, fields] of calls)
+    // A call the front refuses whole, whatever its address (REFUSED_CALLS), is proven by its own test below (#12398).
+    for (const [procedure, fields] of [...calls].filter(([procedure]) => !REFUSED_CALLS.includes(procedure)))
       for (const field of fields) {
         const before = seen.length;
         for (const email of notYours) refused(await post(procedure, { [field]: email }), `${procedure} ${field} ${email}`);
@@ -625,5 +626,280 @@ test("every address-taking identity call is refused at the front for any address
   } finally {
     front.close();
     upstream.close();
+  }
+});
+
+test('#12399: failed identity calls, signed out included, and app crashes are logged by viewer at the front; any request marks the viewer seen', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const http = await import('node:http');
+  const vm = await import('node:vm');
+  const { frontApp, WATCH_SCRIPT, BEACON_PATH, FRONT_EVENT } = await import('./beta-front.mjs');
+  const { readFrontEvents } = await import('./beta-testers.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-events-'));
+  const eventsFile = path.join(dir, 'front-events.log');
+  const seenFile = path.join(dir, 'seen.json');
+  const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const token = viewerToken('alice@gmail.com');
+  const upstream = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      if (req.url.startsWith('/api/identity/trpc/auth.signUpStart')) {
+        res.writeHead(500, { 'content-type': 'application/json' });
+        return void res.end(
+          '{"error":{"message":"boom","code":-32603,"data":{"code":"INTERNAL_SERVER_ERROR","appCode":"identity.signup_failed"}}}',
+        );
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{}');
+    });
+  });
+  const upPort = await listen(upstream);
+  const front = frontApp({ upstream: upPort, statusFile: '/nonexistent/status.json', eventsFile, seenFile });
+  const port = await listen(front);
+  const send = (method, p, body, cookie = `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}`) =>
+    new Promise((resolve, reject) => {
+      const text = body === undefined ? '' : typeof body === 'string' ? body : JSON.stringify(body);
+      const r = http.request(
+        {
+          host: '127.0.0.1',
+          port,
+          method,
+          path: p,
+          headers: {
+            host: 'beta.intafaced.com',
+            'content-type': 'application/json',
+            'content-length': Buffer.byteLength(text),
+            ...(cookie ? { cookie } : {}),
+          },
+        },
+        (res) => {
+          res.resume();
+          res.on('end', () => resolve(res.statusCode));
+        },
+      );
+      r.on('error', reject);
+      r.end(text);
+    });
+  try {
+    // A sign-up the stack fails (signed out: no session), one the front refuses, and one that passes.
+    assert.equal(
+      await send('POST', '/api/identity/trpc/auth.signUpStart?x=alice%40gmail.com', { email: `${token}.1@local-test.invalid` }),
+      500,
+    );
+    assert.equal(await send('POST', '/api/identity/trpc/auth.signUpStart', { email: 'alice@gmail.com' }), 400);
+    assert.equal(await send('POST', '/api/identity/trpc/auth.me', {}), 200);
+    // The app's crash beacon.
+    assert.equal(
+      await send('POST', BEACON_PATH, {
+        kind: 'error',
+        message: 'TypeError: x is undefined at alice@gmail.com',
+        where: '/signup?email=a@b.c',
+      }),
+      204,
+    );
+    assert.equal(
+      await send('POST', BEACON_PATH, {
+        kind: 'rejection',
+        message: 'ResizeObserverLoopError: bad code 482913 for session eyJhbGciOiJIUzI1NiJ9abc_-',
+        where: '/',
+      }),
+      204,
+    );
+    assert.equal(await send('POST', BEACON_PATH, 'not json'), 400);
+    assert.equal(await send('POST', BEACON_PATH, { kind: 'error', message: 'no viewer' }, null), 403, 'no Access token, no beacon');
+
+    const events = readFrontEvents(eventsFile);
+    assert.deepEqual(
+      events.map(({ time: _t, ...e }) => e),
+      [
+        { msg: FRONT_EVENT.identity, viewer: token, call: 'auth.signUpStart', status: 500, code: 'identity.signup_failed' },
+        { msg: FRONT_EVENT.identity, viewer: token, call: 'auth.signUpStart', status: 400, code: 'beta.signup_address_not_yours' },
+        { msg: FRONT_EVENT.client, viewer: token, kind: 'error', message: 'TypeError: x is undefined at <address>', where: '/signup' },
+        {
+          msg: FRONT_EVENT.client,
+          viewer: token,
+          kind: 'rejection',
+          message: 'ResizeObserverLoopError: bad code <code> for session <secret>',
+          where: '/',
+        },
+      ],
+    );
+    assert.ok(events.every((e) => Number.isFinite(e.time)));
+    assert.ok(!fs.readFileSync(eventsFile, 'utf8').includes('alice@gmail.com'), 'never an address in the log');
+    assert.equal(fs.statSync(eventsFile).mode & 0o777, 0o600);
+    assert.ok(
+      Date.parse(JSON.parse(fs.readFileSync(seenFile, 'utf8')).tokens[token]) > Date.now() - 60_000,
+      'any request marks the viewer seen',
+    );
+  } finally {
+    front.close();
+    upstream.close();
+  }
+
+  // The page's script sends each uncaught error and rejected promise of the app's own code to the beacon.
+  const beacons = [];
+  const listeners = {};
+  const sandbox = {
+    fetch: async () => ({ json: async () => ({ hold: null, changed: null }) }),
+    setInterval: () => 1,
+    clearInterval: () => {},
+    location: { reload: () => {}, origin: 'https://beta.intafaced.com', pathname: '/trade' },
+    navigator: { sendBeacon: (url, body) => beacons.push({ url, body: JSON.parse(body) }) },
+    addEventListener: (type, fn) => (listeners[type] = fn),
+  };
+  sandbox.window = sandbox;
+  vm.runInNewContext(WATCH_SCRIPT, sandbox);
+  listeners.error({ message: 'Uncaught TypeError: boom', filename: 'https://beta.intafaced.com/assets/index.js', lineno: 3, colno: 9 });
+  listeners.error({ message: 'extension noise', filename: 'chrome-extension://abc/x.js' });
+  listeners.unhandledrejection({ reason: new Error('fetch failed') });
+  assert.deepEqual(
+    beacons.map((b) => [b.url, b.body.kind, b.body.message, b.body.where]),
+    [
+      [BEACON_PATH, 'error', 'Uncaught TypeError: boom (index.js:3:9)', '/trade'],
+      [BEACON_PATH, 'rejection', 'Error: fetch failed', '/trade'],
+    ],
+  );
+  fs.rmSync(dir, { recursive: true });
+});
+
+// #12398: three ways past the front's limits, each closed here.
+async function frontHarness(options = {}) {
+  const http = await import('node:http');
+  const { frontApp } = await import('./beta-front.mjs');
+  const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
+  const seen = [];
+  const upstream = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      seen.push({ url: req.url, body: Buffer.concat(chunks).toString('utf8') });
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{"result":{"data":{"accepted":true}}}');
+    });
+  });
+  const front = frontApp({ upstream: await listen(upstream), statusFile: '/nonexistent/status.json', ...options });
+  const port = await listen(front);
+  const ask = (at, { method = 'POST', body, headers = {} } = {}) =>
+    new Promise((resolve, reject) => {
+      const text = body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body);
+      const r = http.request(
+        {
+          host: '127.0.0.1',
+          port,
+          method,
+          path: at,
+          headers: {
+            host: 'beta.intafaced.com',
+            ...(text === undefined ? {} : { 'content-type': 'application/json', 'content-length': Buffer.byteLength(text) }),
+            ...headers,
+          },
+        },
+        (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') }));
+        },
+      );
+      r.on('error', reject);
+      r.end(text);
+    });
+  return { seen, ask, close: () => (front.close(), upstream.close()) };
+}
+const accessCookie = (email) => ({ cookie: `CF_Authorization=h.${Buffer.from(JSON.stringify({ email })).toString('base64url')}.s` });
+
+test('the code-less auth.register door is refused at the front, by every route, whoever asks (#12398)', async () => {
+  const h = await frontHarness();
+  const token = viewerToken('alice@gmail.com');
+  const body = { handle: 'alice9', email: `${token}.9@local-test.invalid`, password: 'x', country: 'DE', dateOfBirth: '1990-01-01' };
+  try {
+    for (const at of [
+      '/api/identity/trpc/auth.register',
+      '/api/identity/trpc/auth.regist%65r',
+      '/api/identity/trpc/auth.signUpStart,auth.register?batch=1',
+      '/api/identity/trpc/auth.signUpStart%2Cauth.register?batch=1',
+      '/api/identity%2Ftrpc/auth.register',
+      '/api/identity/trpc%2Fauth.register',
+      '/api%2Fidentity%2Ftrpc%2Fauth.register',
+    ])
+      for (const headers of [accessCookie('alice@gmail.com'), {}]) {
+        const answer = await h.ask(at, { body, headers });
+        assert.equal(answer.status, 400, at);
+        assert.equal(JSON.parse(answer.text).error.data.code, 'beta.register_refused', at);
+      }
+    assert.equal(h.seen.length, 0, 'no code-less sign-up reaches the stack');
+    // The mailed-code sign-up still passes.
+    assert.equal(
+      (
+        await h.ask('/api/identity/trpc/auth.signUpStart', {
+          body: { channel: 'email', ...body },
+          headers: accessCookie('alice@gmail.com'),
+        })
+      ).status,
+      200,
+    );
+  } finally {
+    h.close();
+  }
+});
+
+test('the front refuses a request whose raw path is not its normal form, so a dot segment cannot skip the address check (#12398)', async () => {
+  const h = await frontHarness();
+  const alice = accessCookie('alice@gmail.com');
+  const body = { channel: 'email', email: 'alice@gmail.com' };
+  try {
+    for (const at of [
+      '/api/trade/../identity/trpc/auth.signUpStart',
+      '/api/trade/%2e%2e/identity/trpc/auth.signUpStart',
+      '/api/trade/%2E%2E/identity/trpc/auth.signUpStart',
+      '/api/trade/.%2e/identity/trpc/auth.signUpStart',
+      '/api/identity/./trpc/auth.signUpStart',
+      '/api/identity/%2e/trpc/auth.signUpStart',
+      '/api/x/../identity/trpc/auth.register',
+      '/api\\identity/trpc/auth.signUpStart',
+      '/api/trade/..\\identity/trpc/auth.signUpStart',
+    ]) {
+      const answer = await h.ask(at, { body, headers: alice });
+      assert.equal(answer.status, 400, at);
+      assert.match(answer.text, /path/, at);
+    }
+    assert.equal((await h.ask('/a/../index.html', { method: 'GET', headers: { accept: 'text/html' } })).status, 400, 'a page too');
+    // An escaped separator keeps the path normal, so the address check reads the call through it.
+    for (const at of ['/api/identity%2Ftrpc/auth.signUpStart', '/api/identity/trpc%2Fauth.signUpStart']) {
+      const answer = await h.ask(at, { body, headers: alice });
+      assert.equal(answer.status, 400, at);
+      assert.equal(JSON.parse(answer.text).error.data.code, 'beta.signup_address_not_yours', at);
+    }
+    assert.equal(h.seen.length, 0, 'none reaches the stack');
+    // Ordinary paths, a query with dots and slashes, and an encoded slash in a symbol still pass.
+    for (const at of [
+      '/api/trade/trpc/orders.list?input=%7B%22a%22%3A%22..%2F..%22%7D',
+      '/api/v1/orders/BTC%2FUSDT',
+      '/',
+      '/assets/app.1.js',
+    ])
+      assert.equal((await h.ask(at, { method: 'GET' })).status, 200, at);
+  } finally {
+    h.close();
+  }
+});
+
+test('a revoked tester gets nothing from the front: no app, no call; everyone else is served (#12398)', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { revokeInvited } = await import('./beta-invited.mjs');
+  const invitedFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-revoked-')), 'invited.json');
+  revokeInvited(invitedFile, viewerToken('alice@gmail.com'));
+  const h = await frontHarness({ invitedFile, cacheMs: 0 });
+  try {
+    for (const at of ['/', '/api/identity/trpc/auth.login', '/api/trade/trpc/orders.list'])
+      assert.equal((await h.ask(at, { method: 'GET', headers: accessCookie('alice@gmail.com') })).status, 403, at);
+    assert.equal(h.seen.length, 0);
+    assert.equal((await h.ask('/', { method: 'GET', headers: accessCookie('bob@x.io') })).status, 200);
+  } finally {
+    h.close();
   }
 });

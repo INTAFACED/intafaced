@@ -1,3 +1,4 @@
+import { payLedgerOver } from '../../ledger-client.js';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -270,7 +271,7 @@ describe('custody transaction policy (real Postgres)', () => {
     const rails = () =>
       new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 }), new BankPayoutAbsentAdapter()]);
     const money = (mode: 'off' | 'required') =>
-      new UserMoneyService(db.sql, new MemoryLedger(), rails(), {
+      new UserMoneyService(db.sql, payLedgerOver(new MemoryLedger()), rails(), {
         operatorCreditRails: ['card-sandbox'],
         guards: composeGuards(createCustodyPolicyGuards({ sql: db.sql, mode })),
       });
@@ -354,7 +355,7 @@ describe('custody transaction policy (real Postgres)', () => {
     });
 
     it('the boot default mode refuses a withdrawal while nothing is published', async () => {
-      const service = new UserMoneyService(db.sql, new MemoryLedger(), rails(), {
+      const service = new UserMoneyService(db.sql, payLedgerOver(new MemoryLedger()), rails(), {
         operatorCreditRails: ['card-sandbox'],
         guards: composeGuards(createCustodyPolicyGuards({ sql: db.sql, mode: loadCustodyPolicyMode({}) })),
       });
