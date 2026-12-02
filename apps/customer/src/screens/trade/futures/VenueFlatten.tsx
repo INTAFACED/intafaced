@@ -172,6 +172,7 @@ export function FlattenHold({
   }
 
   async function settle() {
+    setVerdict({ kind: 'clear', readAt: new Date().toISOString() });
     const read = await readAccount();
     if (!('failed' in read)) show(cancelsGoneAreDone(live.current, read.orders));
     setVerdict(verdictOf(read));
