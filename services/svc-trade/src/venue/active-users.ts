@@ -23,16 +23,19 @@ export class ActiveUsers {
     this.lastSeen.set(userId, this.now().getTime());
   }
 
-  /** Everyone who called the door within the window; anyone older is forgotten. */
-  active(): ReadonlySet<string> {
+  /** Everyone who called the door within the window, with the time of their last call (ms); anyone older is forgotten. */
+  active(): ReadonlyMap<string, number> {
     const since = this.now().getTime() - this.windowMs;
     for (const [userId, at] of this.lastSeen) {
       if (at >= since) break;
       this.lastSeen.delete(userId);
     }
-    return new Set(this.lastSeen.keys());
+    return new Map(this.lastSeen);
   }
 }
 
-/** How long a person counts as on the desk after their last call to the door. */
-export const VENUE_DESK_ACTIVE_MS = 10 * 60_000;
+/**
+ * How long a person counts as on the desk after their last call to the door: an open desk reads the door every 2 s
+ * (apps/customer VENUE_POLL_MS), so a person whose calls stop for this long has closed it.
+ */
+export const VENUE_DESK_ACTIVE_MS = 30_000;

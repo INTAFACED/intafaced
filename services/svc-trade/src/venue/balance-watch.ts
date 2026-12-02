@@ -231,7 +231,8 @@ export interface VenueBalanceWatchDeps {
    * turn at the pace. Omitted: the full list on every tick, as before.
    */
   readonly onDesk?: {
-    readonly users: () => ReadonlySet<string>;
+    /** Each person on the desk now, with the time of their last call to the door (ms). */
+    readonly users: () => ReadonlyMap<string, number>;
     readonly accountsOf: (venueId: string, userId: string) => Promise<readonly OwnerSignedAccount[]>;
   };
   readonly store: BalanceWatchStore;
@@ -247,6 +248,8 @@ export interface VenueBalanceWatchDeps {
 
 export class VenueBalanceWatch {
   private listed: { venueId: string; at: number; accounts: readonly WatchedAccount[] } | null = null;
+  /** Each person on the desk's accounts, as read at `at`: read again once they have called the door since. */
+  private readonly deskAccounts = new Map<string, { venueId: string; at: number; accounts: readonly OwnerSignedAccount[] }>();
 
   constructor(private readonly deps: VenueBalanceWatchDeps) {}
 
@@ -282,8 +285,16 @@ export class VenueBalanceWatch {
     };
     const deskList: WatchedAccount[] = [];
     if (this.deps.onDesk) {
-      for (const userId of [...this.deps.onDesk.users()].sort())
-        for (const a of await this.deps.onDesk.accountsOf(venueId, userId)) deskList.push({ userId, ...a });
+      const users = this.deps.onDesk.users();
+      for (const userId of this.deskAccounts.keys()) if (!users.has(userId)) this.deskAccounts.delete(userId);
+      for (const [userId, lastCall] of [...users].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))) {
+        let kept = this.deskAccounts.get(userId);
+        if (!kept || kept.venueId !== venueId || lastCall >= kept.at) {
+          kept = { venueId, at: this.deps.now().getTime(), accounts: await this.deps.onDesk.accountsOf(venueId, userId) };
+          this.deskAccounts.set(userId, kept);
+        }
+        for (const a of kept.accounts) deskList.push({ userId, ...a });
+      }
     }
     const desk = group(deskList);
     const owners = group([...(await this.everyone(venueId)), ...deskList]);

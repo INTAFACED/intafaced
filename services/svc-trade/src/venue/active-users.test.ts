@@ -9,15 +9,15 @@ describe('the people on the desk now', () => {
     desk.touch('a');
     now = 30_000;
     desk.touch('b');
-    expect([...desk.active()].sort()).toEqual(['a', 'b']);
+    expect([...desk.active().keys()].sort()).toEqual(['a', 'b']);
     now = 60_001;
-    expect([...desk.active()]).toEqual(['b']);
+    expect([...desk.active()]).toEqual([['b', 30_000]]);
     // A later call keeps a person on.
     desk.touch('b');
     now = 100_000;
-    expect([...desk.active()]).toEqual(['b']);
+    expect([...desk.active()]).toEqual([['b', 60_001]]);
     now = 200_000;
-    expect([...desk.active()]).toEqual([]);
+    expect(desk.active().size).toBe(0);
   });
 
   it('refuses a window that is not a whole number of ms above zero', () => {

@@ -205,7 +205,7 @@ describe('the venue balance watch at idle', () => {
       fills: async () => nothing(),
     });
     // The people on the desk now, as ActiveUsers answers them (its own test covers its window).
-    const onDesk = new Set<string>();
+    const onDesk = new Map<string, number>();
     // Built apart from the constructor call, so this test also compiles, and fails by its expects, on the watch before
     // `onDesk` existed.
     const deps = {
@@ -235,7 +235,7 @@ describe('the venue balance watch at idle', () => {
     };
     return {
       watch,
-      desk: { touch: (userId: string) => onDesk.add(userId), leave: (userId: string) => onDesk.delete(userId) },
+      desk: { touch: (userId: string) => onDesk.set(userId, now), leave: (userId: string) => onDesk.delete(userId) },
       reads,
       owner,
       second,
@@ -262,10 +262,15 @@ describe('the venue balance watch at idle', () => {
     w.desk.touch('user-7');
     for (let i = 0; i < 10; i++) await w.second();
     expect(w.reads.balances.get(w.owner(7))).toBe(10);
-    expect(w.reads.mine).toBe(10);
+    // Their accounts are listed once, and again only after they call the door again.
+    expect(w.reads.mine).toBe(1);
+    w.desk.touch('user-7');
+    await w.second();
+    expect(w.reads.mine).toBe(2);
     // Once they leave the desk their account goes back into the round.
     w.desk.leave('user-7');
     const before = w.reads.balances.get(w.owner(7));
+    expect(before).toBe(11);
     for (let i = 0; i < 5; i++) await w.second();
     expect(w.reads.balances.get(w.owner(7)) ?? 0).toBeLessThanOrEqual((before ?? 0) + 1);
   });
