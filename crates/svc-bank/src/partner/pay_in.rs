@@ -207,6 +207,37 @@ impl PayInRail {
         )
     }
 
+    /// Every confirmed pay-in observed on chain whose effective time (`available_at`, or `seen_at` once confirmed on
+    /// chain) falls in `[from, to)`. Read-only: changes nothing.
+    pub fn confirmed_in_period(&self, from: Instant, to: Instant) -> Vec<Kept> {
+        let w = self.watch();
+        w.kept
+            .iter()
+            .filter(|k| {
+                let confirmed = k.available_at.is_some()
+                    || (w.head >= k.block
+                        && w.head.saturating_sub(k.block).saturating_add(1) >= CONFIRMATIONS);
+                if !confirmed {
+                    return false;
+                }
+                let at = k.available_at.unwrap_or(k.seen_at);
+                at >= from && at < to
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// One pay-in observed on chain, by its business key (`bank.pay-in:usdc:<chain>:<tx>:<log>`), if confirmed.
+    pub fn confirmed_by_key(&self, key: &str) -> Option<Kept> {
+        let w = self.watch();
+        let idx = *w.at.get(key)?;
+        let k = w.kept.get(idx)?;
+        let confirmed = k.available_at.is_some()
+            || (w.head >= k.block
+                && w.head.saturating_sub(k.block).saturating_add(1) >= CONFIRMATIONS);
+        confirmed.then(|| k.clone())
+    }
+
     /// One pass: read the head, take every new transfer to a watched address, and credit each that is due.
     pub fn poll(&self, partner: &TestPartner, now: impl Fn() -> Instant) -> Result<(), String> {
         let head_json = self.rpc("eth_blockNumber", Json::Array(Vec::new()))?;
