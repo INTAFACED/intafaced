@@ -1428,6 +1428,59 @@ describe('plan codec', () => {
     expect(back.bodiesNotCalls).toBeUndefined();
   });
 
+  it('#12346: a stored insurance-only loss (two house entries, no user entry) decodes to its door call with the position owner', () => {
+    const call = futuresLossCall({
+      lossId: 'liq:pos-1:rung:r1:loss',
+      positionId: 'pos-1',
+      userId: USER,
+      assetId: 'USDT',
+      fromMargin: 0n,
+      fromInsurance: amt('160'),
+    });
+    const loss = postRecipeRequest(call).request;
+    expect(loss.entries.map((e) => e.account.ownerType)).toEqual(['house', 'house']);
+    const back = decodeRungPlan(JSON.parse(JSON.stringify(storedBodies([loss]))), USER);
+    expect(back.calls).toEqual([call]);
+    expect(back.bodiesNotCalls).toBeUndefined();
+    // Without the owner the body cannot be named as a call: it refuses for an operator, never replays with a guessed user.
+    expect(decodeRungPlan(JSON.parse(JSON.stringify(storedBodies([loss])))).bodiesNotCalls).toEqual([loss.idempotencyKey]);
+  });
+
+  /**
+   * The reader before #12262 (svc-trade `liquidation-rungs.ts` at 0b857feda7): it maps `recipes` unconditionally and
+   * posts each body as stored. A rollback onto that code reads every rung this code wrote.
+   */
+  const readerBefore12262 = (encoded: { recipes: { entries: { amount: string }[] }[] }) =>
+    encoded.recipes.map((r) => ({ ...r, entries: r.entries.map((e) => ({ ...e, amount: BigInt(e.amount) })) }));
+
+  it('#12346: a rung this code writes is read by the reader before #12262 as the exact bodies the door builds', () => {
+    const plan: RungPlan = {
+      calls: [
+        futuresLossCall({
+          lossId: 'liq:pos-1:rung:r1:loss',
+          positionId: 'pos-1',
+          userId: USER,
+          assetId: 'USDT',
+          fromMargin: amt('70'),
+          fromInsurance: 0n,
+        }),
+        futuresReleaseCall({ releaseId: 'rung:r1', positionId: 'pos-1', userId: USER, assetId: 'USDT', amount: amt('30'), fee: amt('1') }),
+      ],
+      sizeClosed: amt('10'),
+      marginRemaining: 0n,
+      marginTaken: amt('70'),
+      releaseShort: 0n,
+      lossShort: 0n,
+      reason: 'ladder_full_close',
+      fromInsurance: 0n,
+      marginAsset: 'USDT',
+    };
+    const stored = JSON.parse(JSON.stringify(encodeRungPlan(plan)));
+    expect(readerBefore12262(stored).map(body)).toEqual(built(plan).map(body));
+    // And this reader still takes the calls, never re-reading the bodies written beside them.
+    expect(decodeRungPlan(stored)).toEqual(plan);
+  });
+
   it('a stored body no door call rebuilds exactly is named, never replayed as something else', async () => {
     const release = postRecipeRequest(
       futuresReleaseCall({ releaseId: 'rung:r1', positionId: 'pos-1', userId: USER, assetId: 'USDT', amount: amt('30') }),
