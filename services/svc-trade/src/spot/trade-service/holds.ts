@@ -10,7 +10,6 @@ import { appendOrderEvent, parentIdFromClientOrder } from '../../orders/order-ev
 import { FeeScheduleError, REGULAR_FEE_TIER, fundedMakerRebateBps, makerRebateBpsFor, type OwnerFeeSchedule } from '../fee-schedule.js';
 import { fillPayAmounts, fillReceivablesSurviveFees, ratesForFill as feeRatesForFill } from '../fees.js';
 import { ocoLegParent, settlementOrderId } from '../oco-legs.js';
-import { readOcoIntent } from '../oco-intent.js';
 import { assertMarketOpen, assertSettlementRails, assertTradable } from '../risk.js';
 import {
   HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS,
@@ -27,7 +26,7 @@ import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client
 import { attributionFromOrder, withCallAttribution } from '../auth-attribution.js';
 import { buybackReleaseCall, holdAccountOf, isBuybackUser } from '../buyback-order.js';
 import { TradeError, type Market, type OrderRecord, type OrderStatus, type RecoveryReason } from '../types.js';
-import type { PlaceOrderInput, TradeServiceInternal } from '../trade-service.js';
+import type { TradeServiceInternal } from '../trade-service.js';
 import { fillsProveNoFill } from './internal.js';
 import { assertFillsPaid, isCloseWait } from './fill-booking.js';
 
@@ -541,6 +540,20 @@ export async function rejectBookedHoldUnknown(svc: TradeServiceInternal, order: 
   return settled;
 }
 
+function storedEngineRequestFor(order: OrderRecord): EngineSubmitRequest | null {
+  const stored = order.engineRequest;
+  if (!stored) return null;
+  if (
+    stored.orderId !== order.id ||
+    stored.accountId !== order.userId ||
+    stored.side !== order.side ||
+    stored.qty !== formatAmount(order.qty)
+  ) {
+    return null;
+  }
+  return stored;
+}
+
 export async function submitBookedHoldUnknown(svc: TradeServiceInternal, order: OrderRecord): Promise<OrderRecord> {
   if (!order.lifecycleProof) {
     svc.noteHoldUnknown({
@@ -554,34 +567,20 @@ export async function submitBookedHoldUnknown(svc: TradeServiceInternal, order: 
   if (!market) throw new TradeError(`market ${order.marketId} not found`, 'trade.market_not_found');
   const refusal = await svc.holdUnknownSubmitRefusal(order, market);
   if (refusal) return svc.rejectBookedHoldUnknown(order, `booked hold was not submitted: ${refusal}`);
-  // A stop-limit rests as a limit; its trigger lives in order_stop_trigger. Losing it here would
-  // send the order to the book live, so the stored trigger rides every resubmit.
-  const triggerRows = await svc.sql<Array<{ stop_price: string }>>`
-    SELECT stop_price::text AS stop_price FROM trade.order_stop_trigger WHERE order_id = ${order.id}
-  `;
-  const storedTrigger = triggerRows[0]?.stop_price;
-  // An OCO parent rests as its two legs; its row alone would resubmit as a plain limit.
-  const ocoIntent = await readOcoIntent(svc.sql, order.id);
-  const request = svc.toEngineRequest(
-    order.id,
-    order.userId,
-    {
-      marketId: order.marketId,
-      side: order.side,
-      type: order.type,
-      qty: order.qty,
-      price: order.price,
-      tif: order.tif,
-      clientOrderId: order.clientOrderId ?? undefined,
-      subAccountId: order.subAccountId ?? undefined,
-      ...(storedTrigger === undefined ? {} : { stopPx: parseAmount(storedTrigger) }),
-      ...ocoIntent,
-    } as PlaceOrderInput,
-    order.type,
-    order.tif,
-    order.protectionPrice,
-    order.lifecycleProof,
-  );
+  // Submit only the exact engine request recorded at placement so no recovery path can drop
+  // trailing stop, GTD/GTT expiry, iceberg display, AON, stop trigger or OCO terms. A row
+  // without a valid stored request refuses and releases its booked hold instead of guessing.
+  const stored = storedEngineRequestFor(order);
+  if (!stored) {
+    return svc.rejectBookedHoldUnknown(
+      order,
+      'booked hold was not submitted: stored engine request is missing or does not match the order',
+    );
+  }
+  const request: EngineSubmitRequest = {
+    ...stored,
+    lifecycleProof: order.lifecycleProof,
+  };
   return svc.openAndSubmit(market, order.id, request);
 }
 
@@ -593,8 +592,13 @@ export async function repostAbsentHold(svc: TradeServiceInternal, order: OrderRe
   const market = await svc.marketById(order.marketId);
   if (!market) throw new TradeError(`market ${order.marketId} not found`, 'trade.market_not_found');
   const refusal = await svc.holdUnknownSubmitRefusal(order, market);
-  if (refusal || !order.lifecycleProof) {
-    const why = refusal ?? 'the stored lifecycle proof is missing';
+  const stored = storedEngineRequestFor(order);
+  if (refusal || !order.lifecycleProof || !stored) {
+    const why =
+      refusal ??
+      (!order.lifecycleProof
+        ? 'the stored lifecycle proof is missing'
+        : 'the stored engine request is missing or does not match the order');
     svc.noteHoldUnknown({
       orderId: order.id,
       resolution: 'still_unknown',

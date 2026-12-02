@@ -332,6 +332,8 @@ export const orders = trade.table(
     closeRetriedAt: tstz('close_retried_at'),
     /** Exact PX-S01 admission proof retained across OUTCOME_UNKNOWN retries. */
     lifecycleProof: jsonb('lifecycle_proof'),
+    /** Exact matching-engine submit request retained across hold_unknown recovery so no placement term is dropped. */
+    engineRequest: jsonb('engine_request'),
     /** Set only on an order submitted by the cancel-then-submit replacement saga. */
     replacementOf: uuid('replacement_of'),
     /** Canonical request digest used to refuse conflicting replacement retries. */

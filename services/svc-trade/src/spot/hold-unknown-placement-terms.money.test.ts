@@ -20,10 +20,12 @@ import {
   parseAmount as amt,
   recipes,
   userAvailable,
+  type Amount,
   type LedgerClient,
   type LedgerTx,
   type PostRequest,
 } from '@intafaced/ledger-client';
+import { partial } from '@intafaced/service-kit/testing';
 import { layeredTradeService, TradeService } from '../controls/test-admission.js';
 import type { QuotedMarkSource } from '../futures/liquidation-tick.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
@@ -33,9 +35,23 @@ import type { HoldUnknownAlert } from './hold-outcome.js';
 import { withIcebergPlace } from './iceberg-place.js';
 import { withOcoPlace } from './oco-place.js';
 import { withStopLimitPlace } from './stop-limit-place.js';
+import { carryPlacementBody } from './placement-extras.js';
 import { principalFor, PUBLISHED_TEST_FEE_SCHEDULE, READY_MARKET_LIFECYCLE, StubMatching, StubPerks } from './testing.js';
 import { withTrailingStopPlace } from './trailing-stop-place.js';
 import type { Market } from './types.js';
+
+type PlaceOrderExtra = Parameters<TradeService['placeOrder']>[1] & {
+  trail?: Amount;
+  mark?: Amount;
+  expireAt?: string;
+  iceberg?: boolean;
+  displayQty?: Amount;
+  aon?: boolean;
+};
+
+function placeWithExtras(svc: TradeService, input: PlaceOrderExtra) {
+  return svc.placeOrder(principalFor(ALICE), input);
+}
 
 const LayeredTradeService = layeredTradeService(
   withGtdGttPlace,
@@ -194,16 +210,20 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
     const svc = serviceWithBookedHoldUnknown();
 
     await expect(
-      svc.placeOrder(principalFor(ALICE), {
-        marketId: btcusdt.id,
-        side: 'sell',
-        type: 'stop',
-        qty: amt('1'),
-        price: amt('60000'),
-        clientOrderId: 'ts-hold-unknown-sweep',
-        trail: amt('500'),
-        mark: amt('60000'),
-      } as unknown as Parameters<TradeService['placeOrder']>[1]),
+      svc.placeOrder(
+        principalFor(ALICE),
+        carryPlacementBody(
+          {
+            marketId: btcusdt.id,
+            side: 'sell',
+            type: 'limit',
+            qty: amt('1'),
+            price: amt('60000'),
+            clientOrderId: 'ts-hold-unknown-sweep',
+          },
+          { type: 'stop', trail: '500', mark: '60000' },
+        ),
+      ),
     ).rejects.toMatchObject({ code: 'trade.hold_unknown' });
 
     expect(matching.submitted).toHaveLength(0);
@@ -234,25 +254,27 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
   it('same-key retry submits a booked hold_unknown trailing stop with its original server mark and trail', async () => {
     await fund(ALICE, 'BTC', '2');
     let currentMark = amt('60000');
-    const source = { quote: async () => ({ price: currentMark }) } as unknown as QuotedMarkSource;
+    const source = partial<QuotedMarkSource>({
+      quote: async () => partial({ price: currentMark }),
+    });
     const svc = serviceWithBookedHoldUnknown({ trailingMarkSource: source });
 
-    const input = {
+    const input: PlaceOrderExtra = {
       marketId: btcusdt.id,
       side: 'sell',
-      type: 'stop',
+      type: 'limit',
       qty: amt('1'),
       price: amt('60000'),
       clientOrderId: 'ts-hold-unknown-retry',
       trail: amt('500'),
-    } as unknown as Parameters<TradeService['placeOrder']>[1];
+    };
 
-    await expect(svc.placeOrder(principalFor(ALICE), input)).rejects.toMatchObject({ code: 'trade.hold_unknown' });
+    await expect(placeWithExtras(svc, input)).rejects.toMatchObject({ code: 'trade.hold_unknown' });
     expect(matching.submitted).toHaveLength(0);
 
     // Server mark moves before the caller retries with the same key; recovery must keep the admitted mark.
     currentMark = amt('62000');
-    const recovered = await svc.placeOrder(principalFor(ALICE), input);
+    const recovered = await placeWithExtras(svc, input);
 
     expect(recovered.status).toBe('open');
     expect(matching.submitted).toHaveLength(1);
@@ -271,7 +293,7 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
     const sweepSvc = serviceWithBookedHoldUnknown();
 
     await expect(
-      sweepSvc.placeOrder(principalFor(ALICE), {
+      placeWithExtras(sweepSvc, {
         marketId: btcusdt.id,
         side: 'buy',
         type: 'limit',
@@ -280,7 +302,7 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
         tif: 'GTD',
         expireAt: EXPIRE_GTD,
         clientOrderId: 'gtd-hold-unknown-sweep',
-      } as unknown as Parameters<TradeService['placeOrder']>[1]),
+      }),
     ).rejects.toMatchObject({ code: 'trade.hold_unknown' });
 
     const swept = await sweepSvc.sweepHoldUnknown();
@@ -293,7 +315,7 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
 
     matching.submitted.length = 0;
     const retrySvc = serviceWithBookedHoldUnknown();
-    const gttInput = {
+    const gttInput: PlaceOrderExtra = {
       marketId: btcusdt.id,
       side: 'buy',
       type: 'limit',
@@ -302,10 +324,10 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
       tif: 'GTT',
       expireAt: EXPIRE_GTT,
       clientOrderId: 'gtt-hold-unknown-retry',
-    } as unknown as Parameters<TradeService['placeOrder']>[1];
+    };
 
-    await expect(retrySvc.placeOrder(principalFor(ALICE), gttInput)).rejects.toMatchObject({ code: 'trade.hold_unknown' });
-    const recovered = await retrySvc.placeOrder(principalFor(ALICE), gttInput);
+    await expect(placeWithExtras(retrySvc, gttInput)).rejects.toMatchObject({ code: 'trade.hold_unknown' });
+    const recovered = await placeWithExtras(retrySvc, gttInput);
     expect(recovered.status).toBe('open');
     expect(matching.submitted).toHaveLength(1);
     expect(matching.submitted[0]?.request).toMatchObject({
@@ -319,7 +341,7 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
     const sweepSvc = serviceWithBookedHoldUnknown();
 
     await expect(
-      sweepSvc.placeOrder(principalFor(ALICE), {
+      placeWithExtras(sweepSvc, {
         marketId: btcusdt.id,
         side: 'buy',
         type: 'limit',
@@ -328,7 +350,7 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
         clientOrderId: 'ice-hold-unknown-sweep',
         iceberg: true,
         displayQty: amt('2'),
-      } as unknown as Parameters<TradeService['placeOrder']>[1]),
+      }),
     ).rejects.toMatchObject({ code: 'trade.hold_unknown' });
 
     const swept = await sweepSvc.sweepHoldUnknown();
@@ -364,7 +386,7 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
         onHoldUnknownAlert: (alert) => alerts.push(alert),
       },
     );
-    const iceInput = {
+    const iceInput: PlaceOrderExtra = {
       marketId: btcusdt.id,
       side: 'buy',
       type: 'limit',
@@ -373,10 +395,10 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
       clientOrderId: 'ice-hold-unknown-repost',
       iceberg: true,
       displayQty: amt('3'),
-    } as unknown as Parameters<TradeService['placeOrder']>[1];
+    };
 
-    await expect(repostSvc.placeOrder(principalFor(ALICE), iceInput)).rejects.toMatchObject({ code: 'trade.hold_unknown' });
-    const recovered = await repostSvc.placeOrder(principalFor(ALICE), iceInput);
+    await expect(placeWithExtras(repostSvc, iceInput)).rejects.toMatchObject({ code: 'trade.hold_unknown' });
+    const recovered = await placeWithExtras(repostSvc, iceInput);
     expect(recovered.status).toBe('open');
     expect(matching.submitted).toHaveLength(1);
     expect(matching.submitted[0]?.request).toMatchObject({
@@ -392,7 +414,7 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
     const sweepSvc = serviceWithBookedHoldUnknown();
 
     await expect(
-      sweepSvc.placeOrder(principalFor(ALICE), {
+      placeWithExtras(sweepSvc, {
         marketId: btcusdt.id,
         side: 'buy',
         type: 'limit',
@@ -400,7 +422,7 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
         price: amt('100'),
         clientOrderId: 'aon-hold-unknown-sweep',
         aon: true,
-      } as unknown as Parameters<TradeService['placeOrder']>[1]),
+      }),
     ).rejects.toMatchObject({ code: 'trade.hold_unknown' });
 
     const swept = await sweepSvc.sweepHoldUnknown();
@@ -413,7 +435,7 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
 
     matching.submitted.length = 0;
     const retrySvc = serviceWithBookedHoldUnknown();
-    const aonInput = {
+    const aonInput: PlaceOrderExtra = {
       marketId: btcusdt.id,
       side: 'buy',
       type: 'limit',
@@ -421,15 +443,136 @@ describe('svc-trade hold_unknown recovery preserves placement terms (PG-hard)', 
       price: amt('100'),
       clientOrderId: 'aon-hold-unknown-retry',
       aon: true,
-    } as unknown as Parameters<TradeService['placeOrder']>[1];
+    };
 
-    await expect(retrySvc.placeOrder(principalFor(ALICE), aonInput)).rejects.toMatchObject({ code: 'trade.hold_unknown' });
-    const recovered = await retrySvc.placeOrder(principalFor(ALICE), aonInput);
+    await expect(placeWithExtras(retrySvc, aonInput)).rejects.toMatchObject({ code: 'trade.hold_unknown' });
+    const recovered = await placeWithExtras(retrySvc, aonInput);
     expect(recovered.status).toBe('open');
     expect(matching.submitted).toHaveLength(1);
     expect(matching.submitted[0]?.request).toMatchObject({
       qty: '5',
       aon: true,
     });
+  });
+
+  it('refuses and releases a booked hold_unknown row whose stored engine_request is missing, and never re-posts an absent hold without one', async () => {
+    await fund(ALICE, 'BTC', '3');
+    const svc = serviceWithBookedHoldUnknown();
+
+    await expect(
+      placeWithExtras(svc, {
+        marketId: btcusdt.id,
+        side: 'sell',
+        type: 'limit',
+        qty: amt('1'),
+        price: amt('60000'),
+        clientOrderId: 'ts-missing-request',
+        trail: amt('500'),
+        mark: amt('60000'),
+      }),
+    ).rejects.toMatchObject({ code: 'trade.hold_unknown' });
+
+    const [stuck] = await sql<Array<{ id: string; kind: string }>>`
+      SELECT id, jsonb_typeof(engine_request) AS kind FROM trade.orders WHERE client_order_id = 'ts-missing-request'
+    `;
+    expect(stuck?.kind).toBe('object');
+
+    // Simulate a pre-migration row whose stored engine_request is absent.
+    await sql`UPDATE trade.orders SET engine_request = NULL WHERE id = ${stuck!.id}`;
+    const swept = await svc.sweepHoldUnknown();
+
+    expect(swept.booked).toEqual([stuck!.id]);
+    expect(matching.submitted).toHaveLength(0);
+    const [after] = await sql<Array<{ status: string }>>`SELECT status::text FROM trade.orders WHERE id = ${stuck!.id}`;
+    expect(after?.status).toBe('rejected');
+    expect(await heldFor(ALICE, 'BTC', stuck!.id)).toBe('0');
+    expect(await avail(ALICE, 'BTC')).toBe('3');
+    expect(postsWithReason('order.hold.released')).toHaveLength(1);
+
+    // Absent hold inside the bound with engine_request IS NULL: same-key retry refuses before posting a fresh hold.
+    let attempts = 0;
+    const absentClient = holdLedger(inner, {
+      onHoldPost: async (book) => {
+        attempts += 1;
+        if (attempts === 1) throw new DOMException('timed out', 'TimeoutError');
+        return book();
+      },
+    });
+    const repostSvc = new LayeredTradeService(
+      sql,
+      tradeLedgerOver(absentClient),
+      matching,
+      new StubPerks(),
+      new MemoryEventBus('svc-trade'),
+      {
+        feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
+        marketLifecycle: READY_MARKET_LIFECYCLE,
+        spotEnabled: true,
+        marketSlippageCapBps: 200,
+        onHoldUnknownAlert: (alert) => alerts.push(alert),
+      },
+    );
+    const absentInput = {
+      marketId: btcusdt.id,
+      side: 'sell' as const,
+      type: 'limit' as const,
+      qty: amt('1'),
+      price: amt('60000'),
+      clientOrderId: 'ts-absent-missing-request',
+    };
+    await expect(repostSvc.placeOrder(principalFor(ALICE), absentInput)).rejects.toMatchObject({ code: 'trade.hold_unknown' });
+    await sql`UPDATE trade.orders SET engine_request = NULL WHERE client_order_id = 'ts-absent-missing-request'`;
+
+    const holdsBefore = postsWithReason('order.hold').length;
+    await expect(repostSvc.placeOrder(principalFor(ALICE), absentInput)).rejects.toMatchObject({ code: 'trade.hold_unknown' });
+    expect(postsWithReason('order.hold')).toHaveLength(holdsBefore);
+    expect(matching.submitted).toHaveLength(0);
+  });
+
+  it('refuses a same-key retry whose placement terms disagree with the stored engine_request', async () => {
+    await fund(ALICE, 'BTC', '2');
+    await fund(ALICE, 'USDT', '3000');
+    const svc = serviceWithBookedHoldUnknown();
+
+    await expect(
+      placeWithExtras(svc, {
+        marketId: btcusdt.id,
+        side: 'sell',
+        type: 'limit',
+        qty: amt('1'),
+        price: amt('60000'),
+        clientOrderId: 'ts-conflict',
+        trail: amt('500'),
+        mark: amt('60000'),
+      }),
+    ).rejects.toMatchObject({ code: 'trade.hold_unknown' });
+
+    // Retrying the same key as a plain limit (dropping trail) must refuse, not submit.
+    await expect(
+      svc.placeOrder(principalFor(ALICE), {
+        marketId: btcusdt.id,
+        side: 'sell',
+        type: 'limit',
+        qty: amt('1'),
+        price: amt('60000'),
+        clientOrderId: 'ts-conflict',
+      }),
+    ).rejects.toMatchObject({ code: 'trade.client_order_id_conflict' });
+    expect(matching.submitted).toHaveLength(0);
+
+    // Retrying the same key with a different trail distance must also refuse.
+    await expect(
+      placeWithExtras(svc, {
+        marketId: btcusdt.id,
+        side: 'sell',
+        type: 'limit',
+        qty: amt('1'),
+        price: amt('60000'),
+        clientOrderId: 'ts-conflict',
+        trail: amt('100'),
+        mark: amt('60000'),
+      }),
+    ).rejects.toMatchObject({ code: 'trade.client_order_id_conflict' });
+    expect(matching.submitted).toHaveLength(0);
   });
 });

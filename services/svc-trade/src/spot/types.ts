@@ -1,6 +1,7 @@
 import type { AssetClass, ScheduleKey } from '@intafaced/contracts';
 import type { Amount } from '@intafaced/ledger-client';
 import type { LifecycleAdmissionProof } from '../lifecycle-proof.js';
+import type { EngineSubmitRequest } from './matching-client.js';
 
 /**
  * The domain, in memory.
@@ -190,6 +191,8 @@ export interface OrderRecord {
   readonly reconciliationKey: string | null;
   /** Frozen PX-S01 authorization used for the original submit. */
   readonly lifecycleProof: LifecycleAdmissionProof | null;
+  /** Exact matching-engine submit request built at placement; null on rows written before it was stored. */
+  readonly engineRequest?: EngineSubmitRequest | null;
   /** Original order for a cancel/replace replacement, otherwise null. */
   readonly replacementOf: string | null;
   /** Exact replacement request digest, otherwise null. */
