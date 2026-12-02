@@ -1450,8 +1450,9 @@ describe('plan codec', () => {
    * The previous release's rung reader: it maps `recipes` unconditionally and posts each body as stored. A rollback onto
    * that release must read every rung this code writes.
    */
-  const previousReleaseReader = (encoded: { recipes: { entries: { amount: string }[] }[] }) =>
-    encoded.recipes.map((r) => ({ ...r, entries: r.entries.map((e) => ({ ...e, amount: BigInt(e.amount) })) }));
+  const previousReleaseReader = (encoded: {
+    recipes: (Omit<PostRequest, 'entries'> & { entries: (Omit<PostRequest['entries'][number], 'amount'> & { amount: string })[] })[];
+  }): PostRequest[] => encoded.recipes.map((r) => ({ ...r, entries: r.entries.map((e) => ({ ...e, amount: BigInt(e.amount) })) }));
 
   it('#12346: a rung this code writes is read by the reader before #12262 as the exact bodies the door builds', () => {
     const plan: RungPlan = {
