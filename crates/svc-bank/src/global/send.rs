@@ -1318,8 +1318,18 @@ fn confirm_refused(
 }
 
 /// `drive`: serializes concurrent drives of one send under a session advisory lock, reloads the row, and carries it as
-/// far as it can go.
+/// far as it can go. Already-settled or failed rows return without taking the lock.
 fn drive(d: &Deps<'_>, row: SendRow, space: &Space, amount: Amount) -> Result<Json, Refusal> {
+    if row.status == "failed" {
+        return Err(refuse(
+            row.failure_code
+                .as_deref()
+                .unwrap_or("bank.global_payout_unset"),
+        ));
+    }
+    if row.status != "submitted" && row.status != "cancelled" {
+        return Ok(row.view());
+    }
     crate::loans::locks::with_lock(d.store, "bank.global.send", &row.id, || {
         let row = must_send(d, &row.id)?;
         drive_locked(d, row, space, amount)

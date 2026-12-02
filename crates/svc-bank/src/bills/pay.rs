@@ -71,8 +71,9 @@ pub struct Lookup {
     pub currency: String,
 }
 
-/// `BillRailAnswer`. A repeated key is not guaranteed to answer with its first result: a provider may answer `Refused`
-/// on a duplicate key or in-progress request even when an earlier submit was taken.
+/// `BillRailAnswer`. `Refused` means this submit call was rejected by the rail (nothing paid by this call). A repeated
+/// key is not guaranteed to answer with its first result: a provider may answer `Refused` on a duplicate key or
+/// in-progress request even when an earlier submit was taken.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RailAnswer {
     /// `{ ok: true, providerRef, status }`: `status` as the rail sent it, checked here.
@@ -825,8 +826,18 @@ fn confirm_refused(
 }
 
 /// `drive`: serializes concurrent drives of one bill under a session advisory lock, reloads the row, and carries it to
-/// its end, or a refusal that says what is left.
+/// its end, or a refusal that says what is left. Already-settled or failed rows return without taking the lock.
 fn drive(d: &Deps<'_>, row: &Bill, space: &Space, amount: Amount) -> Result<Bill, Refusal> {
+    match row.status.as_str() {
+        "failed" => {
+            return Err(pp(row
+                .failure_code
+                .as_deref()
+                .unwrap_or("bank.bills_psp_unset")));
+        }
+        "accepted" | "paid" | "returned" => return Ok(row.clone()),
+        _ => {}
+    }
     crate::loans::locks::with_lock(d.store(), "bank.bills.pay", &row.id, || {
         let row = must(d, &row.id)?;
         drive_locked(d, &row, space, amount)

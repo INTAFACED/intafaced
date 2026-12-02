@@ -1619,3 +1619,50 @@ fn bill_submit_attempt_is_recorded_before_first_submit_and_confirmed_unpaid_look
         1
     );
 }
+
+#[test]
+fn pre_upgrade_submitted_bill_payment_with_ledger_tx_is_marked_attempted_by_migration_and_never_reversed_on_refused()
+ {
+    let rail = Rail::new(Answer::Lost);
+    let Some(b) = mount(Mount {
+        bills: live_bills(&rail),
+        ..Mount::default()
+    }) else {
+        return;
+    };
+    let space = b.funded(USER);
+    let input = pay_input("bill-pre-upgrade-01", "10", &space);
+    assert_eq!(
+        b.call(USER, WRITE, "bills.pay", &input).cause(),
+        "bank.bills_outcome_unknown"
+    );
+
+    let name = "20261202101220_personal_pay_submit_attempt.sql";
+    let down = svc_bank::migrate::MIGRATIONS
+        .file("20261202101220_personal_pay_submit_attempt.down.sql")
+        .unwrap();
+    let mut c = b._db.client();
+    c.batch_execute(down).unwrap();
+    c.execute("DELETE FROM bank.__migrations WHERE name = $1", &[&name])
+        .unwrap();
+    drop(c);
+
+    let (code, out) = b._db.binary(false);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(
+        b.count("SELECT count(*) FROM bank.bill_payments WHERE status = 'submitted' AND submit_attempted_at IS NOT NULL"),
+        1
+    );
+
+    rail.answer(Answer::Refused);
+    assert_eq!(
+        b.call(USER, WRITE, "bills.pay", &input).cause(),
+        "bank.bills_outcome_unknown"
+    );
+    assert_eq!(b.ledger.transfers(), 1);
+    assert_eq!(b.ledger.main(USER), amt("90"));
+    assert_eq!(
+        b.count("SELECT count(*) FROM bank.bill_payments WHERE status = 'submitted' AND ledger_tx_id IS NOT NULL"),
+        1
+    );
+}

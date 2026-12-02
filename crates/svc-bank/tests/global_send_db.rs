@@ -2531,3 +2531,48 @@ fn submit_attempt_is_recorded_before_first_submit_and_confirmed_unpaid_lookup_al
         ("failed", Some("bank.global_payout_refused"), None)
     );
 }
+
+#[test]
+fn pre_upgrade_submitted_global_send_with_ledger_tx_is_marked_attempted_by_migration_and_never_reversed_on_refused()
+ {
+    let Some(db) = env() else { return };
+    // Create a submitted send with a posted forward entry, then roll back the newest migration to
+    // represent a pre-upgrade row whose reply was lost before this migration ran.
+    let ports = live_global().scripted(vec![Reply::Lost, Reply::Answer(PayoutAnswer::Refused)]);
+    let r = ready(&db, ports);
+    r.send().refused("bank.global_outcome_unknown");
+    let id = r.b.ids()[0].clone();
+
+    let name = "20261202101220_personal_pay_submit_attempt.sql";
+    let down = svc_bank::migrate::MIGRATIONS
+        .file("20261202101220_personal_pay_submit_attempt.down.sql")
+        .unwrap();
+    let mut c = r.b.sql();
+    c.batch_execute(down).unwrap();
+    c.execute("DELETE FROM bank.__migrations WHERE name = $1", &[&name])
+        .unwrap();
+    drop(c);
+
+    // Re-apply migration: the existing submitted+debited row is backfilled with submit_attempted_at.
+    let (code, out) = db.binary(false);
+    assert_eq!(code, 0, "{out}");
+    let attempted: bool = r
+        .b
+        .sql()
+        .query_one(
+            "SELECT submit_attempted_at IS NOT NULL FROM bank.global_sends WHERE id = $1::text::uuid",
+            &[&id],
+        )
+        .unwrap()
+        .get(0);
+    assert!(attempted, "migration must backfill submit_attempted_at");
+
+    // Driving again when the rail answers Refused without NotPaid confirmation must not reverse.
+    r.send().refused("bank.global_outcome_unknown");
+    assert_eq!(r.b.ledger.rail(), vec![forward_key(&id)]);
+    assert_eq!(r.b.balance(), "90");
+    let (status, failure, tx, _) = r.row();
+    assert_eq!(status.as_str(), "submitted");
+    assert_eq!(failure, None);
+    assert!(tx.is_some());
+}

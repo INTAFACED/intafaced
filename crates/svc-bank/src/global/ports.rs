@@ -54,8 +54,9 @@ pub struct Payout {
 }
 
 /// `PayoutAnswer`: refused, or accepted with the provider's reference and status (checked by the service).
-/// A repeated key is not guaranteed to answer with its first result: a provider may answer `Refused` on a duplicate
-/// key, expired quote or in-progress request even when an earlier submit was accepted.
+/// `Refused` means this submit call was rejected by the rail (nothing paid by this call). A repeated key is not
+/// guaranteed to answer with its first result: a provider may answer `Refused` on a duplicate key, expired quote or
+/// in-progress request even when an earlier submit was accepted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PayoutAnswer {
     Refused,
