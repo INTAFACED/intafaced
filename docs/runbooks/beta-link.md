@@ -222,7 +222,9 @@ intafaced-beta-front.service`; the tunnel's log names its connections (`journalc
 
 Install once on the box, from the beta checkout: `node ~/.intafaced/beta/checkout/tooling/beta/beta-host.mjs install`.
 The beta's units (supervisor and stack, front, tunnel by a drop-in) run at CPU and IO weight 1000, ahead of builders,
-and the stack keeps 2G under memory pressure; each round keeps them so (`syncPriority`, #11062). Check:
-`systemctl --user show intafaced-beta.service intafaced-beta-front.service intafaced-beta-tunnel.service -p CPUWeight -p IOWeight -p MemoryLow`.
+and the beta service keeps 2G under memory pressure (`MemoryLow=2G`) and `OOMScoreAdjust=-500` (#11062, #12444); each
+round keeps the unit files so (`syncPriority`). `OOMScoreAdjust` takes effect on the supervisor at its next restart and
+on stack children as that supervisor restarts them. Check:
+`systemctl --user show intafaced-beta.service intafaced-beta-front.service intafaced-beta-tunnel.service -p CPUWeight -p IOWeight -p MemoryLow -p OOMScoreAdjust`.
 Stop: `systemctl --user stop intafaced-beta.service`, then `node tooling/beta/beta-host.mjs stop`.
 Close the public door alone: `systemctl --user disable --now intafaced-beta-tunnel.service`.
