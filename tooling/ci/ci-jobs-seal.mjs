@@ -325,8 +325,9 @@ export const lintTakenAt = (run, jobs) => {
  * re-running the newest Doctrine gates job, which the seal then does itself (staleRulesRerun, project-state#3599); else
  * null. `rules` (watchedRules) says which paths are read at the job's start; any other path counts as the gate list
  * does. A path another job reads from main (`rules.readBy`) counts only after that job's newest start, and is cleared by
- * re-running that job, never the Doctrine gates one ({ runId, jobId, name }); a run where it never ran (skipped: no bug
- * to test) read none. One job per re-run: the gates first, the other job on the next round. Pure.
+ * re-running that job, never the Doctrine gates one ({ runId, jobId, name }); a run where it never ran (skipped) read
+ * none; one that found no bug read main's copy too, and is re-run the same way. One job per re-run: the gates first, the
+ * other job on the next round. Pure.
  */
 export function rulesVerdict({ run, jobs, changes, rules = { atStart: LINT_PATHS, inTree: GATE_PATHS } }) {
   if (!run) return { ok: true, lines: [], rerun: null };
@@ -335,7 +336,7 @@ export function rulesVerdict({ run, jobs, changes, rules = { atStart: LINT_PATHS
   const lintAt = lintTakenAt(run, jobs);
   const gateAt = fresh ? lintAt : rulesTakenAt(run);
   // The job that read c's path from main when it is not the Doctrine gates job (rules.readBy): { name, job }, `job` its
-  // newest start. A run whose job of that name was skipped (no bug to test) read nothing: job undefined, never late. A
+  // newest start. A run whose job of that name was skipped (not a pull request's run) read nothing: job undefined, never late. A
   // run with no job of that name at all can't say when it read: job null, late, and only a new head clears it.
   const reader = (c) => {
     const name = rules.readBy?.[c.path];
