@@ -426,6 +426,42 @@ describe('an entry that partly fills when placed and then rests is protected on 
     }
   });
 
+  it('on a venue that links no exits: reads the entry only once the exits on the part filled at placement have answered (#12342)', async () => {
+    vi.useFakeTimers();
+    try {
+      placedPartly();
+      // The stop on the 0.5 filled at placement waits on the person's wallet while the entry fills to 0.8.
+      let refuse: (answer: unknown) => void = () => {};
+      createProtection
+        .mockReset()
+        .mockResolvedValueOnce({ ok: false, code: 'trade.protection_above_entry_fill', message: '0.8 is more than the entry filled (0.5)' })
+        .mockImplementationOnce(() => new Promise((resolve) => (refuse = resolve)))
+        .mockResolvedValue({ ok: true, data: { restsOn: 'engine' } });
+      orderByClientId.mockResolvedValue(read('partially_filled', '0.8'));
+      await placeRestingLong();
+      await settle();
+      for (let i = 0; i < 3; i++) await poll();
+      expect(calls()).toEqual([
+        ['stop_loss', '0.8'],
+        ['stop_loss', '0.5'],
+      ]);
+      expect(orderByClientId).not.toHaveBeenCalled();
+
+      await act(async () => refuse({ ok: false, code: 'venue.signature_refused', message: 'TEST wallet refused the signature' }));
+      for (let i = 0; i < 5; i++) await poll();
+      expect(calls()).toEqual([
+        ['stop_loss', '0.8'],
+        ['stop_loss', '0.5'],
+      ]);
+      expect(orderByClientId).not.toHaveBeenCalled();
+      expect(host.querySelector('[data-testid="venue-attached-stopped"]')?.textContent).toBe(
+        'This order still rests, and the desk has stopped setting the take profit and stop loss: any part that fills from now on gets none. Protected so far: 0 of the 0.5 filled. Set them on the position with its exit orders.',
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('on a venue that links exits: attaches them to the whole entry, which the venue arms on what it fills', async () => {
     vi.useFakeTimers();
     try {
