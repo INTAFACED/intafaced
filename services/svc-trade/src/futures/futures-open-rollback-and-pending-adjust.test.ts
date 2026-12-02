@@ -138,7 +138,7 @@ describe('futures open rollback and pending margin adjustment (Postgres)', () =>
     const first = await open('first-long-race');
     expect(await available()).toBe('95000');
 
-    let secondPromise: Promise<unknown> | null = null;
+    let secondPromise!: Promise<unknown>;
     let letSecondContinue!: () => void;
     const secondCanPost = new Promise<void>((resolve) => {
       letSecondContinue = resolve;

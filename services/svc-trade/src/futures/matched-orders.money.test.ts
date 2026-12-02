@@ -2666,7 +2666,7 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       `;
       let releasePosts = 0;
       let secondCancel: Promise<unknown> | null = null;
-      const instrumented = tradeLedgerOver({
+      const instrumentedClient: LedgerClient = {
         ...ledger,
         balance: (ref) => ledger.balance(ref),
         balances: (t, id) => ledger.balances(t, id),
@@ -2690,7 +2690,8 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
           }
           return ledger.post(req);
         },
-      });
+      };
+      const instrumented = tradeLedgerOver(instrumentedClient);
 
       const first = await build({ ledger: instrumented }).cancel(principal(ALICE), orderId);
       expect(secondCancel).not.toBeNull();

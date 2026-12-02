@@ -338,13 +338,20 @@ function creditBook(options?: { balanceThrows?: boolean; ladder?: { depth: Depth
 
   const query = (strings: TemplateStringsArray, ...values: unknown[]) => Object.assign(exec(strings, ...values), { strings: [...strings] });
 
-  const tag = Object.assign(query, {
-    begin<T>(first: string | ((tx: typeof tag) => Promise<T>), second?: (tx: typeof tag) => Promise<T>): Promise<T> {
+  type FakeSql = typeof query & {
+    begin<T>(first: string | ((tx: FakeSql) => Promise<T>), second?: (tx: FakeSql) => Promise<T>): Promise<T>;
+    savepoint<T>(fn: (tx: FakeSql) => Promise<T>): Promise<T>;
+    unsafe(): Promise<unknown[]>;
+    json(value: unknown): unknown;
+  };
+
+  const tag: FakeSql = Object.assign(query, {
+    begin<T>(first: string | ((tx: FakeSql) => Promise<T>), second?: (tx: FakeSql) => Promise<T>): Promise<T> {
       const fn = typeof first === 'function' ? first : second;
       if (!fn) throw new Error('begin requires a callback');
       return fn(tag);
     },
-    savepoint<T>(fn: (tx: typeof tag) => Promise<T>): Promise<T> {
+    savepoint<T>(fn: (tx: FakeSql) => Promise<T>): Promise<T> {
       return fn(tag);
     },
     async unsafe() {

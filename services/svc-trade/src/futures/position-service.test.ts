@@ -857,7 +857,7 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
     await fundProfitSource('500');
     let profitPosts = 0;
     let tickResult: Awaited<ReturnType<typeof runPayoutTick>> | null = null;
-    const racingLedger = tradeLedgerOver({
+    const racingClient: LedgerClient = {
       ...ledger,
       balance: (ref) => ledger.balance(ref),
       balances: (t, id) => ledger.balances(t, id),
@@ -872,7 +872,8 @@ describe('svc-trade position-service (H8a PG-hard)', () => {
         }
         return ledger.post(req);
       },
-    });
+    };
+    const racingLedger = tradeLedgerOver(racingClient);
 
     const state = await payOrOweProfit({
       tx: sql,
