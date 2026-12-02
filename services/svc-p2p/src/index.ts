@@ -409,6 +409,10 @@ async function sweep(): Promise<SweepPassHanded | null> {
       app.log.error({ err, sweep: 'remark_case' }, 'p2p remark-case notice sweep failed — reported parties may not be told yet');
       return { sent: 0, failures: [] };
     });
+    const affiliateAccruals = await p2p.sweepAffiliateAccruals(100).catch((err: unknown) => {
+      app.log.error({ err, sweep: 'affiliate_accrual' }, 'p2p affiliate accrual sweep failed — owed commissions will retry next tick');
+      return { accrued: 0, handed: [], failures: [] };
+    });
 
     // Data retention, on the same tick. It runs last on purpose: it only ever
     // touches trades that are already terminal, so it can never take work away
@@ -448,6 +452,12 @@ async function sweep(): Promise<SweepPassHanded | null> {
       app.log.error(
         { ...f, sweep: 'remark_case' },
         'p2p remark-case notice could not be handed to the bus — the reported party is not told yet',
+      );
+    }
+    for (const f of affiliateAccruals.failures) {
+      app.log.error(
+        { ...f, sweep: 'affiliate_accrual' },
+        'p2p affiliate accrual could not reach identity — owed commission stays queued for retry',
       );
     }
     for (const f of swept.failures) {

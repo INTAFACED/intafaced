@@ -11,12 +11,13 @@ import { isRailHealthFailureCode } from '../halts/rail-health.js';
 import { payoutRailSourceKey, targetKey } from '../halts/store.js';
 import type { PayHaltTarget } from '../halts/types.js';
 import type { Sql } from 'postgres';
+import { z } from 'zod';
 import { transaction } from '@intafaced/db';
 import { formatAmount, mulBps, parseAmount, recipes, type Amount } from '@intafaced/ledger-client';
 import { classifySettlementTx, legacyPostMatchesFrozen } from '../settlement-book.js';
 import { merchantKybMoneyGateRefusal } from '../merchant-kyb-money-gate.js';
 import { withMoneySpan } from '../tracing.js';
-import { affiliateLegAfterPaySettlement, fireAffiliateAccrue } from '../affiliate-accrue.js';
+import { affiliateLegAfterPaySettlement, type AffiliatePayFeeLeg } from '../affiliate-accrue.js';
 import { fireAffiliatePayout } from '../affiliate-payout.js';
 import type { MerchantRecord, PayServiceInternal, SettlementRecord, SettlementRow, SettlementStatus } from '../payment-service.js';
 import { fundsHeldOf, heldClearingOf } from './funds.js';
@@ -276,6 +277,19 @@ export async function postPendingSettlement(
         `;
       }
 
+      for (const leg of affiliateLegAfterPaySettlement({
+        settlementId: row.id,
+        merchantUserId: merchant.userId,
+        feeAmount: fees,
+        feeAsset: row.asset_id,
+      })) {
+        await tx`
+          INSERT INTO pay.affiliate_accruals (fee_event_id, settlement_id, user_id, fee_amount, fee_asset)
+          VALUES (${leg.feeEventId}, ${row.id}, ${leg.userId}, ${formatAmount(leg.feeAmount)}::numeric, ${leg.feeAsset})
+          ON CONFLICT DO NOTHING
+        `;
+      }
+
       span?.setAttribute('intafaced.amount', formatAmount(parseAmount(row.net)));
       span?.setAttribute('intafaced.payments', included.length);
       return toSettlement({ ...row, status: 'posted', payout_method: 'ledger' });
@@ -286,36 +300,133 @@ export async function postPendingSettlement(
   // still wants the merchant user id, and that read is not a credit gate.
   const userId = merchantUserId ?? (await svc.getMerchant(posted.merchantId)).userId;
   await svc.notifyPayAffiliateAccrue(posted, userId);
-  await svc.notifyPayAffiliatePayout(posted, userId);
   return posted;
 }
 
-/** Best-effort; never throws. Settlement already committed. */
-export async function notifyPayAffiliateAccrue(svc: PayServiceInternal, posted: SettlementRecord, merchantUserId: string): Promise<void> {
-  if (posted.status !== 'posted') return;
-  await fireAffiliateAccrue(
-    svc.affiliateAccrue,
-    affiliateLegAfterPaySettlement({
-      settlementId: posted.id,
-      merchantUserId,
-      feeAmount: posted.fees,
-      feeAsset: posted.assetId,
-    }),
-  );
+const PayAffiliateAccrualRow = z.object({
+  fee_event_id: z.string(),
+  settlement_id: z.string(),
+  user_id: z.string(),
+  fee_amount: z.string(),
+  fee_asset: z.string(),
+});
+type PayAffiliateAccrualRow = z.infer<typeof PayAffiliateAccrualRow>;
+
+const MarkedFeeEventRow = z.object({ fee_event_id: z.string() });
+
+async function deliverPayAffiliateAccrualRow(
+  svc: PayServiceInternal,
+  row: PayAffiliateAccrualRow,
+): Promise<{ delivered: true } | { delivered: false; error: unknown }> {
+  const leg: AffiliatePayFeeLeg = {
+    feeEventId: row.fee_event_id,
+    userId: row.user_id,
+    feeAmount: parseAmount(row.fee_amount),
+    feeAsset: row.fee_asset,
+  };
+  try {
+    await svc.affiliateAccrue.accruePayFee(leg);
+  } catch (err) {
+    const msg = (err instanceof Error ? err.message : String(err)).slice(0, 500);
+    try {
+      await svc.sql`
+        UPDATE pay.affiliate_accruals
+           SET attempts = attempts + 1,
+               last_attempt_at = now(),
+               last_error = ${msg}
+         WHERE fee_event_id = ${leg.feeEventId} AND accrued_at IS NULL
+      `;
+    } catch {
+      void 0;
+    }
+    return { delivered: false, error: err };
+  }
+  let marked: Array<z.infer<typeof MarkedFeeEventRow>>;
+  try {
+    marked = MarkedFeeEventRow.array().parse(
+      await svc.sql`
+        UPDATE pay.affiliate_accruals
+           SET accrued_at = GREATEST(now(), created_at),
+               attempts = attempts + 1,
+               last_attempt_at = now(),
+               last_error = NULL
+         WHERE fee_event_id = ${leg.feeEventId} AND accrued_at IS NULL
+        RETURNING fee_event_id
+      `,
+    );
+  } catch (err) {
+    return { delivered: false, error: err };
+  }
+  if (marked.length > 0) {
+    await fireAffiliatePayout(svc.affiliatePayout, [leg]);
+  }
+  return { delivered: true };
 }
 
-/** Best-effort payout after accrue; never throws. Settlement already committed. */
-export async function notifyPayAffiliatePayout(svc: PayServiceInternal, posted: SettlementRecord, merchantUserId: string): Promise<void> {
+/** Fast-path delivery after commit; never throws (the owed row is already durable for the retry sweep). */
+export async function notifyPayAffiliateAccrue(svc: PayServiceInternal, posted: SettlementRecord, merchantUserId: string): Promise<void> {
   if (posted.status !== 'posted') return;
-  await fireAffiliatePayout(
-    svc.affiliatePayout,
-    affiliateLegAfterPaySettlement({
-      settlementId: posted.id,
-      merchantUserId,
-      feeAmount: posted.fees,
-      feeAsset: posted.assetId,
-    }),
+  for (const leg of affiliateLegAfterPaySettlement({
+    settlementId: posted.id,
+    merchantUserId,
+    feeAmount: posted.fees,
+    feeAsset: posted.assetId,
+  })) {
+    try {
+      const rows = PayAffiliateAccrualRow.array().parse(
+        await svc.sql`
+          SELECT fee_event_id, settlement_id, user_id, fee_amount::text AS fee_amount, fee_asset
+            FROM pay.affiliate_accruals
+           WHERE fee_event_id = ${leg.feeEventId} AND accrued_at IS NULL
+        `,
+      );
+      if (rows[0]) {
+        await deliverPayAffiliateAccrualRow(svc, rows[0]);
+      }
+    } catch {
+      void 0;
+    }
+  }
+}
+
+export type PayAffiliateAccrualSweepResult = {
+  accrued: number;
+  handed: string[];
+  failures: Array<{ settlementId: string; feeEventId: string; error: string }>;
+};
+
+/**
+ * Retry durable pay affiliate accruals whose fast-path call failed (identity down, 5xx, timeout) or crashed
+ * before marking `accrued_at`. Oldest first; identity dedupes on `fee_event_id`.
+ */
+export async function sweepAffiliateAccruals(svc: PayServiceInternal, limit = 100): Promise<PayAffiliateAccrualSweepResult> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
+    throw new RangeError('sweepAffiliateAccruals limit must be an integer between 1 and 500');
+  }
+  const owed = PayAffiliateAccrualRow.array().parse(
+    await svc.sql`
+      SELECT fee_event_id, settlement_id, user_id, fee_amount::text AS fee_amount, fee_asset
+        FROM pay.affiliate_accruals
+       WHERE accrued_at IS NULL
+       ORDER BY created_at ASC, fee_event_id ASC
+       LIMIT ${limit}
+    `,
   );
+  const handed: string[] = [];
+  const failures: Array<{ settlementId: string; feeEventId: string; error: string }> = [];
+  for (const row of owed) {
+    const result = await deliverPayAffiliateAccrualRow(svc, row);
+    if (result.delivered) {
+      handed.push(row.fee_event_id);
+    } else {
+      failures.push({
+        settlementId: row.settlement_id,
+        feeEventId: row.fee_event_id,
+        error: result.error instanceof Error ? result.error.message : String(result.error),
+      });
+    }
+  }
+  return { accrued: handed.length, handed, failures };
 }
 
 /**

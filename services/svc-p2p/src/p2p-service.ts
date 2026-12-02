@@ -187,7 +187,7 @@ import {
 import { P2P_COPY, resolveP2pCopy } from './user-copy.js';
 import type { DelistReason, DenialSink, InstrumentHeader } from './instrument-service.js';
 import { recordSwallowed, withMoneySpan, withSpan } from './tracing.js';
-import { affiliateLegAfterP2pRelease, fireAffiliateAccrue, NoopAffiliateAccrue, type AffiliateAccruePort } from './affiliate-accrue.js';
+import { affiliateLegAfterP2pRelease, NoopAffiliateAccrue, type AffiliateAccruePort, type AffiliateP2pFeeLeg } from './affiliate-accrue.js';
 import { fireAffiliatePayout, NoopAffiliatePayout, type AffiliatePayoutPort } from './affiliate-payout.js';
 import { nextReminderAt, type ReminderPolicy, type ReminderState } from './seller-reminders.js';
 import { assertMismatchAmount, classifyMismatch, type MismatchKind, type MismatchReport } from './amount-mismatch.js';
@@ -5604,8 +5604,7 @@ export class P2pService {
           feeBps: trade.feeBps,
         },
       });
-      await this.notifyP2pAffiliateAccrue(trade, fee);
-      await this.notifyP2pAffiliatePayout(trade, fee);
+      await this.recordAndDeliverP2pAffiliateAccrual(trade, fee);
     } else if (trade.resolution === 'refunded') {
       await this.ledger.postRecipe({
         recipe: 'escrowRefund',
@@ -5652,30 +5651,140 @@ export class P2pService {
     return rows[0] ? toTrade(rows[0]) : await this.getTrade(tradeId);
   }
 
-  /** Best-effort; never throws. escrowRelease already posted. */
-  private async notifyP2pAffiliateAccrue(trade: TradeRecord, fee: Amount): Promise<void> {
-    await fireAffiliateAccrue(
-      this.affiliateAccrue,
-      affiliateLegAfterP2pRelease({
-        tradeId: trade.id,
-        sellerId: trade.sellerId,
-        feeAmount: fee,
-        feeAsset: trade.asset,
-      }),
-    );
+  /**
+   * Durably record the owed affiliate accrual before `settled_at` is stamped, then attempt fast-path delivery.
+   * Recording throws if Postgres fails (leaving `settled_at` NULL so `sweepSettlements` retries); delivery
+   * errors never throw so `escrowRelease` is never unwound — `sweepAffiliateAccruals` retries owed rows.
+   */
+  private async recordAndDeliverP2pAffiliateAccrual(trade: TradeRecord, fee: Amount): Promise<void> {
+    const legs = affiliateLegAfterP2pRelease({
+      tradeId: trade.id,
+      sellerId: trade.sellerId,
+      feeAmount: fee,
+      feeAsset: trade.asset,
+    });
+    for (const leg of legs) {
+      await this.sql`
+        INSERT INTO p2p.affiliate_accruals (fee_event_id, trade_id, user_id, fee_amount, fee_asset)
+        VALUES (${leg.feeEventId}, ${trade.id}, ${leg.userId}, ${formatAmount(leg.feeAmount)}::numeric, ${leg.feeAsset})
+        ON CONFLICT DO NOTHING
+      `;
+      const rows = z
+        .object({
+          fee_event_id: z.string(),
+          trade_id: z.string(),
+          user_id: z.string(),
+          fee_amount: z.string(),
+          fee_asset: z.string(),
+        })
+        .array()
+        .parse(
+          await this.sql`
+            SELECT fee_event_id, trade_id, user_id, fee_amount::text AS fee_amount, fee_asset
+              FROM p2p.affiliate_accruals
+             WHERE fee_event_id = ${leg.feeEventId} AND accrued_at IS NULL
+          `,
+        );
+      if (rows[0]) {
+        await this.deliverP2pAffiliateAccrualRow(rows[0]);
+      }
+    }
   }
 
-  /** Best-effort payout after accrue; never throws. escrowRelease already posted. */
-  private async notifyP2pAffiliatePayout(trade: TradeRecord, fee: Amount): Promise<void> {
-    await fireAffiliatePayout(
-      this.affiliatePayout,
-      affiliateLegAfterP2pRelease({
-        tradeId: trade.id,
-        sellerId: trade.sellerId,
-        feeAmount: fee,
-        feeAsset: trade.asset,
-      }),
-    );
+  private async deliverP2pAffiliateAccrualRow(row: {
+    fee_event_id: string;
+    trade_id: string;
+    user_id: string;
+    fee_amount: string;
+    fee_asset: string;
+  }): Promise<{ delivered: true } | { delivered: false; error: unknown }> {
+    const leg: AffiliateP2pFeeLeg = {
+      feeEventId: row.fee_event_id,
+      userId: row.user_id,
+      feeAmount: parseAmount(row.fee_amount),
+      feeAsset: row.fee_asset,
+    };
+    try {
+      await this.affiliateAccrue.accrueP2pFee(leg);
+    } catch (err) {
+      const msg = (err instanceof Error ? err.message : String(err)).slice(0, 500);
+      try {
+        await this.sql`
+          UPDATE p2p.affiliate_accruals
+             SET attempts = attempts + 1,
+                 last_attempt_at = now(),
+                 last_error = ${msg}
+           WHERE fee_event_id = ${leg.feeEventId} AND accrued_at IS NULL
+        `;
+      } catch {
+        void 0;
+      }
+      return { delivered: false, error: err };
+    }
+    let marked: Array<{ fee_event_id: string }>;
+    try {
+      marked = z
+        .object({ fee_event_id: z.string() })
+        .array()
+        .parse(
+          await this.sql`
+            UPDATE p2p.affiliate_accruals
+               SET accrued_at = GREATEST(now(), created_at),
+                   attempts = attempts + 1,
+                   last_attempt_at = now(),
+                   last_error = NULL
+             WHERE fee_event_id = ${leg.feeEventId} AND accrued_at IS NULL
+            RETURNING fee_event_id
+          `,
+        );
+    } catch (err) {
+      return { delivered: false, error: err };
+    }
+    if (marked.length > 0) {
+      await fireAffiliatePayout(this.affiliatePayout, [leg]);
+    }
+    return { delivered: true };
+  }
+
+  /**
+   * Retry durable P2P affiliate accruals whose fast-path call failed (identity down, 5xx, timeout) or crashed
+   * before marking `accrued_at`. Oldest first; identity dedupes on `fee_event_id`.
+   */
+  async sweepAffiliateAccruals(limit?: number): Promise<{
+    accrued: number;
+    handed: string[];
+    failures: SweepFailure[];
+  }> {
+    const lim = assertSweepSettlementsLimit(limit);
+    const owed = z
+      .object({
+        fee_event_id: z.string(),
+        trade_id: z.string(),
+        user_id: z.string(),
+        fee_amount: z.string(),
+        fee_asset: z.string(),
+      })
+      .array()
+      .parse(
+        await this.sql`
+          SELECT fee_event_id, trade_id, user_id, fee_amount::text AS fee_amount, fee_asset
+            FROM p2p.affiliate_accruals
+           WHERE accrued_at IS NULL
+           ORDER BY created_at ASC, fee_event_id ASC
+           LIMIT ${lim}
+        `,
+      );
+    const handed: string[] = [];
+    const failures: SweepFailure[] = [];
+    for (const row of owed) {
+      const result = await this.deliverP2pAffiliateAccrualRow(row);
+      if (result.delivered) {
+        handed.push(row.fee_event_id);
+      } else {
+        failures.push(describeFailure(row.trade_id, 'released', result.error));
+      }
+    }
+    return { accrued: handed.length, handed, failures };
   }
 
   /**
