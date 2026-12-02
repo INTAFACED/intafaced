@@ -196,3 +196,8 @@ fn every_test_file_is_listed() {
         "tests/it.rs does not list {unlisted:?}, so they never run: run `node tooling/scripts/rust-test-roots.mjs`"
     );
 }
+
+#[test]
+fn planted_part_failure() {
+    assert_eq!(1 + 1, 3, "planted: the Rust verdict must go red when one part fails");
+}
