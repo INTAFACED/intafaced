@@ -242,6 +242,10 @@ export function sqlFundingPeriodStore(sql: Sql): FundingPeriodStore {
                   SELECT q.candidate_position_id::text AS id
                     FROM trade.futures_adl_pairs q
                    WHERE q.state = 'planned' AND q.candidate_position_id = ANY(${openIds}::uuid[])
+                  UNION
+                  SELECT r.position_id AS id
+                    FROM trade.liquidation_rungs r
+                   WHERE r.state IN ('planned', 'posted') AND r.position_id = ANY(${openIds}::text[])
                 `,
               );
               for (const row of busy) busyIds.add(row.id);
