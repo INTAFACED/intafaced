@@ -9,7 +9,7 @@ vi.mock('../../../shared/preferences', async (original) => {
 });
 vi.mock('./deps', async (original) => {
   const real = await original<typeof import('./deps')>();
-  return { ...real, useSparklines: () => ({ status: 'empty' }) };
+  return { ...real, useSparklines: () => ({ status: 'empty' }), useVenueDays: () => ({ status: 'empty' }) };
 });
 
 import { MarketsList } from './MarketsList';

@@ -5,8 +5,11 @@
 //! and cashback), `post-recipe-ops.golden.jsonl`, svc-ops' staff holds, and `post-recipe-token.golden.jsonl`, svc-token's staking, burn
 //! and emission, `post-recipe-campaigns.golden.jsonl`, svc-campaigns' locked rewards and launch path, and
 //! `post-recipe-p2p.golden.jsonl`, svc-p2p's escrow, `post-recipe-market.golden.jsonl`, svc-market's purchases, and
-//! `post-recipe-trade.golden.jsonl` and `post-recipe-trade-2.golden.jsonl`, svc-trade's recipes (its builder fees to its
-//! futures close legs; then its futures margin), written by `scripts/record-post-recipe.mjs` from
+//! `post-recipe-trade.golden.jsonl`, `post-recipe-trade-2.golden.jsonl`, `post-recipe-trade-3.golden.jsonl` and
+//! `post-recipe-trade-4.golden.jsonl`, svc-trade's recipes (its builder fees to its futures close legs; then its futures
+//! margin; then its spot holds and a call's attribution; then its spot fills and a fill's attribution), and
+//! `post-recipe-trade-5.golden.jsonl`, the fee charge in both modes (svc-agents' in the asset, svc-trade's in the
+//! token; the frozen file named it first, so it holds the frozen fee charge bodies), written by `scripts/record-post-recipe.mjs` from
 //! the ledger client's record and recipes through a stand-in of the deleted door that replays the first file exactly):
 //! for each recorded body and each caller, `handleS2sPostRecipe`'s refusal on the
 //! wire, or the post it handed the ledger once `postChecked` had run the caller binding and the recipe gate. The Rust
@@ -39,6 +42,9 @@ const P2P: &str = include_str!("fixtures/post-recipe-p2p.golden.jsonl");
 const MARKET: &str = include_str!("fixtures/post-recipe-market.golden.jsonl");
 const TRADE: &str = include_str!("fixtures/post-recipe-trade.golden.jsonl");
 const TRADE_2: &str = include_str!("fixtures/post-recipe-trade-2.golden.jsonl");
+const TRADE_3: &str = include_str!("fixtures/post-recipe-trade-3.golden.jsonl");
+const TRADE_4: &str = include_str!("fixtures/post-recipe-trade-4.golden.jsonl");
+const TRADE_5: &str = include_str!("fixtures/post-recipe-trade-5.golden.jsonl");
 
 /// A recorded caller (`{ kind, service }`, `{ kind, claimed }`, or `null` for a direct call).
 fn caller_of(c: &Json) -> Option<Caller> {
@@ -208,6 +214,9 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
     let market = hold(MARKET, &[]);
     let trade = hold(TRADE, &[]);
     let trade_2 = hold(TRADE_2, &[]);
+    let trade_3 = hold(TRADE_3, &[]);
+    let trade_4 = hold(TRADE_4, &[]);
+    let trade_5 = hold(TRADE_5, &[]);
     // The deleted service did not post `deposit`: its frozen answers for that name are the door before it took it, and
     // the svc-bank recordings hold those bodies now.
     let superseded: Vec<String> = bank
@@ -221,6 +230,9 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
         .chain(&market.recipes)
         .chain(&trade.recipes)
         .chain(&trade_2.recipes)
+        .chain(&trade_3.recipes)
+        .chain(&trade_4.recipes)
+        .chain(&trade_5.recipes)
         .cloned()
         .collect();
     let frozen = hold(GOLDEN, &superseded);
@@ -237,6 +249,9 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
             .chain(&market.recipes)
             .chain(&trade.recipes)
             .chain(&trade_2.recipes)
+            .chain(&trade_3.recipes)
+            .chain(&trade_4.recipes)
+            // `trade_5` holds `feeCharge`, which the frozen file already names in its place.
             .map(String::as_str)
             .collect::<Vec<_>>(),
         NAMES,
@@ -253,6 +268,9 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
         ("post-recipe-market", &market),
         ("post-recipe-trade", &trade),
         ("post-recipe-trade-2", &trade_2),
+        ("post-recipe-trade-3", &trade_3),
+        ("post-recipe-trade-4", &trade_4),
+        ("post-recipe-trade-5", &trade_5),
     ] {
         assert!(
             held.posts > 0,

@@ -139,7 +139,8 @@ export function useChartStage<L, C extends StageChart<S>, S, H>(
 export function useChartOptionsInPlace(
   chart: RefObject<{ applyOptions(options: Record<string, unknown>): void } | null>,
   ready: boolean,
-  options: Record<string, unknown>,
+  /** The options, or a function that makes them when they are applied (to read the chart's element then). */
+  options: Record<string, unknown> | (() => Record<string, unknown>),
   key: string,
 ): void {
   const latest = useRef(options);
@@ -147,7 +148,8 @@ export function useChartOptionsInPlace(
   useEffect(() => {
     const api = chart.current;
     if (!ready || !api) return;
-    api.applyOptions(latest.current);
+    const made = latest.current;
+    api.applyOptions(typeof made === 'function' ? made() : made);
   }, [chart, ready, key]);
 }
 

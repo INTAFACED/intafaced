@@ -113,6 +113,7 @@ vi.mock('../../../features/trade/venue/VenueKit', async (original) => ({
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  localStorage.clear();
   asked = [];
   failing = new Set();
   sent.mockReset();
@@ -148,6 +149,7 @@ afterEach(() => {
 const layers = (patch: Partial<DeskParts['chartLayers']> = {}): DeskParts['chartLayers'] => ({
   orders: undefined,
   lines: [],
+  orderLines: [],
   owner: OWNER,
   position: LONG,
   openOrders: 2,
@@ -191,6 +193,22 @@ describe('the perp chart panel', () => {
     expect(week.getAttribute('aria-pressed')).toBe('true');
     expect(asked).toContain('venue-candles:BTC-PERP:1h:168');
     expect(byId('perps-chart-interval').textContent).toContain('1h');
+  });
+
+  it('keeps the interval picked for the next visit on this device: a reload opens at 1h, not 15m (#12252, J-charts-desk-01)', () => {
+    draw(layers());
+    expect(asked).toContain('venue-candles:BTC-PERP:15m');
+    press(byId('perps-chart-interval'));
+    press(document.querySelector('[data-testid="perps-chart-interval-1h"]')!);
+    expect(byId('perps-chart-interval').textContent).toContain('1h');
+    // The reload: the panel mounts afresh and reads only what this device kept.
+    act(() => root.unmount());
+    root = createRoot(host);
+    asked = [];
+    draw(layers());
+    expect(byId('perps-chart-interval').textContent).toContain('1h');
+    expect(asked).toContain('venue-candles:BTC-PERP:1h');
+    expect(asked).not.toContain('venue-candles:BTC-PERP:15m');
   });
 
   it('collapses the book and trades column and opens it again', () => {
@@ -253,6 +271,27 @@ describe('the perp chart panel', () => {
     });
     press(step('More BTC'));
     expect(size().value).toBe('0.01');
+  });
+
+  it("the ladder's middle shows the venue's last trade, highlighted, between the best ask and the best bid", () => {
+    draw(layers());
+    const last = byId('perps-book-last');
+    // The tape's newest print (60030), on the ladder's tick, as the levels around it read.
+    expect(last.textContent).toBe('60,030');
+    const price = (text: string) =>
+      [...host.querySelectorAll<HTMLElement>('[data-testid="perps-book-price"]')].find((p) => p.textContent === text)!;
+    const after = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(after(price('60,031'), last)).toBe(true);
+    expect(after(last, price('60,029'))).toBe(true);
+    // The spread stays beside it.
+    expect(byId('venue-book-tape').querySelector('.lt-book-mid')!.textContent).toContain('Spread');
+  });
+
+  it('with no print yet the ladder shows no last trade, only the spread', () => {
+    reads['venue-tape:BTC-PERP'] = [];
+    draw(layers());
+    expect(host.querySelector('[data-testid="perps-book-last"]')).toBeNull();
+    expect(byId('venue-book-tape').querySelector('.lt-book-mid')!.textContent).toContain('Spread');
   });
 
   it("shows the position's open P&L and the account's day P&L, each the venue's own", () => {

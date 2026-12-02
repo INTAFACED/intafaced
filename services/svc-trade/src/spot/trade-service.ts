@@ -10,10 +10,10 @@
  *
  *   1. auth + scope check (`trade:write`)
  *   2. risk checks — market status, tick/lot grid, size limits, min notional
- *   3. `ledger.post(recipes.orderHold(...))` — quote for buys, base for sells
+ *   3. `orderHold` on the ledger's `postRecipe` door — quote for buys, base for sells
  *   4. submit to the matching engine
  *   5. on Fill    → `ledger.post(recipes.tradeFill(...))`
- *   6. on Cancel  → `ledger.post(recipes.orderHoldRelease(...))`
+ *   6. on Cancel  → `orderHoldRelease` on the ledger's `postRecipe` door
  *
  * Step 3 before step 4 is the whole design. Reverse them and a fill can print
  * against money that is not there — and a printed fill cannot be un-printed,

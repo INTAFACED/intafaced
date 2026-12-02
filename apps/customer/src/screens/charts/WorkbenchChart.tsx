@@ -7,9 +7,10 @@
  * TradingView attribution stays on (`layout.attributionLogo: true`), as the licence asks. Colours come from the app's
  * tokens (`--if-*`), never from literals here.
  */
-import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useContext, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useCentredBar, useChartOptionsInPlace, useChartStage, useMainSeriesBars, useMainSeriesLines } from '../../shared/chart-stage';
 import { chartValue } from '../../shared/chart-value';
+import { useCrosshairSnap } from '../../shared/crosshair-snap';
 import { usePreferences } from '../../shared/preferences';
 import type { Candle } from '../../data/types';
 import { legendValues, planUpdate, priceFormat } from '../trade/chart/chart-data';
@@ -17,6 +18,7 @@ import { axisTime, tickMark } from '../trade/chart/PriceChart';
 import type { ChartApi, ChartHost, ChartLib, ChartSeries } from './chart-host';
 import { viewKeys } from './chart-keys';
 import { DEFAULT_CHART_SETTINGS, type ChartSettings } from './chart-settings';
+import { ChartLookContext, chartLookOptions, highLowOf, mainSeriesLook, ownSnapOf } from './chart-look';
 import type { PriceLine } from './price-lines';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 // The chart's own frame (wc-root, wc-stage's floor height): loaded wherever the chart is drawn, not only on /charts.
@@ -207,25 +209,57 @@ export function WorkbenchChart({
 
   // Scales and canvas: applied to the chart in place, so a change never rebuilds the series or moves the view. Log scale
   // is not drawn with percent mode, which has its own scale.
+  const look = useContext(ChartLookContext);
+  const lookKey = JSON.stringify(look);
+  const bars = SERIES_KIND[style] === 'CandlestickSeries' || SERIES_KIND[style] === 'BarSeries' ? 'bars' : 'line';
   const { priceScale, timeScale: timeScaleOn, logScale, gridLines } = settings;
+  const lookOptions = chartLookOptions(look, gridLines, bars);
   useChartOptionsInPlace(
     stage.chart,
     stage.ready,
     {
+      ...lookOptions,
       rightPriceScale: { visible: priceScale, mode: logScale && !percent ? 1 : 0 },
-      timeScale: { visible: timeScaleOn },
-      grid: { vertLines: { visible: gridLines }, horzLines: { visible: gridLines } },
+      timeScale: { visible: timeScaleOn, ...(lookOptions.timeScale as Record<string, unknown>) },
     },
-    JSON.stringify([priceScale, timeScaleOn, logScale, gridLines, percent]),
+    JSON.stringify([priceScale, timeScaleOn, logScale, gridLines, percent, bars, lookKey]),
   );
+  useChartOptionsInPlace(
+    stage.main,
+    stage.ready,
+    () => {
+      const colors = readColors(scheme, element.current).series;
+      return mainSeriesLook(look, symbol, SERIES_KIND[style] === 'CandlestickSeries' ? colors : null);
+    },
+    JSON.stringify([host === null, style, scheme, tickSize, symbol, upColor, percent, language, lookKey]),
+  );
+  useCrosshairSnap(host, ownSnapOf(look, bars));
+
+  const extremes = look.highLow ? highLowOf(candles) : null;
+  const base = Number(rebase.base);
+  const at = (price: string) => (percent ? (base > 0 ? (chartValue(price) / base - 1) * 100 : null) : chartValue(price));
+  const extremeLines = extremes
+    ? [
+        { price: at(extremes.high), title: labels.high },
+        { price: at(extremes.low), title: labels.low },
+      ].flatMap((line) =>
+        line.price === null ? [] : [{ price: line.price, token: '--if-fg-2', lineWidth: 1, lineStyle: 1, title: line.title }],
+      )
+    : [];
 
   // Price lines: one labelled line per overlay, drawn on the main series at its exact price. A new main series (a new
   // style or scheme) drops the old lines with it, so they are drawn again on the series that is shown.
-  const lineKey = priceLines.map((line) => `${line.price}|${line.label}`).join(',');
+  const lineKey = [
+    ...priceLines.map((line) => `${line.price}|${line.label}`),
+    ...extremeLines.map((line) => `${line.price}|${line.title}`),
+  ].join(',');
   useMainSeriesLines(
     stage.main,
     host,
-    priceLines.map((line) => ({ price: chartValue(line.price), token: '--if-fg-2', lineWidth: 1, lineStyle: 2, title: line.label })),
+    [
+      ...priceLines.map((line) => ({ price: chartValue(line.price), token: '--if-fg-2', lineWidth: 1, lineStyle: 2, title: line.label })),
+      ...extremeLines,
+    ],
     lineKey,
     (lines) =>
       // What the library holds for each drawn line, read back from the line itself, not from props: "<price>|<title>",

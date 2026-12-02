@@ -1,7 +1,7 @@
 /** The futures desk's venue ticket: direction, type, size (typed or from risk), leverage, exits, the pre-trade checklist and Review. */
-import { useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
-import { limitTimeInForce, useDeskView } from './desk-view';
-import { KeyValue, TextField } from '@intafaced/ui/lit/templates';
+import { useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { limitTimeInForce, useBalance, useDeskView } from './desk-view';
+import { DecimalInput, KeyValue, TextField } from '@intafaced/ui/lit/templates';
 import { Button, Checkbox, Field, Segmented, Select, Switch } from '@intafaced/ui/lit';
 import { displayAmount, parseAmount } from '../../../shared/money';
 import { useVenueRead } from '../../../features/trade/venue/shared-read';
@@ -55,6 +55,7 @@ import { canonical, exitSource, exitWrongSide, exitsDue, protectionClientId } fr
 import type { RoutePreview } from '../../../features/trade/venue-api';
 import type { VenueTimeInForce } from '@intafaced/contracts/trade-venue-door';
 
+const OFF_STEP_STILL_REFUSED_PRECISION = 18;
 /** Resting order types the futures desk names; any the venue does not list is shown with its refusal and sends nothing. */
 const RESTING_TYPES = ['stop', 'take_profit', 'trailing_stop'] as const;
 /** A label the person puts on an order: the orders room's own rule (up to 36 letters, digits and . _ : -, no spaces). */
@@ -77,6 +78,13 @@ export interface TicketFill {
 }
 export interface TicketHandle {
   fill(side: 'buy' | 'sell', fill: TicketFill): void;
+  /**
+   * A trading key: the side and type on the ticket, a limit at the best price it meets (the ask to buy, the bid
+   * to sell), and the ticket's own review opened on the size it holds. It never sends: only the review's confirm does.
+   */
+  key(side: 'buy' | 'sell', type: 'market' | 'limit'): void;
+  /** Puts focus on the size field. */
+  focusSize(): void;
 }
 
 export function Ticket({
@@ -129,6 +137,11 @@ export function Ticket({
   const signPrepared = useSignPrepared(owner);
   const exitSigner = useExitSigner(owner);
   const best = useVenueRead((signal) => venue.bestPrices(market.symbol, signal), `best:${market.symbol}`, VENUE_POLL_MS);
+  const leverageSet = useVenueRead(
+    (signal) => venue.leverage(owner, market.symbol, signal),
+    `lev:${owner}:${market.symbol}`,
+    VENUE_POLL_MS,
+  );
   const [problem, setProblem] = useState<string | null>(null);
   const [problemCode, setProblemCode] = useState<string | null>(null);
   const [bandRefusal, setBandRefusal] = useState<string | null>(null);
@@ -195,19 +208,21 @@ export function Ticket({
   // worst price (the bound it may fill at), so the loss at the stop is never more than the person typed. The fees are the
   // venue's published rates and our builder fee, on the way in and on the way out.
   const entry = type === 'limit' ? price.trim() || null : price.trim() || marketBound(side);
-  const sized = fromRisk
-    ? sizeFromRisk({
-        risk,
-        entry,
-        stop: stopLoss,
-        mark: market.mark.known ? market.mark.value : null,
-        lot: market.lotSize,
-        side,
-        fees: riskFees(market, status.builder?.feeBps ?? null),
-        minNotional: market.minOrderNotional ?? null,
-      })
-    : null;
-  const size = sized ? (sized.ok ? sized.size : '') : typedSize;
+  const riskSized = (on: 'buy' | 'sell', at: string | null) =>
+    sizeFromRisk({
+      risk,
+      entry: at,
+      stop: stopLoss,
+      mark: market.mark.known ? market.mark.value : null,
+      lot: market.lotSize,
+      side: on,
+      fees: riskFees(market, status.builder?.feeBps ?? null),
+      minNotional: market.minOrderNotional ?? null,
+    });
+  const sized = fromRisk ? riskSized(side, entry) : null;
+  const sizeOf = (from: typeof sized) => (from ? (from.ok ? from.size : '') : typedSize);
+  const size = sizeOf(sized);
+  const sizeId = useId();
   // Desk A's ticket summary: what this order would be, before the venue's own review; an unknown figure waits for it.
   const summary = ticketSummary({
     market,
@@ -216,10 +231,28 @@ export function Ticket({
     book: best.data ? { bestBid: best.data.value.bid, bestAsk: best.data.value.ask } : null,
     size,
     entry,
-    position: account.positions.data?.value.find((x) => x.symbol === market.symbol),
+    position: account.positions.data?.value.find((x) => x.symbol === market.symbol) ?? leverageSet.data?.value ?? undefined,
     builderFeeBps: status.builder?.feeBps ?? null,
   });
   const quoted = (value: string | null) => (value === null ? t('At review') : `${displayAmount(value)} ${market.quoteAsset}`);
+  const deskTicket = view.perpDeskTicketBeforeCutover === true;
+  const balance = useBalance();
+  const marginPlusOpeningFee = summary?.margin != null && summary.fee !== null ? sumDecimals([summary.margin, summary.fee]) : null;
+  const balances = account.balances.data?.value ?? null;
+  const free = balances === null ? null : (balances.find((b) => b.asset === marginAsset)?.free ?? '0');
+  const bestNow = best.data?.value ?? null;
+
+  function clearTicketKeepingSideAndType() {
+    setSize('');
+    setRisk('');
+    resetPrice(type === 'market' ? (marketBound(side) ?? '') : '');
+    setTakeProfit('');
+    setStopLoss('');
+    setLabel('');
+    setResult(null);
+    setLast(null);
+    clearChecks();
+  }
 
   const onTicket = { side, type, price, size, sized };
 
@@ -239,7 +272,13 @@ export function Ticket({
       setFromRisk(false);
       setSize(given);
       clearChecks();
-      if (at === undefined) return;
+      if (at === undefined) {
+        if (offered.includes('market')) {
+          setType('market');
+          resetPrice(marketBound(on) ?? '');
+        } else if (type === 'limit') resetPrice('');
+        return;
+      }
       if (!offered.includes('limit')) {
         setProblemCode('trade.venue.not_offered');
         return setProblem(t('Ladder price no limit', { venue: status.venue.displayName, symbol: market.symbol, price: at }));
@@ -248,6 +287,32 @@ export function Ticket({
       setPrice(at);
       setPriceTyped(true);
       if (!disabled) void openReview({ side: on, type: 'limit', price: at, size: given, sized: null });
+    },
+    key(on, kind) {
+      setSide(on);
+      clearChecks();
+      if (!offered.includes(kind)) {
+        setProblemCode('trade.venue.not_offered');
+        return setProblem(t('Key not offered', { venue: status.venue.displayName, type: word(v, 'type', kind), symbol: market.symbol }));
+      }
+      setType(kind);
+      if (kind === 'market') {
+        const bound = marketBound(on) ?? '';
+        resetPrice(bound);
+        const from = fromRisk ? riskSized(on, bound || null) : null;
+        if (!disabled) void openReview({ side: on, type: 'market', price: bound, size: sizeOf(from), sized: from });
+        return;
+      }
+      const book = best.data?.value ?? null;
+      const at = (on === 'buy' ? book?.ask : book?.bid) ?? null;
+      setPrice(at ?? '');
+      setPriceTyped(at !== null);
+      if (at === null) return setProblem(t(on === 'buy' ? 'Key no ask' : 'Key no bid'));
+      const from = fromRisk ? riskSized(on, at) : null;
+      if (!disabled) void openReview({ side: on, type: 'limit', price: at, size: sizeOf(from), sized: from });
+    },
+    focusSize() {
+      document.getElementById(sizeId)?.focus();
     },
   }));
 
@@ -498,7 +563,8 @@ export function Ticket({
     setTicked(new Set());
     if (answer.kind === 'outcome' && answer.outcome.accepted) {
       const order = answer.outcome.order;
-      await attach(review.intent, exitLegs(), order?.filled ?? '0', order?.venueClientOrderId ?? answer.clientOrderId);
+      const rests = order?.status === 'open' || order?.status === 'partially_filled';
+      await attach(review.intent, exitLegs(), order?.filled ?? '0', order?.venueClientOrderId ?? answer.clientOrderId, undefined, rests);
     }
   }
 
@@ -512,14 +578,16 @@ export function Ticket({
 
   /**
    * The ticket's take profit and stop loss, attached to the entry (J-derivatives-03 #4): each on the other side, and each a
-   * trigger order the person signs. An entry that filled is protected on the size it filled. One that rests unfilled is
-   * sent its exits at once on its whole size, linked to it, where the venue links exits to an entry and arms them on what
-   * it fills; where the venue links none (svc-trade refuses `trade.attached_entry_unfilled` before anything is signed),
-   * the desk reads the entry while it rests, even with the review closed, and sets them on each part as it fills
-   * (`awaiting`), or none when it filled nothing. `total` is what the entry has filled in all, when `filledRaw` is only
-   * the part filled since the last read. Answers whether every leg was set or linked.
+   * trigger order the person signs. An entry that filled and rests no more is protected on the size it filled. One that
+   * still rests (`rests`), filled in part or not at all, is sent its exits at once on its whole size, linked to it, where
+   * the venue links exits to an entry and arms them on what it fills; where the venue links none (svc-trade refuses
+   * `trade.attached_entry_unfilled`, or `trade.protection_above_entry_fill` once a part filled, before anything is
+   * signed), the desk sets them on what has filled and reads the entry while it rests, even with the review closed, and
+   * sets them on each later part as it fills (`awaiting`), or none when it filled nothing. `total` is what the entry has
+   * filled in all, when `filledRaw` is only the part filled since the last read. Answers whether every leg was set or
+   * linked.
    */
-  async function attach(entry: OrderIntent, legs: ExitLeg[], filledRaw: string, entryCloid: string | null, total?: string) {
+  async function attach(entry: OrderIntent, legs: ExitLeg[], filledRaw: string, entryCloid: string | null, total?: string, rests = false) {
     if (entry.reduceOnly || legs.length === 0) return true;
     const filled = canonical(filledRaw);
     const resting = parseAmount(filled) <= 0n;
@@ -527,7 +595,8 @@ export function Ticket({
       setAttached({ state: 'nothing' });
       return true;
     }
-    const quantity = resting ? canonical(entry.amount) : filled;
+    const linking = entryCloid !== null && (resting || rests);
+    const quantity = linking ? canonical(entry.amount) : filled;
     setAttached({ state: 'working' });
     const set: Array<'take_profit' | 'stop_loss'> = [];
     for (const [kind, price] of legs) {
@@ -553,6 +622,13 @@ export function Ticket({
         setAttached({ state: 'waiting' });
         return true;
       }
+      if (linking && !resting && set.length === 0 && !created.ok && created.code === 'trade.protection_above_entry_fill') {
+        setAwaiting({ entry, legs, entryCloid: entryCloid as string, covered: filled });
+        if (await attach(entry, legs, filled, null)) return true;
+        setAwaiting(null);
+        setAttached(sayLaterFillsUnprotected);
+        return false;
+      }
       const refused = !created.ok
         ? { message: created.message, code: created.code ?? null }
         : created.data.restsOn === 'venue'
@@ -564,7 +640,7 @@ export function Ticket({
       }
       set.push(kind);
     }
-    setAttached(resting ? { state: 'linked', set } : { state: 'done', filled: total ?? filled, set });
+    setAttached(linking ? { state: 'linked', set } : { state: 'done', filled: total ?? filled, set });
     return true;
   }
 
@@ -584,7 +660,9 @@ export function Ticket({
       }
       const total = canonical(order.filled);
       setAwaiting(due.resting ? { ...awaiting, covered: total } : null);
-      if (!(await attach(awaiting.entry, awaiting.legs, due.size, null, total))) setAwaiting(null);
+      if (await attach(awaiting.entry, awaiting.legs, due.size, null, total)) return;
+      setAwaiting(null);
+      if (due.resting) setAttached(sayLaterFillsUnprotected);
     },
     () => VENUE_POLL_MS,
   );
@@ -668,17 +746,36 @@ export function Ticket({
           }}
         />
       ) : null}
-      <TextField
-        label={t('Size', { asset: market.baseAsset })}
-        inputMode="decimal"
-        aria-label={t('Size', { asset: market.baseAsset })}
-        value={size}
-        readOnly={fromRisk}
-        onChange={(next) => {
-          setSize(next);
-          clearChecks();
-        }}
-      />
+      {deskTicket ? (
+        <DecimalInput
+          id={sizeId}
+          label={t('Size', { asset: market.baseAsset })}
+          value={size}
+          readOnly={fromRisk}
+          precision={OFF_STEP_STILL_REFUSED_PRECISION}
+          tick={market.lotSize}
+          min={market.lotSize}
+          stepLabels={{ up: t('Size up'), down: t('Size down') }}
+          data-testid="perps-ticket-size"
+          onValueChange={(next) => {
+            setSize(next);
+            clearChecks();
+          }}
+        />
+      ) : (
+        <TextField
+          id={sizeId}
+          label={t('Size', { asset: market.baseAsset })}
+          inputMode="decimal"
+          aria-label={t('Size', { asset: market.baseAsset })}
+          value={size}
+          readOnly={fromRisk}
+          onChange={(next) => {
+            setSize(next);
+            clearChecks();
+          }}
+        />
+      )}
       {sized && !riskRefused ? (
         <p
           className="lt-note"
@@ -700,17 +797,42 @@ export function Ticket({
             : riskSizeText(t, sized, market, side)}
         </p>
       ) : null}
-      <TextField
-        label={type === 'market' ? t('Worst price') : t('Price')}
-        inputMode="decimal"
-        aria-label={type === 'market' ? t('Worst price') : t('Price')}
-        value={price}
-        onChange={(next) => {
-          setPrice(next);
-          setPriceTyped(true);
-          clearChecks();
-        }}
-      />
+      {deskTicket ? (
+        <DecimalInput
+          label={type === 'market' ? t('Worst price') : t('Price')}
+          value={price}
+          precision={OFF_STEP_STILL_REFUSED_PRECISION}
+          tick={market.tickSize}
+          min={market.tickSize}
+          stepLabels={{ up: t('Price up'), down: t('Price down') }}
+          data-testid="perps-ticket-price"
+          hint={
+            bestNow
+              ? t('Best bid ask', {
+                  bid: bestNow.bid === null ? t('Side empty') : displayAmount(bestNow.bid),
+                  ask: bestNow.ask === null ? t('Side empty') : displayAmount(bestNow.ask),
+                })
+              : t('Best unread')
+          }
+          onValueChange={(next) => {
+            setPrice(next);
+            setPriceTyped(true);
+            clearChecks();
+          }}
+        />
+      ) : (
+        <TextField
+          label={type === 'market' ? t('Worst price') : t('Price')}
+          inputMode="decimal"
+          aria-label={type === 'market' ? t('Worst price') : t('Price')}
+          value={price}
+          onChange={(next) => {
+            setPrice(next);
+            setPriceTyped(true);
+            clearChecks();
+          }}
+        />
+      )}
       {type === 'limit' && view.orders ? (
         <div className="lt-stack-tight" data-testid="venue-ticket-tif" data-value={limitTif}>
           <Select
@@ -803,6 +925,21 @@ export function Ticket({
       />
       {/* The summary and the one primary button stay pinned at the ticket column's foot, so a long ticket never hides them. */}
       <div className="xd-ticket-go" data-lit-part="go">
+        {deskTicket ? (
+          <div className="pdt-estimate" data-testid="perps-ticket-estimate">
+            <div className="lt-row lt-row-between">
+              <span className="lt-strong">{t('Estimated cost')}</span>
+              <span className="lt-num lt-strong" data-testid="perps-ticket-cost" data-value={marginPlusOpeningFee ?? undefined}>
+                {marginPlusOpeningFee === null ? quoted(null) : balance(quoted(marginPlusOpeningFee))}
+              </span>
+            </div>
+            <p className="lt-note" data-testid="perps-ticket-available" data-value={free ?? undefined}>
+              {free === null
+                ? t('Margin available unread')
+                : t('Margin available', { amount: balance(`${displayAmount(free)} ${marginAsset}`) })}
+            </p>
+          </div>
+        ) : null}
         {summary ? (
           <div data-testid="venue-ticket-summary">
             <KeyValue
@@ -810,7 +947,7 @@ export function Ticket({
                 { label: t('Order value'), value: quoted(summary.value) },
                 {
                   label: summary.leverage ? t('Margin at', { times: summary.leverage }) : t('Margin'),
-                  value: quoted(summary.margin),
+                  value: summary.margin === null ? quoted(null) : balance(quoted(summary.margin)),
                 },
                 {
                   label:
@@ -826,9 +963,20 @@ export function Ticket({
             />
           </div>
         ) : null}
-        <Button tone="primary" disabled={disabled} onClick={() => void openReview()}>
-          {side === 'buy' ? t('Review long') : t('Review short')}
-        </Button>
+        {deskTicket ? (
+          <div className="pdt-keys">
+            <Button tone="secondary" onClick={clearTicketKeepingSideAndType} data-testid="perps-ticket-clear">
+              {t('Clear ticket')}
+            </Button>
+            <Button tone="primary" disabled={disabled} onClick={() => void openReview()}>
+              {side === 'buy' ? t('Review long') : t('Review short')}
+            </Button>
+          </div>
+        ) : (
+          <Button tone="primary" disabled={disabled} onClick={() => void openReview()}>
+            {side === 'buy' ? t('Review long') : t('Review short')}
+          </Button>
+        )}
       </div>
       {priceCorrected ? (
         <p className="lt-note" role="status" data-testid="venue-price-moved">
@@ -1142,7 +1290,14 @@ type Attached =
       filled: string;
       set: Array<'take_profit' | 'stop_loss'>;
       refusal: { message: string; code: string | null };
+      /** The entry still rests and the desk stopped setting exits on its parts: later fills get none. */
+      laterUnprotected?: true;
     };
+
+/** A part refused ends the reading of a resting entry: any later fill gets no exits, and the failed line says so. */
+function sayLaterFillsUnprotected(now: Attached | null): Attached | null {
+  return now?.state === 'failed' ? { ...now, laterUnprotected: true } : now;
+}
 
 /** What became of the take profit and stop loss attached to an entry order. */
 function AttachedLine({ attached }: { attached: Attached }) {
@@ -1171,6 +1326,7 @@ function AttachedLine({ attached }: { attached: Attached }) {
         {attached.set.length > 0 ? <p>{setWords(attached.set, attached.filled)}</p> : null}
         <p>{t('Attach failed', { kind: t(`kind_${attached.kind}`).toLowerCase(), detail: attached.refusal.message })}</p>
         {attached.refusal.code ? <p className="lt-quiet">{t('Code', { code: attached.refusal.code })}</p> : null}
+        {attached.laterUnprotected ? <p data-testid="venue-attached-stopped">{t('Attach stopped')}</p> : null}
       </div>
     );
   }

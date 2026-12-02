@@ -972,14 +972,15 @@
   background: var(--lit-accent);
 }
 
-/* Buttons for a desk: Buy and Sell in the market's colours, and the dense size. */
+/* Buttons for a desk: Buy and Sell in the market's colours, each label in on-market so it holds 4.5:1 on its fill in
+   every scheme (intafaced issues 12164, 12300), and the dense size. */
 .lit-button[data-tone='up'] {
   background: var(--lit-up);
-  color: var(--lit-page);
+  color: var(--lit-on-market);
 }
 .lit-button[data-tone='down'] {
   background: var(--lit-down);
-  color: var(--lit-text-1);
+  color: var(--lit-on-market);
 }
 .lit-button[data-tone='up']:hover:not(:disabled, [aria-disabled='true']) {
   background: color-mix(in srgb, var(--lit-up) 88%, var(--lit-text-1));
@@ -2049,9 +2050,20 @@ a.lt-mover:hover {
 /* On a phone a market stays one row, the way exchanges list them: its name at the start, the price over its 24h change
    at the end; the line, volume and row action step aside (the row itself opens the market). The name gives way (its
    words end in an ellipsis) and the figures keep their width, so even at 200% text nothing draws over anything. */
+/* The sort keys a sortable table keeps for a phone, where its header row (and its sort buttons) step aside. */
+.lt-market-sorts {
+  display: none;
+}
+.lt-market-sorts button {
+  gap: 0.25rem;
+}
 @container room (max-width: 599px) {
   .lt-market-table .lt-table thead {
     display: none;
+  }
+  .lt-market-sorts {
+    display: flex;
+    padding-block: 0.5rem;
   }
   .lt-market-table .lt-table tr {
     display: grid;
@@ -2777,6 +2789,22 @@ a.lit-button {
 .lt-book-mid th {
   text-align: start;
 }
+/* The last trade, highlighted in the ladder's middle between the asks and the bids. */
+.lt-book-mid .lt-book-last td {
+  border-block-end: 0;
+  font-size: var(--lit-type-label-size);
+}
+.lt-book-last-price {
+  display: inline-block;
+  padding-inline: 0.375rem;
+  border-radius: var(--if-r-sm);
+  background: var(--lit-solid-bg-raised);
+  color: var(--lit-text-1);
+  font-weight: var(--lit-type-figure-weight);
+}
+.lt-book-last-label {
+  text-align: end;
+}
 .lt-tape-row[data-taker='buy'] .lt-tape-price {
   color: var(--lit-up-text);
 }
@@ -3269,6 +3297,15 @@ a.lit-button {
   padding-inline: 0.5rem;
   line-height: 1;
 }
+/* Side keys in a narrow row beside a stepper (a book ladder's Long and Short): their words whole on less padding. */
+[data-lit-keys='tight'] > .lit-button {
+  padding-inline: 0.25rem;
+}
+/* A stepper's − and + beside its size box: square icon keys with no side padding. */
+[data-lit-keys='stepper'] > .lit-button {
+  min-inline-size: 1.5rem;
+  padding-inline: 0;
+}
 /* A down key on a red too light for light words (the perps desk's lime A) reads them in the dark text on a key: light
    words on that red fall under 4.5:1. */
 [data-lit-down='dark'] .lit-button[data-tone='down']:not(:disabled) {
@@ -3287,6 +3324,12 @@ a.lit-button {
 [data-lit-keys='head'] .lit-button svg {
   inline-size: 1rem;
   block-size: 1rem;
+}
+/* An icon-only key in a panel's head is 1.75rem wide, past the least full target (24 px at the desk's 14 px root), and
+   keeps its height, so a head's market, figures and toolbar share one slim row and nothing under the head moves. */
+[data-lit-keys='head'] .lit-button[data-size='sm']:has(> svg:only-child) {
+  min-inline-size: 1.75rem;
+  padding-inline: 0;
 }
 /* A row of choices too long for its panel folds onto a second row, and a long word breaks inside its own key. */
 [data-lit-segmented='fold'] .lit-segmented {
