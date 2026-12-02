@@ -1124,6 +1124,257 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       expect(await heldFor(ALICE, 'USDT', taker.id)).toBe('0');
       expect(ledger.reconcile()).toEqual({ ok: true });
     });
+
+    it('qty-down amend ahead of an unsettled engine fill refuses without releasing the fill hold, and the fill settles in full afterwards', async () => {
+      await fund(ALICE, 'USDT', '1000');
+      await fund(BOB, 'BTC', '10');
+      const buy = await rest(ALICE, btcusdt, 'buy', '10', '100', 'alice-ahead-fill');
+      const sell = await rest(BOB, btcusdt, 'sell', '10', '100', 'bob-ahead-fill');
+      expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('1000');
+
+      // Engine matched 4 against Alice's resting buy; that fill has not reached trade.fills yet.
+      matching.liveRemaining.set(buy.id, '6');
+
+      const refused = await trade.amendOrder(principalFor(ALICE), buy.id, { qty: amt('3') });
+      expect(refused).toMatchObject({
+        accepted: false,
+        code: 'NOT_AMENDABLE',
+        reasonCode: 'trade.amend_ahead_of_fill',
+        reconciliationRequired: false,
+      });
+      expect(matching.amended).toHaveLength(0);
+      expect(postsWithReason('order.hold.released')).toHaveLength(0);
+      expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('1000');
+      expect(formatAmount(refused.order.qty)).toBe('10');
+
+      // The in-flight fill of 4 settles in full from the untouched hold.
+      await trade.settleFillEvent({
+        marketId: btcusdt.id,
+        makerOrderId: buy.id,
+        takerOrderId: sell.id,
+        price: '100',
+        qty: '4',
+        sequence: 91,
+        makerAccountId: ALICE,
+        takerAccountId: BOB,
+      });
+      expect(postsWithReason('trade.fill')).toHaveLength(1);
+      expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('600');
+      expect(await avail(ALICE, 'BTC')).toBe('3.996');
+
+      // Once committed fills cover what the engine executed, the amend proceeds and releases only the 300 reduction.
+      const amended = await trade.amendOrder(principalFor(ALICE), buy.id, { qty: amt('3') });
+      expect(amended).toMatchObject({ accepted: true, code: 'AMENDED' });
+      expect(formatAmount(amended.order.qty)).toBe('7');
+      expect(formatAmount(amended.order.filledQty)).toBe('4');
+      expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('300');
+      expect(await avail(ALICE, 'USDT')).toBe('300');
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
+
+    it('same-remainder amend ahead of an unsettled engine fill refuses without releasing the fill hold', async () => {
+      await fund(ALICE, 'USDT', '1000');
+      await fund(BOB, 'BTC', '10');
+      const buy = await rest(ALICE, btcusdt, 'buy', '10', '100', 'alice-same-rem-ahead');
+      const sell = await rest(BOB, btcusdt, 'sell', '10', '100', 'bob-same-rem-ahead');
+
+      // Engine matched 4 (remaining 6); trade.fills still has 0. Caller asks for qty=6 (engineRemaining === input.qty).
+      matching.liveRemaining.set(buy.id, '6');
+
+      const refused = await trade.amendOrder(principalFor(ALICE), buy.id, { qty: amt('6') });
+      expect(refused).toMatchObject({
+        accepted: false,
+        code: 'NOT_AMENDABLE',
+        reasonCode: 'trade.amend_ahead_of_fill',
+        reconciliationRequired: false,
+      });
+      expect(postsWithReason('order.hold.released')).toHaveLength(0);
+      expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('1000');
+      expect(formatAmount(refused.order.qty)).toBe('10');
+
+      await trade.settleFillEvent({
+        marketId: btcusdt.id,
+        makerOrderId: buy.id,
+        takerOrderId: sell.id,
+        price: '100',
+        qty: '4',
+        sequence: 92,
+        makerAccountId: ALICE,
+        takerAccountId: BOB,
+      });
+      expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('600');
+
+      const retry = await trade.amendOrder(principalFor(ALICE), buy.id, { qty: amt('6') });
+      expect(retry).toMatchObject({ accepted: true, idempotent: true, code: 'IDEMPOTENT_RETRY' });
+      expect(postsWithReason('order.hold.released')).toHaveLength(0);
+      expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('600');
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
+
+    it('a fill crossing between listOrders and matching.amend is refused without releasing the fill hold', async () => {
+      await fund(ALICE, 'USDT', '1000');
+      await fund(BOB, 'BTC', '10');
+      const buy = await rest(ALICE, btcusdt, 'buy', '10', '100', 'alice-toctou-amend');
+      const sell = await rest(BOB, btcusdt, 'sell', '10', '100', 'bob-toctou-amend');
+
+      // listOrders sees remaining=10, then a taker crosses 4 right before matching.amend runs on the engine.
+      const baseAmend = matching.amend.bind(matching);
+      matching.amendScript = async (marketId, orderId, request) => {
+        matching.amendScript = null;
+        matching.liveRemaining.set(buy.id, '6');
+        return baseAmend(marketId, orderId, request);
+      };
+
+      const refused = await trade.amendOrder(principalFor(ALICE), buy.id, { qty: amt('3') });
+      expect(refused).toMatchObject({
+        accepted: false,
+        code: 'NOT_AMENDABLE',
+        reasonCode: 'trade.amend_ahead_of_fill',
+        reconciliationRequired: false,
+      });
+      expect(postsWithReason('order.hold.released')).toHaveLength(0);
+      expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('1000');
+      expect(formatAmount(refused.order.qty)).toBe('10');
+
+      await trade.settleFillEvent({
+        marketId: btcusdt.id,
+        makerOrderId: buy.id,
+        takerOrderId: sell.id,
+        price: '100',
+        qty: '4',
+        sequence: 93,
+        makerAccountId: ALICE,
+        takerAccountId: BOB,
+      });
+      expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('600');
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
+
+    it('a lost amend release reply while a concurrent fill debits the same pot still records amend_released once', async () => {
+      await fund(BOB, 'BTC', '10');
+      await fund(ALICE, 'USDT', '1000');
+      const sell = await rest(BOB, btcusdt, 'sell', '10', '100', 'bob-lost-reply-landed');
+      const buy = await rest(ALICE, btcusdt, 'buy', '10', '100', 'alice-lost-reply-landed');
+
+      // Fill of 2 is written to trade.fills (so leftover = 800), but tradeFill has not debited the pot yet (pot = 1000).
+      const post = ledger.post.bind(ledger);
+      let capturedFillPost: PostRequest | null = null;
+      ledger.post = async (request) => {
+        if (request.reason === 'trade.fill') {
+          capturedFillPost = request;
+          throw new Error('died before tradeFill');
+        }
+        return post(request);
+      };
+      const fill = {
+        marketId: btcusdt.id,
+        makerOrderId: buy.id,
+        takerOrderId: sell.id,
+        price: '100',
+        qty: '2',
+        sequence: 94,
+        makerAccountId: ALICE,
+        takerAccountId: BOB,
+      };
+      await expect(trade.settleFillEvent(fill)).rejects.toThrow('died before tradeFill');
+      expect(capturedFillPost).not.toBeNull();
+      ledger.post = post;
+      matching.liveRemaining.set(buy.id, '8');
+
+      // Amend 8 -> 3 (release = 500 under version 2): the release commits on the ledger, a concurrent fill debits 200
+      // from the same pot (so pot drops 1000 -> 300, delta 700 != 500), and the release reply is lost.
+      const versionKey = `order.release:${buy.id}:2`;
+      ledger.post = async (request) => {
+        const posted = await post(request);
+        if (request.idempotencyKey === versionKey) {
+          ledger.post = post;
+          await post(capturedFillPost!);
+          throw new Error('reply lost after release committed');
+        }
+        return posted;
+      };
+
+      await expect(trade.amendOrder(principalFor(ALICE), buy.id, { qty: amt('3') })).rejects.toThrow('reply lost after release committed');
+      ledger.post = post;
+
+      const afterAmend = await trade.getOrder(principalFor(ALICE, ['trade:read']), buy.id);
+      expect(formatAmount(afterAmend.amendReleased)).toBe('500');
+      expect(formatAmount(afterAmend.qty)).toBe('5');
+      expect(afterAmend.engineVersion).toBe(2);
+      expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('300');
+      expect(await avail(ALICE, 'USDT')).toBe('500');
+
+      // Cancelling releases only the remaining 300 — never pays the 500 a second time.
+      const cancelled = await trade.cancelOrder(principalFor(ALICE), buy.id);
+      expect(cancelled.status).toBe('cancelled');
+      expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('0');
+      expect(await avail(ALICE, 'USDT')).toBe('800');
+      const releases = postsWithReason('order.hold.released');
+      expect(releases.map((tx) => tx.idempotencyKey).sort()).toEqual([`order.release:${buy.id}:0`, versionKey].sort());
+      const terminal = releases.find((tx) => tx.idempotencyKey === `order.release:${buy.id}:0`);
+      expect(formatAmount(terminal?.entries.find((e) => e.direction === 'credit')?.amount ?? 0n)).toBe('300');
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
+
+    it('a failed amend release while a concurrent fill debits the same amount from the pot does not record amend_released', async () => {
+      await fund(BOB, 'BTC', '10');
+      await fund(ALICE, 'USDT', '1000');
+      const sell = await rest(BOB, btcusdt, 'sell', '10', '100', 'bob-lost-reply-missed');
+      const buy = await rest(ALICE, btcusdt, 'buy', '10', '100', 'alice-lost-reply-missed');
+
+      // Fill of 4 is written to trade.fills (leftover = 600), but tradeFill has not debited the pot yet (pot = 1000).
+      const post = ledger.post.bind(ledger);
+      let capturedFillPost: PostRequest | null = null;
+      ledger.post = async (request) => {
+        if (request.reason === 'trade.fill') {
+          capturedFillPost = request;
+          throw new Error('died before tradeFill');
+        }
+        return post(request);
+      };
+      const fill = {
+        marketId: btcusdt.id,
+        makerOrderId: buy.id,
+        takerOrderId: sell.id,
+        price: '100',
+        qty: '4',
+        sequence: 95,
+        makerAccountId: ALICE,
+        takerAccountId: BOB,
+      };
+      await expect(trade.settleFillEvent(fill)).rejects.toThrow('died before tradeFill');
+      expect(capturedFillPost).not.toBeNull();
+      ledger.post = post;
+      matching.liveRemaining.set(buy.id, '6');
+
+      // Amend 6 -> 2 (release = 400 under version 2): the release NEVER commits, while the concurrent fill debits 400
+      // from the same pot (so pot drops 1000 -> 600, delta 400 == release!). Key lookup must prove the release did not land.
+      const versionKey = `order.release:${buy.id}:2`;
+      ledger.post = async (request) => {
+        if (request.idempotencyKey === versionKey) {
+          ledger.post = post;
+          await post(capturedFillPost!);
+          throw new Error('release never reached ledger');
+        }
+        return post(request);
+      };
+
+      await expect(trade.amendOrder(principalFor(ALICE), buy.id, { qty: amt('2') })).rejects.toThrow('release never reached ledger');
+      ledger.post = post;
+
+      const afterAmend = await trade.getOrder(principalFor(ALICE, ['trade:read']), buy.id);
+      expect(formatAmount(afterAmend.amendReleased)).toBe('0');
+      expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('600');
+      expect(postsWithReason('order.hold.released')).toHaveLength(0);
+
+      // The 600 still held is not stranded: cancelling returns the full 600.
+      matching.liveRemaining.set(buy.id, '6');
+      const cancelled = await trade.cancelOrder(principalFor(ALICE), buy.id);
+      expect(cancelled.status).toBe('cancelled');
+      expect(await heldFor(ALICE, 'USDT', buy.id)).toBe('0');
+      expect(await avail(ALICE, 'USDT')).toBe('600');
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
   });
 
   // ── THE double-release trap ─────────────────────────────────────────
