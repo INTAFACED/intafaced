@@ -1412,15 +1412,19 @@ futuresJobs.host.every('futures.fill_waits', env.TRADE_FUTURES_LIQ_INTERVAL_MS, 
     app.log.error({ job: 'futures.fill_waits', sequence: item.sequence, err: item.message }, 'a waiting futures fill failed to settle');
   }
 });
-futuresJobs.host.every('futures.margin_adjust_reconcile', env.TRADE_FUTURES_LIQ_INTERVAL_MS, async () => {
-  const sweep = await positions.reconcilePendingMarginAdjustments();
-  for (const item of sweep.errored) {
-    app.log.error(
-      { job: 'futures.margin_adjust_reconcile', positionId: item.positionId, adjustmentId: item.adjustmentId, err: item.message },
-      'a pending margin adjustment failed to reconcile',
-    );
-  }
-});
+futuresJobs.host.every(
+  'futures.margin_adjust_reconcile',
+  PositionService.reconcileIntervalMs(env.TRADE_FUTURES_LIQ_INTERVAL_MS),
+  async () => {
+    const sweep = await positions.reconcilePendingMarginAdjustments();
+    for (const item of sweep.errored) {
+      app.log.error(
+        { job: 'futures.margin_adjust_reconcile', positionId: item.positionId, adjustmentId: item.adjustmentId, err: item.message },
+        'a pending margin adjustment failed to reconcile',
+      );
+    }
+  },
+);
 // One-tap reverse: a close and an open through the book under one request. Its reconciler reports, never places, and
 // runs on the matched-order cadence whenever orders go through the book, since only then can a reverse be served.
 const reverses = createReverseService({

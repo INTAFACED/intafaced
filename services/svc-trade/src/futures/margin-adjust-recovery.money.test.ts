@@ -41,6 +41,7 @@ import { memoryFundingRateBook } from './funding-rate-source.js';
 import { sqlFundingPositionLoader } from './position-loaders.js';
 import { sqlFundingMarginApplier } from './tick-stores.js';
 import { TEST_ADL_RANKING, sqlAdlCandidates } from './adl-pairing.js';
+import { createJobHost } from './job-host.js';
 import type { MatchingClient } from '../spot/matching-client.js';
 import type { LifecycleAdmissionProof } from '../lifecycle-proof.js';
 
@@ -53,6 +54,7 @@ const migrations = readdirSync(drizzle)
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
+const CAROL = '33333333-3333-4333-8333-333333333333';
 const MARKET = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const SYMBOL = 'BTC/USDT-PERP';
 const PROFIT_SOURCE = formatAccountRef(recipeProfitFundingAccount('USDT'));
@@ -68,6 +70,7 @@ describe('margin adjustment recovery on retry and sweep (#12404, Postgres)', () 
   let postRecipeCalls = 0;
   let onNextPostRecipe: ((call: Parameters<TradeLedger['postRecipe']>[0], base: TradeLedger) => Promise<void>) | null = null;
   let getTxByKeyError: Error | null = null;
+  let onNextGetTxByKey: ((key: string, base: TradeLedger) => Promise<Awaited<ReturnType<TradeLedger['getTxByKey']>>>) | null = null;
 
   const feed = (price: string) => marks.set({ marketId: MARKET, price, quality: 'mid', asOfMs: clock.getTime() });
   const available = async (userId = ALICE) => formatAmount((await ledger.balance(userAvailable(userId, 'USDT'))).amount);
@@ -82,6 +85,11 @@ describe('margin adjustment recovery on retry and sweep (#12404, Postgres)', () 
     return Object.assign(Object.create(base) as TradeLedger, {
       getTxByKey: async (key: string) => {
         if (getTxByKeyError) throw getTxByKeyError;
+        if (onNextGetTxByKey) {
+          const hook = onNextGetTxByKey;
+          onNextGetTxByKey = null;
+          return hook(key, base);
+        }
         return base.getTxByKey(key);
       },
       postRecipe: async (call: Parameters<TradeLedger['postRecipe']>[0]) => {
@@ -187,6 +195,7 @@ describe('margin adjustment recovery on retry and sweep (#12404, Postgres)', () 
     postRecipeCalls = 0;
     onNextPostRecipe = null;
     getTxByKeyError = null;
+    onNextGetTxByKey = null;
     await sql`
       INSERT INTO trade.markets (
         id, symbol, base_asset, quote_asset, kind, tick_size, lot_size, min_qty, min_notional,
@@ -845,5 +854,380 @@ describe('margin adjustment recovery on retry and sweep (#12404, Postgres)', () 
     clock = new Date(clock.getTime() + (POST_IN_FLIGHT_BOUND_SECONDS + 10) * 1000);
     await expect(service.addIsolatedMargin(input)).rejects.toMatchObject({ code: 'trade.insufficient_margin' });
     expect((await positionState(alice.id!)).margin_adjust_request).toBeNull();
+  });
+
+  it('a concurrent caller that hits lock timeout while a retry posts and loses reply never abandons the booked adjustment', async () => {
+    await deposit(ALICE, '5100');
+    feed('50000');
+    const service = makeService();
+    const alice = await service.open({
+      clientOpenId: 'lock-timeout-race',
+      userId: ALICE,
+      symbol: SYMBOL,
+      side: 'long',
+      size: amt('1'),
+      leverage: amt('10'),
+    });
+
+    const input = {
+      userId: ALICE,
+      symbol: SYMBOL,
+      positionId: alice.id!,
+      amount: amt('100'),
+      clientAdjustmentId: 'add-lock-race',
+    };
+
+    let releasePost!: () => void;
+    let enteredPost!: () => void;
+    const postStarted = new Promise<void>((resolve) => {
+      enteredPost = resolve;
+    });
+    const allowPostFinish = new Promise<void>((resolve) => {
+      releasePost = resolve;
+    });
+
+    onNextPostRecipe = async (call, base) => {
+      enteredPost();
+      await base.postRecipe(call);
+      await allowPostFinish;
+      throw new Error('ledger reply timeout');
+    };
+
+    const first = service.addIsolatedMargin(input);
+    await postStarted;
+
+    // Second caller waits on FOR UPDATE OF p while first holds the lock for > 3s, hits 55P03 lock timeout.
+    try {
+      const second = service.addIsolatedMargin(input);
+      await expect(second).rejects.toMatchObject({ code: 'trade.close_in_progress', status: 409 });
+    } finally {
+      releasePost();
+      await expect(first).rejects.toThrow('ledger reply timeout');
+    }
+
+    // Pending claim must still be intact; retry finishes from the booked ledger tx.
+    expect((await positionState(alice.id!)).margin_adjust_request).toBe('add-lock-race');
+    const finished = await service.addIsolatedMargin(input);
+    expect(finished.collateral).toBe('5100');
+    expect(await positionState(alice.id!)).toMatchObject({ margin_adjust_seq: 2, margin_adjust_request: null });
+    expect(ledger.reconcile()).toEqual({ ok: true });
+  });
+
+  it('a retry durably commits its new post_attempted_at before postRecipe so a mid-post crash extends the sweep deadline', async () => {
+    await deposit(ALICE, '10000');
+    feed('50000');
+    const service = makeService();
+    const alice = await service.open({
+      clientOpenId: 'durable-attempt-before-post',
+      userId: ALICE,
+      symbol: SYMBOL,
+      side: 'long',
+      size: amt('1'),
+      leverage: amt('10'),
+    });
+
+    const input = {
+      userId: ALICE,
+      symbol: SYMBOL,
+      positionId: alice.id!,
+      amount: amt('100'),
+      clientAdjustmentId: 'add-retry-extends-bound',
+    };
+
+    // Attempt 1 fails unbooked at T0.
+    onNextPostRecipe = async () => {
+      throw new Error('socket hang up');
+    };
+    await expect(service.addIsolatedMargin(input)).rejects.toThrow('socket hang up');
+
+    // Retry at T0 + 415s (5s before original 7m bound): check DB INSIDE postRecipe before it returns/throws.
+    clock = new Date(clock.getTime() + (POST_IN_FLIGHT_BOUND_SECONDS - 5) * 1000);
+    const retryTime = new Date(clock.getTime());
+    const observed: { attemptAt: Date | null } = { attemptAt: null };
+    onNextPostRecipe = async () => {
+      const [row] = await sql`
+        SELECT post_attempted_at FROM trade.position_margin_adjustments
+        WHERE position_id = ${alice.id!} AND client_adjustment_id = ${input.clientAdjustmentId}
+      `;
+      observed.attemptAt = row?.post_attempted_at instanceof Date ? row.post_attempted_at : null;
+      throw new Error('simulated process death mid-post');
+    };
+    await expect(service.addIsolatedMargin(input)).rejects.toThrow('simulated process death mid-post');
+    expect(observed.attemptAt).not.toBeNull();
+    if (!observed.attemptAt) throw new Error('expected post_attempted_at to be committed before postRecipe');
+    expect(observed.attemptAt.getTime()).toBeGreaterThanOrEqual(retryTime.getTime());
+
+    // 10s later (past T0 + 420s, but only 10s after retry): sweep must honor retry's deadline and NOT release.
+    clock = new Date(clock.getTime() + 10 * 1000);
+    const sweep = await service.reconcilePendingMarginAdjustments();
+    expect(sweep.released).toEqual([]);
+    expect(sweep.stillPending).toHaveLength(1);
+    expect((await positionState(alice.id!)).margin_adjust_request).toBe('add-retry-extends-bound');
+  });
+
+  it('the sweep does not release when getTxByKey started before the cutoff and clock crossed the cutoff mid-lookup', async () => {
+    await deposit(ALICE, '10000');
+    feed('50000');
+    const service = makeService();
+    const alice = await service.open({
+      clientOpenId: 'lookup-before-cutoff',
+      userId: ALICE,
+      symbol: SYMBOL,
+      side: 'long',
+      size: amt('1'),
+      leverage: amt('10'),
+    });
+
+    onNextPostRecipe = async () => {
+      throw new Error('socket hang up');
+    };
+    await expect(
+      service.addIsolatedMargin({
+        userId: ALICE,
+        symbol: SYMBOL,
+        positionId: alice.id!,
+        amount: amt('100'),
+        clientAdjustmentId: 'add-cutoff-race',
+      }),
+    ).rejects.toThrow('socket hang up');
+
+    // Start lookup 1s before cutoff; advance clock 2s past cutoff DURING getTxByKey before returning null.
+    clock = new Date(clock.getTime() + (POST_IN_FLIGHT_BOUND_SECONDS - 1) * 1000);
+    onNextGetTxByKey = async (key, base) => {
+      const res = await base.getTxByKey(key);
+      clock = new Date(clock.getTime() + 2 * 1000);
+      return res;
+    };
+    const premature = await service.reconcilePendingMarginAdjustments();
+    expect(premature.released).toEqual([]);
+    expect(premature.stillPending).toHaveLength(1);
+    expect((await positionState(alice.id!)).margin_adjust_request).toBe('add-cutoff-race');
+
+    // A fresh lookup started AFTER the cutoff now releases cleanly.
+    const past = await service.reconcilePendingMarginAdjustments();
+    expect(past.released).toHaveLength(1);
+    expect((await positionState(alice.id!)).margin_adjust_request).toBeNull();
+  });
+
+  it('a pre-migration setLeverage claim without planned_delta refuses re-posting inside the bound after funding flips delta sign', async () => {
+    await deposit(ALICE, '20000');
+    await deposit(BOB, '20000');
+    feed('50000');
+    const service = makeService();
+    const alice = await service.open({
+      clientOpenId: 'pre-mig-lev-alice',
+      userId: ALICE,
+      symbol: SYMBOL,
+      side: 'long',
+      size: amt('1'),
+      leverage: amt('10'),
+    });
+    await service.open({
+      clientOpenId: 'pre-mig-lev-bob',
+      userId: BOB,
+      symbol: SYMBOL,
+      side: 'short',
+      size: amt('1'),
+      leverage: amt('10'),
+    });
+    // Add 100 so margin_current = 5100 (target for 9.9x is ~5050.5, a release of ~49.5).
+    await service.addIsolatedMargin({
+      userId: ALICE,
+      symbol: SYMBOL,
+      positionId: alice.id!,
+      amount: amt('100'),
+      clientAdjustmentId: 'seed-pre-mig',
+    });
+
+    // Simulate a pre-migration pending setLeverage(9.9x) row with planned_delta = NULL and created_at = clock.
+    await sql`
+      INSERT INTO trade.position_margin_adjustments
+        (position_id, client_adjustment_id, request_fingerprint, sequence, created_at)
+      VALUES (${alice.id!}, 'legacy-lev', 'leverage:9.9', 3, ${clock})
+    `;
+    await sql`UPDATE trade.positions SET margin_adjust_request = 'legacy-lev' WHERE id = ${alice.id!}`;
+
+    // Funding charges 100 USDT (margin_current 5100 -> 5000), flipping target - currentMargin from release to add!
+    const rates = memoryFundingRateBook({ now: () => clock.getTime(), policy: { maxAgeMs: 0 } });
+    rates.set({
+      marketId: MARKET,
+      rate: '0.002',
+      periodId: `${MARKET}:2026-08-08T12:00:00Z`,
+      asOfMs: clock.getTime(),
+    });
+    await runFundingTick(
+      {
+        rates: rates.source(),
+        positions: sqlFundingPositionLoader(sql),
+        periods: memoryFundingPeriodStore(),
+        ledger: tradeLedgerOver(ledger),
+        margins: sqlFundingMarginApplier(sql),
+        maxAbsRate: '0.05',
+        now: () => clock,
+      },
+      MARKET,
+    );
+
+    // Retry inside the bound: must refuse 409 and post NOTHING (never post an add while a release may be in flight).
+    const postsBefore = postRecipeCalls;
+    await expect(
+      service.setLeverage({
+        userId: ALICE,
+        symbol: SYMBOL,
+        positionId: alice.id!,
+        leverage: amt('9.9'),
+        clientAdjustmentId: 'legacy-lev',
+      }),
+    ).rejects.toMatchObject({ code: 'trade.margin_adjustment_in_progress', status: 409 });
+    expect(postRecipeCalls).toBe(postsBefore);
+    expect((await positionState(alice.id!)).margin_adjust_request).toBe('legacy-lev');
+
+    // Past the bound with neither key booked: retry can now safely plan and finish.
+    clock = new Date(clock.getTime() + (POST_IN_FLIGHT_BOUND_SECONDS + 10) * 1000);
+    const finished = await service.setLeverage({
+      userId: ALICE,
+      symbol: SYMBOL,
+      positionId: alice.id!,
+      leverage: amt('9.9'),
+      clientAdjustmentId: 'legacy-lev',
+    });
+    expect(finished.leverage).toBe('9.9');
+    expect(await positionState(alice.id!)).toMatchObject({ margin_adjust_seq: 3, margin_adjust_request: null });
+    expect(ledger.reconcile()).toEqual({ ok: true });
+  });
+
+  it('reconcilePendingMarginAdjustments pages past stillPending rows so later booked claims are not starved', async () => {
+    await deposit(ALICE, '10000');
+    await deposit(BOB, '10000');
+    await deposit(CAROL, '10000');
+    feed('50000');
+    const service = makeService();
+    const alice = await service.open({
+      clientOpenId: 'page-alice',
+      userId: ALICE,
+      symbol: SYMBOL,
+      side: 'long',
+      size: amt('1'),
+      leverage: amt('10'),
+    });
+    const bob = await service.open({
+      clientOpenId: 'page-bob',
+      userId: BOB,
+      symbol: SYMBOL,
+      side: 'long',
+      size: amt('1'),
+      leverage: amt('10'),
+    });
+    const carol = await service.open({
+      clientOpenId: 'page-carol',
+      userId: CAROL,
+      symbol: SYMBOL,
+      side: 'long',
+      size: amt('1'),
+      leverage: amt('10'),
+    });
+
+    // First two (older) stay unbooked & inside the bound; third (newer) already committed on the ledger.
+    onNextPostRecipe = async () => {
+      throw new Error('socket hang up');
+    };
+    await expect(
+      service.addIsolatedMargin({
+        userId: ALICE,
+        symbol: SYMBOL,
+        positionId: alice.id!,
+        amount: amt('100'),
+        clientAdjustmentId: 'page-a',
+      }),
+    ).rejects.toThrow('socket hang up');
+
+    clock = new Date(clock.getTime() + 1000);
+    onNextPostRecipe = async () => {
+      throw new Error('socket hang up');
+    };
+    await expect(
+      service.addIsolatedMargin({
+        userId: BOB,
+        symbol: SYMBOL,
+        positionId: bob.id!,
+        amount: amt('100'),
+        clientAdjustmentId: 'page-b',
+      }),
+    ).rejects.toThrow('socket hang up');
+
+    clock = new Date(clock.getTime() + 1000);
+    onNextPostRecipe = async (call, base) => {
+      await base.postRecipe(call);
+      throw new Error('ledger reply timeout');
+    };
+    await expect(
+      service.addIsolatedMargin({
+        userId: CAROL,
+        symbol: SYMBOL,
+        positionId: carol.id!,
+        amount: amt('100'),
+        clientAdjustmentId: 'page-c',
+      }),
+    ).rejects.toThrow('ledger reply timeout');
+
+    // Batch size 2 must keyset-page past Alice & Bob (stillPending) and finish Carol in the same sweep pass.
+    const sweep = await service.reconcilePendingMarginAdjustments(2);
+    expect(sweep.errored).toEqual([]);
+    expect(sweep.examined).toBe(3);
+    expect(sweep.stillPending).toHaveLength(2);
+    expect(sweep.completed).toEqual([{ positionId: carol.id!, adjustmentId: 'page-c' }]);
+    expect(await positionState(carol.id!)).toMatchObject({ margin_adjust_seq: 2, margin_adjust_request: null });
+    expect(amt((await positionState(carol.id!)).margin_current)).toBe(amt('5100'));
+    expect(ledger.reconcile()).toEqual({ ok: true });
+  });
+
+  it('scheduled futures.margin_adjust_reconcile caps interval at 15s even with 1h liq interval and clears expired claim on tick', async () => {
+    await deposit(ALICE, '10000');
+    feed('50000');
+    const service = makeService();
+    const alice = await service.open({
+      clientOpenId: 'scheduled-reconcile',
+      userId: ALICE,
+      symbol: SYMBOL,
+      side: 'long',
+      size: amt('1'),
+      leverage: amt('10'),
+    });
+
+    onNextPostRecipe = async () => {
+      throw new Error('socket hang up');
+    };
+    await expect(
+      service.addIsolatedMargin({
+        userId: ALICE,
+        symbol: SYMBOL,
+        positionId: alice.id!,
+        amount: amt('100'),
+        clientAdjustmentId: 'scheduled-unbooked',
+      }),
+    ).rejects.toThrow('socket hang up');
+
+    const scheduled: { ms: number; tick: () => Promise<void> | void }[] = [];
+    const host = createJobHost({
+      setIntervalFn: partial<typeof setInterval>((fn: () => void, ms?: number) => {
+        scheduled.push({ ms: ms ?? 0, tick: fn });
+        return scheduled.length;
+      }),
+      clearIntervalFn: partial<typeof clearInterval>(() => undefined),
+    });
+    const intervalMs = PositionService.reconcileIntervalMs(3_600_000);
+    expect(intervalMs).toBe(15_000);
+    host.every('futures.margin_adjust_reconcile', intervalMs, async () => {
+      await service.reconcilePendingMarginAdjustments();
+    });
+    expect(scheduled).toHaveLength(1);
+    expect(scheduled[0]?.ms).toBe(15_000);
+
+    clock = new Date(clock.getTime() + (POST_IN_FLIGHT_BOUND_SECONDS + 1) * 1000);
+    await scheduled[0]?.tick();
+    host.stopAll();
+
+    expect(await positionState(alice.id!)).toMatchObject({ margin_adjust_seq: 1, margin_adjust_request: null });
+    expect(ledger.reconcile()).toEqual({ ok: true });
   });
 });
