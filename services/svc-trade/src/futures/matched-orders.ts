@@ -1718,12 +1718,9 @@ export class MatchedFuturesOrders {
     }
   }
 
-  private isExpiredDated(market: MarketRow): boolean {
-    return (
-      market.futures_contract_style === 'dated' &&
-      market.futures_expiry_at != null &&
-      this.deps.now().getTime() >= market.futures_expiry_at.getTime()
-    );
+  private expiredDatedAt(market: MarketRow): Date | null {
+    if (market.futures_contract_style !== 'dated' || market.futures_expiry_at == null) return null;
+    return this.deps.now().getTime() >= market.futures_expiry_at.getTime() ? market.futures_expiry_at : null;
   }
 
   /** Cancel an unsent (`pending` or `held`) order at expiry and return its hold if booked. */
@@ -1750,11 +1747,12 @@ export class MatchedFuturesOrders {
     proof: LifecycleAdmissionProof,
     tier: TierContext = {},
   ): Promise<MatchedOrderView> {
-    if (row.liquidation_rung_id == null && this.isExpiredDated(market)) {
+    const expiredBeforeHold = row.liquidation_rung_id == null ? this.expiredDatedAt(market) : null;
+    if (expiredBeforeHold) {
       await this.cancelUnsentForExpiry(row.id);
       refuse(
         DATED_FUTURES_EXPIRED,
-        `${market.symbol} dated futures expiry ${market.futures_expiry_at!.toISOString()} has passed — order cancelled`,
+        `${market.symbol} dated futures expiry ${expiredBeforeHold.toISOString()} has passed — order cancelled`,
         403,
       );
     }
@@ -1807,11 +1805,12 @@ export class MatchedFuturesOrders {
 
     const current = await this.loadOrder(row.id);
     if (current.status !== 'held') return presentOrder(current);
-    if (current.liquidation_rung_id == null && this.isExpiredDated(market)) {
+    const expiredBeforeSubmit = current.liquidation_rung_id == null ? this.expiredDatedAt(market) : null;
+    if (expiredBeforeSubmit) {
       await this.cancelUnsentForExpiry(current.id);
       refuse(
         DATED_FUTURES_EXPIRED,
-        `${market.symbol} dated futures expiry ${market.futures_expiry_at!.toISOString()} has passed — order cancelled`,
+        `${market.symbol} dated futures expiry ${expiredBeforeSubmit.toISOString()} has passed — order cancelled`,
         403,
       );
     }
@@ -3373,7 +3372,6 @@ export class MatchedFuturesOrders {
     const cancelled: string[] = [];
     const skipped: { marketId: string; reason: string }[] = [];
     const at = this.deps.now();
-    // Expired dated markets first: resting orders come off at expiry regardless of mark availability or price band.
     const expired = IdRow.array().parse(
       await this.deps.sql`
         SELECT DISTINCT o.market_id AS id
@@ -3390,8 +3388,9 @@ export class MatchedFuturesOrders {
     for (const { id } of expired) {
       const done = await this.cancelExpiredMarketOrders(id);
       cancelled.push(...done.cancelledOrderIds);
-      if (done.failed.length > 0) {
-        skipped.push({ marketId: id, reason: done.failed[0]!.code });
+      const firstFailure = done.failed[0];
+      if (firstFailure) {
+        skipped.push({ marketId: id, reason: firstFailure.code });
       }
     }
     const band = this.deps.priceBand;

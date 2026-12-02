@@ -49,6 +49,7 @@ import { sqlFundingMarginApplier, sqlFundingPeriodStore, sqlLiquidationRungStore
 import { runFundingTick } from './funding-tick.js';
 import { startFuturesJobs } from './futures-jobs.js';
 import { DATED_FUTURES_EXPIRED } from './dated-futures.js';
+import { partial } from '@intafaced/service-kit/testing';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -1713,16 +1714,19 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
       const handle = startFuturesJobs({
         sql,
         ledger: input.ledger ?? tradeLedgerOver(ledger),
-        matching: engine as unknown as MatchingClient,
+        matching: partial<MatchingClient>({
+          submit: (marketId, request) => engine.submit(marketId, request),
+          cancel: (marketId, orderId) => engine.cancel(marketId, orderId),
+        }),
         bus: null,
         now: () => input.now,
         matchedLiquidation: { current: input.svc.liquidationPort },
         ...(input.ownerSettlementPriceFor ? { ownerSettlementPriceFor: input.ownerSettlementPriceFor } : {}),
         ...(input.onError ? { onError: input.onError } : {}),
-        setIntervalFn: ((fn: () => Promise<unknown>) => {
+        setIntervalFn: partial<typeof setInterval>((fn: () => Promise<unknown>) => {
           timers.push(fn);
-          return timers.length as unknown as ReturnType<typeof setInterval>;
-        }) as typeof setInterval,
+          return timers.length;
+        }),
         clearIntervalFn: (() => undefined) as typeof clearInterval,
         config: {
           enabled: true,
