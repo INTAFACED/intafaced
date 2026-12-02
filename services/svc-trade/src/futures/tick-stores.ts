@@ -649,10 +649,18 @@ export function sqlLiquidationRungStore(sql: Sql): LiquidationRungStore {
     return transaction(
       sql,
       async (tx) => {
-        const locked = await tx<{ status: string; size_ok: boolean; margin_ok: boolean }[]>`
+        const locked = await tx<
+          {
+            status: string;
+            size_ok: boolean;
+            margin_ok: boolean;
+            margin_adjust_request: string | null;
+          }[]
+        >`
           SELECT status,
                  size = ${formatAmount(input.fromSize)}::numeric AS size_ok,
-                 margin_current = ${formatAmount(input.fromMargin)}::numeric AS margin_ok
+                 margin_current = ${formatAmount(input.fromMargin)}::numeric AS margin_ok,
+                 margin_adjust_request
             FROM trade.positions
            WHERE id = ${input.positionId}
              FOR UPDATE
@@ -664,6 +672,7 @@ export function sqlLiquidationRungStore(sql: Sql): LiquidationRungStore {
 
         const row = locked[0];
         if (!row || row.status !== 'open' || !row.size_ok || !row.margin_ok) return { status: 'changed' as const };
+        if (input.kind !== 'matched' && row.margin_adjust_request !== null) return { status: 'changed' as const };
         // A planned ADL pair is about to move this row (adl-pairing.ts); the next tick drives it first.
         const [adl] = await tx<{ planned: boolean }[]>`
           SELECT EXISTS (
@@ -885,24 +894,5 @@ export function sqlLiquidationRungStore(sql: Sql): LiquidationRungStore {
          WHERE rung_id = ${rungId} AND announced_at IS NULL
       `;
     },
-  };
-}
-
-/**
- * Mark a dated position closed after settlement recipes post. Not liquidation.
- *
- * NOT GATED ON A LIVE RUNG, ON PURPOSE. By the time this runs the settlement has already posted the
- * position's money (`runDatedFuturesSettlementJob`), so refusing to close the row would leave a
- * settled position open and tradable. The gate that keeps a rung and a settlement from meeting is
- * upstream, where nothing has posted yet: `sqlDatedSettlementPositionLoader` does not hand
- * settlement a position that has a live rung or is parked.
- */
-export function sqlDatedSettlementCloser(sql: Sql): (positionId: string) => Promise<void> {
-  return async (positionId) => {
-    await sql`
-      UPDATE trade.positions
-      SET status = 'closed', closed_at = now(), updated_at = now()
-      WHERE id = ${positionId} AND status = 'open'
-    `;
   };
 }

@@ -81,7 +81,7 @@ export const MAKER_RECORD = 'market-maker';
  * the restore read a custody-off shard's switch as a blanked owner value and restarted every service custody on, so the
  * files after it ran on the setting launch won't run, and svc-ledger then refused to boot custody off again.
  */
-export const STACK_START_SETTINGS = new Set(['LOCAL_STACK_CUSTODY_LAYER', 'LOCAL_STACK_VENUE_SIM_STRICT']);
+export const STACK_START_SETTINGS = new Set(['LOCAL_STACK_CUSTODY_LAYER', 'LOCAL_STACK_TEST_MARKETS', 'LOCAL_STACK_VENUE_SIM_STRICT']);
 // Before the market's record moved here it lived in run/market.json; a stack started then is still read whole.
 // Drop this fallback once no running stack predates it (after 2026-12-01).
 const legacyMarketFile = (state) => path.join(state, 'run', 'market.json');

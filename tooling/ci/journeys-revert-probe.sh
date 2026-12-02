@@ -35,11 +35,12 @@ if [ -n "${JOURNEY_LEAVE_OUT_FILE:-}" ] && [ -s "$JOURNEY_LEAVE_OUT_FILE" ]; the
 report="$JOURNEY_REPORT"
 parts=()
 for c in "${!group[@]}"; do
+  m=$(bash "$shard" test-markets "${group[$c]# }")
   vs=$(bash "$shard" venue-strict "${group[$c]# }")
-  echo "custody $c, venue-strict $vs:${group[$c]}"
+  echo "custody $c, test markets $m, venue strict $vs:${group[$c]}"
   stop
   rm -rf "$LOCAL_STACK_STATE"
-  export LOCAL_STACK_CUSTODY_LAYER="$c" LOCAL_STACK_VENUE_SIM_STRICT="$vs" JOURNEY_FILES="${group[$c]# }" JOURNEY_RETRIES=0 JOURNEY_FAIL_FAST=0
+  export LOCAL_STACK_CUSTODY_LAYER="$c" LOCAL_STACK_TEST_MARKETS="$m" LOCAL_STACK_VENUE_SIM_STRICT="$vs" JOURNEY_FILES="${group[$c]# }" JOURNEY_RETRIES=0 JOURNEY_FAIL_FAST=0
   export JOURNEY_REPORT="$report.$c"
   rm -f "$JOURNEY_REPORT"
   bash "$shard" start

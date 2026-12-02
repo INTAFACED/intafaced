@@ -11,9 +11,10 @@
 # Runs from the checkout's root, with LOCAL_STACK_STATE (and the runner's other paths) set. The probe runs the copy from
 # main-bisect's own commit on an older checkout, so a subcommand works with what that checkout has.
 #
-#   journey-shard.sh custody "<journey files>"        prints the switch launch-custody.mjs gives those files (on or off)
-#   journey-shard.sh venue-strict "<journey files>"   prints on for launch-desk shards (strict real-venue mode, #12367), off otherwise
-#   journey-shard.sh start                            starts the stack (LOCAL_STACK_CUSTODY_LAYER, LOCAL_STACK_VENUE_SIM_STRICT)
+#   journey-shard.sh custody "<journey files>"       prints the switch launch-custody.mjs gives those files (on or off)
+#   journey-shard.sh test-markets "<journey files>"  prints the test-markets switch (off for launch-desk, on before #12369)
+#   journey-shard.sh venue-strict "<journey files>"  prints on for launch-desk shards (strict real-venue mode), off otherwise
+#   journey-shard.sh start                           starts the stack (LOCAL_STACK_CUSTODY_LAYER, LOCAL_STACK_TEST_MARKETS, LOCAL_STACK_VENUE_SIM_STRICT)
 #   journey-shard.sh markets                     opens the TEST markets; history unless the shard's files read no past
 #   journey-shard.sh content                     loads the TEST content
 #   journey-shard.sh maker                       starts the TEST market maker (on a seeded stack)
@@ -33,13 +34,22 @@ case "${1:-}" in
     node tooling/scripts/launch-custody.mjs --files "${2:?journey files}"
     ;;
 
+  test-markets)
+    # A checkout from before the test-markets switch (#12369) ran every shard with the stack's default, on.
+    if [ ! -f .github/workflows/real-app-journeys.yml ] || ! grep -q 'LOCAL_STACK_TEST_MARKETS=' .github/workflows/real-app-journeys.yml; then
+      echo on
+      exit 0
+    fi
+    bash "${BASH_SOURCE[0]}" custody "${2:?journey files}"
+    ;;
+
   venue-strict)
-    # Launch-desk shards (custody off) run venue-sim in strict real-venue mode (#12367); frozen shards keep default.
-    if [ ! -f tooling/scripts/launch-custody.mjs ]; then
+    # A checkout from before strict real-venue mode ran every shard with the simulator's default, off.
+    if [ ! -f .github/workflows/real-app-journeys.yml ] || ! grep -q 'LOCAL_STACK_VENUE_SIM_STRICT=' .github/workflows/real-app-journeys.yml; then
       echo off
       exit 0
     fi
-    if [ "$(node tooling/scripts/launch-custody.mjs --files "${2:?journey files}")" = off ]; then
+    if [ "$(bash "${BASH_SOURCE[0]}" custody "${2:?journey files}")" = off ]; then
       echo on
     else
       echo off
@@ -137,7 +147,7 @@ case "${1:-}" in
     ;;
 
   *)
-    echo "usage: journey-shard.sh custody|venue-strict|start|markets|content|maker|first-trade|journeys" >&2
+    echo "usage: journey-shard.sh custody|test-markets|venue-strict|start|markets|content|maker|first-trade|journeys" >&2
     exit 2
     ;;
 esac

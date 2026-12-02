@@ -41,4 +41,16 @@ describe('browser launch in unit tests', () => {
       for (const b of blocks) expect(b).toContain('{ timeout: BROWSER_TEST_TIMEOUT }');
     },
   );
+
+  it.each(launching.map(({ name, source }) => [name, source]))(
+    '%s gives no call a numeric timeout shorter than BROWSER_TEST_TIMEOUT',
+    (_name, source) => {
+      // A tight timeout (such as { timeout: 1_000 } on a locator) races a loaded CI runner and fails before Chromium
+      // resolves the element.
+      const code = source.replace(/\/\/.*$/gm, '');
+      for (const [, raw] of code.matchAll(/\btimeout\s*:\s*([0-9][0-9_eE.]*)\b/g)) {
+        expect(Number(raw.replaceAll('_', ''))).toBeGreaterThanOrEqual(BROWSER_TEST_TIMEOUT);
+      }
+    },
+  );
 });

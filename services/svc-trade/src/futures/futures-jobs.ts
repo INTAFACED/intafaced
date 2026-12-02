@@ -42,12 +42,11 @@ import { markSourceWithConstruction, type MarkConstruction, type MarkConstructio
 import type { VenueLatencyHealth } from './venue-latency-health.js';
 import {
   sqlDatedSettlementMarketLoader,
-  sqlDatedSettlementPositionLoader,
+  sqlDatedSettlementPorts,
   sqlFundingPositionLoader,
   sqlLiquidationPositionLoader,
 } from './position-loaders.js';
 import {
-  sqlDatedSettlementCloser,
   sqlFundingMarginApplier,
   sqlFundingPeriodStore,
   sqlLiquidationAttemptStore,
@@ -58,6 +57,7 @@ import {
 import {
   runDatedFuturesSettlementScan,
   type DatedFuturesSettlementJobResult,
+  type DatedSettlementClaim,
   type DatedSettlementMarkets,
   type DatedSettlementPositions,
 } from './dated-futures-settlement.js';
@@ -180,6 +180,7 @@ export interface FuturesJobsDeps {
     markets?: DatedSettlementMarkets;
     positions?: DatedSettlementPositions;
     markClosed?: (positionId: string) => Promise<void>;
+    claim?: DatedSettlementClaim;
   };
   setIntervalFn?: typeof setInterval;
   clearIntervalFn?: typeof clearInterval;
@@ -436,8 +437,9 @@ export function startFuturesJobs(deps: FuturesJobsDeps): FuturesJobsHandle {
   };
 
   const datedMarkets = deps.datedSettlement?.markets ?? sqlDatedSettlementMarketLoader(deps.sql);
-  const datedPositions = deps.datedSettlement?.positions ?? sqlDatedSettlementPositionLoader(deps.sql);
-  const datedCloser = deps.datedSettlement?.markClosed ?? sqlDatedSettlementCloser(deps.sql);
+  const dated = deps.datedSettlement?.positions
+    ? { positions: deps.datedSettlement.positions, claim: deps.datedSettlement.claim }
+    : { ...sqlDatedSettlementPorts(deps.sql), ...(deps.datedSettlement?.claim && { claim: deps.datedSettlement.claim }) };
 
   const reportError = deps.onError ?? ((name: string, err: unknown) => console.error(`[job-host] ${name}`, err));
 
@@ -449,9 +451,10 @@ export function startFuturesJobs(deps: FuturesJobsDeps): FuturesJobsHandle {
       lastTradePrice: deps.lastTradePrice ?? null,
       markPrice: deps.markPrice ?? null,
       markets: datedMarkets,
-      positions: datedPositions,
+      positions: dated.positions,
       ledger: deps.ledger,
-      markClosed: datedCloser,
+      markClosed: deps.datedSettlement?.markClosed,
+      claim: dated.claim,
     });
     reportDatedSettlement(results, reportError);
   });
