@@ -162,6 +162,9 @@ function renderFramed() {
               onClick={() => parts.chartLayers.toTicket('buy', { size: '0.006', price: '60010' })}
             />
             <button type="button" data-testid="ladder-short" onClick={() => parts.chartLayers.toTicket('sell', { size: '0.006' })} />
+            <button type="button" data-testid="key-buy-limit" onClick={() => parts.keys.trade('buy', 'limit')} />
+            <button type="button" data-testid="key-sell-market" onClick={() => parts.keys.trade('sell', 'market')} />
+            <button type="button" data-testid="key-size" onClick={() => parts.keys.focusSize()} />
           </>
         )}
       />,
@@ -208,6 +211,38 @@ describe('the ladder feeds the order form before any wallet (#12311)', () => {
     expect(previewInput('Size (BTC)')?.value).toBe('0.006');
     expect(previewInput('Price')).toBeNull();
     expect(host.querySelector('[data-testid="venue-ticket-preview"] [role="alert"]')?.textContent).toContain('60010');
+  });
+});
+
+describe("the desk's trading keys reach the order form before any wallet", () => {
+  const click = (id: string) => act(() => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click());
+
+  it('a limit buy key puts Long and a limit at the best ask; a market sell key puts Short and no price', () => {
+    renderFramed();
+    click('key-buy-limit');
+    expect(previewInput('Price')?.value).toBe('62620');
+    const pressed = () =>
+      [...host.querySelectorAll('[data-testid="venue-ticket-preview"] [aria-pressed="true"]')].map((x) => x.textContent);
+    expect(pressed()).toEqual(['Long']);
+    click('key-sell-market');
+    expect(previewInput('Price')).toBeNull();
+    expect(pressed()).toEqual(['Short']);
+  });
+
+  it('on a market the venue takes no limit on, the limit key says so and carries no price', () => {
+    world.markets = [{ ...BTC, orderTypes: ['market'] }];
+    renderFramed();
+    click('key-buy-limit');
+    expect(previewInput('Price')).toBeNull();
+    expect(host.querySelector('[data-testid="venue-ticket-preview"] [role="alert"]')?.textContent).toContain(
+      'takes no Limit orders on BTC-PERP',
+    );
+  });
+
+  it('the size key puts focus on the size field', () => {
+    renderFramed();
+    click('key-size');
+    expect(document.activeElement).toBe(previewInput('Size (BTC)'));
   });
 });
 
