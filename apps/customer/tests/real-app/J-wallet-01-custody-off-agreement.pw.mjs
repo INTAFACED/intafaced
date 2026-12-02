@@ -121,13 +121,13 @@ test('custody-off agreement (partner-funded TEST $1,000, empty ledger): Home, Mo
   await expect(page.getByText('No orders to show', { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText('You have no past orders.', { exact: true })).toHaveCount(0);
 
-  // Home: total $1,000.00 and Spendable now 1,000 USD.
+  // Home: total $1,000.00 and partner part $1,000.00.
   await page.goto('/home');
   const homeStanding = page.getByTestId('home-standing');
   await connectWhenAsked(page, homeStanding);
   await expect(homeStanding.locator('[data-testid="standing-part"][data-state="reading"]')).toHaveCount(0, { timeout: 30_000 });
   await expect(spokenHero(homeStanding)).toHaveAttribute('aria-label', DOLLARS, { timeout: 30_000 });
-  await expect(page.getByTestId('spendable-total')).toHaveText('1,000 USD', { timeout: 30_000 });
+  await expect(homeStanding.locator('[data-testid="standing-part"][data-part="partner"]')).toContainText(DOLLARS);
 
   // Money: same total $1,000.00 and Withdrawable now $1,000.00.
   await page.goto('/money');
@@ -293,7 +293,9 @@ test('custody-off agreement (venue-funded TEST $1,000, empty ledger): Home, Mone
 
     await page.getByRole('tab', { name: 'Orders', exact: true }).click();
     await expect(page.getByTestId('money-venue-orders-full')).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator(`tr[data-client-order-id="${resting.venueClientOrderId}"]`)).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('venue-order-history').locator(`tr[data-client-order-id="${resting.venueClientOrderId}"]`)).toBeVisible({
+      timeout: 30_000,
+    });
 
     await page.getByRole('tab', { name: 'Trades', exact: true }).click();
     await expect(
