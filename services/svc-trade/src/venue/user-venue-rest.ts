@@ -373,6 +373,7 @@ async function streamPublicBook(
   reply.raw.once('close', cleanup);
   try {
     reply.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+    reply.raw.flushHeaders();
     for (const text of queued) reply.raw.write(text);
   } catch {
     cleanup();

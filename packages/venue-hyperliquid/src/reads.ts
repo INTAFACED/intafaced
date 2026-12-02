@@ -1,5 +1,6 @@
 import { abs, add, compare, div, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  VenueRefusalError,
   type AsOf,
   type MaybeKnown,
   type UserVenueAccount,
@@ -24,6 +25,7 @@ import {
   type VenuePerpetualPrice,
   type VenueBook,
   type VenueBookLevel,
+  type VenueBookListener,
   type VenueCandle,
   type VenueCandleInterval,
   type VenuePrint,
@@ -238,14 +240,109 @@ export abstract class HyperliquidReads extends HyperliquidCore {
 
   /**
    * `UserVenue.book`: the top `depth` levels of each side of the venue's own book for `symbol`, from `l2Book`, best
-   * first. `unknown_market` for a symbol it does not list, `venue_down` when the read fails.
+   * first, with a monotonic integer `sequence` derived from the venue's `time`. `unknown_market` for a symbol it does
+   * not list, `venue_down` when the read fails or the venue's time regresses.
    */
   async book(symbol: string, depth: number): Promise<AsOf<VenueBook>> {
     if (!Number.isSafeInteger(depth) || depth < 1) throw new RangeError(`book depth must be a whole number above 0, not ${depth}`);
     const read = await this.l2Book(symbol);
     const side = (levels: readonly HlBookLevel[]): VenueBookLevel[] =>
       levels.slice(0, depth).map((l) => ({ price: l.price, amount: l.size }));
-    return { ...read, value: { symbol: read.value.symbol, bids: side(read.value.bids), asks: side(read.value.asks) } };
+    const timeMs = read.reportedAt?.getTime();
+    let sequence: number | undefined;
+    if (timeMs !== undefined) {
+      const seq = this.nextBookSequence(read.value.symbol, timeMs, bookDigest(read.value.bids, read.value.asks));
+      if (!seq.ok) throw refusal(this.venue.id, 'venue_down', seq.reason);
+      sequence = seq.sequence;
+    }
+    return {
+      ...read,
+      value: {
+        symbol: read.value.symbol,
+        bids: side(read.value.bids),
+        asks: side(read.value.asks),
+        ...(sequence !== undefined ? { sequence } : {}),
+      },
+    };
+  }
+
+  /**
+   * `UserVenue.watchBook`: pushes `symbol`'s top `depth` levels from `HyperliquidMarketStream`'s `l2Book` subscription
+   * with a monotonic integer sequence. A dropped or silent socket, a regressed time, or a malformed book refuses
+   * `venue_down` rather than serving a stale book, and the watch resumes once the stream recovers.
+   */
+  watchBook(symbol: string, depth: number, listener: VenueBookListener): () => void {
+    if (!Number.isSafeInteger(depth) || depth < 1) throw new RangeError(`book depth must be a whole number above 0, not ${depth}`);
+    const stream = this.marketStream;
+    if (stream === null) {
+      listener.onRefusal({
+        venueId: this.venue.id,
+        code: 'venue_down',
+        detail: `${this.venue.displayName}: no live market stream is enabled for book pushes`,
+      });
+      return () => {};
+    }
+    let stopped = false;
+    let unwatch: (() => void) | null = null;
+    const refuse = (detail: string) => {
+      if (!stopped) listener.onRefusal({ venueId: this.venue.id, code: 'venue_down', detail });
+    };
+    void this.market(symbol).then(
+      (m) => {
+        if (stopped) return;
+        unwatch = stream.watchBook(m.coin, {
+          onBook: ({ payload, timeMs }) => {
+            if (stopped) return;
+            try {
+              const [rawBids, rawAsks] = arr(payload.levels, 'l2Book levels');
+              const parseSide = (levels: Json | undefined, what: string): HlBookLevel[] =>
+                arr(levels, what).map((l) => {
+                  const level = obj(l, `${what}[]`);
+                  return { price: amt(level.px, 'px'), size: amt(level.sz, 'sz') };
+                });
+              const bidsAll = parseSide(rawBids, 'bids');
+              const asksAll = parseSide(rawAsks, 'asks');
+              const seq = this.nextBookSequence(m.symbol, timeMs, bookDigest(bidsAll, asksAll));
+              if (!seq.ok) {
+                this.markBookDropped(m.symbol);
+                refuse(seq.reason);
+                return;
+              }
+              const toSide = (levels: readonly HlBookLevel[]): VenueBookLevel[] =>
+                levels.slice(0, depth).map((l) => ({ price: l.price, amount: l.size }));
+              listener.onBook(
+                this.asOf(
+                  {
+                    symbol: m.symbol,
+                    bids: toSide(bidsAll),
+                    asks: toSide(asksAll),
+                    sequence: seq.sequence,
+                  },
+                  timeMs,
+                ),
+              );
+            } catch (err) {
+              this.markBookDropped(m.symbol);
+              refuse(`${m.symbol}: unreadable l2Book push: ${messageOf(err)}`);
+            }
+          },
+          onRefusal: (detail) => {
+            this.markBookDropped(m.symbol);
+            refuse(detail);
+          },
+        });
+      },
+      (err: unknown) => {
+        if (stopped) return;
+        if (err instanceof VenueRefusalError) listener.onRefusal(err.refusal);
+        else refuse(messageOf(err));
+      },
+    );
+    return () => {
+      stopped = true;
+      unwatch?.();
+      unwatch = null;
+    };
   }
 
   /** The venue's mid price of every listed market (`allMids`), by our symbol. A coin we do not list is left out. */
@@ -849,6 +946,12 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       marginMode: lev.type === 'isolated' ? 'isolated' : 'cross',
     });
   }
+}
+
+/** Exact digest of a book's full resting levels, so same-ms reads at different depths share one sequence. */
+function bookDigest(bids: readonly HlBookLevel[], asks: readonly HlBookLevel[]): string {
+  const side = (levels: readonly HlBookLevel[]) => levels.map((l) => `${l.price.toString()}:${l.size.toString()}`).join(',');
+  return `${side(bids)}|${side(asks)}`;
 }
 
 /**
