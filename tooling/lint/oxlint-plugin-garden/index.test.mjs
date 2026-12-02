@@ -290,6 +290,8 @@ test('no-promise-copy: every promise the deleted copy-promises test planted is c
   assert.equal(cataloguePromises("  a: 'Not chosen yet. Bill pay isn’t connected yet.',").length, 1);
   assert.deepEqual(cataloguePromises("  a: 'Not chosen yet',"), []);
   assert.deepEqual(cataloguePromises("  empty: 'No trades yet',"), []);
+  assert.deepEqual(cataloguePromises("  notYet: 'Not yet',"), [], 'the beta closing question’s answer');
+  assert.notEqual(cataloguePromises("  notYet: 'Not yet available',").length, 0, 'only that answer, not a promise after it');
 });
 
 test('pay-portal-copy: engineer words in a portal catalogue fire, placeholders do not', skip, () => {
