@@ -387,6 +387,7 @@ test(`${J} #1 places a stop-limit with a trigger and a limit: the trigger is sto
     const heldRow = page.getByTestId('venue-open-orders').locator(`tr[data-client-order-id="${heldCloid}"]`);
     await expect(heldRow.locator('[data-cell="type"]')).toContainText('Stop loss: armed, triggers at 95', { timeout: 20_000 });
     await heldRow.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Check before you sign', exact: true })).toBeVisible({ timeout: 45_000 });
     await continueInWallet(page);
     await expect.poll(async () => (await venueOrder(s, heldCloid)).status, { timeout: 20_000 }).toBe('canceled');
     await expect.poll(async () => await balanceOf(s.owner, s.market.base), { timeout: 15_000 }).toEqual(atVenue);
