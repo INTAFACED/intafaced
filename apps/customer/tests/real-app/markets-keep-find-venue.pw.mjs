@@ -75,5 +75,5 @@ test('the header search finds the venue perpetual and its spot market', async ({
   await expect(markets.getByRole('option').filter({ hasText: PERP })).toHaveCount(1);
   await expect(markets.getByRole('option').filter({ hasText: 'BTC-USDC' })).toHaveCount(1);
   await markets.getByRole('option').filter({ hasText: PERP }).click();
-  await expect(page).toHaveURL(new RegExp(`/trade/futures/${PERP}$`));
+  await expect(page).toHaveURL(new RegExp(`/trade/futures\\?symbol=${PERP}$`));
 });
