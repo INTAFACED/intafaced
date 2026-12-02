@@ -189,7 +189,7 @@ function datedSettlementHeld(q: Queryable) {
       p.margin_adjust_request = 'dated-settle:' || p.id::text
       AND NOT EXISTS (
         SELECT 1 FROM trade.position_margin_adjustments a
-         WHERE a.position_id = p.id AND a.client_adjustment_id = p.margin_adjust_request)))
+         WHERE a.position_id = p.id AND a.client_adjustment_id = p.margin_adjust_request AND a.status = 'pending')))
   `;
 }
 
@@ -241,12 +241,12 @@ const LockedDatedRow = z.object({
 const HeldRow = z.object({ held: z.boolean() });
 
 /** A held lock gives up after this, and the position is retried on the next scan. */
-export const DATED_SETTLEMENT_LOCK_TIMEOUT_MS = 3_000;
+const DATED_SETTLEMENT_LOCK_TIMEOUT_MS = 3_000;
 
 /** The mark dated settlement leaves in `margin_adjust_request` from committing to settle a position until its row is
  *  closed. Every writer that waits for a margin adjustment between its post and its row write (a fill, a close, a
  *  liquidation order, an ADL pair, another adjustment) waits for it too. */
-export const datedSettlementMark = (positionId: string): string => `dated-settle:${positionId}`;
+const datedSettlementMark = (positionId: string): string => `dated-settle:${positionId}`;
 
 /**
  * Settles each listed position in three steps, so nothing else can move it between settlement's posts and its close:
@@ -257,7 +257,7 @@ export const datedSettlementMark = (positionId: string): string => `dated-settle
  *     leaves the mark, which the next scan lists and replays under the same keys;
  *  3. under the row lock again, the row is closed and the mark cleared.
  */
-export function sqlDatedSettlementClaim(sql: Sql): DatedSettlementClaim {
+function sqlDatedSettlementClaim(sql: Sql): DatedSettlementClaim {
   return {
     settle: async (positionId, settle) => {
       const mark = datedSettlementMark(positionId);

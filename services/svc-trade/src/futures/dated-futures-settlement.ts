@@ -72,10 +72,12 @@ export interface DatedSettlementPositions {
 }
 
 /**
- * Settles one listed position under its row lock (`claimRow`): the list is a snapshot, and a reduce fill, a close or a
- * rung may have moved the position since. `settle` gets the position as the locked row has it, after every guard the
- * list applied is checked again, and posts; the row is closed in the same transaction. Resolves `skipped` when the
- * position is no longer settleable, or `settle` closed nothing; a throw rolls the row back and leaves it open.
+ * Settles one listed position in three steps via `claimRow`: the list is a snapshot, and a reduce fill, a close or a
+ * rung may have moved the position since. Under the row lock, every guard the list applied is checked again and
+ * settlement's mark is committed on the row; `settle` then posts with no lock held while the mark keeps other writers
+ * off the row; finally the row is closed (and the mark cleared) under the row lock. Resolves `skipped` when the
+ * position is no longer settleable or `settle` closed nothing; a throw during `settle` leaves the row open and marked
+ * so the next scan replays the same keys.
  */
 export interface DatedSettlementClaim {
   settle(positionId: string, settle: (position: DatedFuturesSettlementPosition) => Promise<boolean>): Promise<'settled' | 'skipped'>;
