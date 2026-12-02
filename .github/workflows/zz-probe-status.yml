@@ -1,23 +1,110 @@
 name: Probe status poster
-# A probe (never merged): posts a commit status named `CI merge seal` with the workflow token on the sha the pull
-# request body names, to learn how GitHub's required check treats a status beside the seal's check run.
+# A probe (never merged): runs merge-seal.yml's two status steps, as written in the change, with the workflow token
+# against the head of #12446, reading the status back after each.
 on:
   pull_request:
     types: [labeled]
 permissions: {}
 jobs:
   post:
-    if: startsWith(github.event.label.name, 'probe-')
+    if: github.event.label.name == 'probe-steps'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       statuses: write
+      pull-requests: read
     steps:
-      - env:
+      - name: hold
+        env:
           GH_TOKEN: ${{ github.token }}
-          LABEL: ${{ github.event.label.name }}
-          BODY: ${{ github.event.pull_request.body }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: fc61b77da0157dc6cc0ecd36d6b799c74b386c55
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          sha=$(printf '%s' "$BODY" | grep -oE 'target=[0-9a-f]{40}' | head -1 | cut -d= -f2)
-          state=${LABEL#probe-}
-          gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$sha" -f state="$state" -f context="CI merge seal" -f description="probe $state"
+          gh api -X POST "repos/$REPO/statuses/$HEAD_SHA" -f state=pending -f context='CI merge seal' -f description='waits for CI, the CI review and the journeys it needs' -f target_url="$RUN_URL" --silent
+          gh api "repos/$REPO/commits/$HEAD_SHA/statuses?per_page=1" --jq '.[0] | "\(.context) \(.state): \(.description)"'
+      - name: verdict success, not armed (#12446)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: fc61b77da0157dc6cc0ecd36d6b799c74b386c55
+          PR_NUMBER: '12446'
+          VERDICT: success
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          state=failure desc='red on this head: the CI merge seal job says why'
+          if [ "$VERDICT" = success ]; then
+            armed=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.auto_merge != null')
+            if [ "$armed" = true ]; then state=success desc='sealed on this head'
+            else state=pending desc='green on this head; arming auto-merge judges it again and then passes it'; fi
+          fi
+          gh api -X POST "repos/$REPO/statuses/$HEAD_SHA" -f state="$state" -f context='CI merge seal' -f description="$desc" -f target_url="$RUN_URL" --silent
+          gh api "repos/$REPO/commits/$HEAD_SHA/statuses?per_page=1" --jq '.[0] | "\(.context) \(.state): \(.description)"'
+      - name: verdict success, armed (#12452)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: fc61b77da0157dc6cc0ecd36d6b799c74b386c55
+          PR_NUMBER: '12452'
+          VERDICT: success
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          state=failure desc='red on this head: the CI merge seal job says why'
+          if [ "$VERDICT" = success ]; then
+            armed=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.auto_merge != null')
+            if [ "$armed" = true ]; then state=success desc='sealed on this head'
+            else state=pending desc='green on this head; arming auto-merge judges it again and then passes it'; fi
+          fi
+          gh api -X POST "repos/$REPO/statuses/$HEAD_SHA" -f state="$state" -f context='CI merge seal' -f description="$desc" -f target_url="$RUN_URL" --silent
+          gh api "repos/$REPO/commits/$HEAD_SHA/statuses?per_page=1" --jq '.[0] | "\(.context) \(.state): \(.description)"'
+      - name: verdict failure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: fc61b77da0157dc6cc0ecd36d6b799c74b386c55
+          PR_NUMBER: '12446'
+          VERDICT: failure
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          state=failure desc='red on this head: the CI merge seal job says why'
+          if [ "$VERDICT" = success ]; then
+            armed=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.auto_merge != null')
+            if [ "$armed" = true ]; then state=success desc='sealed on this head'
+            else state=pending desc='green on this head; arming auto-merge judges it again and then passes it'; fi
+          fi
+          gh api -X POST "repos/$REPO/statuses/$HEAD_SHA" -f state="$state" -f context='CI merge seal' -f description="$desc" -f target_url="$RUN_URL" --silent
+          gh api "repos/$REPO/commits/$HEAD_SHA/statuses?per_page=1" --jq '.[0] | "\(.context) \(.state): \(.description)"'
+      - name: verdict cancelled
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: fc61b77da0157dc6cc0ecd36d6b799c74b386c55
+          PR_NUMBER: '12446'
+          VERDICT: cancelled
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          state=failure desc='red on this head: the CI merge seal job says why'
+          if [ "$VERDICT" = success ]; then
+            armed=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.auto_merge != null')
+            if [ "$armed" = true ]; then state=success desc='sealed on this head'
+            else state=pending desc='green on this head; arming auto-merge judges it again and then passes it'; fi
+          fi
+          gh api -X POST "repos/$REPO/statuses/$HEAD_SHA" -f state="$state" -f context='CI merge seal' -f description="$desc" -f target_url="$RUN_URL" --silent
+          gh api "repos/$REPO/commits/$HEAD_SHA/statuses?per_page=1" --jq '.[0] | "\(.context) \(.state): \(.description)"'
+      - name: an unread pull request fails the step
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: fc61b77da0157dc6cc0ecd36d6b799c74b386c55
+          PR_NUMBER: '999999999'
+          VERDICT: success
+          RUN_URL: x
+        run: |
+          if bash -e -c 'state=failure desc='"'"'red on this head: the CI merge seal job says why'"'"'
+if [ "$VERDICT" = success ]; then
+  armed=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '"'"'.auto_merge != null'"'"')
+  if [ "$armed" = true ]; then state=success desc='"'"'sealed on this head'"'"'
+  else state=pending desc='"'"'green on this head; arming auto-merge judges it again and then passes it'"'"'; fi
+fi
+gh api -X POST "repos/$REPO/statuses/$HEAD_SHA" -f state="$state" -f context='"'"'CI merge seal'"'"' -f description="$desc" -f target_url="$RUN_URL" --silent'; then echo "UNEXPECTED: passed"; exit 1; else echo "failed as it must"; fi
+          gh api "repos/$REPO/commits/$HEAD_SHA/statuses?per_page=1" --jq '.[0] | "\(.context) \(.state): \(.description)"'
