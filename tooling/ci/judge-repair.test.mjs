@@ -272,7 +272,7 @@ test('merge-seal.yml runs it first in the seal job, never failing the job, and e
   // write statuses or checks (workflow-writes.mjs). It is last, so every other verdict still shows.
   const writes = steps.at(-1);
   assert.match(writes, /\n {8}if: \$\{\{ !cancelled\(\) \}\}\n/);
-  assert.match(writes, /run: node tooling\/ci\/workflow-writes\.mjs --seal\n?$/);
+  assert.match(writes, /node tooling\/ci\/workflow-writes\.mjs --seal\n?$/);
   for (const s of steps.slice(2, -1)) assert.match(s, /\n {8}if: .*steps\.repair\.outputs\.pass != 'true'/, s.slice(0, 80));
 });
 

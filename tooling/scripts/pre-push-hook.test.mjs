@@ -605,7 +605,8 @@ test('a pushed workflow that may write statuses is refused, named; one that only
     try {
       mkdirSync(join(p.work, 'tooling', 'ci'), { recursive: true });
       copyFileSync(join(ROOT, 'tooling', 'ci', 'workflow-writes.mjs'), join(p.work, 'tooling', 'ci', 'workflow-writes.mjs'));
-      const r = p.push();
+      // The parser from this checkout's install, as a worktree's own node_modules holds it.
+      const r = p.push('feat', { ...BUILDER, WORKFLOW_YAML_DIR: ROOT });
       assert.equal(r.code, code, r.out);
       if (code) {
         assert.match(r.out, /workflows may not write commit statuses or checks/);
