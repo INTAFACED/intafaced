@@ -62,7 +62,7 @@ export function BlotterTable({
             key: 'order',
             label: t('Order'),
             ltr: true,
-            cell: (r: BlotterRow) => <span className="text-xs">{orderIdOf(r)}</span>,
+            cell: (r: BlotterRow) => <span className="font-mono text-xs">{orderIdOf(r)}</span>,
           } satisfies Column<BlotterRow>,
         ]
       : []),
