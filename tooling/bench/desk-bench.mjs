@@ -445,6 +445,12 @@ export function markdown(report) {
       ...(p.requests?.length ? p.requests.map((r) => `| \`${r.name}\` | ${r.perCycle} |`) : ['| none read | - |']),
     );
   }
+  if (report.identityIdleProfile)
+    profileTables(
+      report.identityIdleProfile,
+      `**svc-identity's CPU profile over ${report.identityIdleProfile.load}** (self time, ${report.identityIdleProfile.sampledMs} ms sampled)`,
+      'ms per second',
+    );
   if (report.ceilings) {
     const over = report.ceilings.over;
     lines.push(
@@ -1074,6 +1080,7 @@ async function main(opts) {
   }
 
   let identityProfile = null;
+  let identityIdleProfile = null;
   if (opts.identityProfile) {
     if (!rootPids.identity) throw new Error('--identity-profile: the stack runs no identity');
     // One more 10x load, so the profiler's own cost lands in no figure above (#12344).
@@ -1098,6 +1105,10 @@ async function main(opts) {
     fs.writeFileSync(opts.identityProfile, JSON.stringify(cpu));
     identityProfile = { load: '10x', ...profileSummary(cpu, { cycles: Math.max(1, result.cycles) }), requests };
     say(`svc-identity profile: ${JSON.stringify(identityProfile)}`);
+    // And with no order at all, for as long: what svc-identity spends by itself, which a slow load divides among few cycles.
+    const idle = await profiled(rootPids.identity, () => new Promise((r) => setTimeout(r, opts.seconds * 1000)));
+    fs.writeFileSync(opts.identityProfile.replace(/(\.cpuprofile)?$/, '-idle.cpuprofile'), JSON.stringify(idle.profile));
+    identityIdleProfile = { load: `${opts.seconds} s with no orders`, ...profileSummary(idle.profile, { cycles: opts.seconds }) };
   }
   const ceilings = Object.keys(opts.maxCpu).length ? { max: opts.maxCpu, over: overCeilings(orders, opts.maxCpu) } : null;
 
@@ -1138,6 +1149,7 @@ async function main(opts) {
     profile,
     liveProfile,
     identityProfile,
+    identityIdleProfile,
     ceilings,
     bar: barMisses(
       orders.find((o) => o.load === '10x'),
