@@ -194,6 +194,7 @@ const messages = {
   'Paper cost note':
     'Premium is price × size × contract size, shown for practice sizing. Practice orders hold no funds and never touch your real balance.',
   'Go back': 'Go back',
+  Close: 'Close',
   'Numbers changed': 'The numbers changed since your review. Nothing was sent. Check the new cost and place it again.',
 
   // Orders
