@@ -232,6 +232,26 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     ]);
     expect(await store.ownerSignedAccounts(PERSON, 'another-venue')).toEqual([]);
     expect(await store.ownerSignedAccounts('22222222-2222-4222-8222-2222222222b9', 'test-venue-sim')).toEqual([]);
+    // Everyone's (the balance watch's list): the same accounts, each under its person, one per account however
+    // many actions signed for it, and an owner address in capitals is the same account.
+    const another = '22222222-2222-4222-8222-2222222222ba';
+    for (const n of ['310', '311']) {
+      const key = `order:${another}:own:${n}`;
+      await store.insertOnce(another, key, prepared(n, '60000'), new Date());
+      await store.signOnce(
+        another,
+        key,
+        { digest: `0xdigest${n}`, signature: '0xsig', signedBy: OWNER.toUpperCase().replace('0X', '0x') },
+        new Date(),
+      );
+    }
+    const everyone = (await store.ownerSignedAccountsAll('test-venue-sim')).filter((a) => a.userId === PERSON || a.userId === another);
+    expect(everyone).toEqual([
+      { userId: PERSON, owner: OWNER, subAccount: null },
+      { userId: PERSON, owner: OWNER, subAccount: SUB },
+      { userId: another, owner: OWNER, subAccount: null },
+    ]);
+    expect(await store.ownerSignedAccountsAll('another-venue')).toEqual([]);
   });
 
   it('reads the builder fee rate of the orders we routed, by venue client order id (J-derivatives-17 #4)', async () => {

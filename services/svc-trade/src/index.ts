@@ -127,7 +127,8 @@ import { SqlEngineProtectionStore } from './venue/protection-store.js';
 import { VenueAutoTopUp } from './venue/auto-top-up.js';
 import { SqlAutoTopUpStore } from './venue/auto-top-up-store.js';
 import { AccountPace, accountPaceSetting } from './venue/account-pace.js';
-import { VenueBalanceWatch } from './venue/balance-watch.js';
+import { BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE, VenueBalanceWatch } from './venue/balance-watch.js';
+import { ActiveUsers, VENUE_DESK_ACTIVE_MS } from './venue/active-users.js';
 import { SqlBalanceWatchStore } from './venue/balance-watch-store.js';
 import { busRiskAlertNotices, VenueRiskAlerts } from './venue/risk-alerts.js';
 import { SqlRiskAlertStore } from './venue/risk-alerts-store.js';
@@ -657,6 +658,7 @@ const venueAutoTopUp = userVenue
       now: () => new Date(),
     })
   : null;
+const venueDeskUsers = new ActiveUsers(VENUE_DESK_ACTIVE_MS);
 // The private balances stream's source (J-cex-spot-15 #9): one event per change in the balance of each venue account a
 // person's own wallet signed for, with its source and the venue's new total, on the protections' interval, apart from them
 // so a slow venue read never holds a protection back. Reads only; the ledger posts nothing. Off with the door.
@@ -664,14 +666,16 @@ const venueBalanceWatch = userVenue
   ? new VenueBalanceWatch({
       venue: () => userVenue.venue(),
       accounts: (venueId) => userVenueStore.ownerSignedAccountsAll(venueId),
+      onDesk: {
+        users: () => venueDeskUsers.active(),
+        accountsOf: (venueId, userId) => userVenueStore.ownerSignedAccounts(userId, venueId),
+      },
       store: new SqlBalanceWatchStore(sql),
-      ...(() => {
-        const perMinute = accountPaceSetting(
-          env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE,
-          'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE',
-        );
-        return perMinute === null ? {} : { pace: new AccountPace(perMinute, () => new Date()) };
-      })(),
+      pace: new AccountPace(
+        accountPaceSetting(env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, 'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE') ??
+          BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE,
+        () => new Date(),
+      ),
       publish: async (userId, change) => {
         await bus.publish('venueBalanceChanged', { ...change, userId }, { idempotencyKey: `${change.changeId}:${userId}` });
       },
@@ -2208,6 +2212,7 @@ registerPrivateRest(app, {
   venueConverts,
   // J-cex-spot-07 #5: the statement export on the venue's own records, when the user-venue door is on.
   venueStatements: userVenueRouter ? new VenueStatements(sql) : null,
+  venueDeskUsers,
   venueMarginSamples: userVenueRouter ? venueMarginSamples : null,
   venueAdlAcks: userVenueRouter ? sqlVenueAdlAcks(sql) : null,
   venueBuilderFees: userVenueRouter ? builderFees.ofUser : null,

@@ -121,14 +121,25 @@ export interface OwnerSignedAccount {
 /** One account per owner and sub-account, sorted, from the stored actions that name it. */
 /** `signedAccountsOf` for every person the rows name, sorted by person. */
 function everyonesSignedAccounts(
-  rows: readonly StoredVenueAction[],
+  rows: readonly SignedAccountFacts[],
   venueId: string,
 ): (OwnerSignedAccount & { readonly userId: string })[] {
   const users = [...new Set(rows.map((r) => r.userId))].sort();
   return users.flatMap((userId) => signedAccountsOf(rows, userId, venueId).map((a) => ({ userId, ...a })));
 }
 
-function signedAccountsOf(rows: Iterable<StoredVenueAction>, userId: string, venueId: string): OwnerSignedAccount[] {
+/** What the owner checks read of a stored action: who prepared it, the account and signer it names, and who signed it. */
+interface SignedAccountFacts {
+  readonly userId: string;
+  readonly prepared: {
+    readonly venueId: string;
+    readonly account: { readonly owner: string; readonly subAccount?: string | null };
+    readonly signer: { readonly role: string; readonly address: string };
+  };
+  readonly signature: { readonly signedBy: string } | null;
+}
+
+function signedAccountsOf(rows: Iterable<SignedAccountFacts>, userId: string, venueId: string): OwnerSignedAccount[] {
   const seen = new Map<string, OwnerSignedAccount>();
   for (const row of rows) {
     const p = row.prepared;
@@ -567,30 +578,45 @@ export class SqlPreparedActionStore implements PreparedActionStore {
   }
 
   async ownerSignedAccounts(userId: string, venueId: string) {
-    // Every signed row of this person on this venue; the owner checks are the same code as the in-memory store's.
-    const rows = await this.sql<Row[]>`
-      SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
-      WHERE user_id = ${userId} AND venue_id = ${venueId} AND signature IS NOT NULL`;
-    return signedAccountsOf(rows.map(fromRow), userId, venueId);
+    return signedAccountsOf(await this.signedAccountFacts(venueId, userId), userId, venueId);
   }
 
   async ownerSignedAccountsAll(venueId: string) {
-    // Each person with a row a wallet signed as the account's owner on this venue, then their accounts as
-    // ownerSignedAccounts reads them (the owner checks are signedAccountsOf's).
-    const users = z
-      .object({ user_id: z.string() })
+    return everyonesSignedAccounts(await this.signedAccountFacts(venueId, null), venueId);
+  }
+
+  /**
+   * The distinct facts the owner checks (signedAccountsOf) read, of one person's signed rows on `venueId` or everyone's
+   * (`userId` null): one row per person, account, signer and signature, never each stored action decoded.
+   */
+  private async signedAccountFacts(venueId: string, userId: string | null): Promise<SignedAccountFacts[]> {
+    const rows = z
+      .object({
+        user_id: z.string(),
+        owner: z.string(),
+        sub_account: z.string().nullable(),
+        role: z.string().nullable(),
+        signer: z.string().nullable(),
+        signed_by: z.string().nullable(),
+      })
       .array()
       .parse(
         await this.sql`
-          SELECT DISTINCT user_id FROM trade.user_venue_actions
+          SELECT DISTINCT user_id, prepared->'account'->>'owner' AS owner, prepared->'account'->>'subAccount' AS sub_account,
+                 prepared->'signer'->>'role' AS role, prepared->'signer'->>'address' AS signer, signature->>'signedBy' AS signed_by
+          FROM trade.user_venue_actions
           WHERE venue_id = ${venueId} AND signature IS NOT NULL AND prepared->'signer'->>'role' = 'owner'
-          ORDER BY user_id`,
+            ${userId === null ? this.sql`` : this.sql`AND user_id = ${userId}`}`,
       );
-    const out: (OwnerSignedAccount & { readonly userId: string })[] = [];
-    for (const { user_id: userId } of users) {
-      for (const account of await this.ownerSignedAccounts(userId, venueId)) out.push({ userId, ...account });
-    }
-    return out;
+    return rows.map((r) => ({
+      userId: r.user_id,
+      prepared: {
+        venueId,
+        account: { owner: r.owner, subAccount: r.sub_account },
+        signer: { role: r.role ?? '', address: r.signer ?? '' },
+      },
+      signature: r.signed_by === null ? null : { signedBy: r.signed_by },
+    }));
   }
 
   async placedOrder(userId: string, venueClientOrderId: string) {

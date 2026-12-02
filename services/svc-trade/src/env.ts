@@ -58,9 +58,10 @@ const schema = serviceEnvSchema
        */
       TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS: z.string().default(''),
       /**
-       * How many accounts the balance watch reads a minute (src/venue/account-pace.ts). Blank: every watched
-       * account on every tick. A whole number: that many a minute in turn, so on a venue that limits the box by weight a
-       * minute the watch's spend stays the same however many accounts there are, and each account is read less often.
+       * How many accounts the balance watch reads a minute (src/venue/account-pace.ts), of the people not on the desk now:
+       * that many a minute in turn, so the watch's spend stays the same however many accounts there are, and each account is
+       * read less often. Blank: BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE. The accounts of a person who called the
+       * user-venue door in the last VENUE_DESK_ACTIVE_MS are read on every tick besides (src/venue/active-users.ts).
        */
       TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE: z.string().default(''),
       /** NO DEFAULT drain bound: the largest notional of one agent order. Blank refuses every agent order `agents.order_bound_unset`. */
