@@ -1463,7 +1463,7 @@ export function selfRestart({
  * The beta runs ahead of builders on the shared box (#11062). Every unit of the beta (supervisor and stack, front,
  * tunnel) sits in the user manager's app.slice beside T3's agents (app-t3code.slice, weight 10) and other user services
  * (systemd's default 100): 1000 gives testers' desks the CPU and disk first when a builder runs a full suite. No Nice
- * or OOMScoreAdjust: a user manager may refuse those at exec time, and the beta would not start.
+ * or CPUSchedulingPolicy: a user manager may refuse those at exec time, and the beta would not start.
  */
 export const BETA_PRIORITY = Object.freeze({ CPUWeight: '1000', IOWeight: '1000' });
 const PRIORITY_LINES = Object.entries(BETA_PRIORITY)
@@ -1474,6 +1474,13 @@ const PRIORITY_LINES = Object.entries(BETA_PRIORITY)
  * within the protection the box grants its user slice (a root setting outside this repo), shared with T3's own.
  */
 const BETA_MEMORY_LOW = '2G';
+/**
+ * The beta's OOM score adjustment (#12444): the supervisor and every stack process it spawns inherit -500, so under
+ * memory pressure earlyoom and the kernel kill builders' processes before svc-trade and the rest of the beta stack.
+ * Systemd clamps a user unit's OOMScoreAdjust to the user manager's floor (-900 on the beta box) rather than refusing
+ * exec, so a host without a lowered user manager still starts the service.
+ */
+const BETA_OOM_SCORE_ADJUST = '-500';
 
 /** The drop-in that gives the hand-installed tunnel unit the beta's weights. */
 export function tunnelDropInText() {
@@ -1496,6 +1503,7 @@ Restart=always
 RestartSec=60
 KillMode=process
 ${PRIORITY_LINES}MemoryLow=${BETA_MEMORY_LOW}
+OOMScoreAdjust=${BETA_OOM_SCORE_ADJUST}
 
 [Install]
 WantedBy=default.target
