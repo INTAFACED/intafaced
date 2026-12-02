@@ -149,7 +149,7 @@ function writeBackup({ root, state, backups, now, exec, pg }) {
       if (!fs.existsSync(from)) continue;
       fs.copyFileSync(from, path.join(work, 'files', name));
       fs.chmodSync(path.join(work, 'files', name), 0o600);
-      sums.push(`${sha256(from)}  ${name}`);
+      sums.push(`${sha256(path.join(work, 'files', name))}  ${name}`);
     }
   fs.writeFileSync(path.join(work, 'files', 'SHA256SUMS'), `${sums.join('\n')}\n`);
   const done = path.join(backups, stamp);
