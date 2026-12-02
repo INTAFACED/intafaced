@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { crateGraph, scopeArgs } from './rust-scope.mjs';
+import { readFileSync } from 'node:fs';
+import { PARTS, SPLIT, crateGraph, partArgs, scopeArgs } from './rust-scope.mjs';
 import { rustScope } from './ci-affected.mjs';
 
 // The workspace's shape on 2 Dec 2026: every crate depends on service-kit, service-kit on the vendored tiny_http, and
@@ -86,4 +87,35 @@ test('a change that reaches no Rust names no crate, and the expansion never narr
   assert.deepEqual(scopeArgs('', graph), ['--workspace']);
   assert.deepEqual(scopeArgs('crates/svc-gone', graph), ['--workspace'], 'a folder the graph does not know');
   assert.deepEqual(scopeArgs('crates/vendor/tiny_http', graph), ['--workspace'], 'every crate depends on it');
+});
+
+const names = (args) => args.filter((a, i) => args[i - 1] === '-p');
+
+test('the parts split the scope: each crate in it is tested by exactly one part, and a part outside it tests nothing', () => {
+  for (const scope of ['', 'crates/svc-tax', 'crates/svc-bank', 'crates/svc-ledger crates/svc-tax', 'crates/service-kit']) {
+    const args = scopeArgs(scope, graph);
+    const want = args.includes('--workspace') ? graph.map((c) => c.name).sort() : names(args).sort();
+    const got = PARTS.flatMap((p) => names(partArgs(p, args, graph))).sort();
+    assert.deepEqual(got, want, `scope '${scope}'`);
+  }
+  assert.deepEqual(partArgs('svc-bank', ['--workspace'], graph), ['-p', 'svc-bank']);
+  assert.deepEqual(partArgs('rest', ['--workspace'], graph), ['-p', 'service-kit', '-p', 'svc-tax'], 'never --workspace');
+  assert.deepEqual(partArgs('svc-bank', ['-p', 'svc-tax'], graph), [], 'a part with no crate in scope tests nothing');
+  assert.deepEqual(partArgs('rest', ['-p', 'svc-bank', '-p', 'svc-ledger'], graph), []);
+  assert.throws(() => partArgs('svc-gone', ['--workspace'], graph), /no part svc-gone/);
+  const renamed = graph.map((c) => (c.name === 'svc-agents' ? { ...c, name: 'svc-agent' } : c));
+  assert.throws(() => partArgs('rest', ['--workspace'], renamed), /SPLIT names svc-agents/, 'a renamed crate is never dropped silently');
+});
+
+test("ci.yml's Rust matrices run every part, and the Rust job is green only when every part is", () => {
+  const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
+  const job = (id) => ci.split(`\n  ${id}:\n`)[1]?.split(/\n  [a-z-]+:\n/)[0] ?? '';
+  for (const id of ['rust-parts', 'rust-ahead']) {
+    assert.match(job(id), new RegExp(`\\n {8}part: \\[${PARTS.join(', ')}\\]\\n`), `${id} lists PARTS`);
+    assert.match(job(id), /part=\$\(node tooling\/ci\/rust-scope\.mjs --part "\$PART" \$RUST_CRATES\)/, `${id} reads its part`);
+    assert.match(job(id), /fail-fast: false/, `${id}: one red part does not cancel the others`);
+  }
+  assert.match(job('rust'), /needs: \[changes, rust-parts\]/);
+  assert.match(job('rust'), /\[ "\$PARTS" = success \] \|\| /, 'the Rust job fails unless every part succeeded');
+  assert.equal(SPLIT.length + 1, PARTS.length);
 });

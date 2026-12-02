@@ -553,7 +553,7 @@ const OwnershipRow = z.object({ id: z.string(), user_id: z.string(), revoked: z.
 const LiveSessionRow = OwnershipRow.extend({ expires_at: z.date() });
 const SessionClaimsRow = z.object({ family_id: z.string(), trusted_device_id: z.string().nullable() });
 const NewSessionRow = z.object({ id: z.string(), family_id: z.string() });
-const SessionChainRow = z.object({ id: z.string(), successor_id: z.string().nullable() });
+const SessionFamilyRow = z.object({ id: z.string(), user_id: z.string(), family_id: z.string() });
 const GraceSuccessorRow = z.object({
   id: z.string(),
   user_id: z.string(),
@@ -2390,27 +2390,48 @@ export class AuthService {
     return true;
   }
 
-  async logout(refreshToken: string): Promise<void> {
-    const hash = hashToken(refreshToken);
-    const rows = SessionChainRow.array().parse(
-      await this.sql`
-      SELECT id, successor_id FROM sessions WHERE refresh_hash = ${hash} LIMIT 1
+  private async revokeSessionFamily(root: { id: string; user_id: string; family_id: string }, tx: Queryable): Promise<string[]> {
+    const revoked = IdRow.array().parse(
+      await tx`
+      UPDATE sessions SET revoked = true
+      WHERE user_id = ${root.user_id} AND family_id = ${root.family_id} AND revoked = false
+      RETURNING id
     `,
     );
-    const root = rows[0];
-    if (!root) return;
-    await this.sql`
-      WITH RECURSIVE chain AS (
-        SELECT id, successor_id FROM sessions WHERE id = ${root.id}
-        UNION ALL
-        SELECT s.id, s.successor_id FROM sessions s
-        INNER JOIN chain c ON s.id = c.successor_id
-        WHERE c.successor_id IS NOT NULL
-      )
-      UPDATE sessions SET revoked = true WHERE id IN (SELECT id FROM chain)
-    `;
-    await syncNavigatorSessionClosed(this.sql, root.id);
-    if (root.successor_id) await syncNavigatorSessionClosed(this.sql, root.successor_id);
+    return [...new Set([root.id, ...revoked.map((row) => row.id)])];
+  }
+
+  async logout(refreshToken: string): Promise<void> {
+    const hash = hashToken(refreshToken);
+    const closed = await transaction(this.sql, async (tx) => {
+      const rows = SessionFamilyRow.array().parse(
+        await tx`
+        SELECT id, user_id, family_id FROM sessions WHERE refresh_hash = ${hash} LIMIT 1 FOR UPDATE
+      `,
+      );
+      const root = rows[0];
+      if (!root) return [];
+      return this.revokeSessionFamily(root, tx);
+    });
+    for (const id of closed) {
+      await syncNavigatorSessionClosed(this.sql, id);
+    }
+  }
+
+  async logoutSession(userId: string, sessionId: string): Promise<void> {
+    const closed = await transaction(this.sql, async (tx) => {
+      const rows = SessionFamilyRow.array().parse(
+        await tx`
+        SELECT id, user_id, family_id FROM sessions WHERE id = ${sessionId} AND user_id = ${userId} LIMIT 1 FOR UPDATE
+      `,
+      );
+      const root = rows[0];
+      if (!root) return [];
+      return this.revokeSessionFamily(root, tx);
+    });
+    for (const id of closed) {
+      await syncNavigatorSessionClosed(this.sql, id);
+    }
   }
 
   async logoutAll(userId: string): Promise<number> {

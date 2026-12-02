@@ -3887,14 +3887,116 @@
       ],
       "catchall": "strict"
     },
+    { "t": "literal", "values": ["paymentCapture"] },
+    {
+      "t": "object",
+      "shape": [
+        ["paymentId", 484],
+        ["merchantId", 785],
+        ["assetId", 419],
+        ["amount", 276],
+        ["rail", 477],
+        ["railRef", 47]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 816],
+        ["input", 817],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["merchantFeeEarn"] },
+    {
+      "t": "object",
+      "shape": [
+        ["module", 290],
+        ["merchantId", 273],
+        ["paymentId", 296],
+        ["assetId", 419],
+        ["grossAmount", 276],
+        ["rate", 642]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 819],
+        ["input", 820],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["partnerFeeEarn"] },
+    {
+      "t": "object",
+      "shape": [
+        ["partnerId", 290],
+        ["module", 290],
+        ["paymentId", 296],
+        ["assetId", 419],
+        ["grossAmount", 276],
+        ["rate", 642]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 822],
+        ["input", 823],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["paymentRefund"] },
+    { "t": "enum", "values": ["clearing", "settled"] },
+    {
+      "t": "object",
+      "shape": [
+        ["refundId", 784],
+        ["paymentId", 484],
+        ["merchantId", 785],
+        ["merchantUserId", 273],
+        ["assetId", 419],
+        ["amount", 276],
+        ["rail", 477],
+        ["source", 826],
+        ["settledPot", 787]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 825],
+        ["input", 827],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["paymentRefundReverse"] },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 829],
+        ["input", 827],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
     {
       "t": "dunion",
       "disc": "recipe",
       "options": [
         693, 694, 775, 695, 696, 697, 698, 699, 700, 701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711, 712, 713, 714, 715, 716, 778,
-        780, 781, 782, 789, 792, 794, 796, 800, 804, 808, 810, 815, 717, 718, 719, 720, 721, 722, 723, 724, 725, 726, 727, 728, 729, 730,
-        731, 732, 733, 734, 735, 736, 737, 738, 739, 740, 741, 742, 743, 744, 745, 746, 747, 748, 749, 750, 751, 752, 753, 754, 755, 756,
-        757, 758, 759, 760, 761, 764, 767, 770
+        780, 781, 782, 789, 792, 794, 796, 800, 804, 808, 810, 815, 818, 821, 824, 828, 830, 717, 718, 719, 720, 721, 722, 723, 724, 725,
+        726, 727, 728, 729, 730, 731, 732, 733, 734, 735, 736, 737, 738, 739, 740, 741, 742, 743, 744, 745, 746, 747, 748, 749, 750, 751,
+        752, 753, 754, 755, 756, 757, 758, 759, 760, 761, 764, 767, 770
       ]
     }
   ],
@@ -3934,7 +4036,7 @@
     "transactionsExist": 259,
     "reconciliationEvaluations": 262,
     "restoreWatermark": 268,
-    "postRecipe": 816,
+    "postRecipe": 831,
     "controlRun": 490,
     "evaluationFeed": 514,
     "postRecipeReply": 438,

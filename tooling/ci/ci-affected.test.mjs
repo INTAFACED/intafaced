@@ -118,6 +118,8 @@ test('classify: a change that reaches Rust runs the Rust job, and Rust files alo
     { files: ['services/svc-x/src/main.rs'], expected: { full: false, affected: true, rust: true } },
     { files: ['.github/workflows/ci.yml'], expected: { full: true, affected: false, rust: true } },
     { files: ['package.json'], expected: { full: true, affected: false, rust: true } },
+    // rust-scope.mjs says which part tests which crate: a change to it is proven on the Rust jobs of its own head.
+    { files: ['tooling/ci/rust-scope.mjs'], expected: { full: true, affected: false, rust: true } },
     // A crate replaces the service of its name, and its tests read that service's recorded answers.
     { files: ['services/svc-tax/package.json'], expected: { full: false, affected: true, rust: true } },
     { files: ['services/svc-tax/src/a.ts'], expected: { full: false, affected: true, rust: true } },

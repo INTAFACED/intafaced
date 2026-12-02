@@ -566,19 +566,19 @@ export async function executeAdmittedOrder(svc: TradeServiceInternal, evidence: 
       UPDATE trade.orders SET status = 'hold_unknown', updated_at = now()
        WHERE id = ${orderId} AND status = 'pending'
     `;
-    const read = await svc.readHoldByKey(orderId);
-    if (read !== 'present') {
-      const wait = read === 'absent' ? await svc.holdUnknownWaitSeconds(orderId) : null;
+    const read = await svc.readHoldByKey({ id: orderId, userId });
+    if (read.status !== 'present') {
+      const wait = read.status === 'absent' ? await svc.holdUnknownWaitSeconds(orderId, read.readStartedAt) : null;
       svc.noteHoldUnknown({
         orderId,
         resolution: 'still_unknown',
         detail:
-          read === 'absent'
+          read.status === 'absent'
             ? `order.hold read absent with ${wait}s of in-flight wait left; row kept`
             : 'order.hold post outcome unknown and getTxByKey did not answer; row kept',
       });
       throw new TradeError(
-        read === 'absent'
+        read.status === 'absent'
           ? `order ${orderId} hold outcome is unknown; wait ${wait} seconds before treating an absent hold as dead`
           : `order ${orderId} hold outcome is unknown; the order is kept for recovery`,
         'trade.hold_unknown',

@@ -12,13 +12,19 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { orderHoldIdempotencyKey } from './hold-outcome.js';
+import { holdIdempotencyKeyOf, HOUSE_BUYBACK_USER_UUID } from './buyback-order.js';
 
 describe('order hold unknown outcome', () => {
-  it('reads the same idempotency key orderHold posts', () => {
+  it('reads the same idempotency key orderHold and buybackOrderHold post', () => {
     const orderId = '11111111-1111-4111-8111-111111111111';
     expect(orderHoldIdempotencyKey(orderId)).toBe(`order.hold:${orderId}`);
     expect(recipes.orderHold({ orderId, userId: orderId, assetId: 'USDT', amount: 1n }).idempotencyKey).toBe(
       orderHoldIdempotencyKey(orderId),
+    );
+    expect(holdIdempotencyKeyOf({ id: orderId, userId: orderId })).toBe(`order.hold:${orderId}`);
+    expect(holdIdempotencyKeyOf({ id: orderId, userId: HOUSE_BUYBACK_USER_UUID })).toBe(`order.hold.buyback:${orderId}`);
+    expect(recipes.buybackOrderHold({ orderId, quoteAsset: 'USDT', amount: 1n }).idempotencyKey).toBe(
+      holdIdempotencyKeyOf({ id: orderId, userId: HOUSE_BUYBACK_USER_UUID }),
     );
   });
 

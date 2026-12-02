@@ -4,7 +4,8 @@
  * Moved out of `payment-service.ts` as it was (owner decision 2026-10-23): `PayService` keeps one method per
  * function here, which passes itself as `svc`.
  */
-import { postPayLedger } from '../ledger-receipt.js';
+import { postPayRecipe } from '../ledger-receipt.js';
+import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 import { FRESH } from '../seams/guards.js';
 import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
@@ -14,7 +15,6 @@ import {
   merchantClearing,
   merchantProceeds,
   railBoundary,
-  recipes,
   userAvailable,
   type Amount,
   type LedgerTx,
@@ -23,7 +23,7 @@ import { classifySettlementTx, readSettlementBook, settlementIdempotencyKey } fr
 import { type RailResult } from '../rails/rail-adapter.js';
 import { assertRailMayMoveValue } from '../rails/posture.js';
 import { withMoneySpan, withRailSpan } from '../tracing.js';
-import type { PayServiceInternal, PaymentView } from '../payment-service.js';
+import type { PayServiceDoorInternal, PaymentView } from '../payment-service.js';
 import {
   PayError,
   appendEvent,
@@ -66,7 +66,7 @@ import {
  * hope" is how one refund becomes two.
  */
 export async function refund(
-  svc: PayServiceInternal,
+  svc: PayServiceDoorInternal,
   paymentId: string,
   amount: Amount,
   options: { refundId?: string; keyEnv?: 'sandbox' } = {},
@@ -77,7 +77,7 @@ export async function refund(
 }
 
 export async function refundInner(
-  svc: PayServiceInternal,
+  svc: PayServiceDoorInternal,
   paymentId: string,
   amount: Amount,
   options: { refundId?: string; keyEnv?: 'sandbox' },
@@ -313,23 +313,27 @@ export async function refundInner(
       const merchant = await svc.getMerchant(row.merchant_id);
       let source = row.status === 'settled' ? ('settled' as const) : ('clearing' as const);
       let settledPot: 'proceeds' | 'user' = source === 'settled' ? await svc.settledPotForPayment(tx, row.id, merchant.userId) : 'proceeds';
-      const refundRequest = (from: 'clearing' | 'settled', pot: 'proceeds' | 'user') =>
-        recipes.paymentRefund({
+      const refundCall = (from: 'clearing' | 'settled', pot: 'proceeds' | 'user') => ({
+        recipe: 'paymentRefund' as const,
+        input: {
           refundId,
           paymentId: row.id,
           merchantId: row.merchant_id,
           merchantUserId: merchant.userId,
           assetId: row.currency,
-          amount,
+          amount: formatAmount(amount),
           rail: row.rail_adapter,
           source: from,
           ...(from === 'settled' && pot === 'user' ? { settledPot: 'user' as const } : {}),
-        });
+        },
+      });
 
       let posted: LedgerTx;
-      svc.refuseSandboxLive(options.keyEnv === 'sandbox' || (await svc.paymentIsSandbox(tx, row.id)), refundRequest(source, settledPot));
+      const call = refundCall(source, settledPot);
+      const expectedRequest = postRecipeRequest(call).request;
+      svc.refuseSandboxLive(options.keyEnv === 'sandbox' || (await svc.paymentIsSandbox(tx, row.id)), expectedRequest);
       try {
-        posted = await postPayLedger(svc.ledger, refundRequest(source, settledPot));
+        posted = await postPayRecipe(svc.ledger, call);
       } catch (error) {
         // `source` is derived from the payment's CURRENT status, but the ledger key
         // `payment.refund:<paymentId>:<refundId>` does not contain it and it decides which account is debited. If an
@@ -339,7 +343,7 @@ export async function refundInner(
         // would fail, while a new refundId would debit the merchant twice. Recover only that case: the booked
         // transaction is read back, checked leg by leg, and its own source is adopted.
         const recovered = await svc.recoverBookedRefund(error, {
-          key: refundRequest(source, settledPot).idempotencyKey,
+          key: expectedRequest.idempotencyKey,
           paymentId: row.id,
           refundId,
           merchantId: row.merchant_id,
@@ -412,23 +416,26 @@ export async function refundInner(
       if (decided[0]) return { ok: decided[0].event === 'refunded', view: await svc.view(tx, row) };
       await appendEvent(tx, row.id, 'rail.refund', { ...railPayload(result), refundId: prepared.refundId });
 
-      const refundInput = {
-        refundId: prepared.refundId,
-        paymentId: row.id,
-        merchantId: row.merchant_id,
-        merchantUserId: prepared.merchant.userId,
-        assetId: row.currency,
-        amount,
-        rail: row.rail_adapter,
-        source: prepared.source,
-        ...(prepared.source === 'settled' && prepared.settledPot === 'user' ? { settledPot: 'user' as const } : {}),
+      const reverseCall = {
+        recipe: 'paymentRefundReverse' as const,
+        input: {
+          refundId: prepared.refundId,
+          paymentId: row.id,
+          merchantId: row.merchant_id,
+          merchantUserId: prepared.merchant.userId,
+          assetId: row.currency,
+          amount: formatAmount(amount),
+          rail: row.rail_adapter,
+          source: prepared.source,
+          ...(prepared.source === 'settled' && prepared.settledPot === 'user' ? { settledPot: 'user' as const } : {}),
+        },
       };
 
       if (!result.ok) {
         // Put the merchant's money back. Its own business key, so a retry of
         // the reversal finds the reversal rather than the refund.
-        svc.refuseSandboxLive(await svc.paymentIsSandbox(tx, row.id), recipes.paymentRefundReverse(refundInput));
-        await postPayLedger(svc.ledger, recipes.paymentRefundReverse(refundInput));
+        svc.refuseSandboxLive(await svc.paymentIsSandbox(tx, row.id), postRecipeRequest(reverseCall).request);
+        await postPayRecipe(svc.ledger, reverseCall);
         await appendEvent(tx, row.id, 'refund.reversed', {
           refundId: prepared.refundId,
           amount: formatAmount(amount),
@@ -491,7 +498,7 @@ export async function refundInner(
  * No settled event, or a post that is neither legacy nor proceeds, refuses.
  */
 export async function settledPotForPayment(
-  svc: PayServiceInternal,
+  svc: PayServiceDoorInternal,
   sql: Queryable,
   paymentId: string,
   merchantUserId: string,
@@ -535,7 +542,7 @@ export async function settledPotForPayment(
  * the settled leg (if any) is proceeds.
  */
 export async function chargebackSettledPot(
-  svc: PayServiceInternal,
+  svc: PayServiceDoorInternal,
   paymentId: string,
   merchantUserId: string,
 ): Promise<'proceeds' | 'user'> {
@@ -558,7 +565,7 @@ export async function chargebackSettledPot(
  * dispute from a closed one. Only an open or contested case (or a disputed payment with no case row
  * yet) can still hand money back.
  */
-export async function hasUnresolvedDispute(svc: PayServiceInternal, sql: Sql, merchantId: string, assetId: string): Promise<boolean> {
+export async function hasUnresolvedDispute(svc: PayServiceDoorInternal, sql: Sql, merchantId: string, assetId: string): Promise<boolean> {
   const disputed = await sql<Array<{ id: string }>>`
     SELECT id FROM pay.payments
      WHERE merchant_id = ${merchantId}::uuid AND currency = ${assetId} AND status = 'disputed'
@@ -571,7 +578,7 @@ export async function hasUnresolvedDispute(svc: PayServiceInternal, sql: Sql, me
 }
 
 export async function recognisedPayoutBook(
-  svc: PayServiceInternal,
+  svc: PayServiceDoorInternal,
   input: {
     settlementId: string;
     merchantId: string;
@@ -607,7 +614,7 @@ export async function recognisedPayoutBook(
  * Anything else, including nothing booked, returns null so the caller rethrows the original error.
  */
 export async function recoverBookedRefund(
-  svc: PayServiceInternal,
+  svc: PayServiceDoorInternal,
   error: unknown,
   input: {
     key: string;

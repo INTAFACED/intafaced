@@ -19,10 +19,10 @@
  *       the same two-person door `verify` uses), and an invited account holding full gets GRANT once, through
  *       `local-test-stack.mjs fund` (the real ledger, what the stack's own exchange trades from), at most
  *       MAX_FUNDED_PER_PERSON accounts per person (the agents' own invite, agentsInvite, past it). The same GRANT is kept in that person's TEST partner account
- *       (`testPartner.set({ custody: 'off' })`, `testPartner.fund`), where the launch model holds a person's money and
- *       which Home and Money read (#10632): on every pass, once per account and fund id, so a restart of svc-bank (which
- *       empties the TEST partner) puts it back. It is made as that person on their own live session; an account not
- *       signed in waits for the next pass. On a stack whose svc-ledger runs custody off, as the beta's does and launch will
+ *       through svc-bank's signed loopback tool door (`/test-partner/set`, `/test-partner/fund`, #12422), where the
+ *       launch model holds a person's money and which Home and Money read (#10632): on every pass, once per account and
+ *       fund id, so a restart of svc-bank (which empties the TEST partner) puts it back whether or not the person is
+ *       signed in (#12441). On a stack whose svc-ledger runs custody off, as the beta's does and launch will
  *       (#11019), the ledger holds no tester's money: the grant posts nothing there (`local:fund` to a person refuses then)
  *       and is kept only at the TEST partner. An invited account holding full that has made its own embedded wallet gets
  *       TEST USDC on Hyperliquid's TEST network in that wallet, once (beta-testnet.mjs, #10842). Prints one line per
@@ -77,14 +77,14 @@ export const grantRef = (userId) => `beta-invite-${userId}`;
 export const PARTNER_FUND_ID = 'beta-invite:v1';
 
 /**
- * The granted accounts whose GRANT is kept at the TEST partner on this pass: an account granted to a token still
- * recorded, with a live session (`sessions` Map userId -> sessionId). Returns [{ userId, sessionId, first }], `first`
- * when the partner has never been funded for it (so the pass prints a line only then).
+ * The granted accounts whose GRANT is kept at the TEST partner on this pass: every account granted to a token still
+ * recorded, signed in or not (the stack's tool door needs no person session, #12441). Returns [{ userId, first }],
+ * `first` when the partner has never been funded for it (so the pass prints a line only then).
  */
-export function planPartner({ granted, tokens, sessions }) {
+export function planPartner({ granted, tokens }) {
   return Object.entries(granted)
-    .filter(([userId, g]) => tokens.has(g.token) && sessions.has(userId))
-    .map(([userId, g]) => ({ userId, sessionId: sessions.get(userId), first: !g.partnerAt }));
+    .filter(([, g]) => tokens.has(g.token))
+    .map(([userId, g]) => ({ userId, first: !g.partnerAt }));
 }
 
 /**
@@ -298,7 +298,7 @@ async function pass({ root, checkout }) {
     markChanged(files.changed, f.token);
     console.log(`invited ${f.email}: ${GRANT.amount} TEST ${GRANT.asset} added through the ledger (ref ${grantRef(f.userId)})`);
   }
-  await keepAtPartner({ gates, secrets, tokens, files });
+  await keepAtPartner({ gates, tokens, files });
   await sendOnTestnet({ gates, secrets, tokens, files, checkout });
 }
 
@@ -378,16 +378,16 @@ function partnerToolDoor(ctx) {
 }
 
 /** Keeps each granted account's GRANT in its own TEST partner account (planPartner), through the stack's own tool door. */
-async function keepAtPartner({ gates, secrets, tokens, files }) {
+export async function keepAtPartner({ gates, tokens, files, door = partnerToolDoor, log = (l) => console.log(l) }) {
   const granted = readJson(files.granted, {});
-  const plan = planPartner({ granted, tokens, sessions: gates.liveSessions(secrets, Object.keys(granted)) });
+  const plan = planPartner({ granted, tokens });
   if (plan.length === 0) return;
   const ctx = await gates.makeContext({ log: () => {} });
-  const call = partnerToolDoor(ctx);
+  const call = door(ctx);
   for (const p of plan) {
     const why = await keepGrantAtPartner(call, p.userId);
     if (why) {
-      console.log(`invited ${p.userId}: TEST funds NOT kept at the TEST partner: ${why}`);
+      log(`invited ${p.userId}: TEST funds NOT kept at the TEST partner: ${why}`);
       continue;
     }
     if (!p.first) continue;
@@ -395,7 +395,7 @@ async function keepAtPartner({ gates, secrets, tokens, files }) {
     now[p.userId] = { ...now[p.userId], partnerAt: new Date().toISOString() };
     writePrivate(files.granted, now);
     markChanged(files.changed, granted[p.userId]?.token);
-    console.log(`invited ${p.userId}: ${GRANT.amount} TEST ${GRANT.asset} kept in their TEST partner account (fund ${PARTNER_FUND_ID})`);
+    log(`invited ${p.userId}: ${GRANT.amount} TEST ${GRANT.asset} kept in their TEST partner account (fund ${PARTNER_FUND_ID})`);
   }
 }
 

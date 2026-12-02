@@ -1945,7 +1945,18 @@ export function createIdentityRouter(
         IDENTITY_AUTH_LOGOUT,
         async ({ input, ctx }) => {
           const token = input?.refreshToken ?? ctx.refreshCookie?.presented ?? '';
+          const delegated = Boolean(ctx.principal && (ctx.service || ctx.principal.kid || ctx.principal.sub_account));
+          if (delegated && !token) {
+            throw new TRPCError({
+              code: 'FORBIDDEN',
+              message: 'Sign in yourself; an API key, a sub-account or a service cannot do this',
+              cause: Object.assign(new Error('auth.person_session_required'), { code: 'auth.person_session_required' }),
+            });
+          }
           if (token) await auth.logout(token);
+          if (ctx.principal && !delegated) {
+            await auth.logoutSession(ctx.principal.userId, ctx.principal.sid);
+          }
           ctx.refreshCookie?.clear();
           return { ok: true as const };
         },
