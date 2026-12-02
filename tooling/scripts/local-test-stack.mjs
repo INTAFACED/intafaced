@@ -2381,6 +2381,18 @@ export async function bannerSiteReady(name, rec, url, port, io = {}) {
   return false;
 }
 
+/** The environment the Customer static server runs with (exported for static host checks). */
+export function customerSiteEnv(env = process.env) {
+  const origin = publicOrigin(env);
+  return {
+    ...baseEnv(),
+    CUSTOMER_WS_URL: customerWsUpstream(),
+    ...(origin ? { LOCAL_STACK_PUBLIC_ORIGIN: origin } : {}),
+    // The page's connect-src names the test network's read endpoint when the venue is the live one (customerSecurityHeaders).
+    ...(env.LOCAL_STACK_USER_VENUE ? { LOCAL_STACK_USER_VENUE: env.LOCAL_STACK_USER_VENUE } : {}),
+  };
+}
+
 export async function startCustomer({ stop = stopForNewBuild, ready = bannerSiteReady } = {}) {
   const build = currentBuild('customerBuild');
   await stop('customer', readProcs().customer, build, PORTS.customer);
@@ -2388,63 +2400,62 @@ export async function startCustomer({ stop = stopForNewBuild, ready = bannerSite
   const url = `${CUSTOMER_ORIGIN}/`;
   if (await ready('customer', procs.customer, url, PORTS.customer)) return;
   if (await portOpen(PORTS.customer)) portTaken(PORTS.customer, 'customer');
-  const env = {
-    ...baseEnv(),
-    CUSTOMER_WS_URL: customerWsUpstream(),
-    ...(publicOrigin() ? { LOCAL_STACK_PUBLIC_ORIGIN: publicOrigin() } : {}),
-    // The page's connect-src names the test network's read endpoint when the venue is the live one (customerSecurityHeaders).
-    ...(process.env.LOCAL_STACK_USER_VENUE ? { LOCAL_STACK_USER_VENUE: process.env.LOCAL_STACK_USER_VENUE } : {}),
-  };
-  const pid = startProc('customer', [process.execPath, SCRIPT, '__serve-customer'], env, REPO, { build });
+  const pid = startProc('customer', [process.execPath, SCRIPT, '__serve-customer'], customerSiteEnv(), REPO, { build });
   await waitHealthy('customer', url, pid, 20_000);
 }
 
 /** The LOCAL TEST video store (local-video-store.mjs): signed, expiring reads of the TEST video Academy plays. */
-async function startVideoStore(secrets) {
+export async function startVideoStore(secrets, { stop = stopForNewBuild } = {}) {
+  const build = currentBuild('backendBuild');
+  await stop('video-store', readProcs()['video-store'], build, PORTS['video-store']);
   const procs = readProcs();
   const url = `${urlOf('video-store')}/health`;
   if (ownedAlive(procs['video-store']) && (await httpGet(url, 2000)).status === 200) return;
   if (await portOpen(PORTS['video-store'])) portTaken(PORTS['video-store'], 'video-store');
   const env = { ...baseEnv(), LOCAL_VIDEO_STORE_SECRET: secrets.academyVideoStore };
-  const pid = startProc('video-store', [process.execPath, SCRIPT, '__serve-video-store'], env, REPO);
+  const pid = startProc('video-store', [process.execPath, SCRIPT, '__serve-video-store'], env, REPO, { build });
   await waitHealthy('video-store', url, pid, 20_000);
 }
 
 /** The LOCAL TEST rail statements (local-test-rail-statements.mjs): each rail stand-in's own records, for svc-ledger. */
-async function startRailStatements() {
+export async function startRailStatements({ stop = stopForNewBuild } = {}) {
+  const build = currentBuild('backendBuild');
+  await stop('rail-statements', readProcs()['rail-statements'], build, PORTS['rail-statements']);
   const procs = readProcs();
   const url = `${urlOf('rail-statements')}/health`;
   if (ownedAlive(procs['rail-statements']) && (await httpGet(url, 2000)).status === 200) return;
   if (await portOpen(PORTS['rail-statements'])) portTaken(PORTS['rail-statements'], 'rail-statements');
-  const pid = startProc('rail-statements', [process.execPath, SCRIPT, '__serve-rail-statements'], baseEnv(), REPO);
+  const pid = startProc('rail-statements', [process.execPath, SCRIPT, '__serve-rail-statements'], baseEnv(), REPO, { build });
   await waitHealthy('rail-statements', url, pid, 20_000);
+}
+
+/** The environment the TEST embedded-wallet provider runs with (exported for static host checks). */
+export function testWalletProviderEnv(env = process.env) {
+  const origin = publicOrigin(env);
+  return {
+    ...baseEnv(),
+    APP_ENV: 'dev',
+    ...(origin ? { LOCAL_STACK_PUBLIC_ORIGIN: origin } : {}),
+    // The venue's network's node on the live test network, so the wallet reads its holdings there (#11353); else none.
+    TEST_WALLET_PROVIDER_RPC_URLS: walletProviderNodes(userVenueKind(env.LOCAL_STACK_USER_VENUE) ?? '', env),
+  };
 }
 
 /**
  * The LOCAL TEST embedded-wallet provider (local-test-wallet-provider.mjs, J-wallet-22). Every wallet it makes is TEST,
  * its keys live only in it and its own state file (test-wallet-provider.json, mode 0600), and passkey assertions are accepted only from the Customer app's own origins.
  */
-async function startTestWalletProvider() {
+export async function startTestWalletProvider({ stop = stopForNewBuild } = {}) {
   // It serves the package code it loaded, so a new build restarts it, as a service's does (stopForNewBuild).
   const build = currentBuild('backendBuild');
-  await stopForNewBuild('test-wallet-provider', readProcs()['test-wallet-provider'], build, PORTS['test-wallet-provider']);
+  await stop('test-wallet-provider', readProcs()['test-wallet-provider'], build, PORTS['test-wallet-provider']);
   const procs = readProcs();
   const url = `${urlOf('test-wallet-provider')}/health`;
   if (ownedAlive(procs['test-wallet-provider']) && (await httpGet(url, 2000)).status === 200) return;
   if (await portOpen(PORTS['test-wallet-provider'])) portTaken(PORTS['test-wallet-provider'], 'test-wallet-provider');
-  const pid = startProc(
-    'test-wallet-provider',
-    [process.execPath, SCRIPT, '__serve-test-wallet-provider'],
-    {
-      ...baseEnv(),
-      APP_ENV: 'dev',
-      ...(publicOrigin() ? { LOCAL_STACK_PUBLIC_ORIGIN: publicOrigin() } : {}),
-      // The venue's network's node on the live test network, so the wallet reads its holdings there (#11353); else none.
-      TEST_WALLET_PROVIDER_RPC_URLS: walletProviderNodes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE) ?? '', process.env),
-    },
-    REPO,
-    { build },
-  );
+  const pid = startProc('test-wallet-provider', [process.execPath, SCRIPT, '__serve-test-wallet-provider'], testWalletProviderEnv(), REPO, {
+    build,
+  });
   await waitHealthy('test-wallet-provider', url, pid, 20_000);
 }
 
@@ -2460,12 +2471,30 @@ export function userVenueOn(env = process.env) {
   }
 }
 
+/** The environment the TEST venue server runs with (exported for static host checks). */
+export function testVenueEnv({ kind, hl, venueId, chain, env = process.env }) {
+  return {
+    ...baseEnv(),
+    APP_ENV: 'dev',
+    TEST_VENUE_ID: venueId,
+    TEST_VENUE_CHAIN_ID: String(testVenueChainId(env.TEST_VENUE_CHAIN_ID)),
+    TEST_VENUE_RPC_URL: chain?.usdToken ? `http://${HOST}:${CHAIN_PORTS.anvil}` : '',
+    TEST_VENUE_DEPOSIT_TOKEN: chain?.usdToken ?? '',
+    // Which venue the first one is: the simulator, or the Hyperliquid test network recorded or live (#10203).
+    TEST_VENUE_KIND: kind,
+    // The Hyperliquid recording and the address it is for; blank: none. Never a key.
+    LOCAL_STACK_HL_RECORDING: hl.recording ?? '',
+    LOCAL_STACK_HL_TRADER: hl.trader ?? '',
+    [LIVE_TEST_NETWORK_SWITCH]: env[LIVE_TEST_NETWORK_SWITCH] ?? '',
+  };
+}
+
 /** The LOCAL TEST venue simulator (local-test-venue.mjs), for svc-trade's user-venue door. TEST figures only. */
-async function startTestVenue(name = 'test-venue') {
+export async function startTestVenue(name = 'test-venue', { stop = stopForNewBuild } = {}) {
   // A venue serves the adapter code it loaded (packages/venue-hyperliquid among it), so a new build restarts it, as a
   // service's does: a long-lived beta otherwise kept a venue from before a fix while reporting the newer commit.
   const build = currentBuild('backendBuild');
-  await stopForNewBuild(name, readProcs()[name], build, PORTS[name]);
+  await stop(name, readProcs()[name], build, PORTS[name]);
   const procs = readProcs();
   const url = `${urlOf(name)}/health`;
   // Which venue and source this start wants: a running one that answers for another (the simulator where
@@ -2501,20 +2530,7 @@ async function startTestVenue(name = 'test-venue') {
   } catch (err) {
     fail(`LOCAL_STACK_${err.message}`, 2);
   }
-  const env = {
-    ...baseEnv(),
-    APP_ENV: 'dev',
-    TEST_VENUE_ID: venueId,
-    TEST_VENUE_CHAIN_ID: String(testVenueChainId(process.env.TEST_VENUE_CHAIN_ID)),
-    TEST_VENUE_RPC_URL: chain?.usdToken ? `http://${HOST}:${CHAIN_PORTS.anvil}` : '',
-    TEST_VENUE_DEPOSIT_TOKEN: chain?.usdToken ?? '',
-    // Which venue the first one is: the simulator, or the Hyperliquid test network recorded or live (#10203).
-    TEST_VENUE_KIND: kind,
-    // The Hyperliquid recording and the address it is for; blank: none. Never a key.
-    LOCAL_STACK_HL_RECORDING: hl.recording ?? '',
-    LOCAL_STACK_HL_TRADER: hl.trader ?? '',
-    [LIVE_TEST_NETWORK_SWITCH]: process.env[LIVE_TEST_NETWORK_SWITCH] ?? '',
-  };
+  const env = testVenueEnv({ kind, hl, venueId, chain });
   const cmd = name === 'test-venue' ? '__serve-test-venue' : '__serve-test-venue-b';
   const pid = startProc(name, [process.execPath, SCRIPT, cmd], env, REPO, { build });
   await waitHealthy(name, url, pid, 20_000);
@@ -2564,14 +2580,16 @@ function writeApexStandIn() {
   );
 }
 
-export async function startApex({ ready = bannerSiteReady } = {}) {
+export async function startApex({ stop = stopForNewBuild, ready = bannerSiteReady } = {}) {
+  const build = currentBuild('customerBuild');
+  await stop('apex', readProcs().apex, build, PORTS.apex);
   const procs = readProcs();
   const url = `${APEX_ORIGIN}/`;
   const serving = await ready('apex', procs.apex, url, PORTS.apex);
   writeApexStandIn();
   if (serving) return;
   if (await portOpen(PORTS.apex)) portTaken(PORTS.apex, 'apex');
-  const pid = startProc('apex', [process.execPath, SCRIPT, '__serve-apex'], baseEnv(), REPO);
+  const pid = startProc('apex', [process.execPath, SCRIPT, '__serve-apex'], baseEnv(), REPO, { build });
   await waitHealthy('apex', url, pid, 20_000);
 }
 
@@ -2651,7 +2669,9 @@ async function teamTlsAnswers(cert, timeoutMs = 2000) {
  * A machine whose openssl cannot make the certificate starts without it: the link's address then does not answer, and
  * the start says why, instead of failing the whole stack over a TEST convenience.
  */
-async function startTeamTls() {
+export async function startTeamTls({ stop = stopForNewBuild } = {}) {
+  const build = currentBuild('adminBuild');
+  await stop('team-tls', readProcs()['team-tls'], build, PORTS['team-tls']);
   const procs = readProcs();
   let cert;
   try {
@@ -2663,7 +2683,7 @@ async function startTeamTls() {
   if (ownedAlive(procs['team-tls']) && (await teamTlsAnswers(cert))) return;
   if (ownedAlive(procs['team-tls'])) await stopProc('team-tls', procs['team-tls']);
   if (await portOpen(PORTS['team-tls'])) portTaken(PORTS['team-tls'], 'team-tls');
-  const pid = startProc('team-tls', [process.execPath, SCRIPT, '__serve-team-tls'], baseEnv(), REPO);
+  const pid = startProc('team-tls', [process.execPath, SCRIPT, '__serve-team-tls'], baseEnv(), REPO, { build });
   const t0 = Date.now();
   while (Date.now() - t0 < 20_000) {
     if (!psCommand(pid)) fail(`team-tls exited during start. Log ${path.join(P.logs, 'team-tls.log')}`);
