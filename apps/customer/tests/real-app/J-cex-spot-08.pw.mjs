@@ -354,8 +354,10 @@ test(`${J} #1 places a stop-limit with a trigger and a limit: the trigger is sto
     // 200, not 201: svc-trade stores nothing for a stop the venue holds, it only prepares the person's own order to sign.
     expect(answer.status(), await answer.text()).toBe(200);
     expect(await answer.json()).toMatchObject({ restsOn: 'venue' });
-    // The person's own order: their wallet signs the prepared order once (no review sheet: svc-trade prepared it), and the
-    // venue takes it.
+    // The person's own order: their wallet signs it once, after the review sheet (it opens once svc-trade has prepared
+    // the order), and the venue takes it.
+    await expect(page.getByRole('dialog', { name: 'Check before you sign' })).toBeVisible({ timeout: 45_000 });
+    await continueInWallet(page);
     await expect(panel(page).getByTestId('spot-conditional-outcome')).toHaveText('Rests on the venue as its trigger order.', {
       timeout: 15_000,
     });
