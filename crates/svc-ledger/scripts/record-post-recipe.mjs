@@ -39,8 +39,9 @@
 // - `tests/fixtures/post-recipe-trade-5.golden.jsonl`: the same for the fee charge in both modes (`TRADE_RECIPES_5`:
 //   svc-agents' usage charge in the asset, svc-trade's spot fee in the token), recorded for both and for a caller with
 //   no grant for it; it holds the frozen `feeCharge` bodies too.
-// - `tests/fixtures/post-recipe-pay.golden.jsonl`: the same for svc-pay's ramps and chargebacks (`PAY_RECIPES`: a deposit
-//   the chain took back, a chargeback's debit, the fund's cover, a won representment and the fund's repayment), and svc-pay's deposits and withdrawals with the quoted network fee on the recipes svc-bank's recording holds,
+// - `tests/fixtures/post-recipe-pay.golden.jsonl`: the same for svc-pay's ramps, chargebacks and FX conversions (`PAY_RECIPES`:
+//   a deposit the chain took back, a chargeback's debit, the fund's cover, a won representment, the fund's repayment, and
+//   FX conversion holds, releases, fills, reversals and late fills), and svc-pay's deposits and withdrawals with the quoted network fee on the recipes svc-bank's recording holds,
 //   recorded for svc-pay and for callers with no grant for them.
 //
 // The door is `handleS2sPostRecipe` as the deleted service ran it up to `ledger.post` (read it in git history:
@@ -230,8 +231,19 @@ const TRADE_RECIPES_3 = ['buybackOrderHold', 'buybackOrderHoldRelease'];
 // svc-trade's spot fills, recorded below in a file of its own.
 const TRADE_RECIPES_4 = ['tradeFill', 'tradeFillMakerRebate', 'buybackTakerFill'];
 const TRADE_RECIPES_5 = ['feeCharge'];
-// svc-pay's ramps and chargebacks, recorded below. Its deposit and withdrawals are svc-bank's recipes, held there by name.
-const PAY_RECIPES = ['depositReverse', 'chargebackOpen', 'chargebackShortfall', 'chargebackWon', 'chargebackShortfallRecovered'];
+// svc-pay's ramps, chargebacks and FX conversions, recorded below. Its deposit and withdrawals are svc-bank's recipes, held there by name.
+const PAY_RECIPES = [
+  'depositReverse',
+  'chargebackOpen',
+  'chargebackShortfall',
+  'chargebackWon',
+  'chargebackShortfallRecovered',
+  'fxConversionHold',
+  'fxConversionRelease',
+  'fxConversion',
+  'fxConversionReverse',
+  'fxConversionLateFill',
+];
 // A frozen body that names one of svc-bank's recipes (the deleted service did not post `deposit`) is held by svc-bank's
 // recording instead: the frozen answer was the door before it took the recipe.
 const SUPERSEDED = [];
@@ -1991,6 +2003,98 @@ for (const recipe of ['chargebackShortfall', 'chargebackShortfallRecovered']) {
   PAY_BODIES.push({ recipe, input: { ...PAY_SHORTFALL, amount: MAX } }, { recipe, input: PAY_CHARGEBACK });
   fuzz(PAY_BODIES, recipe, PAY_SHORTFALL);
 }
+
+// svc-pay's FX conversions (`services/svc-pay/src/conversion/service.ts`): clearing holds, releases (with or without
+// sequence), booked fills, under-minimum reversals onto house inventory, and late fills (merchant or inventory funded).
+const CONVERSION_ID_SAMPLE = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+const PAY_FX_HOLD = {
+  conversionId: CONVERSION_ID_SAMPLE,
+  merchantId: MERCHANT,
+  fromAsset: 'USD',
+  amount: '100',
+};
+const PAY_FX_FILL = {
+  conversionId: CONVERSION_ID_SAMPLE,
+  merchantId: MERCHANT,
+  merchantUserId: USER,
+  venueId: 'binance-spot',
+  fromAsset: 'USD',
+  toAsset: 'USDT',
+  fromAmount: '100',
+  toAmount: '99.5',
+  feeAmount: '0.3',
+  spreadAmount: '0.2',
+};
+const PAY_FX_LATE = {
+  ...PAY_FX_FILL,
+  auditId: 'audit-late-1',
+  funding: 'merchant',
+};
+const FX_CONVERSION_IDS = ['c', 'c'.repeat(117), 'c'.repeat(118), 'a b', ' c', '', 7, null];
+const FX_MERCHANT_IDS = ['m', 'm'.repeat(114), 'm'.repeat(115), 'a:b', 'a:', 'a b', '', 7, null];
+const FX_VENUES = ['binance-spot', 'BINANCE', 'v'.repeat(122), 'v'.repeat(123), 'a:b', 'a:', 'a b', '', 7, null];
+const FX_AUDIT_IDS = ['a', 'a'.repeat(180), 'a'.repeat(181), 'a b', ' a', '', 7, null];
+FIELDS.fxConversionHold = {
+  conversionId: FX_CONVERSION_IDS,
+  merchantId: FX_MERCHANT_IDS,
+  fromAsset: ASSETS,
+  amount: SOME_AMOUNTS,
+};
+FIELDS.fxConversionRelease = {
+  ...FIELDS.fxConversionHold,
+  sequence: [0, 1, 2_147_483_647, 2_147_483_648, -1, 1.5, '0', null],
+};
+FIELDS.fxConversion = {
+  conversionId: FX_CONVERSION_IDS,
+  merchantId: FX_MERCHANT_IDS,
+  merchantUserId: SOME_IDS,
+  venueId: FX_VENUES,
+  fromAsset: ASSETS,
+  toAsset: ASSETS,
+  fromAmount: SOME_AMOUNTS,
+  toAmount: SOME_AMOUNTS,
+  feeAmount: SOME_AMOUNTS,
+  spreadAmount: SOME_AMOUNTS,
+};
+FIELDS.fxConversionReverse = FIELDS.fxConversion;
+FIELDS.fxConversionLateFill = {
+  ...FIELDS.fxConversion,
+  auditId: FX_AUDIT_IDS,
+  funding: ['merchant', 'inventory', 'house', '', null],
+};
+PAY_BODIES.push(
+  { recipe: 'fxConversionHold', input: { ...PAY_FX_HOLD, amount: MAX } },
+  { recipe: 'fxConversionHold', input: { ...PAY_FX_HOLD, sequence: 0 } },
+  { recipe: 'fxConversionRelease', input: { ...PAY_FX_HOLD, amount: MAX } },
+  { recipe: 'fxConversionRelease', input: { ...PAY_FX_HOLD, sequence: 0 } },
+  { recipe: 'fxConversionRelease', input: { ...PAY_FX_HOLD, sequence: 1 } },
+);
+fuzz(PAY_BODIES, 'fxConversionHold', PAY_FX_HOLD);
+fuzz(PAY_BODIES, 'fxConversionRelease', PAY_FX_HOLD);
+for (const recipe of ['fxConversion', 'fxConversionReverse']) {
+  PAY_BODIES.push(
+    // Zero fee, zero spread, both zero, same assets, and grossTo overflow.
+    { recipe, input: { ...PAY_FX_FILL, feeAmount: '0' } },
+    { recipe, input: { ...PAY_FX_FILL, spreadAmount: '0' } },
+    { recipe, input: { ...PAY_FX_FILL, feeAmount: '0', spreadAmount: '0' } },
+    { recipe, input: { ...PAY_FX_FILL, toAsset: 'USD' } },
+    { recipe, input: { ...PAY_FX_FILL, toAmount: MAX, feeAmount: '0.000000000000000001', spreadAmount: '0' } },
+    { recipe, input: { ...PAY_FX_FILL, toAmount: `${'9'.repeat(19)}`, feeAmount: `${'9'.repeat(19)}`, spreadAmount: '1' } },
+    { recipe, input: PAY_FX_HOLD },
+  );
+  fuzz(PAY_BODIES, recipe, PAY_FX_FILL);
+}
+PAY_BODIES.push(
+  { recipe: 'fxConversionLateFill', input: { ...PAY_FX_LATE, funding: 'inventory' } },
+  { recipe: 'fxConversionLateFill', input: { ...PAY_FX_LATE, feeAmount: '0' } },
+  { recipe: 'fxConversionLateFill', input: { ...PAY_FX_LATE, spreadAmount: '0' } },
+  { recipe: 'fxConversionLateFill', input: { ...PAY_FX_LATE, feeAmount: '0', spreadAmount: '0' } },
+  { recipe: 'fxConversionLateFill', input: { ...PAY_FX_LATE, funding: 'inventory', feeAmount: '0', spreadAmount: '0' } },
+  { recipe: 'fxConversionLateFill', input: { ...PAY_FX_LATE, toAsset: 'USD' } },
+  { recipe: 'fxConversionLateFill', input: { ...PAY_FX_LATE, toAmount: MAX, feeAmount: '0', spreadAmount: '0.000000000000000001' } },
+  { recipe: 'fxConversionLateFill', input: PAY_FX_FILL },
+);
+fuzz(PAY_BODIES, 'fxConversionLateFill', PAY_FX_LATE);
 
 /** Each distinct body's answer for each caller; every recipe must book for the first caller at least once. */
 function recording(recipes, bodies, callers = CALLERS) {

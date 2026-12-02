@@ -3757,14 +3757,144 @@
       ],
       "catchall": "strict"
     },
+    { "t": "literal", "values": ["fxConversionHold"] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 117 },
+        { "k": "regex", "src": "/^[^\\s]+$/" }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["conversionId", 798],
+        ["merchantId", 785],
+        ["fromAsset", 419],
+        ["amount", 276]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 797],
+        ["input", 799],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["fxConversionRelease"] },
+    { "t": "optional", "in": 418 },
+    {
+      "t": "object",
+      "shape": [
+        ["conversionId", 798],
+        ["merchantId", 785],
+        ["fromAsset", 419],
+        ["amount", 276],
+        ["sequence", 802]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 801],
+        ["input", 803],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["fxConversion"] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "max_length", "n": 122 },
+        { "k": "regex", "src": "/^[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)*$/" }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["conversionId", 798],
+        ["merchantId", 785],
+        ["merchantUserId", 273],
+        ["venueId", 806],
+        ["fromAsset", 419],
+        ["toAsset", 419],
+        ["fromAmount", 276],
+        ["toAmount", 276],
+        ["feeAmount", 276],
+        ["spreadAmount", 276]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 805],
+        ["input", 807],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["fxConversionReverse"] },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 809],
+        ["input", 807],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
+    { "t": "literal", "values": ["fxConversionLateFill"] },
+    {
+      "t": "string",
+      "checks": [
+        { "k": "min_length", "n": 1 },
+        { "k": "max_length", "n": 180 },
+        { "k": "regex", "src": "/^[^\\s]+$/" }
+      ]
+    },
+    { "t": "enum", "values": ["merchant", "inventory"] },
+    {
+      "t": "object",
+      "shape": [
+        ["conversionId", 798],
+        ["merchantId", 785],
+        ["merchantUserId", 273],
+        ["venueId", 806],
+        ["fromAsset", 419],
+        ["toAsset", 419],
+        ["fromAmount", 276],
+        ["toAmount", 276],
+        ["feeAmount", 276],
+        ["spreadAmount", 276],
+        ["auditId", 812],
+        ["funding", 813]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["recipe", 811],
+        ["input", 814],
+        ["attribution", 692]
+      ],
+      "catchall": "strict"
+    },
     {
       "t": "dunion",
       "disc": "recipe",
       "options": [
         693, 694, 775, 695, 696, 697, 698, 699, 700, 701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711, 712, 713, 714, 715, 716, 778,
-        780, 781, 782, 789, 792, 794, 796, 717, 718, 719, 720, 721, 722, 723, 724, 725, 726, 727, 728, 729, 730, 731, 732, 733, 734, 735,
-        736, 737, 738, 739, 740, 741, 742, 743, 744, 745, 746, 747, 748, 749, 750, 751, 752, 753, 754, 755, 756, 757, 758, 759, 760, 761,
-        764, 767, 770
+        780, 781, 782, 789, 792, 794, 796, 800, 804, 808, 810, 815, 717, 718, 719, 720, 721, 722, 723, 724, 725, 726, 727, 728, 729, 730,
+        731, 732, 733, 734, 735, 736, 737, 738, 739, 740, 741, 742, 743, 744, 745, 746, 747, 748, 749, 750, 751, 752, 753, 754, 755, 756,
+        757, 758, 759, 760, 761, 764, 767, 770
       ]
     }
   ],
@@ -3804,7 +3934,7 @@
     "transactionsExist": 259,
     "reconciliationEvaluations": 262,
     "restoreWatermark": 268,
-    "postRecipe": 797,
+    "postRecipe": 816,
     "controlRun": 490,
     "evaluationFeed": 514,
     "postRecipeReply": 438,
