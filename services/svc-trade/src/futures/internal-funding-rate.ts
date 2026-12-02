@@ -10,6 +10,7 @@ import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 import { payloadHash, type ApprovalBook, type AuditWrite } from '../admin/common.js';
 import { periodIdFor, type FundingRateEntry } from './funding-rate-source.js';
+import { fundingPeriodIdRefusal } from './funding-settlement.js';
 import { assertFundingRateWithinBound, FundingRateBoundError } from './funding-rate-bound.js';
 import type { FundingHistoryRow } from './funding-history.js';
 
@@ -213,6 +214,14 @@ export function registerInternalFundingRate(app: FastifyInstance, deps: Internal
         });
       }
       periodId = periodIdFor(marketId, new Date(parsed).toISOString());
+    }
+
+    const doorRefusal = fundingPeriodIdRefusal(periodId);
+    if (doorRefusal !== null) {
+      return reply.code(400).send({
+        error: 'trade.funding_rate_publish_invalid',
+        message: `periodId cannot settle through the ledger's funding door (no whitespace; at most 110 characters): ${doorRefusal}`,
+      });
     }
 
     const rawEndIso = req.body?.periodEndIso?.trim();
