@@ -655,12 +655,14 @@ export function sqlLiquidationRungStore(sql: Sql): LiquidationRungStore {
             size_ok: boolean;
             margin_ok: boolean;
             margin_adjust_request: string | null;
+            dated_settlement_closing_it: boolean | null;
           }[]
         >`
           SELECT status,
                  size = ${formatAmount(input.fromSize)}::numeric AS size_ok,
                  margin_current = ${formatAmount(input.fromMargin)}::numeric AS margin_ok,
-                 margin_adjust_request
+                 margin_adjust_request,
+                 margin_adjust_request = 'dated-settle:' || id::text AS dated_settlement_closing_it
             FROM trade.positions
            WHERE id = ${input.positionId}
              FOR UPDATE
@@ -673,6 +675,7 @@ export function sqlLiquidationRungStore(sql: Sql): LiquidationRungStore {
         const row = locked[0];
         if (!row || row.status !== 'open' || !row.size_ok || !row.margin_ok) return { status: 'changed' as const };
         if (input.kind !== 'matched' && row.margin_adjust_request !== null) return { status: 'changed' as const };
+        if (row.dated_settlement_closing_it) return { status: 'changed' as const };
         // A planned ADL pair is about to move this row (adl-pairing.ts); the next tick drives it first.
         const [adl] = await tx<{ planned: boolean }[]>`
           SELECT EXISTS (

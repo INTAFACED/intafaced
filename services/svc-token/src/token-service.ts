@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Sql } from 'postgres';
 import { jsonValueSchema, type JsonValue } from '@intafaced/contracts/procedure-strict-schema';
-import { transaction, type Queryable } from '@intafaced/db';
+import { claimRow, transaction, type Queryable } from '@intafaced/db';
 import type { EventBus } from '@intafaced/events';
 import {
   formatAmount,
@@ -2153,35 +2153,32 @@ export class TokenService {
       toBurn: planned.toBurn,
       toRewards: planned.toRewards,
     });
-    // A resumed claim keeps the split it was made with. The params may have moved since, and the burn key is the run id,
-    // so posting a different amount would either conflict with an earlier attempt or burn more than the row records.
-    const toBurn = claimed.burned;
-    const toRewards = claimed.toRewards;
+    let toBurn = claimed.burned;
+    let toRewards = claimed.toRewards;
 
     if (claimed.status === 'settled') {
       return { runId: claimed.id, burned: claimed.burned, toRewards: claimed.toRewards };
     }
 
+    let stampedAt: string | null = null;
     if (toBurn > 0n) {
-      const stamped = await this.stampBuybackPostAttempt(claimed.id);
-      if (!stamped) {
-        const held = await this.sql<Array<{ status: BuybackRunStatus; tokens_burned: string; tokens_to_rewards: string }>>`
-          SELECT status, tokens_burned, tokens_to_rewards FROM token.buyback_runs WHERE id = ${claimed.id}
-        `;
-        const row = held[0];
-        if (row?.status === 'settled') {
-          return { runId: claimed.id, burned: parseAmount(row.tokens_burned), toRewards: parseAmount(row.tokens_to_rewards) };
-        }
+      const attempt = await this.stampBuybackPostAttempt(claimed.id);
+      if (attempt.outcome === 'settled') {
+        return { runId: claimed.id, burned: attempt.burned, toRewards: attempt.toRewards };
+      }
+      if (attempt.outcome !== 'stamped') {
         throw new TokenError(
           `Buyback run ${input.runId} is no longer a pending claim — refusing to burn. The quiet-period release won the row, and NOTHING was posted`,
           'token.buyback_run_conflict',
         );
       }
+      toBurn = attempt.burned;
+      toRewards = attempt.toRewards;
+      stampedAt = attempt.stampedAt;
     }
 
     try {
       if (toBurn > 0n) {
-        // The door burns only from the rewards engine.
         await this.ledger.postRecipe({
           recipe: 'burn',
           input: { runId: input.runId, assetId: this.assetId, amount: formatAmount(toBurn) },
@@ -2189,16 +2186,43 @@ export class TokenService {
       }
     } catch (err) {
       if (err instanceof InsufficientFundsError && claimed.fresh) {
-        await this.sql`
-          DELETE FROM token.buyback_runs WHERE id = ${claimed.id} AND status = 'pending'
-        `;
+        const buybackStampRow = z.object({
+          status: z.enum(['pending', 'settled']),
+          last_post_at: z.string().nullable(),
+        });
+        await claimRow(this.sql, {
+          lock: (tx) => tx`
+            SELECT status, last_post_at::text AS last_post_at
+              FROM token.buyback_runs
+             WHERE id = ${claimed.id}
+             FOR UPDATE
+          `,
+          decide: async (rows, tx) => {
+            const [row] = buybackStampRow.array().parse(rows);
+            if (!row || row.status !== 'pending') return;
+            if (stampedAt !== null && row.last_post_at !== stampedAt) return;
+            await tx`
+              DELETE FROM token.buyback_runs WHERE id = ${claimed.id} AND status = 'pending'
+            `;
+          },
+        });
       }
       throw err;
     }
 
-    await this.sql`
-      UPDATE token.buyback_runs SET status = 'settled' WHERE id = ${claimed.id} AND status = 'pending'
-    `;
+    const buybackStatusRow = z.object({ status: z.enum(['pending', 'settled']) });
+    await claimRow(this.sql, {
+      lock: (tx) => tx`
+        SELECT status FROM token.buyback_runs WHERE id = ${claimed.id} FOR UPDATE
+      `,
+      decide: async (rows, tx) => {
+        const [row] = buybackStatusRow.array().parse(rows);
+        if (!row || row.status !== 'pending') return;
+        await tx`
+          UPDATE token.buyback_runs SET status = 'settled' WHERE id = ${claimed.id} AND status = 'pending'
+        `;
+      },
+    });
 
     return { runId: claimed.id, burned: toBurn, toRewards };
   }
@@ -2206,31 +2230,52 @@ export class TokenService {
   /**
    * Mark this pending row as a burn attempt before the ledger post.
    *
-   * One read-committed transaction, `FOR UPDATE` on the row: a concurrent
+   * One `claimRow` transaction, `FOR UPDATE` on the row: a concurrent
    * quiet-period release queues on the same lock and then reads this
    * `last_post_at`, so it cannot delete a claim whose burn is about to be
-   * sent. Returns false when the row is already gone or no longer pending —
-   * the caller must not post.
+   * sent. Returns the locked row's state and recorded split so callers never
+   * re-read unlocked after a race.
    */
-  private async stampBuybackPostAttempt(runId: string): Promise<boolean> {
-    return transaction(
-      this.sql,
-      async (tx) => {
-        const locked = await tx<Array<{ id: string }>>`
-          SELECT id FROM token.buyback_runs
-           WHERE id = ${runId} AND status = 'pending'
-           FOR UPDATE
-        `;
-        if (!locked[0]) return false;
-        await tx`
-          UPDATE token.buyback_runs
-             SET last_post_at = clock_timestamp()
-           WHERE id = ${runId} AND status = 'pending'
-        `;
-        return true;
+  private async stampBuybackPostAttempt(
+    runId: string,
+  ): Promise<
+    | { outcome: 'stamped'; burned: Amount; toRewards: Amount; stampedAt: string }
+    | { outcome: 'settled'; burned: Amount; toRewards: Amount }
+    | { outcome: 'gone' }
+  > {
+    const buybackAttemptRow = z.object({
+      id: z.string(),
+      status: z.enum(['pending', 'settled']),
+      tokens_burned: z.string(),
+      tokens_to_rewards: z.string(),
+    });
+    const stampedRow = z.object({ last_post_at: z.string() });
+    return claimRow(this.sql, {
+      lock: (tx) => tx`
+        SELECT id, status, tokens_burned, tokens_to_rewards
+          FROM token.buyback_runs
+         WHERE id = ${runId}
+         FOR UPDATE
+      `,
+      decide: async (rows, tx) => {
+        const [row] = buybackAttemptRow.array().parse(rows);
+        if (!row) return { outcome: 'gone' as const };
+        const burned = parseAmount(row.tokens_burned);
+        const toRewards = parseAmount(row.tokens_to_rewards);
+        if (row.status === 'settled') return { outcome: 'settled' as const, burned, toRewards };
+        if (row.status !== 'pending') return { outcome: 'gone' as const };
+        const [stamped] = stampedRow.array().parse(
+          await tx`
+            UPDATE token.buyback_runs
+               SET last_post_at = clock_timestamp()
+             WHERE id = ${runId} AND status = 'pending'
+            RETURNING last_post_at::text AS last_post_at
+          `,
+        );
+        if (!stamped) return { outcome: 'gone' as const };
+        return { outcome: 'stamped' as const, burned, toRewards, stampedAt: stamped.last_post_at };
       },
-      { isolation: 'read committed' },
-    );
+    });
   }
 
   /**

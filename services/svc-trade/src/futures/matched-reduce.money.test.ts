@@ -45,6 +45,8 @@ import { tradeLedgerOver } from '../trade-ledger.js';
 import { callKey } from './close-calls.js';
 import { runDatedFuturesSettlementScan } from './dated-futures-settlement.js';
 import { sqlDatedSettlementPorts } from './position-loaders.js';
+import { sqlFundingMarginApplier, sqlFundingPeriodStore, sqlLiquidationRungStore } from './tick-stores.js';
+import { runFundingTick } from './funding-tick.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -1533,6 +1535,128 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
       expect(ledger.journal().filter((t) => t.idempotencyKey.includes(`dated-settle:${alice.id}`))).toEqual([]);
       expect((await positionRow(alice.id)).status).toBe('open');
       expect((await positionRow(bob.id)).status).toBe('closed');
+    });
+
+    it('a matched liquidation that reaches the row while settlement posts is turned away, so no rung is left on the settled position', async () => {
+      const { alice } = await aliceLongBobShort();
+      const rungs = sqlLiquidationRungStore(sql);
+      // What the liquidation tick read just before expiry, so before settlement's mark: its `begin` lands after the mark.
+      const read = await positionRow(alice.id);
+      let begun: Awaited<ReturnType<typeof rungs.begin>> | 'not run' = 'not run';
+      const base = tradeLedgerOver(ledger);
+      const settlementLedger: typeof base = Object.assign(Object.create(base) as typeof base, {
+        postRecipe: async (call: Parameters<typeof base.postRecipe>[0]) => {
+          // Settlement's first post for Alice (its margin release): her row carries settlement's mark by now.
+          if (begun === 'not run' && JSON.stringify(call, (_k, v: unknown) => (typeof v === 'bigint' ? String(v) : v)).includes(alice.id)) {
+            begun = await rungs.begin({
+              rungId: randomUUID(),
+              positionId: alice.id,
+              liquidationId: `liq:${alice.id}`,
+              kind: 'matched',
+              fromSize: parseAmount(read.size),
+              fromMargin: parseAmount(read.margin_current),
+              plan: {
+                calls: [],
+                sizeClosed: parseAmount(read.size),
+                marginRemaining: 0n,
+                marginTaken: 0n,
+                releaseShort: 0n,
+                lossShort: 0n,
+                reason: 'maintenance_breach',
+                fromInsurance: 0n,
+                marginAsset: USDT,
+                markPrice: A('100'),
+              },
+            });
+          }
+          return base.postRecipe(call);
+        },
+      });
+
+      const results = await runDatedFuturesSettlementScan({
+        now: NOW,
+        settlementFixingConfigured: 'owner',
+        ownerSettlementPriceFor: () => '100',
+        markets: { listExpiredDated: async () => [{ marketId: MARKET, style: 'dated', expiryAt: EXPIRY }] },
+        ...datedSettlementPorts(),
+        ledger: settlementLedger,
+      });
+
+      expect(results[0]).toMatchObject({ status: 'settled', settledPositionIds: expect.arrayContaining([alice.id]), unsettled: [] });
+      expect(begun, 'settlement ends the position, so a rung begun under its mark could never be worked').toMatchObject({
+        status: 'changed',
+      });
+      expect(
+        await sql`SELECT state FROM trade.liquidation_rungs WHERE position_id = ${alice.id}`,
+        'no rung, live or otherwise, on the settled position',
+      ).toHaveLength(0);
+      expect(await positionRow(alice.id)).toMatchObject({ status: 'closed' });
+      expect(await bal(userAvailable(ALICE, USDT)), 'margin back once, nothing else').toBe(A('1000'));
+      expect(await bal(positionCollateralAccount(ALICE, USDT, alice.id))).toBe(0n);
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
+
+    it('funding frozen before settlement and posted after it pays nothing into a settled position: a dated contract carries no funding', async () => {
+      const { alice, bob } = await aliceLongBobShort();
+      await sql`
+        UPDATE trade.markets
+           SET futures_contract_style = 'dated', futures_expiry_at = ${EXPIRY}, futures_settlement_fixing = 'owner'
+         WHERE id = ${MARKET}
+      `;
+      const periodId = `${MARKET}:2026-10-20T08:00:00.000Z`;
+      const basePeriods = sqlFundingPeriodStore(sql);
+      // Settlement of Alice, with Bob held out of this scan by a margin adjustment in flight, so Alice is settled and
+      // closed while Bob's pot still holds his margin.
+      let settled = false;
+      const settleAlice = async (): Promise<void> => {
+        settled = true;
+        await sql`UPDATE trade.positions SET margin_adjust_request = 'adj-in-flight' WHERE id = ${bob.id}`;
+        await runDatedFuturesSettlementScan({
+          now: NOW,
+          settlementFixingConfigured: 'owner',
+          ownerSettlementPriceFor: () => '100',
+          markets: { listExpiredDated: async () => [{ marketId: MARKET, style: 'dated', expiryAt: EXPIRY }] },
+          ...datedSettlementPorts(),
+          ledger: tradeLedgerOver(ledger),
+        });
+        await sql`UPDATE trade.positions SET margin_adjust_request = NULL WHERE id = ${bob.id}`;
+      };
+      // Funding freezes its members, then settlement runs before funding posts.
+      const periods: typeof basePeriods = {
+        ...basePeriods,
+        freezeMembership: async (id, candidates) => {
+          const members = await basePeriods.freezeMembership(id, candidates);
+          await settleAlice();
+          return members;
+        },
+      };
+
+      const tick = await runFundingTick(
+        {
+          // Negative: shorts pay longs, so Bob (open) would pay Alice (settled).
+          rates: { quote: async ({ marketId }: { marketId: string }) => ({ rate: '-0.01', periodId, marketId }) },
+          positions: sqlFundingPositionLoader(sql),
+          periods,
+          margins: sqlFundingMarginApplier(sql),
+          ledger: tradeLedgerOver(ledger),
+          maxAbsRate: '1',
+          now: () => NOW,
+        },
+        MARKET,
+      );
+      // Funding that lists nothing never freezes: settlement still runs, and still settles Alice once.
+      if (!settled) await settleAlice();
+
+      expect(await positionRow(alice.id)).toMatchObject({ status: 'closed' });
+      expect(
+        ledger.journal().filter((t) => t.idempotencyKey.includes(periodId)),
+        'no funding leg on a dated contract',
+      ).toEqual([]);
+      expect(await bal(positionCollateralAccount(ALICE, USDT, alice.id)), 'nothing paid into the settled position').toBe(0n);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
+      expect(await bal(positionCollateralAccount(BOB, USDT, bob.id)), "Bob's margin untouched").toBe(parseAmount(bob.margin_current));
+      expect(tick, 'funding lists no position of a dated contract').toMatchObject({ status: 'skipped', reason: 'no_positions' });
+      expect(ledger.reconcile()).toEqual({ ok: true });
     });
   });
 });

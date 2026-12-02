@@ -348,8 +348,8 @@ function receivedQuote(order: VenueOrder): Amount {
 
 /**
  * Fee, spread and the gross floor are already pro-rated by filled/ordered.
- * A fill that still clears the floor is the merchant's. Anything less is
- * booked and then moved to house inventory — the venue legs stay.
+ * A fill that still clears the floor is the merchant's. Anything less settles
+ * straight onto house inventory in one post, without crediting the merchant.
  */
 function splitFill(
   received: Amount,
@@ -1533,16 +1533,13 @@ export class ConversionService {
       feeAmount: formatAmount(split.fee),
       spreadAmount: formatAmount(split.spread),
     };
-    // Booking and the under-floor reversal stay two posts. The recipe gate
-    // allows a post only when its reason and leg signature match one sampled
-    // recipe. These two reasons (`pay.conversion.booked`, `pay.conversion.reversed`)
-    // are different signatures; one body cannot carry both, and a mashed body
-    // under either reason is refused. The venue legs stay on the first post.
-    await postPayRecipe(this.deps.ledger, { recipe: 'fxConversion', input: ledgerInput });
     const remainder = ordered - filled;
-    if (remainder > 0n) await this.releaseHold(row, remainder, 1);
     if (split.kind === 'reverse') {
+      // Below-floor fills settle directly from the clearing hold onto house
+      // inventory in one atomic post (`fxConversionReverse`), never crediting
+      // the merchant's spendable target balance or house fees.
       await postPayRecipe(this.deps.ledger, { recipe: 'fxConversionReverse', input: ledgerInput });
+      if (remainder > 0n) await this.releaseHold(row, remainder, 1);
       return this.mark(
         row.id,
         {
@@ -1555,6 +1552,8 @@ export class ConversionService {
         sql,
       );
     }
+    await postPayRecipe(this.deps.ledger, { recipe: 'fxConversion', input: ledgerInput });
+    if (remainder > 0n) await this.releaseHold(row, remainder, 1);
     // A full fill of the step-rounded venue quantity is filled. Comparing to
     // from_amount reports that dust, which was never sent, as a partial.
     const status = finalOrder.status === 'filled' && finalOrder.remaining === 0n ? 'filled' : 'partially_filled';

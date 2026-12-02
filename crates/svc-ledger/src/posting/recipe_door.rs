@@ -2077,9 +2077,9 @@ fn fx_conversion_hold(named: &str, input: &Json) -> Result<Request, String> {
     })
 }
 
-/// `fxConversion` (fill from the clearing hold), `fxConversionReverse` (under-minimum reversal onto house inventory)
-/// and `fxConversionLateFill` (late venue fill funded from merchant clearing or house inventory). A zero fee or spread
-/// is omitted; `toAmount + feeAmount + spreadAmount` must fit the book.
+/// `fxConversion` (fill from the clearing hold), `fxConversionReverse` (below-minimum fill settled directly from the
+/// clearing hold onto house inventory) and `fxConversionLateFill` (late venue fill funded from merchant clearing or
+/// house inventory). A zero fee or spread is omitted; `toAmount + feeAmount + spreadAmount` must fit the book.
 fn fx_conversion(named: &str, input: &Json) -> Result<Request, String> {
     let from_amount = parse_amount(field(input, "fromAmount"))?;
     let to_amount = parse_amount(field(input, "toAmount"))?;
@@ -2166,8 +2166,23 @@ fn fx_conversion(named: &str, input: &Json) -> Result<Request, String> {
                 entries,
             })
         }
-        "fxConversionReverse" => {
-            let mut entries = vec![
+        "fxConversionReverse" => Ok(Request {
+            idempotency_key: format!("pay.conversion.reverse:{conversion_id}"),
+            module: "pay".to_owned(),
+            reason: "pay.conversion.reversed".to_owned(),
+            meta: fill_meta(),
+            entries: vec![
+                leg(
+                    purposed(
+                        "module",
+                        &clearing_owner,
+                        from_asset,
+                        "hold",
+                        &format!("conversion:{conversion_id}"),
+                    ),
+                    "credit",
+                    from_amount,
+                ),
                 leg(
                     available("module", &clearing_owner, from_asset),
                     "debit",
@@ -2179,25 +2194,22 @@ fn fx_conversion(named: &str, input: &Json) -> Result<Request, String> {
                     from_amount,
                 ),
                 leg(
-                    available("user", merchant_user_id, to_asset),
+                    available("treasury", &venue_owner, from_asset),
+                    "debit",
+                    from_amount,
+                ),
+                leg(
+                    available("treasury", &venue_owner, to_asset),
                     "credit",
-                    to_amount,
+                    gross_to,
                 ),
                 leg(
                     available("treasury", "pay:fx-inventory", to_asset),
                     "debit",
                     gross_to,
                 ),
-            ];
-            push_fees(&mut entries, "credit");
-            Ok(Request {
-                idempotency_key: format!("pay.conversion.reverse:{conversion_id}"),
-                module: "pay".to_owned(),
-                reason: "pay.conversion.reversed".to_owned(),
-                meta: fill_meta(),
-                entries,
-            })
-        }
+            ],
+        }),
         _ => {
             let audit_id = field(input, "auditId");
             let funding = field(input, "funding");

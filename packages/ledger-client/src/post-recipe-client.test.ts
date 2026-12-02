@@ -1745,11 +1745,13 @@ describe("postRecipeRequest: svc-pay's FX conversions are the registry's, key an
     ).toBe('pay.conversion.late:audit-1');
   });
 
-  it('a zero fee or spread books no house leg, and inventory-funded late fill omits merchant and fee legs', () => {
+  it('a zero fee or spread books no house leg, and reverse/inventory late fill omit merchant and fee legs', () => {
     expect(
       postRecipeRequest({ recipe: 'fxConversion', input: { ...FILL, feeAmount: '0', spreadAmount: '0' } }).request.entries,
     ).toHaveLength(4);
-    expect(postRecipeRequest({ recipe: 'fxConversionReverse', input: { ...FILL, feeAmount: '0' } }).request.entries).toHaveLength(5);
+    const rev = postRecipeRequest({ recipe: 'fxConversionReverse', input: { ...FILL, feeAmount: '0' } }).request;
+    expect(rev.entries).toHaveLength(6);
+    expect(rev.entries.some((entry) => entry.account.ownerType === 'user' || entry.account.ownerId?.startsWith('fees:'))).toBe(false);
     const inv = postRecipeRequest({ recipe: 'fxConversionLateFill', input: { ...FILL, auditId: 'audit-1', funding: 'inventory' } }).request;
     expect(inv.reason).toBe('pay.conversion.late_shortfall');
     expect(inv.entries).toHaveLength(4);

@@ -47,6 +47,8 @@ const TRADE_3: &str = include_str!("fixtures/post-recipe-trade-3.golden.jsonl");
 const TRADE_4: &str = include_str!("fixtures/post-recipe-trade-4.golden.jsonl");
 const TRADE_5: &str = include_str!("fixtures/post-recipe-trade-5.golden.jsonl");
 const PAY: &str = include_str!("fixtures/post-recipe-pay.golden.jsonl");
+const PAY_CHARGEBACKS: &str = include_str!("fixtures/post-recipe-pay-chargebacks.golden.jsonl");
+const PAY_FX: &str = include_str!("fixtures/post-recipe-pay-fx.golden.jsonl");
 const PAY_2: &str = include_str!("fixtures/post-recipe-pay-2.golden.jsonl");
 const PAY_3: &str = include_str!("fixtures/post-recipe-pay-3.golden.jsonl");
 
@@ -222,6 +224,8 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
     let trade_4 = hold(TRADE_4, &[]);
     let trade_5 = hold(TRADE_5, &[]);
     let pay = hold(PAY, &[]);
+    let pay_chargebacks = hold(PAY_CHARGEBACKS, &[]);
+    let pay_fx = hold(PAY_FX, &[]);
     let pay_2 = hold(PAY_2, &[]);
     let pay_3 = hold(PAY_3, &[]);
     // The deleted service did not post `deposit`: its frozen answers for that name are the door before it took it, and
@@ -241,6 +245,8 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
         .chain(&trade_4.recipes)
         .chain(&trade_5.recipes)
         .chain(&pay.recipes)
+        .chain(&pay_chargebacks.recipes)
+        .chain(&pay_fx.recipes)
         .chain(&pay_2.recipes)
         .chain(&pay_3.recipes)
         .cloned()
@@ -263,6 +269,8 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
             .chain(&trade_4.recipes)
             // `trade_5` holds `feeCharge`, which the frozen file already names in its place.
             .chain(&pay.recipes)
+            .chain(&pay_chargebacks.recipes)
+            .chain(&pay_fx.recipes)
             .chain(&pay_2.recipes)
             .chain(&pay_3.recipes)
             .map(String::as_str)
@@ -285,6 +293,8 @@ fn the_door_refuses_and_builds_what_the_typescript_door_does() {
         ("post-recipe-trade-4", &trade_4),
         ("post-recipe-trade-5", &trade_5),
         ("post-recipe-pay", &pay),
+        ("post-recipe-pay-chargebacks", &pay_chargebacks),
+        ("post-recipe-pay-fx", &pay_fx),
         ("post-recipe-pay-2", &pay_2),
         ("post-recipe-pay-3", &pay_3),
     ] {

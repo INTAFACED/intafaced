@@ -39,10 +39,13 @@
 // - `tests/fixtures/post-recipe-trade-5.golden.jsonl`: the same for the fee charge in both modes (`TRADE_RECIPES_5`:
 //   svc-agents' usage charge in the asset, svc-trade's spot fee in the token), recorded for both and for a caller with
 //   no grant for it; it holds the frozen `feeCharge` bodies too.
-// - `tests/fixtures/post-recipe-pay.golden.jsonl`: the same for svc-pay's ramps, chargebacks and FX conversions (`PAY_RECIPES`:
-//   a deposit the chain took back, a chargeback's debit, the fund's cover, a won representment, the fund's repayment, and
-//   FX conversion holds, releases, fills, reversals and late fills), and svc-pay's deposits and withdrawals with the quoted network fee on the recipes svc-bank's recording holds,
-//   recorded for svc-pay and for callers with no grant for them.
+// - `tests/fixtures/post-recipe-pay.golden.jsonl`: the same for svc-pay's ramps (`PAY_RECIPES`: a deposit the chain
+//   took back, and svc-pay's deposits and withdrawals with the quoted network fee on the recipes svc-bank's recording
+//   holds), recorded for svc-pay and for callers with no grant for them.
+// - `tests/fixtures/post-recipe-pay-chargebacks.golden.jsonl`: the same for svc-pay's chargebacks (`PAY_CHARGEBACK_RECIPES`:
+//   a chargeback's debit, the fund's cover, a won representment and the fund's repayment).
+// - `tests/fixtures/post-recipe-pay-fx.golden.jsonl`: the same for svc-pay's FX conversions (`PAY_FX_RECIPES`:
+//   holds, releases, fills, below-minimum settlements and late fills), in its own recording so no golden hunk outgrows review.
 //
 // The door is `handleS2sPostRecipe` as the deleted service ran it up to `ledger.post` (read it in git history:
 // `git show 653924e16^:services/svc-ledger/src/s2s-http.ts`), over this package's own record, gate and recipes. Before
@@ -233,19 +236,12 @@ const TRADE_RECIPES_3 = ['buybackOrderHold', 'buybackOrderHoldRelease'];
 // svc-trade's spot fills, recorded below in a file of its own.
 const TRADE_RECIPES_4 = ['tradeFill', 'tradeFillMakerRebate', 'buybackTakerFill'];
 const TRADE_RECIPES_5 = ['feeCharge'];
-// svc-pay's ramps, chargebacks and FX conversions, recorded below. Its deposit and withdrawals are svc-bank's recipes, held there by name.
-const PAY_RECIPES = [
-  'depositReverse',
-  'chargebackOpen',
-  'chargebackShortfall',
-  'chargebackWon',
-  'chargebackShortfallRecovered',
-  'fxConversionHold',
-  'fxConversionRelease',
-  'fxConversion',
-  'fxConversionReverse',
-  'fxConversionLateFill',
-];
+// svc-pay's ramps, recorded below. Its deposit and withdrawals are svc-bank's recipes, held there by name.
+const PAY_RECIPES = ['depositReverse'];
+// svc-pay's chargebacks, in their own recording so no golden hunk outgrows review.
+const PAY_CHARGEBACK_RECIPES = ['chargebackOpen', 'chargebackShortfall', 'chargebackWon', 'chargebackShortfallRecovered'];
+// svc-pay's FX conversions, in their own recording so no golden hunk outgrows review.
+const PAY_FX_RECIPES = ['fxConversionHold', 'fxConversionRelease', 'fxConversion', 'fxConversionReverse', 'fxConversionLateFill'];
 // svc-pay's payment capture, outside-custody fees and refunds, in their own recording so no golden diff outgrows review.
 const PAY_RECIPES_2 = ['paymentCapture', 'merchantFeeEarn', 'partnerFeeEarn', 'paymentRefund', 'paymentRefundReverse'];
 // svc-pay's settlements, merchant proceeds payouts and returned withdrawals, in their own recording so no golden diff outgrows review.
@@ -1996,8 +1992,9 @@ FIELDS.chargebackOpen = {
 FIELDS.chargebackWon = FIELDS.chargebackOpen;
 FIELDS.chargebackShortfall = { ...CHARGEBACK_IDS, amount: SOME_AMOUNTS };
 FIELDS.chargebackShortfallRecovered = FIELDS.chargebackShortfall;
+const PAY_CHARGEBACK_BODIES = [];
 for (const recipe of ['chargebackOpen', 'chargebackWon']) {
-  PAY_BODIES.push(
+  PAY_CHARGEBACK_BODIES.push(
     // Each leg alone, both zero, the settled leg on the owner's available, and two legs whose total no longer fits.
     { recipe, input: { ...PAY_CHARGEBACK, fromMerchantBalance: '0' } },
     { recipe, input: { ...PAY_CHARGEBACK, fromClearing: '0' } },
@@ -2009,11 +2006,11 @@ for (const recipe of ['chargebackOpen', 'chargebackWon']) {
     // A shortfall's inputs under its name.
     { recipe, input: PAY_SHORTFALL },
   );
-  fuzz(PAY_BODIES, recipe, PAY_CHARGEBACK);
+  fuzz(PAY_CHARGEBACK_BODIES, recipe, PAY_CHARGEBACK);
 }
 for (const recipe of ['chargebackShortfall', 'chargebackShortfallRecovered']) {
-  PAY_BODIES.push({ recipe, input: { ...PAY_SHORTFALL, amount: MAX } }, { recipe, input: PAY_CHARGEBACK });
-  fuzz(PAY_BODIES, recipe, PAY_SHORTFALL);
+  PAY_CHARGEBACK_BODIES.push({ recipe, input: { ...PAY_SHORTFALL, amount: MAX } }, { recipe, input: PAY_CHARGEBACK });
+  fuzz(PAY_CHARGEBACK_BODIES, recipe, PAY_SHORTFALL);
 }
 
 // svc-pay's FX conversions (`services/svc-pay/src/conversion/service.ts`): clearing holds, releases (with or without
@@ -2074,17 +2071,17 @@ FIELDS.fxConversionLateFill = {
   auditId: FX_AUDIT_IDS,
   funding: ['merchant', 'inventory', 'house', '', null],
 };
-PAY_BODIES.push(
+const PAY_FX_BODIES = [
   { recipe: 'fxConversionHold', input: { ...PAY_FX_HOLD, amount: MAX } },
   { recipe: 'fxConversionHold', input: { ...PAY_FX_HOLD, sequence: 0 } },
   { recipe: 'fxConversionRelease', input: { ...PAY_FX_HOLD, amount: MAX } },
   { recipe: 'fxConversionRelease', input: { ...PAY_FX_HOLD, sequence: 0 } },
   { recipe: 'fxConversionRelease', input: { ...PAY_FX_HOLD, sequence: 1 } },
-);
-fuzz(PAY_BODIES, 'fxConversionHold', PAY_FX_HOLD);
-fuzz(PAY_BODIES, 'fxConversionRelease', PAY_FX_HOLD);
+];
+fuzz(PAY_FX_BODIES, 'fxConversionHold', PAY_FX_HOLD);
+fuzz(PAY_FX_BODIES, 'fxConversionRelease', PAY_FX_HOLD);
 for (const recipe of ['fxConversion', 'fxConversionReverse']) {
-  PAY_BODIES.push(
+  PAY_FX_BODIES.push(
     // Zero fee, zero spread, both zero, same assets, and grossTo overflow.
     { recipe, input: { ...PAY_FX_FILL, feeAmount: '0' } },
     { recipe, input: { ...PAY_FX_FILL, spreadAmount: '0' } },
@@ -2094,9 +2091,9 @@ for (const recipe of ['fxConversion', 'fxConversionReverse']) {
     { recipe, input: { ...PAY_FX_FILL, toAmount: `${'9'.repeat(19)}`, feeAmount: `${'9'.repeat(19)}`, spreadAmount: '1' } },
     { recipe, input: PAY_FX_HOLD },
   );
-  fuzz(PAY_BODIES, recipe, PAY_FX_FILL);
+  fuzz(PAY_FX_BODIES, recipe, PAY_FX_FILL);
 }
-PAY_BODIES.push(
+PAY_FX_BODIES.push(
   { recipe: 'fxConversionLateFill', input: { ...PAY_FX_LATE, funding: 'inventory' } },
   { recipe: 'fxConversionLateFill', input: { ...PAY_FX_LATE, feeAmount: '0' } },
   { recipe: 'fxConversionLateFill', input: { ...PAY_FX_LATE, spreadAmount: '0' } },
@@ -2106,7 +2103,7 @@ PAY_BODIES.push(
   { recipe: 'fxConversionLateFill', input: { ...PAY_FX_LATE, toAmount: MAX, feeAmount: '0', spreadAmount: '0.000000000000000001' } },
   { recipe: 'fxConversionLateFill', input: PAY_FX_FILL },
 );
-fuzz(PAY_BODIES, 'fxConversionLateFill', PAY_FX_LATE);
+fuzz(PAY_FX_BODIES, 'fxConversionLateFill', PAY_FX_LATE);
 
 // svc-pay's payment capture, outside-custody fees and refunds (`payment-service/lifecycle.ts`, `refunds.ts`).
 const PAY_CAPTURE = {
@@ -2345,6 +2342,8 @@ const trade3 = recording(TRADE_RECIPES_3, TRADE_BODIES_3, TRADE_CALLERS);
 const trade4 = recording(TRADE_RECIPES_4, TRADE_BODIES_4, TRADE_CALLERS);
 const trade5 = recording(TRADE_RECIPES_5, FEE_BODIES, FEE_CALLERS);
 const pay = recording(PAY_RECIPES, PAY_BODIES, PAY_CALLERS);
+const payChargebacks = recording(PAY_CHARGEBACK_RECIPES, PAY_CHARGEBACK_BODIES, PAY_CALLERS);
+const payFx = recording(PAY_FX_RECIPES, PAY_FX_BODIES, PAY_CALLERS);
 const pay2 = recording(PAY_RECIPES_2, PAY_BODIES_2, PAY_CALLERS);
 const pay3 = recording(PAY_RECIPES_3, PAY_BODIES_3, PAY_CALLERS);
 
@@ -2567,6 +2566,8 @@ const outputs = [
   [`${CRATE}tests/fixtures/post-recipe-trade-4.golden.jsonl`, trade4.text],
   [`${CRATE}tests/fixtures/post-recipe-trade-5.golden.jsonl`, trade5.text],
   [`${CRATE}tests/fixtures/post-recipe-pay.golden.jsonl`, pay.text],
+  [`${CRATE}tests/fixtures/post-recipe-pay-chargebacks.golden.jsonl`, payChargebacks.text],
+  [`${CRATE}tests/fixtures/post-recipe-pay-fx.golden.jsonl`, payFx.text],
   [`${CRATE}tests/fixtures/post-recipe-pay-2.golden.jsonl`, pay2.text],
   [`${CRATE}tests/fixtures/post-recipe-pay-3.golden.jsonl`, pay3.text],
 ];
@@ -2584,6 +2585,6 @@ for (const [file, text] of outputs) {
   } else writeFileSync(file, text);
 }
 console.log(
-  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} + ${trade2.cases} + ${trade3.cases} + ${trade4.cases} svc-trade bodies (${trade.posts} + ${trade2.posts} + ${trade3.posts} + ${trade4.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${trade5.cases} fee charge bodies (${trade5.posts} distinct posts) for ${FEE_CALLERS.length} callers, ${pay.cases} + ${pay2.cases} + ${pay3.cases} svc-pay bodies (${pay.posts} + ${pay2.posts} + ${pay3.posts} distinct posts) for ${PAY_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
+  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} + ${trade2.cases} + ${trade3.cases} + ${trade4.cases} svc-trade bodies (${trade.posts} + ${trade2.posts} + ${trade3.posts} + ${trade4.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${trade5.cases} fee charge bodies (${trade5.posts} distinct posts) for ${FEE_CALLERS.length} callers, ${pay.cases} + ${payChargebacks.cases} + ${payFx.cases} + ${pay2.cases} + ${pay3.cases} svc-pay bodies (${pay.posts} + ${payChargebacks.posts} + ${payFx.posts} + ${pay2.posts} + ${pay3.posts} distinct posts) for ${PAY_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
 );
 if (stale) process.exit(1);
