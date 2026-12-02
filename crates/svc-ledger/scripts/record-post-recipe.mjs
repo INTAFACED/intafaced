@@ -138,6 +138,8 @@ const STATUS = {
   'ledger.fee_share_over_claim': 400,
   'ledger.fee_share_rate_unset': 400,
   'ledger.fee_share_exceeded': 400,
+  'ledger.merchant_fee_unset': 400,
+  'ledger.partner_fee_rate_unset': 400,
   [CALLER_UNBOUND]: 401,
   [CALLER_FORBIDDEN]: 403,
 };
@@ -244,6 +246,8 @@ const PAY_RECIPES = [
   'fxConversionReverse',
   'fxConversionLateFill',
 ];
+// svc-pay's payment capture, outside-custody fees and refunds, in their own recording so no golden diff outgrows review.
+const PAY_RECIPES_2 = ['paymentCapture', 'merchantFeeEarn', 'partnerFeeEarn', 'paymentRefund', 'paymentRefundReverse'];
 // A frozen body that names one of svc-bank's recipes (the deleted service did not post `deposit`) is held by svc-bank's
 // recording instead: the frozen answer was the door before it took the recipe.
 const SUPERSEDED = [];
@@ -2096,6 +2100,129 @@ PAY_BODIES.push(
 );
 fuzz(PAY_BODIES, 'fxConversionLateFill', PAY_FX_LATE);
 
+// svc-pay's payment capture, outside-custody fees and refunds (`payment-service/lifecycle.ts`, `refunds.ts`).
+const PAY_CAPTURE = {
+  paymentId: 'pay-cap-1',
+  merchantId: MERCHANT,
+  assetId: 'USDT',
+  amount: '100',
+  rail: 'card-sandbox',
+  railRef: 'cap_ref_1',
+};
+const PAY_MERCHANT_FEE = {
+  module: 'pay',
+  merchantId: MERCHANT,
+  paymentId: 'pay-fee-1',
+  assetId: 'USDC',
+  grossAmount: '100',
+  rate: { bps: 100 },
+};
+const PAY_PARTNER_FEE = {
+  partnerId: 'card-sandbox',
+  module: 'pay',
+  paymentId: 'pay-pfee-1',
+  assetId: 'USDC',
+  grossAmount: '100',
+  rate: { bps: 100 },
+};
+const PAY_REFUND = {
+  refundId: 'pay-cap-1:1',
+  paymentId: 'pay-cap-1',
+  merchantId: MERCHANT,
+  merchantUserId: USER,
+  assetId: 'USDT',
+  amount: '25',
+  rail: 'card-sandbox',
+  source: 'clearing',
+};
+const PAY_FEE_MODULES = ['pay', 'trade', 'm'.repeat(64), 'm'.repeat(65), 'Pay', 'a:b', 'a.b', '', 7, null];
+const PAY_FEE_REFS = ['p', 'p'.repeat(128), 'p'.repeat(129), 'a:b', 'a b', '', 7, null];
+const PAY_FEE_RATES = [
+  { bps: 0 },
+  { bps: 1 },
+  { bps: 10_000 },
+  { bps: null },
+  { bps: -1 },
+  { bps: 10_001 },
+  { bps: 1.5 },
+  { bps: '100' },
+  {},
+  { bps: 100, extra: 1 },
+  null,
+  100,
+];
+FIELDS.paymentCapture = {
+  paymentId: ['p', 'p'.repeat(128), 'p'.repeat(129), 'a b', '', 7, null],
+  merchantId: FX_MERCHANT_IDS,
+  assetId: ASSETS,
+  amount: SOME_AMOUNTS,
+  rail: RAILS,
+  railRef: ['r', 'r'.repeat(256), 'r'.repeat(257), ' ', '', 7, null],
+};
+FIELDS.merchantFeeEarn = {
+  module: PAY_FEE_MODULES,
+  merchantId: SOME_IDS,
+  paymentId: PAY_FEE_REFS,
+  assetId: ASSETS,
+  grossAmount: SOME_AMOUNTS,
+  rate: PAY_FEE_RATES,
+};
+FIELDS.partnerFeeEarn = {
+  partnerId: PAY_FEE_MODULES,
+  module: PAY_FEE_MODULES,
+  paymentId: PAY_FEE_REFS,
+  assetId: ASSETS,
+  grossAmount: SOME_AMOUNTS,
+  rate: PAY_FEE_RATES,
+};
+FIELDS.paymentRefund = {
+  refundId: ['r', 'r'.repeat(180), 'r'.repeat(181), 'pay:1', 'a b', '', 7, null],
+  paymentId: ['p', 'p'.repeat(128), 'p'.repeat(129), 'a b', '', 7, null],
+  merchantId: FX_MERCHANT_IDS,
+  merchantUserId: SOME_IDS,
+  assetId: ASSETS,
+  amount: SOME_AMOUNTS,
+  rail: RAILS,
+  source: ['clearing', 'settled', 'house', '', null],
+  settledPot: ['proceeds', 'user', 'house', '', null],
+};
+FIELDS.paymentRefundReverse = FIELDS.paymentRefund;
+const PAY_BODIES_2 = [
+  { recipe: 'paymentCapture', input: { ...PAY_CAPTURE, amount: MAX } },
+  { recipe: 'paymentCapture', input: { ...PAY_CAPTURE, amount: '0.000000000000000001' } },
+  { recipe: 'paymentCapture', input: PAY_REFUND },
+  // Outside-custody fees: canonical grossAmount formatting, rounding to zero, blank rate refusal, and 200-char key edge.
+  { recipe: 'merchantFeeEarn', input: { ...PAY_MERCHANT_FEE, grossAmount: '100.00' } },
+  { recipe: 'merchantFeeEarn', input: { ...PAY_MERCHANT_FEE, grossAmount: '0.000000000000000001', rate: { bps: 1 } } },
+  { recipe: 'merchantFeeEarn', input: { ...PAY_MERCHANT_FEE, grossAmount: MAX, rate: { bps: 10_000 } } },
+  { recipe: 'merchantFeeEarn', input: { ...PAY_MERCHANT_FEE, module: 'm'.repeat(64), paymentId: 'p'.repeat(115) } },
+  { recipe: 'merchantFeeEarn', input: { ...PAY_MERCHANT_FEE, module: 'm'.repeat(64), paymentId: 'p'.repeat(116) } },
+  { recipe: 'merchantFeeEarn', input: PAY_PARTNER_FEE },
+  { recipe: 'partnerFeeEarn', input: { ...PAY_PARTNER_FEE, grossAmount: '100.00' } },
+  { recipe: 'partnerFeeEarn', input: { ...PAY_PARTNER_FEE, grossAmount: '0.000000000000000001', rate: { bps: 1 } } },
+  { recipe: 'partnerFeeEarn', input: { ...PAY_PARTNER_FEE, grossAmount: MAX, rate: { bps: 10_000 } } },
+  { recipe: 'partnerFeeEarn', input: { ...PAY_PARTNER_FEE, partnerId: 'p'.repeat(64), paymentId: 'q'.repeat(116) } },
+  { recipe: 'partnerFeeEarn', input: { ...PAY_PARTNER_FEE, partnerId: 'p'.repeat(64), paymentId: 'q'.repeat(117) } },
+  { recipe: 'partnerFeeEarn', input: PAY_MERCHANT_FEE },
+];
+fuzz(PAY_BODIES_2, 'paymentCapture', PAY_CAPTURE);
+fuzz(PAY_BODIES_2, 'merchantFeeEarn', PAY_MERCHANT_FEE);
+fuzz(PAY_BODIES_2, 'partnerFeeEarn', PAY_PARTNER_FEE);
+for (const recipe of ['paymentRefund', 'paymentRefundReverse']) {
+  PAY_BODIES_2.push(
+    { recipe, input: { ...PAY_REFUND, source: 'settled' } },
+    { recipe, input: { ...PAY_REFUND, source: 'settled', settledPot: 'proceeds' } },
+    { recipe, input: { ...PAY_REFUND, source: 'settled', settledPot: 'user' } },
+    { recipe, input: { ...PAY_REFUND, source: 'clearing', settledPot: 'user' } },
+    { recipe, input: { ...PAY_REFUND, amount: MAX } },
+    // Key length boundary: `payment.refund.reverse:` (23) + 60 + `:` (1) + 116 = 200 vs 117 = 201.
+    { recipe, input: { ...PAY_REFUND, paymentId: 'p'.repeat(60), refundId: 'r'.repeat(116) } },
+    { recipe, input: { ...PAY_REFUND, paymentId: 'p'.repeat(60), refundId: 'r'.repeat(117) } },
+    { recipe, input: PAY_CAPTURE },
+  );
+  fuzz(PAY_BODIES_2, recipe, PAY_REFUND);
+}
+
 /** Each distinct body's answer for each caller; every recipe must book for the first caller at least once. */
 function recording(recipes, bodies, callers = CALLERS) {
   const answers = [];
@@ -2136,6 +2263,7 @@ const trade3 = recording(TRADE_RECIPES_3, TRADE_BODIES_3, TRADE_CALLERS);
 const trade4 = recording(TRADE_RECIPES_4, TRADE_BODIES_4, TRADE_CALLERS);
 const trade5 = recording(TRADE_RECIPES_5, FEE_BODIES, FEE_CALLERS);
 const pay = recording(PAY_RECIPES, PAY_BODIES, PAY_CALLERS);
+const pay2 = recording(PAY_RECIPES_2, PAY_BODIES_2, PAY_CALLERS);
 
 // ── The record's schemas, in the door's tree ───────────────────────────────────────────────────────────────────────
 
@@ -2356,6 +2484,7 @@ const outputs = [
   [`${CRATE}tests/fixtures/post-recipe-trade-4.golden.jsonl`, trade4.text],
   [`${CRATE}tests/fixtures/post-recipe-trade-5.golden.jsonl`, trade5.text],
   [`${CRATE}tests/fixtures/post-recipe-pay.golden.jsonl`, pay.text],
+  [`${CRATE}tests/fixtures/post-recipe-pay-2.golden.jsonl`, pay2.text],
 ];
 let stale = 0;
 for (const [file, text] of outputs) {
@@ -2371,6 +2500,6 @@ for (const [file, text] of outputs) {
   } else writeFileSync(file, text);
 }
 console.log(
-  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} + ${trade2.cases} + ${trade3.cases} + ${trade4.cases} svc-trade bodies (${trade.posts} + ${trade2.posts} + ${trade3.posts} + ${trade4.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${trade5.cases} fee charge bodies (${trade5.posts} distinct posts) for ${FEE_CALLERS.length} callers, ${pay.cases} svc-pay bodies (${pay.posts} distinct posts) for ${PAY_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
+  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} + ${trade2.cases} + ${trade3.cases} + ${trade4.cases} svc-trade bodies (${trade.posts} + ${trade2.posts} + ${trade3.posts} + ${trade4.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${trade5.cases} fee charge bodies (${trade5.posts} distinct posts) for ${FEE_CALLERS.length} callers, ${pay.cases} + ${pay2.cases} svc-pay bodies (${pay.posts} + ${pay2.posts} distinct posts) for ${PAY_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
 );
 if (stale) process.exit(1);

@@ -80,7 +80,7 @@ export async function cancelOrder(svc: TradeServiceInternal, principal: Principa
       throw new TradeError(`order ${orderId} not found`, 'trade.order_not_found');
     }
     if (order.status === 'hold_unknown') {
-      const read = await svc.readHoldByKey(order.id);
+      const read = await svc.readHoldByKey(order);
       if (read.status === 'unknown') {
         svc.noteHoldUnknown({
           orderId,

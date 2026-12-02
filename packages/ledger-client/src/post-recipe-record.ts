@@ -8,6 +8,8 @@ import { BANK_TRANSFER_KEY_SPACES } from './recipes/bank.js';
 import { CAMPAIGN_REWARD_KEY_MAX } from './recipes/campaign-lock.js';
 import { REWARD_ASSET, REWARD_CEILING_EXCEEDED_CODE, REWARD_CEILING_UNSET_CODE } from './recipes/reward-owed.js';
 import { FEE_SHARE_EXCEEDED_CODE, FEE_SHARE_OVER_CLAIM_CODE, FEE_SHARE_RATE_UNSET_CODE } from './recipes/fee-share-owed.js';
+import { MERCHANT_FEE_UNSET_CODE } from './recipes/merchant-fee.js';
+import { PARTNER_FEE_RATE_UNSET_CODE } from './recipes/partner-fee.js';
 import { LedgerError, type PostRequest } from './types.js';
 
 /**
@@ -50,6 +52,10 @@ import { LedgerError, type PostRequest } from './types.js';
  * And svc-pay's FX conversions: the clearing hold and its release (`fxConversionHold`, `fxConversionRelease`), a booked
  * fill and an under-minimum reversal onto house inventory (`fxConversion`, `fxConversionReverse`), and a late fill
  * funded from merchant clearing or house inventory (`fxConversionLateFill`).
+ * And svc-pay's payment capture, outside-custody fees and refunds: rail capture into clearing (`paymentCapture`),
+ * our fee on an outside-custody merchant-wallet or partner-processed payment (`merchantFeeEarn`, `partnerFeeEarn`,
+ * refusing `ledger.merchant_fee_unset` and `ledger.partner_fee_rate_unset` while blank), and refunds and their
+ * reversals (`paymentRefund`, `paymentRefundReverse`).
  * And svc-trade's builder fees: one earned on a venue fill (`builderFeeEarn`), one claim the venue paid us
  * (`builderFeeReceive`), and the collected fees swept from our builder account to our wallet (`ownFundsMove`).
  * And svc-trade's copy fee share: a lead's share of the protocol fee on a follower fill (`sweepFeesToRewards` from `trade`,
@@ -452,6 +458,63 @@ const fxConversionInput = (i: z.infer<typeof fxConversionWire>) => {
 /** `fxConversionLateFill`: a late venue fill after the hold was released, funded from merchant clearing or house inventory. */
 const fxConversionLateFillWire = z
   .object({ ...fxConversionFields, auditId: CONVERSION_AUDIT_ID, funding: z.enum(['merchant', 'inventory']) })
+  .strict();
+/** `paymentCapture`: a rail-captured payment entering merchant clearing (`pay:clearing:<merchantId>`). */
+const paymentCaptureWire = z
+  .object({
+    paymentId: PAYMENT_REF,
+    merchantId: MERCHANT_ID,
+    assetId: ACCOUNT_ASSET,
+    amount: AMOUNT,
+    rail: RAIL,
+    railRef: RAIL_REF,
+  })
+  .strict();
+/** The owner's fee rate on an outside-custody payment (bps in 0..10000, or null when blank). */
+const FEE_RATE_BPS = z.object({ bps: z.number().int().min(0).max(10_000).nullable() }).strict();
+/** `merchantFeeEarn`: our fee earned on a payment to a business's own wallet; blank rate refuses `ledger.merchant_fee_unset`. */
+const merchantFeeEarnWire = z
+  .object({
+    module: MODULE,
+    merchantId: UUID,
+    paymentId: REF,
+    assetId: ACCOUNT_ASSET,
+    grossAmount: AMOUNT,
+    rate: FEE_RATE_BPS,
+  })
+  .strict();
+/** `partnerFeeEarn`: our fee earned on a partner-processed payment; unset rate refuses `ledger.partner_fee_rate_unset`. */
+const partnerFeeEarnWire = z
+  .object({
+    partnerId: MODULE,
+    module: MODULE,
+    paymentId: REF,
+    assetId: ACCOUNT_ASSET,
+    grossAmount: AMOUNT,
+    rate: FEE_RATE_BPS,
+  })
+  .strict();
+/**
+ * A refund's own business key (caller-supplied or `<paymentId>:<seq>`): bounded like `DISPUTE_ID` (1 to 180); a
+ * combined key past the ledger's 200 is refused by the post's own bound.
+ */
+const REFUND_ID = z.string().min(1).max(180);
+/**
+ * `paymentRefund` and `paymentRefundReverse`: a refund out of clearing, proceeds, or pre-cutover `userAvailable`
+ * (`settledPot: 'user'`), and its reversal when the rail refuses.
+ */
+const paymentRefundWire = z
+  .object({
+    refundId: REFUND_ID,
+    paymentId: PAYMENT_REF,
+    merchantId: MERCHANT_ID,
+    merchantUserId: UUID,
+    assetId: ACCOUNT_ASSET,
+    amount: AMOUNT,
+    rail: RAIL,
+    source: z.enum(['clearing', 'settled']),
+    settledPot: z.enum(['proceeds', 'user']).optional(),
+  })
   .strict();
 /**
  * A reward's own id without spaces (`bank.card.cashback:<authorizationId>`, svc-campaigns' stored reward key); `reward:<id>`
@@ -1019,6 +1082,11 @@ const RECIPE_DOORS = {
   fxConversionLateFill: door(fxConversionLateFillWire, ({ auditId, funding, ...rest }) =>
     recipes.fxConversionLateFill({ ...fxConversionInput(rest), auditId, funding }),
   ),
+  paymentCapture: door(paymentCaptureWire, (i) => recipes.paymentCapture({ ...i, amount: parseAmount(i.amount) })),
+  merchantFeeEarn: door(merchantFeeEarnWire, (i) => recipes.merchantFeeEarn({ ...i, grossAmount: parseAmount(i.grossAmount) })),
+  partnerFeeEarn: door(partnerFeeEarnWire, (i) => recipes.partnerFeeEarn({ ...i, grossAmount: parseAmount(i.grossAmount) })),
+  paymentRefund: door(paymentRefundWire, (i) => recipes.paymentRefund({ ...i, amount: parseAmount(i.amount) })),
+  paymentRefundReverse: door(paymentRefundWire, (i) => recipes.paymentRefundReverse({ ...i, amount: parseAmount(i.amount) })),
   rewardPay: door(rewardPayWire, (i) => recipes.rewardPay({ ...i, amount: parseAmount(i.amount) })),
   sweepFeesToRewards: door(sweepFeesWire, (i) => recipes.sweepFeesToRewards({ ...i, amount: parseAmount(i.amount) })),
   staffHoldPlace: door(staffHoldPlaceWire, (i) => recipes.staffHoldPlace({ ...i, amount: parseAmount(i.amount) })),
@@ -1217,6 +1285,11 @@ const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('fxConversion'),
   variant('fxConversionReverse'),
   variant('fxConversionLateFill'),
+  variant('paymentCapture'),
+  variant('merchantFeeEarn'),
+  variant('partnerFeeEarn'),
+  variant('paymentRefund'),
+  variant('paymentRefundReverse'),
   variant('rewardPay'),
   variant('sweepFeesToRewards'),
   variant('staffHoldPlace'),
@@ -1432,6 +1505,40 @@ const sampleFxFill = {
   feeAmount: '0.3',
   spreadAmount: '0.2',
 };
+const samplePaymentCapture = {
+  paymentId: SAMPLE_LOAN,
+  merchantId: SAMPLE_BUSINESS,
+  assetId: 'USDT',
+  amount: '100',
+  rail: 'card-sandbox',
+  railRef: 'cap_1',
+};
+const sampleMerchantFeeEarn = {
+  module: 'pay',
+  merchantId: SAMPLE_BUSINESS,
+  paymentId: SAMPLE_LOAN,
+  assetId: 'USDC',
+  grossAmount: '100',
+  rate: { bps: 100 },
+};
+const samplePartnerFeeEarn = {
+  partnerId: 'card-sandbox',
+  module: 'pay',
+  paymentId: SAMPLE_LOAN,
+  assetId: 'USDC',
+  grossAmount: '100',
+  rate: { bps: 100 },
+};
+const samplePaymentRefund = {
+  refundId: `${SAMPLE_LOAN}:1`,
+  paymentId: SAMPLE_LOAN,
+  merchantId: SAMPLE_BUSINESS,
+  merchantUserId: SAMPLE_USER,
+  assetId: 'USDT',
+  amount: '25',
+  rail: 'card-sandbox',
+  source: 'clearing' as const,
+};
 const sampleWithdraw = {
   userId: SAMPLE_USER,
   assetId: 'USDC',
@@ -1562,6 +1669,8 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     [FEE_SHARE_OVER_CLAIM_CODE]: 'BAD_REQUEST',
     [FEE_SHARE_RATE_UNSET_CODE]: 'BAD_REQUEST',
     [FEE_SHARE_EXCEEDED_CODE]: 'BAD_REQUEST',
+    [MERCHANT_FEE_UNSET_CODE]: 'BAD_REQUEST',
+    [PARTNER_FEE_RATE_UNSET_CODE]: 'BAD_REQUEST',
     'ledger.unauthenticated': 'UNAUTHORIZED',
     'ledger.caller_unbound': 'UNAUTHORIZED',
     'ledger.caller_forbidden': 'FORBIDDEN',
@@ -1642,6 +1751,14 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'accept', input: { recipe: 'fxConversionReverse', input: sampleFxFill } },
     { verdict: 'accept', input: { recipe: 'fxConversionLateFill', input: { ...sampleFxFill, auditId: 'audit-1', funding: 'merchant' } } },
     { verdict: 'accept', input: { recipe: 'fxConversionLateFill', input: { ...sampleFxFill, auditId: 'audit-1', funding: 'inventory' } } },
+    { verdict: 'accept', input: { recipe: 'paymentCapture', input: samplePaymentCapture } },
+    { verdict: 'accept', input: { recipe: 'merchantFeeEarn', input: sampleMerchantFeeEarn } },
+    { verdict: 'accept', input: { recipe: 'merchantFeeEarn', input: { ...sampleMerchantFeeEarn, rate: { bps: null } } } },
+    { verdict: 'accept', input: { recipe: 'partnerFeeEarn', input: samplePartnerFeeEarn } },
+    { verdict: 'accept', input: { recipe: 'partnerFeeEarn', input: { ...samplePartnerFeeEarn, rate: { bps: null } } } },
+    { verdict: 'accept', input: { recipe: 'paymentRefund', input: samplePaymentRefund } },
+    { verdict: 'accept', input: { recipe: 'paymentRefund', input: { ...samplePaymentRefund, source: 'settled', settledPot: 'user' } } },
+    { verdict: 'accept', input: { recipe: 'paymentRefundReverse', input: samplePaymentRefund } },
     { verdict: 'accept', input: { recipe: 'rewardPay', input: sampleReward } },
     { verdict: 'accept', input: { recipe: 'sweepFeesToRewards', input: sampleSweep } },
     {
@@ -1840,6 +1957,12 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'refuse', input: { recipe: 'fxConversionRelease', input: { ...sampleFxHold, sequence: -1 } } },
     { verdict: 'refuse', input: { recipe: 'fxConversionLateFill', input: { ...sampleFxFill, auditId: 'audit 1', funding: 'merchant' } } },
     { verdict: 'refuse', input: { recipe: 'fxConversionLateFill', input: { ...sampleFxFill, auditId: 'audit-1', funding: 'house' } } },
+    { verdict: 'refuse', input: { recipe: 'paymentCapture', input: { ...samplePaymentCapture, railRef: '' } } },
+    { verdict: 'refuse', input: { recipe: 'merchantFeeEarn', input: { ...sampleMerchantFeeEarn, paymentId: 'a:b' } } },
+    { verdict: 'refuse', input: { recipe: 'merchantFeeEarn', input: { ...sampleMerchantFeeEarn, rate: { bps: 10_001 } } } },
+    { verdict: 'refuse', input: { recipe: 'partnerFeeEarn', input: { ...samplePartnerFeeEarn, partnerId: 'Card-Sandbox' } } },
+    { verdict: 'refuse', input: { recipe: 'paymentRefund', input: { ...samplePaymentRefund, source: 'house' } } },
+    { verdict: 'refuse', input: { recipe: 'paymentRefundReverse', input: { ...samplePaymentRefund, settledPot: 'house' } } },
     { verdict: 'refuse', input: { recipe: 'withdrawSettle', input: { ...sampleWithdraw, rail: 'card sim' } } },
     { verdict: 'refuse', input: { recipe: 'rewardPay', input: { ...sampleReward, reason: 'Cash Back' } } },
     { verdict: 'refuse', input: { recipe: 'sweepFeesToRewards', input: { ...sampleSweep, sourceModule: 'Trade' } } },
