@@ -43,7 +43,6 @@ import type { VenueLatencyHealth } from './venue-latency-health.js';
 import {
   sqlDatedSettlementMarketLoader,
   sqlDatedSettlementPorts,
-  sqlDatedSettlementPositionLoader,
   sqlFundingPositionLoader,
   sqlLiquidationPositionLoader,
 } from './position-loaders.js';
@@ -438,9 +437,9 @@ export function startFuturesJobs(deps: FuturesJobsDeps): FuturesJobsHandle {
   };
 
   const datedMarkets = deps.datedSettlement?.markets ?? sqlDatedSettlementMarketLoader(deps.sql);
-  const dated = deps.datedSettlement
-    ? { positions: deps.datedSettlement.positions ?? sqlDatedSettlementPositionLoader(deps.sql), claim: deps.datedSettlement.claim }
-    : sqlDatedSettlementPorts(deps.sql);
+  const dated = deps.datedSettlement?.positions
+    ? { positions: deps.datedSettlement.positions, claim: deps.datedSettlement.claim }
+    : { ...sqlDatedSettlementPorts(deps.sql), ...(deps.datedSettlement?.claim && { claim: deps.datedSettlement.claim }) };
 
   host.every('futures.dated_settlement', deps.config.liqIntervalMs, async () => {
     const results = await runDatedFuturesSettlementScan({

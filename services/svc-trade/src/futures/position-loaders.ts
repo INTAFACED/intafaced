@@ -167,7 +167,9 @@ export function sqlDatedSettlementMarketLoader(sql: Sql): DatedSettlementMarkets
   };
 }
 
-/** What keeps an open position `p` out of dated settlement (the loader's header says why each). */
+/** What keeps an open position `p` out of dated settlement (the loader's header says why each; a margin adjustment
+ *  between its post and its row write, as for a close). Settlement's own mark (`datedSettlementMark`) does not: a scan
+ *  after a crash finishes what it started. */
 function datedSettlementHeld(q: Queryable) {
   return q`
     EXISTS (
@@ -183,6 +185,11 @@ function datedSettlementHeld(q: Queryable) {
        WHERE q.state = 'planned' AND (q.bankrupt_position_id = p.id OR q.candidate_position_id = p.id))
     OR EXISTS (
       SELECT 1 FROM trade.futures_order_fills f WHERE f.position_id = p.id AND f.state = 'pending')
+    OR (p.margin_adjust_request IS NOT NULL AND NOT (
+      p.margin_adjust_request = 'dated-settle:' || p.id::text
+      AND NOT EXISTS (
+        SELECT 1 FROM trade.position_margin_adjustments a
+         WHERE a.position_id = p.id AND a.client_adjustment_id = p.margin_adjust_request)))
   `;
 }
 
@@ -236,16 +243,25 @@ const HeldRow = z.object({ held: z.boolean() });
 /** A held lock gives up after this, and the position is retried on the next scan. */
 export const DATED_SETTLEMENT_LOCK_TIMEOUT_MS = 3_000;
 
+/** The mark dated settlement leaves in `margin_adjust_request` from committing to settle a position until its row is
+ *  closed. Every writer that waits for a margin adjustment between its post and its row write (a fill, a close, a
+ *  liquidation order, an ADL pair, another adjustment) waits for it too. */
+export const datedSettlementMark = (positionId: string): string => `dated-settle:${positionId}`;
+
 /**
- * Settles each listed position under its row lock (`claimRow`), so a reduce fill, a close, a rung or an ADL pair that
- * moved it after the list was read is seen: every one of them takes the same row lock. The guards are read again in a
- * statement after the lock, so they see what the writer the lock waited for committed. The posts run inside the
- * transaction and the row closes in it, as a position close does.
+ * Settles each listed position in three steps, so nothing else can move it between settlement's posts and its close:
+ *  1. under the row lock (`claimRow`), the guards the list applied are read again in a statement after the lock, so
+ *     they see what the writer the lock waited for committed; the position is planned from the locked row and the
+ *     mark is committed on it;
+ *  2. the posts, with no lock held: every other writer waits for the mark, so the row cannot move, and a crash here
+ *     leaves the mark, which the next scan lists and replays under the same keys;
+ *  3. under the row lock again, the row is closed and the mark cleared.
  */
 export function sqlDatedSettlementClaim(sql: Sql): DatedSettlementClaim {
   return {
-    settle: (positionId, settle) =>
-      claimRow(sql, {
+    settle: async (positionId, settle) => {
+      const mark = datedSettlementMark(positionId);
+      const position = await claimRow(sql, {
         lockTimeoutMs: DATED_SETTLEMENT_LOCK_TIMEOUT_MS,
         lock: (tx) => tx`
           SELECT p.id, p.user_id, p.market_id, p.side, p.size, p.entry_price, p.margin_current, p.margin_asset,
@@ -256,19 +272,34 @@ export function sqlDatedSettlementClaim(sql: Sql): DatedSettlementClaim {
         `,
         decide: async (rows, tx) => {
           const [row] = LockedDatedRow.array().parse(rows);
-          if (!row) return 'skipped';
+          if (!row) return null;
           const [held] = HeldRow.array().parse(
             await tx`SELECT (${datedSettlementHeld(tx)}) AS held FROM trade.positions p WHERE p.id = ${positionId}`,
           );
-          if (held?.held !== false) return 'skipped';
-          if (!(await settle(mapDatedClose(row)))) return 'skipped';
-          await tx`
-            UPDATE trade.positions SET status = 'closed', closed_at = now(), updated_at = now()
-             WHERE id = ${positionId} AND status = 'open'
-          `;
-          return 'settled';
+          if (held?.held !== false) return null;
+          await tx`UPDATE trade.positions SET margin_adjust_request = ${mark}, updated_at = now() WHERE id = ${positionId}`;
+          return mapDatedClose(row);
         },
-      }),
+      });
+      if (!position) return 'skipped';
+      const closes = await settle(position);
+      return claimRow(sql, {
+        lockTimeoutMs: DATED_SETTLEMENT_LOCK_TIMEOUT_MS,
+        lock: (tx) => tx`
+          SELECT p.id FROM trade.positions p
+           WHERE p.id = ${positionId} AND p.status = 'open' AND p.margin_adjust_request = ${mark}
+             FOR UPDATE
+        `,
+        decide: async (rows, tx) => {
+          if (rows.length !== 1) throw new Error(`dated settlement of ${positionId} posted, but its mark is gone from the row`);
+          await (closes
+            ? tx`UPDATE trade.positions SET status = 'closed', closed_at = now(), margin_adjust_request = NULL, updated_at = now()
+                  WHERE id = ${positionId}`
+            : tx`UPDATE trade.positions SET margin_adjust_request = NULL, updated_at = now() WHERE id = ${positionId}`);
+          return closes ? 'settled' : 'skipped';
+        },
+      });
+    },
   };
 }
 
