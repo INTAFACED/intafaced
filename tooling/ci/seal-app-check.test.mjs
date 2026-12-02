@@ -67,6 +67,25 @@ test('a newer pull_request_target seal run on the head is the one that writes', 
   assert.equal(newerRun(undefined, RUN), null);
 });
 
+test('a re-run of an older run is the newest: newer is the attempt that started later, not the higher id (intafaced #12580)', () => {
+  const rerun = [
+    { id: 123, event: 'pull_request_target', run_started_at: '2026-12-02T19:36:21Z' }, // attempt 2
+    { id: 200, event: 'pull_request_target', run_started_at: '2026-12-02T19:34:51Z' }, // attempt 1, its seal skipped
+  ];
+  assert.equal(newerRun(rerun, '123'), null, 'the re-run writes, open and close alike');
+  assert.equal(newerRun(rerun, '200').id, 123, 'the higher id, started earlier, defers to the re-run');
+  const same = [
+    { id: 123, event: 'pull_request_target', run_started_at: '2026-12-02T19:00:00Z' },
+    { id: 200, event: 'pull_request_target', run_started_at: '2026-12-02T19:00:00Z' },
+  ];
+  assert.equal(newerRun(same, '123').id, 200, 'a tie falls back to the id');
+  assert.equal(
+    newerRun([{ id: 200, event: 'pull_request_target', run_started_at: '2026-12-02T19:00:00Z' }], '123').id,
+    200,
+    'this run unlisted: the id decides',
+  );
+});
+
 test('--open makes an in-progress check on the head, named by the run, when the run has none open', async () => {
   const f = fake({ listed: [check({ status: 'completed' })] });
   assert.deepEqual(await open({ ...f, ...ctx }), { id: 900 });
