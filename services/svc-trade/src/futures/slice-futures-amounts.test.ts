@@ -8,6 +8,7 @@ import {
   type AccountRef,
   type LedgerClient,
   type PostRequest,
+  stampPostAttempts,
 } from '@intafaced/ledger-client';
 import { armCancelAllAfter, expireCancelAllAfter, type CancelAllAfterOrder } from './cancel-all-after.js';
 import { cancelAttachedToEntry, stopAfterMarket, type AttachedExit } from './attached-exits.js';
@@ -554,7 +555,10 @@ describe('aggregate haircut credit inside open', () => {
   });
 
   it('closeHoldFailureAction deletes only a LedgerError in the definite set', () => {
-    expect(closeHoldFailureAction(new LedgerError('owner space', 'ledger.owner_identity_space'))).toBe('delete_intent');
+    // One attempt, refused by name, as the HTTP client throws it.
+    const ownerSpace = new LedgerError('owner space', 'ledger.owner_identity_space');
+    stampPostAttempts(ownerSpace, 1);
+    expect(closeHoldFailureAction(ownerSpace)).toBe('delete_intent');
     expect(closeHoldFailureAction({ code: 'ledger.insufficient_funds' })).toBe('keep_recovery');
   });
 

@@ -35,6 +35,8 @@ describe('S03 flatten hold', () => {
     expect(closeHoldFailureAction(refusal('ledger.caller_unbound'))).toBe('keep_recovery');
     expect(closeHoldFailureAction(refusal('ledger.caller_forbidden'))).toBe('keep_recovery');
     expect(closeHoldFailureAction(new LedgerError('lost reply', 'ledger.timeout'))).toBe('keep_recovery');
-    expect(closeHoldFailureAction(Object.assign(new Error('never sent'), { cause: { code: 'ECONNREFUSED' } }))).toBe('keep_recovery');
+    const neverSent = Object.assign(new Error('never sent'), { cause: { code: 'ECONNREFUSED' } });
+    stampPostAttempts(neverSent, 1);
+    expect(closeHoldFailureAction(neverSent)).toBe('keep_recovery');
   });
 });
