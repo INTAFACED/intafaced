@@ -126,7 +126,11 @@ test("readied with custody off reads the venue's own prices, since our own book'
     asOf: '2026-11-27T03:38:04.606Z',
     test: true,
   });
-  assert.deepEqual(venueReadied(live), { ok: true, why: "2 of 2 of the venue's markets (hyperliquid-testnet) have a price" });
+  assert.deepEqual(venueReadied(live), {
+    ok: true,
+    answered: true,
+    why: "2 of 2 of the venue's markets (hyperliquid-testnet) have a price",
+  });
   assert.equal(venueReadied(JSON.stringify({ venueId: 'x', value: { A: { last: null } } })).ok, false);
   assert.equal(venueReadied(JSON.stringify({ code: 'trade.user_venue_off' })).ok, false);
   assert.equal(venueReadied(null).ok, false);

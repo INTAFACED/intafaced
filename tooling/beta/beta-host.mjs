@@ -66,6 +66,7 @@ import { AGENTS_INVITE_PREFIX, INVITED_RECENT_MS, invitedPaths, readInvited, rec
 import { limitsLine, limitsReport, readLimits } from './beta-limits.mjs';
 import { liveDeps } from './beta-testnet.mjs';
 import { refusedIssuePath, refusedPass } from './beta-refused.mjs';
+import { downIssuePath, downPass } from './beta-down.mjs';
 import { ghDeps } from './beta-reports.mjs';
 import { LAUNCH_CUSTODY_LAYER } from '../scripts/launch-custody.mjs';
 import { BETA_SLOT } from '../scripts/stack-rule.mjs';
@@ -611,14 +612,18 @@ export function venueReadied(text) {
   try {
     read = JSON.parse(text ?? '');
   } catch {
-    return { ok: false, why: "the venue's prices did not answer" };
+    return { ok: false, answered: false, why: "the venue's prices did not answer" };
   }
-  const rows = read && typeof read.value === 'object' && read.value ? Object.values(read.value) : null;
-  if (!rows) return { ok: false, why: `the venue's prices did not answer (${read?.code ?? read?.intafacedCode ?? 'no value'})` };
+  // `answered`: svc-trade replied with its own read, so the stack is serving and only the venue's prices are missing
+  // (#12396): sign-up, wallet and money need no venue price, so the beta stays up with a notice.
+  if (!read || typeof read !== 'object') return { ok: false, answered: false, why: "the venue's prices did not answer" };
+  const rows = typeof read.value === 'object' && read.value ? Object.values(read.value) : null;
+  if (!rows)
+    return { ok: false, answered: true, why: `the venue's prices did not answer (${read.code ?? read.intafacedCode ?? 'no value'})` };
   const priced = rows.filter((t) => Number.isFinite(Number.parseFloat(t?.last)));
   return priced.length
-    ? { ok: true, why: `${priced.length} of ${rows.length} of the venue's markets (${read.venueId}) have a price` }
-    : { ok: false, why: `none of the venue's ${rows.length} markets has a price yet` };
+    ? { ok: true, answered: true, why: `${priced.length} of ${rows.length} of the venue's markets (${read.venueId}) have a price` }
+    : { ok: false, answered: true, why: `none of the venue's ${rows.length} markets has a price yet` };
 }
 
 async function readiedNow(link, custody = BETA_CUSTODY) {
@@ -874,6 +879,7 @@ export function statusLine(s) {
   if (s.mainAt && s.mainAt !== s.sha) parts.push(`main is at ${short(s.mainAt)}`);
   if (s.reason) parts.push(s.reason);
   if (s.why) parts.push(s.why);
+  if (s.notice) parts.push(s.notice);
   if (s.walletProvider) {
     parts.push(`new wallets at ${PROVIDER_WORDS[s.walletProvider] ?? s.walletProvider}`);
     if (invitesRefused(s.walletProvider)) parts.push('invites refused');
@@ -1050,8 +1056,9 @@ export async function round(paths = betaPaths(), io = {}) {
   // A tester never meets the stack half-built (#10299): from before the checkout moves until the stack is readied, the
   // status reads `updating`, and the front shows its updating page instead of the app. A launch on a stack that was up and
   // readied restarts nothing (same commit), so it stays `up`.
-  const warm =
-    !chain.fresh && !settingsNew && !otherCustody && step === 'launch' && prev.state === 'up' && (await readiedWith(BETA_LINK)).ok;
+  const before =
+    !chain.fresh && !settingsNew && !otherCustody && step === 'launch' && prev.state === 'up' ? await readiedWith(BETA_LINK) : null;
+  const warm = Boolean(before && (before.ok || before.answered));
   const updating = (reason, from, to) =>
     writeStatus(
       paths,
@@ -1104,6 +1111,16 @@ export async function round(paths = betaPaths(), io = {}) {
       ready = await readiedWith(BETA_LINK);
     }
     log(paths, `readied: ${ready.ok ? 'ok' : 'not yet'}: ${ready.why}`);
+    // The stack serves and only the venue's prices are missing (#12396): up, with the notice in status.json, and the
+    // desk shows its own refusal for the venue's prices; never the closed page for everything else.
+    if (!ready.ok && ready.answered)
+      return {
+        state: 'up',
+        ...base,
+        upSince: warm && prev.upSince ? prev.upSince : new Date(now()).toISOString(),
+        notice: `the venue's prices are missing (${ready.why}); the desk shows its own notice and everything else serves`,
+        check: check.lines,
+      };
     if (!ready.ok)
       return {
         state: 'down',
@@ -1121,7 +1138,15 @@ export async function round(paths = betaPaths(), io = {}) {
   if (step === 'update') {
     // Stop before the move only when the stack must start whole; otherwise the launch after the move restarts what moved.
     const co = git(paths.checkout, 'checkout', '--quiet', '--detach', target);
-    if (co.status !== 0) return end({ state: 'down', reason: `checkout of ${target} failed: ${co.stderr.trim()}`, sha: head, mainAt });
+    if (co.status !== 0) {
+      // A checkout that fails is the box's fault (a damaged object after an unclean restart, #12396), not main's: main is
+      // not refused, and the commit that works is launched now, so the beta stays up; the next round tries main again.
+      const back = good ?? head;
+      const failed = `checkout of main ${target.slice(0, 9)} failed: ${co.stderr.trim()}`;
+      log(paths, `${failed}; launching ${back.slice(0, 9)}, the commit that works`);
+      why = `${failed}; the beta stays on ${back.slice(0, 9)} and the next round tries main again`;
+      return end(await bring(back, { move: back !== head, updatedAt: prev.updatedAt }));
+    }
     const updatedAt = new Date(now()).toISOString();
     if ((await run(paths, 'pnpm', ['install', '--frozen-lockfile'], { cwd: paths.checkout, env })) !== 0) {
       const failed = { state: 'down', reason: 'pnpm install failed (round.log)', sha: target, updatedAt, mainAt };
@@ -1244,6 +1269,29 @@ function passLoop(paths, { script, args, every }) {
   return () => clearInterval(timer);
 }
 
+/** How soon a round that ended `down` tries again (#12396): about a minute, not the full BETA_EVERY_MIN. */
+export const DOWN_RETRY_MS = 60_000;
+
+/** How long serve waits after a round that ended in `status`: a minute after `down`, else `everyMin` minutes. */
+export const nextRoundIn = (status, everyMin) => (status?.state === 'down' ? DOWN_RETRY_MS : everyMin * 60_000);
+
+/** How often serve reads whether the beta has been out of `up` too long (beta-down.mjs), rounds included. */
+const DOWN_PASS_EVERY_MS = 60_000;
+
+function downLoop(paths) {
+  const tick = () => {
+    try {
+      for (const line of downPass({ status: readJson(paths.status, null), file: downIssuePath(paths.root), deps: ghDeps() }))
+        log(paths, line);
+    } catch (err) {
+      log(paths, `down issue: ${err.message}`);
+    }
+  };
+  tick();
+  const timer = setInterval(tick, DOWN_PASS_EVERY_MS);
+  return () => clearInterval(timer);
+}
+
 async function serve(paths) {
   const everyMin = Number(process.env.BETA_EVERY_MIN ?? 30);
   if (!Number.isFinite(everyMin) || everyMin < 5 || everyMin > 55) throw new Error('BETA_EVERY_MIN must be 5 to 55');
@@ -1251,6 +1299,7 @@ async function serve(paths) {
   serveMailbox(paths);
   invitedLoop(paths);
   reportsLoop(paths);
+  downLoop(paths);
   for (;;) {
     try {
       await round(paths);
@@ -1289,7 +1338,10 @@ async function serve(paths) {
       process.exit(0);
     }
     // A move asked for on demand (`beta-host.mjs move`) starts the next round within 15 seconds.
-    for (const until = Date.now() + everyMin * 60_000; Date.now() < until && !fs.existsSync(paths.moveNow) && !fs.existsSync(paths.backTo);)
+    for (
+      const until = Date.now() + nextRoundIn(readJson(paths.status, null), everyMin);
+      Date.now() < until && !fs.existsSync(paths.moveNow) && !fs.existsSync(paths.backTo);
+    )
       await new Promise((r) => setTimeout(r, 15_000));
   }
 }
