@@ -354,6 +354,26 @@ function linksOn(desk: DeskWorkspaceV2, deskMarket: DeskLinkContext): DeskLinks 
 }
 
 /**
+ * A move from one layout to another (a tab, a layout key, a new or a deleted layout). The layout left keeps the desk's
+ * market on its order's group, however it was chosen (a panel's search, Markets or the address); `order` names the
+ * market the layout shown was left on, when it is not the desk's, so the chart, the ticket and the address go back to it.
+ */
+export function moveTo(
+  held: PerpLayouts,
+  next: PerpLayouts,
+  deskMarket: DeskLinkContext,
+): { state: PerpLayouts; order: DeskLinkContext | null } {
+  if (next.active === held.active) return { state: next, order: null };
+  const layouts = next.layouts.map((one) =>
+    one.id === held.active && orderColour(one.desk) ? { ...one, desk: { ...one.desk, links: linksOn(one.desk, deskMarket) } } : one,
+  );
+  const shown = activeLayout({ layouts, active: next.active }).desk;
+  const colour = orderColour(shown);
+  const left = colour ? shown.links?.groups[colour] : undefined;
+  return { state: { layouts, active: next.active }, order: left && left.symbol !== deskMarket.symbol ? left : null };
+}
+
+/**
  * A panel joins a group. The order's panels move together; when the group already carries another market, the order
  * follows it. A chart joining takes the group's market (or, first in, gives it its own).
  */

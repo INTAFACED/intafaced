@@ -35,6 +35,7 @@ import {
   marketOf,
   MIN_CELLS,
   moveBorder,
+  moveTo,
   readLayouts,
   renameLayout,
   resetBorder,
@@ -91,6 +92,11 @@ export function PerpsFrame(parts: DeskParts) {
     setDesk(change.desk);
     if (change.order && change.order.symbol !== parts.market.symbol) parts.choose(change.order.symbol);
   };
+  const move = (update: (held: PerpLayouts) => PerpLayouts) => {
+    const { state: next, order } = moveTo(state, update(state), deskMarket);
+    setState(next);
+    if (order && parts.perps.some((m) => m.symbol === order.symbol)) parts.choose(order.symbol);
+  };
   const [adding, setAdding] = useState(false);
   const layer = useRef<HTMLDivElement | null>(null);
   const fit = useCallback((el: HTMLDivElement | null) => {
@@ -99,12 +105,12 @@ export function PerpsFrame(parts: DeskParts) {
   }, []);
   const create = (from: DeskPerpPresetId | 'scratch') => {
     setAdding(false);
-    setState((held) => {
+    move((held) => {
       const next = createLayout(held, from, from === 'scratch' ? t('New layout') : presetNames[from], markets);
       return typeof next === 'string' ? held : next;
     });
   };
-  useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => layoutKey(e, setState, setAdding));
+  useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => layoutKey(e, move, setAdding));
   useTradingKeys(parts.keys);
   const tree = treeOf(desk);
   const panelProps = {
@@ -131,6 +137,7 @@ export function PerpsFrame(parts: DeskParts) {
             <LayoutTabs
               state={state}
               setState={setState}
+              move={move}
               adding={adding}
               setAdding={setAdding}
               create={create}
@@ -180,17 +187,17 @@ function kept(key: string): string | null {
  * The layout keys (S08): Option or Alt with ← and → for the previous and next layout, 1 to 8 to jump to one, N for a
  * new one. Not while the person is typing in a field.
  */
-function layoutKey(e: KeyboardEvent, setState: (update: (held: PerpLayouts) => PerpLayouts) => void, setAdding: (open: boolean) => void) {
+function layoutKey(e: KeyboardEvent, move: (update: (held: PerpLayouts) => PerpLayouts) => void, setAdding: (open: boolean) => void) {
   if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || typing(e.target)) return;
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
     e.preventDefault();
-    setState((held) => cycle(held, e.key === 'ArrowRight' ? 1 : -1));
+    move((held) => cycle(held, e.key === 'ArrowRight' ? 1 : -1));
     return;
   }
   const digit = /^Digit([1-8])$/.exec(e.code);
   if (digit) {
     e.preventDefault();
-    setState((held) => jump(held, Number(digit[1])));
+    move((held) => jump(held, Number(digit[1])));
     return;
   }
   if (e.code === 'KeyN') {
@@ -230,6 +237,7 @@ function fitToWindow(el: HTMLDivElement | null) {
 function LayoutTabs({
   state,
   setState,
+  move,
   adding,
   setAdding,
   create,
@@ -239,6 +247,7 @@ function LayoutTabs({
 }: {
   state: PerpLayouts;
   setState: (update: PerpLayouts | ((held: PerpLayouts) => PerpLayouts)) => void;
+  move: (update: (held: PerpLayouts) => PerpLayouts) => void;
   adding: boolean;
   setAdding: (open: boolean) => void;
   create: (from: DeskPerpPresetId | 'scratch') => void;
@@ -272,7 +281,7 @@ function LayoutTabs({
                 className="pd-tab-main"
                 aria-current={shown ? 'true' : undefined}
                 title={i < 8 ? t('Layout key', { n: i + 1 }) : undefined}
-                onClick={() => setState((held) => switchTo(held, one.id))}
+                onClick={() => move((held) => switchTo(held, one.id))}
               >
                 {one.name}
               </Button>
@@ -352,7 +361,7 @@ function LayoutTabs({
               tone="down"
               onClick={() => {
                 const next = deleteLayout(state, deleting.id);
-                if (typeof next !== 'string') setState(next);
+                if (typeof next !== 'string') move(() => next);
                 setDeleting(null);
               }}
               data-testid="perps-delete-confirm"
