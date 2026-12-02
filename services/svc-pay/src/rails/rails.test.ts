@@ -241,6 +241,17 @@ describe('crypto-native — finality is the whole rail', () => {
     localChain.creditAnother({ address, assetId: 'USDT', amount: amt('60'), from: '0xalice', confirmations: 12, txHash: '0x60' });
     localChain.creditAnother({ address, assetId: 'USDT', amount: amt('40'), from: '0xbob', confirmations: 12, txHash: '0x40' });
     const auth = await adapter.authorize(intent());
+    await adapter.capture(auth.railRef);
+
+    expect((await adapter.refund(auth.railRef, amt('10'))).failureCode).toBe('refund.destination_ambiguous');
+    expect(localChain.outboundTransfers()).toHaveLength(0);
+  });
+
+  it('still refuses to refund a two-payer payment when bound to both captured txHashes', async () => {
+    const address = await localChain.acceptanceAddress('p-fin-1', 'USDT');
+    localChain.creditAnother({ address, assetId: 'USDT', amount: amt('60'), from: '0xalice', confirmations: 12, txHash: '0x60' });
+    localChain.creditAnother({ address, assetId: 'USDT', amount: amt('40'), from: '0xbob', confirmations: 12, txHash: '0x40' });
+    const auth = await adapter.authorize(intent());
     await adapter.capture(auth.railRef, { authorized: auth.amount });
 
     expect((await adapter.refund(auth.railRef, amt('10'), { capturedTxHashes: ['0x60', '0x40'] })).failureCode).toBe(
