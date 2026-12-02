@@ -332,6 +332,8 @@ export const orders = trade.table(
     closeRetriedAt: tstz('close_retried_at'),
     /** Exact PX-S01 admission proof retained across OUTCOME_UNKNOWN retries. */
     lifecycleProof: jsonb('lifecycle_proof'),
+    /** Exact matching-engine submit request retained across hold_unknown recovery so no placement term is dropped. */
+    engineRequest: jsonb('engine_request'),
     /** Set only on an order submitted by the cancel-then-submit replacement saga. */
     replacementOf: uuid('replacement_of'),
     /** Canonical request digest used to refuse conflicting replacement retries. */
@@ -527,6 +529,8 @@ export const positionMarginAdjustments = trade.table(
     result: jsonb('result'),
     createdAt: tstz('created_at').notNull().defaultNow(),
     completedAt: tstz('completed_at'),
+    postAttemptedAt: tstz('post_attempted_at'),
+    plannedDelta: amount('planned_delta'),
   },
   (t) => [
     primaryKey({ columns: [t.positionId, t.clientAdjustmentId] }),
@@ -534,6 +538,9 @@ export const positionMarginAdjustments = trade.table(
       .on(t.positionId)
       .where(sql`${t.status} = 'pending'`),
     uniqueIndex('position_margin_adjustments_position_sequence_idx').on(t.positionId, t.sequence),
+    index('position_margin_adjustments_pending_idx')
+      .on(t.createdAt, t.positionId)
+      .where(sql`${t.status} = 'pending'`),
   ],
 );
 

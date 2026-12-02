@@ -25883,12 +25883,12 @@
       "kind": "mutation",
       "path": "embeddedWallet.provision",
       "access": {
-        "caller": "scope",
-        "scope": "identity:write",
-        "person": true
+        "caller": "service",
+        "callers": ["svc-protocol"]
       },
       "refusals": {
         "wallet.embedded_provider_unset": "PRECONDITION_FAILED",
+        "wallet.embedded_route_not_owner": "FORBIDDEN",
         "wallet.embedded_provider_down": "SERVICE_UNAVAILABLE",
         "wallet.embedded_wallet_mismatch": "CONFLICT"
       },
@@ -44013,11 +44013,11 @@
                 },
                 "kind": {
                   "type": "string",
-                  "enum": ["verification", "new_device", "margin_health", "loan_payment_due", "card_frozen", "payout_waiting"]
+                  "enum": ["verification", "new_device", "margin_health", "loan_payment_due", "card_frozen", "payout_waiting", "margin_use"]
                 },
                 "source": {
                   "type": "string",
-                  "enum": ["identity", "bank", "pay"]
+                  "enum": ["identity", "bank", "pay", "trade"]
                 },
                 "severity": {
                   "type": "string",

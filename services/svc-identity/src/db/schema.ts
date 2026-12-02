@@ -408,6 +408,18 @@ export const emailConfirmationAttempts = identity.table(
   (t) => [index('email_confirmation_attempts_user_created_idx').on(t.userId, t.createdAt)],
 );
 
+/** Per-source sliding-window attempt log for mail-sending doors. Keyed HMAC only, never raw IP. */
+export const mailSourceAttempts = identity.table(
+  'mail_source_attempts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    door: text('door').notNull(),
+    sourceHash: text('source_hash').notNull(),
+    createdAt: tstz('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('mail_source_attempts_door_source_created_idx').on(t.door, t.sourceHash, t.createdAt)],
+);
+
 /** Requested, confirmed, or refused. No token, code, or link column. */
 export const emailConfirmationAudit = identity.table(
   'email_confirmation_audit',

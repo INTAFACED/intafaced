@@ -243,6 +243,8 @@ export type EngineAmendPriority = 'retained' | 'lost';
 /** PATCH /markets/:id/orders/:id body. Amounts are decimal strings. */
 export interface EngineAmendRequest {
   readonly expectedVersion: number;
+  /** Atomic guard against an engine fill reducing remaining between listOrders and PATCH. */
+  readonly expectedRemaining?: string;
   readonly qty?: string;
   readonly price?: string;
   readonly stopPrice?: string;

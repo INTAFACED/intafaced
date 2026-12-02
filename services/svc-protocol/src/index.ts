@@ -2,6 +2,7 @@ import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { createDb } from '@intafaced/db';
 import { createEdgeContext } from '@intafaced/contracts/edge';
+import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { JetStreamEventBus } from '@intafaced/events';
 import { checkAccess, edgeTrustFromEnv } from '@intafaced/config';
 import type { Address } from 'viem';
@@ -155,7 +156,8 @@ const walletSessionSetting = walletSessionFromSetting(
 const venueConnectionTtl = venueConnectionTtlFromSetting(env.PROTOCOL_VENUE_CONNECTION_TTL_SECONDS, process.env.APP_ENV);
 const walletSanctions = walletSanctionsFromSetting(env.PROTOCOL_WALLET_SANCTIONS, process.env.APP_ENV);
 // The embedded-wallet provider (J-wallet-22): blank is unset; a TEST provider refuses to boot outside the local test stack;
-// `turnkey` is made through svc-identity, which holds its key, and refuses to boot without IDENTITY_URL.
+// `turnkey` is made through svc-identity service-to-service, which holds its key, and refuses to boot without IDENTITY_URL or S2S auth.
+const s2s = s2sFromEnv(env, 'svc-protocol');
 const embeddedWalletSetting = embeddedWalletFromSetting(
   env.PROTOCOL_EMBEDDED_WALLET_PROVIDER,
   env.PROTOCOL_EMBEDDED_WALLET_TEST_URL,
@@ -163,6 +165,7 @@ const embeddedWalletSetting = embeddedWalletFromSetting(
   fetch,
   process.env.INTAFACED_BETA_POSTURE,
   env.IDENTITY_URL,
+  { internalSecret: env.INTERNAL_SERVICE_SECRET, s2sMode: s2s.s2sMode, signer: s2s.signer },
 );
 const paidSignatureCeiling = paidSignatureCeilingFromSetting(env.PROTOCOL_PAID_SIGNATURES_PER_MONTH);
 const paidSignatureStore = new PostgresPaidSignatureStore(db.sql);

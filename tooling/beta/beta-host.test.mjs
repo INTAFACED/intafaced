@@ -574,10 +574,15 @@ test("the beta's balance watch reads the test network every 15 s, inside its 120
   assert.equal(stackEnv(betaPaths('/home/x'), {}).LOCAL_STACK_RESTART_ON_SETTINGS, 'on');
   for (const key of ['TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS', 'TRADE_BUILDER_MODE_CHECK_INTERVAL_MS', 'TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS'])
     assert.equal(beta[key], '60000', key);
-  // The TEST venue keeps its seconds, so a journey sees a sweep, a mode alert and a claim inside its run.
+  // #12448: on the beta, history capture and dataset builds run once a minute instead of the journey stack's 5 s / 2 s.
+  assert.equal(beta.TRADE_HISTORY_JOBS_INTERVAL_MS, '60000');
+  assert.equal(beta.TRADE_HISTORY_BOOK_INTERVAL_MS, '60000');
+  // The TEST venue keeps its seconds, so a journey sees a sweep, a mode alert, a claim and history files inside its run.
   assert.equal(tradeEnv('on').TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS, '3000');
   assert.equal(tradeEnv('on').TRADE_BUILDER_MODE_CHECK_INTERVAL_MS, '2000');
   assert.equal(tradeEnv('on').TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS, '2000');
+  assert.equal(tradeEnv('on').TRADE_HISTORY_JOBS_INTERVAL_MS, '2000');
+  assert.equal(tradeEnv('on').TRADE_HISTORY_BOOK_INTERVAL_MS, '5000');
   // A replay of the test network asks what the live run asked: on its minute, never the builder account's balance at
   // the TEST venue's seconds, which no recording of the live run holds (#11238: run 46099501924, four replayed files red).
   for (const key of ['TRADE_OWN_FUNDS_SWEEP_INTERVAL_MS', 'TRADE_BUILDER_MODE_CHECK_INTERVAL_MS', 'TRADE_BUILDER_FEE_COLLECT_INTERVAL_MS'])

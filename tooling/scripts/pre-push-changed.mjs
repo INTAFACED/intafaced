@@ -379,8 +379,9 @@ const ghIssue = (repo) => (n) =>
   );
 
 /**
- * The bug test's check, ready-refused, or null: a `fix/<n>` branch whose change holds no test file, for an issue that is
- * a `bug` (or can't be read: CI's Bug test then runs too, bug-test-base.mjs bugOf). No GitHub call when a test is there.
+ * The bug test's check, ready-refused, or null: a `fix/<n>` (or `fix/<n>-<words>`) branch whose change holds no test
+ * file, for an issue that is a `bug` (or can't be read: CI's Bug test then runs too, bug-test-base.mjs bugOf). No GitHub
+ * call when a test is there.
  */
 async function bugCheck({ git, has, changedStatus, branches }) {
   if (!has('tooling/ci/bug-test-base.mjs')) return null;

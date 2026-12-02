@@ -7,6 +7,7 @@ import {
   POST_IN_FLIGHT_BOUND_SECONDS,
   classifyPostOutcome,
   provesPostNotCommitted,
+  refusedWith,
   stampPostAttempts,
 } from './post-outcome.js';
 
@@ -103,5 +104,39 @@ describe('classifyPostOutcome', () => {
 
   it('the in-flight bound is seven minutes', () => {
     expect(POST_IN_FLIGHT_BOUND_SECONDS).toBe(420);
+  });
+});
+
+describe('refusedWith', () => {
+  const refused = (code: string, attempts: number): LedgerError => {
+    const err = new LedgerError('refused', code);
+    stampPostAttempts(err, attempts);
+    return err;
+  };
+
+  it('a single attempt refused with a named code is that refusal', () => {
+    expect(refusedWith(refused('ledger.insufficient_funds', 1), ['ledger.insufficient_funds'])).toBe(true);
+    expect(refusedWith(refused('ledger.frozen', 1), ['ledger.insufficient_funds', 'ledger.frozen'])).toBe(true);
+  });
+
+  it('a retried post refused with the code proves nothing: an earlier attempt may still book', () => {
+    expect(refusedWith(refused('ledger.insufficient_funds', 2), ['ledger.insufficient_funds'])).toBe(false);
+  });
+
+  it('an uncounted refusal proves nothing unless the caller vouches for a single attempt', () => {
+    const err = new LedgerError('refused', 'ledger.insufficient_funds');
+    expect(refusedWith(err, ['ledger.insufficient_funds'])).toBe(false);
+    expect(refusedWith(err, ['ledger.insufficient_funds'], { singleAttempt: true })).toBe(true);
+  });
+
+  it('a stamped count of two wins over a caller vouching for a single attempt', () => {
+    expect(refusedWith(refused('ledger.frozen', 2), ['ledger.frozen'], { singleAttempt: true })).toBe(false);
+    expect(provesPostNotCommitted(refused('ledger.frozen', 2), { singleAttempt: true })).toBe(false);
+  });
+
+  it('another code, a door code raised before the key is read, or a plain error is not the refusal asked about', () => {
+    expect(refusedWith(refused('ledger.frozen', 1), ['ledger.insufficient_funds'])).toBe(false);
+    expect(refusedWith(refused('ledger.unauthenticated', 1), ['ledger.insufficient_funds'])).toBe(false);
+    expect(refusedWith(new Error('timeout'), ['ledger.insufficient_funds'], { singleAttempt: true })).toBe(false);
   });
 });

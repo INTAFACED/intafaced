@@ -809,18 +809,118 @@ describe("the assistant's trade path on its agent account (TEST venue)", () => {
     });
 
     it('once revoked, another key on the same account places nothing and no key can be connected to it', async () => {
-      const { keyId, account } = await withResting();
+      const { keyId, sub, account } = await withResting();
       const second = uuid('beef');
       keys.add(second, USER, 'agent', ['trade:read', 'trade:write']);
       await orders.connect(person, account.accountId, { keyId: second, stepUpApprovalId: 'ok' });
-      await orders.revoke(person, keyId);
+      const view = await orders.revoke(person, keyId);
+      // Before the wallet signs the venue's revoke, the venue still trusts the agent key, yet our side cannot sign.
+      expect(view.agentKeyDropped).toBe(true);
+      expect(view.agent).toEqual({ address: account.agentAddress, onVenue: true });
       const e = await refusedAs(orders.place(assistant(second), buy('second-1', '0.0001')));
       expect([e.code, e.status]).toEqual(['agents.agent_revoked', 409]);
+      expect(await door.stored(person, agentOrderKey(second, 'second-1'))).toBeNull();
+      const copyRefusal = await refusedAs(
+        orders.placeOnAccount(person, account.accountId, `copy:${uuid('c0')}`, {
+          symbol: 'BTC-USDC',
+          side: 'buy',
+          amount: a('0.0001'),
+          price: a('60100'),
+          timeInForce: 'IOC',
+        }),
+      );
+      expect([copyRefusal.code, copyRefusal.status]).toEqual(['agents.agent_revoked', 409]);
+      // Across a process restart (a fresh AgentOrders over the same stores), storage still blocks re-deriving and signing.
+      const restarted = new AgentOrders({
+        door,
+        accounts: accountStore,
+        connections,
+        keys: keys.reader,
+        stepUp: { require: async () => ({ stepUpEventId: 'step-up-test', consumedAt: null, replayed: false }) },
+        values: VALUES,
+        freeze,
+        now: () => new Date(),
+      });
+      const afterRestart = await refusedAs(restarted.place(assistant(second), buy('second-restart', '0.0001')));
+      expect([afterRestart.code, afterRestart.status]).toEqual(['agents.agent_revoked', 409]);
+      expect(await door.stored(person, agentOrderKey(second, 'second-restart'))).toBeNull();
+      expect((await sim.openOrders(sub)).value).toEqual([]);
       const third = uuid('beef');
       keys.add(third, USER, 'agent', ['trade:read', 'trade:write']);
       expect((await refusedAs(orders.connect(person, account.accountId, { keyId: third, stepUpApprovalId: 'ok' }))).code).toBe(
         'agents.agent_revoked',
       );
+    });
+
+    /** Read one of AgentOrders' in-memory agent-key maps by name, checked at runtime. */
+    function keyMap(name: 'signers' | 'holdingMarks' | 'orderMarks'): Map<string, unknown> {
+      const value: unknown = Reflect.get(orders, name);
+      if (!(value instanceof Map)) throw new Error(`expected AgentOrders.${name} to be a Map`);
+      return value;
+    }
+
+    it('agentKeyDropped is false if our signer copy stays in memory after revoke, and true only when memory and storage both drop it', async () => {
+      const { keyId, account } = await withResting();
+      const signers = keyMap('signers');
+      const holdingMarks = keyMap('holdingMarks');
+      const orderMarks = keyMap('orderMarks');
+      expect(signers.has(account.agentAddress)).toBe(true);
+      expect(holdingMarks.has(account.agentAddress)).toBe(true);
+      expect(orderMarks.has(account.agentAddress)).toBe(true);
+
+      // Simulate a missing signers.delete: the revoke row exists in storage, but the key is still held in memory.
+      const realDelete = signers.delete.bind(signers);
+      signers.delete = () => false;
+      const leaked = await orders.revoke(person, keyId);
+      expect(signers.has(account.agentAddress)).toBe(true);
+      expect(leaked.agentKeyDropped).toBe(false);
+
+      // Once memory actually drops the signer too, agentKeyDropped reports true and nothing remains in memory.
+      signers.delete = realDelete;
+      const dropped = await orders.revoke(person, keyId);
+      expect(signers.has(account.agentAddress)).toBe(false);
+      expect(holdingMarks.has(account.agentAddress)).toBe(false);
+      expect(orderMarks.has(account.agentAddress)).toBe(false);
+      expect(dropped.agentKeyDropped).toBe(true);
+    });
+
+    it('an in-flight order racing with revoke cannot sign once our agent key is dropped, even while the venue still trusts it', async () => {
+      const { keyId, sub, account } = await withResting();
+      const second = uuid('beef');
+      keys.add(second, USER, 'agent', ['trade:read', 'trade:write']);
+      await orders.connect(person, account.accountId, { keyId: second, stepUpApprovalId: 'ok' });
+
+      const raceKey = agentOrderKey(second, 'race-after-revoke');
+      let entered!: () => void;
+      const atPrepare = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
+      let resume!: () => void;
+      const proceed = new Promise<void>((resolve) => {
+        resume = resolve;
+      });
+      const realInsertOnce = actions.insertOnce.bind(actions);
+      actions.insertOnce = async (userId, businessKey, prepared, at) => {
+        const stored = await realInsertOnce(userId, businessKey, prepared, at);
+        if (businessKey === raceKey) {
+          entered();
+          await proceed;
+        }
+        return stored;
+      };
+
+      const racing = orders.place(assistant(second), { ...buy('race-after-revoke', '0.0002', '50000'), timeInForce: 'GTC' });
+      await atPrepare;
+      const view = await orders.revoke(person, keyId);
+      expect(view.agentKeyDropped).toBe(true);
+      expect(view.agent).toEqual({ address: account.agentAddress, onVenue: true });
+      resume();
+
+      const err = await refusedAs(racing);
+      expect([err.code, err.status]).toEqual(['agents.agent_revoked', 409]);
+      expect((await door.stored(person, raceKey))?.signature ?? null).toBeNull();
+      expect((await sim.openOrders(sub)).value).toEqual([]);
+      expect(keyMap('signers').has(account.agentAddress)).toBe(false);
     });
 
     it("is the person's own: refused from an API key, and for a key that trades no account of theirs", async () => {
