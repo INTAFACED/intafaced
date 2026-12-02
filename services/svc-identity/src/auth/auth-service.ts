@@ -1520,7 +1520,7 @@ export class AuthService {
       assertPasswordNotBreached(input.password);
     });
     const passwordHash = await hashPassword(input.password);
-    const userId = await transaction(this.sql, (tx) => this.insertNewUser(tx, input, passwordHash));
+    const userId = await transaction(this.sql, (tx) => this.insertNewUser(tx, input, passwordHash), { isolation: 'read committed' });
     return this.finishRegistration(userId, input);
   }
 
@@ -1539,9 +1539,19 @@ export class AuthService {
       }
       throw new AuthError('An account with that email already exists', 'auth.email_taken');
     }
-    const inserted = IdRow.array().parse(
-      await tx`INSERT INTO users (handle, email, password_hash) VALUES (${input.handle}, ${input.email}, ${passwordHash}) RETURNING id`,
-    );
+    let inserted: Array<{ id: string }>;
+    try {
+      inserted = IdRow.array().parse(
+        await tx`INSERT INTO users (handle, email, password_hash) VALUES (${input.handle}, ${input.email}, ${passwordHash}) RETURNING id`,
+      );
+    } catch (err) {
+      if (isUniqueViolation(err) && /users_email/.test(uniqueConstraintName(err))) {
+        throw new AuthError('An account with that email already exists', 'auth.email_taken');
+      }
+      if (isUniqueViolation(err) && /users_handle/.test(uniqueConstraintName(err)))
+        throw new AuthError('That handle is taken', 'auth.handle_taken');
+      throw err;
+    }
     const id = inserted[0]!.id;
     await tx`INSERT INTO profiles (user_id, display_name, region) VALUES (${id}, ${input.handle}, ${input.region ?? null})`;
     await tx`INSERT INTO rank_state (user_id) VALUES (${id})`;
