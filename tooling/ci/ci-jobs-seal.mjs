@@ -20,6 +20,9 @@
  *   REPO=owner/name HEAD_SHA=<sha> (PR_NUMBER=<n> | MERGE_GROUP_HEAD_SHA=<sha>) node tooling/ci/ci-jobs-seal.mjs
  *   (CI sets GH_TOKEN; run by hand, it reads through the logged-in gh: github-fetch.mjs)
  */
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runJobs } from './run-jobs.mjs';
 import { SHARD_COUNT, classify, narrowCandidates, reachesLook, sealNeeded, shardMatrix } from './ci-affected.mjs';
@@ -226,11 +229,49 @@ export function modelVerdict({ runs, jobs, sha }) {
  * before ci.yml had the step) judged the run's merge commit, which a re-run keeps, so only a new head judges by it. The
  * per-file baselines that may only shrink (dead-code,
  * conflict-keys) are left out: a shrink on main can't let through a change CI passed, and they shrink many times a day
- * (#9081 would have stopped three clean merges in the replay). A folder ends in `/`.
+ * (#9081 would have stopped three clean merges in the replay). A folder ends in `/`. The scripts the gates run are rules
+ * too (watchedRules): main changed one without touching these paths six times in the 7 days to 2 Dec 2026, three of them
+ * the secret scan.
  */
 export const LINT_PATHS = ['.oxlintrc.json', 'tooling/lint/'];
 export const GATE_PATHS = ['tooling/ci/gates.mjs'];
 export const RULE_PATHS = [...LINT_PATHS, ...GATE_PATHS];
+
+const ROOT = new URL('../../', import.meta.url);
+
+/** The script each gate runs: the `script:` of every entry of gates.mjs's GATES, read from its text rather than imported,
+ *  so a gates.mjs that fails to load on main can't stop the seal of the pull request that repairs it. The test holds the
+ *  read equal to the imported list. */
+export function gateScripts(text = readFileSync(new URL('tooling/ci/gates.mjs', ROOT), 'utf8')) {
+  return [...new Set([...text.matchAll(/^\s+script:\s*'([^']+)'/gm)].map((m) => m[1]))];
+}
+
+/** The scripts the Doctrine gates job runs from a worktree of main: the one `<name>=tooling/….mjs` of each ci.yml step
+ *  named `… (rules from main)` (the Test-diff guard, the Journey baseline guard, …). */
+export function mainRuleScripts(text = readFileSync(new URL(CI_WORKFLOW_PATH, ROOT), 'utf8')) {
+  const out = [];
+  for (const m of text.matchAll(/^ +- name: [^\n]*\(rules from main\)\n/gm)) {
+    const rest = text.slice(m.index + m[0].length);
+    const end = rest.search(/^ {0,6}- |^ {0,2}\S/m);
+    const body = end < 0 ? rest : rest.slice(0, end);
+    for (const s of body.matchAll(/^\s+\w+=(tooling\/[\w./-]+\.mjs)\s*$/gm)) out.push(s[1]);
+  }
+  return [...new Set(out)];
+}
+
+/**
+ * Every path whose change on main is a rule change, by when the Doctrine gates job takes it. `atStart`: read from main
+ * when the job starts (the lint rules, and the scripts its "(rules from main)" steps run from a worktree of main), so a
+ * re-run of the job judges by main's copy now. `inTree`: run from the tree the job judges (the gate list and every
+ * gate's script), which a re-run of a job that judged on main afresh (FRESH_MAIN_STEP) takes from main now too, and
+ * which an older job's re-run keeps. Read from main's gates.mjs and ci.yml in the seal's checkout, so a gate added there
+ * is watched with no list to keep here. A script that a gate's script imports is not watched: those would have added 38
+ * changes on main in the 7 days to 2 Dec 2026, not 8 (8 cost 35 Doctrine gates re-runs over 983 merges).
+ */
+export function watchedRules({ gates, ci } = {}) {
+  const inTree = [...new Set([...GATE_PATHS, ...gateScripts(gates)])];
+  return { inTree, atStart: [...LINT_PATHS, ...mainRuleScripts(ci)].filter((p) => !inTree.includes(p)) };
+}
 /** ci.yml's Doctrine gates step that fetches main afresh and merges the pull request's head onto it again before any
  *  gate runs (project-state#3035: on 20 Nov 2026 two gate-list changes on main made #9170, #9171 and #9176 merge main,
  *  push and run everything again, 41 to 97 minutes from their first push). */
@@ -264,19 +305,20 @@ export const lintTakenAt = (run, jobs) => {
  * counts after the run was created, and is cleared by merging origin/main and pushing. With no CI run judgeCiJobs
  * already holds the merge. Returns { ok, lines, rerun }: `rerun` ({ runId, jobId }) when every late change is cleared by
  * re-running the newest Doctrine gates job, which the seal then does itself (staleRulesRerun, project-state#3599); else
- * null. Pure.
+ * null. `rules` (watchedRules) says which paths are read at the job's start; any other path counts as the gate list
+ * does. Pure.
  */
-export function rulesVerdict({ run, jobs, changes }) {
+export function rulesVerdict({ run, jobs, changes, rules = { atStart: LINT_PATHS, inTree: GATE_PATHS } }) {
   if (!run) return { ok: true, lines: [], rerun: null };
   const gatesJob = newestGates(jobs);
   const fresh = judgedOnFreshMain(gatesJob);
   const lintAt = lintTakenAt(run, jobs);
   const gateAt = fresh ? lintAt : rulesTakenAt(run);
-  const late = (changes ?? []).filter((c) => Date.parse(c.date) > Date.parse(LINT_PATHS.includes(c.path) ? lintAt : gateAt));
+  const late = (changes ?? []).filter((c) => Date.parse(c.date) > Date.parse(rules.atStart.includes(c.path) ? lintAt : gateAt));
   if (!late.length) return { ok: true, lines: [`main's rules: unchanged since CI run ${run.id} judged this head by them`], rerun: null };
   const seen = new Map();
   for (const c of late) seen.set(c.sha, { ...c, paths: [...(seen.get(c.sha)?.paths ?? []), c.path] });
-  const needsPush = (c) => !fresh && c.paths.some((p) => GATE_PATHS.includes(p));
+  const needsPush = (c) => !fresh && c.paths.some((p) => rules.inTree.includes(p));
   return {
     ok: false,
     rerun: gatesJob?.id && ![...seen.values()].some(needsPush) ? { runId: run.id, jobId: gatesJob.id } : null,
@@ -374,15 +416,52 @@ export async function judgeWaitingOnGates({ judge, rerun, wait, log = console.lo
   return v;
 }
 
-/** main's commits on RULE_PATHS after `since` (and up to `until`, for a replay), one listing per path. */
-export async function ruleChanges(get, repo, since, until) {
+/** How far before `since` the seal's checkout fetches main's history, so the oldest commit it reads has its parent. */
+export const HISTORY_MARGIN_MS = 2 * 86_400_000;
+
+/** git in the seal's checkout; its output as text. */
+const gitIn = (cwd) => (args) => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1e8, stdio: ['ignore', 'pipe', 'pipe'] });
+
+/**
+ * main's commits after `since` (and up to `until`, for a replay) that change a watched rule (watchedRules), one per
+ * rule path each changes: { path, sha, date, title }. Read through git from main fetched afresh into the checkout the
+ * seal runs in, not through the API, so watching every gate's script costs one fetch, not one call of the workflow
+ * token's hourly budget per path. A shallow checkout (the seal's) is deepened to HISTORY_MARGIN_MS before `since`, and
+ * further while a commit after `since` is a history boundary, whose change git can't see; a full clone is never made
+ * shallow. `fetch: false` reads `ref` as it is (a test, or a replay on a full clone). Throws when git fails.
+ */
+export function ruleChanges({ since, until, rules = watchedRules(), cwd = fileURLToPath(ROOT), ref = 'refs/seal/main', fetch = true }) {
+  const git = gitIn(cwd);
+  const shallow = () => {
+    const f = git(['rev-parse', '--git-path', 'shallow']).trim();
+    return existsSync(resolve(cwd, f)) ? new Set(readFileSync(resolve(cwd, f), 'utf8').split('\n').filter(Boolean)) : new Set();
+  };
+  const window = [`--since=${since}`, ...(until ? [`--until=${until}`] : [])];
+  if (fetch) {
+    const from = new Date(Date.parse(since) - HISTORY_MARGIN_MS).toISOString();
+    const deep = git(['rev-parse', '--is-shallow-repository']).trim() === 'true' ? [`--shallow-since=${from}`] : [];
+    git(['fetch', '--quiet', '--no-tags', ...deep, 'origin', `+refs/heads/main:${ref}`]);
+    for (let i = 0; ; i++) {
+      const edge = shallow();
+      if (
+        !git(['rev-list', ...window, ref])
+          .split('\n')
+          .some((c) => edge.has(c))
+      )
+        break;
+      if (i === 3) throw new Error(`main's history since ${since} could not be read: a commit after it is still a history boundary`);
+      git(['fetch', '--quiet', '--no-tags', '--deepen=500', 'origin', `+refs/heads/main:${ref}`]);
+    }
+  }
+  const paths = [...rules.atStart, ...rules.inTree];
+  const log = git(['log', '--no-renames', '--name-only', '--format=%x1e%H%x1f%cI%x1f%s', ...window, ref, '--', ...paths]);
   const out = [];
-  for (const p of RULE_PATHS) {
-    const q = `sha=main&path=${encodeURIComponent(p.replace(/\/$/, ''))}&since=${since}${until ? `&until=${until}` : ''}&per_page=20`;
-    const list = await get(`/repos/${repo}/commits?${q}`);
-    if (!Array.isArray(list)) throw new Error(`main's commits on ${p}: not a list`);
-    for (const c of list)
-      out.push({ path: p, sha: c.sha, date: c.commit?.committer?.date, title: (c.commit?.message ?? '').split('\n')[0] });
+  for (const rec of log.split('\x1e').filter((r) => r.trim())) {
+    const [head, ...files] = rec.split('\n');
+    const [sha, date, title] = head.split('\x1f');
+    for (const p of paths)
+      if (files.some((f) => (p.endsWith('/') ? f.startsWith(p) : f === p)))
+        out.push({ path: p, sha, date: new Date(Date.parse(date)).toISOString().replace('.000Z', 'Z'), title });
   }
   return out;
 }
@@ -496,7 +575,12 @@ async function verdicts({ get, REPO, sha, queue, PR_NUMBER }) {
   }
   // main's rules as they are now (project-state#3326), on a pull request only: a merge queue's commit is built on main.
   const rules =
-    !queue && run ? rulesVerdict({ run, jobs, changes: await ruleChanges(get, REPO, rulesTakenAt(run)) }) : { ok: true, lines: [] };
+    !queue && run
+      ? (() => {
+          const rules = watchedRules();
+          return rulesVerdict({ run, jobs, rules, changes: ruleChanges({ since: rulesTakenAt(run), rules }) });
+        })()
+      : { ok: true, lines: [] };
   return { ci, money, model, rules };
 }
 
