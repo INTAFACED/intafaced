@@ -264,7 +264,7 @@
     "TRADE_AGENT_KEY_SEED": {
       "service": "trade",
       "value": "intafaced LOCAL TEST agent key seed - public, holds nothing real",
-      "note": "LOCAL TEST ONLY, a public phrase and never a secret: the seed the TEST stack's venue agent keys derive from (src/venue/agent-key.ts). Every key from it holds nothing anywhere but the TEST venue's memory. The real seed is a secret the owner sets; blank refuses every create agents.agent_key_unset."
+      "note": "LOCAL TEST SIMULATOR ONLY, a public phrase and never a secret: svc-trade refuses it whenever its venue is anything other than the in-memory TEST simulator (proofLevel === 'simulator'). Local and hosted stacks mint a per-host secret seed (secrets.tradeAgentKeySeed / beta-secrets.mjs); blank refuses every create agents.agent_key_unset."
     },
     "TRADE_AGENT_MAX_ORDER_NOTIONAL": {
       "service": "trade",

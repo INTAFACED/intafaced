@@ -11,7 +11,7 @@ import { serviceBodyDigest, lengthPrefixed, type ServiceRawBody } from './servic
  * server and declaring each route's allowed callers is separate work.
  */
 
-/** Services that sign or receive S2S calls. blueprint, dex, indexer and protocol have no S2S role. */
+/** Services that sign or receive S2S calls. blueprint, dex and indexer have no S2S role. */
 export const SERVICE_NAMES = [
   'svc-academy',
   'svc-agents',
@@ -29,6 +29,7 @@ export const SERVICE_NAMES = [
   'svc-ops',
   'svc-p2p',
   'svc-pay',
+  'svc-protocol',
   'svc-quant',
   'svc-support',
   'svc-tax',
@@ -39,7 +40,7 @@ export const SERVICE_NAMES = [
 export type ServiceName = (typeof SERVICE_NAMES)[number];
 
 /** Services that serve calls but sign none and receive no S2S call: the ones `SERVICE_NAMES` leaves out. */
-export const UNSIGNED_SERVICE_NAMES = ['svc-blueprint', 'svc-dex', 'svc-indexer', 'svc-protocol'] as const;
+export const UNSIGNED_SERVICE_NAMES = ['svc-blueprint', 'svc-dex', 'svc-indexer'] as const;
 /** Any service a call recorded with `defineProcedure` may be served by. */
 export type ServingServiceName = ServiceName | (typeof UNSIGNED_SERVICE_NAMES)[number];
 

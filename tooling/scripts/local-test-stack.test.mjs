@@ -2719,3 +2719,28 @@ console.log('local-test-stack: customer folder override checks passed');
       else process.env[key] = value;
   }
 }
+
+// Local and hosted stacks mint a per-host secret TRADE_AGENT_KEY_SEED in secrets.json instead of passing the
+// public TEST phrase from tooling/profiles/test-owner-values/trade.json.
+{
+  const { LOCAL_TEST_SECRET_SLOTS, PLAN_SECRETS, localTestServiceEnvs, mintLocalTestSecret } = await import('./local-test-stack.mjs');
+  const { loadProfile } = await import('./owner-settings.mjs');
+  const publicSeed = loadProfile().values.TRADE_AGENT_KEY_SEED.value;
+  assert.ok(LOCAL_TEST_SECRET_SLOTS.includes('tradeAgentKeySeed'), 'tradeAgentKeySeed is a minted per-host secret slot');
+  assert.match(mintLocalTestSecret('tradeAgentKeySeed'), /^[0-9a-f]{64}$/, 'minted agent key seed is 32 random bytes as hex');
+  const priorVenue = process.env.LOCAL_STACK_USER_VENUE;
+  try {
+    for (const venue of [undefined, 'on', 'hl-testnet']) {
+      if (venue === undefined) delete process.env.LOCAL_STACK_USER_VENUE;
+      else process.env.LOCAL_STACK_USER_VENUE = venue;
+      const minted = { ...PLAN_SECRETS, tradeAgentKeySeed: mintLocalTestSecret('tradeAgentKeySeed') };
+      const trade = localTestServiceEnvs(minted).find((d) => d.name === 'trade').env;
+      assert.equal(trade.TRADE_AGENT_KEY_SEED, minted.tradeAgentKeySeed, `trade gets the minted seed (venue=${venue ?? 'off'})`);
+      assert.notEqual(trade.TRADE_AGENT_KEY_SEED, publicSeed, `trade never gets the public TEST seed (venue=${venue ?? 'off'})`);
+    }
+  } finally {
+    if (priorVenue === undefined) delete process.env.LOCAL_STACK_USER_VENUE;
+    else process.env.LOCAL_STACK_USER_VENUE = priorVenue;
+  }
+  console.log('local-test-stack: trade gets a minted per-host TRADE_AGENT_KEY_SEED, never the public TEST phrase');
+}

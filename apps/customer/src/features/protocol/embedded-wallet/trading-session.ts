@@ -1,11 +1,13 @@
 import {
   builderFeeApprovalSchema,
   tradingDoorStatusSchema,
+  tradingOrderByKeySchema,
   tradingPreparedSchema,
   tradingSessionPreparedSchema,
   tradingSessionStatusSchema,
   tradingSubmitSchema,
   type TradingDoorStatus,
+  type TradingOrderByKey,
   type TradingPrepared,
   type TradingSessionState,
   type TradingSessionStatus,
@@ -15,7 +17,7 @@ import {
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { ApiClient } from '../../../shared/api';
 import { DEVICE_SESSION_KEY_PREFIX, tabKeyStore } from '../../../shared/device-session-key';
-import { heldSchema, keyAskSchema, keyGiveSchema, keyGivenSchema, lanesGivenSchema } from './held-key';
+import { heldSchema, keyAskSchema, keyGiveSchema, keyGivenSchema, lanesGivenSchema, uncertainOrderSchema } from './held-key';
 
 /**
  * The trading session (J-wallet-22 #8, slice D-venue-09): one approval per session, signed by the person's wallet after
@@ -35,6 +37,7 @@ import { heldSchema, keyAskSchema, keyGiveSchema, keyGivenSchema, lanesGivenSche
 
 export type {
   TradingDoorStatus as DoorStatus,
+  TradingOrderByKey as OrderByKey,
   TradingPrepared as Prepared,
   TradingSessionState as SessionState,
   TradingSessionStatus as SessionStatus,
@@ -65,6 +68,8 @@ export function createTradingSessionApi(api: ApiClient) {
     prepare: (body: unknown) => api.rest('/venue/prepare', tradingPreparedSchema, { method: 'POST', body }),
     submit: (actionKey: string, signature: VenueSignature) =>
       api.rest('/venue/submit', tradingSubmitSchema, { method: 'POST', body: { actionKey, signature } }),
+    orderByKey: (actionKey: string, signal?: AbortSignal) =>
+      api.rest('/venue/orders/by-key', tradingOrderByKeySchema, { query: { actionKey }, signal }),
   };
 }
 export type TradingSessionApi = ReturnType<typeof createTradingSessionApi>;
@@ -325,4 +330,52 @@ export function joinLiveSession(
 ): Promise<HeldKey | null> {
   if (current?.state !== 'live' || keyFor(current, held) === 'use') return Promise.resolve(null);
   return join(current.agentAddress, current.actionKey);
+}
+
+/**
+ * The business key and owner address of an order whose answer was not definite: kept in this tab's sessionStorage under
+ * its own prefix (never the session key's), with zero key material, so a reload that drops the in-memory session key
+ * still reads back the order's real outcome by its business key instead of offering a second order.
+ */
+export interface UncertainOrder {
+  readonly key: string;
+  readonly owner: string;
+}
+
+const UNCERTAIN_ORDER_PREFIX = 'intafaced.venue-pending-order:';
+const uncertainOrderKey = (userId: string) => `${UNCERTAIN_ORDER_PREFIX}${userId}`;
+function tabSessionStorage(): Storage | null {
+  try {
+    return typeof window === 'undefined' ? null : window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function readUncertainOrder(userId: string, store: Storage | null = tabSessionStorage()): UncertainOrder | null {
+  try {
+    const raw = store?.getItem(uncertainOrderKey(userId));
+    const parsed = raw ? uncertainOrderSchema.safeParse(JSON.parse(raw)) : null;
+    return parsed?.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+export function keepUncertainOrder(userId: string, order: UncertainOrder, store: Storage | null = tabSessionStorage()): UncertainOrder {
+  const clean: UncertainOrder = { key: order.key, owner: order.owner.toLowerCase() };
+  try {
+    store?.setItem(uncertainOrderKey(userId), JSON.stringify(clean));
+  } catch {
+    return clean;
+  }
+  return clean;
+}
+
+export function dropUncertainOrder(userId: string, store: Storage | null = tabSessionStorage()): void {
+  try {
+    store?.removeItem(uncertainOrderKey(userId));
+  } catch {
+    return;
+  }
 }

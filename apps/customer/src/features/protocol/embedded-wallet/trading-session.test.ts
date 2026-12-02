@@ -3,7 +3,19 @@ import { hashTypedData, recoverTypedDataAddress } from 'viem';
 import { decimalAtLeast } from './TradingSession';
 import { testProviderClient } from './provider-client';
 import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
-import { dropKey, freshKey, heldKey, keepKey, keyFor, orderKey, signWithSessionKey, type SessionView } from './trading-session';
+import {
+  dropKey,
+  dropUncertainOrder,
+  freshKey,
+  heldKey,
+  keepKey,
+  keepUncertainOrder,
+  keyFor,
+  orderKey,
+  readUncertainOrder,
+  signWithSessionKey,
+  type SessionView,
+} from './trading-session';
 
 // J-wallet-22 #8 on the page: the session key is made here and kept in this tab; it is used only for this sign-in's live
 // session; it signs orders itself with no passkey; the owner's approval goes to the provider as typed data.
@@ -155,5 +167,22 @@ describe('signing out ends the session key on this device', () => {
     expect(heldKey('user-1', store)).toBeNull();
     expect(heldKey('user-2', store)).toBeNull();
     expect(store.getItem('intafaced.other')).toBe('kept');
+  });
+
+  it('keeps an uncertain order outside the session-key prefix with no key material', () => {
+    const store = memoryStorage();
+    const owner = '0x1111111111111111111111111111111111111111';
+    const key = orderKey('user-1', 'fam.1', 1);
+    keepUncertainOrder('user-1', { key, owner: owner.toUpperCase() }, store);
+    expect(readUncertainOrder('user-1', store)).toEqual({ key, owner });
+    expect(readUncertainOrder('user-2', store)).toBeNull();
+    // Stored under its own prefix so dropping session keys never wipes it, and holding no key material.
+    expect([...store.raw.keys()]).toEqual(['intafaced.venue-pending-order:user-1']);
+    expect(store.raw.get('intafaced.venue-pending-order:user-1')).toBe(JSON.stringify({ key, owner }));
+    dropUncertainOrder('user-1', store);
+    expect(readUncertainOrder('user-1', store)).toBeNull();
+    // Tampered storage is ignored.
+    store.setItem('intafaced.venue-pending-order:user-1', JSON.stringify({ key: '', owner: 'not-an-address' }));
+    expect(readUncertainOrder('user-1', store)).toBeNull();
   });
 });

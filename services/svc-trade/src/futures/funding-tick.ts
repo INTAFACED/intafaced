@@ -344,13 +344,13 @@ export async function runFundingTick(deps: FundingTickDeps, marketId: string): P
     await deps.periods.markSettled(validQuote.periodId, { legCount: 0, totalPosted: 0 });
     return withRecovered({ status: 'skipped', reason: 'no_legs', periodId: validQuote.periodId });
   }
+  const prior = await deps.periods.peekRate(validQuote.periodId);
   const open = alreadyFrozen ? [] : await deps.positions.listOpenForMarket(marketId);
-  if (!alreadyFrozen && open.length === 0) {
+  if (!alreadyFrozen && prior === null && open.length === 0) {
     await deps.periods.recordSkip?.(validQuote.periodId, { marketId, reason: 'no_positions' });
     return withRecovered({ status: 'skipped', reason: 'no_positions', periodId: validQuote.periodId });
   }
 
-  const prior = await deps.periods.peekRate(validQuote.periodId);
   assertFundingRateWithinBound(prior ?? validQuote.rate, deps.maxAbsRate);
 
   const rate = prior ?? (await deps.periods.freezeRate(validQuote.periodId, validQuote.rate));
