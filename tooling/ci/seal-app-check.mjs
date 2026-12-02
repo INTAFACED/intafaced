@@ -8,8 +8,8 @@
  * merge-seal.yml's jobs read it, running the default branch's scripts and never a pull request's code. The ruleset can then
  * require `CI merge seal` from this App.
  *
- * GitHub judges the Actions seal by the newest merge-seal.yml run on the head (journey-seal.mjs recheckStep), so only
- * that run writes the App's check: a run that a newer one on its head has replaced writes nothing, and an older run
+ * GitHub judges the Actions seal by the newest merge-seal.yml run on the head (journey-seal.mjs recheckStep), its
+ * latest attempt's start deciding (newerRun), so only that run writes the App's check: a run that a newer one on its head has replaced writes nothing, and an older run
  * can never leave its verdict as the App's newest. One App check per run (external_id = the run id):
  *   --open   the `now` job (attempt 1) and the start of every seal job, a re-run's included: an in_progress check on the
  *            head, so from the run's start, and from each re-judgment's, the App's newest `CI merge seal` there is
@@ -49,11 +49,25 @@ export function openCheckOf(checkRuns, runId) {
   );
 }
 
-/** A newer merge-seal.yml run on the head than `runId`, which the Actions seal is judged by instead, or null. */
+/** When a run's latest attempt started: a re-run starts it again (GitHub sets run_started_at per attempt). */
+const startOf = (r) => Date.parse(r?.run_started_at ?? r?.created_at ?? '') || 0;
+
+/**
+ * A newer merge-seal.yml run on the head than `runId`, which the Actions seal is judged by instead, or null. Newer is
+ * the attempt that started later, not the higher id: a re-run of an older run (an input's `Start the seal`) writes the
+ * newest Actions seal, so it must also close the App's (intafaced #12580, 2 Dec 2026: run 46953492051's attempt 2
+ * opened the App check, then deferred its close to run 46953537942, whose seal had been skipped, and the check stayed
+ * in progress). Ties, and runs whose start is unknown, fall back to the id.
+ */
 export function newerRun(runs, runId) {
-  return (
-    (runs ?? []).filter((r) => r?.event === 'pull_request_target' && Number(r?.id) > Number(runId)).sort((a, b) => b.id - a.id)[0] ?? null
-  );
+  const seals = (runs ?? []).filter((r) => r?.event === 'pull_request_target');
+  const mine = seals.find((r) => String(r?.id) === String(runId));
+  const after = (r) => {
+    const a = startOf(r);
+    const b = startOf(mine);
+    return mine && a && b && a !== b ? a > b : Number(r?.id) > Number(runId);
+  };
+  return seals.filter((r) => String(r?.id) !== String(runId) && after(r)).sort((a, b) => startOf(b) - startOf(a) || b.id - a.id)[0] ?? null;
 }
 
 const output = (runUrl, title) => ({
