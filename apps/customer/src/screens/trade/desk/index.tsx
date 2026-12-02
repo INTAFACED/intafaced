@@ -133,11 +133,11 @@ function Desk({ market, markets, side }: { market: DeskMarket; markets: DeskMark
   const status = useMemo(
     () => (
       <>
-        <FeedStatus symbol={symbol} />
+        <FeedStatus symbol={symbol} book={book} />
         <DeskLayoutMenu desk={desk} symbol={symbol} onOpenLayout={onOpenLayout} />
       </>
     ),
-    [symbol, desk.layout, desk.arranging, desk.saved, desk.note, onOpenLayout], // eslint-disable-line react-hooks/exhaustive-deps
+    [symbol, book, desk.layout, desk.arranging, desk.saved, desk.note, onOpenLayout], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const toggleFavorite = useCallback(() => toggle(symbol), [toggle, symbol]);
   const picker = useMemo(() => <PairPicker selected={symbol} />, [symbol]);

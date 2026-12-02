@@ -290,6 +290,7 @@ async function streamPublicBook(
   }
   reply.hijack();
   reply.raw.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+  reply.raw.flushHeaders();
   for (const text of queued) reply.raw.write(text);
   live = true;
   const keepalive = setInterval(() => reply.raw.write(SERVER_EVENT_KEEPALIVE), BOOK_STREAM_KEEPALIVE_MS);

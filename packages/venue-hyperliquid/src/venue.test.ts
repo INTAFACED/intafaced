@@ -1929,6 +1929,7 @@ describe('book reads for the hand-run tools', () => {
       symbol: 'PURR-USDC',
       bids: [{ price: a('0.2001'), amount: a('100') }],
       asks: [{ price: a('0.2005'), amount: a('7') }],
+      sequence: NOW,
     });
     expect(book.asOf.getTime()).toBe(NOW);
     expect(book.venueId).toBe(HL_TESTNET_VENUE_ID);

@@ -10,7 +10,7 @@ import {
   type UserVenueDepositRoute,
   type VenueSignature,
 } from '@intafaced/venue-contracts';
-import type { FetchLike, HyperliquidNonceSource, VenueWeightMinute } from './core.js';
+import type { FetchLike, HyperliquidNonceSource, HyperliquidTestnetOptions, VenueWeightMinute } from './core.js';
 import { HL_TESTNET_API_URL } from './signing.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
 
@@ -155,13 +155,64 @@ export async function answerUserVenue(
   }
 }
 
-/** An HTTP handler that serves one `UserVenue` (answerUserVenue). */
+/** How often an open `/book-stream` sends a comment line when quiet, so a dead link is noticed. */
+const BOOK_STREAM_KEEPALIVE_MS = 15_000;
+
+/** An HTTP handler that serves one `UserVenue` (`answerUserVenue` plus `GET /book-stream` SSE). */
 export function userVenueHandler(venue: UserVenue, info: UserVenueServerInfo): http.RequestListener {
   return (req, res) => {
+    const url = new URL(req.url ?? '/', 'http://venue');
+    if (req.method === 'GET' && url.pathname === '/book-stream') {
+      const symbol = url.searchParams.get('symbol') ?? '';
+      const depth = Number(url.searchParams.get('depth'));
+      if (symbol === '' || !Number.isInteger(depth) || depth < 1 || depth > 50) {
+        res.writeHead(400, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: 'symbol is required and depth is a whole number from 1 to 50' }));
+        return;
+      }
+      if (!venue.watchBook) {
+        res.writeHead(501, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: `${venue.venue.displayName} does not push its book` }));
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+      res.flushHeaders();
+      let last: string | null = null;
+      const write = (key: string, frame: string) => {
+        if (key === last || res.writableEnded) return;
+        last = key;
+        res.write(frame);
+      };
+      const stop = venue.watchBook(symbol, depth, {
+        onBook: (book) => {
+          const wire = encodeVenueWire(book);
+          const valueKey = userVenueAnswerJson(encodeVenueWire(book.value));
+          write(`book:${valueKey}`, `data: ${userVenueAnswerJson(wire)}\n\n`);
+        },
+        onRefusal: (refusal) => {
+          const text = JSON.stringify(refusal);
+          write(`refusal:${text}`, `event: refusal\ndata: ${text}\n\n`);
+        },
+      });
+      const keepalive = setInterval(() => {
+        if (!res.writableEnded) res.write(': keepalive\n\n');
+      }, BOOK_STREAM_KEEPALIVE_MS);
+      keepalive.unref();
+      let closed = false;
+      const done = () => {
+        if (closed) return;
+        closed = true;
+        clearInterval(keepalive);
+        stop();
+      };
+      req.once('close', done);
+      res.once('close', done);
+      return;
+    }
     const chunks: Buffer[] = [];
     req.on('data', (c: Buffer) => chunks.push(c));
     req.on('end', () => {
-      const path = new URL(req.url ?? '/', 'http://venue').pathname;
+      const path = url.pathname;
       answerUserVenue(venue, info, { method: req.method ?? 'GET', path, rawBody: Buffer.concat(chunks).toString('utf8') })
         .then(([status, payload]) => {
           res.writeHead(status, { 'content-type': 'application/json' });
@@ -197,6 +248,8 @@ export interface StartHyperliquidVenueOptions {
   readonly timeoutMs?: number;
   /** The HIP-3 perp DEXs listed beside the main one (`HyperliquidTestnetOptions.perpDexs`); none when omitted. */
   readonly perpDexs?: readonly string[];
+  /** Override the market WebSocket (`HyperliquidMarketStream`); tests pass a fake `connect` beside a fake `fetch`. */
+  readonly marketStream?: HyperliquidTestnetOptions['marketStream'];
 }
 
 /** Start the Hyperliquid test network venue on loopback. Refuses outside APP_ENV dev/test and the beta posture, and on a non-loopback host. */
@@ -220,11 +273,13 @@ export async function startHyperliquidVenueServer(
           shareReads: true,
           // On the live network, each viewed market's book, trades and candles come from one WebSocket, which weighs
           // nothing against the address's 1,200 a minute (by REST, five desks on five markets spent 1,330).
-          ...(opts.fetch ? {} : { marketStream: true as const }),
+          ...(opts.marketStream !== undefined ? { marketStream: opts.marketStream } : opts.fetch ? {} : { marketStream: true as const }),
           onWeightMinute: (spent: VenueWeightMinute) =>
             process.stdout.write(`${JSON.stringify({ msg: 'hl.venue_weight_minute', limit: 1200, ...spent })}\n`),
         }
-      : {}),
+      : opts.marketStream !== undefined
+        ? { shareReads: true, marketStream: opts.marketStream }
+        : {}),
     ...(opts.clock ? { clock: opts.clock } : {}),
     ...(opts.nonceSource ? { nonceSource: opts.nonceSource } : {}),
     ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
