@@ -148,6 +148,8 @@ const positionOf = async (owner) => (await venueRecord(owner, '/positions')).val
 const summaryOf = async (owner) => (await venueRecord(owner, '/account-summary')).value;
 const fillsSince = async (owner, since) => (await venueRecord(owner, '/fills', { since })).value.filter((f) => f.symbol === PERP);
 const ordersOf = async (owner) => (await venueRecord(owner, '/open-orders')).value;
+const orderHistoryOf = async (owner) => (await venueRecord(owner, '/order-history')).value;
+const venueRequests = (owner) => venueAt('/test/requests', owner ? { owner } : {});
 
 /** The venue's margin use in percent, floored to two places, as svc-trade's desk read counts it (used over equity). */
 function marginUse(summary) {
@@ -479,15 +481,55 @@ test(`${J} #5 sends /buy, /close and /cancel: "Trading is off in chat. Open INTA
   stepPicture,
 }) => {
   test.setTimeout(120_000);
-  const { chat, owner } = run.read();
-  const since = new Date(Date.now() - 1000).toISOString();
+  const { chat, owner, walletKey } = run.read();
   const position = await positionOf(owner);
   if (!position) throw new Error(`${J} #2 left no ${PERP} position to leave untouched`);
-  const orders = await ordersOf(owner);
-  for (const command of [`/buy ${PERP} 1`, `/close ${PERP}`, '/cancel all']) expect(await say(chat, command)).toBe(TRADING_OFF);
-  // Nothing reached the venue: no fill, the same open orders and the same position, by the venue's own record.
+  const resting = await walletDoorAct(await door.door(), privateKeyToAccount(walletKey), {
+    intent: {
+      kind: 'place_order',
+      symbol: PERP,
+      side: 'buy',
+      type: 'limit',
+      amount: '1',
+      price: '80',
+      timeInForce: 'GTC',
+      reduceOnly: false,
+      clientOrderKey: `order:jcd21:${randomBytes(4).toString('hex')}:resting`,
+      builderFee: null,
+    },
+  });
+  const restingCloid = resting.outcome.order.venueClientOrderId;
+  const ordersBefore = await ordersOf(owner);
+  const openBefore = ordersBefore.find((o) => o.venueClientOrderId === restingCloid);
+  expect(openBefore, 'a resting TEST order exists on the venue before the chat commands').toMatchObject({
+    symbol: PERP,
+    side: 'buy',
+    status: 'open',
+  });
+  expect(sameDecimal(openBefore.remaining, '1')).toBe(true);
+  const historyBefore = await orderHistoryOf(owner);
+  expect(historyBefore.some((r) => r.order.venueClientOrderId === restingCloid)).toBe(true);
+  const venueBefore = await venueRequests();
+  const ownerBefore = await venueRequests(owner);
+  const since = new Date().toISOString();
+
+  for (const command of [`/buy ${PERP} 1`, `/close ${PERP}`, '/cancel all', `/cancel ${openBefore.venueOrderId}`])
+    expect(await say(chat, command)).toBe(TRADING_OFF);
+
   expect(await fillsSince(owner, since)).toEqual([]);
-  expect(await ordersOf(owner)).toEqual(orders);
+  const ordersAfter = await ordersOf(owner);
+  expect(ordersAfter).toEqual(ordersBefore);
+  const openAfter = ordersAfter.find((o) => o.venueClientOrderId === restingCloid);
+  expect(openAfter, 'the resting TEST order is still resting after /buy, /close and /cancel').toMatchObject({
+    venueOrderId: openBefore.venueOrderId,
+    status: 'open',
+  });
+  expect(sameDecimal(openAfter.remaining, openBefore.remaining)).toBe(true);
+  expect(await orderHistoryOf(owner)).toEqual(historyBefore);
+  const venueAfter = await venueRequests();
+  const ownerAfter = await venueRequests(owner);
+  expect(venueAfter.writes, 'no write/action request (/preview, /prepare, /submit) reached the venue').toBe(venueBefore.writes);
+  expect(ownerAfter.writes, "no write/action request reached the venue for this person's account").toBe(ownerBefore.writes);
   const after = await positionOf(owner);
   expect(sameDecimal(after.size, position.size)).toBe(true);
   expect(after.side).toBe(position.side);
