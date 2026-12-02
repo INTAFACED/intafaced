@@ -217,7 +217,7 @@ async function readArrivals(venue: UserVenue, account: UserVenueAccount): Promis
 export const BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE = 120;
 
 /** How long the full list of watched accounts is kept before it is read again; the people on the desk are read each tick. */
-export const BALANCE_WATCH_LIST_EVERY_MS = 30_000;
+const BALANCE_WATCH_LIST_EVERY_MS = 30_000;
 
 type WatchedAccount = OwnerSignedAccount & { readonly userId: string };
 

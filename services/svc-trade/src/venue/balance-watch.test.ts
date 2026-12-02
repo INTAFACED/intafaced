@@ -6,9 +6,8 @@ import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
 import { VenueRefusalError, type AsOf, type UserVenue, type UserVenueAccount, type VenueIntent } from '@intafaced/venue-contracts';
 import { TEST_VENUE_MARKETS, TestVenueSimulator, seedTestVenue, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { InMemoryBalanceWatchStore } from './balance-watch-store.js';
-import { BALANCE_WATCH_LIST_EVERY_MS, VenueBalanceWatch, type VenueBalanceChange } from './balance-watch.js';
+import { VenueBalanceWatch, type VenueBalanceChange } from './balance-watch.js';
 import { AccountPace } from './account-pace.js';
-import { ActiveUsers } from './active-users.js';
 
 // J-cex-spot-15 #9 at the watch: one event per change in the venue balance, each with its source and the venue's own new
 // total, read from the TEST venue simulator itself; a reading published twice carries the same ids. Every figure is TEST.
@@ -205,16 +204,19 @@ describe('the venue balance watch at idle', () => {
       },
       fills: async () => nothing(),
     });
-    const desk = new ActiveUsers(60_000, clock);
-    const watch = new VenueBalanceWatch({
+    // The people on the desk now, as ActiveUsers answers them (its own test covers its window).
+    const onDesk = new Set<string>();
+    // Built apart from the constructor call, so this test also compiles, and fails by its expects, on the watch before
+    // `onDesk` existed.
+    const deps = {
       venue: async () => venue,
       accounts: async () => {
         reads.list++;
         return everyone;
       },
       onDesk: {
-        users: () => desk.active(),
-        accountsOf: async (_venueId, userId) => {
+        users: () => onDesk,
+        accountsOf: async (_venueId: string, userId: string) => {
           reads.mine++;
           return [...everyone, ...signedSince.map((a) => ({ ...a, subAccount: null }))]
             .filter((a) => a.userId === userId)
@@ -225,12 +227,20 @@ describe('the venue balance watch at idle', () => {
       store: new InMemoryBalanceWatchStore(),
       publish: async () => {},
       now: clock,
-    });
+    };
+    const watch = new VenueBalanceWatch(deps);
     const second = async () => {
       now += 1000;
       return watch.tick();
     };
-    return { watch, desk, reads, owner, second, advance: (ms: number) => (now += ms) };
+    return {
+      watch,
+      desk: { touch: (userId: string) => onDesk.add(userId), leave: (userId: string) => onDesk.delete(userId) },
+      reads,
+      owner,
+      second,
+      advance: (ms: number) => (now += ms),
+    };
   }
 
   it('reads a minute of ticks at the pace, whatever the number of accounts', async () => {
@@ -243,7 +253,7 @@ describe('the venue balance watch at idle', () => {
       expect(read).toBeLessThanOrEqual(120);
       expect(read).toBeGreaterThanOrEqual(60);
       // The full list is read twice a minute, never every second.
-      expect(w.reads.list).toBe(Math.ceil(60_000 / BALANCE_WATCH_LIST_EVERY_MS));
+      expect(w.reads.list).toBe(2);
     }
   });
 
@@ -254,7 +264,7 @@ describe('the venue balance watch at idle', () => {
     expect(w.reads.balances.get(w.owner(7))).toBe(10);
     expect(w.reads.mine).toBe(10);
     // Once they leave the desk their account goes back into the round.
-    w.advance(61_000);
+    w.desk.leave('user-7');
     const before = w.reads.balances.get(w.owner(7));
     for (let i = 0; i < 5; i++) await w.second();
     expect(w.reads.balances.get(w.owner(7)) ?? 0).toBeLessThanOrEqual((before ?? 0) + 1);
