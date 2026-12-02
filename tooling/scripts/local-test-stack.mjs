@@ -411,6 +411,7 @@ const SECRET_NAMES = [
   'fixStatusRead', // the read key svc-edge signs svc-fix's adapter status with (FIX_STATUS_READ_SECRET on both); this stack's own
   'wsStatusRead', // the read key svc-edge signs svc-ws's SBE consumer list with (WS_STATUS_READ_SECRET on both); this stack's own
   'tradeVipProofKey', // trade's key for VIP application proof files (TRADE_VIP_PROOF_KEY, 32 bytes as hex); this stack's own, valid nowhere else
+  'tradeAgentKeySeed',
 ];
 
 /** Every secret this stack mints for itself; tooling/beta/beta-secrets.mjs mints the hosted beta's from the same list. */
@@ -459,8 +460,7 @@ export function loadOrCreateSecrets() {
 // ── Service keys (LOCAL_STACK_S2S=dual) ─────────────────────────────────────
 
 /**
- * The stack's services that speak S2S v3 (packages/contracts SERVICE_NAMES). svc-blueprint and svc-protocol have no
- * S2S role.
+ * The stack's services that speak S2S v3 (packages/contracts SERVICE_NAMES). svc-blueprint has no S2S role.
  */
 export const S2S_SERVICES = [
   'svc-academy',
@@ -479,6 +479,7 @@ export const S2S_SERVICES = [
   'svc-ops',
   'svc-p2p',
   'svc-pay',
+  'svc-protocol',
   'svc-quant',
   'svc-support',
   'svc-tax',
