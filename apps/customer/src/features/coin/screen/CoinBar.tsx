@@ -56,6 +56,7 @@ export function CoinBar({
         {star ? (
           <Button
             tone="quiet"
+            size="sm"
             aria-pressed={star.on}
             aria-label={star.on ? t('Remove {asset} from watchlist', { asset }) : t('Add {asset} to watchlist', { asset })}
             onClick={star.toggle}
