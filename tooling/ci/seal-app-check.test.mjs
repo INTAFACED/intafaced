@@ -1,0 +1,146 @@
+// seal-app-check.mjs: the App's `CI merge seal` opens in progress, is reused within its run, closes with the job's
+// status (failing closed on anything unknown), and merge-seal.yml gives the App's key to the steps that need it alone.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { APP_ID, SEAL, caller, close, conclusionOf, open, openCheckOf } from './seal-app-check.mjs';
+
+const REPO = 'o/r';
+const SHA = 'a'.repeat(40);
+const RUN = '123';
+const RUN_URL = 'https://github.com/o/r/actions/runs/123';
+
+/** A fake GitHub: answers GETs with `listed`, records every call, and gives a new check run id 900. */
+function fakeCall(listed = []) {
+  const calls = [];
+  const call = async (method, path, body) => {
+    calls.push({ method, path, body });
+    if (method === 'GET') return { check_runs: listed };
+    if (method === 'POST') return { id: 900 };
+    return {};
+  };
+  return { call, calls };
+}
+
+const check = (over) => ({ id: 1, name: SEAL, app: { id: APP_ID }, external_id: RUN, status: 'in_progress', ...over });
+
+test('the conclusion is the job status, and anything unknown fails', () => {
+  assert.equal(conclusionOf('success'), 'success');
+  assert.equal(conclusionOf('failure'), 'failure');
+  assert.equal(conclusionOf('cancelled'), 'cancelled');
+  for (const s of ['', undefined, 'skipped', 'neutral', 'Success']) assert.equal(conclusionOf(s), 'failure', String(s));
+});
+
+test("only this run's unfinished App seal is reused, the newest of them", () => {
+  assert.equal(openCheckOf([check({ id: 5 }), check({ id: 7 })], RUN).id, 7);
+  assert.equal(openCheckOf([check({ status: 'completed' })], RUN), null, 'a finished verdict is never reopened');
+  assert.equal(openCheckOf([check({ external_id: '999' })], RUN), null, "another run's check");
+  assert.equal(openCheckOf([check({ app: { id: 15368 } })], RUN), null, "GitHub Actions' check");
+  assert.equal(openCheckOf([check({ name: 'CI jobs' })], RUN), null, 'another name');
+  assert.equal(openCheckOf(undefined, RUN), null);
+});
+
+test('--open makes an in-progress check on the head, named by the run, when the run has none open', async () => {
+  const { call, calls } = fakeCall([check({ status: 'completed' })]);
+  assert.equal(await open({ call, repo: REPO, sha: SHA, runId: RUN, runUrl: RUN_URL }), 900);
+  assert.match(calls[0].path, /^\/repos\/o\/r\/commits\/a{40}\/check-runs\?/);
+  assert.match(calls[0].path, new RegExp(`app_id=${APP_ID}`));
+  assert.match(calls[0].path, /filter=all/);
+  const made = calls[1];
+  assert.equal(made.method, 'POST');
+  assert.equal(made.path, '/repos/o/r/check-runs');
+  assert.deepEqual(
+    { name: made.body.name, head_sha: made.body.head_sha, external_id: made.body.external_id, status: made.body.status },
+    { name: SEAL, head_sha: SHA, external_id: RUN, status: 'in_progress' },
+  );
+  assert.equal(made.body.details_url, RUN_URL);
+});
+
+test('--open reuses the check this run opened while it waited, so the run keeps one', async () => {
+  const { call, calls } = fakeCall([check({ id: 42 })]);
+  assert.equal(await open({ call, repo: REPO, sha: SHA, runId: RUN, runUrl: RUN_URL }), 42);
+  assert.deepEqual(
+    calls.map((c) => `${c.method} ${c.path.split('?')[0]}`),
+    [`GET /repos/o/r/commits/${SHA}/check-runs`, 'PATCH /repos/o/r/check-runs/42'],
+  );
+  assert.equal(calls[1].body.status, 'in_progress');
+});
+
+test('--close completes the open check with the verdict, or posts a completed one when none opened', async () => {
+  for (const [jobStatus, conclusion] of [
+    ['success', 'success'],
+    ['failure', 'failure'],
+    ['cancelled', 'cancelled'],
+    ['', 'failure'],
+  ]) {
+    const a = fakeCall();
+    assert.equal(await close({ call: a.call, repo: REPO, sha: SHA, runId: RUN, runUrl: RUN_URL, checkId: '42', jobStatus }), conclusion);
+    assert.deepEqual(
+      a.calls.map((c) => `${c.method} ${c.path}`),
+      ['PATCH /repos/o/r/check-runs/42'],
+    );
+    assert.equal(a.calls[0].body.status, 'completed');
+    assert.equal(a.calls[0].body.conclusion, conclusion);
+
+    const b = fakeCall();
+    await close({ call: b.call, repo: REPO, sha: SHA, runId: RUN, runUrl: RUN_URL, checkId: '', jobStatus });
+    assert.deepEqual(
+      b.calls.map((c) => `${c.method} ${c.path}`),
+      ['POST /repos/o/r/check-runs'],
+    );
+    assert.deepEqual(
+      { name: b.calls[0].body.name, head_sha: b.calls[0].body.head_sha, conclusion: b.calls[0].body.conclusion },
+      { name: SEAL, head_sha: SHA, conclusion },
+    );
+  }
+});
+
+test('a GitHub call retries a 5xx and a network error, never a refusal or a limit', async () => {
+  const answers = (list) => {
+    let i = 0;
+    return async () => {
+      const a = list[i++];
+      if (a instanceof Error) throw a;
+      return { status: a, text: async () => (a < 300 ? '{"id":1}' : 'no') };
+    };
+  };
+  assert.deepEqual(await caller('t', { fetchFn: answers([502, new Error('socket'), 201]), wait: async () => {} })('POST', '/x'), { id: 1 });
+  for (const s of [403, 429, 422, 404]) {
+    let n = 0;
+    const once = answers([s, 201]);
+    const fetchFn = async (...a) => (n++, once(...a));
+    await assert.rejects(caller('t', { fetchFn, wait: async () => {} })('POST', '/x'), new RegExp(`GitHub ${s}`));
+    assert.equal(n, 1, `${s} is not retried`);
+  }
+  await assert.rejects(caller('t', { fetchFn: answers([500, 502, 503]), wait: async () => {} })('GET', '/x'), /GitHub 503/);
+});
+
+test("merge-seal.yml: the App's key reaches only its mint steps, and the token only the seal-app-check steps", () => {
+  const text = readFileSync(new URL('../../.github/workflows/merge-seal.yml', import.meta.url), 'utf8');
+  const steps = text.split(/\n(?=\s+- (?:name|uses): )/);
+  const keyed = steps.filter((s) => s.includes('secrets.MERGE_SEAL_APP_KEY'));
+  assert.equal(keyed.length, 3, 'one mint in the now job, two in the seal job');
+  for (const s of keyed) {
+    assert.match(s, /uses: actions\/create-github-app-token@[0-9a-f]{40} /, 'the official action, pinned by full sha');
+    assert.match(s, /app-id: 6023382\b/);
+    assert.match(s, /repositories: \$\{\{ github\.event\.repository\.name \}\}/, 'this repository alone');
+    assert.match(s, /permission-checks: write/);
+    assert.doesNotMatch(s, /permission-(?!checks)/, 'no other permission');
+    assert.match(s, /continue-on-error: true/, "the App never changes the Actions seal's result");
+  }
+  const tokened = steps.filter((s) => /steps\.app-token(?:-close)?\.outputs\.token/.test(s));
+  assert.equal(tokened.length, 3);
+  for (const s of tokened) {
+    assert.deepEqual([...s.matchAll(/^\s+(?:run|uses): (.*)$/gm)].map((m) => m[1]).length, 1, 'one command');
+    assert.match(s, /^\s+run: node tooling\/ci\/seal-app-check\.mjs --(?:open|close)$/m);
+    assert.match(s, /continue-on-error: true/);
+  }
+  assert.doesNotMatch(
+    text,
+    /pull_request\.head\.(?:ref|repo)|ref: \$\{\{ github\.event\.pull_request/,
+    "no step checks out the pull request's code",
+  );
+  assert.equal(text.match(/^ {4}environment: merge-seal$/gm)?.length, 2, 'the now and seal jobs');
+  assert.match(text, /JOB_STATUS: \$\{\{ job\.status \}\}/);
+  assert.match(text, /name: Post the App's CI merge seal verdict\n\s+if: always\(\)/);
+});

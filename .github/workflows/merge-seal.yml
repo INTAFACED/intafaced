@@ -66,6 +66,8 @@ jobs:
       contents: read # the default branch's scripts, and ci.yml at the head
       actions: read # the input runs on the head
       pull-requests: read # the changed files and the title
+    # The App's key (seal-app-check.mjs): a secret of this environment, whose deployment branch rule allows main alone.
+    environment: merge-seal
     outputs:
       now: ${{ steps.now.outputs.now }}
     steps:
@@ -73,6 +75,28 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
+      # The App's `CI merge seal` is in progress from the run's start (seal-app-check.mjs --open), so while this run waits
+      # for its inputs no earlier App verdict on the head stands as the newest. Neither step changes this job's result.
+      - name: Mint the seal App's token
+        id: app-token
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: 6023382
+          private-key: ${{ secrets.MERGE_SEAL_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-checks: write
+      - name: Open the App's CI merge seal on this head
+        continue-on-error: true
+        if: steps.app-token.outcome == 'success'
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node tooling/ci/seal-app-check.mjs --open
       - name: Seal now, or wait for the inputs
         id: now
         env:
@@ -101,6 +125,8 @@ jobs:
     # 44981346475, #9601, 22 Nov 2026: stopped at 04:15 UTC, the budget back at 04:22).
     env:
       API_BUDGET_WAIT_MIN: 15
+    # The App's key (seal-app-check.mjs): a secret of this environment, whose deployment branch rule allows main alone.
+    environment: merge-seal
     permissions:
       contents: read # the default branch's scripts
       actions: write # read CI's, the CI review's and the journeys' runs and jobs on the head; re-run a Doctrine gates job main's lint change made stale (ci-jobs-seal.mjs staleRulesRerun)
@@ -111,6 +137,32 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
+      # The seal's verdict from its own App as well (seal-app-check.mjs; project-state#4258): a check run `CI merge seal`
+      # that no workflow token can post, in progress from here and completed with this job's status in its last steps.
+      # Every re-run of this job (an input's `Start the seal`, the factory switch) runs these steps again. Only these four
+      # steps read the App's key or token, and they run the default branch's script alone, never the pull request's code.
+      # None changes this job's result: the Actions `CI merge seal` passes and fails exactly as before.
+      - name: Mint the seal App's token
+        id: app-token
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: 6023382
+          private-key: ${{ secrets.MERGE_SEAL_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-checks: write
+      - name: Open the App's CI merge seal on this head
+        id: app-open
+        continue-on-error: true
+        if: steps.app-token.outcome == 'success'
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node tooling/ci/seal-app-check.mjs --open
       # A change to the judges alone (judge-repair.mjs JUDGE_FILES; project-state#4001, in place of the floor's one admin
       # merge): it passes when every other check on the head is green and the CI review PASSed it with no FAIL standing.
       # It imports none of the scripts it can repair, waits here while a check is going (a re-check leaves a seal in this
@@ -191,3 +243,28 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           WORKFLOW_YAML_DIR: ${{ runner.temp }}/workflow-yaml
         run: node tooling/ci/workflow-writes.mjs --seal
+      # The App's verdict: this job's status after every step above. A new token, as the first one lasts an hour and this job
+      # up to two. It runs when the job fails or is cancelled too, so the App's check never stays green on a red seal.
+      - name: Mint the seal App's token for its verdict
+        id: app-token-close
+        if: always()
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: 6023382
+          private-key: ${{ secrets.MERGE_SEAL_APP_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-checks: write
+      - name: Post the App's CI merge seal verdict
+        if: always() && steps.app-token-close.outcome == 'success'
+        continue-on-error: true
+        env:
+          APP_TOKEN: ${{ steps.app-token-close.outputs.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CHECK_ID: ${{ steps.app-open.outputs.id }}
+          JOB_STATUS: ${{ job.status }}
+        run: node tooling/ci/seal-app-check.mjs --close

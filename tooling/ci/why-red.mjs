@@ -52,6 +52,8 @@ import { BUDGET_TITLE } from './api-budget.mjs';
 import { MAINS_TITLE } from './journey-seal.mjs';
 
 export const SEAL = 'CI merge seal';
+/** The App that posts the seal's verdict too (seal-app-check.mjs APP_SLUG). */
+const SEAL_APP_SLUG = 'intafaced-merge-seal';
 export const REVIEW_STATUS = 'Independent review';
 export const RERUN_STATUS = 'Seal re-run'; // the retired review-signoff.mjs posted it red when it could not re-run the seal; old heads may still carry it
 export const REVIEW_MISSING = 'Review sign-off missing'; // the annotation title review-marker.mjs prints
@@ -499,10 +501,14 @@ export function collect(gh, repo, ref) {
   const sha = pr ? pr.head.sha : ref;
   const pull = pr ? { draft: Boolean(pr.draft), armed: Boolean(pr.auto_merge) } : null;
   const checks = [];
+  let seen = 0;
   for (let page = 1; ; page++) {
     const r = ghJson(gh, ['api', `repos/${repo}/commits/${sha}/check-runs?per_page=100&page=${page}`]);
-    checks.push(...r.check_runs);
-    if (r.check_runs.length === 0 || checks.length >= r.total_count) break;
+    seen += r.check_runs.length;
+    // The seal App's `CI merge seal` (seal-app-check.mjs) mirrors the Actions job's verdict and carries no annotations;
+    // the job's own check run is the one read here.
+    checks.push(...r.check_runs.filter((c) => c.app?.slug !== SEAL_APP_SLUG));
+    if (r.check_runs.length === 0 || seen >= r.total_count) break;
   }
   const statuses = ghJson(gh, ['api', `repos/${repo}/commits/${sha}/status?per_page=100`]).statuses ?? [];
   const annotations = {};
