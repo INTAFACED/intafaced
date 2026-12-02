@@ -1,0 +1,23 @@
+name: Probe placeholder check run
+# A probe (never merged): which check suite a check run created with the workflow token lands in.
+on:
+  pull_request:
+    types: [opened, labeled]
+permissions: {}
+jobs:
+  place:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      checks: write
+      actions: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          own=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .check_suite_id)
+          echo "this run: $GITHUB_RUN_ID, its check suite: $own, head_sha of run: $(gh api repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID --jq .head_sha)"
+          r=$(gh api -X POST "repos/$GITHUB_REPOSITORY/check-runs" -f name='probe placeholder' -f head_sha="$SHA" -f status=in_progress -f external_id=seal-hold -f 'output[title]=waits' -f 'output[summary]=probe' --jq '"\(.id) \(.check_suite.id)"')
+          echo "placeholder check run and its suite: $r"
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/check-runs/${r%% *}" -f status=completed -f conclusion=neutral --jq '"patched: \(.status)/\(.conclusion)"'
