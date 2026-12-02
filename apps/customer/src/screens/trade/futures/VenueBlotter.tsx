@@ -56,6 +56,36 @@ import { exitLinesCopy } from './exit-lines-copy';
 import { VenueFunding } from './VenueFunding';
 import { DeskEmpty, type DeskEmptyKind } from '../perps/desk-empty';
 
+/** When a venue charges by tier and leaves `market.takerFeeBps` unknown on the public listing, fill from `/venue/fees` (new-account tier). */
+function VenueCalculatorWithFees({
+  market,
+  venueId,
+  venueName,
+  builderFeeBps,
+  test,
+}: {
+  market: VenueMarket;
+  venueId: string;
+  venueName: string;
+  builderFeeBps: string | null;
+  test: boolean;
+}) {
+  const venue = useVenueApi();
+  const needRates = !market.takerFeeBps.known;
+  const published = useVenueRead(
+    (signal) => (needRates ? venue.publicFees(signal, venueId) : Promise.resolve(null)),
+    needRates ? `calc-public-fees:${venueId}` : 'calc-public-fees:off',
+    60_000,
+  );
+  const resolved = useMemo(() => {
+    if (!needRates) return market;
+    const listed = published.data?.value.markets.find((m) => m.symbol === market.symbol);
+    if (!listed?.takerFeeBps.known) return market;
+    return { ...market, takerFeeBps: listed.takerFeeBps, makerFeeBps: listed.makerFeeBps };
+  }, [market, needRates, published.data]);
+  return <VenueCalculator market={resolved} venueName={venueName} builderFeeBps={builderFeeBps} test={test} />;
+}
+
 /**
  * The new perp desk's look for the blotter (screens/trade/perps): sortable headers, sides in the up and
  * down colours, a cancelled order as an outlined chip, and an empty list as one icon, one sentence and a key to the
@@ -153,9 +183,10 @@ export function Blotter({
       />
       {tab === 'funding' ? <VenueFunding market={market} owner={owner} venueName={status.venue.displayName} test={status.test} /> : null}
       {tab === 'calculator' ? (
-        <VenueCalculator
+        <VenueCalculatorWithFees
           key={market.symbol}
           market={market}
+          venueId={status.venue.id}
           venueName={status.venue.displayName}
           builderFeeBps={status.builder?.feeBps ?? null}
           test={status.test}
