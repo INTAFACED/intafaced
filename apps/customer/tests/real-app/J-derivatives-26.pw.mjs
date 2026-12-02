@@ -387,27 +387,6 @@ test(`${J} #6 for the second TEST person, the mark gaps past the account's bankr
   const bankruptcy = toUnits('100') - (toUnits(before.equity) * toUnits('1')) / toUnits(LONG);
   expect(toUnits('80') < bankruptcy).toBe(true);
   await setMark('80');
-  // PLANTED FAULT: post a house-account entry (debit house:fees:builder, credit treasury:venue-builder-fee)
-  // touching no customer account.
-  const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-  const ctx = await gates.makeContext({ log: () => {} });
-  const raw = JSON.stringify({
-    recipe: 'builderFeeEarn',
-    input: {
-      venueId: venue.id,
-      venueAccount: owner,
-      fillId: `planted-shortfall-${randomBytes(4).toString('hex')}`,
-      assetId: 'USDC',
-      amount: '10',
-      userId: second.read().userId,
-    },
-  });
-  const planted = await fetch(`${ctx.url('ledger')}/trpc/postRecipe`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', ...ctx.contracts.serviceAuthHeadersForBody('svc-trade', ctx.secrets.internal, raw) },
-    body: raw,
-  });
-  expect(planted.status, await planted.text()).toBe(200);
   const [liquidation, ...more] = await liquidationsOf(owner);
   expect(more).toEqual([]);
   expect(liquidation.parts.every((p) => sameDecimal(p.price, '80'))).toBe(true);
