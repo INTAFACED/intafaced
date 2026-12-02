@@ -75,7 +75,8 @@ import { checkLeverage, LEVERAGE_STEP } from './initial-margin.js';
 import { checkCollateralClassForMargin, checkMarginModeForFuturesOpen, UNSUPPORTED_COLLATERAL_CLASS } from './margin-mode.js';
 import { HAIRCUT_CREDIT_SHORT, HAIRCUT_UNSET } from './haircut-credit.js';
 import { checkOpenAdmission, LIMIT_MAX_ORDER, limitAmount, PRETRADE_LIMIT_HTTP_STATUS, resolveAdmissionLimits } from './pretrade-limits.js';
-import { assertDatedFuturesTradable } from './dated-futures.js';
+import { assertDatedFuturesTradable, DATED_FUTURES_EXPIRED } from './dated-futures.js';
+import type { DatedSettlementRestingOrderFailure, DatedSettlementRestingOrdersCancelResult } from './dated-futures-settlement.js';
 import { callKey, futuresLossCall, futuresReleaseCall } from './close-calls.js';
 import { futuresOrderApplyCall, futuresOrderHoldCall, futuresOrderReleaseCall } from './margin-recipe-calls.js';
 import { CLEARING_POT_SHORT, isInsufficientFunds, payOrOweProfit } from './futures-payouts.js';
@@ -1716,12 +1717,46 @@ export class MatchedFuturesOrders {
     }
   }
 
+  private isExpiredDated(market: MarketRow): boolean {
+    return (
+      market.futures_contract_style === 'dated' &&
+      market.futures_expiry_at != null &&
+      this.deps.now().getTime() >= market.futures_expiry_at.getTime()
+    );
+  }
+
+  /** Cancel an unsent (`pending` or `held`) order at expiry and return its hold if booked. */
+  private async cancelUnsentForExpiry(orderId: string): Promise<boolean> {
+    const unsent = ReduceOnlyRow.array().parse(
+      await this.deps.sql`
+        UPDATE trade.futures_orders
+           SET status = 'cancelled',
+               engine_filled_qty = 0,
+               refusal_code = COALESCE(refusal_code, ${DATED_FUTURES_EXPIRED}),
+               updated_at = now()
+         WHERE id = ${orderId} AND status IN ('pending', 'held')
+         RETURNING reduce_only
+      `,
+    );
+    if (!unsent[0]) return false;
+    if (!unsent[0].reduce_only) await this.releaseWhenDone(orderId);
+    return true;
+  }
+
   private async continueOrder(
     row: OrderRow,
     market: MarketRow,
     proof: LifecycleAdmissionProof,
     tier: TierContext = {},
   ): Promise<MatchedOrderView> {
+    if (row.liquidation_rung_id == null && this.isExpiredDated(market)) {
+      await this.cancelUnsentForExpiry(row.id);
+      refuse(
+        DATED_FUTURES_EXPIRED,
+        `${market.symbol} dated futures expiry ${market.futures_expiry_at!.toISOString()} has passed — order cancelled`,
+        403,
+      );
+    }
     if (row.status === 'pending' && row.reduce_only) {
       // Nothing to lock: a reduce-only order's loss is bounded by its position's bankruptcy price, not by a hold.
       await this.deps.sql`
@@ -1771,6 +1806,14 @@ export class MatchedFuturesOrders {
 
     const current = await this.loadOrder(row.id);
     if (current.status !== 'held') return presentOrder(current);
+    if (current.liquidation_rung_id == null && this.isExpiredDated(market)) {
+      await this.cancelUnsentForExpiry(current.id);
+      refuse(
+        DATED_FUTURES_EXPIRED,
+        `${market.symbol} dated futures expiry ${market.futures_expiry_at!.toISOString()} has passed — order cancelled`,
+        403,
+      );
+    }
     // The attempt is recorded before the engine sees the order. A crash after the engine accepted it leaves
     // `submitting`, which a retry never sends again: the engine may hold the order, and its fills still settle.
     const claimed = IdRow.array().parse(
@@ -2589,6 +2632,9 @@ export class MatchedFuturesOrders {
       trancheFor: (input) => this.liquidationTranche(input),
       driveBook: (input) => this.driveLiquidationBook(input),
       increasingOrders: this.increasingOrderBook,
+      expiredOrders: {
+        cancelForMarket: (marketId) => this.cancelExpiredMarketOrders(marketId),
+      },
       openSize: async (positionId) => {
         const [row] = StatusSizeRow.array().parse(
           await this.deps.sql`
@@ -3245,6 +3291,83 @@ export class MatchedFuturesOrders {
   }
 
   /**
+   * Take every non-liquidation resting or unsent order on an expired dated market off the book and release unused
+   * opening holds. Live liquidation IOCs belong to their rung (`sqlLiquidationPositionLoader` finishes them first, and
+   * `datedSettlementHeld` keeps those positions out of settlement until they finish).
+   *
+   * Any order whose engine cancel throws, or whose engine cancel answers `cancelled: false` while the row is still
+   * `open` or `submitting` (an in-flight submit or an in-flight fill/cancel event not yet applied), is returned in
+   * `failed` so dated settlement defers that market until the book is confirmed clear.
+   */
+  private async cancelExpiredMarketOrders(marketId: string): Promise<DatedSettlementRestingOrdersCancelResult> {
+    const resting = IdRow.array().parse(
+      await this.deps.sql`
+        SELECT id FROM trade.futures_orders
+         WHERE market_id = ${marketId}
+           AND status IN ('pending', 'held', 'submitting', 'open', 'submit_unknown')
+           AND liquidation_rung_id IS NULL
+         ORDER BY created_at, id
+      `,
+    );
+    const cancelledOrderIds: string[] = [];
+    const failed: DatedSettlementRestingOrderFailure[] = [];
+    for (const { id } of resting) {
+      if (await this.cancelUnsentForExpiry(id)) {
+        cancelledOrderIds.push(id);
+        continue;
+      }
+      const order = await this.loadOrder(id);
+      if (!LIVE_OR_UNKNOWN.includes(order.status)) {
+        if (!order.reduce_only) await this.releaseWhenDone(order.id);
+        continue;
+      }
+      const matching = this.deps.matching;
+      if (!matching) {
+        failed.push({
+          orderId: order.id,
+          code: 'trade.futures_matching_unconfigured',
+          message: 'the matching engine is not configured',
+        });
+        continue;
+      }
+      let result: Awaited<ReturnType<MatchingClient['cancel']>>;
+      try {
+        result = await matching.cancel(order.market_id, order.id);
+      } catch (err) {
+        failed.push({
+          orderId: order.id,
+          code: 'trade.dated_futures_cancel_timeout',
+          message: err instanceof Error ? err.message : String(err),
+        });
+        continue;
+      }
+      if (result.cancelled) {
+        await this.deps.sql`
+          UPDATE trade.futures_orders SET refusal_code = ${DATED_FUTURES_EXPIRED}, updated_at = now()
+           WHERE id = ${order.id} AND refusal_code IS NULL
+        `;
+        await this.markLeftBook(order.id, result.cancellation ? parseAmount(result.cancellation.remainingQty) : null);
+        if (!order.reduce_only) await this.releaseWhenDone(order.id);
+        cancelledOrderIds.push(order.id);
+        continue;
+      }
+      const after = await this.loadOrder(order.id);
+      if (!LIVE_OR_UNKNOWN.includes(after.status)) {
+        if (!after.reduce_only) await this.releaseWhenDone(after.id);
+        continue;
+      }
+      if (after.status === 'open' || after.status === 'submitting') {
+        failed.push({
+          orderId: order.id,
+          code: 'trade.dated_futures_order_not_confirmed_off_book',
+          message: `order ${order.id} is still ${after.status} after engine cancel returned not resting`,
+        });
+      }
+    }
+    return { cancelledOrderIds, failed };
+  }
+
+  /**
    * Take resting orders off the book once their limit has left the band around the current mark (futures ADR
    * section 1), and resting reduce-only orders once they no longer fit their position (`cancelReduceOrdersPastBound`). The engine's collar checks an incoming order only, so without this a resting order placed when the
    * mark was 100 could still fill at 100 after the mark fell to 50, far beyond the margin it holds.
@@ -3255,6 +3378,28 @@ export class MatchedFuturesOrders {
   async cancelOutsideBand(): Promise<{ cancelled: string[]; skipped: { marketId: string; reason: string }[] }> {
     const cancelled: string[] = [];
     const skipped: { marketId: string; reason: string }[] = [];
+    const at = this.deps.now();
+    // Expired dated markets first: resting orders come off at expiry regardless of mark availability or price band.
+    const expired = IdRow.array().parse(
+      await this.deps.sql`
+        SELECT DISTINCT o.market_id AS id
+          FROM trade.futures_orders o JOIN trade.markets m ON m.id = o.market_id
+         WHERE o.status IN ('pending', 'held', 'submitting', 'open', 'submit_unknown')
+           AND o.liquidation_rung_id IS NULL
+           AND m.kind = 'futures'
+           AND m.futures_contract_style = 'dated'
+           AND m.futures_expiry_at IS NOT NULL
+           AND m.futures_expiry_at <= ${at}
+         ORDER BY o.market_id
+      `,
+    );
+    for (const { id } of expired) {
+      const done = await this.cancelExpiredMarketOrders(id);
+      cancelled.push(...done.cancelledOrderIds);
+      if (done.failed.length > 0) {
+        skipped.push({ marketId: id, reason: done.failed[0]!.code });
+      }
+    }
     const band = this.deps.priceBand;
     const matching = this.deps.matching;
     // Resting reduce orders follow their position first: no mark is needed to see that a position has gone, that its
@@ -3270,15 +3415,15 @@ export class MatchedFuturesOrders {
       SELECT DISTINCT o.market_id, m.symbol
         FROM trade.futures_orders o JOIN trade.markets m ON m.id = o.market_id
        WHERE o.status = 'open'
+         AND NOT (m.futures_contract_style = 'dated' AND m.futures_expiry_at IS NOT NULL AND m.futures_expiry_at <= ${at})
        ORDER BY o.market_id
     `,
     );
     if (markets.length === 0) return { cancelled, skipped };
     if (band === null || !matching) {
       const reason = band === null ? FUTURES_PRICE_BAND_UNSET : 'trade.futures_matching_unconfigured';
-      return { cancelled, skipped: markets.map((m) => ({ marketId: m.market_id, reason })) };
+      return { cancelled, skipped: [...skipped, ...markets.map((m) => ({ marketId: m.market_id, reason }))] };
     }
-    const at = this.deps.now();
     for (const market of markets) {
       let mark: Amount;
       try {

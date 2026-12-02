@@ -1822,7 +1822,9 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
 
         expect(await orderRow(aR.orderId)).toMatchObject({ status: 'cancelled', refusal_code: DATED_FUTURES_EXPIRED });
         expect(await orderRow(cO.orderId)).toMatchObject({ status: 'cancelled', refusal_code: DATED_FUTURES_EXPIRED });
-        expect(await orderRow(heldId)).toMatchObject({ status: 'cancelled', refusal_code: DATED_FUTURES_EXPIRED, engine_filled_qty: '0' });
+        const heldAfter = await orderRow(heldId);
+        expect(heldAfter).toMatchObject({ status: 'cancelled', refusal_code: DATED_FUTURES_EXPIRED });
+        expect(parseAmount(heldAfter.engine_filled_qty!)).toBe(0n);
 
         expect(await bal(futuresOrderMarginAccount(CAROL, USDT, cO.orderId))).toBe(0n);
         expect(await bal(futuresOrderMarginAccount(CAROL, USDT, heldId))).toBe(0n);
@@ -2056,12 +2058,13 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
       });
       try {
         await job.run();
-        expect(await orderRow(cO.orderId)).toMatchObject({
+        const cOAfter = await orderRow(cO.orderId);
+        expect(cOAfter).toMatchObject({
           status: 'cancelled',
           refusal_code: DATED_FUTURES_EXPIRED,
-          engine_filled_qty: '1',
         });
-        expect(parseAmount((await orderRow(cO.orderId)).released_amount)).toBe(A('10'));
+        expect(parseAmount(cOAfter.engine_filled_qty!)).toBe(A('1'));
+        expect(parseAmount(cOAfter.released_amount)).toBe(A('10'));
         expect(await bal(futuresOrderMarginAccount(CAROL, USDT, cO.orderId))).toBe(0n);
         expect(await bal(userAvailable(CAROL, USDT))).toBe(A('1000'));
         expect(await openOf(CAROL)).toEqual([]);
@@ -2120,10 +2123,10 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
       await sql`
         INSERT INTO trade.futures_orders (
           id, user_id, market_id, client_order_id, side, order_type, qty, limit_price, mark_price,
-          band_low, band_high, leverage, hold_asset, status, reduce_only, position_id, liquidation_rung_id, origin, origin_ref
+          band_low, band_high, leverage, hold_asset, status, reduce_only, position_id, bankruptcy_price, liquidation_rung_id, origin, origin_ref
         ) VALUES (
           ${liqOrderId}, ${ALICE}, ${MARKET}, ${`liq:${rungId}`}, 'sell', 'market', '2', '95', '100',
-          '95', '105', '10', ${USDT}, 'open', true, ${alice!.id}, ${rungId}, 'liquidation', ${rungId}
+          '95', '105', '10', ${USDT}, 'open', true, ${alice!.id}, '90', ${rungId}, 'liquidation', ${rungId}
         )
       `;
       const traderOrder = await beforeSvc.place(
