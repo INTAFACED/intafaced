@@ -762,7 +762,8 @@ if (venueBalanceWatch && protectionEngineMs > 0 && balanceWatchMs > 0) {
   setInterval(() => {
     if (busy) return;
     busy = true;
-    Promise.all([venueBalanceWatch.tick(), marginUseWatch.tick()])
+    venueBalanceWatch
+      .tick()
       .catch((err: unknown) =>
         process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.venue_balance_watch.tick_failed', message: String(err) })}\n`),
       )
@@ -770,6 +771,22 @@ if (venueBalanceWatch && protectionEngineMs > 0 && balanceWatchMs > 0) {
         busy = false;
       });
   }, balanceWatchMs).unref();
+}
+const marginUseWatchMs = balanceWatchMs > 0 ? balanceWatchMs : protectionEngineMs;
+if (userVenue && marginUseWatchMs > 0) {
+  let busy = false;
+  setInterval(() => {
+    if (busy) return;
+    busy = true;
+    marginUseWatch
+      .tick()
+      .catch((err: unknown) =>
+        process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.margin_use_watch.tick_failed', message: String(err) })}\n`),
+      )
+      .finally(() => {
+        busy = false;
+      });
+  }, marginUseWatchMs).unref();
 }
 // Live strategy runs on the person's own venue sub-account (J-algo-dev-07): their rows here, the strategy version read
 // from svc-quant as the person, the owner's freeze read from svc-identity. Off with the door; TRADE_QUANT_LIVE not `on`
