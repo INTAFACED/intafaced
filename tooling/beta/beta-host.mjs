@@ -38,6 +38,9 @@
  *   node tooling/beta/beta-host.mjs install   write and start the systemd user service that runs `serve`
  *   node tooling/beta/beta-host.mjs invited-test [--checkout <dir>] [--root <dir>] [--watch]
  *                                             the journey-style test of invited testers (beta-invited.journey.mjs)
+ *   node tooling/beta/beta-host.mjs revoke <email>   remove one tester: off the invite list for good, refused at the front
+ *                                             and the mailbox, their live sessions ended, never approved or funded again
+ *                                             (beta-invited.mjs revoke, #12398)
  *   node tooling/beta/beta-host.mjs owner-walk <email> | --clear   opt the one walker account with that TEST email in
  *                                             to the owner's wallet provider, for the walk that must pass there before
  *                                             invites open, or take it back; the next round restarts the stack (#11567)
@@ -63,8 +66,16 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PUBLIC_ORIGIN } from './beta-front.mjs';
-import { AGENTS_INVITE_PREFIX, INVITED_RECENT_MS, invitedPaths, readInvited, recordInvited } from './beta-invited.mjs';
+import { PUBLIC_ORIGIN, viewerToken } from './beta-front.mjs';
+import {
+  AGENTS_INVITE_PREFIX,
+  INVITED_RECENT_MS,
+  TOKEN_RE,
+  invitedPaths,
+  readInvited,
+  readRevoked,
+  recordInvited,
+} from './beta-invited.mjs';
 import { limitsLine, limitsReport, readLimits } from './beta-limits.mjs';
 import { BETA_BACKUP_AT, backupDue, backupPaths } from './beta-backup.mjs';
 import { liveDeps } from './beta-testnet.mjs';
@@ -733,6 +744,16 @@ export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA
     const viewer = req.headers['x-beta-viewer'];
     // Every invitee opens the mailbox for their sign-up code, so while invites are closed a viewer not already invited
     // (the agents' walk is) is refused here, never recorded, and so never approved or funded by the invited pass.
+    // A tester removed with `revoke` (#12398) is refused, and so never recorded again.
+    if (viewer !== undefined && readRevoked(paths.invited).has(String(viewer))) {
+      const body = 'Your beta invite was removed.\n';
+      res.writeHead(403, {
+        'content-type': 'text/plain; charset=utf-8',
+        'cache-control': 'no-store',
+        'content-length': Buffer.byteLength(body),
+      });
+      return void res.end(body);
+    }
     if (closed && viewer !== undefined && !readInvited(paths.invited).has(String(viewer))) {
       const body = `${closed}\n`;
       res.writeHead(403, {
@@ -1647,6 +1668,18 @@ async function main(argv) {
     console.log(`owner-walk: ${email} gets its wallet at the owner's provider from the next round, which restarts the stack`);
     return;
   }
+  if (cmd === 'revoke') {
+    // Remove one tester (#12398): their Access email (or their token) off the invite list for good, their live sessions
+    // on the beta stack ended (beta-invited.mjs revoke). Their Cloudflare Access seat is the owner's to remove.
+    const token = TOKEN_RE.test(rest[0] ?? '') ? rest[0] : viewerToken(rest[0]);
+    if (!token) throw new Error("revoke needs the tester's Access email: beta-host.mjs revoke <email>");
+    const r = spawnSync(
+      process.execPath,
+      [path.join(HERE, 'beta-invited.mjs'), 'revoke', token, '--root', paths.root, '--checkout', paths.checkout],
+      { env: stackEnv(paths), stdio: 'inherit' },
+    );
+    process.exit(r.status ?? 1);
+  }
   // The journey-style test of the invited testers' approval and funds (#10243); it reads its own flags.
   if (cmd === 'invited-test') return void (await import('./beta-invited.journey.mjs'));
   if (cmd === 'install') {
@@ -1669,7 +1702,7 @@ async function main(argv) {
     return;
   }
   console.error(
-    'usage: beta-host.mjs serve | round | move | back [<sha>] | check [--state <dir>] [--hosted <beta-host>] | status | testers [--json] | backup | stop | install | invited-test [--watch] | owner-walk <email> | owner-walk --clear',
+    'usage: beta-host.mjs serve | round | move | back [<sha>] | check [--state <dir>] [--hosted <beta-host>] | status | testers [--json] | backup | stop | install | invited-test [--watch] | owner-walk <email> | owner-walk --clear | revoke <email>',
   );
   process.exit(2);
 }

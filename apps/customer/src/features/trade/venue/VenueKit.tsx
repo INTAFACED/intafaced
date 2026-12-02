@@ -216,6 +216,8 @@ export type RunAction = (
     venueId?: string;
     /** An order the venue definitely refused is sent again under its own client order id (J-derivatives-33 #5). */
     retryRefused?: boolean;
+    /** An order sent at once with instant placement, without its review: the door holds it to the largest instant order. */
+    instant?: boolean;
     /** Called once the action is signed and about to go to the venue: until then, nothing has been sent. */
     onSigned?: () => void;
   },
@@ -327,6 +329,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
           stepUpApprovalId: opts.stepUpApprovalId,
           ...(opts.venueId ? { venueId: opts.venueId } : {}),
           ...(opts.retryRefused ? { retryRefused: true } : {}),
+          ...(opts.instant ? { instant: true } : {}),
         });
         if (!prepared.ok) return { kind: 'refused', code: prepared.code, message: prepared.message, beforeWallet: true };
         const answer = prepared.data;

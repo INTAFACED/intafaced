@@ -494,6 +494,25 @@ export function liveSessions(secrets, userIds) {
 }
 
 /**
+ * Ends every live session of the named accounts (the beta's `revoke`, #12398), the way svc-identity ends them on a
+ * compromise (account/compromise.ts): `revoked = true`, which Edge reads on every call. Only `@local-test.invalid`
+ * accounts. Returns how many sessions it ended.
+ */
+export function endSessions(secrets, userIds) {
+  const ids = userIds.filter((id) => UUID_RE.test(id));
+  if (ids.length === 0) return 0;
+  const rows = psqlRead(
+    secrets,
+    'svc_identity',
+    `UPDATE identity.sessions SET revoked = true
+      WHERE revoked = false AND user_id IN (${ids.map((id) => `'${id}'`).join(', ')})
+        AND user_id IN (SELECT id FROM identity.users WHERE email LIKE '%@local-test.invalid')
+      RETURNING id::text`,
+  );
+  return rows.filter((row) => row.length === 1 && UUID_RE.test(row[0])).length;
+}
+
+/**
  * The scopes of a person's TEST partner token: the bank's own, which svc-bank's `testPartner.*` calls require
  * (`testPartner.set` and `testPartner.fund` refuse a token without `bank:write`, #10632). Nothing else.
  */

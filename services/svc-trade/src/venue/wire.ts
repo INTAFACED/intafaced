@@ -24,9 +24,8 @@ import { registerInternalRealised } from './internal-realised.js';
 import { SqlPreparedActionStore } from './prepared-action-store.js';
 import { DailyLossGuard } from './daily-loss-limit.js';
 import { createIdentityTradingRestrictionRead } from './trading-restriction.js';
-import { createEmailProofClient } from '../spot/email-proof.js';
 import { SqlDailyLossLimitStore } from './daily-loss-limit-store.js';
-import { UserVenueDoor, parseBuilderAddress, parseBuilderFee, parseOrdersPageMax } from './user-venue-door.js';
+import { UserVenueDoor, parseBuilderAddress, parseBuilderFee, parseInstantOrderMaxQuote, parseOrdersPageMax } from './user-venue-door.js';
 import { SqlVenueListingStore } from './venue-listing-store.js';
 import {
   StoreVenueRoutingGate,
@@ -94,14 +93,13 @@ export function wireUserVenue(deps: {
     () => new Date(),
     (minute) => process.stderr.write(`${JSON.stringify({ level: 'info', msg: 'trade.venue_reads_minute', ...minute })}\n`),
   );
-  // Identity's trading restriction (J-support-public-20 #7): every door reads it per new order, and refuses when unreadable.
+  // Identity's trading restriction (J-support-public-20 #7) and email proof (J-identity-01 #8): every door reads both in one
+  // read per new order, and refuses when unreadable.
   const tradingRestriction = createIdentityTradingRestrictionRead({
     baseUrl: env.IDENTITY_URL,
     internalSecret: env.INTERNAL_SERVICE_SECRET,
     s2s: outS2s,
   });
-  // Identity's email proof (J-identity-01 #8): every door reads it per new order, and refuses when unreadable.
-  const emailProof = createEmailProofClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
   const signerRecovery = userVenueUrls.length > 0 ? signerRecoveryThreads(SIGNER_RECOVERY_THREADS) : null;
   const userVenueDoors = userVenueUrls.map(
     (url, i) =>
@@ -119,7 +117,6 @@ export function wireUserVenue(deps: {
         maintenanceBoard,
         dailyLoss,
         tradingRestriction,
-        emailProof,
         ...(env.PROTOCOL_URL ? { paidSignatures: createPaidSignatureGate(env.PROTOCOL_URL) } : {}),
         appEnv: process.env.APP_ENV,
         betaPosture: process.env.INTAFACED_BETA_POSTURE,
@@ -130,6 +127,7 @@ export function wireUserVenue(deps: {
         slippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
         spreadLimitBps: env.TRADE_MARKET_SPREAD_LIMIT_BPS,
         closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
+        instantOrderMaxQuote: parseInstantOrderMaxQuote(env.TRADE_INSTANT_ORDER_MAX_QUOTE),
         ordersPageMax: parseOrdersPageMax(env.TRADE_USER_VENUE_ORDERS_PAGE_MAX),
         // J-cex-spot-07: the owner's published dead-man timeouts arm the venue's own scheduled cancel.
         scheduledCancelTimeouts: env.TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC,

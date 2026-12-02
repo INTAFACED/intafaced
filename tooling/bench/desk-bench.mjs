@@ -5,7 +5,7 @@
  * stack on this machine.
  *
  *   node tooling/bench/desk-bench.mjs [--seconds 30] [--wave 8] [--subscribers 1,100,1000] [--json <file>] [--md <file>]
- *     [--profile <file>] [--bar]
+ *     [--profile <file>] [--bar] [--identity-profile <file>] [--max-cpu <process>=<ms>]
  *
  * What it reads, against the stack `local-test-stack.mjs start verify launch` brings up with the beta's settings
  * (tooling/beta/beta-host.mjs betaStackSettings), its venue mocked at the door by the stack's TEST venue simulator
@@ -30,9 +30,13 @@
  *
  * Linux only (it reads /proc), as CI's runners and the beta's box are. Exit 0 with its report; 1 when the stack is not
  * there or not the TEST stack; 2 usage; 3 when `--bar` is given and the 10x load misses #12338's bar
- * (barMisses; the report names the verdict either way).
+ * (barMisses) or a figure is over its `--max-cpu` ceiling; the report names each verdict either way.
  * `--profile <file>` keeps svc-trade's CPU profile under the 10x load (a .cpuprofile, opened in Chrome's DevTools) and puts
  * its self time, by place and by function, in the report.
+ * `--identity-profile <file>` adds one more 10x order load, uncounted by every other figure, under svc-identity's CPU
+ * profile, and reports its self time by place, by function and by our own nearest caller (#12344).
+ * `--max-cpu <process>=<ms>` is a ceiling on that process's CPU per order cycle at every load (`identity=2`); the report
+ * says which figures are over it, and with `--bar` a run over it exits 3.
  */
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
@@ -47,6 +51,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
 
 // ── Pure parts (desk-bench.test.mjs) ─────────────────────────────────────────
+
+/** The processes a figure can name: the recorded services it watches, and Postgres. */
+export const WATCHABLE = ['edge', 'trade', 'identity', 'ws', 'market', 'execution', 'test-venue', 'postgres'];
 
 /** The q-th quantile (0..1) of numbers, nearest rank; null for none. */
 export function quantile(values, q) {
@@ -75,6 +82,8 @@ export function parseArgs(argv) {
     label: 'run',
     profile: null,
     bar: false,
+    identityProfile: null,
+    maxCpu: {},
   };
   for (let i = 0; i < argv.length; i++) {
     const [flag, value] = [argv[i], argv[i + 1]];
@@ -95,6 +104,17 @@ export function parseArgs(argv) {
           .map(Number);
         if (!out.subscribers.length || out.subscribers.some((n) => !Number.isSafeInteger(n) || n < 1))
           throw new Error(`--subscribers takes counts like 1,100,1000, not ${JSON.stringify(value)}`);
+        i++;
+      } else if (flag === '--max-cpu') {
+        // A ceiling on one process's CPU per order cycle, at every load: `identity=2` (#12344).
+        const m = /^([a-z-]+)=(\d+(?:\.\d+)?)$/.exec(String(value ?? ''));
+        if (!m || !WATCHABLE.includes(m[1]))
+          throw new Error(`--max-cpu takes <process>=<ms> with a process from ${WATCHABLE.join(', ')}, not ${JSON.stringify(value)}`);
+        out.maxCpu[m[1]] = Number(m[2]);
+        i++;
+      } else if (flag === '--identity-profile') {
+        if (!value) throw new Error(`${flag} needs a value`);
+        out.identityProfile = value;
         i++;
       } else if (flag === '--bar') out.bar = true;
       else if (flag === '--json' || flag === '--md' || flag === '--label' || flag === '--profile') {
@@ -263,6 +283,12 @@ export function profileSummary(profile, { n = 25, cycles = 1, root = ROOT } = {}
   });
   const fns = new Map();
   const places = new Map();
+  // Each sample is also charged to the nearest frame of our own code (services/ or packages/) above it: which of our
+  // functions led to the time, wherever the time itself went (a package, Node, V8). Idle is nobody's.
+  const parentOf = new Map();
+  for (const node of profile.nodes) for (const c of node.children ?? []) parentOf.set(c, node.id);
+  const own = (node) => /^(services|packages)\//.test(placeOf(node.callFrame?.url, root));
+  const ownCallers = new Map();
   for (const [id, us] of selfUs) {
     const f = byId.get(id)?.callFrame ?? {};
     const special = /^\(.*\)$/.test(f.functionName ?? '');
@@ -270,6 +296,13 @@ export function profileSummary(profile, { n = 25, cycles = 1, root = ROOT } = {}
     const key = special ? f.functionName : `${f.functionName || '(anonymous)'} ${place}:${(f.lineNumber ?? 0) + 1}`;
     fns.set(key, (fns.get(key) ?? 0) + us);
     places.set(place, (places.get(place) ?? 0) + us);
+    if (f.functionName === '(idle)') continue;
+    let up = byId.get(id);
+    while (up && !own(up)) up = byId.get(parentOf.get(up.id));
+    const caller = up
+      ? `${up.callFrame.functionName || '(anonymous)'} ${placeOf(up.callFrame.url, root)}:${up.callFrame.lineNumber + 1}`
+      : '(no own frame above it)';
+    ownCallers.set(caller, (ownCallers.get(caller) ?? 0) + us);
   }
   const rows = (m) =>
     [...m]
@@ -279,7 +312,53 @@ export function profileSummary(profile, { n = 25, cycles = 1, root = ROOT } = {}
         msPerCycle: Math.round((us / 1000 / cycles) * 100) / 100,
         share: totalUs ? Math.round((us / totalUs) * 1000) / 10 : 0,
       }));
-  return { sampledMs: Math.round(totalUs / 1000), cycles, functions: rows(fns).slice(0, n), places: rows(places).slice(0, n) };
+  return {
+    sampledMs: Math.round(totalUs / 1000),
+    cycles,
+    functions: rows(fns).slice(0, n),
+    places: rows(places).slice(0, n),
+    ownCallers: rows(ownCallers).slice(0, n),
+  };
+}
+
+/**
+ * The requests a service took, by method and path, from its own Fastify log lines (one JSON line each, `incoming request`
+ * with `req.method` and `req.url`): each id in a path (a UUID, a long hex or a number) is `:id` and the query is dropped, so
+ * the same door counts once. [{ name, perCycle }], most first, per cycle over `cycles`.
+ */
+export function requestsByPath(logText, cycles) {
+  const counts = new Map();
+  for (const line of logText.split('\n')) {
+    if (!line.includes('"incoming request"')) continue;
+    let req;
+    try {
+      req = JSON.parse(line).req;
+    } catch {
+      continue;
+    }
+    if (!req?.url) continue;
+    const pathOnly = String(req.url)
+      .split('?')[0]
+      .replace(/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?=\/|$)/gi, '/:id')
+      .replace(/\/(?:0x)?[0-9a-f]{16,}(?=\/|$)/gi, '/:id')
+      .replace(/\/\d+(?=\/|$)/g, '/:id');
+    const key = `${req.method} ${pathOnly}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return [...counts]
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, n]) => ({ name, perCycle: Math.round((n / Math.max(1, cycles)) * 100) / 100 }));
+}
+
+/** Each figure over its ceiling: [{ process, load, msPerCycle, ceiling }] for `--max-cpu`; no figure counts as over. */
+export function overCeilings(orders, maxCpu) {
+  const out = [];
+  for (const o of orders)
+    for (const [process, ceiling] of Object.entries(maxCpu)) {
+      const ms = o.cpuPerCycleMs[process];
+      if (ms === undefined || ms > ceiling) out.push({ process, load: o.load, msPerCycle: ms ?? null, ceiling });
+    }
+  return out;
 }
 
 /** The report as Markdown, one table per measurement. */
@@ -348,6 +427,41 @@ export function markdown(report) {
       `**svc-trade's CPU profile at ${report.liveProfile.load}** (self time, ${report.liveProfile.sampledMs} ms sampled)`,
       'ms',
     );
+  if (report.identityProfile) {
+    const p = report.identityProfile;
+    profileTables(
+      p,
+      `**svc-identity's CPU profile under one more ${p.load} order load** (no figure above counts it; self time, ${p.sampledMs} ms sampled over ${p.cycles} cycles)`,
+      'ms per cycle',
+    );
+    lines.push(
+      '',
+      '| our own nearest caller | ms per cycle | share |',
+      '|---|---|---|',
+      ...p.ownCallers.map((r) => `| \`${r.name.replaceAll('|', '\\|')}\` | ${r.msPerCycle} | ${r.share}% |`),
+      '',
+      '| request svc-identity took (its log) | per cycle |',
+      '|---|---|',
+      ...(p.requests?.length ? p.requests.map((r) => `| \`${r.name}\` | ${r.perCycle} |`) : ['| none read | - |']),
+    );
+  }
+  if (report.identityIdleProfile)
+    profileTables(
+      report.identityIdleProfile,
+      `**svc-identity's CPU profile over ${report.identityIdleProfile.load}** (self time, ${report.identityIdleProfile.sampledMs} ms sampled)`,
+      'ms per second',
+    );
+  if (report.ceilings) {
+    const over = report.ceilings.over;
+    lines.push(
+      '',
+      over.length
+        ? `**Over its ceiling:** ${over.map((o) => `${o.process} at ${o.load}: ${o.msPerCycle ?? 'no figure'} ms per cycle (ceiling ${o.ceiling})`).join('; ')}`
+        : `**Within every ceiling:** ${Object.entries(report.ceilings.max)
+            .map(([k, v]) => `${k} ≤ ${v} ms per cycle`)
+            .join(', ')}`,
+    );
+  }
   if (report.bar) lines.push('', report.bar.length ? `**Bar (#12338): missed** — ${report.bar.join('; ')}` : '**Bar (#12338): held**');
   if (report.notes.length) lines.push('', ...report.notes.map((n) => `- ${n}`));
   return `${lines.join('\n')}\n`;
@@ -363,7 +477,7 @@ const VENUE = facts.stackUrl('test-venue');
 const WS_PORT = facts.STACK_PORTS.ws;
 const DEVICE_KEY = facts.LOCAL_TEST_DEVICE_KEY;
 /** The records' names of the processes it reads (local-test-facts.mjs stackRecords). */
-const WATCHED = ['edge', 'trade', 'identity', 'ws', 'market', 'execution', 'test-venue'];
+const WATCHED = WATCHABLE.filter((n) => n !== 'postgres');
 const MEMORY_OF = ['trade', 'ws', 'market'];
 const SYMBOL = 'BTC-PERP';
 const CLK_TCK = 100; // Linux's USER_HZ on every x86-64 and arm64 kernel CI and the box run.
@@ -483,14 +597,21 @@ async function profiled(pid, fn) {
       waiting.set(n, { resolve, reject });
       ws.send(JSON.stringify({ id: n, method, params }));
     });
-  await send('Profiler.enable');
-  await send('Profiler.setSamplingInterval', { interval: 1000 });
-  await send('Profiler.start');
   try {
+    // Another process's inspector may already hold the port: the profile must be of `pid`, never of whoever answered.
+    const seen = await send('Runtime.evaluate', { expression: 'process.pid', returnByValue: true });
+    if (seen.result?.value !== pid) throw new Error(`the inspector on 127.0.0.1:9229 is process ${seen.result?.value}'s, not ${pid}'s`);
+    await send('Profiler.enable');
+    await send('Profiler.setSamplingInterval', { interval: 1000 });
+    await send('Profiler.start');
     const result = await fn();
     const { profile } = await send('Profiler.stop');
     return { result, profile };
   } finally {
+    // Closes the inspector the signal opened, so the port is free for the next profile; the process goes on as it was.
+    // The inspector closes before it can answer, so the call is sent, never awaited: an awaited one would hang the bench.
+    ws.send(JSON.stringify({ id: ++id, method: 'Runtime.evaluate', params: { expression: 'process._debugEnd()' } }));
+    await new Promise((r) => setTimeout(r, 200));
     ws.close();
   }
 }
@@ -958,6 +1079,39 @@ async function main(opts) {
     say(`orders ${load}: ${JSON.stringify(orders.at(-1))}`);
   }
 
+  let identityProfile = null;
+  let identityIdleProfile = null;
+  if (opts.identityProfile) {
+    if (!rootPids.identity) throw new Error('--identity-profile: the stack runs no identity');
+    // One more 10x load, so the profiler's own cost lands in no figure above (#12344).
+    // Which doors those cycles knocked on: identity's own request log over the same load.
+    const log = path.join(STATE, 'logs', 'identity.log');
+    const logFrom = fs.existsSync(log) ? fs.statSync(log).size : 0;
+    const { result, profile: cpu } = await profiled(rootPids.identity, () =>
+      orderLoad(testers, { seconds: opts.seconds, paceMs: opts.paceMs, price, tag: `${tag}-identity-profile` }),
+    );
+    let requests = [];
+    try {
+      const fd = fs.openSync(log, 'r');
+      const size = fs.fstatSync(fd).size;
+      const buf = Buffer.alloc(Math.max(0, size - logFrom));
+      fs.readSync(fd, buf, 0, buf.length, logFrom);
+      fs.closeSync(fd);
+      requests = requestsByPath(buf.toString('utf8'), Math.max(1, result.cycles));
+    } catch {
+      /* no log: the table says none were read */
+    }
+    fs.mkdirSync(path.dirname(opts.identityProfile), { recursive: true });
+    fs.writeFileSync(opts.identityProfile, JSON.stringify(cpu));
+    identityProfile = { load: '10x', ...profileSummary(cpu, { cycles: Math.max(1, result.cycles) }), requests };
+    say(`svc-identity profile: ${JSON.stringify(identityProfile)}`);
+    // And with no order at all, for as long: what svc-identity spends by itself, which a slow load divides among few cycles.
+    const idle = await profiled(rootPids.identity, () => new Promise((r) => setTimeout(r, opts.seconds * 1000)));
+    fs.writeFileSync(opts.identityProfile.replace(/(\.cpuprofile)?$/, '-idle.cpuprofile'), JSON.stringify(idle.profile));
+    identityIdleProfile = { load: `${opts.seconds} s with no orders`, ...profileSummary(idle.profile, { cycles: opts.seconds }) };
+  }
+  const ceilings = Object.keys(opts.maxCpu).length ? { max: opts.maxCpu, over: overCeilings(orders, opts.maxCpu) } : null;
+
   const market = SYMBOL;
   const live = [];
   let liveProfile = null;
@@ -994,6 +1148,9 @@ async function main(opts) {
     memory,
     profile,
     liveProfile,
+    identityProfile,
+    identityIdleProfile,
+    ceilings,
     bar: barMisses(
       orders.find((o) => o.load === '10x'),
       opts,
@@ -1010,7 +1167,8 @@ async function main(opts) {
   for (const t of testers) t.agent.destroy();
   venueAgent.destroy();
   if (report.bar.length) console.error(`desk-bench ${opts.label}: the 10x bar is missed: ${report.bar.join('; ')}`);
-  return opts.bar && report.bar.length ? 3 : 0;
+  if (ceilings?.over.length) console.error(`desk-bench ${opts.label}: over its ceiling: ${JSON.stringify(ceilings.over)}`);
+  return opts.bar && (report.bar.length || ceilings?.over.length) ? 3 : 0;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -1019,6 +1177,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error(`desk-bench: ${opts.error}`);
     process.exit(2);
   }
+  // A wait on something that will never answer, with nothing else open, ends Node with code 0 and no report: that is a
+  // failure, never a pass.
+  process.on('beforeExit', () => {
+    console.error('desk-bench: stopped before its report (an awaited call never answered)');
+    process.exit(1);
+  });
   main(opts).then(
     (code) => process.exit(code),
     (error) => {

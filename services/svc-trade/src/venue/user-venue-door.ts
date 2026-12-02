@@ -75,8 +75,12 @@ import { AMEND_KEY_PREFIX, amendTrail, type VenueAmendment } from './venue-order
 import type { FeeSaverSource } from './fee-saver-client.js';
 import type { VenueWalletReads } from './http-user-venue.js';
 import type { DailyLossGuard, DailyLossWarning } from './daily-loss-limit.js';
-import { TradingRestrictionUnavailable, addsExposure, type TradingRestrictionRead } from './trading-restriction.js';
-import type { EmailProofSource } from '../spot/email-proof.js';
+import {
+  TradingRestrictionUnavailable,
+  addsExposure,
+  type IdentityOrderGates,
+  type TradingRestrictionRead,
+} from './trading-restriction.js';
 
 /**
  * THE USER-VENUE DOOR (B1; project-state #1789 item 2): the signed-in customer's own account on a user-signed venue,
@@ -281,6 +285,11 @@ interface BookWatch {
 }
 
 export type UserVenueDoorCode =
+  | 'trade.instant_cap_unset'
+  | 'trade.instant_cap_invalid'
+  | 'trade.instant_over_cap'
+  | 'trade.slippage_invalid'
+  | 'trade.slippage_above_cap'
   | 'trade.user_venue_off'
   /** The venue sends its book only when read, so no reader can be pushed it. Not `not_offered`: it has a book. */
   | 'trade.venue_book_not_pushed'
@@ -589,6 +598,12 @@ export interface UserVenueDoorDeps {
    */
   readonly spreadLimitBps?: number | null;
   /**
+   * The owner's largest instant order (TRADE_INSTANT_ORDER_MAX_QUOTE), as a value in the market's quote asset, or
+   * null/absent when blank: an order sent without its review (`PrepareRequest.instant`) worth more refuses
+   * `trade.instant_over_cap`; blank refuses every instant order `trade.instant_cap_unset`. A reviewed order is untouched.
+   */
+  readonly instantOrderMaxQuote?: Amount | null;
+  /**
    * The owner's close tolerance in basis points (TRADE_CLOSE_SLIPPAGE_BPS, close-slippage.ts), or null/absent when blank.
    * `status` publishes it for the desk's closes; blank refuses a perpetual's reduce-only market or IOC order
    * `trade.close_slippage_unset`, on preview and on prepare. Never a default.
@@ -630,15 +645,11 @@ export interface UserVenueDoorDeps {
    */
   readonly dailyLoss?: DailyLossGuard;
   /**
-   * Identity's trading restriction (J-support-public-20 #7), read per new order that adds exposure, before the venue is
-   * asked to prepare it and again before an order never sent is sent. wire.ts always passes it.
+   * Identity's trading restriction (J-support-public-20 #7) and email proof (RC-identity-01, J-identity-01 #8), one read
+   * per new order that adds exposure, before the venue is asked to prepare it and again before an order never sent is
+   * sent. wire.ts always passes it.
    */
   readonly tradingRestriction?: TradingRestrictionRead;
-  /**
-   * Identity's email proof (RC-identity-01, J-identity-01 #8): a new order that adds exposure waits until the person has
-   * proved they own the account's email, read per order the same way as the trading restriction. wire.ts always passes it.
-   */
-  readonly emailProof?: EmailProofSource;
   /**
    * The monthly ceiling on signatures at the owner's paid wallet provider (paid-signatures.ts): asked before anything the
    * owner's wallet signs is prepared. Absent, nothing is counted.
@@ -741,6 +752,18 @@ export interface PrepareRequest {
    * known, answers its stored action, as without it: it is never sent again by this.
    */
   readonly retryRefused?: boolean;
+  /**
+   * True when the desk sends this order at once, with instant placement on and no review: it is held to the largest
+   * instant order (`UserVenueDoorDeps.instantOrderMaxQuote`, or the trader's own lower `instantMaxQuote`).
+   */
+  readonly instant?: boolean | null;
+  /** The trader's own largest instant order, a positive decimal in the quote asset; it lowers the owner value, never raises it. */
+  readonly instantMaxQuote?: string | null;
+  /**
+   * The trader's own slippage for a market order, in whole bps from 1 to the owner's cap: the worst price is bounded by
+   * it instead of the owner's cap. Above the cap refuses `trade.slippage_above_cap`. Absent: the owner's cap.
+   */
+  readonly slippageBps?: number | null;
 }
 
 export interface PreparedAnswer {
@@ -799,6 +822,82 @@ const positive = (v: unknown): boolean => typeof v === 'bigint' && v > 0n;
  * An order intent's own fields, checked before any listing, venue or store read: a malformed one is this door's typed
  * `trade.venue_request_invalid`, never an error thrown deeper in.
  */
+/**
+ * The slippage a market order is bounded by: the owner's cap, or the trader's own tighter one. Never looser than the
+ * owner's cap, and never a value that is not a whole number of bps of at least 1.
+ */
+function traderSlippageBps(ownerCapBps: number, traderBps: number | null | undefined): number {
+  if (traderBps === undefined || traderBps === null) return ownerCapBps;
+  if (typeof traderBps !== 'number' || !Number.isInteger(traderBps) || traderBps < 1) {
+    throw new UserVenueDoorError(
+      'your slippage is a whole number of basis points, at least 1; nothing was prepared',
+      'trade.slippage_invalid',
+      400,
+    );
+  }
+  if (traderBps > ownerCapBps) {
+    throw new UserVenueDoorError(
+      `your slippage of ${traderBps} bps is above the owner's cap of ${ownerCapBps} bps; nothing was prepared`,
+      'trade.slippage_above_cap',
+      422,
+    );
+  }
+  return traderBps;
+}
+
+/**
+ * An order sent without its review is held to the largest instant order: the owner value, lowered by the trader's own
+ * cap. Its value is its amount at its price (a market order's worst price), in the quote asset. Blank owner value
+ * refuses every instant order; a reviewed order is never held to it.
+ */
+function assertInstantOrderCap(
+  intent: PlaceUserOrderIntent,
+  ownerMaxQuote: Amount | null | undefined,
+  traderMaxQuote: string | null | undefined,
+): void {
+  if (ownerMaxQuote === undefined || ownerMaxQuote === null) {
+    throw new UserVenueDoorError(
+      'the largest instant order is not set by the owner, so no order is sent without its review; review the order to place it',
+      'trade.instant_cap_unset',
+      503,
+    );
+  }
+  let cap = ownerMaxQuote;
+  if (traderMaxQuote !== undefined && traderMaxQuote !== null) {
+    let own: Amount;
+    try {
+      own = parseAmount(traderMaxQuote);
+    } catch {
+      own = ZERO;
+    }
+    if (compare(own, ZERO) <= 0) {
+      throw new UserVenueDoorError(
+        'your largest instant order is a positive amount; nothing was prepared',
+        'trade.instant_cap_invalid',
+        400,
+      );
+    }
+    if (compare(own, cap) < 0) cap = own;
+  }
+  const value = mul(intent.amount, intent.price, 'ceil');
+  if (compare(value, cap) > 0) {
+    throw new UserVenueDoorError(
+      `this order is worth ${formatAmount(value)}, above the largest instant order of ${formatAmount(cap)}; review it to place it. Nothing was prepared`,
+      'trade.instant_over_cap',
+      422,
+    );
+  }
+}
+
+/** TRADE_INSTANT_ORDER_MAX_QUOTE at start-up: blank is null (every instant order refuses); anything but a positive decimal stops the boot. */
+export function parseInstantOrderMaxQuote(raw: string | null | undefined): Amount | null {
+  const text = (raw ?? '').trim();
+  if (text === '') return null;
+  const value = parseAmount(text);
+  if (compare(value, ZERO) <= 0) throw new Error('TRADE_INSTANT_ORDER_MAX_QUOTE must be a positive decimal, or blank');
+  return value;
+}
+
 function assertPlaceIntent(intent: PlaceUserOrderIntent): void {
   const i = intent as unknown as Record<string, unknown>;
   if (typeof i.symbol !== 'string' || !/^\S{1,64}$/.test(i.symbol)) invalid('symbol must be a venue market symbol');
@@ -1184,7 +1283,7 @@ export class UserVenueDoor {
    * not touched. On perpetuals, a blank slippage cap refuses market opens (`!reduceOnly`, J-derivatives-02 #5) while
    * reduce-only closes always pass and, with a cap published, the futures ticket's typed worst price goes to the venue.
    */
-  private async assertMarketProtection(venue: UserVenue, intent: PlaceUserOrderIntent): Promise<void> {
+  private async assertMarketProtection(venue: UserVenue, intent: PlaceUserOrderIntent, traderBps?: number | null): Promise<void> {
     // A reduce-only close that takes the book now (a market order, or an IOC limit at a close's worst price) on a
     // perpetual is priced by the owner's close tolerance (close-slippage.ts): blank refuses before anything is prepared.
     const takesNow = intent.type === 'market' || intent.timeInForce === 'IOC';
@@ -1197,7 +1296,7 @@ export class UserVenueDoor {
       if (!intent.reduceOnly) requireMarketSlippageCapBps(this.deps.slippageCapBps);
       return;
     }
-    const cap = requireMarketSlippageCapBps(this.deps.slippageCapBps);
+    const cap = traderSlippageBps(requireMarketSlippageCapBps(this.deps.slippageCapBps), traderBps);
     const spreadLimit = requireMarketSpreadLimitBps(this.deps.spreadLimitBps);
     if (typeof intent.price !== 'bigint') invalid('a market order carries its worst price as a decimal string');
     const best = venue.bestPrices ? (await venue.bestPrices(intent.symbol)).value : null;
@@ -2139,15 +2238,17 @@ export class UserVenueDoor {
 
   /**
    * A new order that adds exposure is refused while identity holds a trading restriction on the person (a support
-   * agent's account freeze, J-support-public-20 #7), and while the restriction can't be read. Nothing is prepared, stored
-   * or sent; the person's own funds on the venue are untouched.
+   * agent's account freeze, J-support-public-20 #7), and until the person has proved the account's email (J-identity-01
+   * #8: "a plain gate saying the email must be proved first"). Both come from one read of identity, made on every call;
+   * while it can't be read, the order is refused too. Nothing is prepared, stored or sent; a cancel and a
+   * reduce-only order still go, so the person's own funds on the venue are untouched and nobody is trapped.
    */
-  private async assertNotRestricted(userId: string, intent: VenueIntent): Promise<void> {
+  private async assertIdentityAdmits(userId: string, intent: VenueIntent): Promise<void> {
     const read = this.deps.tradingRestriction;
     if (!read || !addsExposure(intent)) return;
-    let restricted: boolean;
+    let gates: IdentityOrderGates;
     try {
-      restricted = await read.restricted(userId);
+      gates = await read.read(userId);
     } catch (err) {
       if (!(err instanceof TradingRestrictionUnavailable)) throw err;
       throw new UserVenueDoorError(
@@ -2156,35 +2257,14 @@ export class UserVenueDoor {
         503,
       );
     }
-    if (restricted) {
+    if (gates.restricted) {
       throw new UserVenueDoorError(
         'your account is restricted from trading, so no new order is placed; your funds stay in your own wallet and venue account',
         'trade.account_restricted',
         403,
       );
     }
-  }
-
-  /**
-   * A new order that adds exposure waits until the person has proved the account's email (J-identity-01 #8: "a plain gate
-   * saying the email must be proved first"), and while the proof can't be read. Nothing is prepared, stored or sent; a
-   * cancel and a reduce-only order still go, so nobody is trapped in a position.
-   */
-  private async assertEmailProved(userId: string, intent: VenueIntent): Promise<void> {
-    const source = this.deps.emailProof;
-    if (!source || !addsExposure(intent)) return;
-    let proof: Awaited<ReturnType<EmailProofSource['get']>>;
-    try {
-      proof = await source.get(userId);
-    } catch (err) {
-      if (!(err instanceof TradeError)) throw err;
-      throw new UserVenueDoorError(
-        'your email proof could not be read just now, so no new order is placed; nothing was signed or sent',
-        'trade.identity_unavailable',
-        503,
-      );
-    }
-    if (proof !== 'accepted') {
+    if (gates.emailProof !== 'accepted') {
       throw new UserVenueDoorError(
         'prove your email before placing an order; nothing was signed or sent',
         'trade.email_proof_required',
@@ -2217,6 +2297,9 @@ export class UserVenueDoor {
     assertTradingLevel(principal, intent.kind);
     assertOwnWalletWithdrawal(principal, req.owner, intent);
     if (intent.kind === 'place_order') assertPlaceIntent(intent);
+    if (req.instant === true && intent.kind === 'place_order') {
+      assertInstantOrderCap(intent, this.deps.instantOrderMaxQuote, req.instantMaxQuote);
+    }
     if (intent.kind === 'place_orders') assertTogetherIntent(intent, req.signer);
     if (intent.kind === 'amend_order' || intent.kind === 'replace_order') assertChangeIntent(intent);
     if (intent.kind === 'cancel_orders') assertCancelsIntent(intent);
@@ -2367,8 +2450,7 @@ export class UserVenueDoor {
     if (finalIntent.kind === 'move_position') await this.assertOwnSubAccount(principal, venue, account, finalIntent.subAccount);
     if (finalIntent.kind === 'amend_order' || finalIntent.kind === 'replace_order') await this.assertNoRaise(venue, account, finalIntent);
     await this.assertOneWholeClose(venue, account, finalIntent);
-    await this.assertNotRestricted(principal.userId, finalIntent);
-    await this.assertEmailProved(principal.userId, finalIntent);
+    await this.assertIdentityAdmits(principal.userId, finalIntent);
     finalIntent = await eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order));
     // The person's own daily loss limit, on a fresh opening order of theirs. An agent account's orders keep its own
     // daily-loss cap on its own sub-account (agent-orders.ts #18). Refused here, before the venue prepares anything.
@@ -2386,7 +2468,8 @@ export class UserVenueDoor {
     // A new market order is bounded before the venue is asked to prepare it. A stored one was bounded when it was
     // prepared, and its retry returns those same bytes, so a moved book never changes the intent sent for a key.
     // Unpublished venue rules are left to the venue without defaulting (J-cex-spot-04 #6).
-    if (!opts.ownWorstPrice) finalIntent = await eachOrder(finalIntent, (order) => this.assertMarketProtection(venue, order));
+    if (!opts.ownWorstPrice)
+      finalIntent = await eachOrder(finalIntent, (order) => this.assertMarketProtection(venue, order, req.slippageBps));
     // Only an order every check admitted takes a coupon. It keeps the builder fee it is signed with: a coupon used up
     // later never reprices it (J-campaigns-09 #3).
     finalIntent = await eachOrder(
@@ -2645,8 +2728,7 @@ export class UserVenueDoor {
     let signed = row;
     // An order never sent yet is checked again: a restriction identity set since it was prepared refuses it, and a stop
     // or limit approved since then applies to it.
-    if (!row.signature) await this.assertNotRestricted(principal.userId, row.prepared.intent);
-    if (!row.signature) await this.assertEmailProved(principal.userId, row.prepared.intent);
+    if (!row.signature) await this.assertIdentityAdmits(principal.userId, row.prepared.intent);
     if (!row.signature) await eachOrder(row.prepared.intent, (order) => this.admitPlace(row.prepared.venueId, order));
     if (!row.signature) {
       assertSignatureMatches(row.prepared, signature);
