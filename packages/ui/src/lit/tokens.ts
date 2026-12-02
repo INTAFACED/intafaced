@@ -236,7 +236,7 @@ const litBase: RoleMap = {
   'control-h': '48px',
   'legal-band-min-h': '44px',
   'topbar-h': '56px',
-  'dock-h': '88px',
+  'dock-h': '5.5rem',
 };
 
 /** The kit's first light values for the same roles, under Volt's light set below. */
