@@ -1868,6 +1868,14 @@ const FEE_BODIES = [
   { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '0.000000000000000003', discountBps: 3_333 } },
   { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '0.000000000000000001', discountBps: 1 } },
   { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: MAX, discountBps: 9_999 } },
+  // The column's limit is the net's: a gross past it whose net fits, the same with no discount, a gross past 128 bits at
+  // half off, the largest gross whose net fits at the largest discount and one unit more, and a gross past 256 bits.
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: `1${'0'.repeat(20)}` } },
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: `1${'0'.repeat(20)}`, discountBps: 0 } },
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: `18${'0'.repeat(19)}`, discountBps: 5_000 } },
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: `${'9'.repeat(24)}.${'9'.repeat(18)}`, discountBps: 9_999 } },
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: `1${'0'.repeat(24)}`, discountBps: 9_999 } },
+  { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '9'.repeat(64), discountBps: 9_999 } },
   { recipe: 'feeCharge', input: { ...TOKEN_FEE, discountBps: 0 } },
   { recipe: 'feeCharge', input: (({ reason: _r, ...rest }) => rest)(TOKEN_FEE) },
   // One mode's fields under the other mode, and both at once.

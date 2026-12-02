@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { MemoryLedger } from './memory-ledger.js';
-import { formatAmount, parseAmount } from './money.js';
+import { MAX_AMOUNT, formatAmount, parseAmount } from './money.js';
 import { classifyPostOutcome } from './post-outcome.js';
 import { LEDGER_ACK_INVALID_MESSAGE } from './http-client.js';
 import { houseFees, rewardsEngine, userAvailable } from './accounts.js';
@@ -1527,6 +1527,33 @@ describe("postRecipeRequest: svc-trade's spot fee paid in the token is the regis
     refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '0' } });
     refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, assetId: 'IFC', amount: '80' } });
     refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, mode: 'asset' } });
+  });
+
+  it('applies the amount limit to the net it posts: a gross past the column whose net fits is charged, a net past it is refused', () => {
+    // 10^20 gross is one past numeric(38,18); 20% off, 8 × 10^19 is posted, which it holds.
+    const body = { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '100000000000000000000' } };
+    expect(() => postRecipeRequest(body)).not.toThrow();
+    const { request } = postRecipeRequest(body);
+    expect(request.entries.map((e) => e.amount)).toEqual([parseAmount('80000000000000000000'), parseAmount('80000000000000000000')]);
+    expect(request.meta).toMatchObject({ gross: (10n ** 38n).toString() });
+    // With no discount the net is the gross, past the column.
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '100000000000000000000', discountBps: 0 } });
+    // Past 128 bits at half off: 1.8 × 10^20 gross, 9 × 10^19 net, posted.
+    const half = postRecipeRequest({
+      recipe: 'feeCharge',
+      input: { ...TOKEN_FEE, grossTokenAmount: '180000000000000000000', discountBps: 5_000 },
+    });
+    expect(half.request.entries[0]!.amount).toBe(parseAmount('90000000000000000000'));
+    // The largest gross whose net fits at the largest discount is posted; one unit more is refused for its net.
+    const top = '999999999999999999999999.999999999999999999';
+    const last = postRecipeRequest({ recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: top, discountBps: 9_999 } });
+    expect(last.request.entries[0]!.amount).toBe(MAX_AMOUNT);
+    refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '1000000000000000000000000', discountBps: 9_999 } });
+    // The asset mode posts its amount as it is: past the column, refused.
+    refusesInput({
+      recipe: 'feeCharge',
+      input: { chargeId: 'c', userId: PAYER, module: 'trade', mode: 'asset', assetId: 'IFC', amount: '100000000000000000000' },
+    });
   });
 
   it('svc-trade holds the feeCharge grant', () => {

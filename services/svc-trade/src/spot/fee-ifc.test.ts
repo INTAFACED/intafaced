@@ -198,6 +198,21 @@ describe('charging one leg', () => {
     }
   });
 
+  // A 2 USDT fee at 5 × 10^19 IFC per USDT is 10^20 IFC gross, one past what the book holds, and 8 × 10^19 net
+  // at 20% off, which it holds. The ledger's amount limit is the net's, the amount posted: the charge is sent, and a
+  // payer without the token is refused for funds and pays in what they receive, never retried with the holds locked.
+  it('applies the amount limit to the net fee posted, not the gross before the discount', async () => {
+    const huge = { ...leg, feeAsset: 'USDT', fee: amt('2'), terms: { tokenAsset: 'IFC', perUnit: { USDT: '50000000000000000000' } } };
+    const short = ledger('short');
+    // Settled, not thrown: a throw retries the fill with its holds still locked.
+    const decision = await chargeIfcLeg(short, huge).catch((err: unknown) => err);
+    expect(decision).toEqual({ charged: null, fallback: 'trade.fee_ifc_insufficient' });
+    expect(short.calls[0]).toMatchObject({ input: { grossTokenAmount: '100000000000000000000', discountBps: 2000 } });
+    expect(short.posts[0]!.entries[0]!.amount).toBe(amt('80000000000000000000'));
+    const paid = ledger('ok');
+    expect(await chargeIfcLeg(paid, huge)).toEqual({ charged: { tokenAsset: 'IFC', net: amt('80000000000000000000') }, fallback: null });
+  });
+
   it('counts a charge the ledger already booked under the key as charged, even when a retry is refused for funds', async () => {
     expect(await chargeIfcLeg(ledger('short-but-booked'), leg)).toEqual({ charged: { tokenAsset: 'IFC', net: amt('80') }, fallback: null });
   });
