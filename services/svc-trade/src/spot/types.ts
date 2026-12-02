@@ -541,6 +541,12 @@ export type TradeErrorCode =
    */
   | 'trade.cancel_ahead_of_fill'
   /**
+   * The engine's live remainder says part of the order filled (or changed) and
+   * that fill is not in `trade.fills` yet. Releasing now would hand back the
+   * hold the fill is about to spend and cut `qty` below what the engine executed.
+   */
+  | 'trade.amend_ahead_of_fill'
+  /**
    * The order has a fill written to `trade.fills` that the ledger has not paid (its fill event was abandoned).
    * Closing now would leave the unpaid slice in the hold for good. Hold stays; the fill-booking control pays the fill
    * and closes the order (`trade-service/fill-booking.ts`).

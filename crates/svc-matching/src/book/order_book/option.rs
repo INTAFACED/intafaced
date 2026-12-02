@@ -1023,6 +1023,7 @@ fn option_amend_patch(
     Ok(EngineAmend {
         order_id: cmd.order_id.clone(),
         expected_version: cmd.expected_version,
+        expected_remaining: cmd.expected_remaining,
         qty: cmd.qty,
         price: cmd.price,
         stop_price: None,
