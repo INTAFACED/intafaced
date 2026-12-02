@@ -89,8 +89,9 @@ test('by handle: look up, review, send, receipt, and the layout of the screen (1
   const room = page.locator('.lt-room');
   expect(Math.round((await box(room)).width)).toBe(await room.evaluate((n) => Math.round(parseFloat(getComputedStyle(n).maxInlineSize))));
   const card = await box(page.getByTestId('pay-card'));
-  const side = await box(page.locator('[data-region="watching"]'));
-  expect(Math.round(card.width)).toBe(await contentWidth(page.locator('[data-region="hero"]')));
+  // Send's own address is the flow template: recent payments sit in its summary column beside the card.
+  const side = await box(page.locator('[data-region="summary"]'));
+  expect(Math.round(card.width)).toBe(await contentWidth(page.locator('[data-region="step"]')));
   expect(card.x + card.width).toBeLessThanOrEqual(side.x);
   expect(card.y).toBeGreaterThan(side.y);
   const title = page.getByRole('heading', { level: 1 });

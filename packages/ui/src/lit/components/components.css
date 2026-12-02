@@ -523,6 +523,20 @@
   font-size: var(--lit-type-heading-size);
   font-weight: 500;
 }
+/* An empty state inside a dense panel's block (data-lit-empty='inline' on the room's wrapper): at the block's start, in
+   the label size, under the block's own small title. */
+[data-lit-empty='inline'] .lit-empty {
+  align-items: flex-start;
+  gap: 0.25rem;
+  padding-block: 0.25rem;
+  padding-inline: 0;
+  text-align: start;
+  font-size: var(--lit-type-label-size);
+  line-height: var(--lit-type-label-line);
+}
+[data-lit-empty='inline'] .lit-empty [data-part='title'] {
+  font-size: var(--lit-type-label-size);
+}
 
 /* Navigation: five doors, always fully visible */
 .lit-rail {
