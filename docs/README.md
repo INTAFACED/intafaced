@@ -26,3 +26,5 @@ Each is read or cited by path from a CI gate, script or config.
 - Licence position: [`LICENCE-POSITION.md`](LICENCE-POSITION.md)
 - Secrets, keys and custody: [`SECRET-ROTATION-READINESS.md`](SECRET-ROTATION-READINESS.md), [`OWNER-ACTIONS-WALLET-RPC-SECRETS.md`](OWNER-ACTIONS-WALLET-RPC-SECRETS.md), [`OWNER-ACTIONS-NOTIFY-GATEWAYS.md`](OWNER-ACTIONS-NOTIFY-GATEWAYS.md)
 - Security and operations: [`runbooks/OPS-KILL-SWITCH-RUNBOOK.md`](runbooks/OPS-KILL-SWITCH-RUNBOOK.md), [`THREAT-MODEL-STAGING-DEPLOY.md`](THREAT-MODEL-STAGING-DEPLOY.md), [`THREAT-MODEL-BLUEPRINT-ATTESTATIONS.md`](THREAT-MODEL-BLUEPRINT-ATTESTATIONS.md)
+
+<!-- probe: seal status semantics, never merged -->
