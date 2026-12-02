@@ -1375,6 +1375,9 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       venueId?: string | null;
       requestDeadline?: string | null;
       retryRefused?: boolean;
+      instant?: boolean | null;
+      instantMaxQuote?: string | null;
+      slippageBps?: number | null;
     }>(req, reply);
     if (!b) return;
     return answer(
@@ -1392,6 +1395,9 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
             stepUpApprovalId: b.stepUpApprovalId ?? null,
             idempotencyKey: idempotencyHeader(req) ?? null,
             requestDeadline: b.requestDeadline ?? null,
+            instant: b.instant === true,
+            instantMaxQuote: b.instantMaxQuote ?? null,
+            slippageBps: b.slippageBps ?? null,
           }),
         ),
       b.venueId,
