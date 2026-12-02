@@ -40,6 +40,8 @@ export const MARKET_RULE_WORDS = {
   Reopens: 'Home market reopens',
   'Reopens while open': 'Open now',
   'Off-hours rule': 'What the venue refuses off hours',
+  'Session unknown notice':
+    '{venue} publishes no home-market hours or session for {symbol}, a market a HIP-3 deployer lists: it may trade while its home market is closed, priced under the deployer’s own rules.',
   'Off-hours notice': '{venue} reports {home} closed: {symbol} is in the venue’s off-hours mode. The venue’s own rule: {rule}',
   // A market's open interest and its deployer's cap (J-derivatives-27 #8): the venue's figures.
   'Open interest': 'Open interest',
@@ -169,6 +171,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Contract strip': 'Contract',
   Family: 'Family',
   family_perpetual: 'Perpetual',
+  family_builder_perpetual: 'Builder-deployed perpetual',
   'Settle asset': 'Settle asset',
   'Lot size': 'Lot size',
   'Lot size value': '{lot} {base} per lot',
