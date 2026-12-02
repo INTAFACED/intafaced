@@ -44,8 +44,7 @@ import { sqlFundingPositionLoader } from './position-loaders.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 import { callKey } from './close-calls.js';
 import { runDatedFuturesSettlementScan } from './dated-futures-settlement.js';
-import { sqlDatedSettlementPositionLoader } from './position-loaders.js';
-import { sqlDatedSettlementCloser } from './tick-stores.js';
+import { sqlDatedSettlementPorts } from './position-loaders.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -1348,7 +1347,7 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
     const EXPIRY = new Date('2026-10-20T11:00:00.000Z');
 
     /** The settlement job's database ports, as the scheduled job wires them. */
-    const datedSettlementPorts = () => ({ positions: sqlDatedSettlementPositionLoader(sql), markClosed: sqlDatedSettlementCloser(sql) });
+    const datedSettlementPorts = () => sqlDatedSettlementPorts(sql);
 
     /** Resolves once `work` has settled or another backend waits on a row lock, whichever comes first. */
     async function doneOrWaitingOnALock(work: Promise<unknown>): Promise<'done' | 'waiting'> {
@@ -1356,14 +1355,14 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
       void work.finally(() => {
         done = true;
       });
-      for (let i = 0; i < 2000; i++) {
+      for (let i = 0; i < 5000; i++) {
         if (done) return 'done';
         const [row] = await sql<{ n: number }[]>`
           SELECT count(*)::int AS n FROM pg_stat_activity
            WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
         `;
         if ((row?.n ?? 0) > 0) return 'waiting';
-        await new Promise((resolve) => setTimeout(resolve, 5));
+        await new Promise((resolve) => setImmediate(resolve));
       }
       throw new Error('the reduce fill neither finished nor waited on a lock');
     }
@@ -1421,6 +1420,33 @@ describe('svc-trade reduce-only matched futures orders (slice 6b, PG-backed)', (
       expect((await positionRow(alice.id)).status).toBe('closed');
       expect(ledger.reconcile()).toEqual({ ok: true });
       expect(fillState, 'the fill waited for the position settlement holds').toBe('waiting');
+    });
+
+    it('a rung planned after the list was read keeps the position out of settlement: nothing posts, the row stays open', async () => {
+      const { alice, bob } = await aliceLongBobShort();
+      const ports = datedSettlementPorts();
+      const results = await runDatedFuturesSettlementScan({
+        now: NOW,
+        settlementFixingConfigured: 'owner',
+        ownerSettlementPriceFor: () => '110',
+        markets: { listExpiredDated: async () => [{ marketId: MARKET, style: 'dated', expiryAt: EXPIRY }] },
+        positions: {
+          listOpenForMarket: async (marketId) => {
+            const listed = await ports.positions.listOpenForMarket(marketId);
+            await sql`
+              INSERT INTO trade.liquidation_rungs (rung_id, position_id, liquidation_id, kind, from_size, from_margin, plan, state)
+              VALUES (${randomUUID()}, ${alice.id}, ${`liq:${alice.id}`}, 'partial', '2', '20', ${sql.json({})}, 'planned')
+            `;
+            return listed;
+          },
+        },
+        claim: ports.claim,
+        ledger: tradeLedgerOver(ledger),
+      });
+      expect(results[0]).toMatchObject({ status: 'settled', settledPositionIds: [bob.id], unsettled: [] });
+      expect(ledger.journal().filter((t) => t.idempotencyKey.includes(`dated-settle:${alice.id}`))).toEqual([]);
+      expect((await positionRow(alice.id)).status).toBe('open');
+      expect((await positionRow(bob.id)).status).toBe('closed');
     });
   });
 });
