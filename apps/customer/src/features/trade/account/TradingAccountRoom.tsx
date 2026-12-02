@@ -25,8 +25,8 @@ import { ownMoveViewSchema } from '@intafaced/contracts/bank-trading-account-rea
 import { useVenueMode } from '../use-venue-mode';
 import type { VenueUp } from '../venue-api';
 import { VENUE_POLL_MS } from '../venue/poll';
-import { useOwner, useVenueApi } from '../venue/VenueKit';
-import { TestMark, VenueFrame, WalletBar } from '../venue/volt/VoltVenue';
+import { WalletBar, useOwner, useVenueApi } from '../venue/VenueKit';
+import { TestMark, VenueFrame } from '../venue/volt/VoltVenue';
 import { tradingAccountCopy } from './trading-account-copy';
 import { AccountModePanel } from './AccountMode';
 import { MarginModePanel } from './MarginMode';

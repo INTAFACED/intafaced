@@ -204,14 +204,16 @@ export class VenueOrEngineMarketDirectory implements MarketDirectory {
             }
           }
           this.#venueOn = true;
-          await this.engine.refresh(force).catch(() => undefined);
-          return;
         }
       }
     } catch (err) {
       this.options.log?.warn({ err: String(err) }, 'ws: venue market directory refresh failed');
     }
-    await this.engine.refresh(force).catch(() => undefined);
+    try {
+      await this.engine.refresh(force);
+    } catch (err) {
+      this.options.log?.warn({ err: String(err) }, 'ws: engine market directory refresh failed');
+    }
   }
 }
 

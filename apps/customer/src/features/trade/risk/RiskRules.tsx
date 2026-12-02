@@ -4,8 +4,8 @@ import { MonitorTemplate } from '@intafaced/ui/lit/templates';
 import { useSession } from '../../session';
 import { Section } from '../../more';
 import { useVenueMode, type VenueMode } from '../use-venue-mode';
-import { useOwner } from '../venue/VenueKit';
-import { TestMark, VenueFrame, WalletBar } from '../venue/volt/VoltVenue';
+import { WalletBar, useTradingAddress } from '../venue/VenueKit';
+import { TestMark, VenueFrame } from '../venue/volt/VoltVenue';
 import { DailyLossRule } from './DailyLossParts';
 import { dailyLossCopy } from './daily-loss-copy';
 
@@ -71,7 +71,7 @@ function OnVenue({
 
 function Owned() {
   const { t } = dailyLossCopy.useCopy();
-  const owner = useOwner();
+  const owner = useTradingAddress();
   if (!owner)
     return (
       <Section title={t('heading')}>

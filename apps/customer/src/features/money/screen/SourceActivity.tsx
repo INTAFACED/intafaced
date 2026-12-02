@@ -8,7 +8,7 @@ import { usePolled } from '../../protocol';
 import { createExplorerApi } from '../../protocol';
 import { createVenueAccountApi } from '../../protocol';
 import { venueConvertApi } from '../../trade';
-import { WalletBar, readAllVenueOrders, useAsOfText, useOwner, useVenueApi } from '../../trade';
+import { WalletBar, readAllVenueOrders, useAsOfText, useTradingAddress, useVenueApi } from '../../trade';
 import type { VenueUp } from '../../trade';
 import { currentPreferences, usePreferences } from '../../../shared/preferences';
 import { ActivityList, ActivityRow, Amount, AssetIcon, Button, StateBlock, Tag } from '@intafaced/ui/lit';
@@ -134,7 +134,7 @@ function Sources({
   const { t } = sourcesCopy.useCopy();
   const { timeZone } = usePreferences();
   const asOfText = useAsOfText();
-  const owner = useOwner();
+  const owner = useTradingAddress();
   const transport = useApi();
   const { api, userId } = useSession();
   const explorer = useMemo(() => createExplorerApi(transport), [transport]);
@@ -703,7 +703,7 @@ const OPEN = new Set(['open', 'partially_filled']);
  */
 function FillParts({ id, line, group, t, hidden }: { id: string; line: SourceLine; group: readonly SourceLine[]; t: T; hidden: boolean }) {
   const venue = useVenueApi();
-  const owner = useOwner();
+  const owner = useTradingAddress();
   const order = line.detail?.kind === 'trade' ? line.detail.order : null;
   const read = usePolled(
     async (signal) => (owner && order ? venue.orderByClientId(owner, order, signal) : null),

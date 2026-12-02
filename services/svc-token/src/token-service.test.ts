@@ -1801,6 +1801,57 @@ describe('svc-token money PG-hard', () => {
       expect(ledger.reconcile()).toEqual({ ok: true });
     });
 
+    it('an insufficient-funds rollback from a fresh settleBuybackFill does not delete a concurrent retry that stamped after it', async () => {
+      const runId = crypto.randomUUID();
+      const input = {
+        runId,
+        revenueWindow: JULY,
+        revenueTotal: { IFC: '1000' },
+        tokensBought: amt('1000'),
+      };
+
+      let releaseRetryBurn!: () => void;
+      const retryBurnCanFinish = new Promise<void>((resolve) => {
+        releaseRetryBurn = resolve;
+      });
+      let retryStamped!: () => void;
+      const retryEnteredBurn = new Promise<void>((resolve) => {
+        retryStamped = resolve;
+      });
+      let retryPromise: Promise<{ runId: string; burned: bigint; toRewards: bigint }> | null = null;
+      let calls = 0;
+      const realPost = ledger.post.bind(ledger);
+      ledger.post = async (tx) => {
+        if (tx.reason !== 'token.burn') return realPost(tx);
+        calls += 1;
+        if (calls === 1) {
+          let insufficient!: unknown;
+          try {
+            await realPost(tx);
+          } catch (err) {
+            insufficient = err;
+          }
+          await realPost(recipes.mintEmission({ epoch: 0, assetId: 'IFC', amount: amt('1000'), destination: rewardsEngine('IFC') }));
+          retryPromise = token.settleBuybackFill(input);
+          await retryEnteredBurn;
+          throw insufficient;
+        }
+        retryStamped();
+        await retryBurnCanFinish;
+        return realPost(tx);
+      };
+
+      await expect(token.settleBuybackFill(input)).rejects.toThrow(/insufficient/i);
+      releaseRetryBurn();
+      await expect(retryPromise).resolves.toMatchObject({ runId, burned: amt('600'), toRewards: amt('400') });
+
+      expect(await burnIfC()).toBe(amt('600'));
+      const rows = await sql<Array<{ status: string }>>`SELECT status FROM token.buyback_runs WHERE id = ${runId}`;
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.status).toBe('settled');
+      expect(ledger.reconcile()).toEqual({ ok: true });
+    });
+
     /**
      * Live svc-token HTTP client throws on getTxByKey — S2S has no such door.
      * Production recordBuyback must still be TokenError, never that throw.

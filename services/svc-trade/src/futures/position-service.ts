@@ -30,6 +30,7 @@
  * learns instead of getting different behaviour than they asked for.
  */
 import type { Sql, TransactionSql } from 'postgres';
+import { claimRow } from '@intafaced/db';
 import { z } from 'zod';
 import type { Principal } from '@intafaced/auth';
 import { TradingControlError, canonicalPayload, type TradingAdmissionPort } from '../controls/trading-controls.js';
@@ -2268,123 +2269,105 @@ export class PositionService {
       JOIN trade.markets m ON m.id = p.market_id WHERE p.id = ${positionId} AND p.user_id = ${input.userId}`,
     );
     if (existing) return this.presentListed(existing);
-    /**
-     * A ROLLED-BACK OPEN STAYS ROLLED BACK.
-     *
-     * The margin lock is keyed on the position id alone, and so is its release. After a failed row insert the
-     * release has been posted; re-posting the lock for the same open would be deduped by the ledger as already
-     * done, and the row would then be written with no margin held. The rollback is recorded before the release,
-     * so a retry finds it, finishes the release (idempotent) and refuses. A new open uses a new clientOpenId.
-     */
-    const [rolledBack] = OpenOutcomeRow.array().parse(
-      await this.sql`
-      SELECT outcome FROM trade.futures_open_requests
-      WHERE user_id = ${input.userId} AND market_id = ${m.id} AND client_open_id = ${input.clientOpenId}
-        AND reduce_only = false AND outcome IS NOT NULL
-    `,
-    );
-    if (rolledBack?.outcome?.code === OPEN_ROLLED_BACK) {
-      await this.releaseFailedOpenMargin(input.userId, positionId, m.quote_asset, margin);
-      throw new FuturesError('this open was rolled back; submit it again with a new clientOpenId', OPEN_ROLLED_BACK, 409);
-    }
-    // Money first — never a position row without a ledger claim.
-    await this.ledger.postRecipe(
-      futuresLockCall({
-        positionId,
-        userId: input.userId,
-        assetId: m.quote_asset,
-        amount: margin,
-      }),
-    );
-
-    try {
-      /**
-       * THE BREAKER IS ARMED FROM BIRTH.
-       *
-       * `accepted_mark` is seeded with the entry mark, because the entry mark is
-       * a price this platform read and acted on: it sized the margin lock. So a
-       * position's very first close already has something to be measured
-       * against, and the legitimately-unarmed `first_valuation` case narrows to
-       * rows that predate `0007_position_accepted_mark.sql`.
-       *
-       * Seeding it here is safe in the direction that matters. An attacker who
-       * pumps the feed BEFORE opening buys in at the pumped price and has
-       * nothing to realise; the only way to profit from a jump is to make it
-       * after entry, and that is precisely what this number now catches.
-       */
-      await this.sql`
-        INSERT INTO trade.positions (
-          id, user_id, market_id, side, status, margin_mode,
-          size, entry_price, leverage, margin_initial, margin_current, margin_asset, funding_paid,
-          accepted_mark, accepted_mark_at, client_open_id
-        ) VALUES (
-          ${positionId},
-          ${input.userId},
-          ${m.id},
-          ${input.side},
-          'open',
-          ${marginMode},
-          ${formatAmount(input.size)},
-          ${formatAmount(entryPrice)},
-          ${formatAmount(leverage)},
-          ${formatAmount(margin)},
-          ${formatAmount(margin)},
-          ${m.quote_asset},
-          '0',
-          ${formatAmount(entryPrice)},
-          ${at},
-          ${input.clientOpenId}
-        )
-      `;
-    } catch (err) {
-      /**
-       * RETRY PATH. Same clientOpenId already wrote this row (or a concurrent
-       * open with the same key won the race). Do not release the lock we just
-       * no-op'd on — the original position still owns it. Re-read and return.
-       * Other failures still release (unique open on a *different* id, etc.).
-       */
-      {
-        const existing = PositionRow.array().parse(
-          await this.sql`
-          SELECT p.*, m.symbol, m.contract_size
-          FROM trade.positions p
-          JOIN trade.markets m ON m.id = p.market_id
-          WHERE p.id = ${positionId}
-          LIMIT 1
-        `,
-        );
-        if (existing[0]) {
-          return this.presentListed(existing[0]);
-        }
-      }
-      // Roll margin back if the row failed (unique open, etc.). Recorded first, so a crash before the release
-      // is finished by the retry instead of re-opening an unfunded position.
-      await this.sql`
-        INSERT INTO trade.futures_open_requests (user_id, market_id, client_open_id, reduce_only, outcome)
-        VALUES (${input.userId}, ${m.id}, ${input.clientOpenId}, false,
-                ${this.sql.json({ refused: true, code: OPEN_ROLLED_BACK, message: 'open rolled back' } as never)})
-        ON CONFLICT (user_id, market_id, client_open_id) DO UPDATE SET outcome = EXCLUDED.outcome
-        WHERE trade.futures_open_requests.outcome IS NULL AND trade.futures_open_requests.reduce_only = false
-      `;
-      await this.releaseFailedOpenMargin(input.userId, positionId, m.quote_asset, margin);
-      throw err;
-    }
-
-    const [row] = PositionRow.array().parse(
-      await this.sql`
-      SELECT p.*, m.symbol, m.contract_size
-      FROM trade.positions p
-      JOIN trade.markets m ON m.id = p.market_id
-      WHERE p.id = ${positionId}
-    `,
-    );
     await this.sql`
       INSERT INTO trade.futures_open_requests (user_id, market_id, client_open_id, reduce_only)
       VALUES (${input.userId}, ${m.id}, ${input.clientOpenId}, false)
       ON CONFLICT (user_id, market_id, client_open_id) DO NOTHING
     `;
-    await this.publishPositionUpdated(row!);
-    return this.presentListed(row!);
+    const result = await claimRow(this.sql, {
+      lock: (tx) => tx`
+        SELECT outcome FROM trade.futures_open_requests
+        WHERE user_id = ${input.userId} AND market_id = ${m.id} AND client_open_id = ${input.clientOpenId}
+          AND reduce_only = false
+        FOR UPDATE
+      `,
+      decide: async (rows, tx) => {
+        const [already] = PositionRow.array().parse(
+          await tx`SELECT p.*, m.symbol, m.contract_size FROM trade.positions p
+          JOIN trade.markets m ON m.id = p.market_id WHERE p.id = ${positionId} AND p.user_id = ${input.userId}`,
+        );
+        if (already) return { kind: 'existing' as const, row: already };
+        const [rolledBack] = OpenOutcomeRow.array().parse(rows);
+        if (rolledBack?.outcome?.code === OPEN_ROLLED_BACK) {
+          return { kind: 'rolled_back_replay' as const };
+        }
+        await this.ledger.postRecipe(
+          futuresLockCall({
+            positionId,
+            userId: input.userId,
+            assetId: m.quote_asset,
+            amount: margin,
+          }),
+        );
+        try {
+          await tx.savepoint(async (sp) => {
+            await sp`
+              INSERT INTO trade.positions (
+                id, user_id, market_id, side, status, margin_mode,
+                size, entry_price, leverage, margin_initial, margin_current, margin_asset, funding_paid,
+                accepted_mark, accepted_mark_at, client_open_id
+              ) VALUES (
+                ${positionId},
+                ${input.userId},
+                ${m.id},
+                ${input.side},
+                'open',
+                ${marginMode},
+                ${formatAmount(input.size)},
+                ${formatAmount(entryPrice)},
+                ${formatAmount(leverage)},
+                ${formatAmount(margin)},
+                ${formatAmount(margin)},
+                ${m.quote_asset},
+                '0',
+                ${formatAmount(entryPrice)},
+                ${at},
+                ${input.clientOpenId}
+              )
+            `;
+          });
+        } catch (err) {
+          const [raced] = PositionRow.array().parse(
+            await tx`
+              SELECT p.*, m.symbol, m.contract_size
+              FROM trade.positions p
+              JOIN trade.markets m ON m.id = p.market_id
+              WHERE p.id = ${positionId}
+              LIMIT 1
+            `,
+          );
+          if (raced) return { kind: 'existing' as const, row: raced };
+          await tx`
+            UPDATE trade.futures_open_requests
+            SET outcome = ${this.sql.json({ refused: true, code: OPEN_ROLLED_BACK, message: 'open rolled back' } as never)}
+            WHERE user_id = ${input.userId} AND market_id = ${m.id} AND client_open_id = ${input.clientOpenId}
+              AND outcome IS NULL AND reduce_only = false
+          `;
+          return { kind: 'rolled_back' as const, err };
+        }
+        const [row] = PositionRow.array().parse(
+          await tx`
+            SELECT p.*, m.symbol, m.contract_size
+            FROM trade.positions p
+            JOIN trade.markets m ON m.id = p.market_id
+            WHERE p.id = ${positionId}
+          `,
+        );
+        if (!row) throw new Error(`position ${positionId} missing after insert`);
+        return { kind: 'opened' as const, row };
+      },
+    });
+    if (result.kind === 'existing') return this.presentListed(result.row);
+    if (result.kind === 'rolled_back_replay') {
+      await this.releaseFailedOpenMargin(input.userId, positionId, m.quote_asset, margin);
+      throw new FuturesError('this open was rolled back; submit it again with a new clientOpenId', OPEN_ROLLED_BACK, 409);
+    }
+    if (result.kind === 'rolled_back') {
+      await this.releaseFailedOpenMargin(input.userId, positionId, m.quote_asset, margin);
+      throw result.err;
+    }
+    await this.publishPositionUpdated(result.row);
+    return this.presentListed(result.row);
   }
 
   private async releaseFailedOpenMargin(userId: string, positionId: string, assetId: string, amount: Amount): Promise<void> {

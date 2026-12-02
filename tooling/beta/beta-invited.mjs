@@ -119,6 +119,8 @@ export const invitedPaths = (root = path.join(os.homedir(), '.intafaced', 'beta'
   seen: path.join(root, 'seen.json'),
   /** The public front's record of failed identity calls and app crashes, by viewer (beta-front.mjs EVENTS_FILE). */
   frontEvents: path.join(root, 'front-events.log'),
+  /** Each viewer's answer to the closing question (beta-front.mjs ANSWER_PATH; only the front writes it). */
+  answers: path.join(root, 'answers.json'),
   /** The testnet sends to invited testers' embedded wallets (beta-testnet.mjs). */
   testnet: path.join(root, 'testnet-funded.json'),
 });

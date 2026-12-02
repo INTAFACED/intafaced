@@ -1920,6 +1920,9 @@ export class FounderControls {
               const [updated] = await tx<
                 EntitlementRow[]
               >`UPDATE founder_operator_entitlements SET enabled = ${input.action === 'restore'}, version = version + 1, changed_at = clock_timestamp() WHERE user_id = ${input.userId} RETURNING user_id, enabled, version::text, changed_at`;
+              if (input.action === 'revoke') {
+                await tx`UPDATE sessions SET revoked = true WHERE user_id = ${input.userId} AND revoked = false`;
+              }
               result = {
                 outcome: 'changed',
                 auditId,
