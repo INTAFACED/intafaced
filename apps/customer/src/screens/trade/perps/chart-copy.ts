@@ -58,6 +58,7 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Zoom out': 'More price levels',
   'As of': 'As of {time}',
   Spread: 'Spread',
+  'Last trade': 'Last trade',
   'Spread value': '{spread} ({bps} bps)',
   'Price col': 'Price ({quote})',
   'Size col': 'Size ({base})',
@@ -75,4 +76,6 @@ export const perpsChartCopy = defineCopy('trade.perps.chart', {
   'Candle change': 'Chg',
   'Candle volume': 'Vol',
   'Chart of': 'Price chart of {symbol}',
+  'High line': 'High',
+  'Low line': 'Low',
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as React from 'react';
+import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MarketHeader, MarketTable, MarketTile, MoverTile, StatStrip, type MarketRow } from '../index.js';
 
@@ -104,6 +105,27 @@ describe('MarketTable as a desk watchlist', () => {
     expect(html).toContain('aria-sort="descending"');
     // Without onSort no header is a key.
     expect(desk({ onSort: undefined })).not.toContain('class="lt-sort"');
+  });
+
+  it('keeps sort keys of its own for a phone, outside the header row it hides there, the one in force saying its order', () => {
+    const words = { group: 'Sort the list', highFirst: 'Highest first', lowFirst: 'Lowest first', aToZ: 'A to Z', zToA: 'Z to A' };
+    const draw = (sort: { columnId: string; direction: 'asc' | 'desc' } | null, onSort?: () => void) =>
+      renderToStaticMarkup(<MarketTable labels={{ ...labels, sort: words }} rows={[btc]} sort={sort} onSort={onSort} />);
+    const html = draw({ columnId: 'change', direction: 'desc' }, () => undefined);
+    const group = html.slice(html.indexOf('<div class="lit-chips lt-market-sorts"'), html.indexOf('<table'));
+    expect(group).toContain('role="group" aria-label="Sort the list"');
+    expect([...group.matchAll(/<button[^>]*>([^<]*)/g)].map((m) => m[1])).toEqual(['Market', 'Price', '24h']);
+    expect(group).toMatch(/aria-pressed="true" aria-description="Highest first" data-direction="desc">24h/);
+    expect(draw({ columnId: 'market', direction: 'asc' }, () => undefined)).toMatch(
+      /aria-description="A to Z" data-direction="asc">Market/,
+    );
+    // Without onSort there is nothing to sort, so no keys.
+    expect(draw(null)).not.toContain('lt-market-sorts');
+    // The keys show only where the header row steps aside: hidden by default, shown in the phone's container rule.
+    const css = readFileSync(new URL('./components.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/\n\.lt-market-sorts \{\s*display: none;/);
+    const phone = css.slice(css.indexOf('@container room (max-width: 599px) {\n  .lt-market-table .lt-table thead'));
+    expect(phone.slice(0, phone.indexOf('\n}\n'))).toMatch(/\.lt-market-sorts \{\s*display: flex;/);
   });
 
   it('scrolls sideways in its own labelled region when asked, never widening the page', () => {

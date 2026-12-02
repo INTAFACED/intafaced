@@ -46,6 +46,8 @@ import {
   settledFor,
   shardOf,
   spentWhy,
+  isCiRevert,
+  ciBack,
   subjectPr,
 } from './journeys-revert.mjs';
 
@@ -642,6 +644,43 @@ test('spent: an open automatic revert closes once main passes its failing steps 
   left({ pr: pr({ head: { ...pr().head, ref: 'fix/x' } }) }, 'another branch: never');
   left({ pr: pr({ head: { ...pr().head, repo: { full_name: 'x/y' } } }) }, 'a fork: never');
   left({ pr: pr({ draft: true }) }, 'a draft: never');
+});
+
+// project-state #2065, 2 Dec: #12096 and #12157, reverts of merges that turned main's CI red, stayed armed 9 to 12 hours
+// after main's CI went green with their culprits in: their Failing line names tests, never steps, so stepsBack left them.
+test("spent: a revert of main's CI red closes once main's CI passes on its first attempt with the culprit still in", () => {
+  const body = [
+    'Automatic revert by the revert on main (tooling/ci/journeys-revert.mjs, OWNER 249 (3): "a red main is reverted").',
+    '',
+    '- Red run: https://github.com/o/r/actions/runs/46641399870 on `main`',
+    '- Failing: `apps/customer/src/screens/trade/perps/desk-settings.render.test.tsx`, the Typecheck & build job',
+    '- Culprit: #12121, commit `8db5c193dc` fix(customer): x (#12121)',
+  ].join('\n');
+  const pr = (over = {}) => ({
+    number: 12157,
+    draft: false,
+    title: "Revert #12121, which turned main's CI red (run 46641399870)",
+    body,
+    user: { login: 'intafaced-mac-agents[bot]', type: 'Bot' },
+    head: { ref: 'revert/auto-8db5c193dc', sha: 'c'.repeat(40), repo: { full_name: 'o/r' } },
+    ...over,
+  });
+  const green = { id: 46661115939, conclusion: 'success', attempt: 1, head: 'd'.repeat(40) };
+  const at = { repo: 'o/r', states: new Map(), holdsCulprit: true, pastRed: true, ci: green };
+  assert.equal(isCiRevert(pr()), true);
+  assert.equal(isCiRevert(pr({ title: "ci: revert #12121, which turned main's CI red (run 4)" })), true);
+  assert.equal(isCiRevert(pr({ title: 'Revert #12121, which turned the Real-app journeys red (run 4)' })), false);
+  const d = spentWhy(pr(), at);
+  assert.equal(d.close, true, '#12157: main CI green with its culprit in: closed');
+  assert.match(d.why, /CI run 46661115939 passed on its first attempt with the culprit still in/);
+  const left = (over, why) => assert.equal(spentWhy(over.pr ?? pr(), { ...at, ...over }).close, false, why);
+  left({ ci: { ...green, conclusion: 'failure' } }, "main's CI still red: left");
+  left({ ci: { ...green, attempt: 2 } }, 'green only on a re-run: left');
+  left({ ci: null }, "main's CI unread: left");
+  left({ holdsCulprit: false }, 'the merge already gone from that head: left');
+  left({ pastRed: undefined }, "a compare that couldn't say: left");
+  left({ pr: pr({ user: { login: 'ZenYoda3', type: 'User' } }) }, "a person's pull request: never");
+  assert.equal(ciBack(green, { holdsCulprit: true, pastRed: true }).close, true);
 });
 
 test("early: its own GitHub error stops it and hands the run to the run-end start, never failing main's run (project-state#2548)", async () => {
