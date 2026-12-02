@@ -162,6 +162,9 @@ function renderFramed() {
               onClick={() => parts.chartLayers.toTicket('buy', { size: '0.006', price: '60010' })}
             />
             <button type="button" data-testid="ladder-short" onClick={() => parts.chartLayers.toTicket('sell', { size: '0.006' })} />
+            <button type="button" data-testid="key-buy-limit" onClick={() => parts.keys.trade('buy', 'limit')} />
+            <button type="button" data-testid="key-sell-market" onClick={() => parts.keys.trade('sell', 'market')} />
+            <button type="button" data-testid="key-size" onClick={() => parts.keys.focusSize()} />
           </>
         )}
       />,
@@ -208,6 +211,41 @@ describe('the ladder feeds the order form before any wallet (#12311)', () => {
     expect(previewInput('Size (BTC)')?.value).toBe('0.006');
     expect(previewInput('Price')).toBeNull();
     expect(host.querySelector('[data-testid="venue-ticket-preview"] [role="alert"]')?.textContent).toContain('60010');
+  });
+});
+
+// The desk's trading keys reach the order form before any wallet too: they fill it, and nothing can send.
+describe('the trading keys fill the order form before any wallet (#12331)', () => {
+  const click = (id: string) => act(() => host.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!.click());
+  const pressed = () => [...host.querySelectorAll('[data-testid="venue-ticket-preview"] [aria-pressed="true"]')].map((x) => x.textContent);
+
+  it('a limit key takes the side and the best price it meets: the ask to buy', () => {
+    renderFramed();
+    click('key-buy-limit');
+    expect(pressed()).toEqual(['Long']);
+    expect(previewInput('Price')?.value).toBe('62620');
+  });
+
+  it('a market key takes the side and drops a picked price', () => {
+    renderFramed();
+    click('ladder-ask');
+    click('key-sell-market');
+    expect(pressed()).toEqual(['Short']);
+    expect(previewInput('Price')).toBeNull();
+  });
+
+  it('a limit key on a market the venue takes no limit on says so, and carries no price', () => {
+    world.markets = [{ ...BTC, orderTypes: ['market'] }];
+    renderFramed();
+    click('key-buy-limit');
+    expect(previewInput('Price')).toBeNull();
+    expect(host.querySelector('[data-testid="venue-ticket-preview"] [role="alert"]')?.textContent).toContain('takes no');
+  });
+
+  it('the size key puts focus on the size field', () => {
+    renderFramed();
+    click('key-size');
+    expect(document.activeElement).toBe(previewInput('Size (BTC)'));
   });
 });
 
