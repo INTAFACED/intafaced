@@ -4,6 +4,7 @@ import { Button, ButtonLink, MarketTable, Popover, PopoverContent, PopoverTrigge
 import type { SortState } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { useSession } from '../../../features/session/session';
+import { displayAmount } from '../../../shared/money';
 import type { VenueMarket, VenueUp } from '../../../features/trade/venue-api';
 import { TestMark } from '../../../features/trade/venue/VenueKit';
 import { addSymbol, createList, defaultSectionOf, hasSymbol, symbolsOf, useWatchlists } from '../../../features/watchlists';
@@ -181,7 +182,7 @@ export function DeskMarkets({
                 align: 'end',
                 sortType: 'decimal',
                 sortLabel: t('Sort by', { column: t('Open interest') }),
-                cell: (r) => <span className="lt-num">{r.openInterest ?? '—'}</span>,
+                cell: (r) => <span className="lt-num">{displayAmount(r.openInterest)}</span>,
               },
             ]}
             sort={sort}
