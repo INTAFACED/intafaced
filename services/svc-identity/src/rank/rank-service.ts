@@ -178,6 +178,11 @@ export class RankService {
     return (await this.get(userId)).perks;
   }
 
+  feeDiscountBpsForXp(xp: string | bigint | null | undefined): number {
+    const parsed = xp === null || xp === undefined ? 0n : typeof xp === 'bigint' ? xp : BigInt(xp);
+    return perksFor(rankForXp(parsed, this.tiers), this.tiers).feeDiscountBps;
+  }
+
   /** Season reset — clears season XP, leaves lifetime XP and rank alone (§11 drop V). */
   async resetSeason(): Promise<number> {
     const result = await this.sql`UPDATE rank_state SET season_xp = 0, updated_at = now()`;
