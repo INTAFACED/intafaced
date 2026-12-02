@@ -959,4 +959,38 @@ describe('the deposit route and a withdrawal read back through the door (J-walle
       status: 400,
     });
   });
+
+  it('reuses the cached market list across marketBook and marketTrades instead of re-fetching /markets every call (#12448)', async () => {
+    let marketReads = 0;
+    const countingSim = new Proxy(sim, {
+      get(target, key) {
+        if (key === 'markets') {
+          return (...args: Parameters<TestVenueSimulator['markets']>) => {
+            marketReads += 1;
+            return target.markets(...args);
+          };
+        }
+        const value: unknown = Reflect.get(target, key, target);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+    const d = new UserVenueDoor({
+      connect: async () => Object.assign(countingSim, { chainId: 84532, depositRoute: null, walletReads: null }),
+      appEnv: 'test',
+      store: new InMemoryPreparedActionStore(),
+      stepUp: stepUp('approve').check,
+      builder: BUILDER,
+      slippageCapBps: null,
+      closeSlippageBps: 1000,
+      now: () => new Date(Date.UTC(2026, 11, 2, 4, 0, 0)),
+      listings: new StoreVenueRoutingGate(listedTestStore(['BTC-USDC'])),
+    });
+    for (let i = 0; i < 5; i += 1) {
+      await d.marketBook('BTC-USDC', 5);
+      await d.marketTrades('BTC-USDC', 10);
+    }
+    expect(marketReads).toBe(1);
+    await expect(d.marketBook('UNLISTED-USDC', 5)).rejects.toMatchObject({ refusal: { code: 'not_offered' } });
+    expect(marketReads).toBe(1);
+  });
 });

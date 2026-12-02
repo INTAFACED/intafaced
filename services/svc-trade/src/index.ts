@@ -1310,7 +1310,7 @@ if (venueCopy && userVenue && env.TRADE_BUILDER_FEE_COLLECT === 'on') {
       ledger,
       store: venueFeeShareStore,
       copyFills: () => venueCopy.copiedFills(),
-      claims: claimReader(await userVenue.venue()),
+      claims: claimReader(await userVenue.venue(), builderFeeWiring.unsupportedCapabilities),
       builder: feeShareBuilder,
     });
     if (run.status === 'waiting') app.log.warn({ job: 'copy.venue_fee_shares', reason: run.reason }, 'copy fee shares: nothing recorded');
@@ -1467,10 +1467,7 @@ const historyJobs = startHistoryJobs({
     ? {
         store: new SqlVenueHistory(sql, historyDatasets),
         source: {
-          listed: async () => {
-            const read = await userVenue.markets();
-            return { venueId: read.venueId, symbols: read.value.filter((m) => m.kind === 'spot').map((m) => m.symbol) };
-          },
+          listed: () => userVenue.listedSpotSymbols(),
           trades: async (symbol, limit) => (await userVenue.marketTrades(symbol, limit)).value,
           book: async (symbol, depth) => (await userVenue.marketBook(symbol, depth)).value,
         },

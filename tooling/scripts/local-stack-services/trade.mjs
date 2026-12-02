@@ -383,6 +383,10 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
                 TRADE_BUILDER_FEE_POSTER_ACCOUNTS_PER_MINUTE: '3',
                 TRADE_BUILDER_FEE_RECON_ACCOUNTS_PER_MINUTE: '2',
                 TRADE_BUILDER_FEE_RECON_INTERVAL_MS: '3600000',
+                // On the beta, history capture and materializer run once a minute instead of the journey stack's
+                // 2 s / 5 s cadence (#12448): keeps live book/print history without churning /trades, /book and Postgres.
+                TRADE_HISTORY_JOBS_INTERVAL_MS: '60000',
+                ...(process.env.LOCAL_STACK_TRADE_HISTORY_BOOK_INTERVAL === 'off' ? {} : { TRADE_HISTORY_BOOK_INTERVAL_MS: '60000' }),
               }
             : {}),
           // Collect (J-derivatives-17, J-campaigns-03): every 2 seconds the TEST venue's own claim record is read and each

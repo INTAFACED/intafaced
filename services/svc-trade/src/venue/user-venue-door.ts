@@ -1897,15 +1897,49 @@ export class UserVenueDoor {
     return { ...stats, venueId: read.venueId, asOf: read.asOf, test: isTestVenue(venue.venue) };
   }
 
+  private async cachedMarkets(venue: UserVenue, nowMs: number): Promise<Map<string, UserVenueMarket>> {
+    if (this.marketList && nowMs - this.marketList.at < MARKET_KINDS_TTL_MS) return this.marketList.markets;
+    const markets = new Map((await venue.markets(null)).value.map((m) => [m.symbol, m] as const));
+    this.marketList = { at: nowMs, markets };
+    return markets;
+  }
+
+  /**
+   * Symbols of spot markets we list on this venue (for background history capture), using the 1-minute market cache
+   * instead of re-fetching the full `/markets` payload on every tick.
+   */
+  async listedSpotSymbols(): Promise<{ venueId: string; symbols: string[] }> {
+    const venue = await this.venue();
+    const now = this.deps.now();
+    const [shown, markets] = await Promise.all([this.deps.listings.shown(venue.venue.id, now), this.cachedMarkets(venue, now.getTime())]);
+    const symbols: string[] = [];
+    for (const [symbol, m] of markets) {
+      if (m.kind === 'spot' && shown.has(symbol)) symbols.push(symbol);
+    }
+    return { venueId: venue.venue.id, symbols };
+  }
+
   /** Resolve a venue symbol (accepting `BTC-USDC` or slash `BTC/USDC`) against our listed markets, else `not_offered`. */
   private async resolveListedSymbol(rawSymbol: string) {
     const venue = await this.venue();
-    const listed = (await this.markets()).value;
-    const exact = listed.find((m) => m.symbol === rawSymbol);
-    if (exact) return { venue, symbol: exact.symbol };
+    const shown = await this.deps.listings.shown(venue.venue.id, this.deps.now());
     const dashed = rawSymbol.replace('/', '-');
-    const match = listed.find((m) => m.symbol === dashed);
-    if (match) return { venue, symbol: match.symbol };
+    const candidates = shown.has(rawSymbol)
+      ? dashed !== rawSymbol && shown.has(dashed)
+        ? [rawSymbol, dashed]
+        : [rawSymbol]
+      : shown.has(dashed)
+        ? [dashed]
+        : [];
+    for (const candidate of candidates) {
+      try {
+        const match = await this.market(venue, candidate);
+        return { venue, symbol: match.symbol };
+      } catch (err) {
+        if (err instanceof VenueRefusalError && err.refusal.code === 'unknown_market') continue;
+        throw err;
+      }
+    }
     throw new VenueRefusalError({
       venueId: venue.venue.id,
       code: 'not_offered',

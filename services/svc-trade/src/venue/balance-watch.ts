@@ -1,17 +1,17 @@
 import { add, formatAmount, isNegative, isZero, mul, neg, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { Payload } from '@intafaced/events';
-import {
-  VenueRefusalError,
-  type UserVenue,
-  type UserVenueAccount,
-  type UserVenueArrival,
-  type UserVenueBalance,
-  type UserVenueFill,
-  type UserVenueMarket,
+import type {
+  UserVenue,
+  UserVenueAccount,
+  UserVenueArrival,
+  UserVenueBalance,
+  UserVenueFill,
+  UserVenueMarket,
 } from '@intafaced/venue-contracts';
 import type { BalanceWatchCursor, BalanceWatchStore } from './balance-watch-store.js';
 import type { AccountPace } from './account-pace.js';
 import type { OwnerSignedAccount } from './prepared-action-store.js';
+import { isNotOfferedError, isRateLimitError } from './venue-capabilities.js';
 
 /**
  * THE VENUE BALANCE WATCH (J-cex-spot-15 #9): one `venueBalanceChanged` event per change in the balance of a person's own
@@ -197,18 +197,29 @@ function sameTotals(before: ReadonlyMap<string, Amount>, balances: readonly User
 
 /**
  * The venue's credits from outside, or null when it reads none: a venue that refuses the read `not_offered` (Hyperliquid's
- * test network) reads none, and its changes are named by fills or published as `other`. Without this, every reading of
- * such a venue failed, its cursor was never written, and each tick read the account's fills again.
+ * test network) reads none, and its changes are named by fills or published as `other`. Once a venue answers `not_offered`,
+ * `noArrivalsVenues` remembers it so subsequent balance changes do not re-ask that venue forever.
  */
-async function readArrivals(venue: UserVenue, account: UserVenueAccount): Promise<readonly UserVenueArrival[] | null> {
-  if (!venue.arrivals) return null;
+async function readArrivals(
+  venue: UserVenue,
+  account: UserVenueAccount,
+  noArrivalsVenues: Set<string>,
+): Promise<readonly UserVenueArrival[] | null> {
+  if (!venue.arrivals || noArrivalsVenues.has(venue.venue.id)) return null;
   try {
     return (await venue.arrivals(account)).value;
   } catch (err) {
-    if (err instanceof VenueRefusalError && err.refusal.code === 'not_offered') return null;
+    if (isNotOfferedError(err)) {
+      noArrivalsVenues.add(venue.venue.id);
+      return null;
+    }
     throw err;
   }
 }
+
+/** Initial backoff after a 429 rate-limit refusal from the venue; doubles per consecutive 429 up to the cap. */
+const BALANCE_WATCH_RATE_LIMIT_BASE_MS = 30_000;
+const BALANCE_WATCH_RATE_LIMIT_MAX_MS = 15 * 60_000;
 
 /**
  * How many accounts a minute the watch reads in turn when the deployment names no pace: the accounts of people
@@ -250,8 +261,19 @@ export class VenueBalanceWatch {
   private listed: { venueId: string; at: number; accounts: readonly WatchedAccount[] } | null = null;
   /** Each person on the desk's accounts, as read at `at`: read again once they have called the door since. */
   private readonly deskAccounts = new Map<string, { venueId: string; at: number; accounts: readonly OwnerSignedAccount[] }>();
+  /** Venues that already answered `not_offered` for `arrivals`: asked once per venue, never on every balance change. */
+  private readonly noArrivalsVenues = new Set<string>();
+  /** Exponential backoff state after HTTP 429 / rate-limit errors. */
+  private rateLimitStreak = 0;
+  private backoffUntilMs = 0;
 
   constructor(private readonly deps: VenueBalanceWatchDeps) {}
+
+  private noteRateLimit(): void {
+    this.rateLimitStreak += 1;
+    const waitMs = Math.min(BALANCE_WATCH_RATE_LIMIT_BASE_MS * 2 ** (this.rateLimitStreak - 1), BALANCE_WATCH_RATE_LIMIT_MAX_MS);
+    this.backoffUntilMs = this.deps.now().getTime() + waitMs;
+  }
 
   /** Everyone's accounts: read again once the kept list is BALANCE_WATCH_LIST_EVERY_MS old, or each tick without `onDesk`. */
   private async everyone(venueId: string): Promise<readonly WatchedAccount[]> {
@@ -267,9 +289,10 @@ export class VenueBalanceWatch {
   /**
    * One reading of every watched account, or with a pace of the accounts it hands out, and with `onDesk` of every account
    * of the people on the desk now besides. An account whose reading fails is read again on the next tick, or with a pace
-   * in the next round.
+   * in the next round. A 429 rate-limit refusal stops the rest of the tick and backs off exponentially.
    */
   async tick(): Promise<{ accounts: number; read: number; published: number; failed: number }> {
+    if (this.deps.now().getTime() < this.backoffUntilMs) return { accounts: 0, read: 0, published: 0, failed: 0 };
     const venue = await this.deps.venue();
     const venueId = venue.venue.id;
     const group = (list: readonly WatchedAccount[]) => {
@@ -303,29 +326,43 @@ export class VenueBalanceWatch {
     const paced = this.deps.pace ? this.deps.pace.take(rest, (e) => accountTag(e.account)).due : rest;
     const due = [...desk.values(), ...paced];
     if (due.length === 0) return { accounts: owners.size, read: 0, published: 0, failed: 0 };
-    const markets = (await venue.markets(null)).value;
+    // Load markets lazily only if at least one account actually moved (or has no cursor yet): idle ticks make zero /markets reads.
+    let marketsPromise: Promise<readonly UserVenueMarket[]> | null = null;
+    const loadMarkets = () => (marketsPromise ??= venue.markets(null).then((r) => r.value));
     let published = 0;
     let failed = 0;
+    let read = 0;
+    let rateLimited = false;
     for (const { account, users } of due) {
+      read++;
       try {
-        published += await this.readOne({ venue, account, users, markets });
+        published += await this.readOne({ venue, account, users, loadMarkets });
       } catch (err) {
         failed++;
         process.stderr.write(
           `${JSON.stringify({ level: 'warn', msg: 'trade.venue_balance_watch.read_failed', account: accountTag(account), message: String(err) })}\n`,
         );
+        if (isRateLimitError(err)) {
+          this.noteRateLimit();
+          rateLimited = true;
+          break;
+        }
       }
     }
-    return { accounts: owners.size, read: due.length, published, failed };
+    if (!rateLimited && read > failed) {
+      this.rateLimitStreak = 0;
+      this.backoffUntilMs = 0;
+    }
+    return { accounts: owners.size, read, published, failed };
   }
 
   private async readOne(input: {
     venue: UserVenue;
     account: UserVenueAccount;
     users: readonly string[];
-    markets: readonly UserVenueMarket[];
+    loadMarkets: () => Promise<readonly UserVenueMarket[]>;
   }) {
-    const { venue, account, users, markets } = input;
+    const { venue, account, users, loadMarkets } = input;
     const now = this.deps.now();
     const cursor = await this.deps.store.read(account);
     const since = cursor ? cursor.fillsSince : new Date(now.getTime() - BALANCE_WATCH_FILL_OVERLAP_MS);
@@ -333,7 +370,11 @@ export class VenueBalanceWatch {
     // Totals that did not move have no record to name: the records (a fill read weighs ten balance reads on Hyperliquid)
     // are read only for the first reading and a reading whose totals moved. A record seen later is still named by its id.
     if (cursor && sameTotals(cursor.totals, balances)) return 0;
-    const [arrivals, fills] = await Promise.all([readArrivals(venue, account), venue.fills(account, since)]);
+    const [arrivals, fills, markets] = await Promise.all([
+      readArrivals(venue, account, this.noArrivalsVenues),
+      venue.fills(account, since),
+      loadMarkets(),
+    ]);
     const step = balanceStep({ account, cursor, reading: { balances, arrivals, fills: fills.value, markets }, now });
     for (const change of step.changes) for (const userId of users) await this.deps.publish(userId, change);
     await this.deps.store.write(account, step.next, step.newlySeen);
