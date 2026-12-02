@@ -1838,7 +1838,10 @@ fn judge(
         None => compared,
         Some(items) => judge::with_items(compared, items, tolerance)?,
     };
-    let unset_source = outside_template && assets.iter().any(|a| a.expected.is_none());
+    let unset_source = outside_template
+        && assets
+            .iter()
+            .any(|a| a.missing.is_none() && a.expected.is_none());
     let status = match &named {
         None => judge::fold_assets(&assets, unset_source)?,
         Some(_) => judge::fold_residuals(&assets, unset_source),

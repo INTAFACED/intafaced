@@ -2580,7 +2580,7 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     let Some(k) = Kit::new() else { return };
     let user = "abcdeaaa-8888-4888-8888-000000000004";
     k.fund(user, "USDT", "7", "recon-items-b", "recon-items-b-1");
-    // The ledger also holds BTC on the rail; the statement never names BTC, so BTC stays unset on every run below.
+    // The ledger also holds BTC on the rail; the statement never names BTC, so BTC is a named missing break (`outside`).
     k.fund(user, "BTC", "1", "recon-items-b", "recon-items-b-2");
     let defined = k
         .define(&body(
@@ -2623,7 +2623,7 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     let listed = || state.lock().unwrap().listed.clone();
 
     // USDT is one unit over its items (a residual of 1 within a tolerance of 1 still FAILs); USDC is explained exactly by
-    // its held deposit; BTC is unset. FAIL: a known break is never hidden behind the unset asset.
+    // its held deposit; BTC is omitted from the reported statement (`missing: outside`).
     set_listed(vec![
         held("dep-b-usdt", "USDT", "2"),
         held("dep-b-usdc", "USDC", "4"),
@@ -2632,18 +2632,19 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     assert_eq!(st(&broken, "status"), "FAIL");
     assert_equal(
         at(&broken, "assets"),
-        r#"[{"assetId":"BTC","observed":"-1","expected":"unset","difference":"unset","tolerance":"1","reconcilingItems":"0"},
+        r#"[{"assetId":"BTC","observed":"-1","expected":"unset","difference":"unset","tolerance":"1","reconcilingItems":"0","missing":"outside"},
             {"assetId":"USDC","observed":"0","expected":"-4","difference":"4","tolerance":"1","reconcilingItems":"4","residual":"0"},
             {"assetId":"USDT","observed":"-7","expected":"-10","difference":"3","tolerance":"1","reconcilingItems":"2","residual":"1"}]"#,
     );
 
-    // With USDT explained too, only the unset BTC is left: UNSET, not PASS.
+    // With USDT explained too, BTC omitted from the reported statement still FAILs by name (`missing: outside`), not UNSET or PASS.
     let mut more = listed();
     more.push(held("dep-b-usdt-2", "USDT", "1"));
     set_listed(more);
-    let unset = run("");
-    assert_eq!(st(&unset, "status"), "UNSET");
-    assert_match(asset(&unset, "USDT"), r#"{"residual":"0"}"#);
+    let missing_btc = run("");
+    assert_eq!(st(&missing_btc, "status"), "FAIL");
+    assert_match(asset(&missing_btc, "BTC"), r#"{"missing":"outside"}"#);
+    assert_match(asset(&missing_btc, "USDT"), r#"{"residual":"0"}"#);
 
     // svc-pay lists what is open now: a run at a past instant cannot take items out. UNSET with its code, nothing asked.
     let before = asked();
@@ -2665,7 +2666,7 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     run("");
     assert_eq!(asked() - reads, 2);
 
-    // An item svc-pay saw after the statement's as-of is in neither side: left out, the run still judged and PASS-able.
+    // An item svc-pay saw after the statement's as-of is in neither side: left out, USDT residual stays 0 (run FAILs by BTC missing).
     let mut with_late = listed();
     with_late.push(Listed {
         seen: Some("2026-01-01T00:00:00.001Z".to_owned()),
@@ -2673,7 +2674,7 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     });
     set_listed(with_late);
     let late = run("");
-    assert_eq!(st(&late, "status"), "UNSET");
+    assert_eq!(st(&late, "status"), "FAIL");
     let ids: Vec<String> = arr(&late, "reconcilingItems")
         .iter()
         .map(|i| st(i, "id"))
@@ -2704,7 +2705,7 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
     state.lock().unwrap().closing = None;
     set_listed(closing.clone());
 
-    // A scheduled run on this rail reads the tick's instant, not a past one, so it is judged (UNSET here by BTC alone).
+    // A scheduled run on this rail reads the tick's instant, not a past one, so it is judged (FAIL here by BTC missing alone).
     k.run_due(&sources);
     let scheduled: (String, String, i64, i64) = {
         let r = k
@@ -2719,7 +2720,7 @@ fn judges_a_rail_asset_only_the_items_explain_fails_ahead_of_an_unset_asset_leav
             .unwrap();
         (r.get(0), r.get(1), r.get(2), r.get(3))
     };
-    assert_eq!((scheduled.0.as_str(), scheduled.1.as_str()), ("UNSET", ""));
+    assert_eq!((scheduled.0.as_str(), scheduled.1.as_str()), ("FAIL", ""));
     assert!(scheduled.2 >= scheduled.3);
 
     // A residual still FAILs when an asset only the items name has no tolerance: the tolerance plays no part with items.
