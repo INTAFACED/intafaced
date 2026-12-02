@@ -2377,6 +2377,18 @@ console.log('local-test-stack: customer folder override checks passed');
   assert.equal(venueAnswersFor(health({ kind: 'hl-recorded', ...hl, recording: 'J-y' }), 'hl-recorded', hl), false);
   assert.equal(venueAnswersFor(health({ kind: 'hl-recorded', ...hl, trader: `0x${'cd'.repeat(20)}` }), 'hl-recorded', hl), false);
   assert.equal(venueAnswersFor('not json', 'sim', hl), true);
+  assert.equal(venueAnswersFor('not json', 'sim', hl, true), false, 'strict mode requires health.strict === true');
+  assert.equal(venueAnswersFor(JSON.stringify({ ok: true, label: 'TEST', strict: false }), 'sim', hl, true), false);
+  assert.equal(venueAnswersFor(JSON.stringify({ ok: true, label: 'TEST', strict: true }), 'sim', hl, true), true);
+  assert.equal(venueAnswersFor(JSON.stringify({ ok: true, label: 'TEST', strict: true }), 'sim', hl, false), false);
+  const { testVenueEnv } = await import('./local-test-stack.mjs');
+  const venueEnv = (env) => testVenueEnv({ kind: 'sim', hl: { recording: null, trader: null }, venueId: '', chain: null, env });
+  assert.equal(venueEnv({ LOCAL_STACK_CUSTODY_LAYER: 'off' }).TEST_VENUE_STRICT, 'on', 'custody-off launch-desk defaults strict on');
+  assert.equal(venueEnv({ LOCAL_STACK_CUSTODY_LAYER: 'on' }).TEST_VENUE_STRICT, 'off', 'custody-on frozen shards default strict off');
+  assert.equal(venueEnv({}).TEST_VENUE_STRICT, 'off', 'unset custody defaults strict off');
+  assert.equal(venueEnv({ LOCAL_STACK_CUSTODY_LAYER: 'off', LOCAL_STACK_VENUE_SIM_STRICT: 'off' }).TEST_VENUE_STRICT, 'off');
+  assert.equal(venueEnv({ LOCAL_STACK_CUSTODY_LAYER: 'on', LOCAL_STACK_VENUE_SIM_STRICT: 'on' }).TEST_VENUE_STRICT, 'on');
+  assert.throws(() => venueEnv({ LOCAL_STACK_VENUE_SIM_STRICT: 'maybe' }), /LOCAL_STACK_VENUE_SIM_STRICT/);
   console.log('local-test-stack: a Hyperliquid start names its recording and trader, and a venue answering for another is not kept');
 }
 
