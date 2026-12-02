@@ -129,6 +129,11 @@ describe('refusedWith', () => {
     expect(refusedWith(err, ['ledger.insufficient_funds'], { singleAttempt: true })).toBe(true);
   });
 
+  it('a stamped count of two wins over a caller vouching for a single attempt', () => {
+    expect(refusedWith(refused('ledger.frozen', 2), ['ledger.frozen'], { singleAttempt: true })).toBe(false);
+    expect(provesPostNotCommitted(refused('ledger.frozen', 2), { singleAttempt: true })).toBe(false);
+  });
+
   it('another code, a door code raised before the key is read, or a plain error is not the refusal asked about', () => {
     expect(refusedWith(refused('ledger.frozen', 1), ['ledger.insufficient_funds'])).toBe(false);
     expect(refusedWith(refused('ledger.unauthenticated', 1), ['ledger.insufficient_funds'])).toBe(false);

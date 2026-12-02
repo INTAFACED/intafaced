@@ -65,8 +65,7 @@ function attemptsOf(err: unknown): number | null {
 export interface PostOutcomeOptions {
   /**
    * The caller knows it made exactly ONE attempt, and no earlier post under this key. Needed only for a transport that
-   * does not stamp its attempt count; the shared HTTP client does, and an error that carries a count of 1 is treated
-   * the same way.
+   * does not stamp its attempt count; the shared HTTP client does, and its stamped count wins over this.
    */
   readonly singleAttempt?: boolean;
 }
@@ -87,8 +86,9 @@ export function classifyPostOutcome(err: unknown, options: PostOutcomeOptions = 
   return 'unknown';
 }
 
+/** A count the transport stamped wins: a caller's `singleAttempt` speaks only for an error that carries none. */
 function isSingleAttempt(err: unknown, options: PostOutcomeOptions): boolean {
-  return options.singleAttempt === true || attemptsOf(err) === 1;
+  return (attemptsOf(err) ?? (options.singleAttempt === true ? 1 : 0)) === 1;
 }
 
 /**
@@ -110,7 +110,8 @@ export function provesPostNotCommitted(err: unknown, options: PostOutcomeOptions
 
 /**
  * The one way for a caller to branch on WHY a post was refused: true only when the failure proves nothing committed
- * under the key (`provesPostNotCommitted`) AND the ledger refused it with one of `codes`. A code read off the error
+ * under the key (`provesPostNotCommitted`) AND the ledger refused it with one of `codes`. Like that proof, it holds only
+ * for the FIRST post ever made under the key: a caller re-posting a key it posted before reads the key instead. A code read off the error
  * alone (`err.code === 'ledger.insufficient_funds'`) is no proof once the client retried: an earlier attempt may still
  * book, and a caller that releases, deletes or reverses on it strands or doubles money. When this answers false the
  * outcome is unknown: keep the claim, and decide from the key (`getTxByKey`) once `POST_IN_FLIGHT_BOUND_SECONDS` have
