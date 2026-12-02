@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { createServer, type Server } from 'node:http';
+import { createConnection, type AddressInfo } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PROMETHEUS_CONTENT_TYPE, REQUESTS_TOTAL, REQUEST_DURATION_SECONDS, parseExposition } from '@intafaced/telemetry';
@@ -65,20 +65,50 @@ interface Booted {
   base: string;
 }
 
+/**
+ * Stop listening and drop every open socket at once. `holder` accepts TCP
+ * connections and never answers, so `server.close(cb)` alone waits for every
+ * client to hang up — our own fetch pool's keep-alive socket, or another test
+ * in the same shard whose `/health` poll hit the same port.
+ */
+function closeHolder(server: Server): Promise<void> {
+  return new Promise((resolve) => {
+    server.close(() => resolve());
+    server.closeAllConnections();
+  });
+}
+
 /** Poll until the process is listening, or give up loudly. */
 async function waitForBoot(proc: ChildProcess, url: string, log: () => string): Promise<void> {
+  const exited = new AbortController();
+  const closed = new Promise<void>((resolve) => {
+    if (proc.exitCode !== null) {
+      exited.abort();
+      resolve();
+      return;
+    }
+    proc.once('close', () => {
+      exited.abort();
+      resolve();
+    });
+  });
   const deadline = Date.now() + 60_000;
   let last = '';
   while (Date.now() < deadline) {
-    if (proc.exitCode !== null) {
-      throw new Error(`svc-edge exited with ${proc.exitCode} before listening:\n${log()}`);
+    if (exited.signal.aborted) {
+      await closed;
+      throw new Error(`svc-edge exited with ${proc.exitCode ?? proc.signalCode} before listening:\n${log()}`);
     }
     try {
       // Bounded: whatever else holds the port may accept and never answer.
-      const res = await fetch(`${url}/health`, { signal: AbortSignal.timeout(2_000) });
+      // Also aborts on child close so an EADDRINUSE exit does not sit out the 2 s poll.
+      const res = await fetch(`${url}/health`, {
+        signal: AbortSignal.any([AbortSignal.timeout(2_000), exited.signal]),
+      });
       if (res.ok) return;
       last = `status ${res.status}`;
     } catch (err) {
+      if (exited.signal.aborted) continue;
       last = err instanceof Error ? err.message : String(err);
     }
     await new Promise((r) => setTimeout(r, 250));
@@ -184,7 +214,7 @@ describe('the boot survives its port being taken', () => {
       expect((await fetch(`${booted.base}/health`)).ok).toBe(true);
     } finally {
       booted?.child.kill();
-      await new Promise<void>((resolve) => holder.close(() => resolve()));
+      await closeHolder(holder);
     }
   }, 90_000);
 
@@ -195,9 +225,42 @@ describe('the boot survives its port being taken', () => {
     try {
       await expect(bootEdge(async () => taken, 1)).rejects.toThrow(/exited with 1 before listening[\s\S]*EADDRINUSE/);
     } finally {
-      await new Promise<void>((resolve) => holder.close(() => resolve()));
+      await closeHolder(holder);
     }
   }, 90_000);
+
+  it('releases the held port at once even while an unanswered client socket is open on it', async () => {
+    // Another test whose freePort() raced with holder.listen(0) can open an
+    // unanswered HTTP connection to `holder`; closeHolder must still finish at
+    // once and drop the open socket.
+    const holder = createServer();
+    await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve));
+    const taken = (holder.address() as AddressInfo).port;
+    const accepted = new Promise<void>((resolve) => holder.once('connection', () => resolve()));
+    const bystander = createConnection({ host: '127.0.0.1', port: taken });
+    const bystanderClosed = new Promise<void>((resolve) => bystander.once('close', resolve));
+    try {
+      await Promise.all([
+        accepted,
+        new Promise<void>((resolve, reject) => {
+          const onError = (err: Error) => reject(err);
+          bystander.once('error', onError);
+          bystander.once('connect', () => {
+            bystander.off('error', onError);
+            resolve();
+          });
+        }),
+      ]);
+      bystander.on('error', () => {
+        // Expected ECONNRESET when closeHolder drops the open socket.
+      });
+      bystander.write('GET /health HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n');
+      await closeHolder(holder);
+      await bystanderClosed;
+    } finally {
+      bystander.destroy();
+    }
+  }, 5_000);
 });
 
 describe('the deployed svc-edge serves /metrics', () => {

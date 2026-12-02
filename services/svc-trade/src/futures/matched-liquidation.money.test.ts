@@ -1471,6 +1471,70 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
       await assertPotIdentity(mark);
     });
 
+    it('settleLiquidationBook reads already-booked release after acquiring the position lock, not before', async () => {
+      const { alice, bob } = await aliceLongBobShort();
+      await carolBids(A('1'), A('91'));
+      mark = A('89');
+      let capturedReleaseKey: PostRequest | null = null;
+      const captureAndAbort = {
+        ...ledger,
+        balance: (ref: AccountRef) => ledger.balance(ref),
+        getTxByKey: (k: string) => ledger.getTxByKey(k),
+        post: async (r: PostRequest) => {
+          if (!capturedReleaseKey && r.idempotencyKey.includes(':settle:release')) {
+            capturedReleaseKey = r;
+            throw new Error('pause before first release posts');
+          }
+          return ledger.post(r);
+        },
+      } as LedgerClient;
+
+      expect((await tick({ svc: build({}, captureAndAbort) })).items.find((i) => i.positionId === alice.id)).toMatchObject({
+        outcome: 'errored',
+      });
+      expect(capturedReleaseKey).not.toBeNull();
+      await sql`UPDATE trade.liquidation_rungs SET plan = plan - 'bookSettlement'`;
+      await chargeFunding(alice.id, ALICE, bob.id, BOB, A('0.5'), `${MARKET}:p-lock-order`);
+
+      let releaseHold!: () => void;
+      const holdOpen = new Promise<void>((resolve) => {
+        releaseHold = resolve;
+      });
+      let lockTaken!: () => void;
+      const locked = new Promise<void>((resolve) => {
+        lockTaken = resolve;
+      });
+      const blocker = sql.begin(async (tx) => {
+        await tx`SELECT id FROM trade.positions WHERE id = ${alice.id} FOR UPDATE`;
+        lockTaken();
+        await holdOpen;
+        await ledger.post(capturedReleaseKey!);
+      });
+      await locked;
+
+      const replay = tick();
+      for (let i = 0; i < 20_000; i += 1) {
+        const [waiting] = await sql<{ n: number }[]>`
+          SELECT count(*)::int AS n FROM pg_stat_activity
+           WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
+        `;
+        if ((waiting?.n ?? 0) > 0) break;
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      releaseHold();
+      await blocker;
+
+      const recovered = await replay;
+      expect(recovered.items.find((i) => i.positionId === alice.id)).toMatchObject({
+        positionId: alice.id,
+        outcome: 'skipped_insurance_underfunded',
+        reason: 'trade.adl_unconfigured',
+      });
+      expect(await rungs()).toMatchObject([{ kind: 'matched', state: 'applied' }]);
+      await assertBooksAgree();
+      await assertPotIdentity(mark);
+    });
+
     it('an already-frozen funding period still recovers when every open position in the market has a live rung (#12407)', async () => {
       const { alice, bob } = await aliceLongBobShort();
       const periods = sqlFundingPeriodStore(sql);

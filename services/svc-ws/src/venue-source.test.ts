@@ -88,6 +88,34 @@ describe('svc-ws venue-source (J-cex-spot-14 #8)', () => {
     expect(dirOff.idForSymbol('BTC/USDT')).toBe('eng-1');
   });
 
+  it('VenueOrEngineMarketDirectory logs engine refresh errors via options.log instead of swallowing them', async () => {
+    const engine: MarketDirectory = {
+      refresh: vi.fn(async () => {
+        throw new Error('engine down');
+      }),
+      idForSymbol: vi.fn(() => null),
+      symbolFor: vi.fn(() => null),
+    };
+    const log = { info: vi.fn(), warn: vi.fn() };
+    const fetchOn = vi.fn(async () => jsonRes(200, { value: { markets: [{ symbol: 'T14-USDC', baseAsset: 'T14', quoteAsset: 'USDC' }] } }));
+    const dir = new VenueOrEngineMarketDirectory(engine, { tradeUrl: 'http://trade', fetch: fetchOn, log });
+    await dir.refresh();
+    expect(dir.idForSymbol('T14-USDC')).toBe('T14-USDC');
+    expect(log.warn).toHaveBeenCalledTimes(1);
+    expect(log.warn).toHaveBeenCalledWith({ err: expect.stringContaining('engine down') }, 'ws: engine market directory refresh failed');
+
+    log.warn.mockClear();
+    const dirVenueFail = new VenueOrEngineMarketDirectory(engine, { tradeUrl: 'http://trade', fetch: serverErrorFetch(), log });
+    await dirVenueFail.refresh();
+    expect(log.warn).toHaveBeenCalledTimes(2);
+    expect(log.warn).toHaveBeenNthCalledWith(1, { err: expect.any(String) }, 'ws: venue market directory refresh failed');
+    expect(log.warn).toHaveBeenNthCalledWith(
+      2,
+      { err: expect.stringContaining('engine down') },
+      'ws: engine market directory refresh failed',
+    );
+  });
+
   it('VenueOrEngineTickerSource and VenueOrEngineCandleSource read venue when on, fall back on door_off, surface 500', async () => {
     const engTickers: readonly RawTicker[] = [
       {

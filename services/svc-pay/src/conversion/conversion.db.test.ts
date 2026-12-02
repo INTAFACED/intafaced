@@ -9,6 +9,7 @@ import {
   conversionInventory,
   houseFees,
   merchantClearing,
+  merchantClearingHold,
   parseAmount,
   recipes,
   userAvailable,
@@ -308,6 +309,167 @@ describe('W6 USD to USDT conversion', () => {
     expect((await ledger.balance(houseFees('pay', 'USDT'))).amount).toBe(0n);
     expect((await ledger.balance(venueBoundary('binance-spot', 'USD'))).amount).toBe(parseAmount('50'));
     expect((await ledger.balance(venueBoundary('binance-spot', 'USDT'))).amount).toBe(parseAmount('-49'));
+    expect((await ledger.balance(conversionInventory('USD'))).amount).toBe(parseAmount('-50'));
+    expect((await ledger.balance(conversionInventory('USDT'))).amount).toBe(parseAmount('49'));
+    expect(ledger.reconcile()).toEqual({ ok: true });
+  });
+
+  it('never credits merchant spendable to-asset on a below-floor fill even when a spend runs after every post', async () => {
+    const who = await merchant();
+    const ledger = new MemoryLedger();
+    await fund(ledger, who.merchantId);
+    const startingUsdt = parseAmount('10');
+    await ledger.post(
+      recipes.deposit({
+        userId: who.userId,
+        assetId: 'USDT',
+        amount: startingUsdt,
+        rail: 'crypto-native',
+        railRef: `seed-${randomUUID()}`,
+      }),
+    );
+
+    const base = payLedgerOver(ledger);
+    const observedUsdt: Amount[] = [];
+    const observedFees: Amount[] = [];
+    let spentExcess = 0n;
+    const probingLedger: ConversionLedger = {
+      ...base,
+      postRecipe: async (call) => {
+        const res = await base.postRecipe(call);
+        const avail = (await ledger.balance(userAvailable(who.userId, 'USDT'))).amount;
+        const fees = (await ledger.balance(houseFees('pay', 'USDT'))).amount;
+        observedUsdt.push(avail);
+        observedFees.push(fees);
+        if (avail > startingUsdt) {
+          const excess = avail - startingUsdt;
+          spentExcess += excess;
+          await ledger.post(
+            recipes.withdrawHold({
+              withdrawalId: `race-${observedUsdt.length}-${randomUUID()}`,
+              userId: who.userId,
+              assetId: 'USDT',
+              amount: excess,
+              rail: 'crypto-native',
+            }),
+          );
+        }
+        return res;
+      },
+    };
+    const venue = memory(() => ({
+      status: 'partially_filled',
+      filled: parseAmount('50'),
+      averagePrice: RATE,
+      feePaid: parseAmount('1'),
+      feeAsset: 'USDT',
+    }));
+    const svc = service(venue, { ledger: probingLedger });
+    const quote = await svc.quote(who.caller, {
+      merchantId: who.merchantId,
+      settlementId: who.settlementId,
+      fromAsset: 'USD',
+      toAsset: 'USDT',
+      fromAmount: '100',
+    });
+
+    let order: Awaited<ReturnType<ConversionService['execute']>> | null = null;
+    let execError: unknown = null;
+    try {
+      order = await svc.execute(who.caller, { requestId: randomUUID(), quoteId: quote.quoteId });
+    } catch (error) {
+      execError = error;
+    }
+
+    expect(spentExcess, 'below-floor fill must never credit spendable target asset').toBe(0n);
+    expect(
+      observedUsdt.every((amount) => amount <= startingUsdt),
+      'merchant userAvailable must never exceed pre-fill balance during a below-floor fill',
+    ).toBe(true);
+    expect(observedFees.every((amount) => amount === 0n)).toBe(true);
+    expect(execError).toBeNull();
+    expect(order?.status).toBe('reversed');
+    expect(order?.failureCode).toBe('pay.conversion_below_minimum');
+    expect((await ledger.balance(userAvailable(who.userId, 'USDT'))).amount).toBe(startingUsdt);
+    expect((await ledger.balance(merchantClearing(who.merchantId, 'USD'))).amount).toBe(HUNDRED);
+    expect((await ledger.balance(merchantClearingHold(who.merchantId, 'USD', order!.conversionId))).amount).toBe(0n);
+    expect((await ledger.balance(houseFees('pay', 'USDT'))).amount).toBe(0n);
+    expect((await ledger.balance(venueBoundary('binance-spot', 'USD'))).amount).toBe(parseAmount('50'));
+    expect((await ledger.balance(venueBoundary('binance-spot', 'USDT'))).amount).toBe(parseAmount('-49'));
+    expect((await ledger.balance(conversionInventory('USD'))).amount).toBe(parseAmount('-50'));
+    expect((await ledger.balance(conversionInventory('USDT'))).amount).toBe(parseAmount('49'));
+    expect(ledger.reconcile()).toEqual({ ok: true });
+  });
+
+  it('keeps merchant to-asset untouched if the process stops after the first below-floor post and reconciles cleanly', async () => {
+    const who = await merchant();
+    const ledger = new MemoryLedger();
+    await fund(ledger, who.merchantId);
+    const startingUsdt = parseAmount('10');
+    await ledger.post(
+      recipes.deposit({
+        userId: who.userId,
+        assetId: 'USDT',
+        amount: startingUsdt,
+        rail: 'crypto-native',
+        railRef: `seed-crash-${randomUUID()}`,
+      }),
+    );
+
+    const base = payLedgerOver(ledger);
+    let failNextFillPost = true;
+    const crashingLedger: ConversionLedger = {
+      ...base,
+      postRecipe: async (call) => {
+        const res = await base.postRecipe(call);
+        if (failNextFillPost && (call.recipe === 'fxConversion' || call.recipe === 'fxConversionReverse')) {
+          failNextFillPost = false;
+          throw new Error('simulated crash after first fill post');
+        }
+        return res;
+      },
+    };
+    const venue = memory(() => ({
+      status: 'partially_filled',
+      filled: parseAmount('50'),
+      averagePrice: RATE,
+      feePaid: parseAmount('1'),
+      feeAsset: 'USDT',
+    }));
+    const svc = service(venue, { ledger: crashingLedger });
+    const quote = await svc.quote(who.caller, {
+      merchantId: who.merchantId,
+      settlementId: who.settlementId,
+      fromAsset: 'USD',
+      toAsset: 'USDT',
+      fromAmount: '100',
+    });
+    const requestId = randomUUID();
+    await expect(svc.execute(who.caller, { requestId, quoteId: quote.quoteId })).rejects.toThrow(/simulated crash/);
+
+    const afterCrashUsdt = (await ledger.balance(userAvailable(who.userId, 'USDT'))).amount;
+    expect(afterCrashUsdt, 'merchant userAvailable must stay at pre-fill balance after crash').toBe(startingUsdt);
+
+    // Merchant spends their entire available USDT while the conversion is un-marked.
+    await ledger.post(
+      recipes.withdrawHold({
+        withdrawalId: `crash-spend-${randomUUID()}`,
+        userId: who.userId,
+        assetId: 'USDT',
+        amount: afterCrashUsdt,
+        rail: 'crypto-native',
+      }),
+    );
+    expect((await ledger.balance(userAvailable(who.userId, 'USDT'))).amount).toBe(0n);
+
+    // Reconcile retries booking and finishes cleanly as reversed without touching userAvailable.
+    const recovered = await svc.execute(who.caller, { requestId, quoteId: quote.quoteId });
+    expect(recovered.status).toBe('reversed');
+    expect(recovered.failureCode).toBe('pay.conversion_below_minimum');
+    expect((await ledger.balance(userAvailable(who.userId, 'USDT'))).amount).toBe(0n);
+    expect((await ledger.balance(merchantClearing(who.merchantId, 'USD'))).amount).toBe(HUNDRED);
+    expect((await ledger.balance(merchantClearingHold(who.merchantId, 'USD', recovered.conversionId))).amount).toBe(0n);
+    expect((await ledger.balance(houseFees('pay', 'USDT'))).amount).toBe(0n);
     expect((await ledger.balance(conversionInventory('USD'))).amount).toBe(parseAmount('-50'));
     expect((await ledger.balance(conversionInventory('USDT'))).amount).toBe(parseAmount('49'));
     expect(ledger.reconcile()).toEqual({ ok: true });

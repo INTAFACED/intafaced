@@ -54,6 +54,9 @@ pub struct Payout {
 }
 
 /// `PayoutAnswer`: refused, or accepted with the provider's reference and status (checked by the service).
+/// `Refused` means this submit call was rejected by the rail (nothing paid by this call). A repeated key is not
+/// guaranteed to answer with its first result: a provider may answer `Refused` on a duplicate key, expired quote or
+/// in-progress request even when an earlier submit was accepted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PayoutAnswer {
     Refused,
@@ -61,6 +64,20 @@ pub enum PayoutAnswer {
         provider_ref: String,
         status: String,
     },
+}
+
+/// What the payout rail answers when asked for the outcome of an earlier submit by key (`payout_lookup`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PayoutLookup {
+    /// The rail confirmed nothing was paid or accepted under this key.
+    NotPaid,
+    /// The rail confirmed this key was accepted with its reference and status.
+    Accepted {
+        provider_ref: String,
+        status: String,
+    },
+    /// The rail cannot confirm (no lookup wired, or status is pending/unknown).
+    Unknown,
 }
 
 /// `StandInPayout`: the TEST stand-in's own record of one send it paid out.
@@ -118,7 +135,17 @@ pub trait GlobalPorts: Send + Sync {
     }
     /// `payout.railId()`: an unset rail fails.
     fn payout_rail_id(&self) -> Result<String, String>;
+    /// Submit one payout. A repeated key is not guaranteed to answer with its first result.
     fn payout_submit(&self, payout: &Payout) -> Result<PayoutAnswer, String>;
+    /// Read back whether an earlier submit under this key was paid or confirmed unpaid.
+    /// Defaults to `Unknown`, so a rail without lookup never causes a retried `Refused` to reverse.
+    fn payout_lookup(
+        &self,
+        _send_id: &str,
+        _idempotency_key: &str,
+    ) -> Result<PayoutLookup, String> {
+        Ok(PayoutLookup::Unknown)
+    }
     /// `travelRule.decision()`: none while it has not been decided.
     fn travel_rule(&self) -> Option<TravelRuleDecision>;
 }

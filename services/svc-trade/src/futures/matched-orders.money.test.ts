@@ -1129,11 +1129,11 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       // The rung starts after the whole-fill check and before the intent: Carol's side records first, Alice's refuses.
       const original = sql.begin.bind(sql);
       let calls = 0;
-      const spy = vi.spyOn(sql, 'begin').mockImplementation(((fn: never) => {
+      const spy = vi.spyOn(sql, 'begin').mockImplementation(((...args: Parameters<typeof sql.begin>) => {
         calls += 1;
-        if (calls === 2) return rung(positionId, 'planned').then(() => original(fn));
-        return original(fn);
-      }) as never);
+        if (calls === 2) return rung(positionId, 'planned').then(() => original(...args));
+        return original(...args);
+      }) as typeof sql.begin);
       try {
         await expect(
           svc.settleFill({ marketId: MARKET, makerOrderId: a2.orderId, takerOrderId: c1.orderId, price: '100', qty: '1', sequence: 3 }),
@@ -2582,17 +2582,36 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       `;
       let sawCancelUpdate = false;
       let failedReleaseRead = false;
-      const flakySql = new Proxy(sql, {
-        apply(target, thisArg, argArray: [TemplateStringsArray, ...unknown[]]) {
-          const query = argArray[0].join(' ');
-          if (query.includes("SET status = 'cancelled'")) sawCancelUpdate = true;
-          else if (sawCancelUpdate && !failedReleaseRead && query.includes('SELECT * FROM trade.futures_orders')) {
-            failedReleaseRead = true;
-            return Promise.reject(new Error('transient db read error'));
-          }
-          return Reflect.apply(target, thisArg, argArray);
-        },
-      });
+      const wrapSql = <T extends (...args: never[]) => unknown>(base: T): T =>
+        new Proxy(base, {
+          apply(target, thisArg, argArray: [TemplateStringsArray, ...unknown[]]) {
+            const query = argArray[0].join(' ');
+            if (query.includes("SET status = 'cancelled'")) sawCancelUpdate = true;
+            else if (sawCancelUpdate && !failedReleaseRead && query.includes('SELECT * FROM trade.futures_orders')) {
+              failedReleaseRead = true;
+              const rejected = Promise.reject(new Error('transient db read error'));
+              rejected.catch(() => undefined);
+              return Object.assign(rejected, { strings: [...argArray[0]] });
+            }
+            return Reflect.apply(target, thisArg, argArray);
+          },
+          get(target, prop, receiver) {
+            if (prop === 'begin') {
+              return (...args: unknown[]) => {
+                const last = args.length - 1;
+                const cb = args[last];
+                if (typeof cb === 'function') {
+                  args[last] = (tx: (...a: never[]) => unknown) => cb(wrapSql(tx));
+                }
+                const beginFn = Reflect.get(target, prop, target);
+                if (typeof beginFn !== 'function') throw new Error('begin missing');
+                return Reflect.apply(beginFn, target, args);
+              };
+            }
+            return Reflect.get(target, prop, receiver);
+          },
+        });
+      const flakySql = wrapSql(sql);
 
       await expect(build({ sql: flakySql }).cancel(principal(ALICE), orderId)).rejects.toThrow('transient db read error');
       expect(await bal(futuresOrderMarginAccount(ALICE, USDT, orderId))).toBe(A('30'));
@@ -2628,6 +2647,57 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
       expect(cancelled.status).toBe('cancelled');
       expect(cancelled.releasedAmount).toBe('30');
       expect(engine.cancels).toHaveLength(0);
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, orderId))).toBe(0n);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
+      await assertBooksAgree();
+    });
+
+    it('two concurrent releaseWhenDone paths serialize under the order row lock and post the release once', async () => {
+      const orderId = matchedOrderIdFor(ALICE, MARKET, 'concurrent-release');
+      await ledger.post(recipes.futuresOrderMarginHold({ orderId, userId: ALICE, assetId: USDT, amount: A('30') }));
+      await sql`
+        INSERT INTO trade.futures_orders (
+          id, user_id, market_id, client_order_id, side, order_type, qty, limit_price, mark_price,
+          band_low, band_high, leverage, hold_asset, status, engine_filled_qty
+        ) VALUES (
+          ${orderId}, ${ALICE}, ${MARKET}, 'concurrent-release', 'buy', 'limit', '3', '100', '100',
+          '95', '105', '10', ${USDT}, 'cancelled', '0'
+        )
+      `;
+      let releasePosts = 0;
+      let secondCancel: Promise<unknown> | null = null;
+      const instrumentedClient: LedgerClient = {
+        ...ledger,
+        balance: (ref) => ledger.balance(ref),
+        balances: (t, id) => ledger.balances(t, id),
+        getTx: (id) => ledger.getTx(id),
+        getTxByKey: (k) => ledger.getTxByKey(k),
+        post: async (req) => {
+          if (req.idempotencyKey.startsWith('futures.order.margin.release:')) {
+            releasePosts += 1;
+            if (releasePosts === 1) {
+              secondCancel = build({ ledger: instrumented }).cancel(principal(ALICE), orderId);
+              for (let i = 0; i < 20_000; i += 1) {
+                if (releasePosts > 1) break;
+                const [waiting] = await sql<{ n: number }[]>`
+                  SELECT count(*)::int AS n FROM pg_stat_activity
+                   WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
+                `;
+                if ((waiting?.n ?? 0) > 0) break;
+                await new Promise((resolve) => setImmediate(resolve));
+              }
+            }
+          }
+          return ledger.post(req);
+        },
+      };
+      const instrumented = tradeLedgerOver(instrumentedClient);
+
+      const first = await build({ ledger: instrumented }).cancel(principal(ALICE), orderId);
+      expect(secondCancel).not.toBeNull();
+      await secondCancel;
+      expect(first.releasedAmount).toBe('30');
+      expect(releasePosts).toBe(1);
       expect(await bal(futuresOrderMarginAccount(ALICE, USDT, orderId))).toBe(0n);
       expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
       await assertBooksAgree();

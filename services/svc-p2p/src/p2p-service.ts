@@ -12,6 +12,7 @@ import { isSupportedFiat } from '@intafaced/config';
 import type { EventBus } from '@intafaced/events';
 import {
   InsufficientFundsError,
+  POST_IN_FLIGHT_BOUND_SECONDS,
   compare,
   formatAmount,
   parseAmount,
@@ -187,7 +188,7 @@ import {
 import { P2P_COPY, resolveP2pCopy } from './user-copy.js';
 import type { DelistReason, DenialSink, InstrumentHeader } from './instrument-service.js';
 import { recordSwallowed, withMoneySpan, withSpan } from './tracing.js';
-import { affiliateLegAfterP2pRelease, fireAffiliateAccrue, NoopAffiliateAccrue, type AffiliateAccruePort } from './affiliate-accrue.js';
+import { affiliateLegAfterP2pRelease, NoopAffiliateAccrue, type AffiliateAccruePort, type AffiliateP2pFeeLeg } from './affiliate-accrue.js';
 import { fireAffiliatePayout, NoopAffiliatePayout, type AffiliatePayoutPort } from './affiliate-payout.js';
 import { nextReminderAt, type ReminderPolicy, type ReminderState } from './seller-reminders.js';
 import { assertMismatchAmount, classifyMismatch, type MismatchKind, type MismatchReport } from './amount-mismatch.js';
@@ -3968,112 +3969,334 @@ export class P2pService {
    * Idempotent and re-drivable from anywhere: the sweep calls it, a retry calls
    * it, and calling it on an already-escrowed trade is a no-op read.
    */
-  private async ensureEscrowed(tradeId: string): Promise<TradeRecord> {
+  private async ensureEscrowed(tradeId: string, voidReason = 'seller.escrow_lock_failed_insufficient_funds'): Promise<TradeRecord> {
     // RC-p2p-02: never a ledger lock for a contract order, whoever calls (a take, a sweep, a retry).
     assertLedgerEscrow(await this.getTrade(tradeId));
     // Commit the possible remote attempt BEFORE dispatch. HTTP abort cannot
     // cancel a request already accepted by the ledger, nor prove it had no effect.
-    const ordinal = await this.claimEscrowLockAttempt(tradeId);
-    // Serialize the post and its outcome on the existing trade row. A delayed
-    // definitive failure must not void a different attempt whose lock posted.
-    const outcome = await transaction(
-      this.sql,
-      async (tx) => {
-        const trade = await this.lockTrade(tx, tradeId);
-        if (trade.status !== 'created') return { trade, newlyLocked: false, failure: null };
-        await this.requireOriginalTermsClaim(trade.id, tx);
+    const claimed = await this.claimOrResolveEscrowLock(tradeId, voidReason);
+    if (claimed.kind === 'already_moved') return claimed.trade;
+    if (claimed.kind === 'locked') {
+      await this.publishEscrowLocked(claimed.trade);
+      return claimed.trade;
+    }
+    if (claimed.kind === 'voided') {
+      return this.settle(claimed.trade.id);
+    }
 
-        try {
-          await this.ledger.postRecipe({
-            recipe: 'escrowLock',
-            input: {
-              tradeId: trade.id,
-              sellerId: trade.sellerId,
-              buyerId: trade.buyerId,
-              assetId: trade.asset,
-              amount: formatAmount(trade.amount),
-            },
-          });
-        } catch (err) {
-          if (!(err instanceof InsufficientFundsError)) {
-            // An ambiguous outcome rolls back the status write. The original
-            // immutable claim remains, so a sweep can replay the same recipe.
-            throw err;
-          }
-          const [history] = z
-            .object({ attempts: z.string().nullable() })
-            .array()
-            .parse(
-              await tx`
-            SELECT escrow_lock_attempts::text AS attempts FROM p2p.p2p_trades WHERE id = ${trade.id}
-          `,
-            );
-          if (ordinal !== '1' || history?.attempts !== '1') {
-            // This refusal describes only this invocation. Earlier accepted
-            // handlers may still post even after our await timed out or died.
-            throw new P2pError('Escrow lock outcome is uncertain; prior attempts may still post', 'p2p.escrow_lock_uncertain');
-          }
-          // A complete first-attempt funds refusal has no earlier remote intent.
-          await this.writeDecision(tx, {
-            trade,
-            to: 'cancelled',
-            resolution: 'voided',
-            reason: 'seller.escrow_lock_failed_insufficient_funds',
-            now: await txNow(tx),
-          });
-          return { trade: await this.lockTrade(tx, trade.id), newlyLocked: false, failure: err };
-        }
-        return { trade: await this.advanceToEscrowed(tx, trade), newlyLocked: true, failure: null };
-      },
-      // Every new remote invocation requires another independently committed claim.
-      { isolation: 'read committed', maxAttempts: 1 },
-    );
+    let attempt = claimed;
+    let outcome:
+      | { kind: 'already_moved'; trade: TradeRecord }
+      | { kind: 'locked'; trade: TradeRecord }
+      | { kind: 'voided_funds'; trade: TradeRecord; failure: InsufficientFundsError }
+      | { kind: 'uncertain'; trade: TradeRecord; failure: P2pError }
+      | { kind: 'refresh_needed' } = { kind: 'refresh_needed' };
 
+    for (let pass = 0; pass < 2 && outcome.kind === 'refresh_needed'; pass++) {
+      if (pass > 0) {
+        const refreshed = await this.refreshEscrowLockAttemptTimestamp(tradeId);
+        if (refreshed.kind === 'already_moved') return refreshed.trade;
+        attempt = { ...attempt, claimedAtText: refreshed.claimedAtText, priorAttemptedAtText: null };
+      }
+      // Serialize the post and its outcome on the existing trade row. A delayed
+      // definitive failure must not void a different attempt whose lock posted.
+      outcome = await transaction(
+        this.sql,
+        async (tx) => {
+          const trade = await this.lockTrade(tx, tradeId);
+          if (trade.status !== 'created') return { kind: 'already_moved' as const, trade };
+          await this.requireOriginalTermsClaim(trade.id, tx);
+
+          if (pass === 0 && attempt.hasAttemptedAt) {
+            const [before] = z
+              .object({ stale: z.boolean() })
+              .array()
+              .parse(
+                await tx`
+                  SELECT (
+                    escrow_lock_attempted_at IS NULL
+                    OR escrow_lock_attempted_at < now() - interval '5 seconds'
+                  ) AS stale
+                    FROM p2p.p2p_trades WHERE id = ${trade.id} FOR UPDATE
+                `,
+              );
+            if (before?.stale) {
+              return { kind: 'refresh_needed' as const };
+            }
+          }
+
+          try {
+            await this.ledger.postRecipe({
+              recipe: 'escrowLock',
+              input: {
+                tradeId: trade.id,
+                sellerId: trade.sellerId,
+                buyerId: trade.buyerId,
+                assetId: trade.asset,
+                amount: formatAmount(trade.amount),
+              },
+            });
+          } catch (err) {
+            if (!(err instanceof InsufficientFundsError)) {
+              // An ambiguous outcome rolls back the status write. The original
+              // immutable claim remains, so a sweep can replay the same recipe.
+              throw err;
+            }
+            const [history] = z
+              .object({ attempts: z.string().nullable(), attempted_at_text: z.string().nullable() })
+              .array()
+              .parse(
+                attempt.hasAttemptedAt
+                  ? await tx`
+                      SELECT escrow_lock_attempts::text AS attempts,
+                             escrow_lock_attempted_at::text AS attempted_at_text
+                        FROM p2p.p2p_trades WHERE id = ${trade.id} FOR UPDATE
+                    `
+                  : await tx`
+                      SELECT escrow_lock_attempts::text AS attempts,
+                             NULL::text AS attempted_at_text
+                        FROM p2p.p2p_trades WHERE id = ${trade.id} FOR UPDATE
+                    `,
+              );
+            if (attempt.ordinal === '1' && history?.attempts === '1') {
+              // A complete first-attempt funds refusal has no earlier remote intent.
+              await this.writeDecision(tx, {
+                trade,
+                to: 'cancelled',
+                resolution: 'voided',
+                reason: 'seller.escrow_lock_failed_insufficient_funds',
+                now: await txNow(tx),
+              });
+              return { kind: 'voided_funds' as const, trade: await this.lockTrade(tx, trade.id), failure: err };
+            }
+
+            const uncertain = new P2pError('Escrow lock outcome is uncertain; prior attempts may still post', 'p2p.escrow_lock_uncertain');
+            const noConcurrentClaim =
+              attempt.ordinal !== null
+                ? history?.attempts === attempt.ordinal
+                : history?.attempts === null && attempt.claimedAtText !== null && history?.attempted_at_text === attempt.claimedAtText;
+            if (!attempt.hasAttemptedAt || !noConcurrentClaim || !attempt.priorAttemptedAtText || !attempt.claimedAtText) {
+              // This refusal describes only this invocation. Earlier accepted
+              // handlers may still post even after our await timed out or died.
+              throw uncertain;
+            }
+
+            const [bound] = z
+              .object({ past_bound: z.boolean(), read_at: z.date() })
+              .array()
+              .parse(
+                await tx`
+                  UPDATE p2p.p2p_trades
+                     SET escrow_lock_attempted_at = ${attempt.priorAttemptedAtText}::timestamptz
+                   WHERE id = ${trade.id}
+                     AND status = 'created'
+                     AND escrow_lock_attempted_at::text = ${attempt.claimedAtText}
+                  RETURNING (escrow_lock_attempted_at <= now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})) AS past_bound,
+                            now() AS read_at
+                `,
+              );
+            if (bound?.past_bound) {
+              const lockKey = `p2p.escrow.lock:${trade.id}`;
+              const booked = await this.ledger.getTxByKey(lockKey);
+              if (booked) {
+                if (booked.idempotencyKey !== lockKey) {
+                  throw new Error(`svc-ledger inconsistent: lock key lookup returned ${booked.idempotencyKey}`);
+                }
+                return { kind: 'locked' as const, trade: await this.advanceToEscrowed(tx, trade) };
+              }
+              await this.writeDecision(tx, {
+                trade,
+                to: 'cancelled',
+                resolution: 'voided',
+                reason: 'seller.escrow_lock_failed_insufficient_funds',
+                now: bound.read_at,
+              });
+              return { kind: 'voided_funds' as const, trade: await this.lockTrade(tx, trade.id), failure: err };
+            }
+            return { kind: 'uncertain' as const, trade, failure: uncertain };
+          }
+          return { kind: 'locked' as const, trade: await this.advanceToEscrowed(tx, trade) };
+        },
+        // Every new remote invocation requires another independently committed claim.
+        { isolation: 'read committed', maxAttempts: 1 },
+      );
+    }
+
+    if (outcome.kind === 'refresh_needed') {
+      throw new P2pError('Escrow lock outcome is uncertain; prior attempts may still post', 'p2p.escrow_lock_uncertain');
+    }
     // Settlement and announcements use the pool only after releasing the row
     // transaction; nesting either here would consume a second connection.
-    if (outcome.failure) {
+    if (outcome.kind === 'voided_funds') {
       await this.settle(outcome.trade.id);
       throw outcome.failure;
     }
-    const updated = outcome.trade;
-    if (outcome.newlyLocked && updated.escrowedAt) {
-      await this.bus.publish(
-        'p2pEscrowLocked',
-        {
-          tradeId: updated.id,
-          offerId: updated.offerId,
-          sellerId: updated.sellerId,
-          buyerId: updated.buyerId,
-          asset: updated.asset,
-          amount: formatAmount(updated.amount),
-          fiatCurrency: updated.fiatCurrency,
-          fiatAmount: formatAmount(updated.fiatAmount),
-          paymentDeadline: (updated.deadlineAt ?? updated.escrowedAt).toISOString(),
-        },
-        { idempotencyKey: `p2p.escrow.lock:${updated.id}` },
-      );
+    if (outcome.kind === 'uncertain') {
+      throw outcome.failure;
     }
-    return updated;
+    if (outcome.kind === 'locked') {
+      await this.publishEscrowLocked(outcome.trade);
+    }
+    return outcome.trade;
+  }
+
+  private async publishEscrowLocked(updated: TradeRecord): Promise<void> {
+    if (!updated.escrowedAt) return;
+    await this.bus.publish(
+      'p2pEscrowLocked',
+      {
+        tradeId: updated.id,
+        offerId: updated.offerId,
+        sellerId: updated.sellerId,
+        buyerId: updated.buyerId,
+        asset: updated.asset,
+        amount: formatAmount(updated.amount),
+        fiatCurrency: updated.fiatCurrency,
+        fiatAmount: formatAmount(updated.fiatAmount),
+        paymentDeadline: (updated.deadlineAt ?? updated.escrowedAt).toISOString(),
+      },
+      { idempotencyKey: `p2p.escrow.lock:${updated.id}` },
+    );
   }
 
   private async claimEscrowLockAttempt(tradeId: string): Promise<string | null> {
+    const result = await this.claimOrResolveEscrowLock(tradeId, 'seller.escrow_lock_failed_insufficient_funds');
+    return result.kind === 'claimed' ? result.ordinal : null;
+  }
+
+  private async claimOrResolveEscrowLock(
+    tradeId: string,
+    voidReason: string,
+  ): Promise<
+    | { kind: 'already_moved'; trade: TradeRecord }
+    | { kind: 'locked'; trade: TradeRecord }
+    | { kind: 'voided'; trade: TradeRecord }
+    | {
+        kind: 'claimed';
+        ordinal: string | null;
+        hasAttemptedAt: boolean;
+        claimedAtText: string | null;
+        priorAttemptedAtText: string | null;
+      }
+  > {
     return transaction(
       this.sql,
       async (tx) => {
         const trade = await this.lockTrade(tx, tradeId);
-        if (trade.status !== 'created') return null;
+        if (trade.status !== 'created') return { kind: 'already_moved' as const, trade };
         await this.requireOriginalTermsClaim(trade.id, tx);
-        const [row] = z
-          .object({ attempts: z.string().nullable() })
+        const [meta] = z
+          .object({ has_attempted_at: z.boolean() })
           .array()
           .parse(
             await tx`
-        UPDATE p2p.p2p_trades SET escrow_lock_attempts = escrow_lock_attempts + 1
-         WHERE id = ${trade.id} RETURNING escrow_lock_attempts::text AS attempts
-      `,
+              SELECT (to_jsonb(t) ? 'escrow_lock_attempted_at') AS has_attempted_at
+                FROM p2p.p2p_trades t WHERE t.id = ${trade.id}
+            `,
+          );
+        const hasAttemptedAt = meta?.has_attempted_at === true;
+        if (!hasAttemptedAt) {
+          const [row] = z
+            .object({ attempts: z.string().nullable() })
+            .array()
+            .parse(
+              await tx`
+                UPDATE p2p.p2p_trades SET escrow_lock_attempts = escrow_lock_attempts + 1
+                 WHERE id = ${trade.id} RETURNING escrow_lock_attempts::text AS attempts
+              `,
+            );
+          return {
+            kind: 'claimed' as const,
+            ordinal: row?.attempts ?? null,
+            hasAttemptedAt: false,
+            claimedAtText: null,
+            priorAttemptedAtText: null,
+          };
+        }
+        const [current] = z
+          .object({
+            attempts: z.string().nullable(),
+            attempted_at_text: z.string().nullable(),
+            read_at: z.date(),
+            past_bound: z.boolean(),
+          })
+          .array()
+          .parse(
+            await tx`
+              SELECT escrow_lock_attempts::text AS attempts,
+                     escrow_lock_attempted_at::text AS attempted_at_text,
+                     now() AS read_at,
+                     (
+                       escrow_lock_attempted_at IS NOT NULL
+                       AND escrow_lock_attempted_at <= now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})
+                     ) AS past_bound
+                FROM p2p.p2p_trades WHERE id = ${trade.id}
+            `,
+          );
+        if (current && current.attempts !== '0' && current.past_bound) {
+          const lockKey = `p2p.escrow.lock:${trade.id}`;
+          const booked = await this.ledger.getTxByKey(lockKey);
+          if (booked) {
+            if (booked.idempotencyKey !== lockKey) {
+              throw new Error(`svc-ledger inconsistent: lock key lookup returned ${booked.idempotencyKey}`);
+            }
+            return { kind: 'locked' as const, trade: await this.advanceToEscrowed(tx, trade) };
+          }
+          await this.writeDecision(tx, {
+            trade,
+            to: 'cancelled',
+            resolution: 'voided',
+            reason: voidReason,
+            now: current.read_at,
+          });
+          return { kind: 'voided' as const, trade: await this.lockTrade(tx, trade.id) };
+        }
+        const [row] = z
+          .object({ attempts: z.string().nullable(), attempted_at_text: z.string().nullable() })
+          .array()
+          .parse(
+            await tx`
+              UPDATE p2p.p2p_trades
+                 SET escrow_lock_attempts = escrow_lock_attempts + 1,
+                     escrow_lock_attempted_at = now()
+               WHERE id = ${trade.id}
+              RETURNING escrow_lock_attempts::text AS attempts,
+                        escrow_lock_attempted_at::text AS attempted_at_text
+            `,
           );
         // NULL remains unknown; upgrading must never bless untracked history.
-        return row?.attempts ?? null;
+        return {
+          kind: 'claimed' as const,
+          ordinal: row?.attempts ?? null,
+          hasAttemptedAt: true,
+          claimedAtText: row?.attempted_at_text ?? null,
+          priorAttemptedAtText: current?.attempted_at_text ?? null,
+        };
+      },
+      { isolation: 'read committed', maxAttempts: 5 },
+    );
+  }
+
+  private async refreshEscrowLockAttemptTimestamp(
+    tradeId: string,
+  ): Promise<{ kind: 'already_moved'; trade: TradeRecord } | { kind: 'refreshed'; claimedAtText: string | null }> {
+    return transaction(
+      this.sql,
+      async (tx) => {
+        const trade = await this.lockTrade(tx, tradeId);
+        if (trade.status !== 'created') return { kind: 'already_moved' as const, trade };
+        const [row] = z
+          .object({ attempted_at_text: z.string().nullable() })
+          .array()
+          .parse(
+            await tx`
+              UPDATE p2p.p2p_trades
+                 SET escrow_lock_attempted_at = now()
+               WHERE id = ${trade.id} AND status = 'created'
+              RETURNING escrow_lock_attempted_at::text AS attempted_at_text
+            `,
+          );
+        return { kind: 'refreshed' as const, claimedAtText: row?.attempted_at_text ?? null };
       },
       { isolation: 'read committed', maxAttempts: 5 },
     );
@@ -4964,14 +5187,18 @@ export class P2pService {
     }
 
     if (trade.status === 'created') {
+      const voidReason = reason === 'timeout.escrow_incomplete' ? reason : 'seller.escrow_lock_unbooked';
       try {
-        trade = await this.ensureEscrowed(tradeId);
+        trade = await this.ensureEscrowed(tradeId, voidReason);
       } catch (err) {
         if (err instanceof InsufficientFundsError) {
           // ensureEscrowed already voided it — nothing was ever locked.
           return this.getTrade(tradeId);
         }
         throw err;
+      }
+      if (trade.resolution === 'voided') {
+        return trade;
       }
     }
 
@@ -5604,8 +5831,7 @@ export class P2pService {
           feeBps: trade.feeBps,
         },
       });
-      await this.notifyP2pAffiliateAccrue(trade, fee);
-      await this.notifyP2pAffiliatePayout(trade, fee);
+      await this.recordAndDeliverP2pAffiliateAccrual(trade, fee);
     } else if (trade.resolution === 'refunded') {
       await this.ledger.postRecipe({
         recipe: 'escrowRefund',
@@ -5652,30 +5878,140 @@ export class P2pService {
     return rows[0] ? toTrade(rows[0]) : await this.getTrade(tradeId);
   }
 
-  /** Best-effort; never throws. escrowRelease already posted. */
-  private async notifyP2pAffiliateAccrue(trade: TradeRecord, fee: Amount): Promise<void> {
-    await fireAffiliateAccrue(
-      this.affiliateAccrue,
-      affiliateLegAfterP2pRelease({
-        tradeId: trade.id,
-        sellerId: trade.sellerId,
-        feeAmount: fee,
-        feeAsset: trade.asset,
-      }),
-    );
+  /**
+   * Durably record the owed affiliate accrual before `settled_at` is stamped, then attempt fast-path delivery.
+   * Recording throws if Postgres fails (leaving `settled_at` NULL so `sweepSettlements` retries); delivery
+   * errors never throw so `escrowRelease` is never unwound — `sweepAffiliateAccruals` retries owed rows.
+   */
+  private async recordAndDeliverP2pAffiliateAccrual(trade: TradeRecord, fee: Amount): Promise<void> {
+    const legs = affiliateLegAfterP2pRelease({
+      tradeId: trade.id,
+      sellerId: trade.sellerId,
+      feeAmount: fee,
+      feeAsset: trade.asset,
+    });
+    for (const leg of legs) {
+      await this.sql`
+        INSERT INTO p2p.affiliate_accruals (fee_event_id, trade_id, user_id, fee_amount, fee_asset)
+        VALUES (${leg.feeEventId}, ${trade.id}, ${leg.userId}, ${formatAmount(leg.feeAmount)}::numeric, ${leg.feeAsset})
+        ON CONFLICT DO NOTHING
+      `;
+      const rows = z
+        .object({
+          fee_event_id: z.string(),
+          trade_id: z.string(),
+          user_id: z.string(),
+          fee_amount: z.string(),
+          fee_asset: z.string(),
+        })
+        .array()
+        .parse(
+          await this.sql`
+            SELECT fee_event_id, trade_id, user_id, fee_amount::text AS fee_amount, fee_asset
+              FROM p2p.affiliate_accruals
+             WHERE fee_event_id = ${leg.feeEventId} AND accrued_at IS NULL
+          `,
+        );
+      if (rows[0]) {
+        await this.deliverP2pAffiliateAccrualRow(rows[0]);
+      }
+    }
   }
 
-  /** Best-effort payout after accrue; never throws. escrowRelease already posted. */
-  private async notifyP2pAffiliatePayout(trade: TradeRecord, fee: Amount): Promise<void> {
-    await fireAffiliatePayout(
-      this.affiliatePayout,
-      affiliateLegAfterP2pRelease({
-        tradeId: trade.id,
-        sellerId: trade.sellerId,
-        feeAmount: fee,
-        feeAsset: trade.asset,
-      }),
-    );
+  private async deliverP2pAffiliateAccrualRow(row: {
+    fee_event_id: string;
+    trade_id: string;
+    user_id: string;
+    fee_amount: string;
+    fee_asset: string;
+  }): Promise<{ delivered: true } | { delivered: false; error: unknown }> {
+    const leg: AffiliateP2pFeeLeg = {
+      feeEventId: row.fee_event_id,
+      userId: row.user_id,
+      feeAmount: parseAmount(row.fee_amount),
+      feeAsset: row.fee_asset,
+    };
+    try {
+      await this.affiliateAccrue.accrueP2pFee(leg);
+    } catch (err) {
+      const msg = (err instanceof Error ? err.message : String(err)).slice(0, 500);
+      try {
+        await this.sql`
+          UPDATE p2p.affiliate_accruals
+             SET attempts = attempts + 1,
+                 last_attempt_at = now(),
+                 last_error = ${msg}
+           WHERE fee_event_id = ${leg.feeEventId} AND accrued_at IS NULL
+        `;
+      } catch {
+        void 0;
+      }
+      return { delivered: false, error: err };
+    }
+    let marked: Array<{ fee_event_id: string }>;
+    try {
+      marked = z
+        .object({ fee_event_id: z.string() })
+        .array()
+        .parse(
+          await this.sql`
+            UPDATE p2p.affiliate_accruals
+               SET accrued_at = GREATEST(now(), created_at),
+                   attempts = attempts + 1,
+                   last_attempt_at = now(),
+                   last_error = NULL
+             WHERE fee_event_id = ${leg.feeEventId} AND accrued_at IS NULL
+            RETURNING fee_event_id
+          `,
+        );
+    } catch (err) {
+      return { delivered: false, error: err };
+    }
+    if (marked.length > 0) {
+      await fireAffiliatePayout(this.affiliatePayout, [leg]);
+    }
+    return { delivered: true };
+  }
+
+  /**
+   * Retry durable P2P affiliate accruals whose fast-path call failed (identity down, 5xx, timeout) or crashed
+   * before marking `accrued_at`. Oldest first; identity dedupes on `fee_event_id`.
+   */
+  async sweepAffiliateAccruals(limit?: number): Promise<{
+    accrued: number;
+    handed: string[];
+    failures: SweepFailure[];
+  }> {
+    const lim = assertSweepSettlementsLimit(limit);
+    const owed = z
+      .object({
+        fee_event_id: z.string(),
+        trade_id: z.string(),
+        user_id: z.string(),
+        fee_amount: z.string(),
+        fee_asset: z.string(),
+      })
+      .array()
+      .parse(
+        await this.sql`
+          SELECT fee_event_id, trade_id, user_id, fee_amount::text AS fee_amount, fee_asset
+            FROM p2p.affiliate_accruals
+           WHERE accrued_at IS NULL
+           ORDER BY created_at ASC, fee_event_id ASC
+           LIMIT ${lim}
+        `,
+      );
+    const handed: string[] = [];
+    const failures: SweepFailure[] = [];
+    for (const row of owed) {
+      const result = await this.deliverP2pAffiliateAccrualRow(row);
+      if (result.delivered) {
+        handed.push(row.fee_event_id);
+      } else {
+        failures.push(describeFailure(row.trade_id, 'released', result.error));
+      }
+    }
+    return { accrued: handed.length, handed, failures };
   }
 
   /**
