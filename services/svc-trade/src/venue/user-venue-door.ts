@@ -2075,7 +2075,7 @@ export class UserVenueDoor {
    * A new order that adds exposure is refused while identity holds a trading restriction on the person (a support
    * agent's account freeze, J-support-public-20 #7), and until the person has proved the account's email (J-identity-01
    * #8: "a plain gate saying the email must be proved first"). Both come from one read of identity, made on every call
-   * (#12344); while it can't be read, the order is refused too. Nothing is prepared, stored or sent; a cancel and a
+   *; while it can't be read, the order is refused too. Nothing is prepared, stored or sent; a cancel and a
    * reduce-only order still go, so the person's own funds on the venue are untouched and nobody is trapped.
    */
   private async assertIdentityAdmits(userId: string, intent: VenueIntent): Promise<void> {

@@ -3,7 +3,7 @@
  * orders"). The door relays the person's own signed venue order and asks no operation decision of identity, so it reads
  * the restriction itself, per order, through identity's record `IDENTITY_TRADING_RESTRICTION`, and keeps no copy. The
  * same answer says whether the person's email is proved (J-identity-01 #8), so the door makes both per-order checks with
- * one read of identity (#12344). A read that can't be made refuses the order too (fail closed). Cancels, withdrawals, grants and an amend (which
+ * one read of identity. A read that can't be made refuses the order too (fail closed). Cancels, withdrawals, grants and an amend (which
  * never raises an order, `assertNoRaise`) stay open, and so does an order that only reduces a position: they take risk
  * off, and a restricted person's own funds are never stranded on the venue by it.
  */

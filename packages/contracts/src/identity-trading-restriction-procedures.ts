@@ -9,7 +9,7 @@ import { defineProcedure, NO_INPUT } from './procedure.js';
  * holds none of their money. Read per order; the caller keeps no copy, and refuses when it can't be read.
  *
  * The same answer carries whether the person's current email is proved (RC-identity-01, J-identity-01 #8), from the same
- * account row, so the door makes both of its per-order checks with one read of identity, not two (#12344).
+ * account row, so the door makes both of its per-order checks with one read of identity, not two.
  *
  * Its refusals are the door's own `{ error, code }` bodies, by status.
  */

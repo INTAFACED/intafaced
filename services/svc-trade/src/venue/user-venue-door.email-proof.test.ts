@@ -18,7 +18,7 @@ import { MemoryTradingRestrictionRead } from './trading-restriction.js';
 // person proved the account's email, the user-venue door prepares and sends no new order that adds exposure, and refuses
 // when the proof can't be read; a cancel and a reduce-only order still go, and once proved the same order goes. Against
 // the TEST venue simulator over loopback. The proof comes in identity's one per-order read, beside the trading restriction
-// (#12344).
+//.
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111101e8';

@@ -4,7 +4,7 @@
  * Promise: only svc-trade may read it; it answers restricted exactly when identity's operation decision would refuse
  * `trade.account_restricted` (a support agent's account freeze, the founder controls' restriction, a staff close with a
  * grace date), unrestricted once staff lift it, and an unknown or malformed person is 404, never unrestricted. Its email
- * proof is the one identity's own email-proof read answers (#12344).
+ * proof is the one identity's own email-proof read answers.
  */
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -99,7 +99,7 @@ if (!(await postgresAvailable(TEST_URL))) {
       expect((await read(userId)).json()).toEqual({ userId, restricted: true, emailProof: 'missing' });
     });
 
-    it("carries the email proof exactly as identity's own email-proof read answers it, as the email is proved (#12344)", async () => {
+    it("carries the email proof exactly as identity's own email-proof read answers it, as the email is proved", async () => {
       const userId = await person();
       expect((await read(userId)).json().emailProof).toBe('missing');
       expect((await auth.emailProof(userId))?.emailProof).toBe('missing');
