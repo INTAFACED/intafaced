@@ -498,7 +498,11 @@ test(`${J} #9 subscribes to the private balances stream: one event per change in
   const s = state();
   const person = await api(s.who);
   const prevSwitches = (await testVenue('/test/switches', {})).body;
-  if (prevSwitches.arrivalsNotOffered) expect((await testVenue('/test/switches', { arrivalsNotOffered: false })).status).toBe(200);
+  if (prevSwitches.arrivalsNotOffered) {
+    expect((await testVenue('/test/switches', { arrivalsNotOffered: false })).status).toBe(200);
+    // balance-watch caches `not_offered` per venue id for the process lifetime; restart trade so it reads arrivals now.
+    await restartService('trade', { LOCAL_STACK_USER_VENUE: 'on' });
+  }
   const stream = await openBalances(s.key);
   try {
     // The channel the bot named is the one it gets, with the stream's bus attached.

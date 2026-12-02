@@ -915,7 +915,5 @@ test(`${J} outside: the wallet is a browser wallet for the rest of the app: Mone
   await sign();
   await expect(rows).toHaveCount(0, { timeout: 30_000 });
   expect(prompts).toEqual(['/__test-wallet-provider/client/signtyped', '/__test-wallet-provider/client/signtyped']);
-  await expect
-    .poll(async () => (await testVenue('/open-orders', { account: await venueAccount(address) })).value.length, { timeout: 15_000 })
-    .toBe(before);
+  expect((await testVenue('/open-orders', { account: await venueAccount(address) })).value.length).toBe(before);
 });
