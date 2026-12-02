@@ -5,8 +5,9 @@ import { embeddedWalletPasskeySchema } from './protocol-embedded-wallet.js';
 /**
  * svc-identity `embeddedWallet.provision` (J-wallet-22): the owner's embedded-wallet provider makes, or returns, the
  * signed-in person's one wallet, bound to their own passkey. svc-identity holds the provider's API key; svc-protocol
- * holds none and calls this during the person's own request, passing the edge-signed principal on unchanged, so the
- * wallet is only ever made for the person whose request it is. The answer carries no key material.
+ * holds none and calls this service-to-service during the person's own request, passing the edge-signed principal on
+ * unchanged, so the wallet is only ever made for the person whose request it is — and only after svc-protocol's region
+ * and provider checks and svc-identity's own `routeOf` check (`owner`). The answer carries no key material.
  */
 
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
@@ -24,10 +25,12 @@ export const IDENTITY_EMBEDDED_WALLET_PROVISION = defineProcedure({
   name: 'identity.embeddedWallet.provision',
   kind: 'mutation',
   path: 'embeddedWallet.provision',
-  access: { caller: 'scope', scope: 'identity:write', person: true },
+  access: { caller: 'service', callers: ['svc-protocol'] },
   refusals: {
     /** svc-identity holds no provider key settings, so no wallet can be made. Nothing was made. */
     'wallet.embedded_provider_unset': 'PRECONDITION_FAILED',
+    /** The account is routed to the TEST wallet provider, not the owner's provider. Nothing was made. */
+    'wallet.embedded_route_not_owner': 'FORBIDDEN',
     /** The provider did not answer, or answered with an error. Nothing was made. */
     'wallet.embedded_provider_down': 'SERVICE_UNAVAILABLE',
     /** The provider would not make a wallet with this passkey. Nothing was made. */
