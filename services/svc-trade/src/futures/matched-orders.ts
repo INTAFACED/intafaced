@@ -573,7 +573,7 @@ const PositionMarginRow = z.object({
 });
 const IncreasingOrderRow = z.object({ id: z.string(), side: z.enum(['buy', 'sell']), reduce_only: z.boolean() });
 
-const ORDER_TERMINAL = ['filled', 'cancelled', 'rejected'] as const;
+const ORDER_TERMINAL: readonly string[] = ['filled', 'cancelled', 'rejected', 'refused'];
 
 function lotOf(market: MarketRow): Amount | null {
   return market.lot_size == null ? null : parseAmount(market.lot_size);
@@ -587,7 +587,7 @@ function lotOf(market: MarketRow): Amount | null {
 const ORDER_ID_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const mayBeMatchedOrderId = (id: string): boolean => ORDER_ID_UUID.test(id);
 /** States in which the order may still be live at the engine, so a cancel must ask it. */
-const LIVE_OR_UNKNOWN = ['held', 'submitting', 'open', 'submit_unknown'] as const;
+const LIVE_OR_UNKNOWN: readonly string[] = ['held', 'submitting', 'open', 'submit_unknown'];
 
 /**
  * The hold the order locked at placement, from its own terms. It is never stored as a figure: the ledger hold is
@@ -646,6 +646,7 @@ function assertWithinHold(order: OrderRow, applied: Amount, feeCharged: Amount, 
  */
 function engineFilled(order: OrderRow): Amount | null {
   if (order.status === 'filled') return parseAmount(order.qty);
+  if (order.status === 'refused') return 0n;
   return order.engine_filled_qty == null ? null : parseAmount(order.engine_filled_qty);
 }
 
@@ -1309,10 +1310,7 @@ export class MatchedFuturesOrders {
     });
     const refusal = unconfirmedTierRefusal(crossing, tier.confirmTier, parseAmount(row.leverage), this.deps.maxLeverage);
     if (!refusal) return;
-    await this.deps.sql`
-      UPDATE trade.futures_orders SET status = 'refused', refusal_code = ${refusal.code}, updated_at = now()
-       WHERE id = ${row.id} AND status = 'pending'
-    `;
+    await this.refusePendingOrder(row.id, refusal.code);
     refuse(refusal.code, refusal.message, refusal.status);
   }
 
@@ -1353,10 +1351,7 @@ export class MatchedFuturesOrders {
       refusal = { code, message, status };
     }
     if (!refusal) return;
-    await this.deps.sql`
-      UPDATE trade.futures_orders SET status = 'refused', refusal_code = ${refusal.code}, updated_at = now()
-       WHERE id = ${row.id} AND status = 'pending'
-    `;
+    await this.refusePendingOrder(row.id, refusal.code);
     refuse(refusal.code, refusal.message, refusal.status);
   }
 
@@ -1662,7 +1657,41 @@ export class MatchedFuturesOrders {
         503,
       );
     }
+    if (ORDER_TERMINAL.includes(row.status)) {
+      await this.releaseWhenDone(row.id);
+      return presentOrder(await this.loadOrder(row.id));
+    }
     return presentOrder(row);
+  }
+
+  /** Whether this opening order's hold is booked on the ledger (`getTxByKey`, never a guess). */
+  private async holdBooked(order: OrderRow): Promise<boolean> {
+    if (order.reduce_only || holdOf(order) <= 0n) return false;
+    return (
+      (await this.deps.ledger.getTxByKey(
+        callKey(
+          futuresOrderHoldCall({
+            orderId: order.id,
+            userId: order.user_id,
+            assetId: order.hold_asset,
+            amount: holdOf(order),
+          }),
+        ),
+      )) !== null
+    );
+  }
+
+  /**
+   * Refuse a `pending` order before it reaches the engine, and return its hold if an earlier attempt's post
+   * committed before its reply was lost.
+   */
+  private async refusePendingOrder(orderId: string, refusalCode: string): Promise<void> {
+    await this.deps.sql`
+      UPDATE trade.futures_orders
+         SET status = 'refused', refusal_code = ${refusalCode}, engine_filled_qty = 0, updated_at = now()
+       WHERE id = ${orderId} AND status = 'pending'
+    `;
+    await this.releaseWhenDone(orderId);
   }
 
   /** Hold, then submit. Both steps are idempotent on the order id, so a retry runs them again safely. */
@@ -1679,10 +1708,7 @@ export class MatchedFuturesOrders {
       // The refusal is PositionService's FuturesError; it is matched by code, since that module imports this one.
       const code = (err as { code?: unknown } | null)?.code;
       if (code === HAIRCUT_UNSET || code === HAIRCUT_CREDIT_SHORT) {
-        await this.deps.sql`
-          UPDATE trade.futures_orders SET status = 'refused', refusal_code = ${code}, updated_at = now()
-           WHERE id = ${row.id} AND status = 'pending'
-        `;
+        await this.refusePendingOrder(row.id, code);
       }
       throw err;
     }
@@ -1714,22 +1740,31 @@ export class MatchedFuturesOrders {
         );
       } catch (err) {
         if (isInsufficientFunds(err)) {
-          await this.deps.sql`
-            UPDATE trade.futures_orders
-               SET status = 'refused', refusal_code = 'trade.futures_margin_insufficient', updated_at = now()
-             WHERE id = ${row.id} AND status = 'pending'
-          `;
+          await this.refusePendingOrder(row.id, 'trade.futures_margin_insufficient');
           refuse(
             'trade.futures_margin_insufficient',
             'available balance does not cover the initial margin and the adverse distance for this order',
             400,
           );
         }
+        try {
+          await this.releaseWhenDone(row.id);
+        } catch {
+          throw err;
+        }
         throw err;
       }
-      await this.deps.sql`
-        UPDATE trade.futures_orders SET status = 'held', updated_at = now() WHERE id = ${row.id} AND status = 'pending'
-      `;
+      const held = IdRow.array().parse(
+        await this.deps.sql`
+          UPDATE trade.futures_orders SET status = 'held', updated_at = now()
+           WHERE id = ${row.id} AND status = 'pending'
+           RETURNING id
+        `,
+      );
+      if (held.length === 0) {
+        await this.releaseWhenDone(row.id);
+        return presentOrder(await this.loadOrder(row.id));
+      }
     }
 
     const current = await this.loadOrder(row.id);
@@ -3047,12 +3082,27 @@ export class MatchedFuturesOrders {
         409,
       );
     }
-    if (!LIVE_OR_UNKNOWN.includes(row.status as (typeof LIVE_OR_UNKNOWN)[number])) {
+    if (row.status === 'pending' || row.status === 'held') {
+      const unsent = IdRow.array().parse(
+        await this.deps.sql`
+          UPDATE trade.futures_orders
+             SET status = 'cancelled', engine_filled_qty = 0, updated_at = now()
+           WHERE id = ${orderId} AND status IN ('pending', 'held')
+           RETURNING id
+        `,
+      );
+      if (unsent.length > 0) {
+        await this.releaseWhenDone(orderId);
+        return presentOrder(await this.loadOrder(orderId));
+      }
+    }
+    const current = row.status === 'pending' || row.status === 'held' ? await this.loadOrder(orderId) : row;
+    if (!LIVE_OR_UNKNOWN.includes(current.status)) {
       await this.releaseWhenDone(orderId);
       return presentOrder(await this.loadOrder(orderId));
     }
     if (!this.deps.matching) refuse('trade.futures_matching_unconfigured', 'the matching engine is not configured', 503);
-    const result = await this.deps.matching.cancel(row.market_id, orderId);
+    const result = await this.deps.matching.cancel(current.market_id, orderId);
     if (result.cancelled) {
       // Without the remainder the release waits for the engine's cancellation event, which carries it.
       await this.markLeftBook(orderId, result.cancellation ? parseAmount(result.cancellation.remainingQty) : null);
@@ -3187,7 +3237,7 @@ export class MatchedFuturesOrders {
    * fills, so a fill still in flight is never left without its margin.
    */
   private async releaseWhenDone(orderId: string): Promise<void> {
-    const order = await this.loadOrder(orderId).catch(() => null);
+    const [order] = OrderRow.array().parse(await this.deps.sql`SELECT * FROM trade.futures_orders WHERE id = ${orderId}`);
     if (!order) return;
     if (!ORDER_TERMINAL.includes(order.status as (typeof ORDER_TERMINAL)[number])) return;
     // Until every fill the engine printed has settled, part of the hold still belongs to a fill on its way. Once it
@@ -3206,6 +3256,9 @@ export class MatchedFuturesOrders {
     const remainder = holdOf(order) - applied - feeCharged;
     if (remainder <= 0n) return;
     if (remainder === parseAmount(order.released_amount)) return;
+    if (applied === 0n && feeCharged === 0n && parseAmount(order.released_amount) === 0n && !(await this.holdBooked(order))) {
+      return;
+    }
     await this.deps.ledger.postRecipe(
       futuresOrderReleaseCall({
         orderId,
