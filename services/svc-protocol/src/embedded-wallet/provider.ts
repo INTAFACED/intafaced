@@ -12,8 +12,7 @@ import {
   type IdentityEmbeddedWalletRoute,
 } from '@intafaced/contracts/identity-embedded-wallet-procedures';
 import { trpcRecordReply, trpcRecordRequest } from '@intafaced/contracts/procedure-trpc';
-import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
-import { s2sRequestHeaders, type ServiceAuthMode } from '@intafaced/contracts/service-auth-http';
+import { s2sRequestHeaders, serviceCallSigner, type ServiceAuthMode } from '@intafaced/contracts/service-auth-http';
 import type { ServiceSigner } from '@intafaced/contracts/service-keys';
 
 /**
@@ -135,31 +134,43 @@ function requireIdentityProvisionSigner(auth: IdentityProvisionAuth | undefined)
   }
   const secret = auth?.internalSecret?.trim() ?? '';
   const hasSecret = secret.length >= MIN_INTERNAL_SECRET_LENGTH;
-  if (auth?.signer) {
+  if (auth?.signer && !hasSecret) {
     const signer = auth.signer;
     return ({ method, url, body, forwarded }) =>
-      s2sRequestHeaders(
-        signer,
-        {
-          audience: 'svc-identity',
-          method,
-          url,
-          body,
-          context: {
-            contentType: 'application/json',
-            principal: forwarded[EDGE_PRINCIPAL_HEADER],
-            principalSignature: forwarded[EDGE_SIGNATURE_HEADER],
-            region: forwarded['x-intafaced-region'],
-          },
+      s2sRequestHeaders(signer, {
+        audience: 'svc-identity',
+        method,
+        url,
+        body,
+        context: {
+          contentType: 'application/json',
+          principal: forwarded[EDGE_PRINCIPAL_HEADER],
+          principalSignature: forwarded[EDGE_SIGNATURE_HEADER],
+          region: forwarded['x-intafaced-region'],
         },
-        { legacySecret: hasSecret ? secret : undefined },
-      );
+      });
   }
   if (!hasSecret)
     throw new Error(
       `PROTOCOL_EMBEDDED_WALLET_PROVIDER=turnkey needs INTERNAL_SERVICE_SECRET (at least ${MIN_INTERNAL_SECRET_LENGTH} characters) or S2S_SIGNING_KEY to sign service-to-service calls to svc-identity. Refusing to boot.`,
     );
-  return ({ body }) => serviceAuthHeadersForBody('svc-protocol', secret, body);
+  const sign = serviceCallSigner({
+    service: 'svc-protocol',
+    audience: 'svc-identity',
+    legacySecret: secret,
+    ...(auth?.signer ? { s2s: { signer: auth.signer, mode: auth.s2sMode ?? 'dual' } } : {}),
+  });
+  return ({ method, url, body, forwarded }) =>
+    sign(body, {
+      method,
+      url,
+      contentType: 'application/json',
+      forwarded: {
+        raw: forwarded[EDGE_PRINCIPAL_HEADER] ?? '',
+        signature: forwarded[EDGE_SIGNATURE_HEADER] ?? '',
+        region: forwarded['x-intafaced-region'] ?? '',
+      },
+    });
 }
 
 /**
