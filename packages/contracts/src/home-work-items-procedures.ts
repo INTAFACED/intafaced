@@ -60,8 +60,25 @@ export const PAY_WORK_ITEMS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
+/**
+ * svc-trade's items: `margin_use`, a linked venue account past the owner's lowest margin-use level. Blank
+ * owner levels refuse `trade.margin_use_levels_unset`.
+ */
+export const TRADE_WORK_ITEMS = defineProcedure({
+  ...base,
+  name: 'trade.workItems.list',
+  service: 'svc-trade',
+  module: 'trade',
+  access: { caller: 'signedIn' },
+  refusals: { 'trade.margin_use_levels_unset': 'SERVICE_UNAVAILABLE' },
+  accept: accept('trade'),
+  samples: [{ verdict: 'accept' }],
+});
+
 /** Each owner's record, by the owner Home names it by. */
-export const WORK_ITEMS_RECORDS = { identity: IDENTITY_WORK_ITEMS, bank: BANK_WORK_ITEMS, pay: PAY_WORK_ITEMS } as const satisfies Record<
-  WorkItemSource,
-  unknown
->;
+export const WORK_ITEMS_RECORDS = {
+  identity: IDENTITY_WORK_ITEMS,
+  bank: BANK_WORK_ITEMS,
+  pay: PAY_WORK_ITEMS,
+  trade: TRADE_WORK_ITEMS,
+} as const satisfies Record<WorkItemSource, unknown>;

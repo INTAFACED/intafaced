@@ -63,9 +63,29 @@ const payout: WorkItem = {
 };
 
 const ready = (...items: WorkItem[]): SourceRead => ({ state: 'ready', items });
-const all = (identity: SourceRead, bank: SourceRead, pay: SourceRead) => ({ identity, bank, pay });
+const all = (identity: SourceRead, bank: SourceRead, pay: SourceRead, trade: SourceRead = ready()) => ({ identity, bank, pay, trade });
+const marginUse: WorkItem = {
+  id: 'margin_use:test-venue-sim:0x1111111111111111111111111111111111111111:-',
+  kind: 'margin_use',
+  source: 'trade',
+  severity: 'warning',
+  titleKey: 'trade.margin_use.high',
+  link: '/trade/positions',
+  ratio: '0.8396',
+};
 
 describe('Home work list (HM-dashboard-03)', () => {
+  it('carries svc-trade’s margin-use warning in the owner’s order, and names trade when it has not answered', () => {
+    const list = workList(
+      config({ workListOrder: ['verification', 'margin_use', 'payout_waiting'] }),
+      all(ready(verify), ready(), ready(payout), ready(marginUse)),
+    );
+    expect(list).toMatchObject({ state: 'ready', items: [verify, marginUse, payout], missing: [] });
+    expect(workList(config(), all(ready(), ready(), ready(), { state: 'failed', code: 'trade.margin_use_levels_unset' }))).toMatchObject({
+      missing: [{ source: 'trade', state: 'failed', code: 'trade.margin_use_levels_unset' }],
+    });
+  });
+
   it('is refused, with its code, while the owner values are blank or unreadable', () => {
     const sources = all(ready(verify), ready(), ready());
     expect(workList(config({ workListCap: null }), sources)).toEqual({ state: 'refused', code: WORK_LIST_CAP_UNSET });

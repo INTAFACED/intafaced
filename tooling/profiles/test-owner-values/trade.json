@@ -26,6 +26,11 @@
       "value": "25",
       "note": "House edge on convert quotes."
     },
+    "TRADE_MARGIN_USE_WARN_LEVELS": {
+      "service": "trade",
+      "value": "80,90",
+      "note": "TEST margin-use levels (percent) at which every linked venue account gets an in-app warning. Not an owner decision."
+    },
     "TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC": {
       "service": "trade",
       "value": "10,30,60,120",

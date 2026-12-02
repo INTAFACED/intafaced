@@ -35,6 +35,11 @@ export const WORK_ITEM_SOURCES = {
   loan_payment_due: 'bank',
   card_frozen: 'bank',
   payout_waiting: 'pay',
+  /**
+   * A linked venue account's margin use is at or past the owner's lowest margin-use level: svc-trade's
+   * margin-use watch, on for every linked account with nothing to turn on, cross and isolated alike.
+   */
+  margin_use: 'trade',
 } as const;
 export type WorkItemKind = keyof typeof WORK_ITEM_SOURCES;
 export type WorkItemSource = (typeof WORK_ITEM_SOURCES)[WorkItemKind];
@@ -47,6 +52,7 @@ export const WORK_ITEM_ROOMS: Record<WorkItemSource, readonly string[]> = {
   identity: ['/verification', '/uc/'],
   bank: ['/bank'],
   pay: ['/pay'],
+  trade: ['/trade'],
 };
 const inRoom = (source: WorkItemSource, link: string): boolean =>
   WORK_ITEM_ROOMS[source].some(

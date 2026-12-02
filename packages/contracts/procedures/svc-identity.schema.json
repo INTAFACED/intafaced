@@ -44013,11 +44013,11 @@
                 },
                 "kind": {
                   "type": "string",
-                  "enum": ["verification", "new_device", "margin_health", "loan_payment_due", "card_frozen", "payout_waiting"]
+                  "enum": ["verification", "new_device", "margin_health", "loan_payment_due", "card_frozen", "payout_waiting", "margin_use"]
                 },
                 "source": {
                   "type": "string",
-                  "enum": ["identity", "bank", "pay"]
+                  "enum": ["identity", "bank", "pay", "trade"]
                 },
                 "severity": {
                   "type": "string",
