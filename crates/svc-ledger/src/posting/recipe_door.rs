@@ -42,7 +42,7 @@
 use service_kit::json::Json;
 use service_kit::money::{
     Amount, MAX_AMOUNT, Rounding, format_amount, is_js_whitespace, mul_ratio, parse_amount,
-    parse_working_amount,
+    parse_unbounded_amount,
 };
 use service_kit::schema::{Outcome as Parsed, Value, js_trim};
 
@@ -707,9 +707,9 @@ fn fee_charge(input: &Json) -> Result<Request, String> {
     };
     let key = format!("fee:{module}:{}", field(input, "chargeId"));
     let (asset_id, amount, meta) = if field(input, "mode") == "token" {
-        // The gross is what the recipe discounts; only the net it posts must fit the column (`parseWorkingAmount`).
-        let gross = parse_working_amount(field(input, "grossTokenAmount"))?;
-        if gross <= Amount::ZERO {
+        // The gross is what the recipe discounts; only the net it posts must fit the column (`parseUnboundedAmount`).
+        let gross = parse_unbounded_amount(field(input, "grossTokenAmount"))?;
+        if !gross.is_positive() {
             return Err("fee amount must be positive".to_owned());
         }
         // The record took a whole number in 0..=9999 (`discountBps`); the recipe's own bounds, as it writes them.
@@ -726,18 +726,17 @@ fn fee_charge(input: &Json) -> Result<Request, String> {
                 sent.compact()
             )
         })?;
-        let net = gross - mul_ratio(gross, bps, 10_000, Rounding::Ceil);
+        // `parseAmount(net)`: the amount posted fits the column.
+        let net = gross
+            .less_bps_ceil(bps)
+            .ok_or_else(|| "Amount does not fit numeric(38,18)".to_owned())?;
         if net <= Amount::ZERO {
             return Err("discounted fee amount must be positive".to_owned());
-        }
-        // `parseAmount(net)`: the amount posted fits the column.
-        if net > MAX_AMOUNT {
-            return Err("Amount does not fit numeric(38,18)".to_owned());
         }
         let meta = vec![
             ("mode".to_owned(), Json::str("token")),
             ("discountBps".to_owned(), sent),
-            ("gross".to_owned(), scaled_text(gross)),
+            ("gross".to_owned(), Json::str(gross.scaled_text())),
         ];
         (field(input, "tokenAssetId"), net, meta)
     } else {

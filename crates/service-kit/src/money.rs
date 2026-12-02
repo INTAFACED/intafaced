@@ -411,24 +411,6 @@ pub fn cmp_times(a: Amount, m: i128, c: Amount, n: i128) -> Ordering {
 /// `parseAmount`: an optionally signed decimal string, at most 18 places, inside `numeric(38,18)`. The error is
 /// `MoneyError`'s message.
 pub fn parse_amount(input: &str) -> Result<Amount, String> {
-    let too_big = || "Amount does not fit numeric(38,18)".to_owned();
-    let value = parse_scaled(input, too_big)?;
-    if value.0.unsigned_abs() > MAX_AMOUNT.0.unsigned_abs() {
-        return Err(too_big());
-    }
-    Ok(value)
-}
-
-/// `parseWorkingAmount`: `parse_amount` for an input a recipe turns into the amount it posts (a token fee's gross before
-/// its discount), bounded only by an i128 (`MAX_WORKING_AMOUNT`, `2n ** 127n - 1n`): the column's limit is the posted
-/// amount's.
-pub fn parse_working_amount(input: &str) -> Result<Amount, String> {
-    let too_big = || "Amount does not fit the ledger's 128-bit arithmetic".to_owned();
-    // A magnitude past `i128::MAX` is refused in either sign, as the TypeScript bounds it.
-    parse_scaled(input, too_big)
-}
-
-fn parse_scaled(input: &str, too_big: impl Fn() -> String + Copy) -> Result<Amount, String> {
     let malformed =
         || format!("Malformed amount \"{input}\" — expected an optionally signed decimal string");
     let t = js_trim(input);
@@ -451,6 +433,7 @@ fn parse_scaled(input: &str, too_big: impl Fn() -> String + Copy) -> Result<Amou
             frac.len()
         ));
     }
+    let too_big = || "Amount does not fit numeric(38,18)".to_owned();
     let whole_value = whole
         .bytes()
         .try_fold(0u128, |n, d| {
@@ -467,7 +450,97 @@ fn parse_scaled(input: &str, too_big: impl Fn() -> String + Copy) -> Result<Amou
         .and_then(|v| v.checked_add(frac_value))
         .ok_or_else(too_big)?;
     let value = i128::try_from(value).map_err(|_| too_big())?;
+    if value > MAX_AMOUNT.0 {
+        return Err(too_big());
+    }
     Ok(Amount(if negative { -value } else { value }))
+}
+
+/// A non-negative amount with no column limit (`parseUnboundedAmount`), for an input a recipe only derives the amount it
+/// posts from: a token fee's gross before its discount. Held in 256 bits; only what it derives must fit the column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnboundedAmount(U256);
+
+impl UnboundedAmount {
+    /// Whether it is above zero.
+    pub fn is_positive(self) -> bool {
+        self.0 != U256(0, 0)
+    }
+
+    /// `self - ceil(self * bps / 10_000)`, exactly (`feeCharge`'s token net: the discount rounds in the payer's favour);
+    /// `None` when that is past `numeric(38,18)`.
+    pub fn less_bps_ceil(self, bps: i128) -> Option<Amount> {
+        let keep = u128::try_from(10_000 - bps).ok()?;
+        // For a whole number g, g - ceil(g * b / 10000) is floor(g * (10000 - b) / 10000).
+        let (net, _) = div_wide(mul_add_small(self.0, keep, 0)?, 10_000);
+        if net.0 != 0 {
+            return None;
+        }
+        i128::try_from(net.1)
+            .ok()
+            .filter(|n| *n <= MAX_AMOUNT.0)
+            .map(Amount)
+    }
+
+    /// The scaled integer as decimal text (`bigint.toString()`).
+    pub fn scaled_text(self) -> String {
+        let mut n = self.0;
+        let mut digits = Vec::new();
+        loop {
+            let (q, r) = div_wide(n, 10);
+            digits.push(b'0' + r as u8);
+            n = q;
+            if n == U256(0, 0) {
+                break;
+            }
+        }
+        digits.reverse();
+        String::from_utf8(digits).unwrap_or_default()
+    }
+}
+
+/// `parseUnboundedAmount` for a non-negative decimal string, at most 18 places. A value past 256 bits is refused with the
+/// column's message: anything a recipe derives from it at a discount of at most 9999 bps is past the column too.
+pub fn parse_unbounded_amount(input: &str) -> Result<UnboundedAmount, String> {
+    let malformed =
+        || format!("Malformed amount \"{input}\" — expected an optionally signed decimal string");
+    let t = js_trim(input);
+    let (whole, frac) = match t.split_once('.') {
+        Some((w, f)) => (w, Some(f)),
+        None => (t, None),
+    };
+    let all_digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    if !all_digits(whole) || frac.is_some_and(|f| !all_digits(f)) {
+        return Err(malformed());
+    }
+    let frac = frac.unwrap_or("");
+    if frac.len() > DECIMALS {
+        return Err(format!(
+            "Amount \"{input}\" has {} decimal places; the ledger carries {DECIMALS}",
+            frac.len()
+        ));
+    }
+    let padded = format!("{frac:0<DECIMALS$}");
+    whole
+        .bytes()
+        .chain(padded.bytes())
+        .try_fold(U256(0, 0), |n, d| {
+            mul_add_small(n, 10, u128::from(d - b'0'))
+        })
+        .map(UnboundedAmount)
+        .ok_or_else(|| "Amount does not fit numeric(38,18)".to_owned())
+}
+
+/// `n * k + add` in 256 bits, `None` past them.
+fn mul_add_small(n: U256, k: u128, add: u128) -> Option<U256> {
+    let U256(carry_lo, lo) = mul_wide(n.1, k);
+    let U256(over, hi) = mul_wide(n.0, k);
+    if over != 0 {
+        return None;
+    }
+    let (lo, carried) = lo.overflowing_add(add);
+    let hi = hi.checked_add(carry_lo)?.checked_add(u128::from(carried))?;
+    Some(U256(hi, lo))
 }
 
 /// `String.prototype.trim`'s whitespace: ECMAScript WhiteSpace and LineTerminator.
@@ -515,32 +588,38 @@ mod tests {
     }
 
     #[test]
-    fn a_working_amount_is_bounded_by_128_bits_and_an_amount_by_the_column() {
-        let past_column = "100000000000000000000";
+    fn an_unbounded_amount_is_past_the_column_and_only_its_net_must_fit() {
+        let gross = |t: &str| parse_unbounded_amount(t).unwrap();
+        // 10^20 at 20% off: 8 * 10^19 posted. 1.8 * 10^20 (past i128) at half off: 9 * 10^19.
         assert_eq!(
-            parse_amount(past_column),
+            gross("100000000000000000000").less_bps_ceil(2_000),
+            Some(Amount::whole(80_000_000_000_000_000_000))
+        );
+        assert_eq!(
+            gross("180000000000000000000").less_bps_ceil(5_000),
+            Some(Amount::whole(90_000_000_000_000_000_000))
+        );
+        assert_eq!(gross("100000000000000000000").less_bps_ceil(0), None);
+        // The largest gross whose net fits at 9999 bps, and one unit more.
+        let top = gross("999999999999999999999999.999999999999999999");
+        assert_eq!(top.less_bps_ceil(9_999), Some(MAX_AMOUNT));
+        assert_eq!(
+            gross("1000000000000000000000000").less_bps_ceil(9_999),
+            None
+        );
+        // The discount rounds up: 100.000000000000000001 at 20% is 80.
+        assert_eq!(
+            gross("100.000000000000000001").less_bps_ceil(2_000),
+            Some(Amount::whole(80))
+        );
+        assert_eq!(gross("3").scaled_text(), "3000000000000000000");
+        assert_eq!(gross("0").scaled_text(), "0");
+        assert!(!gross("0").is_positive());
+        assert_eq!(top.scaled_text(), "9".repeat(42));
+        assert_eq!(
+            parse_unbounded_amount(&"9".repeat(78)),
             Err("Amount does not fit numeric(38,18)".to_owned())
         );
-        assert_eq!(
-            parse_working_amount(past_column),
-            Ok(Amount::from_scaled(
-                100_000_000_000_000_000_000 * SCALE_I128
-            ))
-        );
-        assert_eq!(
-            parse_working_amount("170141183460469231731.687303715884105727"),
-            Ok(Amount::MAX)
-        );
-        let too_big = Err("Amount does not fit the ledger's 128-bit arithmetic".to_owned());
-        assert_eq!(
-            parse_working_amount("170141183460469231731.687303715884105728"),
-            too_big
-        );
-        assert_eq!(
-            parse_working_amount("-170141183460469231731.687303715884105728"),
-            too_big
-        );
-        assert_eq!(parse_working_amount("12.5"), parse_amount("12.5"));
     }
 
     #[test]

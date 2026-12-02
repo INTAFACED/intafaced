@@ -49,21 +49,11 @@ export function parseAmount(input: AmountString | Amount): Amount {
 }
 
 /**
- * The largest magnitude a recipe works on before it posts: what the ledger's arithmetic holds (an i128 in svc-ledger,
- * `crates/service-kit/src/money.rs`), past the column, because only the amount posted must fit the column.
+ * `parseAmount` without the column's limit, for an input a recipe only derives the amount it posts from (a token fee's
+ * gross before its discount): the column's limit is the posted amount's, and the recipe checks that.
  */
-export const MAX_WORKING_AMOUNT: Amount = 2n ** 127n - 1n;
-
-/**
- * `parseAmount` for an input a recipe turns into the amount it posts (a token fee's gross before its discount): the
- * column's limit is the posted amount's, so here the bound is only `MAX_WORKING_AMOUNT`.
- */
-export function parseWorkingAmount(input: AmountString): Amount {
-  const value = parseScaled(input);
-  if (value > MAX_WORKING_AMOUNT || value < -MAX_WORKING_AMOUNT) {
-    throw new MoneyError(`Amount does not fit the ledger's 128-bit arithmetic`);
-  }
-  return value;
+export function parseUnboundedAmount(input: AmountString): Amount {
+  return parseScaled(input);
 }
 
 function parseScaled(input: AmountString): Amount {
