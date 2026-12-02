@@ -91,6 +91,13 @@ export interface FundingLeg {
   amount: Amount;
 }
 
+export interface FundingPlanShortfall {
+  payerPositionId: string;
+  payeePositionId: string;
+  amount: Amount;
+  reason: 'margin_capped';
+}
+
 const SCALE = 10n ** 18n;
 
 /** Notional in quote scaled units: size * entry / SCALE. */
@@ -150,28 +157,31 @@ export function fundingPeriodIdRefusal(periodId: string): string | null {
  * - Legs: for each long, for each short, amount = longPay * shortShare
  *   (so sum of legs from a long = their full pay)
  */
-export function planFundingSettlement(input: FundingPlanInput): FundingLeg[] {
+export function planFundingSettlementWithShortfalls(input: FundingPlanInput): {
+  legs: FundingLeg[];
+  cappedShortfalls: FundingPlanShortfall[];
+} {
   // Zero is a completed period outcome (no transfer). Bound still applies to
   // any non-zero rate — including the absurd `"1000000"` that used to charge
   // 1e6 × notional with no ceiling (C12 / BUILD-STOP D2).
   const rate = parseAmount(input.rate);
-  if (rate === 0n) return [];
+  if (rate === 0n) return { legs: [], cappedShortfalls: [] };
   assertFundingRateWithinBound(input.rate, input.maxAbsRate);
 
   const longs = input.positions.filter((p) => p.side === 'long');
   const shorts = input.positions.filter((p) => p.side === 'short');
-  if (longs.length === 0 || shorts.length === 0) return [];
+  if (longs.length === 0 || shorts.length === 0) return { legs: [], cappedShortfalls: [] };
 
   const longN = longs.map((p) => ({ p, n: notionalQuote(p.size, p.entryPrice) }));
   const shortN = shorts.map((p) => ({ p, n: notionalQuote(p.size, p.entryPrice) }));
   const L = longN.reduce((a, x) => a + x.n, 0n);
   const S = shortN.reduce((a, x) => a + x.n, 0n);
-  if (L <= 0n || S <= 0n) return [];
+  if (L <= 0n || S <= 0n) return { legs: [], cappedShortfalls: [] };
 
   const matchable = L < S ? L : S;
   const rateAbs = rate < 0n ? -rate : rate;
   const total = fundingAmount(matchable, rateAbs);
-  if (total <= 0n) return [];
+  if (total <= 0n) return { legs: [], cappedShortfalls: [] };
 
   // Positive rate: longs pay. Negative: shorts pay (flip sides).
   const payers = rate > 0n ? longN : shortN;
@@ -180,14 +190,31 @@ export function planFundingSettlement(input: FundingPlanInput): FundingLeg[] {
   const payeePool = rate > 0n ? S : L;
 
   const legs: FundingLeg[] = [];
+  const cappedShortfalls: FundingPlanShortfall[] = [];
   for (const { p: payer, n: pn } of payers) {
     const owed = (total * pn) / payerPool;
     if (owed <= 0n) continue;
     const payerShare = payer.margin !== undefined ? (payer.margin <= 0n ? 0n : owed < payer.margin ? owed : payer.margin) : owed;
+    if (payerShare < owed) {
+      let shortRemaining = owed - payerShare;
+      for (const [i, entry] of payees.entries()) {
+        const { p: payee, n: sn } = entry;
+        const isLast = i === payees.length - 1;
+        const shortPiece = isLast ? shortRemaining : ((owed - payerShare) * sn) / payeePool;
+        if (shortPiece <= 0n) continue;
+        shortRemaining -= shortPiece;
+        cappedShortfalls.push({
+          payerPositionId: payer.positionId,
+          payeePositionId: payee.positionId,
+          amount: shortPiece,
+          reason: 'margin_capped',
+        });
+      }
+    }
     if (payerShare <= 0n) continue;
     let remaining = payerShare;
-    for (let i = 0; i < payees.length; i++) {
-      const { p: payee, n: sn } = payees[i]!;
+    for (const [i, entry] of payees.entries()) {
+      const { p: payee, n: sn } = entry;
       const isLast = i === payees.length - 1;
       const piece = isLast ? remaining : (payerShare * sn) / payeePool;
       if (piece <= 0n) continue;
@@ -236,7 +263,11 @@ export function planFundingSettlement(input: FundingPlanInput): FundingLeg[] {
     );
   }
 
-  return legs;
+  return { legs, cappedShortfalls };
+}
+
+export function planFundingSettlement(input: FundingPlanInput): FundingLeg[] {
+  return planFundingSettlementWithShortfalls(input).legs;
 }
 
 /** Human-readable summary for logs / PR bodies. */
