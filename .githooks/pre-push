@@ -15,8 +15,8 @@
 # generated files and dead code (weed project-state#3754).
 #
 # Everything heavier runs on GitHub only: the Doctrine gates (CI's Doctrine gates job, which blocks the merge), the
-# cross-package read scan (the same job), the typecheck (Typecheck & build), the unit tests (Tests) and rust:check (Rust, which runs format, clippy and the
-# unit tests first). Until 22 Nov the hook ran those here too: the box ran a typical push's checks in 7 min 15 s at load
+# cross-package read scan (the same job), the typecheck (Typecheck & build), the unit tests (Tests) and rust:check (Rust, whose parts run format and clippy
+# in `rest` and the tests in every part). Until 22 Nov the hook ran those here too: the box ran a typical push's checks in 7 min 15 s at load
 # 111, most of its CPU spent repeating CI (project-state #3676).
 #
 # Every refusal is named in one run: a check that fails is recorded, the rest still run, and the push is refused at the
