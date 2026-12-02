@@ -1035,12 +1035,19 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       expect(await heldFor(ALICE, 'USDT', taker.id)).toBe('300');
       expect(await avail(ALICE, 'USDT')).toBe('700');
 
-      await trade.cancelOrder(principalFor(ALICE), taker.id);
+      // The cancel waits for the unpaid fill: no terminal release, and the pot stays where the fill can draw it.
+      expect((await trade.cancelOrder(principalFor(ALICE), taker.id)).status).toBe('open');
+      expect(await heldFor(ALICE, 'USDT', taker.id)).toBe('300');
+      expect(postsWithReason('order.hold.released').map((tx) => tx.idempotencyKey)).toEqual([versionKey]);
 
-      // Cancel returns the other 100 and leaves the unsettled 200 for tradeFill.
+      // The fill-booking control pays the fill (200 from the pot), then the order closes and returns the other 100.
       // Sequence 0 must not contain the 100 already posted under the amend version.
+      expect(await trade.sweepUnbookedFills({ minAgeSeconds: 0 })).toMatchObject({ paid: 1, unpaid: [] });
+      if ((await trade.getOrder(principalFor(ALICE, ['trade:read']), taker.id)).status === 'open') {
+        await trade.cancelOrder(principalFor(ALICE), taker.id);
+      }
       expect(await avail(ALICE, 'USDT')).toBe('800');
-      expect(await heldFor(ALICE, 'USDT', taker.id)).toBe('200');
+      expect(await heldFor(ALICE, 'USDT', taker.id)).toBe('0');
       const releases = postsWithReason('order.hold.released');
       expect(releases.map((tx) => tx.idempotencyKey).sort()).toEqual([`order.release:${taker.id}:0`, versionKey].sort());
       const terminal = releases.find((tx) => tx.idempotencyKey === `order.release:${taker.id}:0`);
@@ -1049,7 +1056,7 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       const versioned = releases.find((tx) => tx.idempotencyKey === versionKey);
       const versionedAmount = versioned?.entries.find((entry) => entry.direction === 'credit')?.amount;
       expect(formatAmount(versionedAmount ?? 0n)).toBe('100');
-      expect(postsWithReason('trade.fill')).toHaveLength(0);
+      expect(postsWithReason('trade.fill')).toHaveLength(1);
       expect(ledger.reconcile()).toEqual({ ok: true });
     });
 
@@ -1059,7 +1066,7 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       const maker = await rest(BOB, btcusdt, 'sell', '4', '100', 'bob-retry-key');
       const taker = await rest(ALICE, btcusdt, 'buy', '4', '100', 'alice-retry-key');
 
-      // Unsettled fill of 1 (100 consumed): remainder 300, pot 400.
+      // A fill of 1 (100 consumed), unpaid at first: the cancel waits for it and posts no release.
       const post = ledger.post.bind(ledger);
       ledger.post = async (request) => {
         if (request.reason === 'trade.fill') throw new Error('died before tradeFill');
@@ -1075,23 +1082,46 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
           sequence: 88,
         }),
       ).rejects.toThrow('died before tradeFill');
-
+      ledger.post = post;
       const terminalKey = `order.release:${taker.id}:0`;
+      expect((await trade.cancelOrder(principalFor(ALICE), taker.id)).status).toBe('open');
+      expect(postsWithReason('order.hold.released').filter((tx) => tx.idempotencyKey === terminalKey)).toHaveLength(0);
+      expect(await heldFor(ALICE, 'USDT', taker.id)).toBe('400');
+
+      // The control pays the fill (remainder 300, pot 300) and closes the cancelled order: the close crashes after its
+      // sequence-0 release of 300 committed, and the control names the order.
       ledger.post = async (request) => {
         const posted = await post(request);
         if (request.idempotencyKey === terminalKey) throw new Error('crash after terminal release committed');
         return posted;
       };
-      await expect(trade.cancelOrder(principalFor(ALICE), taker.id)).rejects.toThrow('crash after terminal release committed');
+      expect(await trade.sweepUnbookedFills({ minAgeSeconds: 0 })).toMatchObject({
+        paid: 1,
+        unpaid: [],
+        unclosed: [{ orderId: taker.id, error: 'crash after terminal release committed' }],
+      });
       ledger.post = post;
+      expect((await trade.getOrder(principalFor(ALICE, ['trade:read']), taker.id)).status).toBe('open');
 
-      // Pot is now 100 (the unsettled fill). The retry must reuse the booked key, not re-amount it.
+      // The pot is now 0. The retry submits the booked key with the booked amount again (a no-op at the ledger), never a
+      // fresh amount and never a close that skips its key.
+      const retried: bigint[] = [];
+      ledger.post = async (request) => {
+        if (request.idempotencyKey === terminalKey) {
+          retried.push(request.entries.find((entry) => entry.direction === 'credit')?.amount ?? -1n);
+        }
+        return post(request);
+      };
       await trade.cancelOrder(principalFor(ALICE), taker.id);
+      ledger.post = post;
+      expect(retried).toEqual([amt('300')]);
 
       const order = await trade.getOrder(principalFor(ALICE, ['trade:read']), taker.id);
       expect(order.status).toBe('cancelled');
-      expect(postsWithReason('order.hold.released').filter((tx) => tx.idempotencyKey === terminalKey)).toHaveLength(1);
-      expect(await heldFor(ALICE, 'USDT', taker.id)).toBe('100');
+      const terminal = postsWithReason('order.hold.released').filter((tx) => tx.idempotencyKey === terminalKey);
+      expect(terminal).toHaveLength(1);
+      expect(formatAmount(terminal[0]?.entries.find((entry) => entry.direction === 'credit')?.amount ?? 0n)).toBe('300');
+      expect(await heldFor(ALICE, 'USDT', taker.id)).toBe('0');
       expect(ledger.reconcile()).toEqual({ ok: true });
     });
   });

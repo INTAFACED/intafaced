@@ -47,6 +47,7 @@ import type { AmendOrderInput, PlaceOrderInput, TradeServiceInternal } from '../
 import { replacementClientOrderId, replacementRequestHash } from './internal.js';
 import type { CancelEvidence } from './holds.js';
 import { publicLedgerCode } from '../../ledger-public-code.js';
+import { isCloseWait } from './fill-booking.js';
 
 /**
  * Cancel an open order and return what is left of its hold (§5.2 step 3).
@@ -211,7 +212,7 @@ export async function cancelOrder(svc: TradeServiceInternal, principal: Principa
     try {
       await svc.finalize(orderId, 'cancelled', undefined, evidence);
     } catch (err) {
-      if (err instanceof TradeError && err.code === 'trade.cancel_ahead_of_fill') return (await svc.findOrder(orderId)) as OrderRecord;
+      if (isCloseWait(err)) return (await svc.findOrder(orderId)) as OrderRecord;
       throw err;
     }
 
@@ -934,7 +935,7 @@ export async function massCancelOrders(svc: TradeServiceInternal, principal: Pri
       try {
         await svc.finalize(cancellation.orderId, 'cancelled', undefined, { engineLeftQty: parseAmount(cancellation.remainingQty) });
       } catch (err) {
-        if (!(err instanceof TradeError && err.code === 'trade.cancel_ahead_of_fill')) throw err;
+        if (!isCloseWait(err)) throw err;
       }
       const settled = await svc.findOrder(order.id);
       if (settled && !out.some((o) => o.id === settled.id)) out.push(settled);
