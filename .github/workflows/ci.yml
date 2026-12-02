@@ -411,7 +411,7 @@ jobs:
           path: .turbo/cache
           key: turbo-build-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-build-${{ runner.os }}-
-      - name: 'The test for #${{ needs.changes.outputs.bug }}, on the code before the fix'
+      - name: The test for issue ${{ needs.changes.outputs.bug }} on the code before the fix (rules from main)
         env:
           BASE: ${{ github.event.repository.default_branch }}
           ISSUE: ${{ needs.changes.outputs.bug }}

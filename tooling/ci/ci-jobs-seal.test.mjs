@@ -30,6 +30,7 @@ import {
   rerunStaleGates,
   gateScripts,
   mainRuleScripts,
+  mainRuleSteps,
   ruleChanges,
   rulesTakenAt,
   watchedRules,
@@ -336,6 +337,39 @@ test('project-state#3035: a gate-list change is cleared by re-running a Doctrine
   assert.equal(judgedOnFreshMain(undefined), false);
 });
 
+// project-state#4254: the seal's fetch asked for main's history since 48 hours before the run, and git refuses a shallow
+// fetch that selects no commit ("no commits selected for shallow requests"), so after two quiet days on main every seal
+// threw, nothing could merge, and main stayed quiet. A quiet window is no rule change; any other git failure still throws.
+test('project-state#4254: a main with no commit in the window reads as no rule change, not a seal that can never pass', () => {
+  const r = mainAndSeal([
+    { date: '2026-11-20T10:00:00Z', title: 'base', files: { 'tooling/ci/secret-scan.mjs': 'v1', 'apps/a.ts': '1' } },
+    { date: '2026-11-21T10:00:00Z', title: 'the last change before a quiet week', files: { 'tooling/ci/secret-scan.mjs': 'v2' } },
+  ]);
+  try {
+    assert.deepEqual(ruleChanges({ since: '2026-11-28T10:00:00Z', cwd: r.seal }), []);
+    // A second read in the same job (the seal's next round) fetches again and still passes.
+    assert.deepEqual(ruleChanges({ since: '2026-11-28T10:00:00Z', cwd: r.seal }), []);
+    // The quiet main breaks: its next commit changes a rule and is read, edge and all.
+    const git = (args, env = {}) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@invalid', '-c', 'commit.gpgsign=false', ...args], {
+        cwd: r.main,
+        env: { ...process.env, ...env },
+        stdio: 'ignore',
+      });
+    writeFileSync(join(r.main, 'tooling/ci/secret-scan.mjs'), 'v3');
+    git(['commit', '-qam', 'scan v3'], { GIT_AUTHOR_DATE: '2026-11-29T10:00:00Z', GIT_COMMITTER_DATE: '2026-11-29T10:00:00Z' });
+    assert.deepEqual(
+      ruleChanges({ since: '2026-11-28T10:00:00Z', cwd: r.seal }).map((c) => [c.path, c.title]),
+      [['tooling/ci/secret-scan.mjs', 'scan v3']],
+    );
+    // Planted: any other git failure (main unreachable) still fails closed.
+    rmSync(r.main, { recursive: true, force: true });
+    assert.throws(() => ruleChanges({ since: '2026-11-28T10:00:00Z', cwd: r.seal }), /Command failed: git fetch/);
+  } finally {
+    r.done();
+  }
+});
+
 // #9429 on 21 Nov 2026: CI run 44912458884's Doctrine gates job 136871122503 started at 14:10:05Z; #9422 changed
 // tooling/lint/ in 01354ce8b2 at 14:10:35Z. Seal run 44912453971 attempt 2 failed on that verdict alone at 14:43:28Z and
 // sat red until someone re-ran the job by hand.
@@ -590,6 +624,8 @@ test("the seal watches every gate's script, read from gates.mjs, and the script 
   const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
   const steps = ci.match(/^ +- name: [^\n]*\(rules from main\)$/gm) ?? [];
   assert.equal(mainRuleScripts().length, steps.length, 'one script per "(rules from main)" step, or a new step shape is unwatched');
+  // Each names the job that runs it as the API does, so a change to it is judged against that job's start.
+  for (const s of mainRuleSteps()) assert.match(s.job ?? '', /^[^$'"]+$/, `${s.path}: its job has a plain name`);
   for (const s of ['tooling/ci/test-diff-guard.mjs', 'tooling/ci/journey-baseline-guard.mjs']) assert.ok(rules.atStart.includes(s), s);
   for (const p of [...rules.atStart, ...rules.inTree]) assert.ok(existsSync(new URL(`../../${p}`, import.meta.url)), `${p} is missing`);
   // #9081: the baselines that may only shrink are no rule change.
@@ -653,6 +689,117 @@ test('a gate script main changes after the Doctrine gates ran makes the seal re-
     // The re-run started after the change: the next seal passes, and asks no second re-run.
     const rerun = { ...gatesJob, id: REPLAY.jobId + 1, started_at: '2026-11-29T12:45:00Z' };
     assert.equal(rulesVerdict({ run: ci, jobs: [gatesJob, rerun], changes, rules }).ok, true);
+  } finally {
+    r.done();
+  }
+});
+
+// project-state#4254: ci.yml's Bug test on the base job runs main's copy of tooling/ci/bug-test-base.mjs, fetched when it
+// runs, and the seal did not watch it: main could change how a bug fix's test is judged after the job judged a head, and
+// the head merged on the old judgment. Re-running the Doctrine gates job reads nothing of it, so only re-running the Bug
+// test job clears it.
+test('project-state#4254: main changing the bug test script after the Bug test job ran makes the seal re-run that job', async () => {
+  const r = mainAndSeal([
+    { date: '2026-12-02T08:00:00Z', title: 'base', files: { 'tooling/ci/bug-test-base.mjs': 'v1', 'apps/a.ts': '1' } },
+    { date: '2026-12-02T09:30:00Z', title: 'fix(ci): bug test reads more', files: { 'tooling/ci/bug-test-base.mjs': 'v2' } },
+  ]);
+  try {
+    const ci = run(46900000000, { created_at: '2026-12-02T09:00:00Z' });
+    const gatesJob = {
+      id: 1001,
+      name: 'Doctrine gates',
+      status: 'completed',
+      conclusion: 'success',
+      started_at: '2026-12-02T09:00:05Z',
+      steps: [{ name: FRESH_MAIN_STEP, conclusion: 'success' }],
+    };
+    const bugJob = {
+      id: 1002,
+      name: 'Bug test on the base',
+      status: 'completed',
+      conclusion: 'success',
+      started_at: '2026-12-02T09:01:00Z',
+    };
+    const rules = watchedRules();
+    assert.equal(rules.readBy?.['tooling/ci/bug-test-base.mjs'], 'Bug test on the base', "ci.yml's step runs main's copy");
+    const changes = ruleChanges({ since: rulesTakenAt(ci), rules, cwd: r.seal });
+    assert.deepEqual(
+      changes.map((c) => c.path),
+      ['tooling/ci/bug-test-base.mjs'],
+    );
+    const pass = { ok: true, lines: [] };
+    const verdict = rulesVerdict({ run: ci, jobs: [gatesJob, bugJob], changes, rules });
+    assert.equal(verdict.ok, false);
+    assert.match(verdict.lines[0], /after the Bug test on the base job read main's copy .*--job 1002/);
+    const step = staleRulesRerun({ ci: pass, money: pass, model: pass, rules: verdict });
+    assert.deepEqual(step, { runId: 46900000000, jobId: 1002, name: 'Bug test on the base' });
+    // The seal re-runs that job, waits for it, and passes once it has judged by main's copy.
+    const jobs = [gatesJob, bugJob];
+    const logs = [];
+    const v = await judgeWaitingOnGates({
+      judge: async () => ({ ci: pass, money: pass, model: pass, rules: rulesVerdict({ run: ci, jobs, changes, rules }) }),
+      rerun: async (s) => {
+        const posted = [];
+        const said = await rerunStaleGates({
+          repo: 'o/r',
+          step: s,
+          get: async () => ({ status: 'completed' }),
+          post: async (p) => (posted.push(p), { status: 201 }),
+          sleep: async () => {},
+        });
+        assert.deepEqual(posted, ['/repos/o/r/actions/jobs/1002/rerun']);
+        jobs.push({ ...bugJob, id: 1003, status: 'queued', started_at: null });
+        return said;
+      },
+      wait: async (s) => {
+        const got = await awaitGatesRerun({
+          repo: 'o/r',
+          step: s,
+          get: async () => ({ jobs: [gatesJob, { ...bugJob, id: 1003, started_at: '2026-12-02T09:40:00Z' }] }),
+          sleep: async () => {},
+        });
+        jobs[2] = { ...bugJob, id: 1003, started_at: '2026-12-02T09:40:00Z' };
+        return got;
+      },
+      log: (l) => logs.push(l),
+    });
+    assert.equal(v.rules.ok, true, logs.join('\n'));
+    assert.ok(
+      logs.some((l) => l.startsWith('re-ran Bug test on the base job 1002 ')),
+      logs.join('\n'),
+    );
+    assert.ok(
+      logs.some((l) => l.startsWith('Bug test on the base job 1003 of CI run 46900000000 ended success')),
+      logs.join('\n'),
+    );
+    // Planted: a re-run of the Doctrine gates job alone reads nothing of the script, so it never clears the change.
+    const gatesAgain = { ...gatesJob, id: 1004, started_at: '2026-12-02T09:45:00Z' };
+    assert.equal(rulesVerdict({ run: ci, jobs: [gatesJob, bugJob, gatesAgain], changes, rules }).ok, false);
+    // Both stale: the gates are re-run first, and the Bug test job on the next round.
+    const both = [...changes, { path: 'tooling/lint/', sha: 'a'.repeat(40), date: '2026-12-02T09:20:00Z', title: 'lint' }];
+    assert.deepEqual(
+      staleRulesRerun({
+        ci: pass,
+        money: pass,
+        model: pass,
+        rules: rulesVerdict({ run: ci, jobs: [gatesJob, bugJob], changes: both, rules }),
+      }),
+      {
+        runId: 46900000000,
+        jobId: 1001,
+      },
+    );
+    // No bug to test: the job was skipped, read nothing, and the change is no rule change for this run.
+    const skipped = { ...bugJob, conclusion: 'skipped' };
+    assert.equal(rulesVerdict({ run: ci, jobs: [gatesJob, skipped], changes, rules }).ok, true);
+    // Planted: a run with no job of that name (main renamed it) can't say when it read: it fails, and only a new head clears it.
+    const unnamed = rulesVerdict({ run: ci, jobs: [gatesJob], changes, rules });
+    assert.equal(unnamed.ok, false);
+    assert.equal(unnamed.rerun, null);
+    assert.match(unnamed.lines[0], /has no Bug test on the base job .*merge origin\/main and push/);
+    // The seal before this change did not watch the script: the same main passed.
+    const before = { atStart: rules.atStart.filter((p) => p !== 'tooling/ci/bug-test-base.mjs'), inTree: rules.inTree };
+    assert.deepEqual(ruleChanges({ since: rulesTakenAt(ci), rules: before, cwd: r.seal, fetch: false }), []);
   } finally {
     r.done();
   }
