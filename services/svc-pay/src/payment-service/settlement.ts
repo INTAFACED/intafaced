@@ -21,6 +21,7 @@ import { withMoneySpan } from '../tracing.js';
 import { affiliateLegAfterPaySettlement, type AffiliatePayFeeLeg } from '../affiliate-accrue.js';
 import { fireAffiliatePayout } from '../affiliate-payout.js';
 import type { MerchantRecord, PayServiceInternal, SettlementRecord, SettlementRow, SettlementStatus } from '../payment-service.js';
+import { hasBookedClearingChargeback } from './chargebacks.js';
 import { fundsHeldOf, heldClearingOf } from './funds.js';
 import { PayError, appendEvent, lockPayment, publishedDefaultFeeBps, toSettlement, totalsFor, windowBounds } from './internal.js';
 import { moveSettlement } from './settlement-status.js';
@@ -213,10 +214,11 @@ export async function postPendingSettlement(
         // `funds.available` is on every payment still in it; the re-run after that posts once, on the same key.
         let waitingOnRail = false;
         for (const { payment_id } of included) {
+          await tx`SELECT pg_advisory_xact_lock(hashtext(${`pay.payment.clearing:${payment_id}`}))`;
           const locked = await lockPayment(tx, payment_id);
           // A dispute opened after the freeze took this payment's clearing back through the opening post, so its
           // captured amount no longer sits in the pool. Counting it would post other payments' money to the merchant.
-          if (locked.status === 'disputed') continue;
+          if (locked.status === 'disputed' || (await hasBookedClearingChargeback(svc, tx, payment_id))) continue;
           const totals = await totalsFor(tx, payment_id);
           const net = totals.captured - totals.refunded;
           if (net <= 0n) continue;
@@ -535,7 +537,6 @@ export async function prepareSettlement(
               WHERE sb.payment_id = p.id AND sb.event = 'created' AND sb.payload->>'sandbox' = 'true'
            )
          ORDER BY p.id
-         FOR UPDATE OF p
       `;
 
       let gross = 0n;
@@ -546,6 +547,9 @@ export async function prepareSettlement(
       let heldGross = 0n;
       const held: string[] = [];
       for (const { id: paymentId } of candidateIds) {
+        await tx`SELECT pg_advisory_xact_lock(hashtext(${`pay.payment.clearing:${paymentId}`}))`;
+        const locked = await lockPayment(tx, paymentId);
+        if (locked.status !== 'captured') continue;
         // Skip payments with an open refund.posted — their clearing is already
         // leaving (or about to leave). Including them freezes a gross the
         // pool no longer holds.
@@ -562,6 +566,7 @@ export async function prepareSettlement(
            LIMIT 1
         `;
         if (openRefund.length > 0) continue;
+        if (await hasBookedClearingChargeback(svc, tx, paymentId)) continue;
 
         const totals = await totalsFor(tx, paymentId);
         const net = totals.captured - totals.refunded;
