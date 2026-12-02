@@ -132,7 +132,7 @@ describe('the gate over svc-protocol', () => {
       service: 'svc-trade',
       rejected: null,
     });
-    expect(calls[0]!.headers['x-intafaced-principal']).toBeUndefined();
+    expect(Object.keys(calls[0]!.headers).filter((h) => h.toLowerCase().startsWith('x-intafaced-principal'))).toEqual([]);
     expect(JSON.parse(calls[0]!.body)).toEqual({ userId: USER, address: ADDRESS, actionKey: 'order:1' });
   });
 
