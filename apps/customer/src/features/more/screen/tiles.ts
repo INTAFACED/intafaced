@@ -1,10 +1,13 @@
 import {
   ArrowLeftRight,
+  ArrowUpFromLine,
   BadgeCheck,
   BookOpen,
   Bell,
   Bot,
   Building2,
+  CalendarClock,
+  ChartNoAxesColumn,
   CircleHelp,
   ClipboardList,
   Coins,
@@ -21,6 +24,7 @@ import {
   Network,
   OctagonAlert,
   Pickaxe,
+  Repeat2,
   Rocket,
   ShieldCheck,
   SlidersHorizontal,
@@ -29,10 +33,12 @@ import {
   TrendingUp,
   User,
   Users,
+  Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import { isHiddenPath } from '../../../app/feature-registry';
-import { rooms, type Door, type Room } from '../../../app/navigation';
+import { defaultDeskPair, rooms, type Door, type Room } from '../../../app/navigation';
+import { bankPath } from '../../../app/rooms/money';
 import { roomStandingBlockers, type Slug as ProtocolSlug } from '../../protocol';
 import type { moreCopy } from './copy';
 
@@ -63,6 +69,26 @@ export interface Tile {
  * is not used here: it shows "Sign in" even to someone who is signed in.
  */
 export const TILES: readonly Tile[] = [
+  { id: 'markets', href: '/trade', icon: ChartNoAxesColumn, title: 'Markets tile', line: 'Markets line', section: 'Your trading' },
+  {
+    id: 'spot',
+    href: `/trade/spot/${defaultDeskPair}`,
+    icon: TrendingUp,
+    title: 'Spot tile',
+    line: 'Spot line',
+    section: 'Your trading',
+  },
+  { id: 'buy', href: '/trade/buy', icon: ArrowUpFromLine, title: 'Buy tile', line: 'Buy line', section: 'Your trading' },
+  { id: 'convert', href: '/trade/convert', icon: Repeat2, title: 'Convert tile', line: 'Convert line', section: 'Your trading' },
+  { id: 'futures', href: '/trade/futures', icon: CalendarClock, title: 'Futures tile', line: 'Futures line', section: 'Your trading' },
+  {
+    id: 'trading-account',
+    href: '/trade/account',
+    icon: Wallet,
+    title: 'Trading account tile',
+    line: 'Trading account line',
+    section: 'Your trading',
+  },
   { id: 'activity', href: '/money/activity', icon: History, title: 'Activity tile', line: 'Activity line', section: 'Your trading' },
   { id: 'pnl', href: '/money/pnl', icon: TrendingUp, title: 'Pnl tile', line: 'Pnl line', section: 'Your trading' },
   { id: 'orders', href: '/trade/orders', icon: ClipboardList, title: 'Orders tile', line: 'Orders line', section: 'Your trading' },
@@ -86,6 +112,7 @@ export const TILES: readonly Tile[] = [
   { id: 'token', href: '/token', icon: Coins, title: 'Token tile', line: 'Token line', section: 'Markets and assets' },
   { id: 'mining', href: '/mining', icon: Pickaxe, title: 'Mining tile', line: 'Mining line', section: 'Markets and assets' },
   { id: 'bank', href: '/bank', icon: Landmark, title: 'Bank tile', line: 'Bank line', section: 'Money and pay' },
+  { id: 'spaces', href: bankPath('spaces'), icon: Wallet, title: 'Spaces tile', line: 'Spaces line', section: 'Money and pay' },
   { id: 'merchant', href: '/pay/merchant', icon: Building2, title: 'Merchant tile', line: 'Merchant line', section: 'Money and pay' },
   { id: 'p2p', href: '/p2p', icon: Users, title: 'P2P tile', line: 'P2P line', section: 'Money and pay' },
   { id: 'promotions', href: '/uc/promotion', icon: Gift, title: 'Promotions tile', line: 'Promotions line', section: 'Rewards' },

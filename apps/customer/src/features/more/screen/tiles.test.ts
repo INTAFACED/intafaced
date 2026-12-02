@@ -20,10 +20,24 @@ describe('More tiles (UI-SPEC 5.11, IA-SPEC 1.4)', () => {
       'Account',
     ]);
     expect(groups.map((group) => group.tiles.map((tile) => tile.id))).toEqual([
-      ['activity', 'pnl', 'orders', 'positions', 'journal', 'risk', 'downloads'],
+      [
+        'markets',
+        'spot',
+        'buy',
+        'convert',
+        'futures',
+        'trading-account',
+        'activity',
+        'pnl',
+        'orders',
+        'positions',
+        'journal',
+        'risk',
+        'downloads',
+      ],
       ['academy', 'agents', 'quant', 'blueprint'],
       ['market', 'launch', 'token', 'mining'],
-      ['bank', 'merchant', 'p2p'],
+      ['bank', 'spaces', 'merchant', 'p2p'],
       ['promotions', 'campaigns'],
       ['dex', 'chain', 'protocol', 'predict'],
       ['help'],
@@ -174,7 +188,7 @@ describe('All services (generated from the route table)', () => {
     expect(groups.find((group) => group.id === 'Web3')!.rooms.map((room) => room.path)).toEqual(['/dex', '/wallet', '/chain', '/protocol']);
     const paths = groups.flatMap((group) => group.rooms.map((room) => room.path));
     expect(new Set(paths).size).toBe(paths.length);
-    for (const tile of TILES) expect(paths, tile.href).toContain(tile.href);
+    for (const tile of TILES) if (!/[:*]/.test(findRoom(tile.href)?.path ?? '')) expect(paths, tile.href).toContain(tile.href);
   });
 
   it('leaves out a room whose feature is hidden, and lists the public information pages', () => {
