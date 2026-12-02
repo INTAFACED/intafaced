@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   barMisses,
   bookKeeper,
+  busyCores,
   clientFrame,
   latencySummary,
   loopbackFor,
@@ -218,4 +219,12 @@ console.log('desk-bench: bar and profile summary ok');
   );
   assert.equal(recordsCodeReach(['/usr/bin/node', '--import', '/r/tooling/scripts/service-reach.mjs', 'x.js', ''].join('\0')), true);
   assert.equal(recordsCodeReach(['/usr/bin/node', '/r/services/svc-trade/dist/index.js', ''].join('\0')), false);
+}
+
+// The machine's busy cores over a load: user..steal ticks less idle and iowait, per second of wall time (100 ticks a second).
+{
+  const before = 'cpu  100 0 100 1000 0 0 0 0 0 0';
+  const after = 'cpu  400 0 200 1200 100 0 0 0 0 0';
+  // 400 busy ticks (300 user, 100 system) over 2 s is 2 cores; 300 idle and iowait ticks are not counted.
+  assert.equal(busyCores(before, after, 2000), 2);
 }

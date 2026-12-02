@@ -29,7 +29,8 @@
  * our ledger (the beta's custody switch is off: the venue holds the funds) and nothing leaves this machine.
  *
  * Linux only (it reads /proc), as CI's runners and the beta's box are. Exit 0 with its report; 1 when the stack is not
- * there or not the TEST stack; 2 usage; 3 when `--bar` is given and the 10x load misses #12338's bar (barMisses).
+ * there or not the TEST stack; 2 usage; 3 when `--bar` is given and the 10x load misses #12338's bar
+ * (barMisses; the report names the verdict either way).
  * `--profile <file>` keeps svc-trade's CPU profile under the 10x load (a .cpuprofile, opened in Chrome's DevTools) and puts
  * its self time, by place and by function, in the report.
  */
@@ -38,6 +39,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -218,6 +220,15 @@ export function recordsCodeReach(cmdline) {
   return cmdline.split('\0').some((arg) => arg.endsWith('/service-reach.mjs'));
 }
 
+/** The machine's busy CPU between two reads of /proc/stat's first line, in cores: everything but idle and iowait. */
+export function busyCores(before, after, wallMs) {
+  const ticks = (line) => line.trim().split(/\s+/).slice(1).map(Number);
+  const [a, b] = [ticks(before), ticks(after)];
+  const total = b.slice(0, 8).reduce((x, y) => x + y, 0) - a.slice(0, 8).reduce((x, y) => x + y, 0);
+  const idle = b[3] + b[4] - (a[3] + a[4]);
+  return Math.round((((total - idle) * 1000) / CLK_TCK / wallMs) * 100) / 100;
+}
+
 /** Where a profiled function lives, as a bucket: the repo's own file, a package, Node itself or V8's own work. */
 export function placeOf(url, root = ROOT) {
   if (!url) return 'V8 / native';
@@ -290,6 +301,16 @@ export function markdown(report) {
   const procs = report.orders[0] ? Object.keys(report.orders[0].cpuPerCycleMs) : [];
   lines.push(`| load | ${procs.join(' | ')} |`, `|---|${procs.map(() => '---|').join('')}`);
   for (const o of report.orders) lines.push(`| ${o.load} | ${procs.map((p) => o.cpuPerCycleMs[p] ?? '-').join(' | ')} |`);
+  lines.push(
+    '',
+    "**The machine under each order load** (cores busy on the whole machine, the bench's own signing and calls among them)",
+    '',
+    '| load | cores | busy cores | the bench itself |',
+    '|---|---|---|---|',
+    ...report.orders.map(
+      (o) => `| ${o.load} | ${o.machine?.cores ?? '-'} | ${o.machine?.busyCores ?? '-'} | ${o.machine?.benchCores ?? '-'} |`,
+    ),
+  );
   lines.push('', '**Live data** (svc-ws public book stream, BTC-PERP; delay from the venue move to the frame showing it, ms)', '');
   lines.push('| subscribers | connected | moves | msgs/s (all) | delay p50 | delay p99 | delay max | ws CPU % | trade CPU % |');
   lines.push('|---|---|---|---|---|---|---|---|---|');
@@ -406,13 +427,21 @@ async function watched(rootPids, fn) {
     for (const [k, v] of Object.entries(sample(rootPids))) peak[k] = Math.max(peak[k] ?? 0, v.rssKiB);
   }, 500);
   const t0 = performance.now();
+  const statBefore = fs.readFileSync('/proc/stat', 'utf8').split('\n')[0];
+  const benchBefore = process.cpuUsage();
   try {
     const result = await fn();
     const wallMs = performance.now() - t0;
     const last = sample(rootPids);
     for (const [k, v] of Object.entries(last)) peak[k] = Math.max(peak[k] ?? 0, v.rssKiB);
     const cpuMs = Object.fromEntries(Object.keys(first).map((k) => [k, ((last[k].cpuTicks - first[k].cpuTicks) * 1000) / CLK_TCK]));
-    return { result, peakMiB: Object.fromEntries(Object.entries(peak).map(([k, v]) => [k, Math.round(v / 1024)])), cpuMs, wallMs };
+    const bench = process.cpuUsage(benchBefore);
+    const machine = {
+      cores: os.availableParallelism(),
+      busyCores: busyCores(statBefore, fs.readFileSync('/proc/stat', 'utf8').split('\n')[0], wallMs),
+      benchCores: Math.round(((bench.user + bench.system) / 1000 / wallMs) * 100) / 100,
+    };
+    return { result, peakMiB: Object.fromEntries(Object.entries(peak).map(([k, v]) => [k, Math.round(v / 1024)])), cpuMs, wallMs, machine };
   } finally {
     clearInterval(timer);
   }
@@ -923,6 +952,7 @@ async function main(opts) {
       testers: n,
       ...w.result,
       cpuPerCycleMs: Object.fromEntries(Object.entries(w.cpuMs).map(([k, ms]) => [k, Math.round((ms / cyclesOk) * 10) / 10])),
+      machine: w.machine,
     });
     for (const s of MEMORY_OF) if (rootPids[s]) memory[`svc-${s}`][`orders ${load}`] = w.peakMiB[s];
     say(`orders ${load}: ${JSON.stringify(orders.at(-1))}`);
@@ -964,12 +994,10 @@ async function main(opts) {
     memory,
     profile,
     liveProfile,
-    bar: opts.bar
-      ? barMisses(
-          orders.find((o) => o.load === '10x'),
-          opts,
-        )
-      : null,
+    bar: barMisses(
+      orders.find((o) => o.load === '10x'),
+      opts,
+    ),
     notes,
   };
   const md = markdown(report);
@@ -981,11 +1009,8 @@ async function main(opts) {
   if (opts.md) fs.appendFileSync(opts.md, `${md}\n`);
   for (const t of testers) t.agent.destroy();
   venueAgent.destroy();
-  if (report.bar?.length) {
-    console.error(`desk-bench ${opts.label}: the 10x bar is missed: ${report.bar.join('; ')}`);
-    return 3;
-  }
-  return 0;
+  if (report.bar.length) console.error(`desk-bench ${opts.label}: the 10x bar is missed: ${report.bar.join('; ')}`);
+  return opts.bar && report.bar.length ? 3 : 0;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
