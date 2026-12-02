@@ -547,6 +547,15 @@ export function startFuturesJobs(deps: FuturesJobsDeps): FuturesJobsHandle {
             new Error(`trade.funding_shortfall: period=${result.periodId ?? 'unknown'} count=${result.shortfalls.length} legs=${detail}`),
           );
         }
+        if (result?.unrecoverablePeriods && result.unrecoverablePeriods.length > 0) {
+          const detail = result.unrecoverablePeriods
+            .map((p) => `${p.periodId}(${p.reason};members=${p.memberPositionIds.join('|')})`)
+            .join(',');
+          reportError(
+            `futures.funding.${marketId}`,
+            new Error(`trade.funding_unrecoverable_period: count=${result.unrecoverablePeriods.length} periods=${detail}`),
+          );
+        }
       });
     }
   }

@@ -1186,6 +1186,14 @@ describe('futures funding shortfall and closing reduce-fill race (#12405)', () =
     );
 
     expect(result.status).toBe('skipped');
+    expect(result.unrecoverablePeriods).toEqual([
+      {
+        periodId: legacyPeriod,
+        marketId: MARKET,
+        reason: 'missing_member_snapshots',
+        memberPositionIds: [posA],
+      },
+    ]);
     expect(await sqlFundingPeriodStore(sql).isSettled(legacyPeriod)).toBe(true);
     // Position is no longer held by the legacy unsettled row and closes cleanly.
     const closed = await buildPositionService().close(ALICE, posA);

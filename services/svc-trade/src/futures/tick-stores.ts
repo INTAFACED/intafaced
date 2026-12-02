@@ -364,7 +364,7 @@ export function sqlFundingPeriodStore(sql: Sql): FundingPeriodStore {
           rate: row.rate,
           frozenAt: row.frozen_at,
           lastAttemptAt: row.last_attempt_at,
-          ...(unrecoverable ? { unrecoverable: true } : {}),
+          ...(unrecoverable ? { unrecoverable: true, unrecoverableMemberIds: row.member_position_ids } : {}),
         };
       });
     },

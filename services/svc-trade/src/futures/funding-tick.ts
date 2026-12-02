@@ -105,6 +105,15 @@ export interface FundingShortfallRecord {
   readonly amount: string;
 }
 
+export type UnrecoverableFundingReason = 'missing_member_snapshots' | 'missing_rate';
+
+export interface UnrecoverableFundingPeriod {
+  readonly periodId: string;
+  readonly marketId: string;
+  readonly reason: UnrecoverableFundingReason;
+  readonly memberPositionIds: readonly string[];
+}
+
 export interface UnsettledFundingPeriod {
   readonly periodId: string;
   readonly marketId: string;
@@ -114,6 +123,8 @@ export interface UnsettledFundingPeriod {
   readonly lastAttemptAt: Date | null;
   /** True for a pre-0020 ids-only row that has no snapshots and cannot be re-planned safely. */
   readonly unrecoverable?: boolean;
+  /** Position ids stored on an unrecoverable pre-0020 membership row, surfaced for operator alerting. */
+  readonly unrecoverableMemberIds?: readonly string[];
 }
 
 export interface FundingPeriodStore {
@@ -235,6 +246,8 @@ export type FundingTickResult =
       periodId?: string;
       /** Shortfalls durably recorded during this tick (including recovered periods). Absent when none. */
       shortfalls?: readonly FundingShortfallRecord[];
+      /** Unrecoverable frozen periods settled as zero to unwedge the market, surfaced for operator alerting. */
+      unrecoverablePeriods?: readonly UnrecoverableFundingPeriod[];
     }
   | {
       status: 'settled';
@@ -247,6 +260,8 @@ export type FundingTickResult =
       refusedLegs?: readonly FundingRefusedLeg[];
       /** All durably recorded shortfalls (margin-capped and ledger-refused) from this tick. Absent when none. */
       shortfalls?: readonly FundingShortfallRecord[];
+      /** Unrecoverable frozen periods settled as zero to unwedge the market, surfaced for operator alerting. */
+      unrecoverablePeriods?: readonly UnrecoverableFundingPeriod[];
     };
 
 /**
@@ -260,10 +275,31 @@ export async function runFundingTick(deps: FundingTickDeps, marketId: string): P
   const validQuote = quote && quote.marketId === marketId ? quote : null;
 
   const recoveredShortfalls: FundingShortfallRecord[] = [];
+  const recoveredUnrecoverable: UnrecoverableFundingPeriod[] = [];
   const unsettled = (await deps.periods.listUnsettledForMarket?.(marketId)) ?? [];
   for (const item of unsettled) {
     if (validQuote && item.periodId === validQuote.periodId) continue;
-    if (item.unrecoverable || item.members.length === 0 || item.rate === null) {
+    if (item.unrecoverable) {
+      recoveredUnrecoverable.push({
+        periodId: item.periodId,
+        marketId: item.marketId,
+        reason: 'missing_member_snapshots',
+        memberPositionIds: item.unrecoverableMemberIds ?? [],
+      });
+      await deps.periods.markSettled(item.periodId, { legCount: 0, totalPosted: 0 });
+      continue;
+    }
+    if (item.members.length === 0) {
+      await deps.periods.markSettled(item.periodId, { legCount: 0, totalPosted: 0 });
+      continue;
+    }
+    if (item.rate === null) {
+      recoveredUnrecoverable.push({
+        periodId: item.periodId,
+        marketId: item.marketId,
+        reason: 'missing_rate',
+        memberPositionIds: item.members.map((m) => m.positionId),
+      });
       await deps.periods.markSettled(item.periodId, { legCount: 0, totalPosted: 0 });
       continue;
     }
@@ -278,8 +314,13 @@ export async function runFundingTick(deps: FundingTickDeps, marketId: string): P
   }
 
   const withRecovered = <T extends FundingTickResult>(res: T): T => {
-    const combined = [...recoveredShortfalls, ...(res.shortfalls ?? [])];
-    return combined.length > 0 ? { ...res, shortfalls: combined } : res;
+    const combinedShortfalls = [...recoveredShortfalls, ...(res.shortfalls ?? [])];
+    const combinedUnrecoverable = [...recoveredUnrecoverable, ...(res.unrecoverablePeriods ?? [])];
+    return {
+      ...res,
+      ...(combinedShortfalls.length > 0 ? { shortfalls: combinedShortfalls } : {}),
+      ...(combinedUnrecoverable.length > 0 ? { unrecoverablePeriods: combinedUnrecoverable } : {}),
+    };
   };
 
   if (!validQuote) {
@@ -294,6 +335,12 @@ export async function runFundingTick(deps: FundingTickDeps, marketId: string): P
 
   const alreadyFrozen = unsettled.find((u) => u.periodId === validQuote.periodId);
   if (alreadyFrozen?.unrecoverable) {
+    recoveredUnrecoverable.push({
+      periodId: validQuote.periodId,
+      marketId: alreadyFrozen.marketId,
+      reason: 'missing_member_snapshots',
+      memberPositionIds: alreadyFrozen.unrecoverableMemberIds ?? [],
+    });
     await deps.periods.markSettled(validQuote.periodId, { legCount: 0, totalPosted: 0 });
     return withRecovered({ status: 'skipped', reason: 'no_legs', periodId: validQuote.periodId });
   }

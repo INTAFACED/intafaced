@@ -263,8 +263,37 @@ describe('the dated settlement job', () => {
       { fundingMarketIds: ['m1'] },
     );
     expect(errors).toHaveLength(1);
-    expect(errors[0]!.name).toBe('futures.funding.m1');
-    expect(errors[0]!.message).toContain('trade.funding_shortfall');
-    expect(errors[0]!.message).toContain('pB->pD:3(ledger_insufficient_funds)');
+    expect(errors[0]?.name).toBe('futures.funding.m1');
+    expect(errors[0]?.message).toContain('trade.funding_shortfall');
+    expect(errors[0]?.message).toContain('pB->pD:3(ledger_insufficient_funds)');
+  });
+
+  it('reports unrecoverable funding periods through onError instead of silently writing them off', async () => {
+    const errors: Array<{ name: string; message: string }> = [];
+    runs.fundingResult = {
+      status: 'skipped',
+      reason: 'no_rate',
+      periodId: 'm1:no_rate:2026-12-02T00:00:00.000Z',
+      unrecoverablePeriods: [
+        {
+          periodId: 'm1:2026-01-01T00:00:00.000Z',
+          marketId: 'm1',
+          reason: 'missing_member_snapshots',
+          memberPositionIds: ['pos-legacy-1'],
+        },
+      ],
+    };
+    await driveAll(
+      {
+        onError: (name: string, err: unknown) => {
+          errors.push({ name, message: err instanceof Error ? err.message : String(err) });
+        },
+      },
+      { fundingMarketIds: ['m1'] },
+    );
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.name).toBe('futures.funding.m1');
+    expect(errors[0]?.message).toContain('trade.funding_unrecoverable_period');
+    expect(errors[0]?.message).toContain('m1:2026-01-01T00:00:00.000Z(missing_member_snapshots;members=pos-legacy-1)');
   });
 });
