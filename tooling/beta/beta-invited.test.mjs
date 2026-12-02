@@ -13,13 +13,13 @@ import {
   TOKEN_RE,
   grantRef,
   invitedOwner,
-  keepGrantAtPartner,
   markChanged,
   planPartner,
   planPass,
   readInvited,
   recordInvited,
 } from './beta-invited.mjs';
+import * as invited from './beta-invited.mjs';
 
 const alice = viewerToken('alice@gmail.com');
 const bob = viewerToken('bob@gmail.com');
@@ -138,6 +138,10 @@ test("a granted account's TEST funds are kept at the TEST partner on every pass,
 });
 
 test("the beta's grant lands through the stack's own TEST partner door, never a person's session (#12422)", async () => {
+  // Before #12422 the grant went through the person's own session (`testPartner.fund` at the edge), which a tester can
+  // call too; the stack's own door is the only way that leaves them unable to add to it.
+  assert.equal(typeof invited.keepGrantAtPartner, 'function', "the grant is paid through the stack's own TEST partner door");
+  const { keepGrantAtPartner } = invited;
   const user = '11111111-1111-4111-8111-111111111111';
   const calls = [];
   const door = (answers) => async (route, body) => {
