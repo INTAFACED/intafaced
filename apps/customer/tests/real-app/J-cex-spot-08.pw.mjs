@@ -356,7 +356,7 @@ test(`${J} #1 places a stop-limit with a trigger and a limit: the trigger is sto
     expect(await answer.json()).toMatchObject({ restsOn: 'venue' });
     // The person's own order: their wallet signs it once, after the review sheet (it opens once svc-trade has prepared
     // the order), and the venue takes it.
-    await expect(page.getByRole('dialog', { name: 'Check before you sign' })).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByRole('dialog', { name: 'Check before you sign', exact: true })).toBeVisible({ timeout: 45_000 });
     await continueInWallet(page);
     await expect(panel(page).getByTestId('spot-conditional-outcome')).toHaveText('Rests on the venue as its trigger order.', {
       timeout: 15_000,
