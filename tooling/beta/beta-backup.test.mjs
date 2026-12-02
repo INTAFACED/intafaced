@@ -192,3 +192,16 @@ test("the off-box settings are read from the box's own file, and a missing file 
   fs.writeFileSync(file, '# the store\nRESTIC_REPOSITORY=s3:https://s3.example.com/b\nRESTIC_PASSWORD_FILE="/home/x/.pw"\nnot a line\n');
   assert.deepEqual(readBackupEnv(file), { RESTIC_REPOSITORY: 's3:https://s3.example.com/b', RESTIC_PASSWORD_FILE: '/home/x/.pw' });
 });
+
+test('a state file the supervisor writes while it is being copied never fails the night: the checksum is of the copy', (t) => {
+  const w = world();
+  const copy = fs.copyFileSync;
+  t.mock.method(fs, 'copyFileSync', (from, to, ...rest) => {
+    copy(from, to, ...rest);
+    // The invited pass records a new viewer the moment after the copy.
+    if (path.basename(from) === 'invited.json')
+      fs.writeFileSync(from, JSON.stringify({ tokens: { 'a-b-c': { at: 1 }, 'd-e-f': { at: 2 } } }));
+  });
+  const r = runBackup({ root: w.root, state: w.state, now: NIGHT, env: w.env, exec: w.exec, scratch: w.scratch });
+  assert.equal(r.ok, true, r.error);
+});
