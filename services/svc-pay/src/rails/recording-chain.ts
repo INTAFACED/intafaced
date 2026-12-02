@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { isExplicitDevOrTest } from '@intafaced/config';
-import type { ChainSendLookup, ChainSendRequest, ConfirmedTransfer, CryptoChainPort, SendDepth } from './chain-port.js';
+import type { ChainSendLookup, ChainSendPeek, ChainSendRequest, ConfirmedTransfer, CryptoChainPort, SendDepth } from './chain-port.js';
 import { railRecorder, type RailRecorder } from './test-rail-records.js';
 
 /**
@@ -85,6 +85,15 @@ export class RecordingChain implements CryptoChainPort {
     }
     // Recorded as gone out, but the chain restarted and forgot it: not "not sent", or the hold would be reversed.
     if (found.state === 'not_sent' && (await this.records.has(recordKey(idempotencyKey)))) return { state: 'unknown' };
+    return found;
+  }
+
+  async peekSend(idempotencyKey: string): Promise<ChainSendPeek> {
+    const found = await this.inner.peekSend(idempotencyKey);
+    if (found.state === 'sent' && found.assetId !== null && found.amount !== null) {
+      await this.records.record(sentMovement(idempotencyKey, found.assetId, found.amount));
+    }
+    if (found.state === 'none' && (await this.records.has(recordKey(idempotencyKey)))) return { state: 'unknown' };
     return found;
   }
 }
