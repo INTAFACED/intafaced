@@ -628,6 +628,25 @@ const script = resolve(here, 'local-test-stack.mjs');
   console.log('local-test-stack: LOCAL_STACK_WS_MAX_CONNECTIONS raises only the ws ceilings, and refuses a bad value');
 }
 
+// LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS raises only the per-address cap, for the hosted beta's room of testers (#12400).
+{
+  const { localTestServiceEnvs } = await import('./local-test-stack.mjs');
+  const { loadProfile } = await import('./owner-settings.mjs');
+  const { wsPerIpCeiling } = await import('./local-stack-services/ws.mjs');
+  const profile = loadProfile().values;
+  process.env.LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS = '1000';
+  try {
+    const raised = localTestServiceEnvs().find((service) => service.name === 'ws');
+    assert.equal(raised.env.WS_PER_IP_MAX_CONNECTIONS, '1000');
+    assert.equal(raised.env.WS_PER_IP_STORMS_BEFORE_BAN, profile.WS_PER_IP_STORMS_BEFORE_BAN.value);
+    assert.equal(raised.env.WS_MAX_CONNECTIONS, profile.WS_MAX_CONNECTIONS.value);
+  } finally {
+    delete process.env.LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS;
+  }
+  for (const bad of ['0', '-1', '1.5', '10001', 'lots']) assert.throws(() => wsPerIpCeiling(bad), /LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS/);
+  console.log('local-test-stack: LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS raises only the per-address cap, and refuses a bad value');
+}
+
 // The token process carries the TEST proposer rule and proposal limit from the token profile, verbatim, so a governance
 // journey meets the rule instead of the unset refusal.
 {

@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import * as host from './beta-host.mjs';
 import {
   ANVIL_IMAGE,
   BETA_CUSTODY,
@@ -702,7 +703,7 @@ test('recordLimits keeps the outside limits in status.json and says a new warnin
   const limits = await recordLimits(paths, deps);
   assert.deepEqual(
     limits.map((l) => l.name),
-    ['wallet-provider', 'funder', 'venue-weight', 'login-seats'],
+    ['wallet-provider', 'funder', 'venue-weight', 'login-seats', 'backup'],
   );
   const s = JSON.parse(fs.readFileSync(paths.status, 'utf8'));
   assert.equal(s.state, 'up', "the round's own fields stay");
@@ -710,14 +711,16 @@ test('recordLimits keeps the outside limits in status.json and says a new warnin
   assert.deepEqual(s.limits, limits);
   // On the TEST wallet provider (BETA_WALLET_PROVIDER, #11092) with no signature at the owner's provider in svc-protocol's
   // log, the provider's limit is ok; with the paid-signature ceiling blank there is no paid-signature limit to read.
-  assert.match(s.limitsLine, /^limits: warn \(funder\); unread \(venue-weight, login-seats\); ok \(wallet-provider\)$/);
+  assert.match(s.limitsLine, /^limits: warn \(funder, backup\); unread \(venue-weight, login-seats\); ok \(wallet-provider\)$/);
   await recordLimits(paths, deps);
   const warned = fs
     .readFileSync(paths.log, 'utf8')
     .split('\n')
     .filter((l) => l.includes('limit: warn'));
-  assert.equal(warned.length, 1, 'the same warning is said once');
+  // Two warnings, the funder's and the backup's (none yet, #12400), each said once.
+  assert.equal(warned.length, 2, 'the same warning is said once');
   assert.match(warned[0], /covers 2 testers/);
+  assert.match(warned[1], /backup: none yet/);
 });
 
 // #11092, #11567: the beta's new wallets are made at the owner's paid provider, one setting the stack and status read;
@@ -881,6 +884,28 @@ test('a revoked tester is refused at the mailbox and never recorded again (#1239
   } finally {
     mailbox.close();
   }
+});
+
+test("the stack's logs rotate: one over the limit is copied aside and emptied in place, one under it is left", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'beta-logs-'));
+  const big = path.join(dir, 'edge.log');
+  const small = path.join(dir, 'trade.log');
+  fs.writeFileSync(big, 'x'.repeat(2048));
+  fs.writeFileSync(small, 'y'.repeat(10));
+  fs.writeFileSync(`${big}.1`, 'old');
+  assert.equal(typeof host.rotateLogs, 'function', 'beta-host.mjs rotates the stack logs');
+  const { rotateLogs } = host;
+  // A writer that holds the file open to append, as the stack's services do, keeps writing after the rotation.
+  const fd = fs.openSync(big, 'a');
+  assert.deepEqual(rotateLogs(dir, { maxBytes: 1024 }), ['edge.log']);
+  fs.writeSync(fd, 'z');
+  fs.closeSync(fd);
+  assert.equal(fs.readFileSync(`${big}.1`, 'utf8'), 'x'.repeat(2048), 'the old copy replaces the older one');
+  assert.equal(fs.readFileSync(big, 'utf8'), 'z', 'emptied, and the open writer appends at its start');
+  assert.equal(fs.readFileSync(small, 'utf8'), 'y'.repeat(10));
+  assert.equal(fs.existsSync(`${small}.1`), false);
+  assert.deepEqual(rotateLogs(path.join(dir, 'missing')), []);
+  fs.rmSync(dir, { recursive: true });
 });
 
 test("#12399: a viewer's own code stays on their mailbox page however many other rows the outbox holds", async () => {

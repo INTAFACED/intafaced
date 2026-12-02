@@ -233,6 +233,7 @@ fn an_unbalanced_post_is_refused_before_any_row_is_written() {
         ],
         meta: None,
         correlation_id: None,
+        signed_at_s: None,
     };
     assert_eq!(code(&b.post_req(&r).unwrap_err()), errors::UNBALANCED);
     assert_eq!(b.tx_count(), 0, "the journal stays empty");
@@ -252,7 +253,7 @@ fn a_number_amount_never_reaches_the_book() {
         "a number amount is not read as money"
     );
     let posting = support::idle_posting();
-    let out = svc_ledger::posting::post(&b.store, &posting, None, "dual", &body);
+    let out = svc_ledger::posting::post(&b.store, &posting, None, "dual", &body, None);
     assert!(out.is_err(), "{out:?}");
     assert_eq!(b.tx_count(), 0, "the journal stays empty");
 }

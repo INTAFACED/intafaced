@@ -25,11 +25,16 @@ pub const POST_RECIPE_UNKNOWN: &str = "ledger.recipe_unknown";
 pub const POST_RECIPE_INPUT_INVALID: &str = "ledger.recipe_input_invalid";
 
 /// `isWriteBlockCode`: the store cannot take a write right now; nothing was booked.
-pub const WRITE_BLOCKS: [&str; 3] = [
+pub const WRITE_BLOCKS: [&str; 4] = [
     "ledger.writes_blocked_store_disk_full",
     "ledger.writes_blocked_store_unavailable",
     "ledger.writes_blocked_clock_skew",
+    POST_EXPIRED,
 ];
+
+/// A post whose signature is older than `engine::POST_SIGNATURE_MAX_AGE_SECONDS` at its last statement: nothing is
+/// booked, and the caller's wait before it treats the key as dead holds (intafaced#12375).
+pub const POST_EXPIRED: &str = "ledger.writes_blocked_post_expired";
 
 /// The request as asked cannot be answered and the fix is the caller's: 400 with the refusal's own message.
 pub const CALLER_FIXES: [&str; 20] = [
