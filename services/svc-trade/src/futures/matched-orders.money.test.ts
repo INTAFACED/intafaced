@@ -274,26 +274,25 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
     `;
     for (const o of orders) {
       const held = await bal(futuresOrderMarginAccount(o.user_id, USDT, o.id));
-      // The hold an order locked is a function of its terms; nothing stores it as a figure. It is the margin part
-      // and the fee reserve at the rates the order kept (a reduce-only order locks neither, and a refused order was
-      // refused before its hold was posted: an unfunded hold or the owner's haircut).
-      const locked =
-        o.reduce_only || o.status === 'refused'
-          ? 0n
-          : orderHoldAmount({
-              side: o.side,
-              qty: parseAmount(o.qty),
-              limit: parseAmount(o.limit_price),
-              mark: parseAmount(o.mark_price),
-              leverage: parseAmount(o.leverage),
-            }) +
-            orderFeeReserve({
-              side: o.side,
-              qty: parseAmount(o.qty),
-              limit: parseAmount(o.limit_price),
-              bandHigh: parseAmount(o.band_high),
-              rates: { makerBps: Number(o.maker_fee_bps), takerBps: Number(o.taker_fee_bps) },
-            });
+      // The hold an order locked is a function of its terms when its hold actually booked on the ledger (a reduce-only
+      // order locks nothing, and an order refused or cancelled while `pending` before its hold posted booked nothing).
+      const booked = !o.reduce_only && (await ledger.getTxByKey(`futures.order.margin.hold:${o.id}`)) !== null;
+      const locked = !booked
+        ? 0n
+        : orderHoldAmount({
+            side: o.side,
+            qty: parseAmount(o.qty),
+            limit: parseAmount(o.limit_price),
+            mark: parseAmount(o.mark_price),
+            leverage: parseAmount(o.leverage),
+          }) +
+          orderFeeReserve({
+            side: o.side,
+            qty: parseAmount(o.qty),
+            limit: parseAmount(o.limit_price),
+            bandHigh: parseAmount(o.band_high),
+            rates: { makerBps: Number(o.maker_fee_bps), takerBps: Number(o.taker_fee_bps) },
+          });
       expect(held, `hold of ${o.id} is what it locked less applied, fees paid and released`).toBe(
         locked - parseAmount(o.applied_amount) - parseAmount(o.fee_charged) - parseAmount(o.released_amount),
       );
@@ -2329,6 +2328,237 @@ describe('svc-trade matched futures orders (slice 6, PG-backed)', () => {
         expect(out.orders.length).toBeGreaterThan(1);
         await assertBooksAgree();
       });
+    });
+
+    it('an order whose hold booked before a lost reply and is then refused on retry by open interest returns its full hold (#12406)', async () => {
+      let lostOnce = true;
+      const lossy = new Proxy(ledger, {
+        get(target, key) {
+          if (key === 'post') {
+            return async (request: PostRequest) => {
+              const tx = await target.post(request);
+              if (request.reason === 'futures.order.margin.hold' && lostOnce) {
+                lostOnce = false;
+                throw new Error('reply lost after the hold posted');
+              }
+              return tx;
+            };
+          }
+          const value = Reflect.get(target, key) as unknown;
+          return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+        },
+      });
+      const positions = positionsWithLimits();
+      const input = order({ userId: ALICE, side: 'buy', qty: A('0.6'), clientOrderId: 'oi-lost-hold' });
+      const orderId = matchedOrderIdFor(ALICE, MARKET, 'oi-lost-hold');
+
+      // Attempt 1: fits the 1 BTC share; the hold (6 USDT) commits on the ledger, then the reply throws.
+      await expect(build({ openInterest: (oi) => positions.openInterestRoom(oi) }, lossy).place(principal(ALICE), input)).rejects.toThrow(
+        'reply lost after the hold posted',
+      );
+      expect((await orderRow(orderId)).status).toBe('pending');
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, orderId))).toBe(A('6'));
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('994'));
+
+      // Meanwhile open interest rises and the market limit leaves no room for Alice's 0.6 BTC on retry.
+      await limited().place(principal(BOB), order({ userId: BOB, side: 'sell', qty: A('0.5'), clientOrderId: 'oi-bob-grew' }));
+      limits = { limit: A('1'), shareBps: 10_000 };
+
+      // Attempt 2: retry refuses on open interest, ends in a terminal state, and returns the full 6 USDT hold.
+      await expect(limited().place(principal(ALICE), input)).rejects.toMatchObject({ code: 'trade.oi_limit', status: 422 });
+      const row = await orderRow(orderId);
+      expect(row.status).toBe('refused');
+      expect(row.refusal_code).toBe('trade.oi_limit');
+      expect(parseAmount(row.released_amount)).toBe(A('6'));
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, orderId))).toBe(0n);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
+      expect(engine.submits.filter((s) => s.orderId === orderId)).toHaveLength(0);
+      await assertBooksAgree();
+    });
+  });
+
+  describe('cancelling pending and unsent held orders (#12406)', () => {
+    function proxyLedger(overrides: Partial<Record<keyof LedgerClient, unknown>>): LedgerClient {
+      return new Proxy(ledger, {
+        get(target, key) {
+          if (key in overrides) return overrides[key as keyof LedgerClient];
+          const value = Reflect.get(target, key) as unknown;
+          return typeof value === 'function' ? (value as (...a: unknown[]) => unknown).bind(target) : value;
+        },
+      });
+    }
+
+    it('cancelling a pending order whose hold booked reads the hold key first and returns the full hold', async () => {
+      let lostOnce = true;
+      const lossy = proxyLedger({
+        post: async (request: PostRequest) => {
+          const tx = await ledger.post(request);
+          if (request.reason === 'futures.order.margin.hold' && lostOnce) {
+            lostOnce = false;
+            throw new Error('reply lost after the hold posted');
+          }
+          return tx;
+        },
+      });
+      const input = order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: 'cancel-pending-booked' });
+      const orderId = matchedOrderIdFor(ALICE, MARKET, 'cancel-pending-booked');
+      await expect(build({}, lossy).place(principal(ALICE), input)).rejects.toThrow('reply lost after the hold posted');
+      expect((await orderRow(orderId)).status).toBe('pending');
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, orderId))).toBe(A('20'));
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('980'));
+
+      const readKeys: string[] = [];
+      const observed = proxyLedger({
+        getTxByKey: async (key: string) => {
+          readKeys.push(key);
+          return ledger.getTxByKey(key);
+        },
+      });
+      const cancelled = await build({}, observed).cancel(principal(ALICE), orderId);
+      expect(cancelled.status).toBe('cancelled');
+      expect(cancelled.releasedAmount).toBe('20');
+      expect(readKeys).toContain(`futures.order.margin.hold:${orderId}`);
+      expect(engine.cancels).toHaveLength(0);
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, orderId))).toBe(0n);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
+      await assertBooksAgree();
+    });
+
+    it('cancelling a pending order whose hold never booked reads the hold key, posts no release, and is idempotent', async () => {
+      const failBeforeHold = proxyLedger({
+        post: async (request: PostRequest) => {
+          if (request.reason === 'futures.order.margin.hold') throw new Error('ledger unreachable before hold');
+          return ledger.post(request);
+        },
+      });
+      const input = order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: 'cancel-pending-unbooked' });
+      const orderId = matchedOrderIdFor(ALICE, MARKET, 'cancel-pending-unbooked');
+      await expect(build({}, failBeforeHold).place(principal(ALICE), input)).rejects.toThrow('ledger unreachable before hold');
+      expect((await orderRow(orderId)).status).toBe('pending');
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, orderId))).toBe(0n);
+
+      const readKeys: string[] = [];
+      const posted: string[] = [];
+      const observed = proxyLedger({
+        getTxByKey: async (key: string) => {
+          readKeys.push(key);
+          return ledger.getTxByKey(key);
+        },
+        post: async (request: PostRequest) => {
+          posted.push(request.reason);
+          return ledger.post(request);
+        },
+      });
+      const svc = build({}, observed);
+      const cancelled = await svc.cancel(principal(ALICE), orderId);
+      expect(cancelled.status).toBe('cancelled');
+      expect(cancelled.releasedAmount).toBe('0');
+      expect(readKeys).toContain(`futures.order.margin.hold:${orderId}`);
+      expect(posted).toEqual([]);
+      expect(engine.cancels).toHaveLength(0);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
+
+      // Calling cancel again on the unbooked cancelled order posts nothing and throws nothing.
+      const again = await svc.cancel(principal(ALICE), orderId);
+      expect(again.status).toBe('cancelled');
+      expect(again.releasedAmount).toBe('0');
+      expect(posted).toEqual([]);
+      await assertBooksAgree();
+    });
+
+    it('cancelling a pending order whose hold key lookup fails refuses to pretend it is unbooked, and a retry releases it', async () => {
+      let lostOnce = true;
+      const lossy = proxyLedger({
+        post: async (request: PostRequest) => {
+          const tx = await ledger.post(request);
+          if (request.reason === 'futures.order.margin.hold' && lostOnce) {
+            lostOnce = false;
+            throw new Error('reply lost after the hold posted');
+          }
+          return tx;
+        },
+      });
+      const input = order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: 'cancel-pending-read-fail' });
+      const orderId = matchedOrderIdFor(ALICE, MARKET, 'cancel-pending-read-fail');
+      await expect(build({}, lossy).place(principal(ALICE), input)).rejects.toThrow('reply lost after the hold posted');
+
+      const unreadable = proxyLedger({
+        getTxByKey: async () => {
+          throw new Error('ledger read down');
+        },
+      });
+      await expect(build({}, unreadable).cancel(principal(ALICE), orderId)).rejects.toThrow('ledger read down');
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, orderId))).toBe(A('20'));
+
+      const recovered = await build().cancel(principal(ALICE), orderId);
+      expect(recovered.status).toBe('cancelled');
+      expect(recovered.releasedAmount).toBe('20');
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, orderId))).toBe(0n);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
+      await assertBooksAgree();
+    });
+
+    it('cancelling a pending order while its hold post is in flight releases that hold once the post lands', async () => {
+      let releaseHold!: () => void;
+      const gate = new Promise<void>((resolve) => (releaseHold = resolve));
+      let reachedPost!: () => void;
+      const atPost = new Promise<void>((resolve) => (reachedPost = resolve));
+      const slowHold = proxyLedger({
+        post: async (request: PostRequest) => {
+          if (request.reason === 'futures.order.margin.hold') {
+            reachedPost();
+            await gate;
+          }
+          return ledger.post(request);
+        },
+      });
+      const input = order({ userId: ALICE, side: 'buy', qty: A('2'), clientOrderId: 'cancel-pending-race' });
+      const orderId = matchedOrderIdFor(ALICE, MARKET, 'cancel-pending-race');
+      const placing = build({}, slowHold).place(principal(ALICE), input);
+      await atPost;
+
+      // Cancel wins before the hold lands on the ledger; its getTxByKey sees nothing yet.
+      const cancelled = await build().cancel(principal(ALICE), orderId);
+      expect(cancelled.status).toBe('cancelled');
+      expect(cancelled.releasedAmount).toBe('0');
+
+      // Now the in-flight hold post lands; continueOrder sees the row is no longer pending and returns the hold.
+      releaseHold();
+      const placedView = await placing;
+      expect(placedView.status).toBe('cancelled');
+      expect(placedView.releasedAmount).toBe('20');
+      expect(engine.submits).toHaveLength(0);
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, orderId))).toBe(0n);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
+      await assertBooksAgree();
+    });
+
+    it('cancelling a held order the engine never saw cancels it locally and returns its full hold', async () => {
+      // Simulate a crash between setting `held` and claiming `submitting`: the hold is booked, the row is `held`,
+      // and the engine has never seen the order (so asking the engine would answer `cancelled: false`).
+      const orderId = matchedOrderIdFor(ALICE, MARKET, 'held-unsent');
+      await ledger.post(recipes.futuresOrderMarginHold({ orderId, userId: ALICE, assetId: USDT, amount: A('30') }));
+      await sql`
+        INSERT INTO trade.futures_orders (
+          id, user_id, market_id, client_order_id, side, order_type, qty, limit_price, mark_price,
+          band_low, band_high, leverage, hold_asset, status
+        ) VALUES (
+          ${orderId}, ${ALICE}, ${MARKET}, 'held-unsent', 'buy', 'limit', '3', '100', '100',
+          '95', '105', '10', ${USDT}, 'held'
+        )
+      `;
+      engine.cancel = async (_marketId: string, id: string) => {
+        engine.cancels.push(id);
+        return { cancelled: false, orderId: id, sequence: null, cancellation: null };
+      };
+
+      const cancelled = await build().cancel(principal(ALICE), orderId);
+      expect(cancelled.status).toBe('cancelled');
+      expect(cancelled.releasedAmount).toBe('30');
+      expect(engine.cancels).toHaveLength(0);
+      expect(await bal(futuresOrderMarginAccount(ALICE, USDT, orderId))).toBe(0n);
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000'));
+      await assertBooksAgree();
     });
   });
 });
