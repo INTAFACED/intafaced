@@ -1035,7 +1035,7 @@ export class PositionService {
     `,
     );
     if (!hold) return;
-    if (hold.funding_in_progress) {
+    if (operation !== 'add_margin' && hold.funding_in_progress) {
       throw new FuturesError('a funding settlement of this position is in progress — retry in a moment', 'trade.funding_in_progress', 409);
     }
     // A planned ADL pair fixed its legs from the margin at plan time; a top-up posted meanwhile would sit in a

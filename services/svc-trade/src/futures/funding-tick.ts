@@ -14,7 +14,12 @@
 import type { Amount } from '@intafaced/ledger-client';
 import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { POST_IN_FLIGHT_BOUND_SECONDS, formatAmount, parseAmount, refusedWith } from '@intafaced/ledger-client';
-import { planFundingSettlement, summarizeFundingPlan, type FundingOpenPosition, type FundingLeg } from './funding-settlement.js';
+import {
+  planFundingSettlementWithShortfalls,
+  summarizeFundingPlan,
+  type FundingOpenPosition,
+  type FundingLeg,
+} from './funding-settlement.js';
 import { assertFundingRateWithinBound } from './funding-rate-bound.js';
 
 /**
@@ -89,6 +94,17 @@ export interface FundingPositionLoader {
  */
 export type FundingSkipReason = 'no_rate' | 'no_positions';
 
+export type FundingShortfallReason = 'margin_capped' | 'ledger_insufficient_funds';
+
+export interface FundingShortfallRecord {
+  readonly periodId: string;
+  readonly marketId: string;
+  readonly payerPositionId: string;
+  readonly payeePositionId: string;
+  readonly reason: FundingShortfallReason;
+  readonly amount: string;
+}
+
 export interface UnsettledFundingPeriod {
   readonly periodId: string;
   readonly marketId: string;
@@ -96,6 +112,8 @@ export interface UnsettledFundingPeriod {
   readonly rate: string | null;
   readonly frozenAt: Date;
   readonly lastAttemptAt: Date | null;
+  /** True for a pre-0020 ids-only row that has no snapshots and cannot be re-planned safely. */
+  readonly unrecoverable?: boolean;
 }
 
 export interface FundingPeriodStore {
@@ -142,6 +160,10 @@ export interface FundingPeriodStore {
   getAttemptState?(periodId: string): Promise<{ frozenAt: Date; lastAttemptAt: Date | null } | null>;
   /** Record the wall-clock time of a posting attempt (initial or after an unknown outcome). */
   markAttempted?(periodId: string, at: Date): Promise<void>;
+  /** Durably record funding shortfalls (margin-capped or ledger-refused) before marking the period settled. */
+  recordShortfalls?(shortfalls: readonly FundingShortfallRecord[]): Promise<void>;
+  /** Read recorded funding shortfalls for one period. */
+  listShortfalls?(periodId: string): Promise<readonly FundingShortfallRecord[]>;
 }
 
 /**
@@ -207,7 +229,13 @@ export interface FundingRefusedLeg {
 }
 
 export type FundingTickResult =
-  | { status: 'skipped'; reason: 'no_rate' | 'already_settled' | 'no_positions' | 'no_legs'; periodId?: string }
+  | {
+      status: 'skipped';
+      reason: 'no_rate' | 'already_settled' | 'no_positions' | 'no_legs';
+      periodId?: string;
+      /** Shortfalls durably recorded during this tick (including recovered periods). Absent when none. */
+      shortfalls?: readonly FundingShortfallRecord[];
+    }
   | {
       status: 'settled';
       periodId: string;
@@ -217,6 +245,8 @@ export type FundingTickResult =
       summary: string;
       /** Legs the ledger refused for insufficient funds (payer pot below leg amount). Absent when none refused. */
       refusedLegs?: readonly FundingRefusedLeg[];
+      /** All durably recorded shortfalls (margin-capped and ledger-refused) from this tick. Absent when none. */
+      shortfalls?: readonly FundingShortfallRecord[];
     };
 
 /**
@@ -229,37 +259,48 @@ export async function runFundingTick(deps: FundingTickDeps, marketId: string): P
   const quote = await deps.rates.quote({ marketId, at });
   const validQuote = quote && quote.marketId === marketId ? quote : null;
 
+  const recoveredShortfalls: FundingShortfallRecord[] = [];
   const unsettled = (await deps.periods.listUnsettledForMarket?.(marketId)) ?? [];
   for (const item of unsettled) {
     if (validQuote && item.periodId === validQuote.periodId) continue;
-    if (item.members.length === 0 || item.rate === null) {
+    if (item.unrecoverable || item.members.length === 0 || item.rate === null) {
       await deps.periods.markSettled(item.periodId, { legCount: 0, totalPosted: 0 });
       continue;
     }
-    await settleFrozenPeriod(deps, {
+    const recovered = await settleFrozenPeriod(deps, {
       periodId: item.periodId,
       marketId: item.marketId,
       rate: item.rate,
       members: item.members,
       at,
     });
+    if (recovered.shortfalls) recoveredShortfalls.push(...recovered.shortfalls);
   }
+
+  const withRecovered = <T extends FundingTickResult>(res: T): T => {
+    const combined = [...recoveredShortfalls, ...(res.shortfalls ?? [])];
+    return combined.length > 0 ? { ...res, shortfalls: combined } : res;
+  };
 
   if (!validQuote) {
     const skipId = `${marketId}:no_rate:${at.toISOString()}`;
     await deps.periods.recordSkip?.(skipId, { marketId, reason: 'no_rate' });
-    return { status: 'skipped', reason: 'no_rate', periodId: skipId };
+    return withRecovered({ status: 'skipped', reason: 'no_rate', periodId: skipId });
   }
 
   if (await deps.periods.isSettled(validQuote.periodId)) {
-    return { status: 'skipped', reason: 'already_settled', periodId: validQuote.periodId };
+    return withRecovered({ status: 'skipped', reason: 'already_settled', periodId: validQuote.periodId });
   }
 
   const alreadyFrozen = unsettled.find((u) => u.periodId === validQuote.periodId);
+  if (alreadyFrozen?.unrecoverable) {
+    await deps.periods.markSettled(validQuote.periodId, { legCount: 0, totalPosted: 0 });
+    return withRecovered({ status: 'skipped', reason: 'no_legs', periodId: validQuote.periodId });
+  }
   const open = alreadyFrozen ? [] : await deps.positions.listOpenForMarket(marketId);
   if (!alreadyFrozen && open.length === 0) {
     await deps.periods.recordSkip?.(validQuote.periodId, { marketId, reason: 'no_positions' });
-    return { status: 'skipped', reason: 'no_positions', periodId: validQuote.periodId };
+    return withRecovered({ status: 'skipped', reason: 'no_positions', periodId: validQuote.periodId });
   }
 
   const prior = await deps.periods.peekRate(validQuote.periodId);
@@ -269,16 +310,18 @@ export async function runFundingTick(deps: FundingTickDeps, marketId: string): P
   const members = await deps.periods.freezeMembership(validQuote.periodId, open);
   if (members.length === 0) {
     await deps.periods.markSettled(validQuote.periodId, { legCount: 0, totalPosted: 0 });
-    return { status: 'skipped', reason: 'no_legs', periodId: validQuote.periodId };
+    return withRecovered({ status: 'skipped', reason: 'no_legs', periodId: validQuote.periodId });
   }
 
-  return settleFrozenPeriod(deps, {
-    periodId: validQuote.periodId,
-    marketId: validQuote.marketId,
-    rate,
-    members,
-    at,
-  });
+  return withRecovered(
+    await settleFrozenPeriod(deps, {
+      periodId: validQuote.periodId,
+      marketId: validQuote.marketId,
+      rate,
+      members,
+      at,
+    }),
+  );
 }
 
 async function settleFrozenPeriod(
@@ -287,7 +330,7 @@ async function settleFrozenPeriod(
 ): Promise<FundingTickResult> {
   assertFundingRateWithinBound(input.rate, deps.maxAbsRate);
 
-  const legs = planFundingSettlement({
+  const { legs, cappedShortfalls } = planFundingSettlementWithShortfalls({
     periodId: input.periodId,
     marketId: input.marketId,
     rate: input.rate,
@@ -295,9 +338,26 @@ async function settleFrozenPeriod(
     positions: input.members,
   });
 
+  const cappedRecords: FundingShortfallRecord[] = cappedShortfalls.map((s) => ({
+    periodId: input.periodId,
+    marketId: input.marketId,
+    payerPositionId: s.payerPositionId,
+    payeePositionId: s.payeePositionId,
+    reason: s.reason,
+    amount: formatAmount(s.amount),
+  }));
+
   if (legs.length === 0) {
+    if (cappedRecords.length > 0) {
+      await deps.periods.recordShortfalls?.(cappedRecords);
+    }
     await deps.periods.markSettled(input.periodId, { legCount: 0, totalPosted: 0 });
-    return { status: 'skipped', reason: 'no_legs', periodId: input.periodId };
+    return {
+      status: 'skipped',
+      reason: 'no_legs',
+      periodId: input.periodId,
+      ...(cappedRecords.length > 0 ? { shortfalls: cappedRecords } : {}),
+    };
   }
 
   const attemptState = await deps.periods.getAttemptState?.(input.periodId);
@@ -324,18 +384,31 @@ async function settleFrozenPeriod(
     await deps.margins.applyFundingNets(nets, input.periodId);
   }
 
-  await deps.periods.markSettled(input.periodId, {
-    legCount: posted.length,
-    totalPosted: posted.length,
-  });
-
   const refusedLegs: FundingRefusedLeg[] = refused.map((leg) => ({
     payerPositionId: leg.payerPositionId,
     payeePositionId: leg.payeePositionId,
     amount: formatAmount(leg.amount),
   }));
+  const refusedRecords: FundingShortfallRecord[] = refused.map((leg) => ({
+    periodId: input.periodId,
+    marketId: input.marketId,
+    payerPositionId: leg.payerPositionId,
+    payeePositionId: leg.payeePositionId,
+    reason: 'ledger_insufficient_funds',
+    amount: formatAmount(leg.amount),
+  }));
+  const shortfalls = [...cappedRecords, ...refusedRecords];
+  if (shortfalls.length > 0) {
+    await deps.periods.recordShortfalls?.(shortfalls);
+  }
+
+  await deps.periods.markSettled(input.periodId, {
+    legCount: posted.length,
+    totalPosted: posted.length,
+  });
+
   const baseSummary = summarizeFundingPlan(posted);
-  const summary = refusedLegs.length > 0 ? `${baseSummary} (${refusedLegs.length} short leg(s) skipped)` : baseSummary;
+  const summary = shortfalls.length > 0 ? `${baseSummary} (${shortfalls.length} shortfall(s) recorded)` : baseSummary;
 
   return {
     status: 'settled',
@@ -345,6 +418,7 @@ async function settleFrozenPeriod(
     legCount: posted.length,
     summary,
     ...(refusedLegs.length > 0 ? { refusedLegs } : {}),
+    ...(shortfalls.length > 0 ? { shortfalls } : {}),
   };
 }
 
@@ -460,6 +534,7 @@ export function memoryFundingPeriodStore(): FundingPeriodStore {
   const frozenAt = new Map<string, Date>();
   const lastAttemptAt = new Map<string, Date>();
   const rates = new Map<string, string>();
+  const shortfallsByPeriod = new Map<string, Map<string, FundingShortfallRecord>>();
   return {
     async isSettled(periodId) {
       return settled.has(periodId);
@@ -525,6 +600,20 @@ export function memoryFundingPeriodStore(): FundingPeriodStore {
     },
     async markAttempted(periodId, at) {
       lastAttemptAt.set(periodId, at);
+    },
+    async recordShortfalls(shortfalls) {
+      for (const s of shortfalls) {
+        let map = shortfallsByPeriod.get(s.periodId);
+        if (!map) {
+          map = new Map();
+          shortfallsByPeriod.set(s.periodId, map);
+        }
+        const key = `${s.payerPositionId}:${s.payeePositionId}:${s.reason}`;
+        if (!map.has(key)) map.set(key, s);
+      }
+    },
+    async listShortfalls(periodId) {
+      return [...(shortfallsByPeriod.get(periodId)?.values() ?? [])];
     },
   };
 }

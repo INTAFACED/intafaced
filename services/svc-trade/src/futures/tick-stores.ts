@@ -89,6 +89,14 @@ const AttemptStateRow = z.object({
   frozen_at: z.coerce.date(),
   last_attempt_at: z.coerce.date().nullable(),
 });
+const FundingShortfallRow = z.object({
+  period_id: z.string(),
+  market_id: z.string(),
+  payer_position_id: z.string(),
+  payee_position_id: z.string(),
+  reason: z.enum(['margin_capped', 'ledger_insufficient_funds']),
+  shortfall_amount: z.string(),
+});
 
 export function sqlFundingMarginApplier(sql: Sql): FundingMarginApplier {
   return {
@@ -347,14 +355,18 @@ export function sqlFundingPeriodStore(sql: Sql): FundingPeriodStore {
            ORDER BY m.frozen_at ASC, m.period_id ASC
         `,
       );
-      return rows.map((row) => ({
-        periodId: row.period_id,
-        marketId: row.market_id,
-        members: decodeMembershipRow(row.period_id, row),
-        rate: row.rate,
-        frozenAt: row.frozen_at,
-        lastAttemptAt: row.last_attempt_at,
-      }));
+      return rows.map((row) => {
+        const unrecoverable = row.member_snapshots === null && row.member_position_ids.length > 0;
+        return {
+          periodId: row.period_id,
+          marketId: row.market_id,
+          members: unrecoverable ? [] : decodeMembershipRow(row.period_id, row),
+          rate: row.rate,
+          frozenAt: row.frozen_at,
+          lastAttemptAt: row.last_attempt_at,
+          ...(unrecoverable ? { unrecoverable: true } : {}),
+        };
+      });
     },
     async getAttemptState(periodId) {
       const rows = AttemptStateRow.array().parse(
@@ -374,6 +386,38 @@ export function sqlFundingPeriodStore(sql: Sql): FundingPeriodStore {
            SET last_attempt_at = ${at}
          WHERE period_id = ${periodId}
       `;
+    },
+    async recordShortfalls(shortfalls) {
+      for (const s of shortfalls) {
+        await sql`
+          INSERT INTO trade.funding_shortfalls (
+            period_id, market_id, payer_position_id, payee_position_id, reason, shortfall_amount
+          ) VALUES (
+            ${s.periodId}, ${s.marketId}, ${s.payerPositionId}, ${s.payeePositionId},
+            ${s.reason}, ${s.amount}::numeric
+          )
+          ON CONFLICT (period_id, payer_position_id, payee_position_id, reason) DO NOTHING
+        `;
+      }
+    },
+    async listShortfalls(periodId) {
+      const rows = FundingShortfallRow.array().parse(
+        await sql`
+          SELECT period_id, market_id, payer_position_id, payee_position_id, reason,
+                 shortfall_amount::text AS shortfall_amount
+            FROM trade.funding_shortfalls
+           WHERE period_id = ${periodId}
+           ORDER BY payer_position_id ASC, payee_position_id ASC, reason ASC
+        `,
+      );
+      return rows.map((r) => ({
+        periodId: r.period_id,
+        marketId: r.market_id,
+        payerPositionId: r.payer_position_id,
+        payeePositionId: r.payee_position_id,
+        reason: r.reason,
+        amount: formatAmount(parseAmount(r.shortfall_amount)),
+      }));
     },
   };
 }
