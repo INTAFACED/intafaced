@@ -15,7 +15,7 @@ import { requestIpAls } from './auth-service-ip.js';
 import { stubActionApprovals } from './privileged-dual-control.js';
 
 /**
- * Per-source caps on identity's mail-sending doors (#12426).
+ * Per-source caps on identity's mail-sending doors.
  *
  * Sign-up, email confirmation, login-code and password-reset/handle-recovery each cap requests per caller address
  * (the IP the edge forwards via `requestIpAls`) across distinct targets, refuse when the owner setting is blank,
@@ -133,7 +133,7 @@ if (!available) {
     };
   };
 
-  const signUpPolicy = (sourceRequestMax: number | undefined = 2) => ({
+  const signUpPolicy = (sourceRequestMax: number | undefined) => ({
     minAgeYears: 18,
     codeTtlSeconds: 600,
     maxAttempts: 3,
@@ -144,7 +144,7 @@ if (!available) {
     closedCountries: ['AQ'] as const,
   });
 
-  const emailConfirmPolicy = (sourceRateMax: number | undefined = 2) => ({
+  const emailConfirmPolicy = (sourceRateMax: number | undefined) => ({
     mail,
     ttlSeconds: 900,
     rateMax: 10,
@@ -155,7 +155,7 @@ if (!available) {
     subjectKey: SUBJECT_KEY,
   });
 
-  const loginCodePolicy = (sourceRequestMax: number | undefined = 2) => ({
+  const loginCodePolicy = (sourceRequestMax: number | undefined) => ({
     codeTtlSeconds: 600,
     maxAttempts: 3,
     resendSeconds: 60,
@@ -164,7 +164,7 @@ if (!available) {
     sourceRequestMax,
   });
 
-  const resetPolicy = (sourceRequestMax: number | undefined = 2) => ({
+  const resetPolicy = (sourceRequestMax: number | undefined) => ({
     maxAttempts: 3,
     requestMax: 10,
     requestWindowSeconds: WINDOW_SECONDS,
@@ -238,9 +238,9 @@ if (!available) {
       nowMs = T0 + WINDOW_SECONDS * 1000 + 1_000;
       await expect(from(callerA, () => anon().auth.signUpStart(signUpForm()))).resolves.toMatchObject({ accepted: true });
 
-      // Raw caller IP is never persisted in the source-attempt table.
+      // Raw caller IP is never persisted in the source-attempt table (expired row for caller A was pruned on write).
       const attempts = await db.sql`SELECT * FROM mail_source_attempts`;
-      expect(attempts.length).toBeGreaterThanOrEqual(5);
+      expect(attempts).toHaveLength(4);
       expect(JSON.stringify(attempts)).not.toContain(callerA);
       expect(JSON.stringify(attempts)).not.toContain(callerB);
     });
