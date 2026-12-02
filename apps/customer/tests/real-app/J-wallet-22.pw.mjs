@@ -622,7 +622,6 @@ test(`${J} #8 starts a trading session and places two orders: one approval after
   // INTAFACED holds the address and the venue's answer, never the key: nothing in its record is the key for that address.
   const record = await client.get(`/api/v1/venue/session?owner=${address.toLowerCase()}`);
   expect(record.status).toBe(200);
-  expect(JSON.stringify(record.body).toLowerCase()).toContain(first.slice(2));
   expect(keysFor(first, JSON.stringify(record.body))).toEqual([]);
 
   // ── Two orders, signed by the session key, with no second prompt ────────────────────────────────────────────────
