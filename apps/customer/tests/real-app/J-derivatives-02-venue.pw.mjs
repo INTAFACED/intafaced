@@ -391,8 +391,10 @@ test(`${J} #5 previews above the order cap and outside the price band: split off
   const me = await api(s.account);
   const { displayName } = await venueInfo();
 
-  // Lower XRSK-PERP's maxOrderNotional to 2,000 USDC so a 30 XRSK order at 95 USDC (2,850 USDC) splits into 2 orders.
-  const setCap = await testVenue('/test/market-limits', { symbol: SYMBOL, maxOrderNotional: '2000' });
+  // Lower XRSK-PERP's maxOrderNotional to 2,000 USDC so a 30 XRSK order at 95 USDC (2,850 USDC) splits into 2 orders,
+  // and publish its ±5% (500 bps) price band for this band step (strict real-venue mode leaves bands null by default).
+  const prevBand = (await venueMarket(s.owner)).priceBandBps ?? null;
+  const setCap = await testVenue('/test/market-limits', { symbol: SYMBOL, maxOrderNotional: '2000', priceBandBps: '500' });
   expect(setCap.status, JSON.stringify(setCap.body)).toBe(200);
   let owner;
   let wallet;
@@ -477,7 +479,7 @@ test(`${J} #5 previews above the order cap and outside the price band: split off
     await expect.poll(async () => (await venueRecord(owner, '/open-orders')).value.length, { timeout: 20_000 }).toBe(0);
     expect(sameDecimal((await venueBalance(owner, 'USDC')).locked, '0')).toBe(true);
   } finally {
-    await testVenue('/test/market-limits', { symbol: SYMBOL, maxOrderNotional: DEFAULT_MAX_ORDER_NOTIONAL });
+    await testVenue('/test/market-limits', { symbol: SYMBOL, maxOrderNotional: DEFAULT_MAX_ORDER_NOTIONAL, priceBandBps: prevBand });
   }
 
   // Blank slippage cap: restart trade with LOCAL_STACK_TRADE_SLIPPAGE_CAP=off (keeping user venue ON), verify market
@@ -723,98 +725,108 @@ test(`${J} #8 previews while the dynamic price range is wider than usual: the ba
   const { displayName } = await venueInfo();
   const reason = 'TEST: widened while futures price is 7% away from the mark';
 
-  // Widen XRSK-PERP's band on the TEST venue from ±5% (500 bps -> 95..105) to ±12% (1200 bps -> 88..112).
-  const widened = await testVenue('/test/price-band', { symbol: SYMBOL, widthBps: '1200', reason });
-  expect(widened.status, JSON.stringify(widened.body)).toBe(200);
+  // Publish XRSK-PERP's usual ±5% band (500 bps) for this dynamic-band step (strict real-venue mode leaves bands null by
+  // default), then widen it to ±12% (1200 bps -> 88..112) and restore both in finally.
+  const prevBand = (await venueMarket(s.owner)).priceBandBps ?? null;
+  if (prevBand !== '500') {
+    const setUsual = await testVenue('/test/market-limits', { symbol: SYMBOL, priceBandBps: '500' });
+    expect(setUsual.status, JSON.stringify(setUsual.body)).toBe(200);
+  }
   try {
-    const { owner, wallet } = await desk(page);
-    const m = await venueMarket(owner);
-    expect(m.priceBand).toEqual({
+    const widened = await testVenue('/test/price-band', { symbol: SYMBOL, widthBps: '1200', reason });
+    expect(widened.status, JSON.stringify(widened.body)).toBe(200);
+    try {
+      const { owner, wallet } = await desk(page);
+      const m = await venueMarket(owner);
+      expect(m.priceBand).toEqual({
+        known: true,
+        value: {
+          widthBps: '1200',
+          usualWidthBps: '500',
+          bandReference: '100',
+          bandLow: '88',
+          bandHigh: '112',
+          widened: true,
+          reason,
+        },
+      });
+
+      const before = await venueState(owner);
+      const signedBefore = signatures(wallet);
+      const ticket = page.getByTestId('venue-ticket');
+      await ticket.getByRole('button', { name: 'Long', exact: true }).click();
+      await ticket.getByRole('button', { name: 'Limit', exact: true }).click();
+      await expect(ticket.getByTestId('venue-price-band')).toContainText('88 to 112 USDC (±12%)');
+      await expect(ticket.getByTestId('venue-price-band-widened')).toHaveText(`Wider than usual: ±12% (usual ±5%). ${reason}`);
+
+      // A limit at 109 USDC (outside the usual 95-105 band, inside the widened 88-112 band) previews cleanly and shows
+      // the widened band in the review.
+      await ticket.getByRole('textbox', { name: 'Size (XRSK)', exact: true }).fill('1');
+      await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('109');
+      await ticket.getByRole('button', { name: 'Review long', exact: true }).click();
+      const sheet = page.getByTestId('venue-review');
+      await expect(sheet).toBeVisible({ timeout: 20_000 });
+      await expect(sheet.locator('[data-line="price-band"]')).toContainText('88 to 112 USDC (±12%)');
+      await expect(sheet.locator('[data-line="price-band"]')).toContainText('Wider than usual: ±12% (usual ±5%)');
+      await stepPicture();
+      await sheet.getByRole('button', { name: 'Back', exact: true }).click();
+
+      // A limit at 115 USDC (outside the widened 88-112 band) is refused on the ticket AND at the venue preview door.
+      await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('115');
+      await ticket.getByRole('button', { name: 'Review long', exact: true }).click();
+      await expect(ticket.locator('[data-code="trade.venue.price_outside_venue_band"]')).toContainText(
+        `Price 115 USDC is outside ${displayName}’s band of 88 to 112 USDC (±12%)`,
+      );
+      await expect(sheet).toHaveCount(0);
+
+      const directOutside = await me.post('/api/v1/venue/preview', {
+        owner,
+        intent: {
+          kind: 'place_order',
+          symbol: SYMBOL,
+          side: 'buy',
+          type: 'limit',
+          amount: '1',
+          price: '115',
+          timeInForce: 'GTC',
+          reduceOnly: false,
+          clientOrderKey: `order:${J.toLowerCase()}:wide-outside:${randomBytes(4).toString('hex')}`,
+          builderFee: null,
+        },
+      });
+      expect(directOutside.status, JSON.stringify(directOutside.body)).toBe(422);
+      expect(directOutside.body.intafacedCode).toBe('trade.venue.price_outside_venue_band');
+      expect(signatures(wallet)).toBe(signedBefore);
+      expect(await venueState(owner)).toEqual(before);
+    } finally {
+      const cleared = await testVenue('/test/price-band', { symbol: SYMBOL, widthBps: null });
+      expect(cleared.status, JSON.stringify(cleared.body)).toBe(200);
+    }
+
+    // With the dynamic widening cleared, the usual ±5% band (95-105) is back in force and 109 USDC refuses again.
+    const restored = await venueMarket(s.owner);
+    expect(restored.priceBand).toMatchObject({
       known: true,
-      value: {
-        widthBps: '1200',
-        usualWidthBps: '500',
-        bandReference: '100',
-        bandLow: '88',
-        bandHigh: '112',
-        widened: true,
-        reason,
-      },
+      value: { widthBps: '500', usualWidthBps: '500', bandLow: '95', bandHigh: '105', widened: false },
     });
-
-    const before = await venueState(owner);
-    const signedBefore = signatures(wallet);
-    const ticket = page.getByTestId('venue-ticket');
-    await ticket.getByRole('button', { name: 'Long', exact: true }).click();
-    await ticket.getByRole('button', { name: 'Limit', exact: true }).click();
-    await expect(ticket.getByTestId('venue-price-band')).toContainText('88 to 112 USDC (±12%)');
-    await expect(ticket.getByTestId('venue-price-band-widened')).toHaveText(`Wider than usual: ±12% (usual ±5%). ${reason}`);
-
-    // A limit at 109 USDC (outside the usual 95-105 band, inside the widened 88-112 band) previews cleanly and shows
-    // the widened band in the review.
-    await ticket.getByRole('textbox', { name: 'Size (XRSK)', exact: true }).fill('1');
-    await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('109');
-    await ticket.getByRole('button', { name: 'Review long', exact: true }).click();
-    const sheet = page.getByTestId('venue-review');
-    await expect(sheet).toBeVisible({ timeout: 20_000 });
-    await expect(sheet.locator('[data-line="price-band"]')).toContainText('88 to 112 USDC (±12%)');
-    await expect(sheet.locator('[data-line="price-band"]')).toContainText('Wider than usual: ±12% (usual ±5%)');
-    await stepPicture();
-    await sheet.getByRole('button', { name: 'Back', exact: true }).click();
-
-    // A limit at 115 USDC (outside the widened 88-112 band) is refused on the ticket AND at the venue preview door.
-    await ticket.getByRole('textbox', { name: 'Price', exact: true }).fill('115');
-    await ticket.getByRole('button', { name: 'Review long', exact: true }).click();
-    await expect(ticket.locator('[data-code="trade.venue.price_outside_venue_band"]')).toContainText(
-      `Price 115 USDC is outside ${displayName}’s band of 88 to 112 USDC (±12%)`,
-    );
-    await expect(sheet).toHaveCount(0);
-
-    const directOutside = await me.post('/api/v1/venue/preview', {
-      owner,
+    const backOutside = await me.post('/api/v1/venue/preview', {
+      owner: s.owner,
       intent: {
         kind: 'place_order',
         symbol: SYMBOL,
         side: 'buy',
         type: 'limit',
         amount: '1',
-        price: '115',
+        price: '109',
         timeInForce: 'GTC',
         reduceOnly: false,
-        clientOrderKey: `order:${J.toLowerCase()}:wide-outside:${randomBytes(4).toString('hex')}`,
+        clientOrderKey: `order:${J.toLowerCase()}:usual-outside:${randomBytes(4).toString('hex')}`,
         builderFee: null,
       },
     });
-    expect(directOutside.status, JSON.stringify(directOutside.body)).toBe(422);
-    expect(directOutside.body.intafacedCode).toBe('trade.venue.price_outside_venue_band');
-    expect(signatures(wallet)).toBe(signedBefore);
-    expect(await venueState(owner)).toEqual(before);
+    expect(backOutside.status, JSON.stringify(backOutside.body)).toBe(422);
+    expect(backOutside.body.intafacedCode).toBe('trade.venue.price_outside_venue_band');
   } finally {
-    const cleared = await testVenue('/test/price-band', { symbol: SYMBOL, widthBps: null });
-    expect(cleared.status, JSON.stringify(cleared.body)).toBe(200);
+    if (prevBand !== '500') await testVenue('/test/market-limits', { symbol: SYMBOL, priceBandBps: prevBand });
   }
-
-  // With the dynamic widening cleared, the usual ±5% band (95-105) is back in force and 109 USDC refuses again.
-  const restored = await venueMarket(s.owner);
-  expect(restored.priceBand).toMatchObject({
-    known: true,
-    value: { widthBps: '500', usualWidthBps: '500', bandLow: '95', bandHigh: '105', widened: false },
-  });
-  const backOutside = await me.post('/api/v1/venue/preview', {
-    owner: s.owner,
-    intent: {
-      kind: 'place_order',
-      symbol: SYMBOL,
-      side: 'buy',
-      type: 'limit',
-      amount: '1',
-      price: '109',
-      timeInForce: 'GTC',
-      reduceOnly: false,
-      clientOrderKey: `order:${J.toLowerCase()}:usual-outside:${randomBytes(4).toString('hex')}`,
-      builderFee: null,
-    },
-  });
-  expect(backOutside.status, JSON.stringify(backOutside.body)).toBe(422);
-  expect(backOutside.body.intafacedCode).toBe('trade.venue.price_outside_venue_band');
 });

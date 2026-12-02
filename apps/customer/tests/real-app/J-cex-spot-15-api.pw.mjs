@@ -20,6 +20,7 @@ import {
   sameDecimal,
   shownBalance,
   testDeposit,
+  testVenue,
   otherTraderKey,
   otherTraderRun,
   venueBalance,
@@ -44,6 +45,19 @@ const BUY = { amount: '0.001', price: '59000' };
 
 test.describe.configure({ mode: 'default' });
 venueForThisFile(test);
+// #9 proves deposit arrival attribution on the private balances stream; balance-watch builds its seen-arrivals cursor
+// from the account's first reading on this file's fresh venue, so keep arrivals offered for this file's venue only.
+let restoreArrivalsNotOffered = false;
+test.beforeAll(async () => {
+  const sw = (await testVenue('/test/switches', {})).body;
+  if (sw.arrivalsNotOffered) {
+    expect((await testVenue('/test/switches', { arrivalsNotOffered: false })).status).toBe(200);
+    restoreArrivalsNotOffered = true;
+  }
+});
+test.afterAll(async () => {
+  if (restoreArrivalsNotOffered) await testVenue('/test/switches', { arrivalsNotOffered: true });
+});
 
 function state() {
   const s = run.read();
@@ -260,10 +274,21 @@ test(`${J} #5 places an order with a client id through our API, looks it up by c
   expect(cancelled.sent.status, JSON.stringify(cancelled.sent.body)).toBe(200);
   expect(cancelled.sent.body.outcome).toMatchObject({ definite: true, accepted: true });
   expect(cancelled.signature.signedBy).toBe(s.agentAddress);
-  const after = await lookUp(s, clientId);
-  expect(after.status, JSON.stringify(after.body)).toBe(200);
-  expect(after.body.value).toMatchObject({ venueOrderId, status: 'canceled' });
-  expect((await venueRecord(s.owner, '/open-orders')).value.filter((o) => o.venueClientOrderId === cloid)).toHaveLength(0);
+  await expect
+    .poll(
+      async () => {
+        const after = await lookUp(s, clientId);
+        expect(after.status, JSON.stringify(after.body)).toBe(200);
+        return after.body.value;
+      },
+      { timeout: 15_000 },
+    )
+    .toMatchObject({ venueOrderId, status: 'canceled' });
+  await expect
+    .poll(async () => (await venueRecord(s.owner, '/open-orders')).value.filter((o) => o.venueClientOrderId === cloid), {
+      timeout: 15_000,
+    })
+    .toHaveLength(0);
   // Its page now reads the venue's cancel: Cancelled, nothing filled.
   await page.reload();
   await expect(orderHeading(page).locator('[data-cell="status"]')).toHaveText('Cancelled', { timeout: 30_000 });

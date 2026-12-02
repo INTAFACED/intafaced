@@ -514,7 +514,30 @@ export interface SimSwitches {
   /** The venue publishes no cross maintenance tiers (J-derivatives-25 #5): a switch to cross is refused before it is signed. */
   crossTiersUnpublished: boolean;
   loseAnswers: number;
+  /** Strict real-venue mode: `arrivals()` refuses `not_offered`, as Hyperliquid offers no arrivals endpoint. */
+  arrivalsNotOffered: boolean;
+  /**
+   * Strict real-venue mode: the venue charges by account tier (`feeStatus().ratesByTier = true`), so
+   * `markets(null)` leaves per-market fees unpublished (`known: false`) and `markets(account)` answers the account's tier.
+   */
+  ratesByTier: boolean;
+  /** Strict real-venue mode: a signed cancel's effect is visible on `openOrders` and `orderByClientId` one poll later. */
+  cancelVisibleNextPoll: boolean;
+  /** Strict real-venue mode: per-minute request-weight cap enforced by the HTTP server (HTTP 429 once spent); null disables. */
+  weightBudgetPerMinute: number | null;
 }
+
+/**
+ * The default per-minute request-weight cap in strict real-venue mode. Hyperliquid caps one IP at 1,200/min behind
+ * `venue-hyperliquid`'s `shareReads` cache; `venue-sim` has no read cache in front of it and CI shards run multiple
+ * sequential steps plus background loops and direct test polls in the same minute, so 20,000/min leaves headroom for
+ * healthy shards while still refusing runaway polling storms with HTTP 429. Callers and tests can set any tighter
+ * budget (e.g. 1,200) via `SimOptions.weightBudgetPerMinute` or `/test/switches`.
+ */
+export const REAL_VENUE_WEIGHT_BUDGET_PER_MINUTE = 20_000;
+
+/** The most significant figures Hyperliquid accepts on a non-integer price (packages/venue-hyperliquid/src/wire.ts). */
+export const REAL_VENUE_MAX_PRICE_SIG_FIGS = 5;
 
 /**
  * The most active builder-fee approvals one account may hold at a time, as the venue it stands for publishes: "Each user
@@ -559,6 +582,14 @@ export interface SimOptions {
   readonly positionModes?: readonly VenuePositionMode[];
   /** True when this TEST venue moves an open position between the main account and a sub-account (`move_position`). */
   readonly positionMoves?: boolean;
+  /**
+   * Strict real-venue mode: prices capped at 5 significant figures (whole numbers allowed), `null` price bands
+   * and per-market fees where the venue publishes none (`ratesByTier: true`), `not_offered` arrivals, a cancel visible
+   * only one poll later, and a per-minute request-weight cap answering HTTP 429. Default `false`.
+   */
+  readonly realVenue?: boolean;
+  /** Override the per-minute request-weight cap (null disables); defaults to `REAL_VENUE_WEIGHT_BUDGET_PER_MINUTE` when `realVenue` is true. */
+  readonly weightBudgetPerMinute?: number | null;
 }
 
 /** How far back each `accountHistory` range reaches on the TEST venue's clock (`all`: every fill). */
@@ -890,8 +921,23 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
   /** Perpetuals whose index the venue does not publish now (`setIndexPublished`). */
   private readonly indexUnpublished = new Set<string>();
+  /** True when this simulator runs in strict real-venue mode. */
+  readonly realVenue: boolean;
+  /** Markets whose fees were explicitly overridden via `setMarketFees` (respected even in `ratesByTier` mode). */
+  private readonly marketFeesOverridden = new Set<string>();
+  /**
+   * Strict real-venue mode: cancelled orders whose cancel is not yet visible on the venue's read side
+   * (`openOrders` and `orderByClientId`), each held for one poll per read path before showing `canceled`.
+   */
+  private readonly cancelLag = new Map<
+    string,
+    { readonly accountKey: string; readonly before: UserVenueOrder; readonly seq: number; openOrdersPolls: number; byIdPolls: number }
+  >();
+  /** Per-minute request-weight spend (UTC minute bucket on `this.clock()`), enforced when `switches.weightBudgetPerMinute !== null`. */
+  private weightBucket: { minute: number; spent: number } = { minute: -1, spent: 0 };
 
   constructor(options: SimOptions) {
+    this.realVenue = options.realVenue === true;
     this.claimIdPrefix = options.claimIdPrefix ?? 'sim-builder-claim';
     const id = options.id ?? 'test-venue-sim';
     this.venue = {
@@ -935,6 +981,15 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       builderModeRequirementUnpublished: false,
       crossTiersUnpublished: false,
       loseAnswers: 0,
+      arrivalsNotOffered: this.realVenue,
+      ratesByTier: this.realVenue,
+      cancelVisibleNextPoll: this.realVenue,
+      weightBudgetPerMinute:
+        options.weightBudgetPerMinute !== undefined
+          ? options.weightBudgetPerMinute
+          : this.realVenue
+            ? REAL_VENUE_WEIGHT_BUDGET_PER_MINUTE
+            : null,
       ...options.switches,
     };
     for (const market of options.markets) {
@@ -956,7 +1011,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         maxOrderQty: market.maxOrderQty ?? null,
         maxOrderNotional: market.maxOrderNotional ?? null,
         minOrderNotional: market.minOrderNotional ?? null,
-        priceBandBps: market.priceBandBps ?? null,
+        priceBandBps: this.realVenue ? null : (market.priceBandBps ?? null),
         dynamicBand: null,
         maxOpenOrders: market.maxOpenOrders ?? null,
       });
@@ -1082,7 +1137,32 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   /** TEST control: the trading fees this market publishes; `known: false` publishes none (the venue still charges its unpublished rate). */
   setMarketFees(symbol: string, fees: { makerFeeBps: MaybeKnown<Amount>; takerFeeBps: MaybeKnown<Amount> }): void {
     const market = this.market(symbol);
+    this.marketFeesOverridden.add(symbol);
     this.marketsBySymbol.set(symbol, { ...market, makerFeeBps: fees.makerFeeBps, takerFeeBps: fees.takerFeeBps });
+  }
+
+  /**
+   * Charge `weight` against the current UTC minute's request-weight budget (`switches.weightBudgetPerMinute`).
+   * Returns `{ allowed: true, spent, limit }` when within budget (or budget disabled), or `{ allowed: false, spent, limit, retryAfterSec }`
+   * when adding `weight` would exceed the cap (HTTP 429).
+   */
+  spendWeight(
+    weight: number,
+  ):
+    | { readonly allowed: true; readonly spent: number; readonly limit: number | null }
+    | { readonly allowed: false; readonly spent: number; readonly limit: number; readonly retryAfterSec: number } {
+    const limit = this.switches.weightBudgetPerMinute;
+    if (limit === null || weight <= 0) return { allowed: true, spent: this.weightBucket.spent, limit };
+    const nowMs = this.clock().getTime();
+    const minute = Math.floor(nowMs / 60_000);
+    if (this.weightBucket.minute !== minute) this.weightBucket = { minute, spent: 0 };
+    if (this.weightBucket.spent + weight > limit) {
+      const nextMinuteMs = (minute + 1) * 60_000;
+      const retryAfterSec = Math.max(1, Math.ceil((nextMinuteMs - nowMs) / 1_000));
+      return { allowed: false, spent: this.weightBucket.spent, limit, retryAfterSec };
+    }
+    this.weightBucket.spent += weight;
+    return { allowed: true, spent: this.weightBucket.spent, limit };
   }
 
   /**
@@ -1204,6 +1284,9 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   /** The coins credited to this account from outside it, oldest first (J-portfolio-02 #6): each deposit it credited. */
   async arrivals(account: UserVenueAccount): Promise<AsOf<readonly UserVenueArrival[]>> {
     this.up();
+    if (this.switches.arrivalsNotOffered) {
+      refuse(this.venue.id, 'not_offered', `${this.venue.displayName} does not offer arrivals`);
+    }
     return this.asOf([...this.account(account).arrivals]);
   }
 
@@ -1511,61 +1594,69 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
   // ── UserVenue: market reads ────────────────────────────────────────────
 
-  async markets(_account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>> {
+  async markets(account: UserVenueAccount | null): Promise<AsOf<readonly UserVenueMarket[]>> {
     this.up();
+    const state = account ? this.account(account) : null;
     const listed = [...this.marketsBySymbol.values()].filter((m) => !(this.switches.unlistPerpetuals && m.kind === 'perpetual'));
-    const list: UserVenueMarket[] = listed.map((m) => ({
-      symbol: m.symbol,
-      kind: m.kind,
-      baseAsset: m.baseAsset,
-      quoteAsset: m.quoteAsset,
-      orderTypes: m.orderTypes,
-      timeInForce: m.timeInForce,
-      marginModes: m.marginModes,
-      maxLeverageBps: m.maxLeverageBps,
-      tickSize: m.tickSize,
-      lotSize: m.lotSize,
-      makerFeeBps: m.makerFeeBps,
-      takerFeeBps: m.takerFeeBps,
-      status: this.marketState.get(m.symbol)!.status,
-      maxOrderQty: this.marketState.get(m.symbol)!.maxOrderQty,
-      maxOrderNotional: this.marketState.get(m.symbol)!.maxOrderNotional,
-      minOrderNotional: this.marketState.get(m.symbol)!.minOrderNotional,
-      priceBandBps: this.marketState.get(m.symbol)?.dynamicBand?.widthBps ?? this.marketState.get(m.symbol)?.priceBandBps ?? null,
-      priceBand: this.priceBandOf(m),
-      maxOpenOrders: this.marketState.get(m.symbol)!.maxOpenOrders,
-      // The simulator links an exit to its entry (simulator.ts `placeTrigger`: it arms on what the entry filled).
-      attachedExits: true,
-      builderFeeCapBps: m.builderFeeCapBps ?? { known: false },
-      listedBy: published(m.listedBy),
-      oracleRule: published(m.oracleRule),
-      markRule: published(m.markRule),
-      tradingHours: published(m.tradingHours),
-      feed: m.oracle ? { known: true, value: this.feedOf(m) } : { known: false },
-      session: m.session ? { known: true, value: this.sessionOf(m) } : { known: false },
-      marginAccount: published(m.marginAccount),
-      lastEvent: published(this.marketEvents.get(m.symbol)),
-      openInterest: this.openInterestCaps.has(m.symbol)
-        ? { known: true, value: { size: this.openInterestOf(m.symbol), capSize: this.openInterestCaps.get(m.symbol) ?? null } }
-        : { known: false },
-      // Counted from the venue's own positions where it reports open interest (J-derivatives-14 #4).
-      longShort: this.openInterestCaps.has(m.symbol) ? { known: true, value: this.longShortOf(m.symbol) } : { known: false },
-      contractSize: published(m.contractSize),
-      mark: published(m.kind === 'perpetual' ? this.marks.get(m.symbol) : undefined),
-      funding: this.publishedFunding(m),
-      triggerSources: m.kind === 'perpetual' ? (m.triggerSources ?? []) : [],
-      index: published(m.kind === 'perpetual' && !this.indexUnpublished.has(m.symbol) ? this.indexes.get(m.symbol) : undefined),
-      // The simulator's own rule (`place`): an order that would cross this account's own resting order cancels the resting one.
-      selfTrade: { known: true, value: 'cancel_resting' },
-      marginTiers: published(m.kind === 'perpetual' ? m.marginTiers : undefined),
-      // One rate only where the market has no tiers: with tiers, a position's rate is its tier's.
-      maintenanceMarginRate: published(m.kind === 'perpetual' && !m.marginTiers ? m.maintenanceMarginRate : undefined),
-      collateral: published(m.collateral),
-      openingWindowEndsAt: m.openingWindowEndsAt ?? null,
-      zone: m.zone ?? null,
-      zoneOrderCap: m.zoneOrderCap ?? null,
-      assetClass: m.assetClass ?? null,
-    }));
+    const list: UserVenueMarket[] = listed.map((m) => {
+      const fees: VenueFeeRates = this.switches.ratesByTier
+        ? state
+          ? this.ratesOf(state, m)
+          : NO_RATES
+        : { makerFeeBps: m.makerFeeBps, takerFeeBps: m.takerFeeBps };
+      return {
+        symbol: m.symbol,
+        kind: m.kind,
+        baseAsset: m.baseAsset,
+        quoteAsset: m.quoteAsset,
+        orderTypes: m.orderTypes,
+        timeInForce: m.timeInForce,
+        marginModes: m.marginModes,
+        maxLeverageBps: m.maxLeverageBps,
+        tickSize: m.tickSize,
+        lotSize: m.lotSize,
+        makerFeeBps: fees.makerFeeBps,
+        takerFeeBps: fees.takerFeeBps,
+        status: this.marketState.get(m.symbol)!.status,
+        maxOrderQty: this.marketState.get(m.symbol)!.maxOrderQty,
+        maxOrderNotional: this.marketState.get(m.symbol)!.maxOrderNotional,
+        minOrderNotional: this.marketState.get(m.symbol)!.minOrderNotional,
+        priceBandBps: this.marketState.get(m.symbol)?.dynamicBand?.widthBps ?? this.marketState.get(m.symbol)?.priceBandBps ?? null,
+        priceBand: this.priceBandOf(m),
+        maxOpenOrders: this.marketState.get(m.symbol)!.maxOpenOrders,
+        // The simulator links an exit to its entry (simulator.ts `placeTrigger`: it arms on what the entry filled).
+        attachedExits: true,
+        builderFeeCapBps: m.builderFeeCapBps ?? { known: false },
+        listedBy: published(m.listedBy),
+        oracleRule: published(m.oracleRule),
+        markRule: published(m.markRule),
+        tradingHours: published(m.tradingHours),
+        feed: m.oracle ? { known: true, value: this.feedOf(m) } : { known: false },
+        session: m.session ? { known: true, value: this.sessionOf(m) } : { known: false },
+        marginAccount: published(m.marginAccount),
+        lastEvent: published(this.marketEvents.get(m.symbol)),
+        openInterest: this.openInterestCaps.has(m.symbol)
+          ? { known: true, value: { size: this.openInterestOf(m.symbol), capSize: this.openInterestCaps.get(m.symbol) ?? null } }
+          : { known: false },
+        // Counted from the venue's own positions where it reports open interest (J-derivatives-14 #4).
+        longShort: this.openInterestCaps.has(m.symbol) ? { known: true, value: this.longShortOf(m.symbol) } : { known: false },
+        contractSize: published(m.contractSize),
+        mark: published(m.kind === 'perpetual' ? this.marks.get(m.symbol) : undefined),
+        funding: this.publishedFunding(m),
+        triggerSources: m.kind === 'perpetual' ? (m.triggerSources ?? []) : [],
+        index: published(m.kind === 'perpetual' && !this.indexUnpublished.has(m.symbol) ? this.indexes.get(m.symbol) : undefined),
+        // The simulator's own rule (`place`): an order that would cross this account's own resting order cancels the resting one.
+        selfTrade: { known: true, value: 'cancel_resting' },
+        marginTiers: published(m.kind === 'perpetual' ? m.marginTiers : undefined),
+        // One rate only where the market has no tiers: with tiers, a position's rate is its tier's.
+        maintenanceMarginRate: published(m.kind === 'perpetual' && !m.marginTiers ? m.maintenanceMarginRate : undefined),
+        collateral: published(m.collateral),
+        openingWindowEndsAt: m.openingWindowEndsAt ?? null,
+        zone: m.zone ?? null,
+        zoneOrderCap: m.zoneOrderCap ?? null,
+        assetClass: m.assetClass ?? null,
+      };
+    });
     return this.asOf(list);
   }
 
@@ -2038,6 +2129,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
           refuse(this.venue.id, 'venue_rejected', 'a trigger price and its order price must be above zero');
         if (intent.triggerPrice % market.tickSize !== ZERO || intent.price % market.tickSize !== ZERO)
           refuse(this.venue.id, 'venue_rejected', `the trigger price is not a multiple of the tick size on ${market.symbol}`);
+        this.checkRealVenuePrice(market.symbol, intent.triggerPrice, ' trigger');
+        this.checkRealVenuePrice(market.symbol, intent.price);
         const now = this.sourcePrice(market.symbol, trigger.source);
         const moved: VenueTrigger = { price: intent.triggerPrice, source: trigger.source, role: trigger.role };
         if (now !== null && crossed(resting.order.side, moved, now)) {
@@ -2393,13 +2486,14 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
    */
   testApplyUnsigned(account: UserVenueAccount, signer: VenueSigner, intent: VenueIntent): VenueSubmitOutcome {
     const prepared = this.prepareAction({ account, signer, intent }, 'unsigned');
-    return this.applySigned(prepared, { digest: prepared.digest, recovered: signer.address.toLowerCase() });
+    return this.applySigned(prepared, { digest: prepared.digest, recovered: signer.address.toLowerCase() }, false);
   }
 
   /** What `submit` does with an action whose signature it accepted. */
   private applySigned(
     prepared: PreparedVenueAction,
     signed: { readonly digest: string; readonly recovered: string | null },
+    lagCancel = true,
   ): VenueSubmitOutcome {
     const { digest, recovered } = signed;
     const key = accountKey(prepared.account);
@@ -2414,7 +2508,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
     // Every signed action the venue receives counts toward the account's day (J-derivatives-29 #9 #10).
     this.actionsOf(prepared.account).actionsToday += 1;
-    const outcome = this.apply(prepared);
+    const outcome = this.apply(prepared, lagCancel);
     // A fill moves the mark and the last price: any trigger order they now cross fires before the answer goes back.
     this.runTriggers();
     this.assertNoNegativeBalance();
@@ -2516,10 +2610,16 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   async openOrders(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrder[]>> {
     this.up();
     const state = this.account(account);
-    const open = [...state.orders.values()]
+    const live = [...state.orders.values()]
       .filter((o) => o.order.status === 'open' || o.order.status === 'partially_filled')
-      .sort((a, b) => a.seq - b.seq)
-      .map((o) => o.order);
+      .map((o) => ({ seq: o.seq, order: o.order }));
+    for (const [lagKey, lag] of this.cancelLag) {
+      if (lag.accountKey !== state.key || lag.openOrdersPolls <= 0) continue;
+      lag.openOrdersPolls -= 1;
+      if (lag.openOrdersPolls === 0 && lag.byIdPolls === 0) this.cancelLag.delete(lagKey);
+      live.push({ seq: lag.seq, order: lag.before });
+    }
+    const open = live.sort((a, b) => a.seq - b.seq).map((o) => o.order);
     return this.asOf(open);
   }
 
@@ -2534,7 +2634,15 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
   async orderByClientId(account: UserVenueAccount, cloid: string): Promise<AsOf<UserVenueOrder | null>> {
     this.up();
-    return this.asOf(this.account(account).orders.get(cloid)?.order ?? null);
+    const state = this.account(account);
+    const lagKey = `${state.key}:${cloid}`;
+    const lag = this.cancelLag.get(lagKey);
+    if (lag && lag.byIdPolls > 0) {
+      lag.byIdPolls -= 1;
+      if (lag.openOrdersPolls === 0 && lag.byIdPolls === 0) this.cancelLag.delete(lagKey);
+      return this.asOf(lag.before);
+    }
+    return this.asOf(state.orders.get(cloid)?.order ?? null);
   }
 
   async orderHistory(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrderRecord[]>> {
@@ -2660,17 +2768,19 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   async feeStatus(account: UserVenueAccount | null): Promise<AsOf<VenueFeeStatus>> {
     this.up();
     const otherFees = this.switches.otherFeesUnpublished ? null : this.otherFees();
-    if (account === null) return this.asOf({ schedule: this.feeSchedule, account: null, otherFees });
+    const byTier = this.switches.ratesByTier ? { ratesByTier: true as const } : {};
+    if (account === null) return this.asOf({ ...byTier, schedule: this.feeSchedule, account: null, otherFees });
     const state = this.account(account);
     const tiers = this.feeSchedule.tiers;
     const tier = tiers ? tiers[state.feeTier?.index ?? 0] : undefined;
-    const rates = (kind: 'spot' | 'perpetual'): VenueFeeRates => (tier && (state.feeTier?.index ?? 0) > 0 ? tier[kind] : NO_RATES);
+    const rates = (kind: 'spot' | 'perpetual'): VenueFeeRates =>
+      tier && (this.switches.ratesByTier || (state.feeTier?.index ?? 0) > 0) ? tier[kind] : NO_RATES;
     return this.asOf({
+      ...byTier,
       schedule: this.feeSchedule,
       account: {
         tierName: tier?.name ?? null,
         volume: state.feeTier ? { known: true, value: state.feeTier.volume } : { known: false },
-        // The base tier charges each market's own published rates (`ratesOf`), so the account has no one rate there.
         spot: rates('spot'),
         perpetual: rates('perpetual'),
         tierUpdatedAt: state.feeTier?.updatedAt ?? null,
@@ -2757,7 +2867,12 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private tierRatesOf(state: AccountState | null, market: SimMarketConfig): VenueFeeRates {
     const own = { makerFeeBps: market.makerFeeBps, takerFeeBps: market.takerFeeBps };
     const index = state?.feeTier?.index ?? 0;
-    const tier = index > 0 ? this.feeSchedule.tiers?.[index] : undefined;
+    const tier =
+      index > 0
+        ? this.feeSchedule.tiers?.[index]
+        : this.switches.ratesByTier && !this.marketFeesOverridden.has(market.symbol)
+          ? this.feeSchedule.tiers?.[0]
+          : undefined;
     if (!tier) return own;
     const r = tier[market.kind === 'perpetual' ? 'perpetual' : 'spot'];
     return {
@@ -3968,6 +4083,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       refuse(this.venue.id, 'venue_rejected', `size is not a multiple of the lot size on ${market.symbol}`);
     if (intent.price % market.tickSize !== ZERO)
       refuse(this.venue.id, 'venue_rejected', `price is not a multiple of the tick size on ${market.symbol}`);
+    this.checkRealVenuePrice(market.symbol, intent.price);
     if (intent.trigger) this.checkTriggerOnItsFace(market, intent);
     else if (intent.parentClientOrderKey) refuse(this.venue.id, 'venue_rejected', 'only a trigger order is attached to an entry order');
     this.checkPublishedRules(state, market, intent);
@@ -4024,6 +4140,24 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     }
   }
 
+  /**
+   * Strict real-venue mode: Hyperliquid accepts any whole-number price, or a fractional price with at most 5
+   * significant figures (packages/venue-hyperliquid/src/wire.ts `priceProblem`). Refused with the same words.
+   */
+  private checkRealVenuePrice(symbol: string, price: Amount, label: '' | ' trigger' = ''): void {
+    if (!this.realVenue) return;
+    const text = formatAmount(price);
+    if (!text.includes('.')) return;
+    const sig = text.replace('-', '').replace('.', '').replace(/^0+/, '').length;
+    if (sig > REAL_VENUE_MAX_PRICE_SIG_FIGS) {
+      refuse(
+        this.venue.id,
+        'venue_rejected',
+        `${symbol}${label}: price ${text} has ${sig} significant figures; the venue takes at most ${REAL_VENUE_MAX_PRICE_SIG_FIGS} (or a whole number)`,
+      );
+    }
+  }
+
   /** A trigger order's own rules: a perpetual whose venue takes triggers on its source, reduce-only, priced on the tick. */
   private checkTriggerOnItsFace(market: SimMarketConfig, intent: PlaceUserOrderIntent): void {
     const trigger = intent.trigger as VenueTrigger;
@@ -4036,6 +4170,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     if (compare(trigger.price, ZERO) <= 0) refuse(this.venue.id, 'venue_rejected', 'a trigger price must be above zero');
     if (trigger.price % market.tickSize !== ZERO)
       refuse(this.venue.id, 'venue_rejected', `the trigger price is not a multiple of the tick size on ${market.symbol}`);
+    this.checkRealVenuePrice(market.symbol, trigger.price, ' trigger');
     if (intent.type === 'limit' && intent.timeInForce !== 'GTC')
       refuse(this.venue.id, 'not_offered', 'a triggered limit order rests GTC on this venue');
   }
@@ -4111,8 +4246,21 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     }
   }
 
+  /** Record a pre-cancel snapshot so strict real-venue mode shows the cancel on `openOrders` and `orderByClientId` one poll later. */
+  private recordCancelLag(state: AccountState, order: OrderState, lagCancel: boolean): void {
+    if (!lagCancel || !this.switches.cancelVisibleNextPoll || !order.order.venueClientOrderId) return;
+    this.cancelLag.set(`${state.key}:${order.order.venueClientOrderId}`, {
+      accountKey: state.key,
+      before: order.order,
+      seq: order.seq,
+      openOrdersPolls: 1,
+      byIdPolls: 1,
+    });
+  }
+
   /** One cancel inside a signed action: the venue's own answer for that order. */
-  private cancelOne(state: AccountState, symbol: string, cloid: string): VenueLegOutcome {
+  private cancelOne(state: AccountState, target: { readonly symbol: string; readonly cloid: string }, lagCancel = false): VenueLegOutcome {
+    const { symbol, cloid } = target;
     const now = this.clock();
     const found = state.orders.get(cloid);
     if (!found || found.order.symbol !== symbol)
@@ -4133,6 +4281,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         asOf: now,
       };
     }
+    this.recordCancelLag(state, found, lagCancel);
     this.release(found, 'canceled');
     return { definite: true, accepted: true, venueRef: found.order.venueOrderId, order: found.order, asOf: now };
   }
@@ -4155,13 +4304,13 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         accepted: true,
         venueRef: null,
         order: null,
-        legs: [this.cancelOne(state, intent.symbol, intent.venueClientOrderId), leg],
+        legs: [this.cancelOne(state, { symbol: intent.symbol, cloid: intent.venueClientOrderId }), leg],
         asOf: now,
       };
     }
     const refusal = this.refusalAtSubmit(prepared);
     if (refusal) return refusal;
-    const cancel = this.cancelOne(state, intent.symbol, intent.venueClientOrderId);
+    const cancel = this.cancelOne(state, { symbol: intent.symbol, cloid: intent.venueClientOrderId });
     if (!cancel.accepted) return cancel;
     const leg = this.apply({ ...prepared, intent: intent.order, venueClientOrderId: newId });
     this.runTriggers();
@@ -4186,15 +4335,15 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   }
 
   /** Several cancels signed once: each order answered on its own, in the order named. */
-  private applyCancels(prepared: PreparedVenueAction, intent: CancelUserOrdersIntent): VenueSubmitOutcome {
+  private applyCancels(prepared: PreparedVenueAction, intent: CancelUserOrdersIntent, lagCancel: boolean): VenueSubmitOutcome {
     const refusal = this.refusalAtSubmit(prepared);
     if (refusal) return refusal;
     const state = this.account(prepared.account);
-    const legs = intent.orders.map((o) => this.cancelOne(state, o.symbol, o.venueClientOrderId));
+    const legs = intent.orders.map((o) => this.cancelOne(state, { symbol: o.symbol, cloid: o.venueClientOrderId }, lagCancel));
     return { definite: true, accepted: true, venueRef: null, order: null, legs, asOf: this.clock() };
   }
 
-  private apply(prepared: PreparedVenueAction): VenueSubmitOutcome {
+  private apply(prepared: PreparedVenueAction, lagCancel = true): VenueSubmitOutcome {
     // The venue's daily action limit for the account's mode (J-derivatives-29 #10): an order past it is refused in the
     // venue's words, and nothing is placed. `submit` has already counted this action.
     const counted = this.actionsOf(prepared.account);
@@ -4213,7 +4362,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       };
     if (prepared.intent.kind === 'place_orders') return this.applyTogether(prepared, prepared.intent);
     if (prepared.intent.kind === 'replace_order') return this.applyReplace(prepared, prepared.intent);
-    if (prepared.intent.kind === 'cancel_orders') return this.applyCancels(prepared, prepared.intent);
+    if (prepared.intent.kind === 'cancel_orders') return this.applyCancels(prepared, prepared.intent, lagCancel);
     const state = this.account(prepared.account);
     const intent = prepared.intent;
     const now = this.clock();
@@ -4282,6 +4431,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
             ? accepted(existing.order.venueOrderId, existing.order)
             : refused('order_final', `the order is already ${existing.order.status}`);
         }
+        this.recordCancelLag(state, existing, lagCancel);
         this.release(existing, 'canceled');
         return accepted(existing.order.venueOrderId, existing.order);
       }
