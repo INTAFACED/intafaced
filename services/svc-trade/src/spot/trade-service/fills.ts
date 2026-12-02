@@ -30,6 +30,7 @@ import {
 import { TradeError, type Market, type OrderRecord } from '../types.js';
 import { BUYBACK_HOUSE_MAKER, BUYBACK_INVALID, buybackAttribution, isBuybackUser } from '../buyback-order.js';
 import type { TradeServiceInternal } from '../trade-service.js';
+import { isCloseWait, keepEngineLeft, stampBooked } from './fill-booking.js';
 
 /** `TradeService` as the functions here that publish see it: they publish on its `@intafaced/events` bus. */
 type PublishingService = TradeServiceInternal & { readonly bus: EventBus };
@@ -131,17 +132,14 @@ export async function settleOutcome(
     // `finalize` then refuses and the order keeps its hold; the engine's cancel event for the pull closes it once
     // that fill lands. The remainder is kept on the row for a later cancel to read.
     if (ocoLegParent(cancellation.orderId) === null) {
-      await svc.sql`
-        UPDATE trade.orders SET engine_left_qty = ${cancellation.remainingQty}::numeric
-         WHERE id = ${cancellation.orderId} AND engine_left_qty IS NULL
-      `;
+      await keepEngineLeft(svc.sql, cancellation);
     }
     try {
       await svc.finalize(cancellation.orderId, 'cancelled', cancellation.reason, {
         engineLeftQty: parseAmount(cancellation.remainingQty),
       });
     } catch (err) {
-      if (!(err instanceof TradeError && err.code === 'trade.cancel_ahead_of_fill')) throw err;
+      if (!isCloseWait(err)) throw err;
       continue;
     }
     // A leg cancellation may leave the parent open (fail closed), so only an ordinary order leaves `touched`.
@@ -633,6 +631,7 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
         takerAttribution,
       ),
     );
+    await stampBooked(svc.sql, market.id, fill.sequence);
 
     await svc.notifyAffiliateAccrue({
       fillId: fillIdFor(market.id, fill.sequence),
@@ -867,6 +866,7 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
   // is no interleaving in which one side has paid and the other has not.
   const fillCall = { ...fillInput, qty: formatAmount(fillInput.qty), quoteAmount: formatAmount(fillInput.quoteAmount) };
   await svc.ledger.postRecipe(withFillCallAttribution({ recipe: 'tradeFill', input: fillCall }, makerAttribution, takerAttribution));
+  await stampBooked(svc.sql, market.id, fill.sequence);
 
   // ── 5b · THE MAKER REBATE ───────────────────────────────────────────────
   //
@@ -1197,6 +1197,7 @@ export async function settleBuybackFill(
       houseAttribution,
     ),
   );
+  await stampBooked(svc.sql, market.id, fill.sequence);
 
   const paid = makerRow(makerIfc);
   const affiliateFees = {

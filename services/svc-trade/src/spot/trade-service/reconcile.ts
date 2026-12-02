@@ -12,6 +12,7 @@ import { HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS } from '../hold-outcome.js';
 import { TradeError, type ReconcileResult } from '../types.js';
 import type { TradeServiceInternal } from '../trade-service.js';
 import { fillsProveNoFill } from './internal.js';
+import { isCloseWait } from './fill-booking.js';
 
 /**
  * CX-9 — open ↔ hold ↔ engine reconcile (Plan P1-5).
@@ -331,7 +332,7 @@ export async function reconcileOrder(svc: TradeServiceInternal, orderId: string,
         try {
           await svc.finalize(orderId, 'cancelled', undefined, { engineLeftQty: parseAmount(pulled.cancellation.remainingQty) });
         } catch (err) {
-          if (!(err instanceof TradeError && err.code === 'trade.cancel_ahead_of_fill')) throw err;
+          if (!isCloseWait(err)) throw err;
           return {
             orderId,
             case: 'open_hold_no_engine_unknown',

@@ -42206,9 +42206,13 @@
           },
           "restricted": {
             "type": "boolean"
+          },
+          "emailProof": {
+            "type": "string",
+            "enum": ["accepted", "missing"]
           }
         },
-        "required": ["userId", "restricted"],
+        "required": ["userId", "restricted", "emailProof"],
         "additionalProperties": false
       },
       "samples": [
