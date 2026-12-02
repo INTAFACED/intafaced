@@ -6,8 +6,11 @@ import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-ap
  * one leg each, and "All clear" only from the venue's own read of the account afterwards.
  */
 
-/** One leg's state on its line: sent to the venue, then done or failed as the venue answers; unknown is read back. */
-export type LegState = 'waiting' | 'sent' | 'done' | 'failed' | 'unknown';
+/**
+ * One leg's state on its line: waiting its turn; signing while the owner's wallet is asked (no trading session signs
+ * it); sent to the venue only once signed, then done or failed as the venue answers; unknown is read back.
+ */
+export type LegState = 'waiting' | 'signing' | 'sent' | 'done' | 'failed' | 'unknown';
 
 export type FlattenLeg =
   | {

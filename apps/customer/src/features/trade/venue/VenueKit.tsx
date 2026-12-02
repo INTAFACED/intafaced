@@ -216,6 +216,8 @@ export type RunAction = (
     venueId?: string;
     /** An order the venue definitely refused is sent again under its own client order id (J-derivatives-33 #5). */
     retryRefused?: boolean;
+    /** Called once the action is signed and about to go to the venue: until then, nothing has been sent. */
+    onSigned?: () => void;
   },
 ) => Promise<ActionResult>;
 
@@ -341,6 +343,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
           case 'unknown':
             return { kind: 'unknown', clientOrderId: p.venueClientOrderId, nonce: p.nonce };
           case 'resend':
+            opts.onSigned?.();
             return submitSigned(answer.actionKey, p, next.signature);
           case 'wait':
             // A session key prompts nobody, so there is no other prompt to wait for: it signs here.
@@ -358,6 +361,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
             return { kind: 'refused', code: SESSION_KEY_GONE, message: t('Session key gone'), beforeWallet: true };
           const signature = await signWithSessionKey(live, p);
           signatures.current.set(answer.actionKey, signature);
+          opts.onSigned?.();
           return submitSigned(answer.actionKey, p, signature);
         }
         promptedHere.current.add(answer.actionKey);
@@ -366,6 +370,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
         if (signed.status !== 'signed') return { kind: 'wallet_failed', message: signed.status === 'failed' ? signed.message : '' };
         const signature = { digest: p.digest, signature: signed.signature, signedBy: owner };
         signatures.current.set(answer.actionKey, signature);
+        opts.onSigned?.();
         return submitSigned(answer.actionKey, p, signature);
       })();
       inFlight.current.set(key, job);
