@@ -68,7 +68,7 @@ import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketCon
  *                                                         reward paid, withdrawals queued up to the venue's limit)
  *        /test/vault-lockup {account,vault}               the venue's clock passes one account's lock-up in one vault
  *                                                         (J-derivatives-31 #5); every other position keeps its own
- *        /test/account-switches {owner,down?,loseAnswers?,failAfterSend?,submitDelayMs?,refuseTriggerMoves?,refuseClose?}   one owner's account only, so a journey can
+ *        /test/account-switches {owner,down?,loseAnswers?,failAfterSend?,submitDelayMs?,holdAccountReads?,refuseTriggerMoves?,refuseClose?}   one owner's account only, so a journey can
  *                                                         take the venue away from its own person and no one else's:
  *                                                         `down` refuses every call on that owner's account venue_down
  *                                                         (and the read of its account mode as a builder);
@@ -76,11 +76,19 @@ import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketCon
  *                                                         `definite: false` (timeout); `failAfterSend` applies the next N
  *                                                         submits and answers each HTTP 500; `submitDelayMs` holds each submit
  *                                                         that long (at most 10 s) before the venue applies it;
+ *                                                         `holdAccountReads` holds `/positions` and `/open-orders` reads
+ *                                                         for this owner until switched back to `false`, stamping `asOf`
+ *                                                         on release (and reports currently waiting counts in `heldReads`;
+ *                                                         J-derivatives-33 #3);
  *                                                         `refuseTriggerMoves` (the venue's reason, or null) refuses each
  *                                                         move of a resting stop or take profit, nothing moved;
  *                                                         `refuseClose` {symbol,reason} refuses every reduce-only order
  *                                                         on that market definitely, in the reason's words, applying
  *                                                         nothing (null: takes them again; J-derivatives-33 #4)
+ *        /test/requests {owner?}                          count of non-`/test/` requests the TEST venue received (whole
+ *                                                         venue, or one owner), with `writes` (`/preview`, `/prepare`,
+ *                                                         `/submit`) separated from reads; counts rejected and malformed
+ *                                                         sends too
  *        /test/settle-withdrawals [{account,nonce}]: every pending withdrawal (or only that one) is done
  *        /test/set-mark {symbol,price}   the mark moves; a trigger order it crosses fires
  *        /test/set-index {symbol,price}                   a perpetual's TEST index (oracle) price, as the venue publishes it
@@ -479,6 +487,11 @@ export interface AccountSwitches {
   failAfterSend: number;
   submitDelayMs: number;
   /**
+   * Holds `/positions` and `/open-orders` reads for this owner until switched back to `false` (J-derivatives-33 #3),
+   * so a journey can verify the app waits for the venue's read-back before reporting "All clear".
+   */
+  holdAccountReads: boolean;
+  /**
    * The venue's reason for refusing every move of a resting stop or take profit on this account (`move_trigger`,
    * J-derivatives-32 #4), answered as its definite refusal with nothing moved; null (the default) takes each move.
    */
@@ -488,6 +501,103 @@ export interface AccountSwitches {
 }
 
 const ACCOUNT_SWITCHES = new WeakMap<TestVenueSimulator, Map<string, AccountSwitches>>();
+
+type HeldAccountReadPath = '/positions' | '/open-orders';
+interface HeldAccountRead {
+  readonly path: HeldAccountReadPath;
+  readonly release: () => void;
+}
+/** Safety ceiling for a held account read, so a crashed caller never leaks an open request forever. */
+const HOLD_ACCOUNT_READ_MAX_MS = 30_000;
+const HELD_ACCOUNT_READS = new WeakMap<TestVenueSimulator, Map<string, Set<HeldAccountRead>>>();
+
+function heldAccountReadsOf(sim: TestVenueSimulator, owner: string): Set<HeldAccountRead> {
+  const byOwner = HELD_ACCOUNT_READS.get(sim) ?? new Map<string, Set<HeldAccountRead>>();
+  HELD_ACCOUNT_READS.set(sim, byOwner);
+  const key = owner.toLowerCase();
+  const set = byOwner.get(key) ?? new Set<HeldAccountRead>();
+  byOwner.set(key, set);
+  return set;
+}
+
+function holdAccountRead(sim: TestVenueSimulator, owner: string, path: HeldAccountReadPath): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const set = heldAccountReadsOf(sim, owner);
+    const entry: HeldAccountRead = {
+      path,
+      release: () => {
+        clearTimeout(ceiling);
+        set.delete(entry);
+        resolve();
+      },
+    };
+    const ceiling = setTimeout(entry.release, HOLD_ACCOUNT_READ_MAX_MS);
+    ceiling.unref();
+    set.add(entry);
+  });
+}
+
+function releaseAccountReads(sim: TestVenueSimulator, owner: string): void {
+  const set = HELD_ACCOUNT_READS.get(sim)?.get(owner.toLowerCase());
+  if (!set) return;
+  for (const entry of set) entry.release();
+}
+
+function heldReadCounts(sim: TestVenueSimulator, owner: string): { positions: number; openOrders: number } {
+  const set = HELD_ACCOUNT_READS.get(sim)?.get(owner.toLowerCase());
+  if (!set) return { positions: 0, openOrders: 0 };
+  let positions = 0;
+  let openOrders = 0;
+  for (const entry of set) {
+    if (entry.path === '/positions') positions += 1;
+    else openOrders += 1;
+  }
+  return { positions, openOrders };
+}
+
+const VENUE_WRITE_PATHS: ReadonlySet<string> = new Set(['/preview', '/prepare', '/submit']);
+
+interface VenueRequestCounts {
+  readonly byPath: Map<string, number>;
+  readonly byOwner: Map<string, Map<string, number>>;
+}
+
+const REQUEST_COUNTS = new WeakMap<TestVenueSimulator, VenueRequestCounts>();
+
+function requestCountsOf(sim: TestVenueSimulator): VenueRequestCounts {
+  let counts = REQUEST_COUNTS.get(sim);
+  if (!counts) {
+    counts = { byPath: new Map(), byOwner: new Map() };
+    REQUEST_COUNTS.set(sim, counts);
+  }
+  return counts;
+}
+
+function recordRequest(sim: TestVenueSimulator, path: string, owner: string | null): void {
+  const counts = requestCountsOf(sim);
+  if (owner === null) {
+    counts.byPath.set(path, (counts.byPath.get(path) ?? 0) + 1);
+    return;
+  }
+  let own = counts.byOwner.get(owner);
+  if (!own) {
+    own = new Map();
+    counts.byOwner.set(owner, own);
+  }
+  own.set(path, (own.get(path) ?? 0) + 1);
+}
+
+function summarizeRequests(map: ReadonlyMap<string, number>): { count: number; writes: number; byPath: Record<string, number> } {
+  let count = 0;
+  let writes = 0;
+  const byPath: Record<string, number> = {};
+  for (const [path, n] of map) {
+    byPath[path] = n;
+    count += n;
+    if (VENUE_WRITE_PATHS.has(path)) writes += n;
+  }
+  return { count, writes, byPath };
+}
 
 function switchesOf(sim: TestVenueSimulator, owner: string): AccountSwitches | null {
   return ACCOUNT_SWITCHES.get(sim)?.get(owner.toLowerCase()) ?? null;
@@ -507,7 +617,10 @@ function ownerOf(body: Record<string, unknown>): string | null {
   return a && typeof a.owner === 'string' ? a.owner.toLowerCase() : null;
 }
 
-function setAccountSwitches(sim: TestVenueSimulator, body: Record<string, unknown>): AccountSwitches & { owner: string } {
+function setAccountSwitches(
+  sim: TestVenueSimulator,
+  body: Record<string, unknown>,
+): AccountSwitches & { owner: string; heldReads: { positions: number; openOrders: number } } {
   const owner = str(body, 'owner').toLowerCase();
   if (!/^0x[0-9a-f]{40}$/.test(owner)) throw new VenueWireError('owner must be a 0x address');
   const all = ACCOUNT_SWITCHES.get(sim) ?? new Map<string, AccountSwitches>();
@@ -518,6 +631,7 @@ function setAccountSwitches(sim: TestVenueSimulator, body: Record<string, unknow
     loseAnswers: 0,
     failAfterSend: 0,
     submitDelayMs: 0,
+    holdAccountReads: false,
     refuseTriggerMoves: null,
     refuseClose: null,
   };
@@ -530,6 +644,11 @@ function setAccountSwitches(sim: TestVenueSimulator, body: Record<string, unknow
   if (body.down !== undefined) {
     if (typeof body.down !== 'boolean') throw new VenueWireError('down is true or false');
     s.down = body.down;
+  }
+  if (body.holdAccountReads !== undefined) {
+    if (typeof body.holdAccountReads !== 'boolean') throw new VenueWireError('holdAccountReads is true or false');
+    s.holdAccountReads = body.holdAccountReads;
+    if (!s.holdAccountReads) releaseAccountReads(sim, owner);
   }
   const whole = (k: 'loseAnswers' | 'failAfterSend' | 'submitDelayMs', max: number) => {
     const v = body[k];
@@ -548,7 +667,7 @@ function setAccountSwitches(sim: TestVenueSimulator, body: Record<string, unknow
   }
   if (body.refuseClose !== undefined) s.refuseClose = refuseCloseOf(body.refuseClose);
   all.set(owner, s);
-  return { owner, ...s };
+  return { owner, ...s, heldReads: heldReadCounts(sim, owner) };
 }
 
 /** A field of a JSON object, or undefined. */
@@ -589,6 +708,7 @@ export async function answerTestVenue(
   rawBody: string,
   deposit: UserVenueDepositRoute | null = null,
 ): Promise<Answer> {
+  if (!path.startsWith('/test/')) recordRequest(sim, path, null);
   if (method === 'GET' && path === '/health') return [200, { ok: true, label: 'TEST', venue: sim.venue.id, chainId: sim.chainId }];
   if (method === 'GET' && path === '/venue') return [200, { label: 'TEST', venue: sim.venue, chainId: sim.chainId, deposit }];
   if (method !== 'POST') return [405, { error: 'POST only' }];
@@ -607,6 +727,7 @@ export async function answerTestVenue(
       : path === '/builder-account-mode' && typeof body.builder === 'string'
         ? body.builder.toLowerCase()
         : ownerOf(body);
+    if (owner) recordRequest(sim, path, owner);
     const mine = owner ? switchesOf(sim, owner) : null;
     if (mine?.down) {
       throw new VenueRefusalError({
@@ -616,6 +737,9 @@ export async function answerTestVenue(
       });
     }
     if (path === '/submit' && mine && mine.submitDelayMs > 0) await new Promise((r) => setTimeout(r, mine.submitDelayMs));
+    if ((path === '/positions' || path === '/open-orders') && owner && mine?.holdAccountReads) {
+      await holdAccountRead(sim, owner, path);
+    }
     const refusedClose = path === '/submit' && mine?.refuseClose ? closeRefusal(sim, body, mine.refuseClose) : null;
     if (refusedClose) return [200, encodeVenueWire(refusedClose)];
     if (path === '/submit' && mine && mine.loseAnswers > 0) {
@@ -970,6 +1094,15 @@ async function route(
     }
     case '/test/account-switches':
       return { ...setAccountSwitches(sim, body), label: 'TEST' };
+    case '/test/requests': {
+      const counts = requestCountsOf(sim);
+      if (body.owner !== undefined) {
+        const owner = str(body, 'owner').toLowerCase();
+        if (!/^0x[0-9a-f]{40}$/.test(owner)) throw new VenueWireError('owner must be a 0x address');
+        return { owner, ...summarizeRequests(counts.byOwner.get(owner) ?? new Map()), label: 'TEST' };
+      }
+      return { ...summarizeRequests(counts.byPath), label: 'TEST' };
+    }
     case '/test/builder-claim':
       return { claims: sim.claimBuilderFees(str(body, 'builder')), label: 'TEST' };
     case '/test/settle-withdrawals':

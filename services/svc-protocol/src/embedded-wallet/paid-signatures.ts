@@ -26,26 +26,43 @@ export interface PaidSignatureTake {
   /** True when this key was counted now; false when it was already counted, or refused. */
   readonly counted: boolean;
   readonly refused: boolean;
-  /** This month's count after the call. */
+  /** Which limit refused this take (`ceiling` = shared monthly cap, `person` = this person's monthly share). */
+  readonly refusedBy?: 'ceiling' | 'person';
+  /** This month's shared count after the call. */
   readonly count: number;
+}
+
+export function perPersonPaidSignatureCeiling(ceiling: number): number {
+  if (ceiling <= 1) return ceiling;
+  return Math.min(ceiling - 1, Math.max(1, Math.floor(ceiling / 10)));
 }
 
 export interface PaidSignatureStore {
   /**
-   * Counts `key` in `month` unless it is already counted there, refusing when the month already holds `ceiling`. Two
-   * calls at once never both take the last place.
+   * Counts `key` in `month` unless it is already counted there, refusing when the month already holds `ceiling` or
+   * when `userId` has already reached `perPersonCeiling`. Two calls at once never both take the last place.
    */
-  take(input: { key: string; userId: string; month: string; at: Date }, ceiling: number): Promise<PaidSignatureTake>;
+  take(
+    input: { key: string; userId: string; month: string; at: Date },
+    ceiling: number,
+    perPersonCeiling?: number,
+  ): Promise<PaidSignatureTake>;
   /** How many signatures `month` holds. */
   count(month: string): Promise<number>;
 }
 
 export class MemoryPaidSignatureStore implements PaidSignatureStore {
   readonly rows = new Map<string, { userId: string; month: string; at: Date }>();
-  async take(input: { key: string; userId: string; month: string; at: Date }, ceiling: number) {
+  async take(
+    input: { key: string; userId: string; month: string; at: Date },
+    ceiling: number,
+    perPersonCeiling: number = perPersonPaidSignatureCeiling(ceiling),
+  ) {
     const count = await this.count(input.month);
     if (this.rows.get(input.key)?.month === input.month) return { counted: false, refused: false, count };
-    if (count >= ceiling) return { counted: false, refused: true, count };
+    if (count >= ceiling) return { counted: false, refused: true, refusedBy: 'ceiling' as const, count };
+    const personCount = [...this.rows.values()].filter((r) => r.month === input.month && r.userId === input.userId).length;
+    if (personCount >= perPersonCeiling) return { counted: false, refused: true, refusedBy: 'person' as const, count };
     this.rows.set(input.key, { userId: input.userId, month: input.month, at: input.at });
     return { counted: true, refused: false, count: count + 1 };
   }
@@ -92,16 +109,21 @@ export async function spendPaidSignature(
       'No monthly limit is set for signatures at your wallet provider, so nothing was prepared and nothing will be signed.',
     );
   const month = monthOf(input.now);
+  const personCeiling = perPersonPaidSignatureCeiling(ceiling);
   const took = await deps.paid.take(
     { key: paidSignatureKey(input.userId, input.key), userId: input.userId, month, at: input.now },
     ceiling,
+    personCeiling,
   );
   deps.log?.({ msg: 'protocol.paid_signatures', month, count: took.count, ceiling, at: input.now.toISOString() });
-  if (took.refused)
-    throw new EmbeddedWalletRefusedError(
-      PAID_SIGNATURES_SPENT,
-      `This month's ${ceiling} signatures at the beta's wallet provider are used up, so nothing was prepared and nothing will be signed. Signing opens again on ${nextMonthStart(month).toISOString().slice(0, 10)} (UTC).`,
-    );
+  if (took.refused) {
+    const reopen = nextMonthStart(month).toISOString().slice(0, 10);
+    const message =
+      took.refusedBy === 'person'
+        ? `Your monthly share of ${personCeiling} signatures at the beta's wallet provider is used up, so nothing was prepared and nothing will be signed. Signing opens again on ${reopen} (UTC).`
+        : `This month's ${ceiling} signatures at the beta's wallet provider are used up, so nothing was prepared and nothing will be signed. Signing opens again on ${reopen} (UTC).`;
+    throw new EmbeddedWalletRefusedError(PAID_SIGNATURES_SPENT, message);
+  }
   return { counted: took.counted };
 }
 

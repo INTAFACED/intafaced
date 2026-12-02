@@ -89,7 +89,7 @@ export function EmbeddedWalletAnnouncer() {
   const provider = read?.provider ?? null;
   const wallet = read?.wallet ?? null;
   const name = provider?.test || wallet?.test ? t('announceNameTest') : t('announceName');
-  const announced = provider && wallet ? announcedWallet(provider, wallet, name, embeddedWalletClient, embedded.report) : null;
+  const announced = provider && wallet ? announcedWallet(provider, wallet, name, embeddedWalletClient) : null;
   const target = typeof window === 'undefined' ? null : window;
   useEventListener(target, 'eip6963:requestProvider', () => {
     if (announced && target) announce(target, announced);

@@ -3786,3 +3786,307 @@ fn pay_a_chargeback_moves_a_merchants_pot_so_the_custody_layer_off_refuses_it_an
     ));
     assert_eq!(k.bal(&fund), "0");
 }
+
+// ── svc-pay's FX conversions ─────────────────────────────────────────────────────────────────────────────────────────
+
+const PAY_FX_CONV: &str = "77777777-7777-4777-8777-777777777777";
+const PAY_FX_CONV_2: &str = "88888888-8888-4888-8888-888888888888";
+
+fn pay_fx_account(
+    owner_type: &str,
+    owner_id: &str,
+    asset_id: &str,
+    kind: &str,
+    purpose: Option<&str>,
+) -> Json {
+    let mut fields = vec![
+        ("ownerType", Json::str(owner_type)),
+        ("ownerId", Json::str(owner_id)),
+        ("assetId", Json::str(asset_id)),
+        ("kind", Json::str(kind)),
+    ];
+    if let Some(p) = purpose {
+        fields.push(("purpose", Json::str(p)));
+    }
+    Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
+}
+
+fn pay_fx_hold(recipe: &str, conversion_id: &str, amount: &str, sequence: Option<f64>) -> Json {
+    let mut fields = vec![
+        ("conversionId", Json::str(conversion_id)),
+        ("merchantId", Json::str(PAY_MERCHANT)),
+        ("fromAsset", Json::str("USD")),
+        ("amount", Json::str(amount)),
+    ];
+    if let Some(seq) = sequence {
+        fields.push(("sequence", Json::Number(seq)));
+    }
+    call(
+        recipe,
+        Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect()),
+    )
+}
+
+fn pay_fx_fill(
+    recipe: &str,
+    conversion_id: &str,
+    from_amount: &str,
+    to_amount: &str,
+    fee_amount: &str,
+    spread_amount: &str,
+) -> Json {
+    call(
+        recipe,
+        Json::obj([
+            ("conversionId", Json::str(conversion_id)),
+            ("merchantId", Json::str(PAY_MERCHANT)),
+            ("merchantUserId", Json::str(PAY_USER)),
+            ("venueId", Json::str("binance-spot")),
+            ("fromAsset", Json::str("USD")),
+            ("toAsset", Json::str("USDT")),
+            ("fromAmount", Json::str(from_amount)),
+            ("toAmount", Json::str(to_amount)),
+            ("feeAmount", Json::str(fee_amount)),
+            ("spreadAmount", Json::str(spread_amount)),
+        ]),
+    )
+}
+
+fn pay_fx_late(
+    audit_id: &str,
+    conversion_id: &str,
+    funding: &str,
+    from_amount: &str,
+    to_amount: &str,
+    fee_amount: &str,
+    spread_amount: &str,
+) -> Json {
+    call(
+        "fxConversionLateFill",
+        Json::obj([
+            ("conversionId", Json::str(conversion_id)),
+            ("merchantId", Json::str(PAY_MERCHANT)),
+            ("merchantUserId", Json::str(PAY_USER)),
+            ("venueId", Json::str("binance-spot")),
+            ("fromAsset", Json::str("USD")),
+            ("toAsset", Json::str("USDT")),
+            ("fromAmount", Json::str(from_amount)),
+            ("toAmount", Json::str(to_amount)),
+            ("feeAmount", Json::str(fee_amount)),
+            ("spreadAmount", Json::str(spread_amount)),
+            ("auditId", Json::str(audit_id)),
+            ("funding", Json::str(funding)),
+        ]),
+    )
+}
+
+#[test]
+fn pay_fx_conversion_hold_fill_release_reverse_and_late_fill_book_once_each_and_unfunded_is_refused()
+ {
+    let Some((_db, k)) = pay_door(true) else {
+        return;
+    };
+    let clearing_owner = format!("pay:clearing:{PAY_MERCHANT}");
+    let clearing_usd = pay_fx_account("module", &clearing_owner, "USD", "available", None);
+    let hold_usd = pay_fx_account(
+        "module",
+        &clearing_owner,
+        "USD",
+        "hold",
+        Some(&format!("conversion:{PAY_FX_CONV}")),
+    );
+    let user_usdt = pay_fx_account("user", PAY_USER, "USDT", "available", None);
+    let fees_usdt = pay_fx_account("house", "fees:pay", "USDT", "available", None);
+    let venue_usd = pay_fx_account("treasury", "venue:binance-spot", "USD", "available", None);
+    let venue_usdt = pay_fx_account("treasury", "venue:binance-spot", "USDT", "available", None);
+    let inv_usd = pay_fx_account("treasury", "pay:fx-inventory", "USD", "available", None);
+    let inv_usdt = pay_fx_account("treasury", "pay:fx-inventory", "USDT", "available", None);
+    seed_quote(
+        &k,
+        "deposit:test:fx-clearing",
+        clearing_usd.clone(),
+        "USD",
+        "100",
+    );
+    // Hold 100 USD once; a retry returns the same transaction.
+    let hold = pay_fx_hold("fxConversionHold", PAY_FX_CONV, "100", None);
+    let first = booked(pay(&k, &hold));
+    let again = booked(pay(&k, &hold));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&format!("pay.conversion.hold:{PAY_FX_CONV}")), 1);
+    assert_eq!(
+        (k.bal(&clearing_usd), k.bal(&hold_usd)),
+        ("0".to_owned(), "100".to_owned())
+    );
+    // A second hold past clearing is refused, with nothing booked.
+    let (status, body) = pay(
+        &k,
+        &pay_fx_hold("fxConversionHold", PAY_FX_CONV_2, "1", None),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("pay.conversion.hold:{PAY_FX_CONV_2}")), 0);
+    // Partial fill of 60 USD (59.5 USDT to merchant + 0.3 fee + 0.2 spread), booked once.
+    let fill = pay_fx_fill("fxConversion", PAY_FX_CONV, "60", "59.5", "0.3", "0.2");
+    booked(pay(&k, &fill));
+    booked(pay(&k, &fill));
+    assert_eq!(k.rows(&format!("pay.conversion:{PAY_FX_CONV}")), 1);
+    assert_eq!(
+        (
+            k.bal(&hold_usd),
+            k.bal(&user_usdt),
+            k.bal(&fees_usdt),
+            k.bal(&venue_usd),
+            k.bal(&venue_usdt)
+        ),
+        (
+            "40".to_owned(),
+            "59.5".to_owned(),
+            "0.5".to_owned(),
+            "60".to_owned(),
+            "-60".to_owned()
+        )
+    );
+    // Release the unfilled 40 USD under sequence 1, once.
+    let release = pay_fx_hold("fxConversionRelease", PAY_FX_CONV, "40", Some(1.0));
+    booked(pay(&k, &release));
+    booked(pay(&k, &release));
+    assert_eq!(
+        k.rows(&format!("pay.conversion.release:{PAY_FX_CONV}:1")),
+        1
+    );
+    assert_eq!(
+        (k.bal(&hold_usd), k.bal(&clearing_usd)),
+        ("0".to_owned(), "40".to_owned())
+    );
+    // Under-minimum reversal onto house inventory restores clearing and unwinds merchant/fee USDT.
+    let reverse = pay_fx_fill(
+        "fxConversionReverse",
+        PAY_FX_CONV,
+        "60",
+        "59.5",
+        "0.3",
+        "0.2",
+    );
+    booked(pay(&k, &reverse));
+    booked(pay(&k, &reverse));
+    assert_eq!(k.rows(&format!("pay.conversion.reverse:{PAY_FX_CONV}")), 1);
+    assert_eq!(
+        (
+            k.bal(&clearing_usd),
+            k.bal(&user_usdt),
+            k.bal(&fees_usdt),
+            k.bal(&inv_usd),
+            k.bal(&inv_usdt)
+        ),
+        (
+            "100".to_owned(),
+            "0".to_owned(),
+            "0".to_owned(),
+            "-60".to_owned(),
+            "60".to_owned()
+        )
+    );
+    // Late fill funded from merchant clearing books once, and an inventory-funded one lands on house inventory.
+    let late_merchant = pay_fx_late(
+        "audit-late-merchant",
+        PAY_FX_CONV_2,
+        "merchant",
+        "25",
+        "24.5",
+        "0.3",
+        "0.2",
+    );
+    booked(pay(&k, &late_merchant));
+    booked(pay(&k, &late_merchant));
+    assert_eq!(k.rows("pay.conversion.late:audit-late-merchant"), 1);
+    assert_eq!(
+        (k.bal(&clearing_usd), k.bal(&user_usdt), k.bal(&fees_usdt)),
+        ("75".to_owned(), "24.5".to_owned(), "0.5".to_owned())
+    );
+    let late_inv = pay_fx_late(
+        "audit-late-inv",
+        PAY_FX_CONV_2,
+        "inventory",
+        "10",
+        "10",
+        "0",
+        "0",
+    );
+    booked(pay(&k, &late_inv));
+    booked(pay(&k, &late_inv));
+    assert_eq!(k.rows("pay.conversion.late:audit-late-inv"), 1);
+    assert_eq!(
+        (k.bal(&inv_usd), k.bal(&inv_usdt)),
+        ("-70".to_owned(), "70".to_owned())
+    );
+    // svc-bank holds no grant for FX conversions.
+    let (status, body) = k.keyed("svc-bank", "/trpc/postRecipe", &hold);
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}
+
+#[test]
+fn pay_fx_conversion_custody_layer_off_refuses_merchant_legs_and_inventory_late_fill_still_books() {
+    let Some((_db, k)) = pay_door(false) else {
+        return;
+    };
+    let inv_usd = pay_fx_account("treasury", "pay:fx-inventory", "USD", "available", None);
+    let inv_usdt = pay_fx_account("treasury", "pay:fx-inventory", "USDT", "available", None);
+    for body in [
+        pay_fx_hold("fxConversionHold", PAY_FX_CONV, "10", None),
+        pay_fx_hold("fxConversionRelease", PAY_FX_CONV, "10", Some(0.0)),
+        pay_fx_fill("fxConversion", PAY_FX_CONV, "10", "9.5", "0.3", "0.2"),
+        pay_fx_fill(
+            "fxConversionReverse",
+            PAY_FX_CONV,
+            "10",
+            "9.5",
+            "0.3",
+            "0.2",
+        ),
+        pay_fx_late(
+            "audit-off-merchant",
+            PAY_FX_CONV,
+            "merchant",
+            "10",
+            "9.5",
+            "0.3",
+            "0.2",
+        ),
+    ] {
+        let (status, reply) = pay(&k, &body);
+        assert_eq!(
+            (status, code(&reply).as_deref()),
+            (412, Some(CUSTODY_LAYER_OFF)),
+            "{}",
+            reply.compact()
+        );
+    }
+    assert_eq!(k.rows(&format!("pay.conversion.hold:{PAY_FX_CONV}")), 0);
+    // Inventory-funded late fill touches only house inventory and the venue boundary (both treasury).
+    booked(pay(
+        &k,
+        &pay_fx_late(
+            "audit-off-inv",
+            PAY_FX_CONV,
+            "inventory",
+            "10",
+            "10",
+            "0",
+            "0",
+        ),
+    ));
+    assert_eq!(
+        (k.bal(&inv_usd), k.bal(&inv_usdt)),
+        ("-10".to_owned(), "10".to_owned())
+    );
+}

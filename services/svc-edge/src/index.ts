@@ -455,7 +455,7 @@ await app.register(async (api) => {
       return reply.code(404).send({ error: userCopy('edge.no_route'), code: 'edge.no_route' });
     }
 
-    if (isS2sPath(target.path)) {
+    if (isS2sPath(target.path, target.upstream.module)) {
       // Belt: the onRequest hook already refuses this. Kept so a future route
       // that skips the hook cannot open the service plane.
       return reply.code(404).send({ error: userCopy('edge.s2s_not_proxied'), code: 'edge.s2s_not_proxied' });

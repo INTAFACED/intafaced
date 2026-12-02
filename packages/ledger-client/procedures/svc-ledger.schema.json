@@ -7478,6 +7478,1106 @@
             "properties": {
               "recipe": {
                 "type": "string",
+                "const": "fxConversionHold"
+              },
+              "input": {
+                "type": "object",
+                "properties": {
+                  "conversionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 117,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "merchantId": {
+                    "type": "string",
+                    "maxLength": 114,
+                    "pattern": "^[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)*$"
+                  },
+                  "fromAsset": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  }
+                },
+                "required": ["conversionId", "merchantId", "fromAsset", "amount"],
+                "additionalProperties": false
+              },
+              "attribution": {
+                "anyOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "sessionId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "pattern": "^[^\\s]+$"
+                          },
+                          "apiKeyId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": ["sessionId", "apiKeyId"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "sessionId": {
+                            "type": "null",
+                            "const": null
+                          },
+                          "apiKeyId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "pattern": "^[^\\s]+$"
+                          }
+                        },
+                        "required": ["sessionId", "apiKeyId"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "maker": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              },
+                              "apiKeyId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 256,
+                                    "pattern": "^[^\\s]+$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "null",
+                                "const": null
+                              },
+                              "apiKeyId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "taker": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              },
+                              "apiKeyId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 256,
+                                    "pattern": "^[^\\s]+$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "null",
+                                "const": null
+                              },
+                              "apiKeyId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "required": ["maker", "taker"],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "required": ["recipe", "input"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "recipe": {
+                "type": "string",
+                "const": "fxConversionRelease"
+              },
+              "input": {
+                "type": "object",
+                "properties": {
+                  "conversionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 117,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "merchantId": {
+                    "type": "string",
+                    "maxLength": 114,
+                    "pattern": "^[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)*$"
+                  },
+                  "fromAsset": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  },
+                  "sequence": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  }
+                },
+                "required": ["conversionId", "merchantId", "fromAsset", "amount"],
+                "additionalProperties": false
+              },
+              "attribution": {
+                "anyOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "sessionId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "pattern": "^[^\\s]+$"
+                          },
+                          "apiKeyId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": ["sessionId", "apiKeyId"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "sessionId": {
+                            "type": "null",
+                            "const": null
+                          },
+                          "apiKeyId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "pattern": "^[^\\s]+$"
+                          }
+                        },
+                        "required": ["sessionId", "apiKeyId"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "maker": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              },
+                              "apiKeyId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 256,
+                                    "pattern": "^[^\\s]+$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "null",
+                                "const": null
+                              },
+                              "apiKeyId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "taker": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              },
+                              "apiKeyId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 256,
+                                    "pattern": "^[^\\s]+$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "null",
+                                "const": null
+                              },
+                              "apiKeyId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "required": ["maker", "taker"],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "required": ["recipe", "input"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "recipe": {
+                "type": "string",
+                "const": "fxConversion"
+              },
+              "input": {
+                "type": "object",
+                "properties": {
+                  "conversionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 117,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "merchantId": {
+                    "type": "string",
+                    "maxLength": 114,
+                    "pattern": "^[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)*$"
+                  },
+                  "merchantUserId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "venueId": {
+                    "type": "string",
+                    "maxLength": 122,
+                    "pattern": "^[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)*$"
+                  },
+                  "fromAsset": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "toAsset": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "fromAmount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  },
+                  "toAmount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  },
+                  "feeAmount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  },
+                  "spreadAmount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  }
+                },
+                "required": [
+                  "conversionId",
+                  "merchantId",
+                  "merchantUserId",
+                  "venueId",
+                  "fromAsset",
+                  "toAsset",
+                  "fromAmount",
+                  "toAmount",
+                  "feeAmount",
+                  "spreadAmount"
+                ],
+                "additionalProperties": false
+              },
+              "attribution": {
+                "anyOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "sessionId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "pattern": "^[^\\s]+$"
+                          },
+                          "apiKeyId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": ["sessionId", "apiKeyId"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "sessionId": {
+                            "type": "null",
+                            "const": null
+                          },
+                          "apiKeyId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "pattern": "^[^\\s]+$"
+                          }
+                        },
+                        "required": ["sessionId", "apiKeyId"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "maker": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              },
+                              "apiKeyId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 256,
+                                    "pattern": "^[^\\s]+$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "null",
+                                "const": null
+                              },
+                              "apiKeyId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "taker": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              },
+                              "apiKeyId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 256,
+                                    "pattern": "^[^\\s]+$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "null",
+                                "const": null
+                              },
+                              "apiKeyId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "required": ["maker", "taker"],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "required": ["recipe", "input"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "recipe": {
+                "type": "string",
+                "const": "fxConversionReverse"
+              },
+              "input": {
+                "type": "object",
+                "properties": {
+                  "conversionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 117,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "merchantId": {
+                    "type": "string",
+                    "maxLength": 114,
+                    "pattern": "^[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)*$"
+                  },
+                  "merchantUserId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "venueId": {
+                    "type": "string",
+                    "maxLength": 122,
+                    "pattern": "^[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)*$"
+                  },
+                  "fromAsset": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "toAsset": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "fromAmount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  },
+                  "toAmount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  },
+                  "feeAmount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  },
+                  "spreadAmount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  }
+                },
+                "required": [
+                  "conversionId",
+                  "merchantId",
+                  "merchantUserId",
+                  "venueId",
+                  "fromAsset",
+                  "toAsset",
+                  "fromAmount",
+                  "toAmount",
+                  "feeAmount",
+                  "spreadAmount"
+                ],
+                "additionalProperties": false
+              },
+              "attribution": {
+                "anyOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "sessionId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "pattern": "^[^\\s]+$"
+                          },
+                          "apiKeyId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": ["sessionId", "apiKeyId"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "sessionId": {
+                            "type": "null",
+                            "const": null
+                          },
+                          "apiKeyId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "pattern": "^[^\\s]+$"
+                          }
+                        },
+                        "required": ["sessionId", "apiKeyId"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "maker": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              },
+                              "apiKeyId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 256,
+                                    "pattern": "^[^\\s]+$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "null",
+                                "const": null
+                              },
+                              "apiKeyId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "taker": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              },
+                              "apiKeyId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 256,
+                                    "pattern": "^[^\\s]+$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "null",
+                                "const": null
+                              },
+                              "apiKeyId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "required": ["maker", "taker"],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "required": ["recipe", "input"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "recipe": {
+                "type": "string",
+                "const": "fxConversionLateFill"
+              },
+              "input": {
+                "type": "object",
+                "properties": {
+                  "conversionId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 117,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "merchantId": {
+                    "type": "string",
+                    "maxLength": 114,
+                    "pattern": "^[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)*$"
+                  },
+                  "merchantUserId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "venueId": {
+                    "type": "string",
+                    "maxLength": 122,
+                    "pattern": "^[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)*$"
+                  },
+                  "fromAsset": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "toAsset": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "fromAmount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  },
+                  "toAmount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  },
+                  "feeAmount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  },
+                  "spreadAmount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  },
+                  "auditId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 180,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "funding": {
+                    "type": "string",
+                    "enum": ["merchant", "inventory"]
+                  }
+                },
+                "required": [
+                  "conversionId",
+                  "merchantId",
+                  "merchantUserId",
+                  "venueId",
+                  "fromAsset",
+                  "toAsset",
+                  "fromAmount",
+                  "toAmount",
+                  "feeAmount",
+                  "spreadAmount",
+                  "auditId",
+                  "funding"
+                ],
+                "additionalProperties": false
+              },
+              "attribution": {
+                "anyOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "sessionId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "pattern": "^[^\\s]+$"
+                          },
+                          "apiKeyId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": ["sessionId", "apiKeyId"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "sessionId": {
+                            "type": "null",
+                            "const": null
+                          },
+                          "apiKeyId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "pattern": "^[^\\s]+$"
+                          }
+                        },
+                        "required": ["sessionId", "apiKeyId"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "maker": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              },
+                              "apiKeyId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 256,
+                                    "pattern": "^[^\\s]+$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "null",
+                                "const": null
+                              },
+                              "apiKeyId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "taker": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              },
+                              "apiKeyId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 256,
+                                    "pattern": "^[^\\s]+$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "null",
+                                "const": null
+                              },
+                              "apiKeyId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "required": ["maker", "taker"],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "required": ["recipe", "input"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "recipe": {
+                "type": "string",
                 "const": "rewardPay"
               },
               "input": {
@@ -17975,6 +19075,119 @@
         {
           "verdict": "accept",
           "input": {
+            "recipe": "fxConversionHold",
+            "input": {
+              "conversionId": "55555555-5555-4555-8555-555555555555",
+              "merchantId": "22222222-2222-4222-8222-222222222222",
+              "fromAsset": "USD",
+              "amount": "100"
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "recipe": "fxConversionRelease",
+            "input": {
+              "conversionId": "55555555-5555-4555-8555-555555555555",
+              "merchantId": "22222222-2222-4222-8222-222222222222",
+              "fromAsset": "USD",
+              "amount": "100"
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "recipe": "fxConversionRelease",
+            "input": {
+              "conversionId": "55555555-5555-4555-8555-555555555555",
+              "merchantId": "22222222-2222-4222-8222-222222222222",
+              "fromAsset": "USD",
+              "amount": "100",
+              "sequence": 1
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "recipe": "fxConversion",
+            "input": {
+              "conversionId": "55555555-5555-4555-8555-555555555555",
+              "merchantId": "22222222-2222-4222-8222-222222222222",
+              "merchantUserId": "11111111-1111-4111-8111-111111111111",
+              "venueId": "binance-spot",
+              "fromAsset": "USD",
+              "toAsset": "USDT",
+              "fromAmount": "100",
+              "toAmount": "99.5",
+              "feeAmount": "0.3",
+              "spreadAmount": "0.2"
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "recipe": "fxConversionReverse",
+            "input": {
+              "conversionId": "55555555-5555-4555-8555-555555555555",
+              "merchantId": "22222222-2222-4222-8222-222222222222",
+              "merchantUserId": "11111111-1111-4111-8111-111111111111",
+              "venueId": "binance-spot",
+              "fromAsset": "USD",
+              "toAsset": "USDT",
+              "fromAmount": "100",
+              "toAmount": "99.5",
+              "feeAmount": "0.3",
+              "spreadAmount": "0.2"
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "recipe": "fxConversionLateFill",
+            "input": {
+              "conversionId": "55555555-5555-4555-8555-555555555555",
+              "merchantId": "22222222-2222-4222-8222-222222222222",
+              "merchantUserId": "11111111-1111-4111-8111-111111111111",
+              "venueId": "binance-spot",
+              "fromAsset": "USD",
+              "toAsset": "USDT",
+              "fromAmount": "100",
+              "toAmount": "99.5",
+              "feeAmount": "0.3",
+              "spreadAmount": "0.2",
+              "auditId": "audit-1",
+              "funding": "merchant"
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "recipe": "fxConversionLateFill",
+            "input": {
+              "conversionId": "55555555-5555-4555-8555-555555555555",
+              "merchantId": "22222222-2222-4222-8222-222222222222",
+              "merchantUserId": "11111111-1111-4111-8111-111111111111",
+              "venueId": "binance-spot",
+              "fromAsset": "USD",
+              "toAsset": "USDT",
+              "fromAmount": "100",
+              "toAmount": "99.5",
+              "feeAmount": "0.3",
+              "spreadAmount": "0.2",
+              "auditId": "audit-1",
+              "funding": "inventory"
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
             "recipe": "rewardPay",
             "input": {
               "rewardId": "bank.card.cashback:22222222-2222-4222-8222-222222222222",
@@ -19452,6 +20665,59 @@
               "assetId": "USDT",
               "rail": "card-sandbox",
               "amount": "10"
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "fxConversionRelease",
+            "input": {
+              "conversionId": "55555555-5555-4555-8555-555555555555",
+              "merchantId": "22222222-2222-4222-8222-222222222222",
+              "fromAsset": "USD",
+              "amount": "100",
+              "sequence": -1
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "fxConversionLateFill",
+            "input": {
+              "conversionId": "55555555-5555-4555-8555-555555555555",
+              "merchantId": "22222222-2222-4222-8222-222222222222",
+              "merchantUserId": "11111111-1111-4111-8111-111111111111",
+              "venueId": "binance-spot",
+              "fromAsset": "USD",
+              "toAsset": "USDT",
+              "fromAmount": "100",
+              "toAmount": "99.5",
+              "feeAmount": "0.3",
+              "spreadAmount": "0.2",
+              "auditId": "audit 1",
+              "funding": "merchant"
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "fxConversionLateFill",
+            "input": {
+              "conversionId": "55555555-5555-4555-8555-555555555555",
+              "merchantId": "22222222-2222-4222-8222-222222222222",
+              "merchantUserId": "11111111-1111-4111-8111-111111111111",
+              "venueId": "binance-spot",
+              "fromAsset": "USD",
+              "toAsset": "USDT",
+              "fromAmount": "100",
+              "toAmount": "99.5",
+              "feeAmount": "0.3",
+              "spreadAmount": "0.2",
+              "auditId": "audit-1",
+              "funding": "house"
             }
           }
         },

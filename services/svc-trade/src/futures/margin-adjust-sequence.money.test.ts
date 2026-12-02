@@ -192,8 +192,8 @@ describe('migration 0075 over a lagging counter (Postgres)', () => {
         INSERT INTO trade.positions (user_id, market_id, side, status, margin_mode, size, entry_price, leverage,
           margin_initial, margin_current, margin_asset, funding_paid, margin_adjust_request)
         VALUES (${ALICE}, ${MARKET}, 'short', 'open', 'isolated', '1', '50000', '10', '5000', '5000', 'USDT', '0', 'pend') RETURNING id`;
-      await s`INSERT INTO trade.position_margin_adjustments (position_id, client_adjustment_id, request_fingerprint, sequence)
-        VALUES (${q!.id}, 'pend', 'leverage:5', 2)`;
+      await s`INSERT INTO trade.position_margin_adjustments (position_id, client_adjustment_id, request_fingerprint, sequence, created_at)
+        VALUES (${q!.id}, 'pend', 'leverage:5', 2, ${new Date(NOW.getTime() - 8 * 60 * 1000)})`;
       await s.unsafe(readFileSync(join(drizzle, names[idx]!), 'utf8'));
       const [pos] = await s<{ margin_adjust_seq: number }[]>`SELECT margin_adjust_seq FROM trade.positions WHERE id = ${p!.id}`;
       expect(pos!.margin_adjust_seq).toBe(2);

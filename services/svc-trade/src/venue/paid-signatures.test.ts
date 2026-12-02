@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
-import type { StepUpCheck } from '@intafaced/contracts';
+import { verifyServiceHeaders, type StepUpCheck } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import type { PlaceUserOrderIntent } from '@intafaced/venue-contracts';
 import { seedTestVenue, startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
@@ -12,7 +12,7 @@ import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, UserVenueDoorError } from './user-venue-door.js';
-import { createPaidSignatureGate, rememberRequestPrincipal, type PaidSignatureGate } from './paid-signatures.js';
+import { createPaidSignatureGate, type PaidSignatureGate } from './paid-signatures.js';
 
 /**
  * Before the door prepares anything the owner's own wallet signs, it spends one of the month's signatures at
@@ -106,7 +106,7 @@ describe('the door spends a paid signature before each owner-signed prepare', ()
 });
 
 describe('the gate over svc-protocol', () => {
-  const RAW = { forwardedPrincipal: { raw: 'TEST-principal', signature: 'TEST-signature', region: 'DE' } };
+  const INTERNAL = 'test-only-trade-paid-signatures-secret-32-chars';
   const answering = (status: number, body: unknown) => {
     const calls: Array<{ url: string; headers: Record<string, string>; body: string }> = [];
     const fetcher = (async (url: string, init: RequestInit) => {
@@ -117,36 +117,48 @@ describe('the gate over svc-protocol', () => {
   };
   const ADDRESS = '0x4444444444444444444444444444444444444444';
 
-  it("asks as the request's own person, and a counted answer lets the prepare go", async () => {
+  it('asks as authenticated svc-trade with userId in the body, and a counted answer lets the prepare go', async () => {
     const { fetcher, calls } = answering(200, { result: { data: { counted: true } } });
     const principal = principalOf();
-    rememberRequestPrincipal(principal, RAW);
-    await createPaidSignatureGate('http://127.0.0.1:4019', fetcher).spend(principal, ADDRESS, 'order:1');
+    await createPaidSignatureGate('http://127.0.0.1:4019', INTERNAL, { fetcher }).spend(principal, ADDRESS, 'order:1');
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe('http://127.0.0.1:4019/trpc/embeddedWallet.spend');
-    expect(calls[0]!.headers).toMatchObject({ 'x-intafaced-principal': 'TEST-principal', 'x-intafaced-region': 'DE' });
-    expect(JSON.parse(calls[0]!.body)).toEqual({ address: ADDRESS, actionKey: 'order:1' });
+    expect(
+      verifyServiceHeaders(calls[0]!.headers, INTERNAL, {
+        rawBody: { retained: true, bytes: Buffer.from(calls[0]!.body) },
+        mode: 'require',
+      }),
+    ).toMatchObject({
+      service: 'svc-trade',
+      rejected: null,
+    });
+    expect(Object.keys(calls[0]!.headers).filter((h) => h.toLowerCase().startsWith('x-intafaced-principal'))).toEqual([]);
+    expect(JSON.parse(calls[0]!.body)).toEqual({ userId: USER, address: ADDRESS, actionKey: 'order:1' });
   });
 
-  it('a spent month is the typed error with svc-protocol’s plain words; an unreadable answer or no person refuses', async () => {
+  it('a spent month is the typed error with svc-protocol’s plain words; an unreadable answer refuses', async () => {
     const words =
       "This month's 400 signatures at the beta's wallet provider are used up, so nothing was prepared and nothing will be signed.";
     const spent = answering(429, { error: { message: `wallet.paid_signatures_spent: ${words}`, data: { code: 'TOO_MANY_REQUESTS' } } });
     const principal = principalOf();
-    rememberRequestPrincipal(principal, RAW);
-    await expect(createPaidSignatureGate('http://p', spent.fetcher).spend(principal, ADDRESS, 'k')).rejects.toMatchObject({
+    await expect(
+      createPaidSignatureGate('http://p', INTERNAL, { fetcher: spent.fetcher }).spend(principal, ADDRESS, 'k'),
+    ).rejects.toMatchObject({
       code: 'trade.paid_signatures_spent',
       status: 429,
       message: words,
     });
     const garbled = answering(200, { result: { data: { counted: 'yes' } } });
-    await expect(createPaidSignatureGate('http://p', garbled.fetcher).spend(principal, ADDRESS, 'k')).rejects.toMatchObject({
+    await expect(
+      createPaidSignatureGate('http://p', INTERNAL, { fetcher: garbled.fetcher }).spend(principal, ADDRESS, 'k'),
+    ).rejects.toMatchObject({
       code: 'trade.paid_signatures_unavailable',
     });
-    const nobody = answering(200, { result: { data: { counted: true } } });
-    await expect(createPaidSignatureGate('http://p', nobody.fetcher).spend(principalOf(), ADDRESS, 'k')).rejects.toMatchObject({
+    const refused = answering(401, { error: { message: 'Authentication required' } });
+    await expect(
+      createPaidSignatureGate('http://p', INTERNAL, { fetcher: refused.fetcher }).spend(principal, ADDRESS, 'k'),
+    ).rejects.toMatchObject({
       code: 'trade.paid_signatures_unavailable',
     });
-    expect(nobody.calls).toHaveLength(0);
   });
 });
