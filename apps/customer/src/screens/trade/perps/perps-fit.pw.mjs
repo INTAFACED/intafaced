@@ -728,3 +728,47 @@ test('desk at 1440x900: the Markets rows, + Add and the venue information are dr
   });
   expect(crossings, 'a Markets row drawn over + Add or the venue information').toEqual([]);
 });
+
+// The chart's head is one slim row at 1440: the market, the last price and the change (with its "since") on
+// the left, every toolbar key and the ⋮ menu on the same line at its end, none wrapped onto a second row.
+test('desk at 1440x900: the chart head keeps the market, price, change and every toolbar key on one row', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepareDemoPage(page, {
+    signedIn: true,
+    node: node.url,
+    refusal: { code: 'perps_fit.no_answer', message: 'The demo world has no answer for this call.' },
+  });
+  await page.goto('/trade/perps');
+  await connectDemoWallet(page, { signedIn: true });
+  await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
+
+  const chart = page.getByTestId('perps-chart');
+  await expect(chart.getByTestId('perps-chart-last')).toBeVisible();
+  await expect(chart.getByTestId('perps-chart-change')).toBeVisible();
+  await expect(chart.getByTestId('perps-chart-change')).toContainText('since');
+  const row = await chart.evaluate((panel) => {
+    const head = panel.querySelector('.pd-panel-head');
+    const box = (el) => {
+      const r = el.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+    };
+    const keys = [...head.querySelectorAll('.pdc-tools > *'), head.querySelector(':scope > :last-child')];
+    return {
+      head: box(head),
+      name: box(head.querySelector('.pd-panel-name')),
+      search: box(head.querySelector('.pd-panel-search')),
+      figures: [...head.querySelectorAll('.pdc-figures > *')].map(box),
+      keys: keys.map(box),
+    };
+  });
+  const middle = (b) => (b.top + b.bottom) / 2;
+  const line = middle(row.name);
+  const parts = [row.search, ...row.figures, ...row.keys];
+  // One line: every part's middle within a few pixels of the panel name's, and the head no taller than a slim row.
+  for (const part of parts) expect(Math.abs(middle(part) - line), JSON.stringify(row)).toBeLessThanOrEqual(4);
+  expect(row.head.bottom - row.head.top, JSON.stringify(row.head)).toBeLessThanOrEqual(40);
+  // Nothing past the panel's end: the last key (the ⋮ menu) ends inside the head.
+  expect(row.keys.at(-1).right).toBeLessThanOrEqual(row.head.right + 0.5);
+  // The keys sit after the figures, at the row's end.
+  expect(row.keys[0].left).toBeGreaterThanOrEqual(Math.max(...row.figures.map((f) => f.right)));
+});

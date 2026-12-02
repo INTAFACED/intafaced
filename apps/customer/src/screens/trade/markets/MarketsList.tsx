@@ -2,7 +2,8 @@ import { createContext, useContext, useId, useMemo, useState, type ReactNode } f
 import { AssetIcon, Button, GridTable, StarToggle, Tag, type GridColumn } from '@intafaced/ui/lit';
 import { sortRows, Sparkline, type SortState } from '@intafaced/ui/lit/templates';
 import { assetName, marketsCopy } from './copy';
-import { direction, isHiddenPath, navigate, useSparklines, type Decimal, type MarketData } from './deps';
+import { direction, isHiddenPath, navigate, type Decimal, type MarketData } from './deps';
+import { useDayLines, withDayRange } from './day-lines';
 import { Pct } from './parts';
 import {
   displayName,
@@ -475,13 +476,14 @@ export function MarketsList({
   }, [pro, withPerps, dense, mode, signedIn, favorite, timeZone, pausedNote, statuses, copy.renderedLocale]);
 
   const sorted = useMemo(() => sortRows(entries, sorting, sort), [entries, sorting, sort]);
-  const shown = useMemo(() => sorted.slice(0, limit), [sorted, limit]);
-  const sparklines = useSparklines(useMemo(() => shown.map((entry) => entry.market.symbol), [shown]));
+  const page = useMemo(() => sorted.slice(0, limit), [sorted, limit]);
+  const { lines, days } = useDayLines(page);
+  const shown = useMemo(() => page.map((entry) => withDayRange(entry, days)), [page, days]);
   const more = Math.min(PAGE_SIZE, sorted.length - shown.length);
   const anyPausedShown = shown.some((entry) => isPaused(entry) && !isAnnounced(entry.market));
 
   return (
-    <SparkContext.Provider value={sparklines.status === 'ready' ? sparklines.data : EMPTY}>
+    <SparkContext.Provider value={lines}>
       <GridTable
         caption={label}
         columns={columns}

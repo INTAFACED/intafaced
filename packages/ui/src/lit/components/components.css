@@ -3325,6 +3325,12 @@ a.lit-button {
   inline-size: 1rem;
   block-size: 1rem;
 }
+/* An icon-only key in a panel's head is 1.75rem wide, past the least full target (24 px at the desk's 14 px root), and
+   keeps its height, so a head's market, figures and toolbar share one slim row and nothing under the head moves. */
+[data-lit-keys='head'] .lit-button[data-size='sm']:has(> svg:only-child) {
+  min-inline-size: 1.75rem;
+  padding-inline: 0;
+}
 /* A row of choices too long for its panel folds onto a second row, and a long word breaks inside its own key. */
 [data-lit-segmented='fold'] .lit-segmented {
   flex-wrap: wrap;
