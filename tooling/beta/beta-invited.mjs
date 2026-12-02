@@ -111,6 +111,10 @@ export const invitedPaths = (root = path.join(os.homedir(), '.intafaced', 'beta'
   granted: path.join(root, 'granted.json'),
   /** When each token's account was last approved or funded here: the front reloads that viewer's open app on it (#11217). */
   changed: path.join(root, 'changed.json'),
+  /** When the public front last saw each viewer on any request (beta-front.mjs SEEN_FILE; only the front writes it). */
+  seen: path.join(root, 'seen.json'),
+  /** The public front's record of failed identity calls and app crashes, by viewer (beta-front.mjs EVENTS_FILE). */
+  frontEvents: path.join(root, 'front-events.log'),
   /** The testnet sends to invited testers' embedded wallets (beta-testnet.mjs). */
   testnet: path.join(root, 'testnet-funded.json'),
 });
@@ -137,13 +141,17 @@ export const INVITED_RECENT_MS = 24 * 3_600_000;
 const SEEN_EVERY_MS = 10 * 60_000;
 
 /**
- * The recorded tokens, as a Set; with `seenSince` (ms), only viewers last seen at or after it. Without it, everyone ever
- * invited: the invited pass approves and funds each of them whenever they come back.
+ * The recorded tokens, as a Set; with `seenSince` (ms), only viewers last seen at or after it, on the mailbox or, with
+ * `seen` (the front's seen.json), on any request through the front. The front's file never adds a viewer: only the
+ * mailbox invites. Without `seenSince`, everyone ever invited: the invited pass approves and funds each of them whenever
+ * they come back.
  */
-export function readInvited(file, { seenSince } = {}) {
+export function readInvited(file, { seenSince, seen } = {}) {
   const tokens = Object.entries(readJson(file, {})?.tokens ?? {});
   if (seenSince === undefined) return new Set(tokens.map(([t]) => t));
-  return new Set(tokens.filter(([, at]) => Date.parse(at) >= seenSince).map(([t]) => t));
+  const front = seen ? (readJson(seen, {})?.tokens ?? {}) : {};
+  const on = (t, at) => Date.parse(at) >= seenSince || Date.parse(front[t] ?? '') >= seenSince;
+  return new Set(tokens.filter(([t, at]) => on(t, at)).map(([t]) => t));
 }
 
 /**
