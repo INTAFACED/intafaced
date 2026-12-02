@@ -44,7 +44,7 @@
  * rate would re-post leg 1 under the same key with a different amount.
  */
 import { formatAmount, mul, parseAmount, type Amount } from '@intafaced/ledger-client';
-import type { PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { assertFundingRateWithinBound } from './funding-rate-bound.js';
 
 export interface FundingOpenPosition {
@@ -99,6 +99,34 @@ export function notionalQuote(size: Amount, entryPrice: Amount): Amount {
 export function fundingAmount(notional: Amount, rateAbs: Amount): Amount {
   if (notional <= 0n || rateAbs <= 0n) return 0n;
   return mul(notional, rateAbs, 'floor');
+}
+
+/** The widest position id svc-trade mints (a UUID), which every funding leg must fit beside its period id. */
+const WIDEST_POSITION_ID = 'ffffffff-ffff-4fff-bfff-ffffffffffff';
+
+/**
+ * Why the ledger's funding door would refuse every leg of `periodId`, or null when it books them. It asks the door
+ * itself, so the publisher never accepts a period the tick would freeze and then fail to post, leaving the payer
+ * holding the payment and the payee with nothing.
+ */
+export function fundingPeriodIdRefusal(periodId: string): string | null {
+  try {
+    postRecipeRequest({
+      recipe: 'futuresFundingPay',
+      input: {
+        fundingId: `${periodId}:${WIDEST_POSITION_ID}:${WIDEST_POSITION_ID}`,
+        payerUserId: WIDEST_POSITION_ID,
+        payerPositionId: WIDEST_POSITION_ID,
+        payeeUserId: WIDEST_POSITION_ID,
+        payeePositionId: WIDEST_POSITION_ID,
+        assetId: 'USDT',
+        amount: '1',
+      },
+    });
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
 }
 
 /**

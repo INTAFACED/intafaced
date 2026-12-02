@@ -38,9 +38,11 @@ import {
 } from './venue-listing.js';
 import { UserVenueRouter, parseUserVenueUrls } from './venue-router.js';
 import { parseVenueEligibilityLevel } from './venue-eligibility.js';
+import { signerRecoveryThreads } from './signer-recovery.js';
 import { SqlVenueSellQuoteStore, VenueSellQuotes } from './venue-sell-quotes.js';
 import { SqlConvertQuoteStore, VenueConverts } from './venue-convert.js';
 
+const SIGNER_RECOVERY_THREADS = 2;
 export function wireUserVenue(deps: {
   app: FastifyInstance;
   sql: Sql;
@@ -100,6 +102,7 @@ export function wireUserVenue(deps: {
   });
   // Identity's email proof (J-identity-01 #8): every door reads it per new order, and refuses when unreadable.
   const emailProof = createEmailProofClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s);
+  const signerRecovery = userVenueUrls.length > 0 ? signerRecoveryThreads(SIGNER_RECOVERY_THREADS) : null;
   const userVenueDoors = userVenueUrls.map(
     (url, i) =>
       new UserVenueDoor({
@@ -135,6 +138,7 @@ export function wireUserVenue(deps: {
         // J-cex-spot-17: the builder-fee version in force when an order is prepared, by venue and market group.
         builderFeesAt: async (at) => (await builderFeesAt(sql, at)).book,
         now: () => new Date(),
+        ...(signerRecovery ? { recoverSigner: signerRecovery.recover } : {}),
         // J-campaigns-09 #2 #3: the rank's discount and a fee-saver coupon on our builder fee; either unreadable is skipped.
         feeDiscounts: {
           rankBps: async (userId) => {

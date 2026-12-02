@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
@@ -232,24 +233,9 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     ]);
     expect(await store.ownerSignedAccounts(PERSON, 'another-venue')).toEqual([]);
     expect(await store.ownerSignedAccounts('22222222-2222-4222-8222-2222222222b9', 'test-venue-sim')).toEqual([]);
-    // Everyone's (the balance watch's list): the same accounts, each under its person, one per account however
-    // many actions signed for it, and an owner address in capitals is the same account.
-    const another = '22222222-2222-4222-8222-2222222222ba';
-    for (const n of ['310', '311']) {
-      const key = `order:${another}:own:${n}`;
-      await store.insertOnce(another, key, prepared(n, '60000'), new Date());
-      await store.signOnce(
-        another,
-        key,
-        { digest: `0xdigest${n}`, signature: '0xsig', signedBy: OWNER.toUpperCase().replace('0X', '0x') },
-        new Date(),
-      );
-    }
-    const everyone = (await store.ownerSignedAccountsAll('test-venue-sim')).filter((a) => a.userId === PERSON || a.userId === another);
-    expect(everyone).toEqual([
+    expect((await store.ownerSignedAccountsAll('test-venue-sim')).filter((a) => a.userId === PERSON)).toEqual([
       { userId: PERSON, owner: OWNER, subAccount: null },
       { userId: PERSON, owner: OWNER, subAccount: SUB },
-      { userId: another, owner: OWNER, subAccount: null },
     ]);
     expect(await store.ownerSignedAccountsAll('another-venue')).toEqual([]);
   });
@@ -329,5 +315,42 @@ describe('SqlPreparedActionStore on Postgres (trade.user_venue_actions)', () => 
     expect((await store.placedOrder(mine, '0x0501'))?.businessKey).toBe('close:j33:1:retry:2');
     // Both tries stay as they were written: the refused one is never changed or removed.
     expect((await store.find(mine, 'close:j33:1'))?.lastOutcome).toMatchObject({ accepted: false });
+  });
+
+  it("reads every person's owner-signed accounts in one query, one row per account, however many orders they signed (#12338)", async () => {
+    const venueId = 'bench-venue';
+    const writer = new SqlPreparedActionStore(db!.sql);
+    const people = ['33333333-3333-4333-8333-3333333333c1', '33333333-3333-4333-8333-3333333333c2'];
+    const sub = '0x00000000000000000000000000000000000000b2';
+    for (const person of people) {
+      for (let n = 0; n < 40; n++) {
+        const key = `order:${person}:many:${n}`;
+        const action = { ...prepared(`7${n}`, '60000'), venueId, account: { venueId, owner: OWNER, subAccount: n === 0 ? sub : null } };
+        await writer.insertOnce(person, key, action, new Date());
+        await writer.signOnce(person, key, { digest: `0xdigest7${n}`, signature: '0xsig', signedBy: OWNER }, new Date());
+      }
+    }
+    let queries = 0;
+    let rows = 0;
+    const counted = postgres(db!.url, {
+      max: 1,
+      debug: () => void queries++,
+      transform: { row: (row: unknown) => (rows++, row) },
+    });
+    try {
+      await counted`SELECT 1`;
+      queries = 0;
+      rows = 0;
+      const all = await new SqlPreparedActionStore(counted).ownerSignedAccountsAll(venueId);
+      expect(all).toEqual(
+        people.flatMap((userId) => [
+          { userId, owner: OWNER, subAccount: null },
+          { userId, owner: OWNER, subAccount: sub },
+        ]),
+      );
+      expect({ queries, rows }).toEqual({ queries: 1, rows: 4 });
+    } finally {
+      await counted.end();
+    }
   });
 });

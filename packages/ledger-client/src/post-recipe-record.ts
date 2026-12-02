@@ -43,6 +43,8 @@ import { LedgerError, type PostRequest } from './types.js';
  * And svc-p2p's escrow (`escrowLock`, `escrowRelease`, `escrowRefund`), without a dispute ruling: svc-p2p sends none.
  * And svc-market's purchases: paid through (`marketPurchase`) or held until the refund window ends (`marketPurchaseHold`,
  * `marketPurchaseRefund`, `marketPurchaseRelease`).
+ * And svc-pay's ramps: a deposit credited (`deposit`), one the chain took back (`depositReverse`), and a withdrawal's
+ * hold, settle and reverse (`withdrawHold`, `withdrawSettle`, `withdrawReverse`), each with the quoted network fee.
  * And svc-trade's builder fees: one earned on a venue fill (`builderFeeEarn`), one claim the venue paid us
  * (`builderFeeReceive`), and the collected fees swept from our builder account to our wallet (`ownFundsMove`).
  * And svc-trade's copy fee share: a lead's share of the protocol fee on a follower fill (`sweepFeesToRewards` from `trade`,
@@ -315,16 +317,41 @@ const RAIL = z
   .regex(/^[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)*$/);
 /** A rail's own reference for a deposit, as svc-bank's operator door takes it (1 to 256). */
 const RAIL_REF = z.string().min(1).max(256);
-/** `deposit` as svc-bank books it: no sub-account and no unconfirmed deposit on the wire. */
+/** `deposit` as svc-bank and svc-pay book it: no sub-account and no unconfirmed deposit on the wire. */
 const depositWire = z.object({ userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT, rail: RAIL, railRef: RAIL_REF }).strict();
+/** A reversed deposit's own id without spaces (svc-pay's `<rail>:<railRef>`); `deposit.reverse:<id>` fits the ledger's 200. */
+const DEPOSIT_ID = z
+  .string()
+  .min(1)
+  .max(184)
+  .regex(/^[^\s]+$/);
+/** `depositReverse` as svc-pay books it (a chain reorg or a deposit the chain took back): the deposit's own fields and its id. */
+const depositReverseWire = z
+  .object({ userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT, rail: RAIL, railRef: RAIL_REF, depositId: DEPOSIT_ID })
+  .strict();
 /** A withdrawal's own id without spaces (a ramp row, a card authorisation, `cash-out:<id>`); `withdraw:<id>` fits the ledger's 128. */
 const WITHDRAWAL_ID = z
   .string()
   .min(1)
   .max(119)
   .regex(/^[^\s]+$/);
-/** `withdrawHold`, `withdrawSettle` and `withdrawReverse` as svc-bank books them: no fee on the wire (its holds carry none). */
-const withdrawWire = z.object({ userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT, rail: RAIL, withdrawalId: WITHDRAWAL_ID }).strict();
+/**
+ * `withdrawHold`, `withdrawSettle` and `withdrawReverse` as svc-bank and svc-pay book them. svc-pay's carry the network fee
+ * the person was quoted (`fee`, on top of `amount`); absent or zero is no fee leg, as the recipe reads it. svc-bank's
+ * holds carry none.
+ */
+const withdrawWire = z
+  .object({ userId: UUID, assetId: ACCOUNT_ASSET, amount: AMOUNT, rail: RAIL, withdrawalId: WITHDRAWAL_ID, fee: AMOUNT.optional() })
+  .strict();
+/** The recipe's `WithdrawInput` from the wire: the fee, when sent, parsed like the amount; the hold (both) must fit the book. */
+const withdrawInput = (i: z.infer<typeof withdrawWire>) => {
+  const { fee, ...rest } = i;
+  const amount = parseAmount(i.amount);
+  if (fee === undefined) return { ...rest, amount };
+  const parsedFee = parseAmount(fee);
+  parseAmount(sum([amount, parsedFee]));
+  return { ...rest, amount, fee: parsedFee };
+};
 /**
  * A reward's own id without spaces (`bank.card.cashback:<authorizationId>`, svc-campaigns' stored reward key); `reward:<id>`
  * fits the ledger's 200.
@@ -874,9 +901,10 @@ const RECIPE_DOORS = {
     return recipes.businessPayroll({ ...i, recipients });
   }),
   deposit: door(depositWire, (i) => recipes.deposit({ ...i, amount: parseAmount(i.amount) })),
-  withdrawHold: door(withdrawWire, (i) => recipes.withdrawHold({ ...i, amount: parseAmount(i.amount) })),
-  withdrawSettle: door(withdrawWire, (i) => recipes.withdrawSettle({ ...i, amount: parseAmount(i.amount) })),
-  withdrawReverse: door(withdrawWire, (i) => recipes.withdrawReverse({ ...i, amount: parseAmount(i.amount) })),
+  depositReverse: door(depositReverseWire, (i) => recipes.depositReverse({ ...i, amount: parseAmount(i.amount) })),
+  withdrawHold: door(withdrawWire, (i) => recipes.withdrawHold(withdrawInput(i))),
+  withdrawSettle: door(withdrawWire, (i) => recipes.withdrawSettle(withdrawInput(i))),
+  withdrawReverse: door(withdrawWire, (i) => recipes.withdrawReverse(withdrawInput(i))),
   rewardPay: door(rewardPayWire, (i) => recipes.rewardPay({ ...i, amount: parseAmount(i.amount) })),
   sweepFeesToRewards: door(sweepFeesWire, (i) => recipes.sweepFeesToRewards({ ...i, amount: parseAmount(i.amount) })),
   staffHoldPlace: door(staffHoldPlaceWire, (i) => recipes.staffHoldPlace({ ...i, amount: parseAmount(i.amount) })),
@@ -1062,6 +1090,7 @@ const postRecipeInput = z.discriminatedUnion('recipe', [
   variant('businessApprovalSettle'),
   variant('businessPayroll'),
   variant('deposit'),
+  variant('depositReverse'),
   variant('withdrawHold'),
   variant('withdrawSettle'),
   variant('withdrawReverse'),
@@ -1356,6 +1385,7 @@ export const LEDGER_POST_RECIPE = defineProcedure({
       'svc-market',
       'svc-ops',
       'svc-p2p',
+      'svc-pay',
       'svc-token',
       'svc-trade',
     ],
@@ -1437,6 +1467,8 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     { verdict: 'accept', input: { recipe: 'withdrawHold', input: sampleWithdraw } },
     { verdict: 'accept', input: { recipe: 'withdrawSettle', input: sampleWithdraw } },
     { verdict: 'accept', input: { recipe: 'withdrawReverse', input: sampleWithdraw } },
+    { verdict: 'accept', input: { recipe: 'withdrawHold', input: { ...sampleWithdraw, fee: '0.5' } } },
+    { verdict: 'accept', input: { recipe: 'depositReverse', input: { ...sampleDeposit, depositId: 'bank-crypto-ledger:0xabc' } } },
     { verdict: 'accept', input: { recipe: 'rewardPay', input: sampleReward } },
     { verdict: 'accept', input: { recipe: 'sweepFeesToRewards', input: sampleSweep } },
     {
@@ -1628,7 +1660,8 @@ export const LEDGER_POST_RECIPE = defineProcedure({
     },
     { verdict: 'refuse', input: { recipe: 'businessPayroll', input: { ...samplePayroll, payrollId: 'run-1' } } },
     { verdict: 'refuse', input: { recipe: 'deposit', input: { ...sampleDeposit, subAccountId: SAMPLE_SPACE } } },
-    { verdict: 'refuse', input: { recipe: 'withdrawHold', input: { ...sampleWithdraw, fee: '1' } } },
+    { verdict: 'refuse', input: { recipe: 'withdrawHold', input: { ...sampleWithdraw, fee: '-1' } } },
+    { verdict: 'refuse', input: { recipe: 'depositReverse', input: { ...sampleDeposit, depositId: 'tx 0xabc' } } },
     { verdict: 'refuse', input: { recipe: 'withdrawSettle', input: { ...sampleWithdraw, rail: 'card sim' } } },
     { verdict: 'refuse', input: { recipe: 'rewardPay', input: { ...sampleReward, reason: 'Cash Back' } } },
     { verdict: 'refuse', input: { recipe: 'sweepFeesToRewards', input: { ...sampleSweep, sourceModule: 'Trade' } } },

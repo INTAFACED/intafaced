@@ -40,7 +40,7 @@ use svc_ledger::errors::{
     POST_RECIPE_INPUT_INVALID,
 };
 use svc_ledger::freeze;
-use svc_ledger::posting::bindings::REBATE_UNBOUND;
+use svc_ledger::posting::bindings::{REBATE_UNBOUND, WITHDRAW_FEE_UNBOUND};
 
 const USER: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const OPERATOR: &str = "11111111-1111-4111-8111-111111111111";
@@ -3395,4 +3395,235 @@ fn trade_a_token_fee_is_refused_with_the_custody_layer_off() {
     );
     assert_eq!(k.rows(&format!("fee:trade:ifc:{QUOTE_FILL}:taker")), 0);
     assert_eq!(k.bal(&payer), "0");
+}
+
+// ── svc-pay's ramps ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+const PAY_USER: &str = "44444444-4444-4444-8444-444444444444";
+const PAY_WITHDRAWAL: &str = "55555555-5555-4555-8555-555555555555";
+const CHAIN_OUT: &str =
+    "base-sepolia:0xabababababababababababababababababababababababababababababababab:0";
+const SECOND_OUT: &str =
+    "base-sepolia:0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd:1";
+
+/// The door with svc-pay's and svc-bank's own keys.
+fn pay_door(custody_on: bool) -> Option<(TestDb, Kit)> {
+    let db = migrated()?;
+    let k = Kit::new(
+        &db,
+        &Setup {
+            mode: Some(Mode::Keypair),
+            services: &["svc-pay", "svc-bank"],
+            custody_on,
+        },
+    );
+    Some((db, k))
+}
+
+fn pay(k: &Kit, body: &Json) -> (u16, Json) {
+    k.keyed("svc-pay", "/trpc/postRecipe", body)
+}
+
+/// A USDC account of any owner.
+fn usdc_account(owner_type: &str, owner_id: &str, kind: &str, purpose: Option<&str>) -> Json {
+    let mut fields = vec![
+        ("ownerType", Json::str(owner_type)),
+        ("ownerId", Json::str(owner_id)),
+        ("assetId", Json::str("USDC")),
+        ("kind", Json::str(kind)),
+    ];
+    if let Some(p) = purpose {
+        fields.push(("purpose", Json::str(p)));
+    }
+    Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
+}
+
+/// svc-pay's custody deposit of `amount` USDC on chain output `railref`, as `depositCall` sends it.
+fn pay_deposit(railref: &str, amount: &str) -> Json {
+    call(
+        "deposit",
+        Json::obj([
+            ("userId", Json::str(PAY_USER)),
+            ("assetId", Json::str("USDC")),
+            ("amount", Json::str(amount)),
+            ("rail", Json::str("crypto-native")),
+            ("railRef", Json::str(railref)),
+        ]),
+    )
+}
+
+/// Its reversal, as `depositReverseCall` sends it: keyed by `<rail>:<railRef>`.
+fn pay_deposit_reverse(railref: &str, amount: &str) -> Json {
+    call(
+        "depositReverse",
+        Json::obj([
+            ("userId", Json::str(PAY_USER)),
+            ("assetId", Json::str("USDC")),
+            ("amount", Json::str(amount)),
+            ("rail", Json::str("crypto-native")),
+            ("railRef", Json::str(railref)),
+            ("depositId", Json::str(format!("crypto-native:{railref}"))),
+        ]),
+    )
+}
+
+/// One step of a withdrawal attempt, as `withdrawCall` sends it, with the quoted fee.
+fn pay_withdraw(recipe: &str, attempt: &str, amount: &str, fee: &str) -> Json {
+    call(
+        recipe,
+        Json::obj([
+            ("userId", Json::str(PAY_USER)),
+            ("assetId", Json::str("USDC")),
+            ("amount", Json::str(amount)),
+            ("rail", Json::str("crypto-native")),
+            ("withdrawalId", Json::str(attempt)),
+            ("fee", Json::str(fee)),
+        ]),
+    )
+}
+
+#[test]
+fn pay_a_deposit_and_a_withdrawal_with_its_fee_book_once_each_and_a_settle_naming_another_fee_is_refused()
+ {
+    let Some((_db, k)) = pay_door(true) else {
+        return;
+    };
+    let user = usdc_account("user", PAY_USER, "available", None);
+    let rail = usdc_account("treasury", "rail:crypto-native", "available", None);
+    let fees = usdc_account("house", "fees:pay", "available", None);
+    // The deposit: 40 from the rail into the person's available, once.
+    let first = booked(pay(&k, &pay_deposit(CHAIN_OUT, "40")));
+    let again = booked(pay(&k, &pay_deposit(CHAIN_OUT, "40")));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&format!("deposit:crypto-native:{CHAIN_OUT}")), 1);
+    assert_eq!(k.bal(&user), "40");
+    // The hold: 25 and its 0.5 fee leave available for this attempt's own hold, once.
+    let attempt = format!("{PAY_WITHDRAWAL}:0");
+    let held = usdc_account(
+        "user",
+        PAY_USER,
+        "hold",
+        Some(&format!("withdraw:{attempt}")),
+    );
+    let hold = pay_withdraw("withdrawHold", &attempt, "25", "0.5");
+    let first = booked(pay(&k, &hold));
+    let again = booked(pay(&k, &hold));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(k.rows(&format!("withdraw.hold:{attempt}")), 1);
+    assert_eq!(
+        (k.bal(&user), k.bal(&held)),
+        ("14.5".to_owned(), "25.5".to_owned())
+    );
+    // A settle naming another fee than the hold carries is refused by the fee binding, and nothing is booked.
+    let (status, body) = pay(&k, &pay_withdraw("withdrawSettle", &attempt, "25", "0.4"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(WITHDRAW_FEE_UNBOUND)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("withdraw.settle:{attempt}")), 0);
+    // The settle: the whole hold drawn, 25 to the rail and 0.5 to pay's fee pot, once.
+    let settle = pay_withdraw("withdrawSettle", &attempt, "25", "0.5");
+    booked(pay(&k, &settle));
+    booked(pay(&k, &settle));
+    assert_eq!(k.rows(&format!("withdraw.settle:{attempt}")), 1);
+    assert_eq!(
+        (k.bal(&held), k.bal(&fees), k.bal(&rail)),
+        ("0".to_owned(), "0.5".to_owned(), "-15".to_owned())
+    );
+    // A second attempt held and then reversed: the amount and the fee both go back to available, once.
+    let second = format!("{PAY_WITHDRAWAL}:1");
+    booked(pay(&k, &pay_withdraw("withdrawHold", &second, "10", "1")));
+    let reverse = pay_withdraw("withdrawReverse", &second, "10", "1");
+    booked(pay(&k, &reverse));
+    booked(pay(&k, &reverse));
+    assert_eq!(k.rows(&format!("withdraw.reverse:{second}")), 1);
+    assert_eq!(k.bal(&user), "14.5");
+    // svc-bank holds the withdrawal grants, but only svc-pay posts a withdrawal fee: its fee-carrying hold is refused.
+    let third = format!("{PAY_WITHDRAWAL}:2");
+    let (status, body) = k.keyed(
+        "svc-bank",
+        "/trpc/postRecipe",
+        &pay_withdraw("withdrawHold", &third, "1", "0.5"),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(WITHDRAW_FEE_UNBOUND)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(k.rows(&format!("withdraw.hold:{third}")), 0);
+    assert_eq!(k.bal(&user), "14.5");
+}
+
+#[test]
+fn pay_a_reversed_deposit_books_once_one_the_balance_cannot_cover_is_refused_and_svc_bank_may_not_post_it()
+ {
+    let Some((_db, k)) = pay_door(true) else {
+        return;
+    };
+    let user = usdc_account("user", PAY_USER, "available", None);
+    booked(pay(&k, &pay_deposit(CHAIN_OUT, "40")));
+    booked(pay(&k, &pay_deposit(SECOND_OUT, "5")));
+    // Spend 30 of the 45, so the first deposit's 40 can no longer come back.
+    booked(pay(
+        &k,
+        &pay_withdraw("withdrawHold", &format!("{PAY_WITHDRAWAL}:0"), "29", "1"),
+    ));
+    let (status, body) = pay(&k, &pay_deposit_reverse(CHAIN_OUT, "40"));
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (400, Some(INSUFFICIENT_FUNDS)),
+        "{}",
+        body.compact()
+    );
+    assert_eq!(
+        k.rows(&format!("deposit.reverse:crypto-native:{CHAIN_OUT}")),
+        0
+    );
+    assert_eq!(k.bal(&user), "15");
+    // The second deposit's 5 goes back to the rail, once.
+    let reverse = pay_deposit_reverse(SECOND_OUT, "5");
+    let first = booked(pay(&k, &reverse));
+    let again = booked(pay(&k, &reverse));
+    assert_eq!(s(&first, "txId"), s(&again, "txId"));
+    assert_eq!(
+        k.rows(&format!("deposit.reverse:crypto-native:{SECOND_OUT}")),
+        1
+    );
+    assert_eq!(k.bal(&user), "10");
+    // svc-bank holds no grant for it.
+    let (status, body) = k.keyed(
+        "svc-bank",
+        "/trpc/postRecipe",
+        &pay_deposit_reverse(CHAIN_OUT, "1"),
+    );
+    assert_eq!(
+        (status, code(&body).as_deref()),
+        (403, Some(CALLER_FORBIDDEN)),
+        "{}",
+        body.compact()
+    );
+}
+
+#[test]
+fn pay_a_ramp_moves_a_customer_balance_so_the_custody_layer_off_refuses_it_and_nothing_is_booked() {
+    let Some((_db, k)) = pay_door(false) else {
+        return;
+    };
+    for body in [
+        pay_deposit(CHAIN_OUT, "40"),
+        pay_deposit_reverse(CHAIN_OUT, "40"),
+        pay_withdraw("withdrawHold", &format!("{PAY_WITHDRAWAL}:0"), "25", "0.5"),
+    ] {
+        let (status, reply) = pay(&k, &body);
+        assert_eq!(
+            (status, code(&reply).as_deref()),
+            (412, Some(CUSTODY_LAYER_OFF)),
+            "{}",
+            reply.compact()
+        );
+    }
+    assert_eq!(k.rows(&format!("deposit:crypto-native:{CHAIN_OUT}")), 0);
 }

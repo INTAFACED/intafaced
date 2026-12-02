@@ -108,6 +108,9 @@ export async function connectDemoWallet(page, { signedIn }) {
   await connect.click();
   const sheet = page.getByRole('button', { name: 'Continue in wallet' });
   if (await sheet.isVisible({ timeout: 1500 }).catch(() => false)) await sheet.click();
+  // The pointer off the page before the room fills in: a chart drawn under where the click left it is hovered, and its
+  // axis plus stays at that price once the pointer leaves.
+  await page.mouse.move(-1, -1);
   await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
   await page.evaluate(() => {
     for (const [el, top, left] of window.__demoScrolls ?? []) if (el.isConnected) el.scrollTo(left, top);

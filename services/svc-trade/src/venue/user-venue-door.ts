@@ -7,7 +7,8 @@ import {
   type VenueEligibilityLevel,
 } from './venue-eligibility.js';
 import { createHash } from 'node:crypto';
-import { hashTypedData, recoverTypedDataAddress, type Hex, type TypedDataDefinition } from 'viem';
+import { hashTypedData, type Hex, type TypedDataDefinition } from 'viem';
+import { recoverInThread, type RecoverSigner } from './signer-recovery.js';
 import { add, compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { AuthError, isApiKeyPrincipal, requireTradeTier, TIER_ORDER, tradeTier, type Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
@@ -584,6 +585,8 @@ export interface UserVenueDoorDeps {
   /** The builder-fee book of the fee schedule version in force at `at` (null: none, the boot `builder` fee applies). */
   readonly builderFeesAt?: (at: Date) => Promise<BuilderFeeBook | null>;
   readonly now: () => Date;
+  /** Who a signature over a digest recovers to, lowercase; throws on bytes that recover to no one. Default: this thread. */
+  readonly recoverSigner?: RecoverSigner;
   /** Pause this long before sending again (an approval the venue refused while it removes an ended agent). Default: a timer. */
   readonly wait?: (ms: number) => Promise<void>;
   /** Our listings, routing states and largest routed orders (J-cex-spot-16). */
@@ -906,12 +909,16 @@ function sameJson(a: unknown, b: unknown): boolean {
  * prepared digest and the bytes must recover to the prepared signer. Bad bytes are refused and never stored, so the key
  * can still complete with a good signature.
  */
-async function assertSignatureRecovers(prepared: PreparedVenueAction, signature: VenueSignature): Promise<void> {
+async function assertSignatureRecovers(
+  prepared: PreparedVenueAction,
+  signature: VenueSignature,
+  recoverSigner: RecoverSigner,
+): Promise<void> {
   let recovered: string | null = null;
   try {
-    const typed = prepared.typedData as TypedDataDefinition;
-    if (hashTypedData(typed).toLowerCase() === prepared.digest.toLowerCase()) {
-      recovered = (await recoverTypedDataAddress({ ...typed, signature: signature.signature as Hex })).toLowerCase();
+    const digest = hashTypedData(prepared.typedData as TypedDataDefinition);
+    if (digest.toLowerCase() === prepared.digest.toLowerCase()) {
+      recovered = await recoverSigner(digest, signature.signature as Hex);
     }
   } catch {
     recovered = null;
@@ -2577,7 +2584,7 @@ export class UserVenueDoor {
     if (!row.signature) await eachOrder(row.prepared.intent, (order) => this.admitPlace(row.prepared.venueId, order));
     if (!row.signature) {
       assertSignatureMatches(row.prepared, signature);
-      await assertSignatureRecovers(row.prepared, signature);
+      await assertSignatureRecovers(row.prepared, signature, this.deps.recoverSigner ?? recoverInThread);
       signed = await this.deps.store.signOnce(principal.userId, key, signature, this.deps.now());
     }
     const p = signed.prepared;

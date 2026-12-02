@@ -39,6 +39,9 @@
 // - `tests/fixtures/post-recipe-trade-5.golden.jsonl`: the same for the fee charge in both modes (`TRADE_RECIPES_5`:
 //   svc-agents' usage charge in the asset, svc-trade's spot fee in the token), recorded for both and for a caller with
 //   no grant for it; it holds the frozen `feeCharge` bodies too.
+// - `tests/fixtures/post-recipe-pay.golden.jsonl`: the same for svc-pay's ramps (`PAY_RECIPES`: a deposit the chain took
+//   back), and svc-pay's deposits and withdrawals with the quoted network fee on the recipes svc-bank's recording holds,
+//   recorded for svc-pay and for callers with no grant for them.
 //
 // The door is `handleS2sPostRecipe` as the deleted service ran it up to `ledger.post` (read it in git history:
 // `git show 653924e16^:services/svc-ledger/src/s2s-http.ts`), over this package's own record, gate and recipes. Before
@@ -227,6 +230,8 @@ const TRADE_RECIPES_3 = ['buybackOrderHold', 'buybackOrderHoldRelease'];
 // svc-trade's spot fills, recorded below in a file of its own.
 const TRADE_RECIPES_4 = ['tradeFill', 'tradeFillMakerRebate', 'buybackTakerFill'];
 const TRADE_RECIPES_5 = ['feeCharge'];
+// svc-pay's ramps, recorded below. Its deposit and withdrawals are svc-bank's recipes, held there by name.
+const PAY_RECIPES = ['depositReverse'];
 // A frozen body that names one of svc-bank's recipes (the deleted service did not post `deposit`) is held by svc-bank's
 // recording instead: the frozen answer was the door before it took the recipe.
 const SUPERSEDED = [];
@@ -648,7 +653,7 @@ FIELDS.withdrawHold = {
   amount: SOME_AMOUNTS,
   rail: RAILS,
   withdrawalId: [`cash-out:${SPACE}`, 'w'.repeat(119), 'w'.repeat(120), 'a b', ''],
-  fee: ['0', '1'],
+  fee: ['0', '0.0', '1', '0.000000000000000001', '12.50', MAX, '-1', '1e3', '', 7, null],
 };
 FIELDS.withdrawSettle = FIELDS.withdrawHold;
 FIELDS.withdrawReverse = FIELDS.withdrawHold;
@@ -1879,6 +1884,47 @@ for (const attribution of [...ATTRIBUTIONS, FILL_ATTRIBUTIONS[0]]) {
   FEE_BODIES.push({ recipe: 'feeCharge', input: TOKEN_FEE, attribution });
 }
 
+// svc-pay's ramps (`services/svc-pay/src/user-money-service.ts`, `rails/deposit-reorg.ts`), as it sends them: a custody
+// deposit keyed by its chain output (`<network>:<tx>:<index>`) and its reversal by `<rail>:<railRef>`, and a withdrawal
+// attempt (`<id>:<attempt>`) with the network fee it was quoted. Recorded for svc-pay first, then for callers with no grant.
+const PAY_CALLERS = [
+  { kind: 'bound', service: 'svc-pay' },
+  { kind: 'bound', service: 'svc-bank' },
+  { kind: 'legacy', claimed: 'svc-pay' },
+  { kind: 'legacy', claimed: null },
+  null,
+];
+const CHAIN_REF = `base-sepolia:0x${'ab'.repeat(32)}:0`;
+const PAY_DEPOSIT = { userId: USER, assetId: 'USDC', amount: '25', rail: 'crypto-native', railRef: CHAIN_REF };
+const PAY_REVERSE = { ...PAY_DEPOSIT, depositId: `crypto-native:${CHAIN_REF}` };
+const PAY_WITHDRAW = { userId: USER, assetId: 'USDC', amount: '25', rail: 'crypto-native', withdrawalId: `${SPACE}:0`, fee: '0.5' };
+FIELDS.depositReverse = {
+  ...FIELDS.deposit,
+  depositId: ['d', 'd'.repeat(184), 'd'.repeat(185), 'a b', ' d', '', 7, null],
+};
+const PAY_BODIES = [
+  // svc-pay's own shapes: the smallest and widest reversal, one whose key only just fits, a withdrawal's fee at its
+  // smallest and widest, a hold whose total no longer fits the book, and the settle and reverse of the fee-carrying hold.
+  { recipe: 'depositReverse', input: { ...PAY_REVERSE, amount: '0.000000000000000001' } },
+  { recipe: 'depositReverse', input: { ...PAY_REVERSE, amount: MAX, assetId: 'U'.repeat(16) } },
+  { recipe: 'depositReverse', input: { ...PAY_REVERSE, depositId: 'd'.repeat(184) } },
+  { recipe: 'deposit', input: PAY_DEPOSIT },
+  ...['withdrawHold', 'withdrawSettle', 'withdrawReverse'].flatMap((recipe) => [
+    { recipe, input: PAY_WITHDRAW },
+    { recipe, input: { ...PAY_WITHDRAW, fee: '0.000000000000000001' } },
+    { recipe, input: { ...PAY_WITHDRAW, amount: '0.000000000000000001', fee: '12.345678901234567891' } },
+    { recipe, input: { ...PAY_WITHDRAW, fee: '0' } },
+    { recipe, input: { ...PAY_WITHDRAW, amount: MAX, fee: '0.000000000000000001' } },
+    { recipe, input: { ...PAY_WITHDRAW, amount: `${'9'.repeat(19)}`, fee: `${'9'.repeat(19)}` } },
+    { recipe, input: { ...PAY_WITHDRAW, amount: '0', fee: '1' } },
+  ]),
+  // One recipe's inputs under another's name.
+  { recipe: 'depositReverse', input: PAY_DEPOSIT },
+  { recipe: 'deposit', input: PAY_REVERSE },
+  { recipe: 'depositReverse', input: PAY_WITHDRAW },
+];
+fuzz(PAY_BODIES, 'depositReverse', PAY_REVERSE);
+
 /** Each distinct body's answer for each caller; every recipe must book for the first caller at least once. */
 function recording(recipes, bodies, callers = CALLERS) {
   const answers = [];
@@ -1918,6 +1964,7 @@ const trade2 = recording(TRADE_RECIPES_2, TRADE_BODIES_2, TRADE_CALLERS);
 const trade3 = recording(TRADE_RECIPES_3, TRADE_BODIES_3, TRADE_CALLERS);
 const trade4 = recording(TRADE_RECIPES_4, TRADE_BODIES_4, TRADE_CALLERS);
 const trade5 = recording(TRADE_RECIPES_5, FEE_BODIES, FEE_CALLERS);
+const pay = recording(PAY_RECIPES, PAY_BODIES, PAY_CALLERS);
 
 // ── The record's schemas, in the door's tree ───────────────────────────────────────────────────────────────────────
 
@@ -2137,6 +2184,7 @@ const outputs = [
   [`${CRATE}tests/fixtures/post-recipe-trade-3.golden.jsonl`, trade3.text],
   [`${CRATE}tests/fixtures/post-recipe-trade-4.golden.jsonl`, trade4.text],
   [`${CRATE}tests/fixtures/post-recipe-trade-5.golden.jsonl`, trade5.text],
+  [`${CRATE}tests/fixtures/post-recipe-pay.golden.jsonl`, pay.text],
 ];
 let stale = 0;
 for (const [file, text] of outputs) {
@@ -2152,6 +2200,6 @@ for (const [file, text] of outputs) {
   } else writeFileSync(file, text);
 }
 console.log(
-  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} + ${trade2.cases} + ${trade3.cases} + ${trade4.cases} svc-trade bodies (${trade.posts} + ${trade2.posts} + ${trade3.posts} + ${trade4.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${trade5.cases} fee charge bodies (${trade5.posts} distinct posts) for ${FEE_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
+  `${bank.cases} + ${bank2.cases} svc-bank bodies (${bank.posts} + ${bank2.posts} distinct posts) for ${CALLERS.length} callers, ${ops.cases} svc-ops bodies (${ops.posts} distinct posts) for ${OPS_CALLERS.length} callers, ${token.cases} svc-token bodies (${token.posts} distinct posts) for ${TOKEN_CALLERS.length} callers, ${campaigns.cases} svc-campaigns bodies (${campaigns.posts} distinct posts) for ${CAMPAIGNS_CALLERS.length} callers, ${p2p.cases} svc-p2p bodies (${p2p.posts} distinct posts) for ${P2P_CALLERS.length} callers, ${market.cases} svc-market bodies (${market.posts} distinct posts) for ${MARKET_CALLERS.length} callers, ${trade.cases} + ${trade2.cases} + ${trade3.cases} + ${trade4.cases} svc-trade bodies (${trade.posts} + ${trade2.posts} + ${trade3.posts} + ${trade4.posts} distinct posts) for ${TRADE_CALLERS.length} callers, ${trade5.cases} fee charge bodies (${trade5.posts} distinct posts) for ${FEE_CALLERS.length} callers, ${pay.cases} svc-pay bodies (${pay.posts} distinct posts) for ${PAY_CALLERS.length} callers, ${nodesOut.length} schema parts, ${casesOut.length} input cases`,
 );
 if (stale) process.exit(1);

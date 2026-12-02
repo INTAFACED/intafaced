@@ -86,7 +86,7 @@ export const venueProtectCopy = defineCopy('trade.futures.venue.protect', {
   'Attach nothing filled': 'This order filled nothing, so no take profit or stop loss was set.',
   'Attach failed': 'The {kind} was not set: {detail}',
   'Attach stopped':
-    'This order still rests, and the desk has stopped setting the take profit and stop loss: any part that fills from now on gets none. Set them on the position with its exit orders.',
+    'This order still rests, and the desk has stopped setting the take profit and stop loss: any part that fills from now on gets none. Protected so far: {covered} of the {total} filled. Set them on the position with its exit orders.',
   // One-tap reverse.
   'Reverse plan': 'Close {size} {base} {side}, then open {size} {base} {opposite}',
   'Reverse note': 'This venue takes one order per signature: you sign the close, then the open.',

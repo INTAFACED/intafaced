@@ -1,3 +1,4 @@
+import { payLedgerOver } from './ledger-client.js';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -307,7 +308,7 @@ describe('payout destination lock', () => {
       const caller = createPayRouter(
         pay,
         rails,
-        new UserMoneyService(sql, ledger, rails, { operatorCreditRails: [] }),
+        new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: [] }),
         null,
         book,
         acceptingApprovals(),
@@ -352,7 +353,7 @@ describe('payout destination lock', () => {
     const caller = createPayRouter(
       pay,
       rails,
-      new UserMoneyService(sql, ledger, rails, { operatorCreditRails: [] }),
+      new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: [] }),
       null,
       book,
       acceptingApprovals(),
@@ -392,7 +393,7 @@ describe('payout destination lock', () => {
       const caller = createPayRouter(
         clocked,
         rails,
-        new UserMoneyService(sql, ledger, rails, { operatorCreditRails: [] }),
+        new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: [] }),
         null,
         book,
         acceptingApprovals(),
@@ -485,7 +486,7 @@ describe('payout destination lock', () => {
     const caller = createPayRouter(
       pay,
       rails,
-      new UserMoneyService(sql, ledger, rails, { operatorCreditRails: [] }),
+      new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: [] }),
       null,
       book,
       acceptingApprovals(),
@@ -637,7 +638,7 @@ describe('payout destination lock', () => {
       const caller = createPayRouter(
         clocked,
         rails,
-        new UserMoneyService(sql, ledger, rails, { operatorCreditRails: [] }),
+        new UserMoneyService(sql, payLedgerOver(ledger), rails, { operatorCreditRails: [] }),
         null,
         book,
         acceptingApprovals(),

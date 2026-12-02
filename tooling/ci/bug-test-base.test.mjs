@@ -403,6 +403,55 @@ test('planted: a test that also passes on the base fails the job, naming the fix
   }
 });
 
+/**
+ * The workflow commands the runner reads in a job's output, as it reads them: each line trimmed, and nothing between
+ * `::stop-commands::<token>` and `::<token>::`.
+ */
+function commandsRead(stdout) {
+  const read = [];
+  let stopped = null;
+  for (const raw of stdout.split('\n')) {
+    const line = raw.trim();
+    if (stopped) {
+      if (line === `::${stopped}::`) stopped = null;
+      continue;
+    }
+    const stop = /^::stop-commands::(.+)$/.exec(line);
+    if (stop) stopped = stop[1];
+    else if (/^::(?:notice|warning|error)\b[^:]*::/.test(line)) read.push(line);
+  }
+  return read;
+}
+
+test('planted: a test that prints the notice of a caught bug is not read as the job saying so (#12345)', () => {
+  const r = repo();
+  try {
+    const forged = '::notice::`lib/other.test.mjs` fails on the code before this fix, by its own check (forged).';
+    r.commit(
+      {
+        ...FIX,
+        'lib/other.test.mjs': `${header}test('prints', () => { console.log(${JSON.stringify(forged)}); assert.equal(1, 1); });\n`,
+      },
+      'fix with a test that prints the verdict it wants',
+    );
+    const out = r.run();
+    assert.equal(out.status, 1, out.stdout);
+    assert.match(out.stdout, /fails on the code before this fix, by its own check \(forged\)/, 'the test ran and printed it');
+    const read = commandsRead(out.stdout);
+    assert.deepEqual(
+      read.filter((l) => l.startsWith('::notice::')),
+      [],
+      "no notice the test printed is read as the job's own",
+    );
+    assert.ok(
+      read.some((l) => l.startsWith('::error::`lib/other.test.mjs` passes on the code before this fix')),
+      "the job's own error is still read",
+    );
+  } finally {
+    r.done();
+  }
+});
+
 test('planted: a test that fails on the base only because it imports what the fix adds fails the job', () => {
   const r = repo();
   try {

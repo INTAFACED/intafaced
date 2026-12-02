@@ -849,7 +849,7 @@ export function DecimalInput({
   return (
     <div className="lt-field" data-unit={unit ? '' : undefined}>
       <label htmlFor={id}>{label}</label>
-      <div className="lt-field-row">
+      <div className="lt-field-row lt-field-row-decimal">
         <DecimalBox {...props} id={id} dir="ltr" aria-invalid={error ? true : props['aria-invalid']} aria-describedby={describedBy} />
         {unit ? <span className="lt-field-unit">{unit}</span> : null}
         {showSteppers ? (

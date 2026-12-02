@@ -105,7 +105,8 @@ export function FlattenHold({
 
   /** One leg sent once, and its line set from the venue's answer; an unknown answer is read back by the order's id. */
   async function send(leg: FlattenLeg, opts: { retry: boolean }) {
-    update(leg.id, { state: 'sent', reason: null });
+    update(leg.id, { state: sessionSigns ? 'sent' : 'signing', reason: null });
+    const onSigned = () => update(leg.id, { state: 'sent' });
     const words = {
       notFilled: (status: string) => t('Flatten not filled', { status }),
       other: (r: Parameters<typeof outcomeText>[1]) => outcomeText(v, r),
@@ -117,12 +118,12 @@ export function FlattenHold({
       const answer = key
         ? await run(
             { kind: 'cancel_order', symbol: leg.symbol, clientOrderKey: key },
-            tries > 1 ? { actionKey: `${keys.cancel(key)}:${tries}` } : {},
+            tries > 1 ? { actionKey: `${keys.cancel(key)}:${tries}`, onSigned } : { onSigned },
           )
         : (cancelsPerAction ?? 0) >= 1
           ? await run(
               { kind: 'cancel_orders', orders: [{ symbol: leg.symbol, venueClientOrderId: id }] },
-              { actionKey: keys.cancelBatch(owner, `flatten-${id.slice(2)}-${tries}`) },
+              { actionKey: keys.cancelBatch(owner, `flatten-${id.slice(2)}-${tries}`), onSigned },
             )
           : null;
       if (answer === null) return update(leg.id, { state: 'failed', reason: t('Flatten cancel not offered', { venue: venueName }), tries });
@@ -151,7 +152,7 @@ export function FlattenHold({
         clientOrderKey: leg.clientOrderKey,
         builderFee: null,
       },
-      opts.retry && leg.refused ? { retryRefused: true } : {},
+      opts.retry && leg.refused ? { retryRefused: true, onSigned } : { onSigned },
     );
     const { state, reason, refused } = legAnswer(leg, answer, words);
     if (state !== 'unknown') {

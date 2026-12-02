@@ -306,13 +306,47 @@ describe('a resting entry on a venue that links no exits is protected as each pa
       const failed = () => host.querySelector('[data-testid="venue-attached-failed"]');
       expect(failed()?.textContent).toContain('The stop loss was not set: TEST Venue refused the trigger order');
       expect(host.querySelector('[data-testid="venue-attached-stopped"]')?.textContent).toBe(
-        'This order still rests, and the desk has stopped setting the take profit and stop loss: any part that fills from now on gets none. Set them on the position with its exit orders.',
+        'This order still rests, and the desk has stopped setting the take profit and stop loss: any part that fills from now on gets none. Protected so far: 0 of the 0.5 filled. Set them on the position with its exit orders.',
       );
 
       for (let i = 0; i < 5; i++) await poll();
       expect(sizes()).toEqual([['stop_loss', '0.5']]);
       expect(orderByClientId).toHaveBeenCalledTimes(1);
       expect(host.querySelector('[data-testid="venue-attached-stopped"]')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('says how much is protected so far when a later part is refused while the entry rests', async () => {
+    vi.useFakeTimers();
+    try {
+      createProtection
+        .mockReset()
+        .mockResolvedValueOnce({
+          ok: false,
+          code: 'trade.attached_entry_unfilled',
+          message: 'TEST Venue links no exit to an entry that has filled nothing',
+        })
+        .mockResolvedValueOnce({ ok: true, data: { restsOn: 'engine' } })
+        .mockResolvedValueOnce({ ok: true, data: { restsOn: 'engine' } })
+        .mockResolvedValueOnce({ ok: false, code: 'venue.signature_refused', message: 'TEST wallet refused the signature' });
+      orderByClientId.mockResolvedValueOnce(read('partially_filled', '0.3')).mockResolvedValue(read('partially_filled', '0.5'));
+      await placeRestingLong();
+      await settle();
+      await poll();
+      expect(sizes()).toEqual([
+        ['stop_loss', '0.3'],
+        ['take_profit', '0.3'],
+        ['stop_loss', '0.2'],
+      ]);
+      const failed = host.querySelector<HTMLElement>('[data-testid="venue-attached-failed"]')!;
+      expect([...failed.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+        'The stop loss was not set: TEST wallet refused the signature',
+        'Code: venue.signature_refused',
+        'This order still rests, and the desk has stopped setting the take profit and stop loss: any part that fills from now on gets none. Protected so far: 0.3 of the 0.5 filled. Set them on the position with its exit orders.',
+      ]);
+      for (let i = 0; i < 5; i++) await poll();
+      expect(orderByClientId).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
     }
@@ -358,6 +392,71 @@ describe('an entry that partly fills when placed and then rests is protected on 
       expect(line()).toBe('Take profit and stop loss set on the 0.8 this order filled');
       for (let i = 0; i < 5; i++) await poll();
       expect(orderByClientId).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('on a venue that links no exits: a refused stop on the 0.5 filled at placement says later fills get none, with 0 of 0.5 protected', async () => {
+    vi.useFakeTimers();
+    try {
+      placedPartly();
+      createProtection
+        .mockReset()
+        .mockResolvedValueOnce({ ok: false, code: 'trade.protection_above_entry_fill', message: '0.8 is more than the entry filled (0.5)' })
+        .mockResolvedValueOnce({ ok: false, code: 'venue.signature_refused', message: 'TEST wallet refused the signature' });
+      orderByClientId.mockResolvedValue(read('partially_filled', '0.5'));
+      await placeRestingLong();
+      await settle();
+      expect(calls()).toEqual([
+        ['stop_loss', '0.8'],
+        ['stop_loss', '0.5'],
+      ]);
+      const failed = host.querySelector<HTMLElement>('[data-testid="venue-attached-failed"]')!;
+      expect([...failed.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
+        'The stop loss was not set: TEST wallet refused the signature',
+        'Code: venue.signature_refused',
+        'This order still rests, and the desk has stopped setting the take profit and stop loss: any part that fills from now on gets none. Protected so far: 0 of the 0.5 filled. Set them on the position with its exit orders.',
+      ]);
+      for (let i = 0; i < 5; i++) await poll();
+      expect(calls()).toHaveLength(2);
+      expect(failed.isConnected).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('on a venue that links no exits: reads the entry only once the exits on the part filled at placement have answered (#12342)', async () => {
+    vi.useFakeTimers();
+    try {
+      placedPartly();
+      // The stop on the 0.5 filled at placement waits on the person's wallet while the entry fills to 0.8.
+      let refuse: (answer: unknown) => void = () => {};
+      createProtection
+        .mockReset()
+        .mockResolvedValueOnce({ ok: false, code: 'trade.protection_above_entry_fill', message: '0.8 is more than the entry filled (0.5)' })
+        .mockImplementationOnce(() => new Promise((resolve) => (refuse = resolve)))
+        .mockResolvedValue({ ok: true, data: { restsOn: 'engine' } });
+      orderByClientId.mockResolvedValue(read('partially_filled', '0.8'));
+      await placeRestingLong();
+      await settle();
+      for (let i = 0; i < 3; i++) await poll();
+      expect(calls()).toEqual([
+        ['stop_loss', '0.8'],
+        ['stop_loss', '0.5'],
+      ]);
+      expect(orderByClientId).not.toHaveBeenCalled();
+
+      await act(async () => refuse({ ok: false, code: 'venue.signature_refused', message: 'TEST wallet refused the signature' }));
+      for (let i = 0; i < 5; i++) await poll();
+      expect(calls()).toEqual([
+        ['stop_loss', '0.8'],
+        ['stop_loss', '0.5'],
+      ]);
+      expect(orderByClientId).not.toHaveBeenCalled();
+      expect(host.querySelector('[data-testid="venue-attached-stopped"]')?.textContent).toBe(
+        'This order still rests, and the desk has stopped setting the take profit and stop loss: any part that fills from now on gets none. Protected so far: 0 of the 0.5 filled. Set them on the position with its exit orders.',
+      );
     } finally {
       vi.useRealTimers();
     }

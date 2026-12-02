@@ -389,6 +389,7 @@
           "svc-market",
           "svc-ops",
           "svc-p2p",
+          "svc-pay",
           "svc-token",
           "svc-trade"
         ]
@@ -5820,6 +5821,207 @@
             "properties": {
               "recipe": {
                 "type": "string",
+                "const": "depositReverse"
+              },
+              "input": {
+                "type": "object",
+                "properties": {
+                  "userId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "assetId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 16,
+                    "pattern": "^[^\\s]+$"
+                  },
+                  "amount": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
+                  },
+                  "rail": {
+                    "type": "string",
+                    "maxLength": 123,
+                    "pattern": "^[A-Za-z0-9._-]+(:[A-Za-z0-9._-]+)*$"
+                  },
+                  "railRef": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "depositId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 184,
+                    "pattern": "^[^\\s]+$"
+                  }
+                },
+                "required": ["userId", "assetId", "amount", "rail", "railRef", "depositId"],
+                "additionalProperties": false
+              },
+              "attribution": {
+                "anyOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "sessionId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "pattern": "^[^\\s]+$"
+                          },
+                          "apiKeyId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": ["sessionId", "apiKeyId"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "sessionId": {
+                            "type": "null",
+                            "const": null
+                          },
+                          "apiKeyId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 256,
+                            "pattern": "^[^\\s]+$"
+                          }
+                        },
+                        "required": ["sessionId", "apiKeyId"],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "maker": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              },
+                              "apiKeyId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 256,
+                                    "pattern": "^[^\\s]+$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "null",
+                                "const": null
+                              },
+                              "apiKeyId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      },
+                      "taker": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              },
+                              "apiKeyId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 256,
+                                    "pattern": "^[^\\s]+$"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "sessionId": {
+                                "type": "null",
+                                "const": null
+                              },
+                              "apiKeyId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 256,
+                                "pattern": "^[^\\s]+$"
+                              }
+                            },
+                            "required": ["sessionId", "apiKeyId"],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "required": ["maker", "taker"],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "required": ["recipe", "input"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "recipe": {
+                "type": "string",
                 "const": "withdrawHold"
               },
               "input": {
@@ -5850,6 +6052,11 @@
                     "minLength": 1,
                     "maxLength": 119,
                     "pattern": "^[^\\s]+$"
+                  },
+                  "fee": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
                   }
                 },
                 "required": ["userId", "assetId", "amount", "rail", "withdrawalId"],
@@ -6046,6 +6253,11 @@
                     "minLength": 1,
                     "maxLength": 119,
                     "pattern": "^[^\\s]+$"
+                  },
+                  "fee": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
                   }
                 },
                 "required": ["userId", "assetId", "amount", "rail", "withdrawalId"],
@@ -6242,6 +6454,11 @@
                     "minLength": 1,
                     "maxLength": 119,
                     "pattern": "^[^\\s]+$"
+                  },
+                  "fee": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$"
                   }
                 },
                 "required": ["userId", "assetId", "amount", "rail", "withdrawalId"],
@@ -16800,6 +17017,34 @@
         {
           "verdict": "accept",
           "input": {
+            "recipe": "withdrawHold",
+            "input": {
+              "userId": "11111111-1111-4111-8111-111111111111",
+              "assetId": "USDC",
+              "amount": "25",
+              "rail": "card-sim",
+              "withdrawalId": "cash-out:22222222-2222-4222-8222-222222222222",
+              "fee": "0.5"
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
+            "recipe": "depositReverse",
+            "input": {
+              "userId": "11111111-1111-4111-8111-111111111111",
+              "assetId": "USDC",
+              "amount": "25",
+              "rail": "bank-crypto-ledger",
+              "railRef": "tx 0xabc",
+              "depositId": "bank-crypto-ledger:0xabc"
+            }
+          }
+        },
+        {
+          "verdict": "accept",
+          "input": {
             "recipe": "rewardPay",
             "input": {
               "rewardId": "bank.card.cashback:22222222-2222-4222-8222-222222222222",
@@ -18231,7 +18476,21 @@
               "amount": "25",
               "rail": "card-sim",
               "withdrawalId": "cash-out:22222222-2222-4222-8222-222222222222",
-              "fee": "1"
+              "fee": "-1"
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "recipe": "depositReverse",
+            "input": {
+              "userId": "11111111-1111-4111-8111-111111111111",
+              "assetId": "USDC",
+              "amount": "25",
+              "rail": "bank-crypto-ledger",
+              "railRef": "tx 0xabc",
+              "depositId": "tx 0xabc"
             }
           }
         },

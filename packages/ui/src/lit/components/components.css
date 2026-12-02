@@ -3480,7 +3480,8 @@ a.lit-button {
   font-size: 0.93rem;
 }
 /* A row that opens more (the checklist's settings) keeps its key at the start. */
-[data-lit-ticket='dense'] [data-lit-part='ticket'] > .lt-stack-tight:has(> .lit-button[aria-expanded]) {
+[data-lit-ticket='dense'] [data-lit-part='ticket'] > .lt-stack-tight:has(> .lit-button[aria-expanded]),
+[data-lit-ticket='dense'] [data-lit-part='fields'] > .lt-stack-tight:has(> .lit-button[aria-expanded]) {
   align-items: flex-start;
 }
 /* The foot's one action: at the end, wide enough to find. */

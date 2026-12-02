@@ -2,16 +2,20 @@
 // the book it keeps from svc-ws's frames and the frames it reads off the socket.
 import assert from 'node:assert/strict';
 import {
+  barMisses,
   bookKeeper,
+  busyCores,
   clientFrame,
   latencySummary,
   loopbackFor,
   markdown,
   parseArgs,
   parseStat,
+  placeOf,
   profileSummary,
   quantile,
   readFrames,
+  recordsCodeReach,
   treeOf,
 } from './desk-bench.mjs';
 
@@ -149,30 +153,78 @@ import {
   assert.match(md, /\| 1x \| 8 \| 10 \| 5 \|/);
 }
 
-// A V8 profile summed (#12339): idle time is set apart, self time goes to the sampled function, and each of our files on a
-// sample's stack carries it once (a recursive file never twice), so a background job's file holds what it caused below it.
+console.log('desk-bench: quantiles, args, /proc reads, the kept book, WebSocket frames, addresses and the report');
+
+// #12338's bar: 95% of the asked cycles, place p99 under 500 ms, no error; each miss is named, none when it holds.
 {
-  const frame = (functionName, url, lineNumber = 0) => ({ functionName, url, lineNumber });
-  const profile = {
-    nodes: [
-      { id: 1, callFrame: frame('(root)', ''), children: [2, 3, 6] },
-      { id: 2, callFrame: frame('(idle)', ''), children: [] },
-      { id: 3, callFrame: frame('tick', 'file:///w/services/svc-trade/src/venue/balance-watch.ts', 234), children: [4] },
-      { id: 4, callFrame: frame('readOne', 'file:///w/services/svc-trade/src/venue/balance-watch.ts', 260), children: [5] },
-      { id: 5, callFrame: frame('query', 'file:///w/node_modules/.pnpm/postgres@3/node_modules/postgres/src/index.js', 9), children: [] },
-      { id: 6, callFrame: frame('(garbage collector)', ''), children: [] },
-    ],
-    samples: [2, 2, 5, 4, 6, 5],
-    timeDeltas: [1000, 1000, 2000, 1000, 1000, 1000],
-  };
-  const out = profileSummary(profile);
-  assert.equal(out.totalMs, 7);
-  assert.equal(out.busyMs, 5);
-  assert.deepEqual(out.byFile, [{ name: 'services/svc-trade/src/venue/balance-watch.ts', ms: 4, percentOfBusy: 80 }]);
-  assert.deepEqual(out.self[0], { name: 'query npm:postgres:10', ms: 3, percentOfBusy: 60 });
-  assert.ok(out.self.some((r) => r.name === '(garbage collector)' && r.ms === 1));
-  assert.deepEqual(parseArgs(['--idle-seconds', '5']).idleSeconds, 5);
-  assert.equal(parseArgs([]).idleSeconds, 20);
+  const opts = { seconds: 30, paceMs: 1000 };
+  const ok = { testers: 80, cycles: 2280, place: { p99: 499.9 }, errorRate: 0 };
+  assert.deepEqual(barMisses(ok, opts), []);
+  assert.deepEqual(barMisses({ testers: 80, cycles: 627, place: { p99: 4100 }, errorRate: 0.01 }, opts), [
+    '627 of 2400 cycles asked done, under 95%',
+    'place p99 4100 ms, not under 500 ms',
+    'error rate 1.00%, not 0%',
+  ]);
+  assert.deepEqual(barMisses({ ...ok, cycles: 2279 }, opts), ['2279 of 2400 cycles asked done, under 95%']);
+  assert.deepEqual(barMisses({ ...ok, place: { p99: 500 } }, opts), ['place p99 500 ms, not under 500 ms']);
+  assert.deepEqual(barMisses({ ...ok, place: { p99: null } }, opts), ['place p99 null ms, not under 500 ms']);
+  assert.equal(parseArgs(['--bar', '--profile', '/x/t.cpuprofile']).bar, true);
+  assert.equal(parseArgs(['--bar', '--profile', '/x/t.cpuprofile']).profile, '/x/t.cpuprofile');
+  assert.match(parseArgs(['--profile']).error, /needs a value/);
 }
 
-console.log('desk-bench: quantiles, args, /proc reads, the kept book, WebSocket frames, addresses, the report and the profile summary');
+// A profile's self time: by function and by place, per cycle, from the sample deltas; V8's own nodes keep their names.
+{
+  const root = '/repo';
+  assert.equal(placeOf('', root), 'V8 / native');
+  assert.equal(placeOf('node:internal/streams/x', root), 'Node internals');
+  assert.equal(placeOf('file:///repo/services/svc-trade/dist/a.js', root), 'services/svc-trade/dist/a.js');
+  assert.equal(placeOf('file:///repo/node_modules/.pnpm/pg@8/node_modules/pg/lib/x.js', root), 'npm pg');
+  assert.equal(placeOf('file:///repo/node_modules/@noble/curves/x.js', root), 'npm @noble/curves');
+  const profile = {
+    nodes: [
+      { id: 1, callFrame: { functionName: '(root)', url: '', lineNumber: -1 } },
+      { id: 2, callFrame: { functionName: 'sign', url: 'file:///repo/node_modules/@noble/curves/x.js', lineNumber: 9 } },
+      { id: 3, callFrame: { functionName: '(garbage collector)', url: '', lineNumber: -1 } },
+      { id: 4, callFrame: { functionName: '', url: 'file:///repo/services/svc-trade/dist/a.js', lineNumber: 0 } },
+    ],
+    samples: [2, 2, 3, 4],
+    timeDeltas: [0, 3000, 1000, 2000, 4000],
+  };
+  const s = profileSummary(profile, { cycles: 2, root });
+  assert.equal(s.sampledMs, 10);
+  assert.deepEqual(s.functions, [
+    { name: 'sign npm @noble/curves:10', msPerCycle: 2, share: 40 },
+    { name: '(anonymous) services/svc-trade/dist/a.js:1', msPerCycle: 2, share: 40 },
+    { name: '(garbage collector)', msPerCycle: 1, share: 20 },
+  ]);
+  assert.deepEqual(
+    s.places.map((p) => [p.name, p.share]),
+    [
+      ['npm @noble/curves', 40],
+      ['services/svc-trade/dist/a.js', 40],
+      ['(garbage collector)', 20],
+    ],
+  );
+}
+console.log('desk-bench: bar and profile summary ok');
+
+// The code-reach recorder is seen in a service's cmdline only as its preload, so the bench refuses the stack that runs it.
+{
+  assert.equal(
+    recordsCodeReach(
+      ['/usr/bin/node', '--import', 'file:///r/tooling/scripts/service-reach.mjs', '/r/services/svc-trade/dist/index.js', ''].join('\0'),
+    ),
+    true,
+  );
+  assert.equal(recordsCodeReach(['/usr/bin/node', '--import', '/r/tooling/scripts/service-reach.mjs', 'x.js', ''].join('\0')), true);
+  assert.equal(recordsCodeReach(['/usr/bin/node', '/r/services/svc-trade/dist/index.js', ''].join('\0')), false);
+}
+
+// The machine's busy cores over a load: user..steal ticks less idle and iowait, per second of wall time (100 ticks a second).
+{
+  const before = 'cpu  100 0 100 1000 0 0 0 0 0 0';
+  const after = 'cpu  400 0 200 1200 100 0 0 0 0 0';
+  // 400 busy ticks (300 user, 100 system) over 2 s is 2 cores; 300 idle and iowait ticks are not counted.
+  assert.equal(busyCores(before, after, 2000), 2);
+}
