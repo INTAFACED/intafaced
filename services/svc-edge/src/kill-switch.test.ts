@@ -390,21 +390,17 @@ describe('resolvedPathname — the guard and the proxy must agree', () => {
   it('refuses a dot segment in the raw target before normalising, so no check reads one path and the proxy another (#12398)', () => {
     // `new URL` would collapse these into another path than the raw target names: a front or guard that read the raw
     // target (the beta's public front did) answered a question about a path nobody would be served. No single answer.
-    for (const url of [
-      '/api/trade/../identity/trpc/auth.login',
-      '/api/v1/../identity/trpc/auth.login',
-      '/api/trade/./orders',
-      '/api/trade/%2e%2e/identity/trpc/auth.login',
-      '/api/trade/%2E%2E/identity/trpc/auth.login',
-      '/api/trade/.%2e/identity/trpc/auth.login',
-      '/api/trade/%2e/orders',
-      '/api/trade/..',
-      '/api/trade/..\\identity/trpc/auth.login',
-      '/api/trade/..?x=1',
-      'http://edge.invalid/api/trade/../identity/trpc/auth.login',
-    ]) {
-      expect(resolvedPathname(url), url).toBeNull();
-    }
+    expect(resolvedPathname('/api/trade/../identity/trpc/auth.login')).toBeNull();
+    expect(resolvedPathname('/api/v1/../identity/trpc/auth.login')).toBeNull();
+    expect(resolvedPathname('/api/trade/./orders')).toBeNull();
+    expect(resolvedPathname('/api/trade/%2e%2e/identity/trpc/auth.login')).toBeNull();
+    expect(resolvedPathname('/api/trade/%2E%2E/identity/trpc/auth.login')).toBeNull();
+    expect(resolvedPathname('/api/trade/.%2e/identity/trpc/auth.login')).toBeNull();
+    expect(resolvedPathname('/api/trade/%2e/orders')).toBeNull();
+    expect(resolvedPathname('/api/trade/..')).toBeNull();
+    expect(resolvedPathname('/api/trade/..\\identity/trpc/auth.login')).toBeNull();
+    expect(resolvedPathname('/api/trade/..?x=1')).toBeNull();
+    expect(resolvedPathname('http://edge.invalid/api/trade/../identity/trpc/auth.login')).toBeNull();
   });
 
   it('refuses a dot segment hidden behind an encoded slash — the one URL leaves alone', () => {
