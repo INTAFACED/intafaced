@@ -10,6 +10,7 @@ import {
   UserVenueDoor,
   UserVenueDoorError,
   marketProtectionBound,
+  parseInstantOrderMaxQuote,
   requireMarketSpreadLimitBps,
   spreadTooWide,
   type ConnectedUserVenue,
@@ -444,5 +445,15 @@ describe("a market order is bounded by the trader's own slippage inside the owne
       'trade.slippage_invalid',
     );
     expect(asked.prepares).toBe(1);
+  });
+});
+
+describe('TRADE_INSTANT_ORDER_MAX_QUOTE at start-up', () => {
+  it('blank is no value; a positive decimal is the value; zero or a word stops the boot', () => {
+    expect(parseInstantOrderMaxQuote('')).toBeNull();
+    expect(parseInstantOrderMaxQuote('  ')).toBeNull();
+    expect(parseInstantOrderMaxQuote('10000')).toBe(a('10000'));
+    expect(() => parseInstantOrderMaxQuote('0')).toThrow();
+    expect(() => parseInstantOrderMaxQuote('lots')).toThrow();
   });
 });

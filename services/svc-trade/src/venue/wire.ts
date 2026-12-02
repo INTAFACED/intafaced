@@ -26,7 +26,7 @@ import { DailyLossGuard } from './daily-loss-limit.js';
 import { createIdentityTradingRestrictionRead } from './trading-restriction.js';
 import { createEmailProofClient } from '../spot/email-proof.js';
 import { SqlDailyLossLimitStore } from './daily-loss-limit-store.js';
-import { UserVenueDoor, parseBuilderAddress, parseBuilderFee, parseOrdersPageMax } from './user-venue-door.js';
+import { UserVenueDoor, parseBuilderAddress, parseBuilderFee, parseInstantOrderMaxQuote, parseOrdersPageMax } from './user-venue-door.js';
 import { SqlVenueListingStore } from './venue-listing-store.js';
 import {
   StoreVenueRoutingGate,
@@ -130,6 +130,7 @@ export function wireUserVenue(deps: {
         slippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
         spreadLimitBps: env.TRADE_MARKET_SPREAD_LIMIT_BPS,
         closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
+        instantOrderMaxQuote: parseInstantOrderMaxQuote(env.TRADE_INSTANT_ORDER_MAX_QUOTE),
         ordersPageMax: parseOrdersPageMax(env.TRADE_USER_VENUE_ORDERS_PAGE_MAX),
         // J-cex-spot-07: the owner's published dead-man timeouts arm the venue's own scheduled cancel.
         scheduledCancelTimeouts: env.TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC,

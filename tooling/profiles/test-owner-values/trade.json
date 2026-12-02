@@ -11,6 +11,11 @@
       "value": "1000",
       "note": "How far a stop's market exit and a reduce-only close cross the market: 10%."
     },
+    "TRADE_INSTANT_ORDER_MAX_QUOTE": {
+      "service": "trade",
+      "value": "10000",
+      "note": "Largest order the desk sends without its review, in the quote asset."
+    },
     "TRADE_MARKET_SPREAD_LIMIT_BPS": {
       "service": "trade",
       "value": "100",
