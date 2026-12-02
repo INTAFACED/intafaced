@@ -349,7 +349,8 @@ test(`${J} #1 places a stop-limit with a trigger and a limit: the trigger is sto
     const heldId = await fill(page, s, 'Stop limit', 'Sell', { Size: '1', 'Trigger price': '95', 'Limit price': '94' });
     const signedBefore = signatures(wallet);
     const answer = await placeOrder(page);
-    expect(answer.status(), await answer.text()).toBe(201);
+    // 200, not 201: svc-trade stores nothing for a stop the venue holds, it only prepares the person's own order to sign.
+    expect(answer.status(), await answer.text()).toBe(200);
     expect(await answer.json()).toMatchObject({ restsOn: 'venue' });
     // The person's own order: their wallet signs it once, and the venue takes it.
     await continueInWallet(page);
