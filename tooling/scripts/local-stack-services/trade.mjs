@@ -132,6 +132,8 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, P, TEST_FUTURES_LADDER_POLICY
     // seconds, as retail exchanges publish them (OKX accepts 10 to 120). Without them arming refuses
     // trade.cancel_all_after_unset. The sweep runs every second here so a journey does not wait on the 5 s default.
     TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC: '10,30,60,120',
+    // TEST margin-use levels (tooling/profiles/test-owner-values/trade.json): every linked venue account's in-app warning.
+    TRADE_MARGIN_USE_WARN_LEVELS: testValue('TRADE_MARGIN_USE_WARN_LEVELS'),
     TRADE_CANCEL_ALL_AFTER_SWEEP_INTERVAL_MS: '1000',
     // LOCAL TEST, not an owner decision: how often the fee tier snapshot job looks for a due snapshot. It runs a
     // snapshot only when the schedule in force has a tier programme with a snapshot time (spot/fee-tier-jobs.ts), so

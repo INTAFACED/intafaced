@@ -5,6 +5,8 @@ import type { VenueAutoTopUp } from './venue/auto-top-up.js';
 import { autoTopUpRouter } from './venue/auto-top-up-router.js';
 import type { VenueRiskAlerts } from './venue/risk-alerts.js';
 import { riskAlertsRouter } from './venue/risk-alerts-router.js';
+import type { MarginUseWatch } from './venue/margin-use-watch.js';
+import { marginUseWorkItemsRouter } from './venue/margin-use-router.js';
 import type { VenueProfitLocks } from './venue/profit-lock.js';
 import { profitLockRouter } from './venue/profit-lock-router.js';
 import { tradeJournalRouter } from './venue/trade-journal-router.js';
@@ -815,6 +817,7 @@ export function createTradeRouter(
   dailyLoss?: VenueDailyLossLimits | null,
   venueDoor?: Pick<UserVenueDoor, 'orderLabelsOf'> | null,
   profitLocks?: VenueProfitLocks | null,
+  marginUse?: MarginUseWatch | null,
 ) {
   const placeAttempts = new PlaceAttemptBook();
   /** The lead desk's refusals carry their code at the end of the message, where the console reads it. */
@@ -903,6 +906,8 @@ export function createTradeRouter(
     riskAlerts: riskAlertsRouter(riskAlerts),
     /** `profitLock.*`: the weekly Profit lock on the person's own venue account (venue/profit-lock-router.ts). */
     profitLock: profitLockRouter(profitLocks),
+    /** `workItems.list`: Home's margin-use warning on a linked venue account, on by default (venue/margin-use-router.ts). */
+    ...(marginUse ? { workItems: marginUseWorkItemsRouter(marginUse) } : {}),
     /** `journal.*`: the perps trade journal of the person's own venue account (venue/trade-journal-router.ts). */
     journal: tradeJournalRouter(journal),
     /** `dailyLoss.*`: the person's opt-in daily loss limit on their own venue account (venue/daily-loss-router.ts). */

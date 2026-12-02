@@ -26,6 +26,7 @@ import {
   ledgerFreezeUpdated,
   venueDelistingScheduled,
   venueRiskAlerted,
+  venueMarginUseWarned,
   venueProfitLockReady,
   orderUpdated,
   p2pEscrowLocked,
@@ -1235,6 +1236,33 @@ export async function subscribeNotificationEvents(
           href: '/trade/positions',
           severity: 'action',
           sourceSubject: venueRiskAlerted.subject,
+          sourceIdempotencyKey: payload.alertKey,
+          outOfApp: true,
+        }),
+      );
+    }),
+  );
+
+  // A linked venue account's margin use crossed an owner level (#12388): on for every linked account with nothing to turn
+  // on, cross and isolated alike. svc-trade republishes until it records the crossing; the key files it once.
+  attachments.push(
+    await attach(bus, 'venueMarginUseWarned', venueMarginUseWarned.subject, 'notify-venue-margin-use', async (payload) => {
+      nakIfRetryable(
+        await notify.create({
+          userId: payload.userId,
+          kind: 'trade.margin_use',
+          titleKey: payload.test ? 'notify.trade.margin_use.title_test' : 'notify.trade.margin_use.title',
+          bodyKey: 'notify.trade.margin_use.body',
+          params: {
+            level: payload.level,
+            use: payload.marginUse,
+            used: payload.marginUsed,
+            value: payload.accountValue,
+            asset: payload.asset,
+          },
+          href: '/trade/positions',
+          severity: 'action',
+          sourceSubject: venueMarginUseWarned.subject,
           sourceIdempotencyKey: payload.alertKey,
           outOfApp: true,
         }),

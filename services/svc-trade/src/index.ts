@@ -131,6 +131,8 @@ import { BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE, VenueBalanceWatch } from './
 import { ActiveUsers, VENUE_DESK_ACTIVE_MS } from './venue/active-users.js';
 import { SqlBalanceWatchStore } from './venue/balance-watch-store.js';
 import { busRiskAlertNotices, VenueRiskAlerts } from './venue/risk-alerts.js';
+import { MarginUseLevelsUnsetError, MarginUseWatch, marginUseLevels } from './venue/margin-use-watch.js';
+import { SqlMarginUseStore } from './venue/margin-use-store.js';
 import { SqlRiskAlertStore } from './venue/risk-alerts-store.js';
 import { busProfitLockNotices, VenueProfitLocks } from './venue/profit-lock.js';
 import { ageProfitLock, SqlProfitLockStore } from './venue/profit-lock-store.js';
@@ -682,6 +684,33 @@ const venueBalanceWatch = userVenue
       now: () => new Date(),
     })
   : null;
+// The margin-use warning on every linked venue account, on by default (#12388): cross and isolated alike, judged against
+// the owner's TRADE_MARGIN_USE_WARN_LEVELS on the balance watch's interval, one inbox warning per crossing and Home's
+// `margin_use` item while past a level. Blank levels: nothing is judged and Home's read refuses with the typed code.
+const marginUseLevelsSet = (() => {
+  try {
+    return marginUseLevels(env.TRADE_MARGIN_USE_WARN_LEVELS);
+  } catch (err) {
+    if (!(err instanceof MarginUseLevelsUnsetError)) throw err;
+    process.stderr.write(`${JSON.stringify({ level: 'warn', msg: err.code, message: err.message })}\n`);
+    return null;
+  }
+})();
+const marginUseWatch = new MarginUseWatch({
+  venue: userVenue ? () => userVenue.venue() : null,
+  accounts: (venueId) => userVenueStore.ownerSignedAccountsAll(venueId),
+  store: new SqlMarginUseStore(sql),
+  publish: async (w) => {
+    await bus.publish('venueMarginUseWarned', w, { idempotencyKey: w.alertKey });
+  },
+  levels: marginUseLevelsSet,
+  now: () => new Date(),
+  pace: new AccountPace(
+    accountPaceSetting(env.TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE, 'TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE') ??
+      BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE,
+    () => new Date(),
+  ),
+});
 // Margin and liquidation-risk alerts on a position on the person's own venue account (J-derivatives-06 #6 #7): one alert
 // per crossing of a level, published to svc-notify after its row is written, ticked with the protections. Off with the door.
 // The person's own daily loss limit: its settings (trade.dailyLoss.*); every door checks it (venue/wire.ts).
@@ -736,8 +765,7 @@ if (venueBalanceWatch && protectionEngineMs > 0 && balanceWatchMs > 0) {
   setInterval(() => {
     if (busy) return;
     busy = true;
-    venueBalanceWatch
-      .tick()
+    Promise.all([venueBalanceWatch.tick(), marginUseWatch.tick()])
       .catch((err: unknown) =>
         process.stderr.write(`${JSON.stringify({ level: 'warn', msg: 'trade.venue_balance_watch.tick_failed', message: String(err) })}\n`),
       )
@@ -1150,6 +1178,7 @@ export const appRouter = createTradeRouter(
   venueDailyLoss,
   userVenue,
   venueProfitLocks,
+  marginUseWatch,
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({

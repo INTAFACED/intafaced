@@ -64,6 +64,12 @@ const schema = serviceEnvSchema
        * user-venue door in the last VENUE_DESK_ACTIVE_MS are read on every tick besides (src/venue/active-users.ts).
        */
       TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE: z.string().default(''),
+      /**
+       * NO DEFAULT owner value: the margin-use levels in percent (`80,90`) at which every linked venue account's margin use
+       * (used margin over equity) sends one in-app warning per crossing, on by default (#12388; src/venue/margin-use-watch.ts).
+       * Blank: no margin-use warning is judged, and Home's trade read refuses `trade.margin_use_levels_unset`.
+       */
+      TRADE_MARGIN_USE_WARN_LEVELS: z.string().default(''),
       /** NO DEFAULT drain bound: the largest notional of one agent order. Blank refuses every agent order `agents.order_bound_unset`. */
       TRADE_AGENT_MAX_ORDER_NOTIONAL: z.string().default(''),
       /** NO DEFAULT drain bound: the worst price an agent order may name, bps from the mark. Blank refuses `agents.price_bound_unset`. */

@@ -1654,6 +1654,36 @@ export const venueRiskAlerted = defineEvent(
 );
 
 /**
+ * A linked venue account's margin use crossed one of the owner's margin-use levels (#12388): the warning that is on for
+ * every account a person's own wallet signed for, cross and isolated alike, with nothing to turn on. One crossing, with
+ * the venue's figures at it. No funds move and nothing is sent to the venue.
+ */
+export const venueMarginUseWarned = defineEvent(
+  'trade',
+  'venue_margin_use',
+  'crossed',
+  1,
+  z.object({
+    /** The business key the one notice is filed under: `margin-use:<user>:<venue>:<owner>:<sub-account or ->:<level>:<crossing>`. */
+    alertKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    owner: z.string().min(1).max(64),
+    subAccount: z.string().min(1).max(64).nullable(),
+    /** Decimal strings, never numbers: the level in percent, and the venue's margin use in percent at the crossing. */
+    level: z.string().regex(/^\d{1,40}(\.\d{1,18})?$/),
+    marginUse: z.string().regex(/^\d{1,40}(\.\d{1,18})?$/),
+    /** The venue's used margin and the account's value (equity), in `asset`. */
+    marginUsed: z.string().regex(/^-?\d{1,40}(\.\d{1,18})?$/),
+    accountValue: z.string().regex(/^-?\d{1,40}(\.\d{1,18})?$/),
+    asset: z.string().min(1).max(32),
+    /** True on a TEST venue: the notice says TEST. */
+    test: z.boolean(),
+    raisedAt: z.string().datetime({ offset: true }),
+  }),
+  'One crossing of an owner margin-use level on a linked venue account, on by default. svc-trade publishes before it records the crossing, republishing until it is recorded; consumers dedupe on (alertKey), so the person gets one warning per crossing.',
+);
+
+/**
  * The person's weekly Profit lock on their own venue account reached its target (J-wallet-26 #2): the week's realised
  * profit as the venue reports it, the share to lock and the cold wallet it would go to. Nothing moves: the withdrawal is
  * the person's own, signed later in their wallet, or never.
@@ -2465,6 +2495,7 @@ export const EVENT_CATALOG = {
   recurringBuySuspended,
   venueDelistingScheduled,
   venueRiskAlerted,
+  venueMarginUseWarned,
   venueProfitLockReady,
   projectionUpdated,
 } as const;
