@@ -28,6 +28,7 @@ import { storedSearchRules } from './stored-search-rule.js';
 import { callByNameRules } from './call-by-name-rule.js';
 import { runtimeSwapRules } from './runtime-swap-rule.js';
 import { rawLedgerPostRules } from './raw-ledger-post-rule.js';
+import { postOutcomeRules } from './post-outcome-rule.js';
 import { switchRouterRules } from './switch-router-rule.js';
 import { bankListRules } from './bank-list-rule.js';
 import { crossFeatureImportRules } from './cross-feature-import-rule.js';
@@ -246,6 +247,7 @@ export default {
     ...callByNameRules,
     ...runtimeSwapRules,
     ...rawLedgerPostRules,
+    ...postOutcomeRules,
     ...switchRouterRules,
     ...bankListRules,
     ...crossFeatureImportRules,

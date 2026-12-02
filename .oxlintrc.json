@@ -49,6 +49,7 @@
     "garden/no-call-by-name": "error",
     "garden/no-runtime-swap": "error",
     "garden/no-raw-ledger-post": "error",
+    "garden/no-hand-post-outcome": "error",
     "garden/no-raw-stream": "error",
     "garden/no-old-kit": "error",
     "garden/no-switch-router": "error",
