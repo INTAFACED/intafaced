@@ -41,15 +41,167 @@ import {
   type RailResolutionOutcome,
 } from '../fraud/dispute-case.js';
 import { recordDisputeOutcomeConflict } from '../fraud/dispute-outcome-conflict.js';
-import type { ChargebackPlan, ChargebackSplit, PayServiceInternal, PaymentCustody } from '../payment-service.js';
+import type { ChargebackPlan, ChargebackSplit, PayServiceInternal, PaymentCustody, PaymentView } from '../payment-service.js';
+import { settlementIdempotencyKey } from '../settlement-book.js';
 import { PayError, appendEvent, isInsufficientFunds, openingTxIdFromDetail, postgresErrorCode, readLivePlan } from './internal.js';
 
 const CustodyRow = z.object({ custody: z.enum(['platform', 'merchant_wallet', 'partner']).nullish() });
+const ClearingEventRow = z.object({
+  event: z.enum([
+    'settled',
+    'settlement.included',
+    'settlement.released',
+    'refund.posted',
+    'refund.reversed',
+    'refunded',
+    'chargeback.opening_planned',
+    'chargeback.opening_plan_voided',
+    'chargeback.ledger_effect',
+  ]),
+  payload: z.record(z.string(), z.unknown()).nullish(),
+});
+
+function stringField(payload: Record<string, unknown> | null | undefined, key: string): string | null {
+  const value = payload?.[key];
+  return typeof value === 'string' && value.trim().length > 0 ? value : null;
+}
+
+function amountField(payload: Record<string, unknown> | null | undefined, key: string): Amount {
+  const raw = stringField(payload, key);
+  if (!raw) return 0n;
+  try {
+    return parseAmount(raw);
+  } catch {
+    return 0n;
+  }
+}
 
 /** Who holds the payment's money. A row written before the column existed is ours (`platform`), as refunds read it. */
 async function paymentCustody(svc: PayServiceInternal, paymentId: string): Promise<PaymentCustody> {
   const rows = CustodyRow.array().parse(await svc.sql`SELECT custody FROM pay.payments WHERE id = ${paymentId}`);
   return rows[0]?.custody ?? 'platform';
+}
+
+/**
+ * How much of THIS payment's captured money can still sit in the merchant's pooled clearing account.
+ *
+ * Clearing is pooled per merchant: taking more than this payment's remaining share debits other unsettled payments'
+ * money and breaks their settlement posts. Once this payment has settled (a `settled` event, status `settled`, or an
+ * unreleased `settlement.included` whose ledger post already booked), its share in clearing is 0. Otherwise it is its
+ * captured total less clearing refunds (completed or in-flight) and less `fromClearing` taken by other un-won disputes
+ * on the same payment.
+ */
+async function paymentClearingCap(
+  svc: PayServiceInternal,
+  payment: Pick<PaymentView, 'id' | 'merchantId' | 'assetId' | 'status' | 'capturedAmount' | 'refundedAmount'>,
+  currentDisputeId: string,
+): Promise<Amount> {
+  if (payment.status === 'settled') return 0n;
+  if (payment.capturedAmount <= 0n) return 0n;
+
+  const rawRows: readonly unknown[] = await svc.sql`
+    SELECT event, payload
+      FROM pay.payment_events
+     WHERE payment_id = ${payment.id}
+       AND event IN (
+         'settled',
+         'settlement.included',
+         'settlement.released',
+         'refund.posted',
+         'refund.reversed',
+         'refunded',
+         'chargeback.opening_planned',
+         'chargeback.opening_plan_voided',
+         'chargeback.ledger_effect'
+       )
+     ORDER BY seq ASC
+  `;
+
+  const pendingSettlements = new Map<string, { window: string; assetId: string }>();
+  const openRefunds = new Map<string, Amount>();
+  const livePlanClearing = new Map<string, Amount>();
+  const wonDisputes = new Set<string>();
+  let refundedFromEvents = 0n;
+
+  for (const raw of rawRows) {
+    const parsed = ClearingEventRow.safeParse(raw);
+    if (!parsed.success) continue;
+    const { event, payload } = parsed.data;
+    switch (event) {
+      case 'settled':
+        return 0n;
+      case 'settlement.included': {
+        const settlementId = stringField(payload, 'settlementId');
+        const window = stringField(payload, 'window');
+        const assetId = stringField(payload, 'assetId') ?? payment.assetId;
+        if (settlementId && window) pendingSettlements.set(settlementId, { window, assetId });
+        break;
+      }
+      case 'settlement.released': {
+        const settlementId = stringField(payload, 'settlementId');
+        if (settlementId) pendingSettlements.delete(settlementId);
+        break;
+      }
+      case 'refund.posted': {
+        const refundId = stringField(payload, 'refundId');
+        if (refundId && stringField(payload, 'source') !== 'settled') {
+          openRefunds.set(refundId, amountField(payload, 'amount'));
+        }
+        break;
+      }
+      case 'refund.reversed': {
+        const refundId = stringField(payload, 'refundId');
+        if (refundId) openRefunds.delete(refundId);
+        break;
+      }
+      case 'refunded': {
+        const refundId = stringField(payload, 'refundId');
+        if (refundId) openRefunds.delete(refundId);
+        if (stringField(payload, 'source') !== 'settled') {
+          refundedFromEvents += amountField(payload, 'amount');
+        }
+        break;
+      }
+      case 'chargeback.opening_planned': {
+        const disputeId = stringField(payload, 'disputeId');
+        if (disputeId) {
+          livePlanClearing.set(disputeId, amountField(payload, 'fromClearing'));
+          wonDisputes.delete(disputeId);
+        }
+        break;
+      }
+      case 'chargeback.opening_plan_voided': {
+        const disputeId = stringField(payload, 'disputeId');
+        if (disputeId) livePlanClearing.delete(disputeId);
+        break;
+      }
+      case 'chargeback.ledger_effect': {
+        const disputeId = stringField(payload, 'disputeId');
+        if (disputeId && stringField(payload, 'wonTxId')) wonDisputes.add(disputeId);
+        break;
+      }
+      default: {
+        const unhandled: never = event;
+        throw new Error(`unhandled ${String(unhandled)}`);
+      }
+    }
+  }
+
+  for (const pending of pendingSettlements.values()) {
+    const booked = await svc.chargebackBookedTx(settlementIdempotencyKey(payment.merchantId, pending.window, pending.assetId));
+    if (booked) return 0n;
+  }
+
+  const refunded = refundedFromEvents > payment.refundedAmount ? refundedFromEvents : payment.refundedAmount;
+  let inFlightRefunds = 0n;
+  for (const amt of openRefunds.values()) inFlightRefunds += amt;
+  let priorDisputeClearing = 0n;
+  for (const [disputeId, taken] of livePlanClearing) {
+    if (disputeId !== currentDisputeId && !wonDisputes.has(disputeId)) priorDisputeClearing += taken;
+  }
+
+  const remaining = payment.capturedAmount - refunded - inFlightRefunds - priorDisputeClearing;
+  return remaining > 0n ? remaining : 0n;
 }
 
 /**
@@ -111,11 +263,13 @@ export async function openChargeback(
   const settledPot = await svc.chargebackSettledPot(payment.id, merchant.userId);
   const compute = async () => {
     const clearing = await svc.clearingBalance(input.merchantId, input.assetId);
+    const paymentClearing = await paymentClearingCap(svc, payment, input.disputeId);
     const available =
       settledPot === 'user'
         ? (await svc.ledger.balance(userAvailable(merchant.userId, input.assetId))).amount
         : await svc.merchantBalance(input.merchantId, input.assetId);
-    const fromClearing = clearing < amount ? clearing : amount;
+    const clearingCap = clearing < paymentClearing ? clearing : paymentClearing;
+    const fromClearing = clearingCap < amount ? clearingCap : amount;
     const rest = amount - fromClearing;
     const fromMerchantBalance = rest < available ? rest : available;
     const shortfall = rest - fromMerchantBalance;
