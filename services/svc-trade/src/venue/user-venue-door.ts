@@ -1,4 +1,5 @@
 import type { PaidSignatureGate } from './paid-signatures.js';
+import { isPublicTestAgentKeySeed } from './agent-key.js';
 import { venueGatedList, type VenueGatedBlocker, type VenueGatedContract } from './venue-gated-list.js';
 import {
   VENUE_ELIGIBILITY_LEVEL_UNSET,
@@ -333,6 +334,7 @@ export type UserVenueDoorCode =
   | 'trade.venue_session_pending'
   | 'trade.venue_session_none'
   | 'trade.venue_session_unavailable'
+  | 'trade.public_agent_key_seed'
   | 'trade.venue_session_superseded'
   | 'trade.venue_session_signed_out'
   | 'trade.venue_own_key_misused'
@@ -577,6 +579,7 @@ export interface UserVenueDoorDeps {
   readonly appEnv: string | undefined;
   /** The RAW `process.env.INTAFACED_BETA_POSTURE`: `test-networks` beside APP_ENV `staging` also lets a TEST venue run (the beta posture). */
   readonly betaPosture?: string;
+  readonly agentKeySeed?: string;
   readonly store: PreparedActionStore;
   readonly stepUp: StepUpCheck;
   readonly builder: BuilderFeeValue | null;
@@ -1074,11 +1077,18 @@ export class UserVenueDoor {
     return { store: this.deps.store, now: this.deps.now };
   }
 
-  /** The connected venue, checked against APP_ENV. A failed connect is retried on the next call. */
+  /** The connected venue, checked against APP_ENV and the agent key seed. A failed connect is retried on the next call. */
   async venue(): Promise<ConnectedUserVenue> {
     if (!this.venuePromise) {
       this.venuePromise = this.deps.connect().then((v) => {
         refuseTestVenueOutsideTest(v.venue, this.deps.appEnv, this.deps.betaPosture);
+        if (isPublicTestAgentKeySeed(this.deps.agentKeySeed) && v.venue.proofLevel !== 'simulator') {
+          throw new UserVenueDoorError(
+            `${v.venue.displayName} (${v.venue.id}, proof level ${v.venue.proofLevel}) refuses the public TEST TRADE_AGENT_KEY_SEED; mint a per-host secret seed`,
+            'trade.public_agent_key_seed',
+            500,
+          );
+        }
         this.connectedVenueId = v.venue.id;
         return v;
       });
@@ -1094,8 +1104,9 @@ export class UserVenueDoor {
     try {
       venue = await this.venue();
     } catch (err) {
-      const refusal = err instanceof VenueRefusalError ? err.refusal : null;
-      return { enabled: true, available: false, refusal: refusal ?? { code: 'venue_down', detail: (err as Error).message } };
+      if (err instanceof VenueRefusalError) return { enabled: true, available: false, refusal: err.refusal };
+      if (err instanceof UserVenueDoorError) return { enabled: true, available: false, refusal: { code: err.code, detail: err.message } };
+      return { enabled: true, available: false, refusal: { code: 'venue_down', detail: (err as Error).message } };
     }
     const test = isTestVenue(venue.venue);
     return {
