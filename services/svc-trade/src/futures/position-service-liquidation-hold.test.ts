@@ -494,43 +494,71 @@ describe('position-service: liquidation hold (Postgres)', () => {
       });
     }
 
-    it('deterministic: matched store.begin between reduceIsolatedMargin Tx 2a and Tx 2b wins and Tx 2b refuses liquidation_in_progress without posting', async () => {
-      const id = await openPosition('new');
-      const store = sqlLiquidationRungStore(sql);
-      let beginCalls = 0;
-      let begunMidFlight: Awaited<ReturnType<typeof store.begin>> | undefined;
+    for (const op of [
+      {
+        name: 'reduceIsolatedMargin',
+        run: (svc: PositionService, id: string) =>
+          svc.reduceIsolatedMargin({ ...common(id), amount: amt('100'), clientAdjustmentId: `det-matched-reduce-${id}` }),
+      },
+      {
+        name: 'addIsolatedMargin',
+        run: (svc: PositionService, id: string) =>
+          svc.addIsolatedMargin({ ...common(id), amount: amt('100'), clientAdjustmentId: `det-matched-add-${id}` }),
+      },
+      {
+        name: 'setLeverage',
+        run: (svc: PositionService, id: string) =>
+          svc.setLeverage({ ...common(id), leverage: amt('8'), clientAdjustmentId: `det-matched-lev-${id}` }),
+      },
+    ]) {
+      it(`deterministic: matched store.begin between ${op.name} Tx 2a and Tx 2b wins and Tx 2b refuses liquidation_in_progress without posting`, async () => {
+        const id = await openPosition('new');
+        const store = sqlLiquidationRungStore(sql);
+        let beginCalls = 0;
+        let begunMidFlight: Awaited<ReturnType<typeof store.begin>> | undefined;
+        let sawStampedAttempt = false;
 
-      const proxiedSql = new Proxy(sql, {
-        get(target, prop, receiver) {
-          if (prop === 'begin') {
-            return async (...args: Parameters<typeof sql.begin>) => {
-              beginCalls += 1;
-              if (beginCalls === 3) {
-                begunMidFlight = await store.begin(beginInput(id, 'matched'));
-              }
-              return target.begin(...args);
-            };
-          }
-          return Reflect.get(target, prop, receiver);
-        },
+        const proxiedSql = new Proxy(sql, {
+          get(target, prop, receiver) {
+            if (prop === 'begin') {
+              return async (...args: Parameters<typeof sql.begin>) => {
+                beginCalls += 1;
+                if (beginCalls === 3) {
+                  const [pos] = await sql<{ margin_adjust_request: string | null }[]>`
+                    SELECT margin_adjust_request FROM trade.positions WHERE id = ${id}
+                  `;
+                  const [adj] = await sql<{ post_attempted_at: Date | null }[]>`
+                    SELECT post_attempted_at FROM trade.position_margin_adjustments
+                    WHERE position_id = ${id} AND status = 'pending'
+                  `;
+                  expect(pos!.margin_adjust_request).not.toBeNull();
+                  expect(adj?.post_attempted_at).not.toBeNull();
+                  sawStampedAttempt = true;
+                  begunMidFlight = await store.begin(beginInput(id, 'matched'));
+                }
+                return target.begin(...args);
+              };
+            }
+            return Reflect.get(target, prop, receiver);
+          },
+        });
+
+        await expect(op.run(buildWithSql(proxiedSql), id)).rejects.toMatchObject(refused(LIQUIDATION_IN_PROGRESS));
+
+        expect(sawStampedAttempt).toBe(true);
+        expect(begunMidFlight?.status).toBe('created');
+        expect(await pot(id)).toBe('7500');
+        expect(await rowMargin(id)).toBe('7500');
+        const [row] = await sql<{ margin_adjust_request: string | null }[]>`
+          SELECT margin_adjust_request FROM trade.positions WHERE id = ${id}
+        `;
+        expect(row!.margin_adjust_request).toBeNull();
+        const pending = await sql`
+          SELECT 1 FROM trade.position_margin_adjustments WHERE position_id = ${id} AND status = 'pending'
+        `;
+        expect(pending).toHaveLength(0);
       });
-
-      await expect(
-        buildWithSql(proxiedSql).reduceIsolatedMargin({
-          ...common(id),
-          amount: amt('100'),
-          clientAdjustmentId: `det-matched-${id}`,
-        }),
-      ).rejects.toMatchObject(refused(LIQUIDATION_IN_PROGRESS));
-
-      expect(begunMidFlight?.status).toBe('created');
-      expect(await pot(id)).toBe('7500');
-      expect(await rowMargin(id)).toBe('7500');
-      const [row] = await sql<{ margin_adjust_request: string | null }[]>`
-        SELECT margin_adjust_request FROM trade.positions WHERE id = ${id}
-      `;
-      expect(row!.margin_adjust_request).toBeNull();
-    });
+    }
 
     it('an already-live rung still returns live even while margin_adjust_request is set (e.g. addIsolatedMargin on a partial rung)', async () => {
       const id = await openPosition('new');
