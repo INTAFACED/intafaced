@@ -18,7 +18,9 @@
 //! `pay-received-hold.ts`'s, `loans.ts`'s, and `recipes/index.ts`'s `deposit`, `withdrawHold`, `withdrawSettle`,
 //! `withdrawReverse`, `rewardPay` and `sweepFeesToRewards` (svc-bank's ramps, card holds and cashback), and
 //! `chargeback.ts`'s (svc-pay's chargebacks: the debit, the insurance fund's cover, a won representment and its repayment),
-//! `conversion.ts`'s (svc-pay's FX conversions: clearing holds, releases, booked fills, under-minimum reversals and late fills), and
+//! `conversion.ts`'s (svc-pay's FX conversions: clearing holds, releases, booked fills, under-minimum reversals and late fills),
+//! `merchant-fee.ts`'s, `partner-fee.ts`'s and `recipes/index.ts`'s `paymentCapture`, `paymentRefund` and
+//! `paymentRefundReverse` (svc-pay's payment capture, outside-custody fees and refunds), and
 //! `staff-hold.ts`'s (svc-ops' staff holds), and `recipes/index.ts`'s `stake`, `unstake`, `burn` and `mintEmission`
 //! (svc-token's staking, buyback burn and emission), and `campaign-lock.ts`'s and `reward-owed.ts`'s (svc-campaigns'
 //! locked rewards and the launch path's budget, Owe, Pay and reclaim), and `recipes/index.ts`'s `escrowLock`,
@@ -54,7 +56,7 @@ use crate::posting::Posting;
 use crate::posting::gate::{Caller, grant_for};
 
 /// `POST_RECIPE_NAMES`: the recipes the door posts, in the record's order.
-pub const NAMES: [&str; 86] = [
+pub const NAMES: [&str; 91] = [
     "academyPurchase",
     "academyPurchaseRefund",
     "feeCharge",
@@ -141,6 +143,11 @@ pub const NAMES: [&str; 86] = [
     "fxConversion",
     "fxConversionReverse",
     "fxConversionLateFill",
+    "paymentCapture",
+    "merchantFeeEarn",
+    "partnerFeeEarn",
+    "paymentRefund",
+    "paymentRefundReverse",
 ];
 
 /// `ACADEMY_PURCHASE_MODULE`.
@@ -219,11 +226,14 @@ pub fn prepare(caller: Option<&Caller>, body: Option<&Json>) -> Result<Prepared,
         Err(_) => return Err(Failure::Fault),
     };
     let fields = input.get("input").cloned().unwrap_or(Json::Null);
-    // `rewardOwe`, `feeShareBudgetFund` and `feeShareOwe` refuse with their own codes as well as the caller's inputs.
+    // `rewardOwe`, `feeShareBudgetFund`, `feeShareOwe`, `merchantFeeEarn` and `partnerFeeEarn` refuse with their own
+    // codes as well as the caller's inputs.
     let request = match named {
         "rewardOwe" => reward_owe(&fields)?,
         "feeShareBudgetFund" => fee_share_budget_fund(&fields)?,
         "feeShareOwe" => fee_share_owe(&fields)?,
+        "merchantFeeEarn" => merchant_fee_earn(&fields)?,
+        "partnerFeeEarn" => partner_fee_earn(&fields)?,
         _ => build(named, &fields).map_err(|why| input_invalid(named, &why))?,
     };
     let request = attributed(request, input.get("attribution"));
@@ -419,6 +429,8 @@ fn build(named: &str, input: &Json) -> Result<Request, String> {
         "fxConversion" | "fxConversionReverse" | "fxConversionLateFill" => {
             return fx_conversion(named, input);
         }
+        "paymentCapture" => return payment_capture(input),
+        "paymentRefund" | "paymentRefundReverse" => return payment_refund(named, input),
         "rewardPay" => return reward_pay(input),
         "sweepFeesToRewards" => return sweep_fees_to_rewards(input),
         "staffHoldPlace" | "staffHoldRelease" | "staffHoldConfirm" => {
@@ -2253,6 +2265,215 @@ fn fx_conversion(named: &str, input: &Json) -> Result<Request, String> {
             }
         }
     }
+}
+
+// ── svc-pay's payment capture, outside-custody fees and refunds ──────────────────────────────────────────────────────
+
+/// `paymentCapture` (`recipes/index.ts`): rail capture entering merchant clearing (`pay:clearing:<merchantId>`).
+fn payment_capture(input: &Json) -> Result<Request, String> {
+    let amount = parse_amount(field(input, "amount"))?;
+    require_positive("capture amount", amount)?;
+    let payment_id = field(input, "paymentId");
+    let merchant_id = field(input, "merchantId");
+    let asset_id = field(input, "assetId");
+    let rail = field(input, "rail");
+    let meta = ["paymentId", "merchantId", "rail", "railRef"]
+        .into_iter()
+        .map(|k| (k.to_owned(), Json::str(field(input, k))))
+        .collect();
+    Ok(Request {
+        idempotency_key: format!("payment.capture:{payment_id}"),
+        module: "pay".to_owned(),
+        reason: "payment.captured".to_owned(),
+        meta,
+        entries: vec![
+            leg(
+                available("treasury", &format!("rail:{rail}"), asset_id),
+                "credit",
+                amount,
+            ),
+            leg(
+                available("module", &format!("pay:clearing:{merchant_id}"), asset_id),
+                "debit",
+                amount,
+            ),
+        ],
+    })
+}
+
+/// Read `rate.bps` (0..=10_000 whole integer) from a fee-earn wire input, or `None` when null.
+fn fee_rate_bps(input: &Json) -> Option<u16> {
+    let rate = input
+        .get("rate")
+        .and_then(|r| r.get("bps"))
+        .cloned()
+        .unwrap_or(Json::Null);
+    match &rate {
+        Json::Number(n) if n.fract() == 0.0 && (0.0..=10_000.0).contains(n) => {
+            (0..=10_000_u16).find(|b| f64::from(*b) == *n)
+        }
+        _ => None,
+    }
+}
+
+/// `merchantFeeEarn` (`merchant-fee.ts`): our fee earned on a payment to a business's own wallet.
+fn merchant_fee_earn(input: &Json) -> Result<Request, Failure> {
+    let invalid = |why: String| input_invalid("merchantFeeEarn", &why);
+    let gross_amount = parse_amount(field(input, "grossAmount")).map_err(invalid)?;
+    let module = field(input, "module");
+    let merchant_id = field(input, "merchantId");
+    let payment_id = field(input, "paymentId");
+    let asset_id = field(input, "assetId");
+    if gross_amount <= Amount::ZERO {
+        return Err(invalid("the payment must be above zero".to_owned()));
+    }
+    let Some(bps) = fee_rate_bps(input) else {
+        return Err(Failure::ledger(
+            "ledger.merchant_fee_unset",
+            format!(
+                "Our fee on a payment to business {merchant_id} cannot be earned while the fee is blank. The fee is the owner's number; it has no default, so every fee is refused until it is set."
+            ),
+        ));
+    };
+    let fee = mul_ratio(gross_amount, i128::from(bps), 10_000, Rounding::Floor);
+    if fee == Amount::ZERO {
+        return Err(invalid(
+            "our fee must be above zero; a payment with no fee posts nothing".to_owned(),
+        ));
+    }
+    let idempotency_key =
+        require_key(format!("merchant-fee:earned:{module}:{payment_id}")).map_err(invalid)?;
+    Ok(Request {
+        idempotency_key,
+        module: module.to_owned(),
+        reason: "merchant_fee.earned".to_owned(),
+        meta: vec![
+            ("merchantId".to_owned(), Json::str(merchant_id)),
+            ("paymentId".to_owned(), Json::str(payment_id)),
+            (
+                "grossAmount".to_owned(),
+                Json::str(format_amount(gross_amount)),
+            ),
+            ("rateBps".to_owned(), Json::int(i64::from(bps))),
+        ],
+        entries: vec![
+            house_fees(module, asset_id, "debit", fee),
+            receivable(module, merchant_id, asset_id, "credit", fee),
+        ],
+    })
+}
+
+/// `partnerFeeEarn` (`partner-fee.ts`): our fee earned on a payment a licensed partner processed.
+fn partner_fee_earn(input: &Json) -> Result<Request, Failure> {
+    let invalid = |why: String| input_invalid("partnerFeeEarn", &why);
+    let gross_amount = parse_amount(field(input, "grossAmount")).map_err(invalid)?;
+    let partner_id = field(input, "partnerId");
+    let module = field(input, "module");
+    let payment_id = field(input, "paymentId");
+    let asset_id = field(input, "assetId");
+    if gross_amount <= Amount::ZERO {
+        return Err(invalid("the payment must be above zero".to_owned()));
+    }
+    let Some(bps) = fee_rate_bps(input) else {
+        return Err(Failure::ledger(
+            "ledger.partner_fee_rate_unset",
+            format!(
+                "Our fee on a payment {partner_id} processed cannot be earned while the fee rate is unset. The rate is the owner's number; it has no default, so every fee is refused until it is set."
+            ),
+        ));
+    };
+    let fee = mul_ratio(gross_amount, i128::from(bps), 10_000, Rounding::Floor);
+    if fee == Amount::ZERO {
+        return Err(invalid(
+            "our fee must be above zero; a payment with no fee posts nothing".to_owned(),
+        ));
+    }
+    let idempotency_key =
+        require_key(format!("partner-fee:earned:{partner_id}:{payment_id}")).map_err(invalid)?;
+    Ok(Request {
+        idempotency_key,
+        module: module.to_owned(),
+        reason: "partner_fee.earned".to_owned(),
+        meta: vec![
+            ("partnerId".to_owned(), Json::str(partner_id)),
+            ("paymentId".to_owned(), Json::str(payment_id)),
+            (
+                "grossAmount".to_owned(),
+                Json::str(format_amount(gross_amount)),
+            ),
+            ("rateBps".to_owned(), Json::int(i64::from(bps))),
+        ],
+        entries: vec![
+            house_fees(module, asset_id, "debit", fee),
+            leg(
+                available(
+                    "treasury",
+                    &format!("partner-fee-receivable:{partner_id}"),
+                    asset_id,
+                ),
+                "credit",
+                fee,
+            ),
+        ],
+    })
+}
+
+/// `paymentRefund` and `paymentRefundReverse` (`recipes/index.ts`): a refund out of clearing, proceeds, or pre-cutover
+/// `userAvailable` (`settledPot == "user"`), and its reversal when the rail refuses.
+fn payment_refund(named: &str, input: &Json) -> Result<Request, String> {
+    let reverse = named == "paymentRefundReverse";
+    let amount = parse_amount(field(input, "amount"))?;
+    require_positive(
+        if reverse {
+            "refund reversal amount"
+        } else {
+            "refund amount"
+        },
+        amount,
+    )?;
+    let refund_id = field(input, "refundId");
+    let payment_id = field(input, "paymentId");
+    let merchant_id = field(input, "merchantId");
+    let merchant_user_id = field(input, "merchantUserId");
+    let asset_id = field(input, "assetId");
+    let rail = field(input, "rail");
+    let source = field(input, "source");
+    let settled_pot = match input.get("settledPot") {
+        Some(Json::String(s)) => Some(s.as_str()),
+        _ => None,
+    };
+    let pot = if source == "clearing" {
+        available("module", &format!("pay:clearing:{merchant_id}"), asset_id)
+    } else if settled_pot == Some("user") {
+        available("user", merchant_user_id, asset_id)
+    } else {
+        available("module", &format!("pay:proceeds:{merchant_id}"), asset_id)
+    };
+    let boundary = available("treasury", &format!("rail:{rail}"), asset_id);
+    let meta = ["paymentId", "refundId", "source", "rail"]
+        .into_iter()
+        .map(|k| (k.to_owned(), Json::str(field(input, k))))
+        .collect();
+    let (idempotency_key, reason, entries) = if reverse {
+        (
+            format!("payment.refund.reverse:{payment_id}:{refund_id}"),
+            "payment.refund.reversed",
+            vec![leg(boundary, "credit", amount), leg(pot, "debit", amount)],
+        )
+    } else {
+        (
+            format!("payment.refund:{payment_id}:{refund_id}"),
+            "payment.refunded",
+            vec![leg(pot, "credit", amount), leg(boundary, "debit", amount)],
+        )
+    };
+    Ok(Request {
+        idempotency_key,
+        module: "pay".to_owned(),
+        reason: reason.to_owned(),
+        meta,
+        entries,
+    })
 }
 
 /// `rewardPay`: the rewards engine to one person, under the caller's reason.
