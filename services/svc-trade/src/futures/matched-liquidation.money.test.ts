@@ -48,8 +48,16 @@ import { unrealizedPnl } from './liquidation-planner.js';
 import { memoryAcceptedMarkStore } from './accepted-mark.js';
 import { DEFAULT_FUTURES_LADDER_POLICY } from './ladder-policy.test-harness.js';
 import { runLiquidationTick, type LiquidationAdlDeps, type LiquidationTickDeps, type QuotedMarkSource } from './liquidation-tick.js';
-import { sqlLiquidationPositionLoader } from './position-loaders.js';
-import { sqlLiquidationAttemptStore, sqlLiquidationRungStore, sqlPositionCloser, sqlPositionReducer } from './tick-stores.js';
+import { runFundingTick } from './funding-tick.js';
+import { sqlFundingPositionLoader, sqlLiquidationPositionLoader } from './position-loaders.js';
+import {
+  sqlFundingMarginApplier,
+  sqlFundingPeriodStore,
+  sqlLiquidationAttemptStore,
+  sqlLiquidationRungStore,
+  sqlPositionCloser,
+  sqlPositionReducer,
+} from './tick-stores.js';
 import { ADL_DISCLOSURE_VERSION, memoryAdlDisclosureStore, type AdlDisclosureStore } from './adl-disclosure.js';
 import { memoryAdlDisclosureEventStore } from './adl-last-resort.js';
 import { TEST_ADL_RANKING, sqlAdlCandidates, sqlAdlPairReducer } from './adl-pairing.js';
@@ -1194,6 +1202,197 @@ describe('svc-trade liquidation by reduce-only IOC in the book (slice 7, PG-back
       // The release was posted (and counted) once: the remainder keeps its 10, Alice has the 1 back once.
       expect(await positionRow(alice.id)).toMatchObject({ size: '1.000000000000000000', margin_current: '10.000000000000000000' });
       expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000') - A('20') + A('1'));
+      await assertBooksAgree();
+    });
+
+    it('a funding charge applied between the release post and the row update still lets the rung reach posted with row and pot equal (#12407)', async () => {
+      const { alice } = await aliceLongBobShort();
+      // A funding period frozen before the rung began (Alice long 200 notional, Bob short 200, rate 0.0025 => Alice pays Bob 0.5).
+      const periods = sqlFundingPeriodStore(sql);
+      const periodId = `${MARKET}:p-mid-settle`;
+      const frozen = await sqlFundingPositionLoader(sql).listOpenForMarket(MARKET);
+      await periods.freezeMembership(periodId, frozen);
+      await periods.freezeRate(periodId, '0.0025');
+
+      await carolBids(A('1'), A('91'));
+      mark = A('89');
+      let charged = false;
+      const midFunding = {
+        ...ledger,
+        balance: (ref: AccountRef) => ledger.balance(ref),
+        getTxByKey: (k: string) => ledger.getTxByKey(k),
+        post: async (r: PostRequest) => {
+          const tx = await ledger.post(r);
+          if (!charged && r.idempotencyKey.includes(':settle:release')) {
+            charged = true;
+            const funded = await runFundingTick(
+              {
+                rates: {
+                  async quote() {
+                    return { marketId: MARKET, periodId, rate: '0.0025' };
+                  },
+                },
+                positions: sqlFundingPositionLoader(sql),
+                periods,
+                ledger: tradeLedgerOver(ledger),
+                margins: sqlFundingMarginApplier(sql),
+                maxAbsRate: '0.05',
+                now: () => NOW,
+              },
+              MARKET,
+            );
+            expect(funded.status).toBe('settled');
+          }
+          return tx;
+        },
+      } as LedgerClient;
+
+      let stateAtAdl: string | undefined;
+      let marginAtAdl: string | undefined;
+      let potAtAdl: bigint | undefined;
+      const adl: LiquidationAdlDeps = {
+        ...adlDeps(),
+        candidates: async () => {
+          stateAtAdl = (await rungs())[0]?.state;
+          marginAtAdl = (await positionRow(alice.id))?.margin_current;
+          potAtAdl = await bal(positionCollateralAccount(ALICE, USDT, alice.id));
+          return [];
+        },
+      };
+
+      const res = await tick({ svc: build({}, midFunding), adl });
+      expect(charged).toBe(true);
+      expect(res.items.find((i) => i.positionId === alice.id)).toMatchObject({
+        positionId: alice.id,
+        outcome: 'skipped_insurance_underfunded',
+      });
+      // Right after settleLiquidationBook: rung reached posted, and row (9.5) equals collateral pot (9.5).
+      expect(stateAtAdl).toBe('posted');
+      expect(marginAtAdl).toBe('9.500000000000000000');
+      expect(potAtAdl).toBe(A('9.5'));
+      expect(await positionRow(alice.id)).toMatchObject({
+        status: 'open',
+        size: '1.000000000000000000',
+        margin_current: '9.500000000000000000',
+      });
+      expect(await bal(positionCollateralAccount(ALICE, USDT, alice.id))).toBe(A('9.5'));
+      expect(await bal(userAvailable(ALICE, USDT))).toBe(A('1000') - A('20') + A('1'));
+      expect(await bal(userAvailable(BOB, USDT))).toBe(A('1000') - A('20') + A('0.5'));
+      await assertBooksAgree();
+      await assertPotIdentity(mark);
+    });
+
+    it('a replay after a crash between the settlement posts and the row update re-posts identical bodies under the same keys (#12407)', async () => {
+      const { alice } = await aliceLongBobShort();
+      const periods = sqlFundingPeriodStore(sql);
+      const periodId = `${MARKET}:p-crash-replay`;
+      const frozen = await sqlFundingPositionLoader(sql).listOpenForMarket(MARKET);
+      await periods.freezeMembership(periodId, frozen);
+      await periods.freezeRate(periodId, '0.0025');
+
+      await carolBids(A('1'), A('91'));
+      mark = A('89');
+      const settlePosts: PostRequest[] = [];
+      let crashed = false;
+      const recording = {
+        ...ledger,
+        balance: (ref: AccountRef) => ledger.balance(ref),
+        getTxByKey: (k: string) => ledger.getTxByKey(k),
+        post: async (r: PostRequest) => {
+          if (r.idempotencyKey.includes(':settle:')) settlePosts.push(r);
+          const tx = await ledger.post(r);
+          if (!crashed && r.idempotencyKey.includes(':settle:release')) {
+            crashed = true;
+            throw new Error('process crashed after settlement release post');
+          }
+          return tx;
+        },
+      } as LedgerClient;
+
+      const first = await tick({ svc: build({}, recording) });
+      expect(first.items.find((i) => i.positionId === alice.id)).toMatchObject({ outcome: 'errored' });
+      expect(await rungs()).toMatchObject([{ kind: 'matched', state: 'planned' }]);
+      expect(settlePosts).toHaveLength(1);
+
+      // Funding lands while the rung is still planned after the crash: row drops from 11 to 10.5, pot from 10 to 9.5.
+      const funded = await runFundingTick(
+        {
+          rates: {
+            async quote() {
+              return { marketId: MARKET, periodId, rate: '0.0025' };
+            },
+          },
+          positions: sqlFundingPositionLoader(sql),
+          periods,
+          ledger: tradeLedgerOver(ledger),
+          margins: sqlFundingMarginApplier(sql),
+          maxAbsRate: '0.05',
+          now: () => NOW,
+        },
+        MARKET,
+      );
+      expect(funded.status).toBe('settled');
+      expect(await positionRow(alice.id)).toMatchObject({ margin_current: '10.500000000000000000' });
+
+      // Replay must re-post the exact same body under the same key — no idempotency conflict — and finish cleanly.
+      const second = await tick({ svc: build({}, recording) });
+      expect(second.items.find((i) => i.positionId === alice.id)).toMatchObject({
+        positionId: alice.id,
+        outcome: 'skipped_insurance_underfunded',
+        reason: 'trade.adl_unconfigured',
+      });
+      expect(settlePosts).toHaveLength(2);
+      expect(settlePosts[1]!.idempotencyKey).toBe(settlePosts[0]!.idempotencyKey);
+      expect(settlePosts[1]!.entries).toEqual(settlePosts[0]!.entries);
+      expect(await rungs()).toMatchObject([{ kind: 'matched', state: 'applied' }]);
+      expect(await positionRow(alice.id)).toMatchObject({
+        status: 'open',
+        size: '1.000000000000000000',
+        margin_current: '9.500000000000000000',
+      });
+      expect(await bal(positionCollateralAccount(ALICE, USDT, alice.id))).toBe(A('9.5'));
+      await assertBooksAgree();
+      await assertPotIdentity(mark);
+    });
+
+    it('funding skips a position with a live liquidation rung (planned or posted) and resumes once it finishes (#12407)', async () => {
+      const { alice, bob } = await aliceLongBobShort();
+      await carolBids(A('1'), A('91'));
+      mark = A('89');
+      const fundedIds = async () => (await sqlFundingPositionLoader(sql).listOpenForMarket(MARKET)).map((p) => p.positionId);
+      expect(await fundedIds()).toEqual(expect.arrayContaining([alice.id, bob.id]));
+
+      // Planned rung: crash before IOC submit leaves the rung planned.
+      let dead = true;
+      const beforeSubmit = build({
+        lifecycleProof: async () => {
+          if (dead) throw new Error('process died before submit');
+          return PROOF;
+        },
+      });
+      await tick({ svc: beforeSubmit });
+      expect(await rungs()).toMatchObject([{ kind: 'matched', state: 'planned' }]);
+      expect(await fundedIds()).not.toContain(alice.id);
+      expect(await fundedIds()).toContain(bob.id);
+
+      // Posted rung: let the book settle, then crash before ADL so the rung stays posted.
+      dead = false;
+      const beforeAdl: LiquidationAdlDeps = {
+        ...adlDeps(),
+        candidates: async () => {
+          throw new Error('process died before ADL');
+        },
+      };
+      await tick({ svc: beforeSubmit, adl: beforeAdl });
+      expect(await rungs()).toMatchObject([{ kind: 'matched', state: 'posted' }]);
+      expect(await fundedIds()).not.toContain(alice.id);
+      expect(await fundedIds()).toContain(bob.id);
+
+      // Once the rung finishes (applied), Alice's open remainder is back in funding.
+      await tick();
+      expect(await rungs()).toMatchObject([{ kind: 'matched', state: 'applied' }]);
+      expect(await fundedIds()).toContain(alice.id);
+      expect(await fundedIds()).toContain(bob.id);
       await assertBooksAgree();
     });
 

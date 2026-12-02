@@ -65,6 +65,11 @@ export function sqlFundingPositionLoader(sql: Sql): FundingPositionLoader {
         FROM trade.positions p
         JOIN trade.markets m ON m.id = p.market_id
         WHERE p.status = 'open' AND p.market_id = ${marketId}
+          -- no live liquidation rung: a matched rung settles its book from the row's margin before moving it,
+          -- and an at-mark rung's loss/release is fixed at plan time. The rung finishes before the next interval.
+          AND NOT EXISTS (
+            SELECT 1 FROM trade.liquidation_rungs r
+             WHERE r.position_id = p.id::text AND r.state IN ('planned', 'posted'))
           -- no planned ADL pair: its loss leg is fixed at plan time, and a charge meanwhile would leave the
           -- position short of it (adl-pairing.ts). The pair closes or shrinks the row before the next interval.
           AND NOT EXISTS (

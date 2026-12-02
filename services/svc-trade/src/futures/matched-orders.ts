@@ -534,6 +534,8 @@ const OneRow = z.object({ n: z.number() });
 const CountTextRow = z.object({ n: z.string() });
 const ReduceOnlyRow = z.object({ reduce_only: z.boolean() });
 const StateRow = z.object({ state: z.string() });
+const BookSettlementPlan = z.object({ fromInsurance: z.string(), release: z.string(), profit: z.string() });
+const RungSettlementRow = z.object({ state: z.string(), book_settlement: BookSettlementPlan.nullable() });
 const StatusSizeRow = z.object({ status: z.string(), size: z.string() });
 const IntRow = z.object({ n: z.number() });
 const ModeRow = z.object({ mode: z.string() });
@@ -2654,53 +2656,89 @@ export class MatchedFuturesOrders {
    * The book is done and part of the position is left: settle what the tranche's fills kept back, once
    * (`planLiquidationSettlement`), and mark the rung `posted` in the same transaction as the row moves. The free margin
    * of the filled part comes back, a net profit is paid, and a net loss past the filled part's margin is drawn from
-   * the insurance fund. Every amount is read from the applied intents and the row, which nothing else moves while the
-   * rung is planned, so a crash between the posts and the transaction replays the same posts under the same keys.
+   * the insurance fund. The settlement plan is persisted on the rung row under a lock before the first post, so a
+   * replay after a crash (even if a pre-rung funding charge moved `margin_current` meanwhile) re-posts the exact same
+   * bodies under the same keys, and the row update subtracts the released delta rather than demanding an exact snapshot.
    * Returns a waiting result when the fund cannot cover the draw now; null when settled (or nothing to settle).
    */
   private async settleLiquidationBook(orderId: string, rungId: string): Promise<LiquidationBookResult | null> {
     const order = await this.loadOrder(orderId);
-    const [position] = PositionRowLite.array().parse(
-      await this.deps.sql`
-      SELECT id, user_id, market_id, side, status, size, entry_price, leverage, margin_initial, margin_current,
-             margin_asset, margin_adjust_request
-        FROM trade.positions WHERE id = ${order.position_id}
-    `,
-    );
-    // Closed by the IOC's last fill, which settled the whole tranche and finished the rung itself.
-    if (!position || position.status !== 'open') return null;
-    const [rung] = StateRow.array().parse(await this.deps.sql`SELECT state FROM trade.liquidation_rungs WHERE rung_id = ${rungId}`);
-    if (!rung || rung.state !== 'planned') return null;
-
-    const prior = await liquidationFillsSoFar(this.deps.sql, orderId);
-    const [earlier] = CountTextRow.array().parse(
-      await this.deps.sql`
-      SELECT count(*)::text AS n FROM trade.futures_order_fills
-       WHERE position_id = ${position.id} AND kind = 'reduce' AND state = 'applied'
-    `,
-    );
-    const margin = parseAmount(position.margin_current);
-    const plan = planLiquidationSettlement({
-      size: parseAmount(position.size),
-      margin,
-      prior,
-      roundingAllowance: BigInt(earlier?.n ?? '0'),
+    const planned = await this.deps.sql.begin(async (tx) => {
+      const [position] = PositionRowLite.array().parse(
+        await tx`
+        SELECT id, user_id, market_id, side, status, size, entry_price, leverage, margin_initial, margin_current,
+               margin_asset, margin_adjust_request
+          FROM trade.positions WHERE id = ${order.position_id} FOR UPDATE
+      `,
+      );
+      // Closed by the IOC's last fill, which settled the whole tranche and finished the rung itself.
+      if (!position || position.status !== 'open') return null;
+      const [rung] = RungSettlementRow.array().parse(
+        await tx`
+        SELECT state, plan->'bookSettlement' AS book_settlement
+          FROM trade.liquidation_rungs WHERE rung_id = ${rungId} FOR UPDATE
+      `,
+      );
+      if (!rung || rung.state !== 'planned') return null;
+      if (rung.book_settlement) {
+        return {
+          position,
+          settlement: {
+            fromInsurance: parseAmount(rung.book_settlement.fromInsurance),
+            release: parseAmount(rung.book_settlement.release),
+            profit: parseAmount(rung.book_settlement.profit),
+          },
+        };
+      }
+      const prior = await liquidationFillsSoFar(tx, orderId);
+      const [earlier] = CountTextRow.array().parse(
+        await tx`
+        SELECT count(*)::text AS n FROM trade.futures_order_fills
+         WHERE position_id = ${position.id} AND kind = 'reduce' AND state = 'applied'
+      `,
+      );
+      const plan = planLiquidationSettlement({
+        size: parseAmount(position.size),
+        margin: parseAmount(position.margin_current),
+        prior,
+        roundingAllowance: BigInt(earlier?.n ?? '0'),
+      });
+      const stored = {
+        fromInsurance: formatAmount(plan.fromInsurance),
+        release: formatAmount(plan.release),
+        profit: formatAmount(plan.profit),
+      };
+      await tx`
+        UPDATE trade.liquidation_rungs
+           SET plan = plan || ${tx.json({ bookSettlement: stored })}, updated_at = now()
+         WHERE rung_id = ${rungId} AND state = 'planned'
+      `;
+      return {
+        position,
+        settlement: {
+          fromInsurance: plan.fromInsurance,
+          release: plan.release,
+          profit: plan.profit,
+        },
+      };
     });
+    if (!planned) return null;
+    const { position, settlement } = planned;
     const root = liquidationSettlementRoot(orderId);
-    if (plan.fromInsurance > 0n) {
+    if (settlement.fromInsurance > 0n) {
       const loss = futuresLossCall({
         positionId: position.id,
         userId: position.user_id,
         assetId: position.margin_asset,
         fromMargin: 0n,
-        fromInsurance: plan.fromInsurance,
+        fromInsurance: settlement.fromInsurance,
         lossId: `${root}:loss`,
       });
       // A replay after the draw posted must not be refused by the balance it lowered.
       if (!(await this.deps.ledger.getTxByKey(callKey(loss)))) {
         const insurance = await checkInsuranceBound({
           assetId: position.margin_asset,
-          fromInsurance: plan.fromInsurance,
+          fromInsurance: settlement.fromInsurance,
           balance: (ref) => this.deps.ledger.balance(ref),
         });
         if (!insurance.ok) {
@@ -2708,24 +2746,24 @@ export class MatchedFuturesOrders {
             status: 'waiting',
             orderId,
             code: INSURANCE_UNDERFUNDED,
-            reason: `the book is done; the tranche's net loss past its margin is ${formatAmount(plan.fromInsurance)} and ${insurance.reason} — retried every tick`,
+            reason: `the book is done; the tranche's net loss past its margin is ${formatAmount(settlement.fromInsurance)} and ${insurance.reason} — retried every tick`,
           };
         }
       }
       await this.deps.ledger.postRecipe(loss);
     }
-    if (plan.release > 0n) {
+    if (settlement.release > 0n) {
       await this.deps.ledger.postRecipe(
         futuresReleaseCall({
           releaseId: `${root}:release`,
           positionId: position.id,
           userId: position.user_id,
           assetId: position.margin_asset,
-          amount: plan.release,
+          amount: settlement.release,
         }),
       );
     }
-    if (plan.profit > 0n) {
+    if (settlement.profit > 0n) {
       await payOrOweProfit({
         tx: this.deps.sql,
         ledger: this.deps.ledger,
@@ -2733,7 +2771,7 @@ export class MatchedFuturesOrders {
         positionId: position.id,
         userId: position.user_id,
         assetId: position.margin_asset,
-        amount: plan.profit,
+        amount: settlement.profit,
       });
     }
     await this.deps.sql.begin(async (tx) => {
@@ -2746,8 +2784,8 @@ export class MatchedFuturesOrders {
       if (!live || live.state !== 'planned') return;
       const moved = await tx`
         UPDATE trade.positions
-           SET margin_current = margin_current - ${formatAmount(plan.release)}::numeric, updated_at = now()
-         WHERE id = ${position.id} AND status = 'open' AND margin_current = ${formatAmount(margin)}::numeric
+           SET margin_current = margin_current - ${formatAmount(settlement.release)}::numeric, updated_at = now()
+         WHERE id = ${position.id} AND status = 'open' AND margin_current >= ${formatAmount(settlement.release)}::numeric
       `;
       if (moved.count !== 1) {
         refuse(
