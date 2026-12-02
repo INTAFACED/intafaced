@@ -1194,7 +1194,7 @@ const fileHash = (file) => {
 const LOADED = selfHash();
 
 /** A stack log over this size is rotated (rotateLogs): the edge's grew past 1 GB on the beta before it was (#12397). */
-export const LOG_ROTATE_BYTES = 100 * 1024 * 1024;
+const LOG_ROTATE_BYTES = 100 * 1024 * 1024;
 
 /**
  * Each log in the stack's log folder over `maxBytes` is copied to `<name>.1` (replacing the older copy) and emptied in

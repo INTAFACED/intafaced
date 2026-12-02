@@ -377,7 +377,7 @@ const readJson = (file, fallback) => {
 };
 
 /** Where the reports pass keeps how far it read edge.log, and the calls it carries (readCallsSince). */
-export const EDGE_CURSOR = 'edge-calls.json';
+const EDGE_CURSOR = 'edge-calls.json';
 
 const writePrivate = (file, value) => {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
