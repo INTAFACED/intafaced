@@ -17,6 +17,7 @@ import {
   quantile,
   readFrames,
   recordsCodeReach,
+  requestsByPath,
   treeOf,
 } from './desk-bench.mjs';
 
@@ -277,6 +278,7 @@ console.log('desk-bench: quantiles, args, /proc reads, the kept book, WebSocket 
       places: [{ name: 'npm jose', msPerCycle: 1.2, share: 40 }],
       functions: [{ name: 'a|b', msPerCycle: 1, share: 30 }],
       ownCallers: [{ name: 'handler services/svc-identity/dist/door.js:10', msPerCycle: 1.4, share: 47 }],
+      requests: [{ name: 'GET /internal/sessions/:id', perCycle: 4 }],
     },
     ceilings: { max: { identity: 2 }, over: [{ process: 'identity', load: '10x', msPerCycle: 3, ceiling: 2 }] },
   });
@@ -284,8 +286,26 @@ console.log('desk-bench: quantiles, args, /proc reads, the kept book, WebSocket 
   assert.match(md, /\| npm jose \| 1\.2 \| 40% \|/);
   assert.match(md, /\| `a\\\|b` \| 1 \| 30% \|/);
   assert.match(md, /\| `handler services\/svc-identity\/dist\/door\.js:10` \| 1\.4 \| 47% \|/);
+  assert.match(md, /\| `GET \/internal\/sessions\/:id` \| 4 \|/);
   assert.match(md, /Over its ceiling:\*\* identity at 10x: 3 ms per cycle \(ceiling 2\)/);
   assert.match(markdown({ ...base, ceilings: { max: { identity: 2 }, over: [] } }), /Within every ceiling:\*\* identity ≤ 2 ms/);
+}
+// A service's requests by door, from its Fastify log: ids and queries folded, other lines and bad JSON skipped.
+{
+  const line = (method, url) => JSON.stringify({ level: 30, req: { method, url }, msg: 'incoming request' });
+  const log = [
+    line('GET', '/internal/sessions/25f2f5dd-c5f9-49ae-a42d-cfaeb1b7de6b'),
+    line('GET', '/internal/sessions/4d9ab30d-1537-407d-bce1-4fa190820f18'),
+    line('GET', '/internal/api-keys/0123456789abcdef0123?x=1'),
+    line('POST', '/trpc/auth.me?batch=1'),
+    JSON.stringify({ level: 30, res: { statusCode: 200 }, msg: 'request completed' }),
+    '{"msg":"incoming request", broken',
+  ].join('\n');
+  assert.deepEqual(requestsByPath(log, 2), [
+    { name: 'GET /internal/sessions/:id', perCycle: 1 },
+    { name: 'GET /internal/api-keys/:id', perCycle: 0.5 },
+    { name: 'POST /trpc/auth.me', perCycle: 0.5 },
+  ]);
 }
 console.log('desk-bench: bar and profile summary ok');
 

@@ -321,6 +321,35 @@ export function profileSummary(profile, { n = 25, cycles = 1, root = ROOT } = {}
   };
 }
 
+/**
+ * The requests a service took, by method and path, from its own Fastify log lines (one JSON line each, `incoming request`
+ * with `req.method` and `req.url`): each id in a path (a UUID, a long hex or a number) is `:id` and the query is dropped, so
+ * the same door counts once. [{ name, perCycle }], most first, per cycle over `cycles`.
+ */
+export function requestsByPath(logText, cycles) {
+  const counts = new Map();
+  for (const line of logText.split('\n')) {
+    if (!line.includes('"incoming request"')) continue;
+    let req;
+    try {
+      req = JSON.parse(line).req;
+    } catch {
+      continue;
+    }
+    if (!req?.url) continue;
+    const pathOnly = String(req.url)
+      .split('?')[0]
+      .replace(/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?=\/|$)/gi, '/:id')
+      .replace(/\/(?:0x)?[0-9a-f]{16,}(?=\/|$)/gi, '/:id')
+      .replace(/\/\d+(?=\/|$)/g, '/:id');
+    const key = `${req.method} ${pathOnly}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return [...counts]
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, n]) => ({ name, perCycle: Math.round((n / Math.max(1, cycles)) * 100) / 100 }));
+}
+
 /** Each figure over its ceiling: [{ process, load, msPerCycle, ceiling }] for `--max-cpu`; no figure counts as over. */
 export function overCeilings(orders, maxCpu) {
   const out = [];
@@ -410,6 +439,10 @@ export function markdown(report) {
       '| our own nearest caller | ms per cycle | share |',
       '|---|---|---|',
       ...p.ownCallers.map((r) => `| \`${r.name.replaceAll('|', '\\|')}\` | ${r.msPerCycle} | ${r.share}% |`),
+      '',
+      '| request svc-identity took (its log) | per cycle |',
+      '|---|---|',
+      ...(p.requests?.length ? p.requests.map((r) => `| \`${r.name}\` | ${r.perCycle} |`) : ['| none read | - |']),
     );
   }
   if (report.ceilings) {
@@ -1044,12 +1077,26 @@ async function main(opts) {
   if (opts.identityProfile) {
     if (!rootPids.identity) throw new Error('--identity-profile: the stack runs no identity');
     // One more 10x load, so the profiler's own cost lands in no figure above (#12344).
+    // Which doors those cycles knocked on: identity's own request log over the same load.
+    const log = path.join(STATE, 'logs', 'identity.log');
+    const logFrom = fs.existsSync(log) ? fs.statSync(log).size : 0;
     const { result, profile: cpu } = await profiled(rootPids.identity, () =>
       orderLoad(testers, { seconds: opts.seconds, paceMs: opts.paceMs, price, tag: `${tag}-identity-profile` }),
     );
+    let requests = [];
+    try {
+      const fd = fs.openSync(log, 'r');
+      const size = fs.fstatSync(fd).size;
+      const buf = Buffer.alloc(Math.max(0, size - logFrom));
+      fs.readSync(fd, buf, 0, buf.length, logFrom);
+      fs.closeSync(fd);
+      requests = requestsByPath(buf.toString('utf8'), Math.max(1, result.cycles));
+    } catch {
+      /* no log: the table says none were read */
+    }
     fs.mkdirSync(path.dirname(opts.identityProfile), { recursive: true });
     fs.writeFileSync(opts.identityProfile, JSON.stringify(cpu));
-    identityProfile = { load: '10x', ...profileSummary(cpu, { cycles: Math.max(1, result.cycles) }) };
+    identityProfile = { load: '10x', ...profileSummary(cpu, { cycles: Math.max(1, result.cycles) }), requests };
     say(`svc-identity profile: ${JSON.stringify(identityProfile)}`);
   }
   const ceilings = Object.keys(opts.maxCpu).length ? { max: opts.maxCpu, over: overCeilings(orders, opts.maxCpu) } : null;
