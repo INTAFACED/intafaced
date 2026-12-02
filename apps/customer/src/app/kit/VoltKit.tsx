@@ -496,7 +496,7 @@ export default function VoltKit() {
             </li>
           ))}
         </ul>
-        <div className="vk-table">
+        <div className="vk-table" role="region" aria-label="TEST orders, scrolls sideways" tabIndex={0}>
           <Table caption="TEST orders" columns={ORDER_COLUMNS} rows={TEST_ORDERS} rowKey={(r) => r.id} />
         </div>
         <p className="vk-table-note">On a phone the table scrolls sideways; the last columns sit past the edge.</p>
