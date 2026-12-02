@@ -569,7 +569,7 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
   const refreshCookieOf = installRefreshCookieHooks(app);
   // `index.ts`'s request-meta hook, as it is there.
   app.addHook('onRequest', (req, _reply, done) => {
-    const rawIp = req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'];
+    const rawIp = req.headers['x-intafaced-client-ip'] ?? req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'];
     const forwarded = Array.isArray(rawIp) ? rawIp[0] : rawIp;
     const clientIp = typeof forwarded === 'string' ? forwarded.split(',')[0]?.trim() : undefined;
     const rawProduct = req.headers['x-product'];

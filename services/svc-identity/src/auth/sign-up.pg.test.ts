@@ -30,6 +30,7 @@ const POLICY = {
   resendSeconds: 60,
   requestMax: 4,
   requestWindowSeconds: 3600,
+  sourceRequestMax: 100,
   closedCountries: ['AQ'],
 } as const;
 const T0 = Date.parse('2026-10-22T09:00:00.000Z');
@@ -414,7 +415,7 @@ if (!available) {
     });
 
     it('never renews a code past one day from the start of the sign-up', async () => {
-      auth.useSignUpPolicy({ ...POLICY, requestMax: 1_000 });
+      auth.useSignUpPolicy({ ...POLICY, requestMax: 1_000, sourceRequestMax: 1_000 });
       const answer = await anon().auth.signUpStart(form());
       // A resend every 9 minutes keeps the 10-minute code alive, but only until one day after the start.
       for (let i = 0; i < 170; i++) {
