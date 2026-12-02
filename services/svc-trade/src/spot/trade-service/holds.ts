@@ -5,21 +5,14 @@
  * function here, which passes itself as `svc`.
  */
 import { transaction, type Queryable } from '@intafaced/db';
-import { formatAmount, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, sub, type Amount, classifyPostOutcome, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
 import { appendOrderEvent, parentIdFromClientOrder } from '../../orders/order-events.js';
 import { FeeScheduleError, REGULAR_FEE_TIER, fundedMakerRebateBps, makerRebateBpsFor, type OwnerFeeSchedule } from '../fee-schedule.js';
 import { fillPayAmounts, fillReceivablesSurviveFees, ratesForFill as feeRatesForFill } from '../fees.js';
 import { ocoLegParent, settlementOrderId } from '../oco-legs.js';
 import { readOcoIntent } from '../oco-intent.js';
 import { assertMarketOpen, assertSettlementRails, assertTradable } from '../risk.js';
-import {
-  HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS,
-  classifyHoldPostError,
-  orderHoldIdempotencyKey,
-  type HoldRead,
-  type HoldUnknownAlert,
-  type HoldUnknownSweepResult,
-} from '../hold-outcome.js';
+import { orderHoldIdempotencyKey, type HoldRead, type HoldUnknownAlert, type HoldUnknownSweepResult } from '../hold-outcome.js';
 import { toOrder, type OrderRow } from '../rows.js';
 import { holdLeft } from '../order-holds.js';
 import { type EngineSubmitRequest, type EngineSubmitResult } from '../matching-client.js';
@@ -443,7 +436,7 @@ export async function finalize(
  */
 export async function holdUnknownWaitSeconds(svc: TradeServiceInternal, orderId: string): Promise<number> {
   const rows = await svc.sql<Array<{ wait: string }>>`
-    SELECT GREATEST(0, CEIL(${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS}::numeric - EXTRACT(EPOCH FROM (now() - updated_at))))::text AS wait
+    SELECT GREATEST(0, CEIL(${POST_IN_FLIGHT_BOUND_SECONDS}::numeric - EXTRACT(EPOCH FROM (now() - updated_at))))::text AS wait
       FROM trade.orders WHERE id = ${orderId} AND status = 'hold_unknown'
   `;
   return Number(rows[0]?.wait ?? 0);
@@ -458,7 +451,7 @@ export async function deleteAbsentHoldUnknownPastBound(svc: TradeServiceInternal
     DELETE FROM trade.orders
      WHERE id = ${orderId}
        AND status = 'hold_unknown'
-       AND updated_at <= now() - make_interval(secs => ${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS})
+       AND updated_at <= now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})
     RETURNING id
   `;
   return deleted.length;
@@ -470,7 +463,7 @@ export async function cancelAbsentHoldUnknownPastBound(svc: TradeServiceInternal
     UPDATE trade.orders SET status = 'cancelled', updated_at = now()
      WHERE id = ${orderId}
        AND status = 'hold_unknown'
-       AND updated_at <= now() - make_interval(secs => ${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS})
+       AND updated_at <= now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})
     RETURNING id
   `;
   return cancelled.length;
@@ -623,15 +616,15 @@ export async function repostAbsentHold(svc: TradeServiceInternal, order: OrderRe
       ),
     );
   } catch (err) {
-    const outcome = classifyHoldPostError(err);
+    const outcome = classifyPostOutcome(err);
     const wait = await svc.holdUnknownWaitSeconds(order.id);
     svc.noteHoldUnknown({
       orderId: order.id,
       resolution: 'still_unknown',
       detail:
-        outcome === 'refused' || outcome === 'unsent'
-          ? `same-key retry re-post of order.hold was refused before commit; row kept; wait ${wait}s`
-          : `same-key retry re-post of order.hold did not answer; row kept; wait ${wait}s`,
+        outcome === 'unknown'
+          ? `same-key retry re-post of order.hold did not answer; row kept; wait ${wait}s`
+          : `same-key retry re-post of order.hold failed (${outcome} on its last attempt), which proves nothing for an earlier post; row kept; wait ${wait}s`,
     });
     throw new TradeError(
       `order ${order.id} hold outcome is unknown; wait ${wait} seconds before treating an absent hold as dead`,

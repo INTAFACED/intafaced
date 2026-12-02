@@ -23,12 +23,14 @@ import {
   type LedgerClient,
   type LedgerTx,
   type PostRequest,
+  provesPostNotCommitted,
+  POST_IN_FLIGHT_BOUND_SECONDS,
 } from '@intafaced/ledger-client';
 import { AUTH_ATTRIBUTION_MISSING } from './auth-attribution.js';
 import { DROP_COPY_SOURCE_REST, type DropCopyFillWire } from './drop-copy-ingest.js';
 
 import { TradeError, type Market } from './types.js';
-import { HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS, classifyHoldPostError, type HoldUnknownAlert } from './hold-outcome.js';
+import { type HoldUnknownAlert } from './hold-outcome.js';
 import { fakeOrder, presentCcxtOrder } from '../private-rest.js';
 import { mmSeedOrderIdFor } from './ids.js';
 import { MM_MATCHING_ACCOUNT_ID } from '../mm/seed-market.js';
@@ -718,7 +720,7 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       expect(await held(ALICE, 'USDT')).toBe('200');
 
       // Nothing heard past the bound: reconciliation, with the hold still where it can be found.
-      await sql`UPDATE trade.orders SET engine_absent_since = now() - make_interval(secs => ${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS + 1}) WHERE id = ${order.id}`;
+      await sql`UPDATE trade.orders SET engine_absent_since = now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS + 1}) WHERE id = ${order.id}`;
       expect((await trade.cancelOrder(principalFor(ALICE), order.id)).status).toBe('recovery_required');
       expect(await held(ALICE, 'USDT')).toBe('200');
     });
@@ -1460,10 +1462,13 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       return Object.assign(new Error('connect ECONNRESET'), { code: 'ECONNRESET' });
     }
 
+    /** A connect refused on the only attempt, stamped as the HTTP client stamps it. */
     function neverSent(): Error {
-      return Object.assign(new Error('fetch failed'), {
+      const err = Object.assign(new Error('fetch failed'), {
         cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:4001'), { code: 'ECONNREFUSED' }),
       });
+      stampPostAttempts(err, 1);
+      return err;
     }
 
     function holdLedger(
@@ -1687,7 +1692,7 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       `;
       expect(stuck).toEqual([{ id: stuck[0]!.id, status: 'hold_unknown' }]);
       expect(inner.journal().filter((tx) => tx.reason === 'order.hold')).toHaveLength(0);
-      expect(classifyHoldPostError(new DOMException('The operation was aborted due to timeout', 'TimeoutError'))).toBe('unknown');
+      expect(provesPostNotCommitted(new DOMException('The operation was aborted due to timeout', 'TimeoutError'))).toBe(false);
 
       const retried = await svc.placeOrder(principalFor(ALICE), limitBuy('ledger-timeout'));
       expect(retried.id).toBe(stuck[0]!.id);
@@ -1842,7 +1847,7 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
 
       await sql`
         UPDATE trade.orders
-           SET updated_at = now() - make_interval(secs => ${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS + 1})
+           SET updated_at = now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS + 1})
          WHERE id = ${stuck[0]!.id}
       `;
       const swept = await absentSvc.sweepHoldUnknown();
@@ -1917,7 +1922,7 @@ describe('svc-trade trade-service (H8a PG-hard)', () => {
       const pastRow = await sql<Array<{ id: string }>>`SELECT id FROM trade.orders WHERE client_order_id = 'cancel-past'`;
       await sql`
         UPDATE trade.orders
-           SET updated_at = now() - make_interval(secs => ${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS + 1})
+           SET updated_at = now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS + 1})
          WHERE id = ${pastRow[0]!.id}
       `;
       const cancelled = await pastSvc.cancelOrder(principalFor(ALICE), pastRow[0]!.id);

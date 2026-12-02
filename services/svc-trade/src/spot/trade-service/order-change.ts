@@ -6,13 +6,20 @@
  */
 import { transaction } from '@intafaced/db';
 import { requireScope, type Principal } from '@intafaced/auth';
-import { formatAmount, LedgerError, orderHoldAccount, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
+import {
+  formatAmount,
+  LedgerError,
+  orderHoldAccount,
+  parseAmount,
+  sub,
+  type Amount,
+  POST_IN_FLIGHT_BOUND_SECONDS,
+} from '@intafaced/ledger-client';
 import { withMoneySpan } from '../../tracing.js';
 import { appendOrderEvent, parentIdFromClientOrder } from '../../orders/order-events.js';
 import { BUYBACK_INVALID, isBuybackUser } from '../buyback-order.js';
 import { orderIdFor } from '../ids.js';
 import { settlementOrderId } from '../oco-legs.js';
-import { HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS } from '../hold-outcome.js';
 import {
   assertMarketOpen,
   assertNotional,
@@ -196,7 +203,7 @@ export async function cancelOrder(svc: TradeServiceInternal, principal: Principa
         UPDATE trade.orders
            SET engine_absent_at_cancel = true, engine_absent_since = COALESCE(engine_absent_since, now())
          WHERE id = ${orderId} AND status IN ('open', 'pending', 'recovery_required')
-         RETURNING engine_absent_since <= now() - make_interval(secs => ${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS}) AS past_bound
+         RETURNING engine_absent_since <= now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS}) AS past_bound
       `;
       if (absent?.past_bound) await svc.markRecoveryRequired(orderId, 'RECONCILIATION_REQUIRED');
       return (await svc.findOrder(orderId)) as OrderRecord;

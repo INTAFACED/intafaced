@@ -7,7 +7,7 @@
 import { TradingControlError, canonicalPayload, type TradingOperationKind } from '../../controls/trading-controls.js';
 import { businessPayload } from '../../controls/business-payload.js';
 import { requireScope, type Principal } from '@intafaced/auth';
-import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, type Amount, provesPostNotCommitted } from '@intafaced/ledger-client';
 import { withMoneySpan } from '../../tracing.js';
 import { orderIdFor } from '../ids.js';
 import { REGULAR_FEE_TIER } from '../fee-schedule.js';
@@ -29,7 +29,6 @@ import {
 } from '../risk.js';
 import { slippageToleranceFor } from '../slippage-tolerance.js';
 import { assertOperatorRiskOnPlace } from '../../admin/risk.js';
-import { classifyHoldPostError } from '../hold-outcome.js';
 import { refusedBeforeEngine } from '../../ledger-public-code.js';
 import { BUYBACK_INVALID, isBuybackUser } from '../buyback-order.js';
 import { assertSubAccountOwned } from '../sub-account-ownership.js';
@@ -551,10 +550,9 @@ export async function executeAdmittedOrder(svc: TradeServiceInternal, evidence: 
       ),
     );
   } catch (err) {
-    const outcome = classifyHoldPostError(err);
-    if (outcome === 'refused' || outcome === 'unsent') {
-      // The ledger named a refusal, or the socket never connected. The post
-      // did not commit. Guarded on pending so a concurrent open is left alone.
+    if (provesPostNotCommitted(err)) {
+      // The only attempt was refused by name, or never connected: the post did
+      // not commit. Guarded on pending so a concurrent open is left alone.
       const removed = await svc.sql`DELETE FROM trade.orders WHERE id = ${orderId} AND status = 'pending' RETURNING id`;
       // Before the engine, with this call's delete proving the row gone and nothing held: the one place a posting
       // freeze is published as the refusal `posting_frozen`. A row a concurrent request already moved may have reached

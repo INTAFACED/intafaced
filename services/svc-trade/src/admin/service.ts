@@ -14,11 +14,10 @@ import { FeedHealthDesk } from './feed-health.js';
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { Principal } from '@intafaced/auth';
-import { formatAmount, parseAmount, type AccountRef } from '@intafaced/ledger-client';
+import { formatAmount, parseAmount, type AccountRef, POST_IN_FLIGHT_BOUND_SECONDS } from '@intafaced/ledger-client';
 import { holdAccountOf } from '../spot/buyback-order.js';
 import type { ListMarketInput } from '../spot/trade-service.js';
 import type { Market, ReconcileResult } from '../spot/types.js';
-import { HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS } from '../spot/hold-outcome.js';
 import { parseConfiguredMaxLeverage, LEVERAGE_CAP_UNSET } from '../futures/initial-margin.js';
 import { recipeInsuranceAccount } from '../futures/insurance-bound.js';
 import { recipeProfitFundingAccount } from '../futures/profit-source.js';
@@ -1270,8 +1269,8 @@ export class TradeOpsAdmin {
     const [live] = await this.deps.sql<Array<{ status: string; updated_at: Date; in_flight: boolean; seconds_left: string }>>`
       SELECT status::text AS status,
              updated_at,
-             (updated_at > now() - make_interval(secs => ${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS})) AS in_flight,
-             GREATEST(0, CEIL(${HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS}::numeric - EXTRACT(EPOCH FROM (now() - updated_at))))::text AS seconds_left
+             (updated_at > now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS})) AS in_flight,
+             GREATEST(0, CEIL(${POST_IN_FLIGHT_BOUND_SECONDS}::numeric - EXTRACT(EPOCH FROM (now() - updated_at))))::text AS seconds_left
         FROM trade.orders
        WHERE id = ${input.orderId}`;
     if (live && (live.status === 'pending' || live.status === 'hold_unknown') && live.in_flight) {
