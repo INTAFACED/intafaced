@@ -509,8 +509,11 @@ async function profiled(pid, fn, { port = 9229 } = {}) {
     const { profile } = await send('Profiler.stop');
     return { result, profile };
   } finally {
-    // Closes the inspector the signal opened; the process goes on as it was.
-    await send('Runtime.evaluate', { expression: 'process._debugEnd()' }).catch(() => {});
+    // Closes the inspector the signal opened; the process goes on as it was. The inspector closes before it can answer,
+    // so the call is sent, never awaited: an awaited one would hang the bench (and, with nothing else open, end it
+    // silently with no report).
+    ws.send(JSON.stringify({ id: ++id, method: 'Runtime.evaluate', params: { expression: 'process._debugEnd()' } }));
+    await new Promise((r) => setTimeout(r, 200));
     ws.close();
   }
 }
@@ -1021,6 +1024,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error(`desk-bench: ${opts.error}`);
     process.exit(2);
   }
+  // A wait on something that will never answer, with nothing else open, ends Node with code 0 and no report: that is a
+  // failure, never a pass.
+  process.on('beforeExit', () => {
+    console.error('desk-bench: stopped before its report (an awaited call never answered)');
+    process.exit(1);
+  });
   main(opts).then(
     (code) => process.exit(code),
     (error) => {
