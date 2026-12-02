@@ -136,6 +136,8 @@ export interface UserVenueRestDeps {
    * 403 `auth.scope_denied` (no move, withdraw or read of another account). Absent: no key is confined.
    */
   agentKeyConfined?: (principal: Principal) => Promise<boolean>;
+  /** The people on the venue desk now: each admitted call marks its person, so the balance watch reads their accounts each tick. */
+  deskUsers?: { touch(userId: string): void } | null;
   /** The statement export on the venue's own records (J-cex-spot-07 #5); absent, its routes answer 503 `trade.statements_unmounted`. */
   venueStatements?: VenueStatements | null;
   /** Keeps each margin summary the venue reports, for a founder's ratio history (J-derivatives-26 #8); null: none kept. `keep` never fails the read. */
@@ -252,6 +254,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
   async function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Promise<Principal | null> {
     const principal = deps.requirePrincipal(req, reply);
     if (!principal) return null;
+    deps.deskUsers?.touch(principal.userId);
     if (await refusedAgentKey(reply, principal, deps)) return null;
     try {
       requireScope(principal, scope);

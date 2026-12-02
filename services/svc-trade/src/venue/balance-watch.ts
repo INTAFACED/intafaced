@@ -210,10 +210,31 @@ async function readArrivals(venue: UserVenue, account: UserVenueAccount): Promis
   }
 }
 
+/**
+ * How many accounts a minute the watch reads in turn when the deployment names no pace: the accounts of people
+ * not on the desk now. Every account was read every second before, so the watch's CPU grew with each account made.
+ */
+export const BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE = 120;
+
+/** How long the full list of watched accounts is kept before it is read again; the people on the desk are read each tick. */
+const BALANCE_WATCH_LIST_EVERY_MS = 30_000;
+
+type WatchedAccount = OwnerSignedAccount & { readonly userId: string };
+
 export interface VenueBalanceWatchDeps {
   readonly venue: () => Promise<UserVenue>;
   /** Every person's accounts on this venue their own wallet signed for. */
-  readonly accounts: (venueId: string) => Promise<readonly (OwnerSignedAccount & { readonly userId: string })[]>;
+  readonly accounts: (venueId: string) => Promise<readonly WatchedAccount[]>;
+  /**
+   * The people on the desk now (ActiveUsers) and how their accounts are read: each of their accounts is read on
+   * every tick, and the full list of everyone's accounts only every BALANCE_WATCH_LIST_EVERY_MS, with the rest read in
+   * turn at the pace. Omitted: the full list on every tick, as before.
+   */
+  readonly onDesk?: {
+    /** Each person on the desk now, with the time of their last call to the door (ms). */
+    readonly users: () => ReadonlyMap<string, number>;
+    readonly accountsOf: (venueId: string, userId: string) => Promise<readonly OwnerSignedAccount[]>;
+  };
   readonly store: BalanceWatchStore;
   /** Publish one change to one person, under its business key. */
   readonly publish: (userId: string, change: VenueBalanceChange) => Promise<void>;
@@ -226,24 +247,61 @@ export interface VenueBalanceWatchDeps {
 }
 
 export class VenueBalanceWatch {
+  private listed: { venueId: string; at: number; accounts: readonly WatchedAccount[] } | null = null;
+  /** Each person on the desk's accounts, as read at `at`: read again once they have called the door since. */
+  private readonly deskAccounts = new Map<string, { venueId: string; at: number; accounts: readonly OwnerSignedAccount[] }>();
+
   constructor(private readonly deps: VenueBalanceWatchDeps) {}
 
+  /** Everyone's accounts: read again once the kept list is BALANCE_WATCH_LIST_EVERY_MS old, or each tick without `onDesk`. */
+  private async everyone(venueId: string): Promise<readonly WatchedAccount[]> {
+    const at = this.deps.now().getTime();
+    const kept = this.listed;
+    if (this.deps.onDesk && kept && kept.venueId === venueId && at - kept.at >= 0 && at - kept.at < BALANCE_WATCH_LIST_EVERY_MS)
+      return kept.accounts;
+    const accounts = await this.deps.accounts(venueId);
+    this.listed = { venueId, at, accounts };
+    return accounts;
+  }
+
   /**
-   * One reading of every watched account, or with a pace of the accounts it hands out. An account whose reading fails is
-   * read again on the next tick, or with a pace in the next round.
+   * One reading of every watched account, or with a pace of the accounts it hands out, and with `onDesk` of every account
+   * of the people on the desk now besides. An account whose reading fails is read again on the next tick, or with a pace
+   * in the next round.
    */
   async tick(): Promise<{ accounts: number; read: number; published: number; failed: number }> {
     const venue = await this.deps.venue();
     const venueId = venue.venue.id;
-    const owners = new Map<string, { account: UserVenueAccount; users: string[] }>();
-    for (const a of await this.deps.accounts(venueId)) {
-      const account: UserVenueAccount = { venueId, owner: a.owner.toLowerCase(), subAccount: a.subAccount };
-      const k = accountTag(account);
-      const entry = owners.get(k) ?? { account, users: [] };
-      if (!entry.users.includes(a.userId)) entry.users.push(a.userId);
-      owners.set(k, entry);
+    const group = (list: readonly WatchedAccount[]) => {
+      const owners = new Map<string, { account: UserVenueAccount; users: string[] }>();
+      for (const a of list) {
+        const account: UserVenueAccount = { venueId, owner: a.owner.toLowerCase(), subAccount: a.subAccount };
+        const k = accountTag(account);
+        const entry = owners.get(k) ?? { account, users: [] };
+        if (!entry.users.includes(a.userId)) entry.users.push(a.userId);
+        owners.set(k, entry);
+      }
+      return owners;
+    };
+    const deskList: WatchedAccount[] = [];
+    if (this.deps.onDesk) {
+      const users = this.deps.onDesk.users();
+      for (const userId of this.deskAccounts.keys()) if (!users.has(userId)) this.deskAccounts.delete(userId);
+      for (const [userId, lastCall] of [...users].sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0))) {
+        let kept = this.deskAccounts.get(userId);
+        if (!kept || kept.venueId !== venueId || lastCall >= kept.at) {
+          kept = { venueId, at: this.deps.now().getTime(), accounts: await this.deps.onDesk.accountsOf(venueId, userId) };
+          this.deskAccounts.set(userId, kept);
+        }
+        for (const a of kept.accounts) deskList.push({ userId, ...a });
+      }
     }
-    const due = this.deps.pace ? this.deps.pace.take([...owners.values()], (e) => accountTag(e.account)).due : [...owners.values()];
+    const desk = group(deskList);
+    const owners = group([...(await this.everyone(venueId)), ...deskList]);
+    for (const [k, entry] of desk) desk.set(k, owners.get(k) ?? entry);
+    const rest = [...owners.entries()].filter(([k]) => !desk.has(k)).map(([, e]) => e);
+    const paced = this.deps.pace ? this.deps.pace.take(rest, (e) => accountTag(e.account)).due : rest;
+    const due = [...desk.values(), ...paced];
     if (due.length === 0) return { accounts: owners.size, read: 0, published: 0, failed: 0 };
     const markets = (await venue.markets(null)).value;
     let published = 0;
