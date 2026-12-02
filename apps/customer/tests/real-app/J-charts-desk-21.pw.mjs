@@ -516,6 +516,8 @@ test(`${J} #5 sends /buy, /close and /cancel: "Trading is off in chat. Open INTA
   for (const command of [`/buy ${PERP} 1`, `/close ${PERP}`, '/cancel all', `/cancel ${openBefore.venueOrderId}`])
     expect(await say(chat, command)).toBe(TRADING_OFF);
 
+  await testVenue('/submit', { prepared: { account: { venueId: (await venueNow()).id, owner, subAccount: null } }, signature: {} });
+
   expect(await fillsSince(owner, since)).toEqual([]);
   const ordersAfter = await ordersOf(owner);
   expect(ordersAfter).toEqual(ordersBefore);
