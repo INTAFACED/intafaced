@@ -11,7 +11,9 @@ import path from 'node:path';
 import test from 'node:test';
 import * as host from './beta-host.mjs';
 import {
+  ANVIL_DIR_LABEL,
   ANVIL_IMAGE,
+  ANVIL_SLOT_LABEL,
   BETA_CUSTODY,
   BETA_LINK,
   BETA_OWN_HOSTS,
@@ -625,14 +627,16 @@ test("the beta runs its TEST chain with the journeys' pinned anvil image, so the
     false,
     'the same launcher is not new',
   );
-  assert.equal(fs.readFileSync(paths.anvil, 'utf8'), anvilLauncher());
+  assert.equal(fs.readFileSync(paths.anvil, 'utf8'), anvilLauncher(paths));
   assert.match(
-    anvilLauncher(),
-    /^#!\/bin\/sh\nexec docker run --rm --init --network host ghcr\.io\/foundry-rs\/foundry:v1\.9\.0 "anvil \$\*"\n$/,
+    anvilLauncher(paths),
+    new RegExp(
+      `^#!/bin/sh\\nexec docker run --rm --init --network host --label '${ANVIL_DIR_LABEL}=${path.resolve(paths.root).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}' --label '${ANVIL_SLOT_LABEL}=${BETA_SLOT}' ghcr\\.io/foundry-rs/foundry:v1\\.9\\.0 "anvil \\$\\*"\\n$`,
+    ),
   );
-  // A launcher on another image (the journeys' v1.5.1, which the beta ran until now) is rewritten and restarts the stack:
-  // the running chain keeps the image it was started on.
-  fs.writeFileSync(paths.anvil, anvilLauncher('ghcr.io/foundry-rs/foundry:v1.5.1'));
+  // A launcher on another image (the journeys' v1.5.1, which the beta ran until now) or an older unlabeled launcher is
+  // rewritten and restarts the stack: the running chain keeps the image and labels it was started with.
+  fs.writeFileSync(paths.anvil, anvilLauncher(paths, 'ghcr.io/foundry-rs/foundry:v1.5.1'));
   assert.equal(
     ensureAnvil(
       paths,
@@ -641,7 +645,17 @@ test("the beta runs its TEST chain with the journeys' pinned anvil image, so the
     true,
     'a changed launcher is new',
   );
-  assert.equal(fs.readFileSync(paths.anvil, 'utf8'), anvilLauncher());
+  assert.equal(fs.readFileSync(paths.anvil, 'utf8'), anvilLauncher(paths));
+  fs.writeFileSync(paths.anvil, `#!/bin/sh\nexec docker run --rm --init --network host ${ANVIL_IMAGE} "anvil $*"\n`);
+  assert.equal(
+    ensureAnvil(
+      paths,
+      sh(() => true),
+    ).fresh,
+    true,
+    'an unlabeled launcher is rewritten with the beta anvil labels',
+  );
+  assert.equal(fs.readFileSync(paths.anvil, 'utf8'), anvilLauncher(paths));
   assert.equal(fs.statSync(paths.anvil).mode & 0o777, 0o755);
   assert.equal(stackEnv(paths, {}).LOCAL_STACK_ANVIL_BIN, paths.anvil);
   assert.equal(stackEnv(paths, { LOCAL_STACK_ANVIL_BIN: '/opt/anvil' }).LOCAL_STACK_ANVIL_BIN, '/opt/anvil', 'a chosen anvil wins');

@@ -1,19 +1,25 @@
 // A round's logic, driven with fakes (#10299, #10294): the tester sees the old stack or the updating page until the new
 // stack passes its checks and is readied, and the status file reads `updating` all that time.
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {
+  ANVIL_DIR_LABEL,
+  ANVIL_SLOT_LABEL,
   BETA_MOVE_AT,
+  BETA_SLOT,
   READY_WAIT_MS,
   askBack,
   askMove,
   betaPaths,
+  chainAlive,
   decide,
+  ensureAnvil,
   frontAction,
   frontUnitText,
   moveDue,
@@ -21,10 +27,12 @@ import {
   round,
   slotStart,
   statusLine,
+  stopLeftoverAnvils,
   syncFront,
   venueReadied,
 } from './beta-host.mjs';
 import { frontApp, holdOf } from './beta-front.mjs';
+import { readKernelStart } from '../scripts/local-test-state.mjs';
 
 const OLD = 'a'.repeat(40);
 /**
@@ -96,6 +104,7 @@ function fakes(
       return args.includes('launch') ? launch : 0;
     },
     anvil: () => ({ line: 'anvil: fake', fresh: chainNew }),
+    reapAnvil: () => ({ stopped: [], line: null }),
     check: async () => (look('check'), checkFor(current)),
     readied: async () => {
       const first = calls++ === 0;
@@ -867,4 +876,348 @@ test('#12396: a round that ended down retries in about a minute, not the full 30
   assert.equal(nextRoundIn({ state: 'up' }, 30), 30 * 60_000);
   assert.equal(nextRoundIn({ state: 'refused' }, 30), 30 * 60_000, 'a refused stack fails its check again: no quick retry');
   assert.equal(nextRoundIn(null, 30), 30 * 60_000);
+});
+
+const freePort = () =>
+  new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.once('error', reject);
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address();
+      s.close(() => resolve(port));
+    });
+  });
+
+const portOpen = (port) =>
+  new Promise((resolve) => {
+    const s = net.connect({ host: '127.0.0.1', port });
+    s.once('connect', () => (s.destroy(), resolve(true)));
+    s.once('error', () => resolve(false));
+    s.setTimeout(500, () => (s.destroy(), resolve(false)));
+  });
+
+const waitReady = (child) =>
+  new Promise((resolve, reject) => {
+    let buf = '';
+    const onData = (chunk) => {
+      buf += chunk;
+      if (buf.includes('READY')) {
+        child.stdout.off('data', onData);
+        child.off('exit', onExit);
+        resolve();
+      }
+    };
+    const onExit = (code) => {
+      child.stdout.off('data', onData);
+      reject(new Error(`fake docker exited (${code}) before listening`));
+    };
+    child.stdout.on('data', onData);
+    child.once('exit', onExit);
+  });
+
+/**
+ * Stand-in `docker` CLI that runs detached TCP listeners as containers: a SIGKILL of `docker run` leaves the listener
+ * holding its port (just as dockerd keeps anvil alive when earlyoom kills the beta host), while `ps -aq --filter
+ * label=…` and `rm -f` inspect and kill only matching containers.
+ */
+function makeFakeDocker(root) {
+  const binDir = path.join(root, 'bin');
+  const dbFile = path.join(root, 'docker-containers.json');
+  const dockerPath = path.join(binDir, 'docker');
+  fs.mkdirSync(binDir, { recursive: true });
+  fs.writeFileSync(dbFile, '[]');
+  const script = `#!${process.execPath}
+import fs from 'node:fs';
+import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
+const db = ${JSON.stringify(dbFile)};
+const read = () => { try { return JSON.parse(fs.readFileSync(db, 'utf8')); } catch { return []; } };
+const write = (rows) => fs.writeFileSync(db, JSON.stringify(rows));
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const args = process.argv.slice(2);
+if (args[0] === 'image' && args[1] === 'inspect') process.exit(0);
+if (args[0] === 'run') {
+  const labels = {};
+  for (let i = 1; i < args.length; i++) {
+    if (args[i] === '--label' && args[i + 1]) {
+      const kv = args[++i];
+      const eq = kv.indexOf('=');
+      if (eq > 0) labels[kv.slice(0, eq)] = kv.slice(eq + 1);
+    }
+  }
+  const cmd = args.at(-1) ?? '';
+  const m = /--port\\s+(\\d+)/.exec(cmd);
+  if (!m) { console.error('missing --port'); process.exit(2); }
+  const port = Number(m[1]);
+  const child = spawn(
+    process.execPath,
+    ['-e', 'import("node:net").then((n) => n.createServer().listen(' + port + ', "127.0.0.1", () => process.stdout.write("READY")))'],
+    { detached: true, stdio: ['ignore', 'pipe', 'ignore'] },
+  );
+  child.stdout.once('data', () => {
+    child.stdout.destroy();
+    child.unref();
+    const id = crypto.randomBytes(6).toString('hex');
+    const rows = read().filter((r) => alive(r.pid));
+    rows.push({ id, pid: child.pid, labels, port });
+    write(rows);
+    process.stdout.write('READY');
+  });
+  const stop = () => { try { process.kill(child.pid, 'SIGKILL'); } catch {} process.exit(0); };
+  process.on('SIGTERM', stop).on('SIGINT', stop);
+  setInterval(() => { if (!alive(child.pid)) process.exit(0); }, 100);
+} else if (args[0] === 'ps') {
+  const want = [];
+  for (let i = 1; i < args.length; i++) {
+    if (args[i] === '--filter' && args[i + 1]?.startsWith('label=')) {
+      const kv = args[++i].slice('label='.length);
+      const eq = kv.indexOf('=');
+      if (eq > 0) want.push([kv.slice(0, eq), kv.slice(eq + 1)]);
+    }
+  }
+  const live = read().filter((r) => alive(r.pid));
+  write(live);
+  for (const r of live) {
+    if (want.every(([k, v]) => r.labels?.[k] === v)) console.log(r.id);
+  }
+  process.exit(0);
+} else if (args[0] === 'rm') {
+  const ids = new Set(args.slice(1).filter((a) => !a.startsWith('-')));
+  const rows = read();
+  const keep = [];
+  for (const r of rows) {
+    if (ids.has(r.id)) {
+      try { process.kill(r.pid, 'SIGKILL'); } catch {}
+      const until = Date.now() + 2000;
+      while (alive(r.pid) && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+      console.log(r.id);
+    } else if (alive(r.pid)) {
+      keep.push(r);
+    }
+  }
+  write(keep);
+  process.exit(0);
+} else {
+  process.exit(1);
+}
+`;
+  fs.writeFileSync(dockerPath, script);
+  fs.chmodSync(dockerPath, 0o755);
+  const env = { ...process.env, PATH: `${binDir}:${process.env.PATH ?? ''}` };
+  const sh = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', env, timeout: 10_000 });
+  const containers = () => JSON.parse(fs.readFileSync(dbFile, 'utf8'));
+  const cleanup = () => {
+    for (const c of containers()) {
+      try {
+        process.kill(c.pid, 'SIGKILL');
+      } catch {
+        // already dead
+      }
+    }
+  };
+  return { env, sh, containers, cleanup };
+}
+
+test('#12445: after a host kill leaves a beta TEST chain container on the slot port, the next round stops and replaces it; an unrelated process still refuses', async () => {
+  const { startNewAnvil } = await import('../scripts/local-test-stack.mjs');
+  const { CHAIN_PORTS } = await import('../scripts/local-test-chain.mjs');
+  const paths = home();
+  const docker = makeFakeDocker(paths.root);
+  const port = await freePort();
+  const children = [];
+  const stranger = net.createServer();
+  try {
+    // Previous beta round writes its labelled anvil launcher and starts a container holding the slot port.
+    assert.equal(ensureAnvil(paths, docker.sh).fresh, true);
+    const prevClient = spawn(paths.anvil, ['--host', '127.0.0.1', '--port', String(port), '--chain-id', '84532'], {
+      env: docker.env,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    children.push(prevClient);
+    await waitReady(prevClient);
+    assert.equal(await portOpen(port), true, 'previous beta container bound the slot port');
+    const first = docker.containers().find((c) => c.port === port);
+    assert.ok(first, 'previous beta container recorded');
+
+    // Simulate earlyoom killing the host process / docker client: the container outlives it on the port.
+    process.kill(prevClient.pid, 'SIGKILL');
+    await new Promise((r) => prevClient.once('exit', r));
+    assert.equal(await portOpen(port), true, 'leftover container still holds the port after host SIGKILL');
+
+    // A beta round runs stopLeftoverAnvils before launching the stack, so startNewAnvil sees the port free and replaces it.
+    let refused = null;
+    const launchRound = async (checkOk) => {
+      const { io } = fakes(paths, {
+        head: OLD,
+        target: OLD,
+        warmBefore: false,
+        check: checkOk ? PASS : { ok: false, lines: ['FAIL the Customer page did not answer'] },
+      });
+      return round(paths, {
+        ...io,
+        anvil: (p) => ensureAnvil(p, docker.sh),
+        reapAnvil: (p) => stopLeftoverAnvils(p, { sh: docker.sh }),
+        run: async (_p, _cmd, args) => {
+          if (!args.includes('launch')) return 0;
+          refused = null;
+          let nextClient = null;
+          try {
+            await startNewAnvil({}, paths.anvil, {
+              alive: () => false,
+              open: async (p) => (p === CHAIN_PORTS.anvil ? portOpen(port) : false),
+              taken: (p, what) => {
+                refused = `port ${p} (${what}) is held by a process this stack did not start`;
+                throw new Error(refused);
+              },
+              dropRecord: () => {},
+              start: () => {
+                nextClient = spawn(paths.anvil, ['--host', '127.0.0.1', '--port', String(port), '--chain-id', '84532'], {
+                  env: docker.env,
+                  stdio: ['ignore', 'pipe', 'ignore'],
+                });
+                children.push(nextClient);
+              },
+            });
+          } catch (err) {
+            if (!refused) throw err;
+          }
+          if (refused) return 1;
+          if (nextClient) {
+            await waitReady(nextClient);
+            assert.equal(await portOpen(port), true, 'replacement container bound the slot port');
+          }
+          return 0;
+        },
+      });
+    };
+
+    const recovered = await launchRound(true);
+    assert.equal(refused, null, 'leftover beta container was stopped before startNewAnvil checked the port');
+    assert.equal(recovered.state, 'up', `launch passes after replacing leftover container: ${recovered.reason}`);
+    const replacement = docker.containers().find((c) => c.port === port);
+    assert.ok(replacement, 'replacement container is running');
+    assert.notEqual(replacement.id, first.id, 'the leftover container was replaced by a fresh one');
+    assert.match(
+      fs.readFileSync(paths.log, 'utf8'),
+      new RegExp(`anvil: stopped 1 leftover TEST chain container\\(s\\) on slot ${BETA_SLOT} \\(${first.id}\\)`),
+    );
+
+    // Stop the replacement container, then put an unrelated process on the same port: the launch must still refuse.
+    stopLeftoverAnvils(paths, { sh: docker.sh });
+    assert.equal(await portOpen(port), false);
+    await new Promise((resolve) => stranger.listen(port, '127.0.0.1', resolve));
+    const blocked = await launchRound(false);
+    assert.equal(blocked.state, 'refused');
+    assert.match(refused ?? '', /is held by a process this stack did not start/);
+    assert.equal(await portOpen(port), true, 'the unrelated process on the port was never touched');
+  } finally {
+    stranger.close();
+    for (const c of children) {
+      try {
+        process.kill(c.pid, 'SIGKILL');
+      } catch {
+        // already dead
+      }
+    }
+    docker.cleanup();
+  }
+});
+
+test('#12445: stopLeftoverAnvils ignores strangers (unlabeled, other dir, other slot) and never stops containers while chain is alive', async () => {
+  const paths = home();
+  const docker = makeFakeDocker(paths.root);
+  const children = [];
+  try {
+    assert.equal(ensureAnvil(paths, docker.sh).fresh, true);
+    const pUnlabeled = await freePort();
+    const pOtherDir = await freePort();
+    const pOtherSlot = await freePort();
+    const pOwn = await freePort();
+
+    const startFakeContainer = async (args, port) => {
+      const c = spawn('docker', args, { env: docker.env, stdio: ['ignore', 'pipe', 'ignore'] });
+      children.push(c);
+      await waitReady(c);
+      assert.equal(await portOpen(port), true, `container bound ${port}`);
+      return c;
+    };
+
+    await startFakeContainer(['run', '--rm', 'img', `anvil --port ${pUnlabeled}`], pUnlabeled);
+    await startFakeContainer(
+      [
+        'run',
+        '--rm',
+        '--label',
+        `${ANVIL_DIR_LABEL}=/tmp/some-other-beta`,
+        '--label',
+        `${ANVIL_SLOT_LABEL}=${BETA_SLOT}`,
+        'img',
+        `anvil --port ${pOtherDir}`,
+      ],
+      pOtherDir,
+    );
+    await startFakeContainer(
+      [
+        'run',
+        '--rm',
+        '--label',
+        `${ANVIL_DIR_LABEL}=${path.resolve(paths.root)}`,
+        '--label',
+        `${ANVIL_SLOT_LABEL}=${BETA_SLOT + 1}`,
+        'img',
+        `anvil --port ${pOtherSlot}`,
+      ],
+      pOtherSlot,
+    );
+
+    // None of the three strangers match this beta's anvil directory + slot.
+    assert.deepEqual(stopLeftoverAnvils(paths, { sh: docker.sh }), { stopped: [], line: null });
+    for (const p of [pUnlabeled, pOtherDir, pOtherSlot]) assert.equal(await portOpen(p), true, `stranger on ${p} kept running`);
+
+    // Start this beta's own container, and record a live chain supervisor process: stopLeftoverAnvils must leave it alone.
+    const ownClient = spawn(paths.anvil, ['--host', '127.0.0.1', '--port', String(pOwn), '--chain-id', '84532'], {
+      env: docker.env,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    children.push(ownClient);
+    await waitReady(ownClient);
+    assert.equal(await portOpen(pOwn), true);
+
+    const chainArgv = [process.execPath, '-e', 'setInterval(() => {}, 1000)'];
+    const liveChain = spawn(chainArgv[0], chainArgv.slice(1), { stdio: 'ignore' });
+    children.push(liveChain);
+    fs.mkdirSync(path.join(paths.state, 'run'), { recursive: true });
+    fs.writeFileSync(
+      path.join(paths.state, 'run', 'processes.json'),
+      JSON.stringify({
+        chain: {
+          pid: liveChain.pid,
+          argv: chainArgv,
+          startedAt: new Date().toISOString(),
+          kernelStart: readKernelStart(liveChain.pid) ?? undefined,
+        },
+      }),
+    );
+    assert.equal(chainAlive(paths), true);
+    assert.deepEqual(stopLeftoverAnvils(paths, { sh: docker.sh }), { stopped: [], line: null });
+    assert.equal(await portOpen(pOwn), true, 'live chain container is never stopped');
+
+    // Once the chain process dies, the same container is recognized as leftover and stopped, while strangers stay untouched.
+    process.kill(liveChain.pid, 'SIGKILL');
+    await new Promise((r) => liveChain.once('exit', r));
+    assert.equal(chainAlive(paths), false);
+    const reaped = stopLeftoverAnvils(paths, { sh: docker.sh });
+    assert.equal(reaped.stopped.length, 1);
+    assert.equal(await portOpen(pOwn), false, 'leftover beta container stopped once chain died');
+    for (const p of [pUnlabeled, pOtherDir, pOtherSlot]) assert.equal(await portOpen(p), true, `stranger on ${p} still untouched`);
+  } finally {
+    for (const c of children) {
+      try {
+        process.kill(c.pid, 'SIGKILL');
+      } catch {
+        // already dead
+      }
+    }
+    docker.cleanup();
+  }
 });
