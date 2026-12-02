@@ -224,9 +224,10 @@ export interface EncodedRungPlan {
   /** The door calls, as they go on the wire. When present they are what posts, and `recipes` beside them is not read. */
   calls?: PostRecipeCall[];
   /**
-   * The bodies the door builds from `calls`, written beside them so the previous release (which reads only `recipes`
-   * and posts each body as stored) can still read every rung this code writes: a rollback against the same database
-   * finishes a rung instead of throwing on it. A rung stored with no `calls` holds only these: {@link decodeRungPlan}
+   * The bodies the door builds from `calls`, written beside them so a release that reads only `recipes` and posts each
+   * body as stored can still read every rung this code writes, and finishes it instead of throwing on it. A release that
+   * re-matches `recipes` even beside `calls` refuses a body it cannot rebuild (an insurance-only loss, a release with a
+   * fee) for an operator: it fails closed, never booking a different body. A rung stored with no `calls` holds only these: {@link decodeRungPlan}
    * turns each back into the door call that builds exactly that body, and a body no call rebuilds refuses.
    */
   recipes?: (Omit<PostRequest, 'entries'> & {

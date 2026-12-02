@@ -408,7 +408,7 @@ export function sqlLiquidationRungStore(sql: Sql): LiquidationRungStore {
   async function liveIn(tx: Queryable, positionId: string): Promise<RungRecord | null> {
     const rows = await tx<RungRow[]>`
       SELECT rung_id, position_id, liquidation_id, kind, from_size, from_margin, plan, state, plan_version, margin_drift,
-             (SELECT p.user_id::text FROM trade.positions p WHERE p.id::text = liquidation_rungs.position_id::text) AS owner_id
+             (SELECT p.user_id::text FROM trade.positions p WHERE p.id = liquidation_rungs.position_id::uuid) AS owner_id
         FROM trade.liquidation_rungs
        WHERE position_id = ${positionId} AND state IN ('planned', 'posted')
        LIMIT 1
@@ -460,7 +460,7 @@ export function sqlLiquidationRungStore(sql: Sql): LiquidationRungStore {
             ${tx.json(encodeRungPlan(input.plan) as never)}, 'planned'
           )
           RETURNING rung_id, position_id, liquidation_id, kind, from_size, from_margin, plan, state, plan_version, margin_drift,
-                    (SELECT p.user_id::text FROM trade.positions p WHERE p.id::text = liquidation_rungs.position_id::text) AS owner_id
+                    (SELECT p.user_id::text FROM trade.positions p WHERE p.id = liquidation_rungs.position_id::uuid) AS owner_id
         `;
         return { status: 'created' as const, rung: rungFromRow(inserted[0]!) };
       },
@@ -518,7 +518,7 @@ export function sqlLiquidationRungStore(sql: Sql): LiquidationRungStore {
           // Read AFTER the lock, so a concurrent apply's 'applied' is visible here.
           const found = await tx<RungRow[]>`
             SELECT rung_id, position_id, liquidation_id, kind, from_size, from_margin, plan, state, plan_version, margin_drift,
-                   (SELECT p.user_id::text FROM trade.positions p WHERE p.id::text = liquidation_rungs.position_id::text) AS owner_id
+                   (SELECT p.user_id::text FROM trade.positions p WHERE p.id = liquidation_rungs.position_id::uuid) AS owner_id
               FROM trade.liquidation_rungs
              WHERE rung_id = ${rungId} AND position_id = ${positionId}
           `;
@@ -641,7 +641,7 @@ export function sqlLiquidationRungStore(sql: Sql): LiquidationRungStore {
     async listUnannounced(limit) {
       const rows = await sql<RungRow[]>`
         SELECT rung_id, position_id, liquidation_id, kind, from_size, from_margin, plan, state, plan_version, margin_drift,
-               (SELECT p.user_id::text FROM trade.positions p WHERE p.id::text = liquidation_rungs.position_id::text) AS owner_id
+               (SELECT p.user_id::text FROM trade.positions p WHERE p.id = liquidation_rungs.position_id::uuid) AS owner_id
           FROM trade.liquidation_rungs
          WHERE kind = 'closing' AND state = 'applied' AND announced_at IS NULL
          ORDER BY created_at
